@@ -16,6 +16,7 @@ from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS
 from ie import formats as F
 from plain.areasrc import write_art
 import doors as D
+import sprites
 
 SCALE = 3
 
@@ -421,7 +422,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                     if abs(oid) in actor_ids and x0 <= x < x1 and y0 <= y < y1]
     a.region = r
     a.crop = (x0, y0, x1, y1)
-    a.fire_cycle = tag == 'D1'                 # DS1 cycles 240-248 (sprites.fire_cycle); DS2 arms no cycle
+    # DS1 palette cycling: the boot ranges and the region's RDAT ranges (sprites.region_cycles); DS2 arms none
+    a.cycles = list(sprites.BOOT_CYCLES) + sprites.region_cycles(game.resource, rid) if tag == 'D1' else []
     add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr, r.gmap) for wname, grp, _cells in door_groups]
@@ -512,7 +514,7 @@ def split_submaps(area, rects, names):
         pw, ph = -(-(r[2] * cell - X0) // 64) * 64, -(-(r[3] * cell - Y0) // 64) * 64
         bx0, by0, bx1, by1 = r[0] * cell - X0, r[1] * cell - Y0, r[2] * cell - X0, r[3] * cell - Y0
         s = F.Area(name, pw, ph)
-        for k in ('flags', 'area_type', 'script', 'songs', 'fire_cycle', 'region'):
+        for k in ('flags', 'area_type', 'script', 'songs', 'cycles', 'region'):
             setattr(s, k, copy.deepcopy(getattr(area, k, None)))
         s.crop = (x0 + X0 // SCALE, y0 + Y0 // SCALE, x0 + (X0 + pw) // SCALE, y0 + (Y0 + ph) // SCALE)
         s.parent = area.name

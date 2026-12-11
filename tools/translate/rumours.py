@@ -30,6 +30,15 @@ TAVERNS = {
 # GF179) kills Melkor too, so his rumours need no state for it.
 WYRMIAS_RULES = '\n'.join(f'!BitCheck("GN052","GLOBAL",{b})' for b in (16, 64, 128))   # one trigger a line
 WYRMIAS_GONE = '\n'.join(['OR(3)'] + [f'BitCheck("GN052","GLOBAL",{b})' for b in (16, 64, 128)])
+# GF631: the Drajian army was turned back at Teaquetzl (G1760001 "If you had not turned back the Drajian army";
+# journal WAR2). Before it the army is massing (Teaquetzl) and Draj prepares a campaign (the fields).
+ARMY_COMING = '!Global("GF631","GLOBAL",1)'
+ARMY_BEATEN = 'Global("GF631","GLOBAL",1)'
+# Dagolar (object 26, script name DS26) sets no DS flag when he dies; the port's death var counts his combat
+# death. The Device of Tectuktitlay (S049B0C1 @7335) dissolves him with DestroySelf, which sets no death var.
+DAGOLAR_ALIVE = '!GlobalGT("SPRITE_IS_DEADDS26","GLOBAL",0)'
+DAGOLAR_DEAD = 'GlobalGT("SPRITE_IS_DEADDS26","GLOBAL",0)'
+# Tectuktitlay stays withdrawn through all of DS1 (@2623, @2472), so his rumour needs no state.
 
 # rumour DLG -> [(trigger, text)]; trigger 'True()' = any time
 RUMOURS = {
@@ -83,23 +92,30 @@ RUMOURS = {
                    "why my water is cheap here. Ask him about it and he will talk until the moons rise."),
         ('True()', "The armorer is not allowed to sell to strangers, and neither am I, by the council's word. "
                    "Bring a nod from Chahl, or keep your voice down when you buy."),
-        ('True()', "The Drajian army is massing. If the other slave villages do not stand with us, our bones "
-                   "will be bleaching in the sun before the season turns."),
-        ('True()', "We sent word to Gedron for warriors, and heard nothing back. Something is wrong there. "
-                   "Free folk do not go quiet all at once."),
+        (ARMY_COMING, "The Drajian army is massing. If the other slave villages do not stand with us, our "
+                      "bones will be bleaching in the sun before the season turns."),
+        (WYRMIAS_RULES, "We sent word to Gedron for warriors, and heard nothing back. Something is wrong there. "
+                        "Free folk do not go quiet all at once."),
         ('True()', "Quirri feathers make the truest fletching on Athas. The birds nest out on the scrub; I pay "
                    "well for the long tail feathers, if you happen to shoot one."),
         ('True()', "The forge is open to anyone who needs it. Our smith has no time to make anything for you; "
                    "every hand in the village is beating out armor for the war."),
         ('True()', "Old Nibenay still wants its slaves back, they say, and its templars have long memories. "
                    "Chahl took something from a templar there when he ran, and it was not gold."),
+        # after the battle, and after Gedron was freed
+        (ARMY_BEATEN, "The Drajian army broke against us and ran for home. I have more arrows than I can sell "
+                      "now, and I have never been so glad of it."),
+        (ARMY_BEATEN, "Chahl says the free villages stood together, and that is the only reason we are alive. "
+                      "Even Kwerin cheered, and I think he meant it."),
+        (WYRMIAS_GONE, "Word came from Gedron at last. A defiler held the village in his fist until strangers "
+                       "broke his grip. Free folk do not stay quiet forever."),
     ],
     # Draj's fields: @3966-@4032 (the fields, Old One-Eye, the guards, the bone-wall, the stone thing and its
     # stolen gem, the campaign, Serf's crops), @177/@4043-@4078 (Dagolar), @2425/@2570/@2576 (Tectuktitlay)
     'DSRUMDRJ': [
         ('True()', "Don't look at the guards, and they won't look at you. Every cup I pour, I'm stealing from "
                    "some noble's table. That's the best taste of all."),
-        ('True()', "More guards on the gates every day. They're getting ready for a big campaign, but nobody "
+        (ARMY_COMING, "More guards on the gates every day. They're getting ready for a big campaign, but nobody "
                    "tells us who it's against. Some slave village out in the desert, I'd wager."),
         ('True()', "Old One-Eye is the wisest of us. He keeps to the middle of the field. He lost the eye to a "
                    "sink worm on the scrub plains, and he will tell you the desert is worse than the whip."),
@@ -109,16 +125,23 @@ RUMOURS = {
                    "strong arm and a heavy hammer might find it."),
         ('True()', "Tectuktitlay has not been seen in a long while. The templars squabble and panic like "
                    "kanks without a queen. Good. Let them eat each other."),
-        ('True()', "Someone called Dagolar lives near the city. You can get into his domain through the "
-                   "sewers, they say. Nobody who went in has come out."),
-        ('True()', "A templar once followed Dagolar to see what he was about. Now he's part of a statue down "
-                   "in the dark, they say, still alive and screaming. Curiosity is a poor trade."),
+        (DAGOLAR_ALIVE, "Someone called Dagolar lives near the city. You can get into his domain through the "
+                        "sewers, they say. Nobody who went in has come out."),
+        (DAGOLAR_ALIVE, "A templar once followed Dagolar to see what he was about. Now he's part of a statue "
+                        "down in the dark, they say, still alive and screaming. Curiosity is a poor trade."),
         ('True()', "The old slaves tend the crops. The strong ones go to the pits or the pyramid. Pray you "
                    "never get strong enough to be worth the trouble."),
         ('True()', "Escaped slaves build villages out in the waste. Most dry up within a year, and their "
                    "people come crawling back. Water is the real master out there."),
         ('True()', "Psionicists from the institute in Draj wander off sometimes, chasing some old path in "
                    "the sand. One of them forgot his own name doing it, or so he wishes."),
+        # after the battle at Teaquetzl, and after Dagolar's death
+        (ARMY_BEATEN, "The army marched out to crush a slave village and came back half its size. The templars "
+                      "blame each other. Nobody blames the slaves, not out loud."),
+        (DAGOLAR_DEAD, "Dagolar is dead, they say. Strangers went down through the sewers and came back up "
+                       "again. Nobody knows who, and nobody is asking too loudly."),
+        (DAGOLAR_DEAD, "The things in Dagolar's tunnels have gone quiet. Maybe even the statues get to die now. "
+                       "I hope so; nobody deserves what he made of them."),
     ],
 }
 
