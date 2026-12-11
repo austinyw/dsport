@@ -1,6 +1,6 @@
 """Foot slide of the rendered walk, measured on the rig (sprite3d-walk-speed-ingame).
 
-usage: blender.exe --background --factory-startup --python tools/blender/walk_feet.py -- [--body mannequin|thrikreen]
+usage: blender.exe --background --factory-startup --python tools/blender/walk_feet.py -- [--body mannequin|thrikreen|mpfb]
 
 Builds the figure of tools/blender/render_sprites.py without rendering, keys its sequences and prints, per walk
 frame, each foot's sole corners (heel and toe) in world metres (the figure faces -Y; +y is backward). While a foot
@@ -21,8 +21,15 @@ exec(compile(src, SRC, 'exec'), g)
 
 import bpy
 g['setup_scene']()
-facing, arm = g['build_figure'](figure=body)
-g['DERIVE'] = g['FIGURES'][body][2]
+if body == 'mpfb':                                       # as render_sprites.main
+    facing, arm = g['build_figure'](parts_too=False)
+    rig = g['build_mpfb'](facing)
+    g['TARGET'] = g['Retarget'](arm, rig, g['MPFB_BONES'], g['MPFB_ARM_DOWN'])
+    mesh = next(o for o in bpy.context.scene.objects if o.type == 'MESH' and o.parent == rig)
+    print('LEG', g['LEG'])
+else:
+    facing, arm = g['build_figure'](figure=body)
+    g['DERIVE'] = g['FIGURES'][body][2]
 start = g['animate'](arm)
 sc = bpy.context.scene
 n = g['SEQS']['walk']
@@ -34,6 +41,8 @@ for k in range(n + 1):
     out = []
     for s in 'LR':
         vs = []
+        if body == 'mpfb':
+            vs = g['mpfb_foot_verts'](mesh, s)
         for o in feet[s]:
             ev = o.evaluated_get(dg)
             vs += [ev.matrix_world @ v.co for v in ev.data.vertices]
