@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: done
+task_state: open
 verify: [creature_spell_area_aim, bout_pacing, creature_spell_pick]
 priority: 7
 size: M
@@ -48,3 +48,15 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 - Scenario `creature_spell_area_aim`: 7/7 PASS; `harness.py --prove` OK (main's game FAIL 3/7). `creature_spell_pick` PASS.
 - Celgor in `bout_pacing`: won 15 of 15 runs (9 at -j4, 6 at -j1, `DSHARNESS bout winner` step), against about 2 in 3 on 2026-12-03. The aim cannot be the cause: he has no ally in the bout, so no area spell is gated; the change comes from the spell work merged since (creature-spell-weights, spell-area-projectiles). Label updated.
 - One of the 9 parallel runs failed "no rampager hit above 24": `harness.parse_combat` added Celgor's 28-point Fireball to a rampager `Performattack` line that had no roll yet. Fixed: damage joins an attack only after its result line (rerun of that log: no rampager damage entries; the 28 is now unattributed).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: Make `creature_spell_area_aim` reliable under the parallel gate (`harness.py --all -j4`). In 3 of 4 such runs a party member died even though the scenario sets IE_MINHITPOINTS 1 on every PC. The Animated Statue DS35 took Navo from 11 to 1 HP and the next hit still killed them. The party then died, the game ended, the DS35 removal never took effect, and "DS35 is removed" and "Fireball rolls again" both failed. Keep the party alive for the whole run, for example by checking that the minimum-HP guard actually applies before DS35 turns hostile, or by using a non-damaging or weaker creature of the caster's side. Then rerun it several times at `-j4` and show it passes every time.
+
+- check-done-when: fail - `bout_pacing` and `creature_spell_pick` passed in all 4 of my multi-scenario runs and `creature_spell_area_aim` passed 3/3 run alone, but it failed 3 of 4 times alongside other scenarios (`harness.py --all -j3`/`-j4`, e.g. `build/verify_par1.log`, `verify_par3.log`: "FAIL expects 5/7"), so the "Done when" scenario does not hold reliably.
+- check-scenarios: fail - the gate is exercised by the real DSCOMBAT script (its rolls zero the planted 99s, so the expects don't just read back values the scenario set), but its guard against party death doesn't hold: each failing report shows "death Navo" or "death Kitik" and then the death movie, after which `ActionOverride("DS35",DestroySelf())` does nothing and the Fireball re-roll `until` times out.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds a print-the-winner `py` step and rewrites one label in `bout_pacing.json`; no expect, wait or timeout was removed or loosened.
+- check-todo-delta: n/a - this changes the generated DSCOMBAT AI and an `.ids` file, not the `ds1_*`/`ds2_*` script translation.
+- check-followups: pass - the only new task, `creature-spell-area-fallback-target.md`, adds aiming a gated area spell at the second-nearest enemy instead, which is not in this task's "Done when".
