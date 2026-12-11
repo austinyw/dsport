@@ -1,0 +1,35 @@
+{
+  "name": "creature_psionic_check_range",
+  "about": "A DS1 monster's failed power check pays half the cost and does nothing (task creature-psionic-check-range; psionics.md \"Using a power\" 2-3; tools/dscombat.py psi_check_blocks, psi_blocks). The set-9 monster D1C00150 (every slot Psychic Crush 161, cost 7, PSP 60) is created beside the party (pregen party 1) in D1RG1E and made hostile. psi_check 2 sets GLOBAL DSPSFORCE 2, so its init script DSPI9060 fails every check. After its first fail its pool is set to 10 and the counters zeroed (set earlier, the pool did not hold: the init script had not run yet and set 60 after it; a fail comes at most once a round): a fail needs the full 7 in the pool and pays 3, so it fails exactly twice (10 -> 7 -> 4) and then cannot try again (paying the full 7 would allow 1 fail, paying nothing endless ones); it casts nothing (DSU161 0). Then DSPSFORCE 1 (every check passes) and a pool of 60: it uses Psychic Crush. The range test (Range(NearestEnemyOf(Myself), SPL range) on each use) is checked by dscombat.py --selftest only: every DS1 monster power's range (45..150 search units) is beyond GemRB's sight, so no seen target is out of it.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "psi_check": 2,
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "Global(\"DSPSFORCE\",\"GLOBAL\",2)", "label": "psi_check 2 sets GLOBAL DSPSFORCE 2 (every monster check fails)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00150\",Player1,[-300.120])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS150\")", "label": "the set-9 monster (D1C00150, Psychic Crush only) is created"},
+    {"py": "import GemRB\nfor v in ('DSUSES', 'DSU161', 'DSF161', 'DSFAILS'):\n    GemRB.SetGlobal(v, 'GLOBAL', 0)"},
+    {"do": "ChangeEnemyAlly(\"DS150\",ENEMY)", "who": 0},
+    {"expect": "Allegiance(\"DS150\",ENEMY)", "label": "the monster is hostile"},
+    {"until": "GlobalGT(\"DSFAILS\",\"GLOBAL\",0)", "timeout": 30000},
+    {"do": "ActionOverride(\"DS150\",SetGlobal(\"DSPSP\",\"LOCALS\",10))", "who": 0},
+    {"py": "import GemRB\nfor v in ('DSUSES', 'DSU161', 'DSF161', 'DSFAILS'):\n    GemRB.SetGlobal(v, 'GLOBAL', 0)"},
+    {"until": "GlobalGT(\"DSFAILS\",\"GLOBAL\",1)", "timeout": 40000},
+    {"wait": 25000},
+    {"py": "import GemRB\nprint('DSHARNESS fails', {v: GemRB.GetGameVar(v) for v in ('DSUSES', 'DSU161', 'DSF161', 'DSFAILS')})"},
+    {"expect": "Exists(\"DS150\")", "label": "the monster is still there"},
+    {"expect": "Global(\"DSF161\",\"GLOBAL\",2)", "label": "a pool of 10 pays exactly 2 failed Psychic Crush checks (3 each, half of 7), then cannot pay one more"},
+    {"expect": ["Global(\"DSU161\",\"GLOBAL\",0)", "Global(\"DSUSES\",\"GLOBAL\",0)"], "label": "a failed check casts nothing"},
+    {"py": "import GemRB\nGemRB.SetGlobal('DSPSFORCE', 'GLOBAL', 1)"},
+    {"do": "ActionOverride(\"DS150\",SetGlobal(\"DSPSP\",\"LOCALS\",60))", "who": 0, "time": 500},
+    {"until": "GlobalGT(\"DSU161\",\"GLOBAL\",0)", "timeout": 30000},
+    {"expect": "GlobalGT(\"DSU161\",\"GLOBAL\",0)", "label": "with the check passing it uses Psychic Crush"},
+    {"shot": "used"}
+  ]
+}
