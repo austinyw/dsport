@@ -23,7 +23,7 @@ Split from [ds1-default-party-uncaptured-books](/tasks/ds1-default-party-uncaptu
 In DOSBox: Start game with an empty party, USE, pick each member and step through every PSIONIC discipline: K'Ratchek (each discipline besides Metabolic), Gerakis, Cermak, Cilla. Save the screenshots under `ref/captures/` and list them in `.okf/reference/ds1-captures.md`, then set this task `open`.
 
 ## Captures (user, 2026-12-11)
-`ref/captures/ds1-gog-2026-12-11/` (listed in [ds1-captures](/reference/ds1-captures.md)): 029 Gerakis Kinetics (4 icons), 030 Gerakis Telepath (1), 031 K'Ratchek Kinetics (3), 032 K'Ratchek Metabolic (1), 033 K'Ratchek Telepath (3), 034 Cermak Metabolic (4), 035 Cermak Telepath (1), 036 Cilla Telepath (5). Not captured: Gerakis Metabolic, Cermak Kinetics, Cilla Kinetics and Metabolic (presumably they have no powers there: the discipline button steps only through the ones shown; confirm if a scenario check depends on it).
+`ref/captures/ds1-gog-2026-12-11/` (listed in [ds1-captures](/reference/ds1-captures.md)): 029 Gerakis Kinetics (4 icons), 030 Gerakis Telepath (1), 031 K'Ratchek Kinetics (3), 032 K'Ratchek Metabolic (1), 033 K'Ratchek Telepath (3), 034 Cermak Metabolic (4), 035 Cermak Telepath (1), 036 Cilla Telepath (5). Not captured: Gerakis Metabolic, Cermak Kinetics, Cilla Kinetics and Metabolic (they have no powers there: the USE screen's discipline button skips a discipline with no powers; user, 2026-12-11).
 
 ## Do (agent, after the captures)
 Match the icons as the parent task describes (crop the list pane, compare every 16x16 `extract/ds1/img/resource/icon/*.png`, exact RGB over non-zero pixels; powers are `ICON 3000 + id - 139`), and add the ids to party 6's `psionics`.
