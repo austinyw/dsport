@@ -3,7 +3,7 @@ type: task
 title: 'Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4'
 description: 'In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout.'
 status: draft
-task_state: done
+task_state: open
 parent: follow-order-flaky-under-load
 priority: 3
 size: S
@@ -38,3 +38,9 @@ A suite scenario that fails twice in a row blocks the finish gate for unrelated 
 **Done (agent, 2026-12-11):** the failures were dice, not the spell pick. Main's run archive (`build/harness/runs/*creature_spell_pick`, 2026-12-05..07) had 4 FAILs where a fast bout left Celgor 1-2 casts (`{28: 1}`, `{59: 1, 28: 1}`, `{28: 1, 46: 1}` x2), and the 2026-12-11 timeout was a bout that did not end in 150 s. The scenario now raises the rampager (DS171) and Celgor (DS296) to 999 HP right after the bout starts (as bout_pacing's window does) and waits, instead of for `DSBOUT = 2`, until Celgor has cast 3 kinds of spell (10 `OR(3)` clauses over `DSC009/019/028/046/059`; at most 6 casts, since Fireball x3 + Ice Storm x2 are only 2 kinds); the py assertions are unchanged. The bout's own end stays covered by bout_pacing.
 - Evidence: 4 parallel copies + bout_pacing at -j4: 5/5 PASS, casts `{59,28,46}` x3, `{59,46,9}`. Three consecutive `harness.py --all -j4` runs (203 DS1 scenarios): creature_spell_pick PASS 42 s / 49 s / 30 s, casts `{59:1, 28:1, 46:2}`, `{59:1, 28:3, 46:2}`, `{59:1, 46:1, 9:1}`. Each run ended 200/203: count_creatures_cap, lever_guards, set_door, main's known regression ([baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md)); run 3's other first-pass failures passed on rerun.
 - The 1 s startup crash (0xC0000005) did not recur in these 7 runs, and its run folder was removed with the follow-order worktree, so it has no evidence to file a task on; it was not specific to this scenario (it died before the first step).
+
+## Finish
+
+### Finish refusal 1 (2026-12-11)
+
+Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guards, ds1:set_door
