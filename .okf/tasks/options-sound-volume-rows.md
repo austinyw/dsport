@@ -36,3 +36,4 @@ Both rows change the volume at once and keep it after a restart; the scenario pa
 - Stored as cfg keys (`WriteCfg`), not by `GemRB.SaveConfig` (which would write gem-darksun.ini into the shared game folder, see DSOptions' difficulty note). Kept after a restart: 0.9.5 copies every cfg key into the variables (`core/InterfaceConfig.cpp:327`) and `InitializeVarsWithINI` skips variables already set (`core/Interface.cpp:2349`).
 - `options_display` presses both rows: run log shows `Volume SFX 50 -> 75` and `Volume Music 50 -> 75`, both written to the run's harness.cfg; the scenario PASSes (DS1).
 - Follow-up proposed: [options-sound-row-ambients](/tasks/options-sound-row-ambients.md) (the Sound row leaves ambients and voices at full volume).
+- Gate (`session.py gate --build`, after merging main for `init-queue-lost-on-arrival`'s `count_creatures_cap` fix): DS1 17/17, DS2 12/12 (`ds2_west_gate` flaky, passed on rerun), finish precheck passed.
