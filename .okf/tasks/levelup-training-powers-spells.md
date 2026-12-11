@@ -7,7 +7,7 @@ task_state: proposed
 parent: rules-level-up-all-classes
 priority: 4
 size: M
-depends_on: [rules-level-up-all-classes]
+depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSLevelUp.py, gemrb/GUIScripts/darksun/DSPsionics.py, tests/scenarios]
 tags: [rules, psionics, spells, ui]
 generated:

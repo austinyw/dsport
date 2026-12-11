@@ -7,7 +7,7 @@ task_state: proposed
 parent: rules-level-up-all-classes
 priority: 5
 size: S
-depends_on: [rules-level-up-all-classes]
+depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios]
 tags: [ui]
 generated:

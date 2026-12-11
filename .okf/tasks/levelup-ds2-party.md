@@ -7,7 +7,7 @@ task_state: proposed
 parent: rules-level-up-all-classes
 priority: 4
 size: S
-depends_on: [rules-level-up-all-classes]
+depends_on: []
 touches: [tests/scenarios, tools/levelup_scenarios.py]
 tags: [rules, ds2, ui]
 generated:
