@@ -3,7 +3,8 @@ type: task
 title: 'DS1: which race-12 records are people (Charm/Hold Person)'
 description: 'DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds1_race12_persons, ds1_hold_person_persons_only]
 parent: ds1-spell-target-filters
 priority: 5
 size: S
@@ -48,3 +49,6 @@ Grouped the 48 race-12 records by their OJFF sprite (OJFF +12 BMP) and read thei
 `actors.PERSON_OIDS` holds the yes rows; `cre_general(m, ds2)` writes GENERAL 1 for them in DS1 only (DS2 record ids differ). Scenario `ds1_race12_persons`: a spawned Slave is GENERAL 1 and Hold Person holds it; a Magera is not and stays free.
 
 Side finding: Rogue Shaman 77 is race 1 (a person) but uses the ssurran figure BMP 280 and creature type 19: proposed [ds1-rogue-shaman-ssurran](/tasks/ds1-rogue-shaman-ssurran.md).
+
+## Result
+`actors.PERSON_OIDS` (15 DS1 race-12 records: Blind One, Slaves, Slave Leaders, Workers, Wagon Guard) get GENERAL 1, so Hold/Charm Person take them; Magera, Drummers, Guard 248, the ssurrans, First Folk and Styr stay non-persons (table above). `harness.py --prove ds1_race12_persons`: main's game FAIL 5/7, this build PASS 7/7.
