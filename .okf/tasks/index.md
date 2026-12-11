@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ee340bfb: **1417** untranslated GPL sites (no change since 410e1d2b); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 1db444b4: **4231** untranslated GPL sites (no change since a4a5d68e); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 899 of 1117 tasks done (+28 done, +30 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 900 of 1118 tasks done (+29 done, +31 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -25,7 +25,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S)
-* [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
 * [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M)
 * [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
@@ -176,6 +175,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)](gap-cond-dialog-cell-rest.md) - After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1). (P5, M, from gap-cond-event-cell-dialogs)
 
 ## Done
 
@@ -630,6 +636,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CLONE / TRAP / PLACE_OBJECT at a computed cell or of a computed object (68 sites)](gap-clone-computed-cell.md) - CLONE at a cell held in lnum/gname (51), CLONE of NUMTONAME(lnum) (12), TRAP and PLACE_OBJECT at a computed cell (5). (P4, M)
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
+* [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
 * [DS1 translation gap: DAMAGE and PHYS_DAMAGE (37 sites)](gap-damage.md) - PHYS_DAMAGE(obj, 1000) kills (15 of 21); DAMAGE(gname[5], lnum) hurts the active PC by a computed amount (16). (P4, S)
 * [DS1 translation gap: GIVE of a computed item or to a computed object (70 sites)](gap-give-computed.md) - GIVE(n, gname[7], obj, 9999) creates the used item (33), GIVE(n, obj, gname[7], 9999) gives to the handler object (31), GIVE of NUMTONAME(lnum) (6). (P4, M)
 * [GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation.md) - With CHMB1G1.BAM removed, Player1 in READY stance logged 421 "Couldn't create animationfactory" errors and then GemRB died with an access violation (0xC0000005); find where and whether it is an upstream bug. (P4, M)
