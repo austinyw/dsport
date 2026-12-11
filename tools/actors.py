@@ -258,6 +258,49 @@ def ds1_defenses(m):
     return resists, fx
 
 
+# DS2 creature defenses by special-defense code (combat +0xF, special_def): DS2.EXE's immunity word I and halving word
+# H (ovr28+0x1C52, DS:0x2588 / DS:0x25AC) as decoded in .okf/reference/2e-dark-sun/monster-defenses.md "DS2 codes in
+# DS2.EXE". Physical bits of I protect only with plus bits (9: +1 to hit, 10 and 12: +2, 16: +3; opcode 0x78 P1 =
+# the highest enchantment it ignores); H halves. Negative, death, psionic and "magic" element bits have no GemRB
+# mechanism. Fire/cold also set magic fire/cold, piercing also missile (as ds1_defenses).
+_HALF_FIRE = {F.RES_FIRE: 50, F.RES_MFIRE: 50}
+DS2_CODE_DEFENSES = {   # code: (highest enchantment it ignores or None, resist bytes, immune to poison)
+    1: (None, {**_HALF_FIRE, F.RES_CRUSH: 50}, True),                                  # aurumvorax
+    2: (None, {**_FIRE, **_COLD, F.RES_ACID: 100, F.RES_ELEC: 100, F.RES_SLASH: 50}, True),  # giant skeleton
+    3: (None, {**_FIRE, **_COLD, F.RES_ELEC: 50}, True),                               # magma golem
+    4: (None, {**_FIRE, F.RES_SLASH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}, False),  # shambling mound
+    5: (None, _FIRE, False),                                                           # tarrasques, Traxiss, snake
+    6: (None, {**_HALF_FIRE, F.RES_COLD: 50, F.RES_MCOLD: 50, F.RES_ELEC: 50}, False),  # kartang
+    7: (None, _COLD, True),                                                            # skeleton warrior
+    9: (0, {}, False),                                                                 # lesser elementals
+    10: (1, {}, False),                                                                # greater elementals
+    11: (None, {}, True),                                                              # obsidian golem, devourer
+    12: (1, _FIRE, False),                                                             # int.devourer, scout
+    13: (None, {**_COLD, F.RES_ELEC: 100}, True),                                      # lord warrior
+    15: (None, _FIRE, False),                                                          # fire drake
+    16: (2, {**_FIRE, **_COLD, F.RES_ELEC: 100, F.RES_ACID: 100}, True),               # rybochka
+}
+DS2_UNDEAD_RACE = 9   # 2e undead (MM skeleton/zombie): immune to sleep, charm, hold; the DS1 race-9 list
+
+
+def ds2_defenses(m):
+    """(CRE resist bytes, EFF v1 blocks) for DS2 monster record `m` from DS2_CODE_DEFENSES and its magic resistance."""
+    if not m:
+        return {}, []
+    plus, resists, poison = DS2_CODE_DEFENSES.get(m.get('special_def') or 0, (None, {}, False))
+    resists = dict(resists)
+    if m.get('magic_resist'):
+        resists[F.RES_MAGIC] = m['magic_resist']
+    undead = m.get('race') == DS2_UNDEAD_RACE
+    ops = {OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_DRAIN} if undead else set()
+    if poison or undead:
+        ops.add(OP_POISON)
+    fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
+    if plus is not None:
+        fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
+    return resists, fx
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -423,7 +466,7 @@ class ActorBuilder:
         # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
         psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
         psi_init = self.psi_script(m) if psi else ''
-        resists, defenses = ds1_defenses(m) if not self.g.ds2 and oid not in self.invisible else ({}, [])
+        resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
