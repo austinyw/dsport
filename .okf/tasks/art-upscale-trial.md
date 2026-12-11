@@ -7,7 +7,7 @@ task_state: open
 priority: 6
 size: M
 depends_on: []
-touches: [tools, .okf/ideas/art-tools.md]
+touches: [tools/art_upscale.py, .okf/ideas/art-tools.md, .okf/tasks/art-upscale-choice.md]
 tags: [art]
 generated:
   by: claude-code/claude-opus-5-5
