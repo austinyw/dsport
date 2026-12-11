@@ -1114,19 +1114,99 @@ def _region_cmp(l, op, r, env, chunk):
 
 # ------------------------------------------------------------------ party money (gname[10])
 REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
+VAR_VALUES = {}                             # var_key -> frozenset of every constant it is ever SET to
+                                            # (only variables written by constant SETs alone; scan_var_values)
+MAX_VAR_VALUES = 8                          # a computed money test branches on at most this many values
+
+
+def scan_var_values(gpldata, field_types):
+    """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
+    anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
+    drops the variable. 0 is always in the set (an unset global reads 0)."""
+    import gplir
+    seen, bad = {}, set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',)
+                        and t[1] in ('gnum', 'gbignum', 'lnum', 'lbignum')):
+                    continue
+                if ins.name == 'SET':
+                    k = var_key(t, cid)
+                    v = unwrap(ins.args[1])
+                    if v[0] == 'num':
+                        seen.setdefault(k, {0}).add(v[1])
+                    else:
+                        bad.add(k)
+                elif ins.name.endswith('='):
+                    bad.add(var_key(t, cid))
+    VAR_VALUES.clear()
+    VAR_VALUES.update({k: frozenset(v) for k, v in seen.items() if k not in bad})
+    return dict(VAR_VALUES)
+
+
+def _vars_in(e):
+    if not isinstance(e, tuple):
+        return []
+    if e[:1] == ('var',):
+        return [e]
+    return [v for x in e for y in (x if isinstance(x, list) else [x]) for v in _vars_in(y)]
+
+
+def _money_lit(o, c):
+    lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
+           '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
+    return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
 
 
 def _money_cmp(l, op, r, env, chunk):
-    """gname[10] compared with a constant -> PartyGold/GT/LT formula, else None."""
+    """gname[10] compared with a constant -> PartyGold/GT/LT formula. Compared with an expression of one
+    variable that only ever holds a few constants (VAR_VALUES, task gap-cond-money-computed): one
+    `Global(var,v) PartyGold..(b at v)` case per value, ORed. Else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_MONEY:
             c = static(b, env, chunk)
-            if not isinstance(c, int):
+            if isinstance(c, int):
+                return _money_lit(o, c)
+            vs = {var_key(v, chunk): v for v in _vars_in(b)}
+            if len(vs) != 1:
                 return None
-            lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
-                   '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
-            return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
+            (k, v), = vs.items()
+            vals = VAR_VALUES.get(k)
+            if k in env or not vals or len(vals) > MAX_VAR_VALUES:
+                return None                 # a path value (OPAQUE, STALE, ...) or no small constant set
+            name = var_name(v[1], v[2], chunk)
+            pos, neg = [], []
+            for x in sorted(vals):
+                c = static(b, {**env, k: x}, chunk)
+                if not isinstance(c, int):
+                    return None
+                other = ('not', ('lit', f'Global("{name}","GLOBAL",{x})'))
+                pos.append(('or', [other, _money_lit(o, c)]))
+                neg.append(('or', [other, ('not', _money_lit(o, c))]))
+            return exclusive_cases(('and', pos), ('and', neg))
     return None
+
+
+COMPLEMENT = {}                             # frozenset of the clause texts of f -> simplified !f (exclusive_cases)
+
+
+def exclusive_cases(pos, neg):
+    """pos = AND_v(!Global(x,v) | p_v) over every value x can hold (it holds exactly one), neg the same with
+    !p_v. Then !pos == neg, which simplify uses (also when pos is part of a bigger AND) instead of De Morgan,
+    which gives OR_v(Global(x,v) & !p_v),
+    2^n clauses in CNF (6 values made GPL 84's dialog test 'too big for CNF'; task gap-cond-money-computed)."""
+    sp, sn = simplify(pos), simplify(neg)
+    for f, g in ((sp, sn), (sn, sp)):
+        if f[0] == 'and':
+            COMPLEMENT[frozenset(formula_text(q) for q in f[1])] = g
+    return sp
 
 
 # ------------------------------------------------------------------ object fields (obj_special(n).f)
@@ -2213,6 +2293,13 @@ def _simplify(f):
             return _Simple(('const', not p[1]))
         if p[0] == 'not':
             return simplify(p[1])
+        if p[0] == 'and' and COMPLEMENT:
+            texts = [formula_text(q) for q in p[1]]
+            have = set(texts)
+            for group, comp in COMPLEMENT.items():
+                if group <= have:          # !(rest & group) == !rest | comp (exclusive_cases)
+                    rest = [q for q, t in zip(p[1], texts) if t not in group]
+                    return simplify(('or', [('not', ('and', rest)), comp]) if rest else comp)
         if p[0] in ('and', 'or'):         # De Morgan
             return simplify(('or' if p[0] == 'and' else 'and', [('not', q) for q in p[1]]))
         return _Simple(('not', p))
