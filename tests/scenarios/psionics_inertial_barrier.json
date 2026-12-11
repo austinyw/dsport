@@ -1,0 +1,32 @@
+{
+  "name": "psionics_inertial_barrier",
+  "about": "Inertial Barrier (DSPS144) stops every missile, as DS1's Protection from Missiles (28, 80F5:14E5), and a missile hits only its target (task psionics-pk-detonate-break-missile-stop). Every ranged weapon header fires the port's own projectile DSPWEAPN (projectl.ids 200, no .PRO: GemRB's default single-target projectile); before, its field 2 named projectl.ids row 1, the area projectile DSPB040, so a thrown chatkcha burst over everyone within 120 px. Player2 jumps 200 px east of Player1 and Player3 60 px south of Player2; everyone gets 999 HP and Player1 luck +20 (every attack hits) and a chatkcha (DI01010, thrown). Player1 attacks Player2: Player2 loses HP and Player3, inside the old burst, loses none. Then Player2 uses Inertial Barrier (opcode 83 against projectile 200) and Player1 attacks again for 15 s: Player2 loses no HP and GemRB logs 'Resisted by projectile'. The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "JumpToPoint([2300.1060])", "who": 2},
+    {"do": "JumpToPoint([2300.1120])", "who": 3},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS, IE_DAMAGELUCK\nimport GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ApplyEffect(1, 'LuckModifier', 20, 0)\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI01010', weapon)\nGemRB.SetEquippedQuickSlot(1, 0)\nprint('weapon', GemRB.GetSlotItem(1, weapon)['ItemResRef'])\nfor pc in (2, 3):\n    GemRB.SetVar('DSHP%d' % pc, GemRB.GetPlayerStat(pc, IE_HITPOINTS))", "time": 200, "label": "Player1 throws a chatkcha, everyone has 999 HP"},
+    {"do": "Attack(Player2)", "who": 1},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) < GemRB.GetVar('DSHP2'), 'the chatkcha has not hit Player2 yet'", "retry": 15000, "label": "the thrown chatkcha hurts Player2"},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.ExecuteString('ClearActions(Player1)')\nhp3 = GemRB.GetPlayerStat(3, IE_HITPOINTS)\nprint('Player3 hp', hp3, 'was', GemRB.GetVar('DSHP3'))\nassert hp3 == GemRB.GetVar('DSHP3'), 'the missile at Player2 hurt Player3 60 px away (an area projectile)'", "time": 200, "label": "the missile hits only its target: Player3, 60 px from Player2, loses no HP"},
+    {"wait": 2000},
+    {"do": "ForceSpellRES(\"DSPS144\",Player2)", "who": 2},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.ExecuteString('ClearActions(Player1)')\nGemRB.SetVar('DSHP2', GemRB.GetPlayerStat(2, IE_HITPOINTS))\nprint('Player2 hp under the barrier', GemRB.GetPlayerStat(2, IE_HITPOINTS))", "time": 200},
+    {"do": "Attack(Player2)", "who": 1},
+    {"wait": 15000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.ExecuteString('ClearActions(Player1)')\nhp2 = GemRB.GetPlayerStat(2, IE_HITPOINTS)\nprint('Player2 hp after 15 s of missiles', hp2, 'was', GemRB.GetVar('DSHP2'))\nassert hp2 == GemRB.GetVar('DSHP2'), 'a missile hurt Player2 through Inertial Barrier'", "time": 200, "label": "Inertial Barrier (DSPS144): 15 s of chatkcha hits do Player2 no harm"},
+    {"log": "Resisted by projectile", "label": "GemRB resisted the missile's damage by its projectile (opcode 83)"},
+    {"shot": "after_barrier"}
+  ]
+}
