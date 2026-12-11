@@ -3,7 +3,8 @@ type: task
 title: 'Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants'
 description: 'Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds2_tarrasque_psionic_immunity]
 parent: monster-psionic-immunity
 priority: 5
 size: S
@@ -30,6 +31,8 @@ Following the books changes DS2's behaviour, so it needs the user's call
 ## Do
 1. User: book (immune) or DS2.EXE (not immune)?
 2. If book: a name list (Tarrasque, Bit o'Tarrasque, the desert giants), not code 5 in `actors.PSI_IMMUNE_DS2_CODES`: code 5 is a shared fire-immunity code that also covers Traxiss (a giant snake, the Yuan-ti Tunnels' Pool of Heroism keeper) and the Giant Snakes, which are not tarrasques; scenario.
+
+Result (2026-12-11): `actors.PSI_IMMUNE_DS2_NAMES` (Tarrasque, Bit o'Tarrasque) gets the 0xCD Protection:SecondaryType 14 in `ds2_defenses`; the Beasthead Giant (the only giant in DS1/DS2) gets a save in the book, not immunity, so it is left to [beasthead-giant-psionic-save](/tasks/beasthead-giant-psionic-save.md). `harness.py --prove ds2_tarrasque_psionic_immunity`: main's game FAIL (Ego Whip puts the tarrasque to sleep), this build PASS 5/5.
 
 ## Done when
 The decision is recorded and, if "book", those monsters ignore the psionic SPLs.
