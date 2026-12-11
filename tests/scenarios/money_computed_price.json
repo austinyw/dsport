@@ -114,6 +114,15 @@
     {
       "expect": "Global(\"L088F23\",\"GLOBAL\",1)",
       "label": "with 20,000 >= 18,000 the deal goes through (lflag 23 set)"
+    },
+    {
+      "until": "PartyGold(2000)",
+      "timeout": 10000,
+      "label": "'Goodbye.' (s28) ran CHANGE_MONEY(lbignum[0] * -1) (GPL 88@0x00aa: DSGOLD = -L088B00, GiveObjectGoldGlobal + GivePartyGoldGlobal): 18,000 paid"
+    },
+    {
+      "py": "from ie_stats import IE_GOLD\nassert GemRB.GameGetPartyGold() == 2000, GemRB.GameGetPartyGold()\nfor i in range(1, GemRB.GetPartySize() + 1):\n    assert GemRB.GetPlayerStat(i, IE_GOLD) == 0, 'Player%d gold %d' % (i, GemRB.GetPlayerStat(i, IE_GOLD))",
+      "label": "exactly 18,000 left the party, and no party member's own gold moved"
     }
   ]
 }
