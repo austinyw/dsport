@@ -3,7 +3,7 @@ type: task
 title: 'Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)'
 description: 'The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: S
 parent: installer-player-defaults
@@ -25,3 +25,14 @@ generated:
 
 ## Done when
 Each launcher started the game at least once on its OS, or the gaps are written down here.
+
+## Agent check (2026-12-11)
+What an agent could check, and the gaps:
+- **Linux code path on real Linux**: in WSL Ubuntu (Python 3.14.4), `shortcut.make('ds1', '/opt/Gem RB/gemrb', '<home>/.local/share/dsport/darksun-ds1.cfg')` with `DS_SHORTCUT_DIR=build/launch-wsl` wrote `dsport-ds1.desktop` (mode 755): `Exec="/opt/Gem RB/gemrb" -c /home/p/.local/share/dsport/darksun-ds1.cfg`, `Path=/opt/Gem RB`, `Categories=Game;RolePlaying;`. `shortcut.py --selftest` prints `ok` under Linux too.
+- **Not checked by an agent**: WSL has no `desktop-file-validate` (installing it needs sudo), no GemRB and no desktop menu, so neither the menu entry nor a launch was tried. No macOS here, so the `.command` file is only selftested. The Windows desktop / Start-menu .lnk cannot be written or opened by an agent (auto-mode guard, claude_guard.py).
+
+## Open for the user
+1. Windows: from an unpacked release (or `install.exe`) run the installer with no path options; double-click the desktop and the Start-menu "Dark Sun - Shattered Lands (GemRB)" (and DS2's) shortcut: does the game open at the start menu?
+2. Linux (a real desktop, with a GemRB package): after `install.py`, does "Dark Sun - Shattered Lands (GemRB)" show in the applications menu and start the game? Optional: `desktop-file-validate ~/.local/share/applications/dsport-ds1.desktop`.
+3. macOS, if available: does `~/Desktop/Dark Sun - Shattered Lands (GemRB).command` start the game from Finder (Gatekeeper may ask once)?
+Write each answer here; any failure becomes a fix task.

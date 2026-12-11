@@ -1,0 +1,30 @@
+---
+type: task
+title: 'DS2: book target rules for Charm Person, Haste and Slow'
+description: 'Give DS2 spells the book target rules ds1-spell-target-filters recorded: Charm Person (DSSP003) persons only (opcode 5 param1 = GENERAL 1, which actors.cre_general now writes for DS races 1-7), Haste (30) and Slow (37) the creatures in the area closest first, any side, instead of an allies circle and everyone.'
+status: draft
+task_state: proposed
+parent: ds1-spell-target-filters
+priority: 4
+size: S
+touches: [tools/spells.py]
+tags: [rules, spells, ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-11T00:00:00Z
+---
+
+# DS2: book target rules for Charm Person, Haste and Slow
+
+## Context
+[ds1-spell-target-filters](/tasks/ds1-spell-target-filters.md) (user decision 2026-12-11: the books' target rules) built them for DS1's SPLs and marks persons (DS races 1-7) GENERAL 1 HUMANOID in both games' CREs, and every PC but a thri-kreen. DS2's SPLs were left as they were: DSSP003 Charm Person charms anyone (Dark Sun boxed set PDF p92: PC races except thri-kreen, plus belgoi), Haste 30 is an allies-only circle (PHB p307: 1 creature/level in the area, closest to the centre first, any side).
+
+## Why
+The same book rule in both games; DS2's Charm Person on a monster should do nothing.
+
+## Approach
+1. DSSP003: `cond(5, FIGHT, p1=1)` (GemRB `fx_set_charmed_state` skips a target whose GENERAL is not param1). Check DS2's race codes (charrec +0x12) 1-7 are the PC races for its people (the race-12/15 NPCs stay non-persons unless checked).
+2. Haste/Slow: decide whether "any side" is wanted for a buff the caster aims (a user question if unclear); GemRB cannot cap the count at 1/level.
+
+## Done when
+A DS2 scenario shows Charm Person charming a person and not a monster.
