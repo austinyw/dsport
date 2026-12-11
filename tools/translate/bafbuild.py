@@ -1421,6 +1421,32 @@ def shared_resets(paths, guard_len, dlg_guard):
     return common, cond
 
 
+HOLD = 'NoAction()'
+_INSTANT_SET = re.compile(r'(?:SetGlobal|SetGlobalTimer|SetGlobalRandom)\("([^"]+)","([^"]+)"')
+_VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
+
+
+def queue_holds(blocks, guard):
+    """For each (cond, acts, side) block: True when it is a Continue() block that sets, with an instant action
+    (instant.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
+    GemRB runs an instant action at once when the queue is empty (`Scriptable::AddAction`), so such a block run
+    first in a pass changed the variable before the later blocks were tested: D1RG1E's init side block set
+    GN095 = 26 and its spawn blocks (`Global("GN095","GLOBAL",255)`) never matched (task
+    init-queue-lost-on-arrival). A leading non-instant `NoAction()` (HOLD) is queued instead, and every action
+    behind it waits in the queue until the pass is over, as the side and prefix blocks assume."""
+    def key(m):
+        return (m.group(1).upper(), m.group(2).upper())
+    reads = []
+    for cond, _, _ in blocks:
+        reads.append({key(m) for m in _VAR_READ.finditer(cond or '')})
+    gread = {key(m) for m in _VAR_READ.finditer('\n'.join(guard))}
+    out = []
+    for i, (_, acts, side) in enumerate(blocks):
+        later = set(gread).union(*reads[i + 1:]) if side else set()
+        out.append(side and any(key(m) in later for a in acts for m in [_INSTANT_SET.match(a)] if m))
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
@@ -1460,7 +1486,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 continue
             if i == 0:
                 break
-    for cond, acts, side in blocks:
+    hold = queue_holds(blocks, guard)
+    for (cond, acts, side), held in zip(blocks, hold):
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += dialog_wait()
@@ -1468,7 +1495,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
         if side:
-            out += ['    ' + a for a in drop_dead_sets(list(acts))]
+            out += ['    ' + a for a in ([HOLD] if held else []) + drop_dead_sets(list(acts))]
         else:
             acts = drop_dead_sets(list(head) + list(acts) + list(tail))
             out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
