@@ -41,6 +41,7 @@ WINDOW_IDS = {
 	"DSABIL": 82,           # DSActionBar's abilities chooser
 	"WIN_SPELLBOOK": 83,    # DSSpellbook
 	"DSKEYS": 84,           # DSHotkeys' key list
+	"WIN_JRNL": 85,         # DSJournal
 }
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME = "DSUPFRM"
