@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main'
 description: 'main''s DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -65,6 +65,8 @@ this worktree and set `task_state: done` once it prints "finish precheck passed"
 Reopened by the user (2026-12-11 09:10): D: has 117 GB free again (merged-PR GemRB builds removed from
 `gemrb-build`) and the workers were stopped. The worktree is gone: claim the task again, rebuild, rerun the gate,
 and set `task_state: done` once it passes.
+
+Result (2026-12-11, rerun): the fix (`bafbuild.instant_hits`) is already on main (merge 02251b3d); this branch adds no code. Fresh `build_game.py ab` (rc=0) at main cb20b46f, then `harness.py` each: count_creatures_cap PASS 3/3, lever_guards PASS 8/8, set_door PASS 7/7. `session.py gate --build`: no game needs a receipt (no build input, test or run tool changed).
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
