@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)'
 description: 'Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144).'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 parent: gap-cond-event-registers
@@ -36,7 +36,10 @@ These sites leave the todo reports, a scenario covers one (Ssurran's 18,000 coun
 - `core.scan_var_values` (run by `driver.Ctx`) records, per gnum/gbignum/lnum/lbignum, the constants every SET writes (0 always added); any `+=`-style write or non-constant SET drops the variable. `_money_cmp` turns `gname[10] op b(var)` with an unknown path value and at most 8 values into `AND_v(!Global(var,v) | PartyGold..(b at v))`.
 - Negation: De Morgan on that AND gives `OR_v(Global & !p)`, 2^n CNF clauses; the first build made GPL 84 (6 values) "condition too big for CNF". `core.exclusive_cases` registers the complement `AND_v(!Global(var,v) | !p_v)` (valid because the variable holds exactly one of the values) in `COMPLEMENT`, and `simplify`'s `not` uses it, also when the AND is part of a bigger conjunction.
 - TODOs gone: DS1 G0840001/S0845DFF (GPL 84), G0880001 (GPL 88), G141091E (GPL 141); DS2 G1220001/S238D79E (GPL 122, two sites each), G1280001 (GPL 129). No other todo line changed (diff of `work/ds1|ds2/merged/todo` against main).
-- Left: variables also set from `gname[10]` or arithmetic: DS1 GPL 24, 65; DS2 GPL 46/54 (`WORD-=` on gnum[48]), 144, 157, 229, 230 -> [gap-cond-money-runtime-var](/tasks/gap-cond-money-runtime-var.md).
+- (first attempt; superseded below for DS1 GPL 24/65 and DS2 GPL 144) Left: variables also set from `gname[10]` or arithmetic: DS1 GPL 24, 65; DS2 GPL 46/54 (`WORD-=` on gnum[48]), 144, 157, 229, 230 -> [gap-cond-money-runtime-var](/tasks/gap-cond-money-runtime-var.md).
+- **After verifier fail 1 (agent, 2026-12-11):** all named sites are translated here. `dlgbuild.pay_at_most`: GPL 24 `IF gold < v: v = gold; v *= -1; CHANGE_MONEY(v)` becomes one `_money_computed(v * -1)` (GemRB stops gold at 0; before, the dropped `*= -1` paid the fine TO the party). `core.scan_var_values` follows guarded steps `IF (v op K) { v +=/-= c }` (`_guarded_step`), so GPL 65 lbignum[0] has 17 values; `MAX_VAR_VALUES` 8 -> 24 (largest money sites: DS1 GPL 65 = 17, DS2 GPL 144 = 11).
+- Todo delta (sorted unique `work/<game>/src/todo` lines, main c6662cc3 vs this branch): DS1 1395 -> 1388 sites (gone: GPL 65@0x0799, 84@0x1c6d x2, 88@0x0cc9, 141@0x186f, GPL 24@0x0cc8/0x0ccb/0x0cd1 in S0244654/S02448AC/S024B5FA); DS2 4182 -> 4178 (gone: GPL 122@0x179a/0x17ca x2 dialogs, 129@0x16c6, 144@0x2095 in S144341A/S1444872). No line added in either game. The follow-up [gap-cond-money-runtime-var](/tasks/gap-cond-money-runtime-var.md) now holds only DS2 GPL 46/54/157/229/230, which were not in this task's list.
+- Gate (`session.py gate --build`, 2026-12-11): DS1 16/16 passed; DS2 see the receipt.
 - Scenario `money_computed_price` (proved: main's game FAIL, this build PASS): Ssurran's 18,000 counter-offer, then "Twenty-five thousand for a rock!" reaches menu s24 where the price is no longer static; with 16,000 "It's a deal!" now says "You don't have the money!" (main sold it), with 20,000 it sells.
 
 ## Verifier
