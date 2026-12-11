@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at cb20b46f: **1381** untranslated GPL sites (-14 since 02251b3d); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 277, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at c6662cc3: **4182** untranslated GPL sites (+1 since 2bb8e60c); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 919 of 1135 tasks done (+48 done, +48 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 5debc67e: **1374** untranslated GPL sites (-7 since cb20b46f); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 5373950c: **4157** untranslated GPL sites (-25 since c6662cc3); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 920 of 1136 tasks done (+49 done, +49 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -89,7 +89,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ship: cherry-pick GemRB #2649 (gear parts colour from their own stat bytes)](ship-gear-palette-shift.md) - The merged upstream gear-palette fix (#2649, 282f8c040) is not on the ship branch yet; sprite3d-gear-steel-flag-drop dropped the port workaround, so ship-install shows rendered gear pale until it is cherry-picked. (P6, S)
 * [Cut whole reads of task files](task-file-read-share.md) - Since 2026-12-06 reading .okf/tasks/*.md is 8.7 M tokens carried (6.8% of worker output, 270 calls), the largest doc-read item left after kb.py --section. (P6, S)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
-* [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
 * [UI mix: drop the demo pause/M/C/I buttons from the message log](ui-log-demo-buttons.md) - The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art. (P6, S)
 * [UI mix: the portrait column cuts long HP lines](ui-portrait-column-hp-line-width.md) - A 3-digit HP line ("165/165 Okay") is wider than the 122 px label in the 150 px portrait column, so its status word is cut off (seen in DS2, where PCs reach 3-digit HP). (P6, S)
 * [Weapon breakage: off-hand weapons](weapon-break-offhand.md) - DSWeaponBreak.py counts hits only for the equipped main-hand weapon; a breakable weapon in the off-hand slot never breaks on Hard/Hideous. (P6, S)
@@ -177,6 +176,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)](gap-cond-money-runtime-var.md) - Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task's list) stay TODO after gap-cond-money-computed. (P4, S, from gap-cond-money-computed)
 
 ### other
+* [UI mix: journal tabs that show the open section, and a scrollbar](ui-journal-tabs-polish.md) - The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar. (P7, S, from ui-journal-window)
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
 * [Difficulty: play the chosen voice clip on each level change](difficulty-voice-cues-apply.md) - Once the user has picked the four clips in difficulty-voice-cues, convert them in the build and play the level's clip from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S, from difficulty-voice-cues)
 * [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S, from ds2-windowed-c0000409-parallel-crash)
@@ -988,6 +988,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
 * [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
+* [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
 * [UI mix: area map window in a DS frame](ui-map-window.md) - The area map window (party position, notes) in a DS frame. (P6, M)
 * [UI mix: check the portrait column in DS2](ui-portrait-column-ds2.md) - Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim. (P6, S)
 * [UI mix: character record window with DS stats](ui-record-window.md) - A character record that shows DS1 stats: race, classes and levels, abilities, THAC0, saves, proficiencies, thief skills, psionics and PSPs, in DS art. (P6, M)
