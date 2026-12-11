@@ -8,6 +8,7 @@ priority: 3
 size: S
 depends_on: []
 touches: [tools/dsimg.py, tools/region.py, tools/rgn2area.py]
+verify_none: area art orientation; no scenario sees wall pixels, proven by the before/after shots in work/ds1-canyon-edges for the user
 tags: [ds1, art, areas, bug]
 generated:
   by: claude-code/claude-opus-5-5
