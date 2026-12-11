@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: weapon breakage, build'
 description: 'Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: difficulty-gear-degradation
 priority: 5
 size: M
@@ -40,3 +40,5 @@ Scenario (with the chance forced high, or the roll stubbed through the table): o
 - Design change from the parent (FYI): no opcode 187 LOCALS and no party BCS. A GUIScript timer, `gemrb/GUIScripts/darksun/DSWeaponBreak.py` (installed from `Game.py`, as DSRearAttack), counts the flag effects on each PC's equipped weapon with `GemRB.CountEffects` (source = the weapon) and rolls on Hard/Hideous. Python can't read an actor's LOCALS, and it can swap the item in its own slot (`RemoveItem` + `CreateItem`) and fill the message tokens, which a BCS can't do without per-item blocks. No native route sees the damage roll in 0.9.5.
 - Scenarios `weapon_break` (DS1) and `ds2_weapon_break`: the roll stubbed to always succeed; Balanced counts hits but never rolls; Hard and Hideous break on the first hit into Broken Weapon in the same slot with the message; the metal, magical, launcher, thrown (and DS1 sling) test items are not in the table and carry no flag.
 - Main hand only: off-hand follow-up [weapon-break-offhand](/tasks/weapon-break-offhand.md) (proposed).
+
+Result: done (2026-12-11). Breakable melee weapons (DS1 12, DS2 13) flag hits; DSWeaponBreak.py rolls 1 in 20 x sides^dice per hit on Hard/Hideous and swaps the weapon for Broken Weapon with "<name>'s <weapon> shatters!". `weapon_break` and `ds2_weapon_break` pass and are proven (FAIL on main's game).
