@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: options_display, ui_spellbook_windows now fail on main'
 description: 'main''s DS1 baseline lost 2 scenario(s) that passed before; merged since: ui-hotkeys, ds1-default-party-uncaptured-books, ds-dim-spoken-choices-enable, ds1-hold-undead-only, music-gm-posix, area3d-kit.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/options_display.json]
 tags: [testing, regression, baseline]
 verify: [options_display, ui_spellbook_windows]
 generated:
@@ -36,3 +36,15 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result (2026-12-11)
+- **options_display**: not a bug in the game. ui-hotkeys (merge cff8a988) added a "Keys: LIST" row as
+  `DSOptionsPanel.KEYS_ROW` (row 5), and step 14 still asserted every row from 3 to `ROWS` was hidden
+  ("planned rows shown"). The step now checks that rows 3-4 are hidden and that row 5 is visible and reads
+  `('Keys', 'LIST')`. Before the fix it failed in both baseline runs; after the fix, `harness.py options_display`
+  passes in this worktree (0/0, 21s).
+- **ui_spellbook_windows**: main had already fixed it by the time this task was claimed.
+  pc-spell-slots-chargen-levelup (344c8cbf, merged after the baseline commit e3bc88c9) rewrote step 19:
+  it now selects Cilla (PC 4) before pressing the Priest button, and the template's stray priest slot is gone.
+  At e3bc88c9 the press found the button disabled in both runs. On this branch (current main plus the fix above),
+  `harness.py ui_spellbook_windows` passes (5/5, 27s). No change was made for it.

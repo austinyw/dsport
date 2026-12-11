@@ -2138,14 +2138,26 @@ FOLLOW_RANGE = 5                               # a follower closes in when farth
 
 def follow_blocks(ctx, oid):
     """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
-    and it is idle and out of range of the target that follow_var picks, it walks to that target. Last in the
-    script, so handlers and events come first; idle, so it never cuts a handler's actions short."""
+    and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
+    beside the GPL handlers; in GemRB the first block that matches while an actor has actions queued Stop()s
+    them unless it is the block that ran last (gemrb-facts, "A script block that matches while the actor has
+    an action"). So the walk block comes before the handlers (a not-in-sight handler that matches on every
+    pass, e.g. GPL 56@0x0605 for Mow, cut the walk and starved a walk block placed last: follow-order-flaky-
+    under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
+    keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
+    (reached only when the walk block no longer matches) clears the flag."""
     out = ''
+    fw = C.follow_walk_var(oid)
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
-        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k})\n'
+        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
                 f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
-                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  ActionListEmpty()\n  !Range({tgt},{FOLLOW_RANGE})\n'
-                f'THEN\n  RESPONSE #100\n    MoveToObject({tgt})\nEND\n')
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","GLOBAL",1)\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    MoveToObject({tgt})\nEND\n')
+    if out:
+        out += (f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
+                f'IF\n  Global("{fw}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",0)\n'
+                f'    Continue()\nEND\n')
     return out
 
 
@@ -2225,6 +2237,38 @@ def bout_blocks(ctx, rid):
             f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 
+def cell_regions(ctx, placed_in):
+    """{rid: {DSC* globals}} the dialogs spoken in each region test (driver.note_cells): the region the dialog
+    was built for, the regions of the scripts that start it, and the regions its speakers are placed in."""
+    out = {}
+    for name, (names, regions) in getattr(ctx, 'dialog_cells', {}).items():
+        rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())}
+        speakers = ctx.speakers.get(name, set())
+        rids |= {rid for rid, placed in placed_in.items() if speakers & placed}
+        for rid in rids:
+            out.setdefault(rid, set()).update(names)
+    return out
+
+
+def cell_blocks(ctx, rid, names):
+    """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = Player1 stands in its
+    cells of this area. At the script's top, ending in Continue(): they must run every tick."""
+    a = ctx.areas[rid]
+    out = ''
+    for name in sorted(names):
+        r = C.cell_rect((a.crop, ctx.scale), C.cell_var_bounds(name))
+        out += f'\n// dialog cell test {name} (gap-cond-event-cell-dialogs)\n'
+        if r is None:                     # no such cell in this area: never true here
+            out += (f'IF\n  Global("{name}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",0)\n    Continue()\nEND\n')
+            continue
+        box = 'Player1[%d.%d.%d.%d]' % r
+        for v, cond in ((1, f'Exists({box})'), (0, f'!Exists({box})')):
+            out += (f'IF\n  !Global("{name}","GLOBAL",{v})\n  {cond}\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",{v})\n    Continue()\nEND\n')
+    return out
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -2254,6 +2298,31 @@ def use_toggle(ctx, area, oid):
 
 
 REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
+# DSUN.EXE's rest (segment 38 entry 0, file 0x8066d; ds1-rest-cures-poison): with a standing cleric or druid above
+# level 4, each member gets Cure Disease, Remove Curse and Remove Paralysis (powers 0x60, 0x67, 0x69 = SPIN 97,
+# 104, 106, cast through 0x5b8:0x20 by the helper at 0x809a2). The port's curses and paralyses are all timed and
+# run out over the rest's 8 hours; its disease (Cause Disease, opcode 78) lasts until cured, so Cure Disease is
+# the one to cast. A druid above 6 also casts Neutralize Poison (0x76 = SPIN 119), but DS1 then hurts every
+# member poisoned when the rest began for 1000 (0x4e0:0x61 = seg 5 entry 0x18da, plain damage) from conditions
+# it copied before the cures, so the cure saves no one; the port's Poison already kills when the rest's 8 hours
+# pass its delayed 1000 damage, and casting Neutralize Poison here could beat it, so it is left out.
+REST_CURES = ('DSSP097',)
+REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine mapping"); LevelInClass reads combos
+REST_CURE_LEVEL = 5
+
+
+def rest_cure_blocks():
+    """Global-script blocks: after a rest, each living party member who is a cleric or druid of REST_CURE_LEVEL+
+    casts the rest cures on every party slot (DS1 takes the best level of the standing members; a second healer
+    casts them again, which changes nothing)."""
+    out = [f'// DS1 rest cures: a living cleric or druid of level {REST_CURE_LEVEL}+ cures disease '
+           f'(bafbuild.REST_CURES)\n']
+    acts = ''.join(f'    ApplySpellRES("{s}",Player{k})\n' for s in REST_CURES for k in range(1, 7))
+    for p in range(1, 7):
+        cls = ''.join(f'  LevelInClassGT(Player{p},{REST_CURE_LEVEL - 1},{c})\n' for c in REST_HEALERS)
+        out.append(f'IF\n  PartyRested()\n  !StateCheck(Player{p},{C.STATE_DEAD})\n  OR({len(REST_HEALERS)})\n{cls}'
+                   f'THEN\n  RESPONSE #100\n{acts}    Continue()\nEND\n')
+    return out
 
 
 def rest_baf(ctx, src_dir, extra=''):
@@ -2274,6 +2343,7 @@ def rest_baf(ctx, src_dir, extra=''):
                           (f'GlobalLT("{t}","GLOBAL",{shift + 1})', f'SetGlobal("{t}","GLOBAL",1)')):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
+    out += rest_cure_blocks()
     _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
     return len(timers)
 
@@ -2574,7 +2644,8 @@ def translate_inits(ctx, regions, src_dir):
     # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):
         if oid in actors or oid in ctx.creatures:
-            blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
+            # after USE/LOOK (-1), before the handlers (0..): see follow_blocks
+            blocks.setdefault(('actor', oid), []).append((-0.5, follow_blocks(ctx, oid)))
         else:
             todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
                                                         'placed in no built area, and no translated CLONE/TRANSFORM '
@@ -2641,11 +2712,12 @@ def translate_inits(ctx, regions, src_dir):
             out[k] = name
         else:
             area_extra[k] = text
+    cells = cell_regions(ctx, placed_in)
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
-        # end without Continue() and would hold them off while they match)
-        _write(bdir, ctx.areas[rid].name, ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        # end without Continue() and would hold them off while they match); the dialog cell globals above all
+        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
