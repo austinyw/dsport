@@ -6,14 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 7d5c7e41: **1417** untranslated GPL sites (no change since 91b62d42); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 8d34a854: **1417** untranslated GPL sites (no change since 7d5c7e41); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at caf479b0: **4231** untranslated GPL sites (-6 since 0813e5af); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 883 of 1104 tasks done (+12 done, +17 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 883 of 1105 tasks done (+12 done, +18 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
-* [DS1 areas: the canyon/cliff edge pieces are drawn upside down](ds1-canyon-edges-upside-down.md) - The rim pieces along canyon and cliff edges in DS1 areas (seen on D1RG02) are still upside down after image-orientation-by-encoding; find which chunk type they come from, flip it by the right rule, and prove it with a before/after shot. (P3, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -121,6 +120,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS1 areas: the canyon/cliff edge pieces are drawn upside down](ds1-canyon-edges-upside-down.md) - The rim pieces along canyon and cliff edges in DS1 areas (seen on D1RG02) are still upside down after image-orientation-by-encoding; find which chunk type they come from, flip it by the right rule, and prove it with a before/after shot. (P3, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -140,6 +140,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S, from gap-cond-engine-gnum)
 * [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M, from creature-psionic-use)
 * [Psionics: Detonate breaks the target's most breakable item (script hook)](psionics-detonate-break-item-script.md) - DS1's Detonate breaks the target's equipped item with the lowest record +0x10 (below 6) when 1d20 < 15 - its bonus (80F5:1F4B); no GemRB opcode picks an item by such a value, so the port needs a script or GUIScript hook to do it. (P7, S, from psionics-pk-detonate-break-missile-stop)
+* [A regression check for DS1 WALL frame orientation](ds1-wall-orientation-check.md) - Add a small check (check_anims-style or a build step) that the known rim frame D1RG02 WALL 9 comes out flipped and D1RG03 WALL 17 stays as decoded under dsimg.wall_upright, so a later orientation change cannot quietly turn walls upside down again. (P4, S, from ds1-canyon-edges-upside-down)
 
 ### ds2
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S, from ds2-automap-capture-check)
