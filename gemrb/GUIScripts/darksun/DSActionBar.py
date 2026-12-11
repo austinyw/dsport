@@ -14,7 +14,7 @@
 # Not the engine's ACTWIN, so ActionsWindow.UpdateActionsWindow never fills it. Quick slots follow the
 # selected PC: GUICommonWindows.SelectionChanged (the core calls it by name) is wrapped to refresh the
 # bar. DS2 lacks the 6001/6003/6005/6010 ICONs: a missing icon falls back to the empty slot box (11100)
-# with a short label.
+# with a short label, on two buttons (DSUIMix.LabelledBox): a click on the hollow box itself was lost.
 import GemRB
 import GUICommonWindows
 import DSUIMix
@@ -23,12 +23,13 @@ from ie_stats import *
 from ie_restype import RES_BAM
 
 BASE = 100                    # the bar's control ids in MSGWIN
+BOX_BASE = 120                # the slot box under a labelled button i (DSUIMix.LabelledBox): BOX_BASE + i
 ABIL_ID, ABIL_ALIAS = 79, "DSABIL"
 ICON, GAP, COLS, ROWS = 68, 6, 5, 2
 PAD = DSUIMix.RIM
 W = COLS * ICON + (COLS - 1) * GAP + PAD          # 364: the grid plus the panel's right rim
 H = 2 * PAD + ROWS * ICON + (ROWS - 1) * GAP      # 190: the bottom panel's height while the bar shows
-SLOT_BOX = 11100
+SLOT_BOX = DSUIMix.SLOT_BOX
 WINDOW_VIEW = 255             # CreateView type of a window (no GUIDefines name)
 # grid position -> (icon, fallback label, tooltip), row by row
 BUTTONS = {
@@ -53,6 +54,12 @@ def Button(i):
 	"""-> the bar's button at grid position i, or None before Open."""
 	msg = GemRB.GetView("MSGWIN")
 	return msg.GetControl(BASE + i) if msg else None
+
+
+def _views(msg, i):
+	"""-> the button at grid position i, and the slot box under it when it is a labelled box."""
+	box = msg.GetControl(BOX_BASE + i)
+	return (msg.GetControl(BASE + i),) + ((box,) if box else ())
 
 
 def _pc():
@@ -123,15 +130,15 @@ def Abilities(btn=None):
 	win.AddAlias(ABIL_ALIAS)
 	DSUIMix.Frame(win)
 	for i, spell in enumerate(spells):
-		b = win.CreateButton(i, PAD + (i % COLS) * (ICON + GAP), PAD + (i // COLS) * (ICON + GAP), ICON, ICON)
+		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + (i // COLS) * (ICON + GAP)
 		name = GemRB.GetString(spell['SpellName'])
 		icon = spell.get('SpellbookIcon')
 		if icon and GemRB.HasResource(icon, RES_BAM):
+			b = win.CreateButton(i, x, y, ICON, ICON)
 			b.SetSpellIcon(spell['SpellResRef'], 1)
 		else:
 			# the port's psionic SPLs carry no icon BAM: the slot box with the power's name
-			DSUIMix.Icon(b, SLOT_BOX)
-			b.SetText(name[:8])
+			b = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, name[:8])
 		b.SetTooltip(name)
 		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
 
@@ -184,9 +191,9 @@ def Update():
 				tip = "%s: %s" % (tip, ItemName(item))
 			elif i == 2:
 				enabled = False   # no missile weapon in quick slot 2
-		btn = Button(i)
-		btn.SetTooltip(tip)
-		btn.SetState(IE_GUI_BUTTON_UNPRESSED if enabled else IE_GUI_BUTTON_DISABLED)
+		Button(i).SetTooltip(tip)
+		for b in _views(GemRB.GetView("MSGWIN"), i):
+			b.SetState(IE_GUI_BUTTON_UNPRESSED if enabled else IE_GUI_BUTTON_DISABLED)
 		Tips[i] = tip
 
 
@@ -200,9 +207,10 @@ def Place(msg, dialog):
 	f = msg.GetFrame()
 	x0 = f['w'] - W
 	for i in BUTTONS:
-		b = msg.GetControl(BASE + i)
-		b.SetFrame({'x': x0 + (i % COLS) * (ICON + GAP), 'y': PAD + (i // COLS) * (ICON + GAP), 'w': ICON, 'h': ICON})
-		b.SetVisible(not dialog)
+		frame = {'x': x0 + (i % COLS) * (ICON + GAP), 'y': PAD + (i // COLS) * (ICON + GAP), 'w': ICON, 'h': ICON}
+		for b in _views(msg, i):
+			b.SetFrame(frame)
+			b.SetVisible(not dialog)
 	return 0 if dialog else W + GAP
 
 
@@ -225,10 +233,12 @@ def Open():
 		return
 	if not msg.GetControl(BASE):
 		for i, (icon, label, tip) in BUTTONS.items():
-			b = msg.CreateButton(BASE + i, 0, 0, ICON, ICON)
-			if not DSUIMix.Icon(b, icon):
-				DSUIMix.Icon(b, SLOT_BOX)
-				b.SetText(label)
+			if DSUIMix.HasIcon(icon):
+				b = msg.CreateButton(BASE + i, 0, 0, ICON, ICON)
+				DSUIMix.Icon(b, icon)
+			else:
+				# DS2: the labelled slot box, on two buttons so a click on its hollow centre counts
+				b = DSUIMix.LabelledBox(msg, BASE + i, BOX_BASE + i, 0, 0, ICON, ICON, label)
 			b.OnPress(HANDLERS[i])
 	import DSDialogUI
 	DSDialogUI.Relayout()
