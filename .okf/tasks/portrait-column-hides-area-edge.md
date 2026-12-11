@@ -3,12 +3,13 @@ type: task
 title: 'Portrait column hides the right 86 px of every area'
 description: 'The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
 parent: suite-fix-dummy-input-keys
-touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios]
+touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, gemrb/GUIScripts/darksun/DSHarness.py, gemrb/override/keymap.ini, gemrb/override/keymap.2da, tools/harness.py, tests/scenarios]
+verify: [ds2_portrait_column_hide, ds2_exit_d2rg01, ds2_ui_portrait_column, ui_portrait_column, walk_jog_toggle]
 tags: [ui, portrait-column, ds1, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -47,6 +48,14 @@ The overlay makes edge exits nearly impossible to click (D2RG01's road to Tyr), 
 - **(b) only**: a hide/show toggle for the portrait column in Python. No upstream engine change, no moving of exits.
 - The toggle is both a **hotkey** and a **button** on the column. Pick a key that no BG2 hotkey or DS key in `gemrb/GUIScripts/darksun` already uses, and record it in the task file.
 - So `upstream-gamecontrol-viewport-follows-frame` is not needed for this task (it may stay proposed or be rejected; the user did not ask for it).
+
+## Result (worker, 2026-12-11)
+Result: done. The column hides and shows by the **V** key and by two buttons; `ds2_exit_d2rg01` hides it by V and clicks Exit0's centre (x 6094); the new `ds2_portrait_column_hide` hides it by the column's button, clicks D2RG01 x 6120 (screen x 1192 of 1280, under where the column was), reaches D2RG32, and shows it again by the tab.
+- **Key: V.** BG2's `Keymap.ini` (GOG install) binds I R G J M W P O C H U T X Q A Y Z, F1-F12, 0-9, `-`, `+`, Tab, Space; GameControl's own plain keys are 0-9, Tab, Esc and the arrows (its letters are Ctrl cheat keys); DS binds R (walk/jog) and I (inventory window). V is free. It goes through `keymap.ini`/`keymap.2da` (as R does), not a global button hotkey: a keymap key runs only from GameControl, so typing V in a save name does not toggle the column.
+- **Buttons:** `>` (PORTWIN control 90, on the column's right rim, top) hides; `<` on the 24 px `PORTTAB` window at the screen's top-right corner shows. The tab cannot sit over the column while it shows: the column's `Focus()` (and any click on a portrait) raises the column's window over it, which ate the first tab press. So the tab is off screen while the column shows.
+- **Hidden = off screen** (frame x = screen width), not invisible: `Interface::ToggleViewsVisible(…, "HIDE_CUT")` clears every HIDE_CUT window's Invisible flag after a cutscene, and the 1-6 portrait hotkeys still work.
+- Harness: `v` added to `tools/harness.py` KEYS and `DSHarness._SDL_KEYS` (the dummy-video path).
+- Runs (DS2, dummy video): `ds2_portrait_column_hide` 3/3 alone; one fail under `-j3` (Yes chosen in S0304D5A, no travel within 15 s), then pass in `-j2` with `ds2_exit_d2rg01`.
 
 ## Done when
 The column hides and shows by its hotkey and by its button. With it hidden, a scenario clicks D2RG01 Exit0 at x 6120 and reaches D2RG32, and `ds2_exit_d2rg01` can go back to its centre click (hiding the column first).
