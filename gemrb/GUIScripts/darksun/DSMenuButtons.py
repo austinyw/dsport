@@ -23,7 +23,7 @@ import GUICommon
 import DSUIMix
 from GUIDefines import *
 
-WIN_ID = 80	# not 77 (ui_mix_art's test window), 78 (DSPortraitColumn) or 79 (DSRecord, DSActionBar's DSABIL)
+WIN_ID = DSUIMix.WINDOW_IDS["DSMENU"]
 ALIAS = "DSMENU"
 COL_W = 120            # mockup A: the menu column's width (one button per row)
 BOTTOM = 230           # DSPortraitColumn.BOTTOM: the bottom panel's height, left free
