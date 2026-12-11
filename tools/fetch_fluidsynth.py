@@ -1,4 +1,4 @@
-"""Get FluidSynth and the fallback GM soundfont into paths.FLUIDSYNTH (default ROOT/fluidsynth) for the music build.
+"""Get FluidSynth and the fallback GM soundfont into paths.FLUIDSYNTH (default ROOT/fluidsynth; in a release the per-user folder's fluidsynth) for the music build.
 
 The build renders DS1's General MIDI score with FluidSynth (tools/music.py). Its instruments are Windows'
 own gm.dls where there is one; GeneralUser GS (free, 32 MB) is fetched for machines without it. Neither
