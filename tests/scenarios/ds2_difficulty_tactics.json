@@ -1,8 +1,8 @@
 {
   "name": "ds2_difficulty_tactics",
-  "about": "DS2's DSCOMBAT has the Hard tactics too (task difficulty-tactical-ai-build; the user's answer 3 in difficulty-tactical-ai). In D2RG32 a hostile Draxan (D1C00208, spell set 7) is created beside the party, every PC at 999 max HP (IE_MINHITPOINTS 1) and Player1 at 200 (20 %). At Balanced (slider 2) for 10 s it picks no wounded target (GLOBAL DSTWND 0); at Hard (3) it does (tactic 1, focus the wounded, below 35 %): a Draxan casts while it has spells, so this waits up to 40 s for a cast or attack at Player1. Not checked here: tactic 6 at Hideous (a Draxan created at slider 4 stayed idle for 10 s; follow-up ds2-hideous-draxan-idle); difficulty_tactics checks every tactic on DS1, from the same generator.",
+  "about": "DS2's DSCOMBAT has the Hard and Hideous tactics too (task difficulty-tactical-ai-build; the user's answer 3 in difficulty-tactical-ai). In D2RG32 a hostile Draxan (D1C00208, spell set 7) is created beside the party, every PC at 999 max HP (IE_MINHITPOINTS 1) and Player1 at 200 (20 %). At Balanced (slider 2) for 10 s it picks no wounded target (GLOBAL DSTWND 0); at Hard (3) it does (tactic 1, focus the wounded, below 35 %): a Draxan casts while it has spells, so this waits up to 40 s for a cast or attack at Player1. Then it is killed and a second Draxan is created at Hideous (4) (task ds2-hideous-draxan-idle): it must cast within 20 s (a DSC<id> counter of set 7's castable spells, Entangle 120, Magic Stone 122, Dispel Magic 151, Flame Strike 199), and every score it sets is 0 or the spell's DS2 weight + 1 (tactic 6, best spell). difficulty_tactics checks every tactic on DS1, from the same generator.",
   "game": "ds2",
-  "timeout": 150,
+  "timeout": 200,
   "steps": [
     {
       "wait": 500
@@ -42,6 +42,38 @@
     {
       "py": "import GemRB\nn = GemRB.GetGameVar('DSTWND')\nprint('DSHARNESS hard DSTWND', n, 'hp', GemRB.GetPlayerStat(1, 0))\nassert n > 0, n",
       "label": "Hard: the Draxan attacks or casts at the wounded Player1 (tactic 1)"
+    },
+    {
+      "do": "Kill(\"DS208\")",
+      "who": 0,
+      "time": 1000
+    },
+    {
+      "py": "import GemRB, DSHarness\nfor sid in (120, 122, 151, 199):\n    GemRB.SetGlobal('DSC%03d' % sid, 'GLOBAL', 0)\n    GemRB.SetGlobal('DSR%03d' % sid, 'GLOBAL', 0)\nDSHarness._phase(4)",
+      "time": 300
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[60.0])",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "until": [
+        "OR(4)",
+        "GlobalGT(\"DSC120\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC122\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC151\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC199\",\"GLOBAL\",0)"
+      ],
+      "timeout": 20000
+    },
+    {
+      "py": "import GemRB\nw = {120: 40, 122: 6, 151: 40, 199: 51}\nc = {s: GemRB.GetGameVar('DSC%03d' % s) for s in w}\nprint('DSHARNESS hideous casts', c)\nassert any(c.values()), c",
+      "label": "Hideous: a Draxan created at Hideous casts within 20 s"
+    },
+    {
+      "py": "import GemRB\nw = {120: 40, 122: 6, 151: 40, 199: 51}\nv = {s: GemRB.GetGameVar('DSR%03d' % s) for s in w}\nprint('DSHARNESS hideous scores', v)\nassert any(v.values()), v\nassert all(x in (0, w[s] + 1) for s, x in v.items()), v",
+      "label": "Hideous: its spell scores are weight + 1 (tactic 6)"
     }
   ]
 }
