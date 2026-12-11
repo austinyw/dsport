@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f10ed788: **1491** untranslated GPL sites (no change since 0f8372a3); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at f10ed788: **4215** untranslated GPL sites (no change since 0f8372a3); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 854 of 1068 tasks done (+108 done, +106 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 855 of 1068 tasks done (+109 done, +106 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -96,7 +96,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
 * [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M)
 * [Rendered sprites: use the thri-kreen figure for thri-kreen PCs](sprite3d-thrikreen-party-figure.md) - Map the thri-kreen race (pregens and chargen) to the rendered animation 0x7F01 instead of DS1 party figure OJFF 313, behind the same opt-in as the human figure. (P7, M)
-* [Rendered sprites: no foot slide on the MPFB body walk](sprite3d-walk-ik-mpfb.md) - seq_walk IK is solved for the mannequin leg; --body mpfb retargets those rotations onto longer MPFB legs, so its planted foot moves at a different speed than the game (0.128 m per frame). Solve the IK on the MPFB leg lengths, or retarget positions. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
 * [Stop shipping the demo creatures RIDDLER and RABBIT](demo-creatures-drop.md) - The build copies the GemRB demo's riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about. (P8, S)
@@ -1009,6 +1008,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: non-human figures (thri-kreen first)](sprite3d-nonhuman-rigs.md) - Model, rig and animate a non-human figure (thri-kreen: four arms, insect body), which the MakeHuman body cannot provide, and render it through the same pipeline. (P7, L)
 * [Rendered sprites: better colour-role regions (hair, minor, armor)](sprite3d-role-regions.md) - The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face. (P7, S)
 * [Rendered sprites: thri-kreen gear overlays (size K)](sprite3d-thrikreen-gear.md) - Render the GEAR items (and a chatkcha) held by the thri-kreen figure as WPK* overlays, so an equipped thri-kreen shows its weapon. (P7, M)
+* [Rendered sprites: no foot slide on the MPFB body walk](sprite3d-walk-ik-mpfb.md) - seq_walk IK is solved for the mannequin leg; --body mpfb retargets those rotations onto longer MPFB legs, so its planted foot moves at a different speed than the game (0.128 m per frame). Solve the IK on the MPFB leg lengths, or retarget positions. (P7, S)
 * [Store window: DS item slots, scrollbar and a reference capture](store-window-ds-slots.md) - Replace the demo INVSLOTB slots and SCRLBAR1 scrollbars in the store window with Dark Sun art, and compare with a capture of the DS1 inventory/SELL screen. (P7, M)
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
