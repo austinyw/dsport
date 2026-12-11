@@ -44,7 +44,7 @@ import sys
 ROUND = 6                       # seconds
 MAX_LEVEL = 9
 # The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
-# with no .PRO file, so GemRB makes its default single-target projectile. Before, the field 2 pointed at row 1,
+# and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
 # the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
 WEAPON_PRO = ('DSPWEAPN', 200)
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
@@ -664,6 +664,15 @@ def projectiles(game='ds1'):
     return out
 
 
+def weapon_pro():
+    """PRO V1.0 single-target missile for WEAPON_PRO: type 2, speed 20, no BAM; 0x300 bytes like pro(), since
+    GemRB's PROImporter seeks to 0x1AC (a 0x100 file logs "Invalid seek position 428")."""
+    b = bytearray(0x300)
+    b[0:8] = b'PRO V1.0'
+    struct.pack_into('<HH', b, 0x08, 2, 20)
+    return bytes(b)
+
+
 def pro(shape, size, rounds=0):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
     b = bytearray(0x300)
@@ -787,6 +796,7 @@ def write(ovr, strref, game='ds1'):
         rows.append(f'{i} {name}')
     assert len(rows) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
+    open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
