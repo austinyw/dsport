@@ -94,7 +94,12 @@ SPELLS = {
     59: ('Cone of Cold', WIZARD, 5, 0, True, lambda L: [dmg(L, 6, kind='cold', save='spells')]),
     73: ('Cause Light Wounds', PRIEST, 1, -2, False, lambda L: [dmg(1, 8)]),
     79: ('Cause Fear', PRIEST, 1, 30, True, lambda L: [cond(24, L * ROUND)]),               # panic
-    87: ('Hold Person', PRIEST, 2, 200, True, lambda L: [cond(175, 2 * L * ROUND)]),        # hold
+    # hold, persons only: the Dark Sun boxed set (PDF p97) "all player character races except thri-kreen, plus
+    # aarakocra, anakore, belgoi, and gith" (PHB p308: bipedal humans, demihumans, humanoids of man size or
+    # smaller). Opcode 185 matching GENERAL (IDS 3) HUMANOID (1), which actors.cre_general sets for DS races 1-7
+    # and pregens.pc_general for every PC but a thri-kreen.
+    87: ('Hold Person', PRIEST, 2, 200, True,
+         lambda L: [cond(HOLD_UNDEAD_OP, 2 * L * ROUND, p1=GEN_HUMANOID, p2=IDS_GENERAL)]),
     96: ('Cause Blindness or Deafness', PRIEST, 3, -2, False, lambda L: [cond(74, 0, timing=1)]),  # blind
     98: ('Cause Disease', PRIEST, 3, -2, False,   # diseased: 1 HP every 10 s until cured
          lambda L: [cond(78, 0, p1=10, p2=3, timing=1)]),
@@ -214,6 +219,7 @@ PAF_CONE, PEF_WALL, PSF_IGNORE_CENTER = 0x800, 0x8000, 16
 LINE_LENGTH = 4    # a line's length / its width (DS area template 13: width 2, length 8; 612E:2A99)
 WALL_DELAY = 30    # ticks a wall target is immune after its hit; the wall itself lasts Delay * count 0 = one pass
 PAF_ALLIES = 0xC0   # GemRB PAF_TARGET (enemy|party bits): the caster's allies only (Projectile::CalculateTargetFlag)
+PAF_ENEMIES = 0x40  # GemRB PAF_ENEMY: the caster's enemies only, neutrals not (a hostile caster's sides swap)
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
@@ -412,6 +418,7 @@ DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power re
 # (SpellRules.Default.cs, Condition.cs): dice averaged, charge ("event") effects last an hour. DS condition 34
 # Paralyzed is opcode 175 hold, as Hold Person. Several share DS2's effects of the same name.
 HOLD_UNDEAD_OP = 185    # State:Hold2 (same fx_hold_creature as 175, but no creature is immune to it)
+IDS_GENERAL, GEN_HUMANOID = 3, 1   # its match: IDS type 3 GENERAL, value HUMANOID (a DS person)
 def summon(sid, L):
     """One of SUMMONED[sid] (OJFF ids, their CRE D1C<oid>) as the caster's ally for SUMMON_ROUNDS[sid](L) rounds
     (yuan-ti Battle.Effects.SummonedBy, 80F5:2687). One creature: opcode 67. Several: one opcode 146 (instant,
@@ -504,7 +511,7 @@ SPELLS.update({
     80: ('Shillelagh', PRIEST, 1, -1, True, NONE),                # a conjured weapon: not ported
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
-             8: ('B', 40), 70: ('A', 200), 71: ('B', 200), 74: ('B', 160)})
+             8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
 FIXED_CONES = {('ds1', 5)}   # a cone whose area does not grow with the level (Cone of Cold's does)
 SELF = {10, 20, 39, 45, 48, 66, 67, 80}   # DS1 spells aimed at the caster (DS target 7); a summons by the caster
 RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
@@ -688,7 +695,9 @@ def pro(shape, size, rounds=0):
     # never the caster (as GemRB's cones), but an allies' circle ('A': Bless, Haste) includes it
     struct.pack_into('<I', b, 0x0c, 0 if shape == 'A' else PSF_IGNORE_CENTER)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
-    aflags = PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else 0   # else everyone, in sight
+    # 'E': an enemies' circle (Curse)
+    aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
+              else 0)                                       # else everyone, in sight
     struct.pack_into('<I', b, 0x200, aflags)
     width = explosion_radius(shape, size)
     # a wall (Projectile::SetupWall): trigger radius = its extent along the caster's facing, explosion radius =
@@ -1175,6 +1184,13 @@ def selftest():
     hu = [e for e in parse(spl(32, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
     check('Hold Undead: opcode 185 (undead are immune to 175) matching GENERAL UNDEAD, save vs spells',
           [(e['op'], e['p1'], e['p2'], e['save']) for e in hu] == [(HOLD_UNDEAD_OP, 4, 3, 1)])
+    hp = [e for e in parse(spl(87, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
+    check('Hold Person: opcode 185 matching GENERAL HUMANOID (DS persons), save vs spells',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in hp] == [(HOLD_UNDEAD_OP, 1, 3, 1)])
+    _k, _l, heads = parse(spl(71, 1, 2))
+    check('Curse: an enemies-only circle of 200 (DSPE200, PAF_ENEMY)',
+          projectiles()[heads[0][4] - 2][:2] == ('DSPE200', 'E')
+          and struct.unpack_from('<I', pro('E', 200), 0x200)[0] == PAF_ENEMIES)
     kind, level, heads = parse(spl(5, 1, 2))
     check('Color Spray: one fixed cone of 160 (DSPC160), hold 5 rounds',
           len(heads) == 1 and projectiles()[heads[0][4] - 2][:2] == ('DSPC160', 'C') and heads[0][1] == 15 and
@@ -1218,7 +1234,7 @@ def selftest():
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
-          heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
+          heads[4][2][0]['op'] == HOLD_UNDEAD_OP and struct.unpack_from('<I', spl(87, 1, 2),
                                                              0x72 + 9 * 0x28 + (4 * 3 + 2) * 0x30 + 0x0e)[0] == 60)
     bad += selftest_ds2()
     dmg_rows = damage_2da().split('\n')[3:-1]
