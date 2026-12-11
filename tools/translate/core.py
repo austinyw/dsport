@@ -1118,15 +1118,31 @@ MAX_VAR_VALUES = 24                         # a computed money test branches on 
 # (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
 
 
+_SCAN_KINDS = ('gnum', 'gbignum', 'lnum', 'lbignum')
+
+
+def _arith_only(e):
+    """e is numbers and variables joined by + - * / only (a derived SET scan_var_values can evaluate)."""
+    e = unwrap(e)
+    if e[0] in ('num', 'var'):
+        return True
+    if e[0] != 'bin':
+        return False
+    items = e[1]
+    return all(_arith_only(x) for x in items[::2]) and all(o in ('+', '-', '*', '/') for o in items[1::2])
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
     drops the variable. 0 is always in the set (an unset global reads 0).
     Exception: `IF (v op K) { v += c }` / `-= c` (the IF's whole body; DS1 GPL 65@0x0b36 haggles 200 off while
     the price is > 1000) adds every value reachable by repeating the step while the test holds; a variable
-    whose closure passes MAX_CLOSURE values is dropped."""
+    whose closure passes MAX_CLOSURE values is dropped. The step may sit anywhere at the IF body's own level,
+    or in its ELSE part (negated test). `SET(v, arithmetic of one such variable u)` adds expr(u) for every
+    value of u (task gap-cond-money-runtime-var)."""
     import gplir
-    seen, bad, steps = {}, set(), {}
+    seen, bad, steps, derived = {}, set(), {}, {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1137,13 +1153,18 @@ def scan_var_values(gpldata, field_types):
             for i, ins in enumerate(ins_list):
                 t = ins.args[0] if ins.args else None
                 if not (isinstance(t, tuple) and t[:1] == ('var',)
-                        and t[1] in ('gnum', 'gbignum', 'lnum', 'lbignum')):
+                        and t[1] in _SCAN_KINDS):
                     continue
                 if ins.name == 'SET':
                     k = var_key(t, cid)
                     v = unwrap(ins.args[1])
+                    srcs = {var_key(s, cid) for s in _vars_in(v)}
                     if v[0] == 'num':
                         seen.setdefault(k, {0}).add(v[1])
+                    elif len(srcs) == 1 and all(s[1] in _SCAN_KINDS for s in _vars_in(v)) \
+                            and _arith_only(v):
+                        seen.setdefault(k, {0})
+                        derived.setdefault(k, []).append((v, srcs.pop(), cid))
                     else:
                         bad.add(k)
                 elif ins.name.endswith('='):
@@ -1152,6 +1173,22 @@ def scan_var_values(gpldata, field_types):
                         steps.setdefault(var_key(t, cid), []).append(st)
                     else:
                         bad.add(var_key(t, cid))
+    # SET(v, expr of one variable u) (DS2 GPL 230@0x1624 price = lnum[5] * 6000): v also holds expr at every
+    # value of u, once u's own set is final (u has no derived SETs or steps of its own left to resolve)
+    pending = set(derived)
+    while pending:
+        ready = [k for k in pending if all(u not in pending and u not in steps and u not in bad and u in seen
+                                           for _, u, _ in derived[k])]
+        if not ready:
+            bad.update(pending); break
+        for k in ready:
+            pending.discard(k)
+            for e, u, cid in derived[k]:
+                for x in seen[u]:
+                    y = static(e, {u: x}, cid)
+                    if not isinstance(y, int):
+                        bad.add(k); break
+                    seen[k].add(y)
     for k, sts in steps.items():
         vals = seen.setdefault(k, {0})
         todo = list(vals)
@@ -1171,18 +1208,45 @@ MAX_CLOSURE = 24                            # values a guarded `+=`/`-=` may add
 _CMP = {'>': int.__gt__, '>=': int.__ge__, '<': int.__lt__, '<=': int.__le__, '!=': int.__ne__}
 
 
+_NEG_CMP = {'>': '<=', '>=': '<', '<': '>=', '<=': '>', '!=': '=='}
+_CMP['=='] = int.__eq__
+
+
 def _guarded_step(ins_list, i, t):
-    """(signed step, op, K) for `ACCUM (t op K); IF; t +=/-= c; ENDIF` at ins_list[i], else None."""
+    """(signed step, op, K) for a `t +=/-= c` anywhere in the body of `ACCUM (t op K); IF ... ENDIF`, at the
+    IF's own level (not in a nested IF or loop); in its ELSE part the op is negated (DS2 GPL 54@0x1dab lends
+    200 more while the debt is not > 1000). Else None."""
     ins = ins_list[i]
-    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or i < 2 \
-            or i + 1 >= len(ins_list) or ins_list[i + 1].name != 'ENDIF' or ins_list[i - 1].name != 'IF':
+    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or len(ins.args) < 2:
         return None
-    c, acc = unwrap(ins.args[1]), ins_list[i - 2]
+    c = unwrap(ins.args[1])
+    if c[0] != 'num':
+        return None
+    depth, in_else, j = 0, False, i - 1
+    while j >= 1:
+        n = ins_list[j].name
+        if n == 'ENDIF':
+            depth += 1
+        elif n == 'IF' and depth:
+            depth -= 1
+        elif n == 'IF':
+            break
+        elif n == 'ELSE' and not depth:
+            if in_else:
+                return None
+            in_else = True
+        elif n in ('WHILE', 'WEND', 'LOCAL_RET', 'EXIT_GPL') or n.startswith('IFCOMPARE') or n == 'CMPEND':
+            return None                         # a loop or another branch construct: not one guarded step
+        j -= 1
+    else:
+        return None
+    acc = ins_list[j - 1]
     e = unwrap(acc.args[0]) if acc.name == 'ACCUM' and acc.args else None
-    if c[0] != 'num' or not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _CMP
-                             and unwrap(e[1][2])[0] == 'num'):
+    if not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _NEG_CMP
+            and unwrap(e[1][2])[0] == 'num'):
         return None
-    return (c[1] if ins.name.endswith('+=') else -c[1]), e[1][1], unwrap(e[1][2])[1]
+    op = _NEG_CMP[e[1][1]] if in_else else e[1][1]
+    return (c[1] if ins.name.endswith('+=') else -c[1]), op, unwrap(e[1][2])[1]
 
 
 def _vars_in(e):
