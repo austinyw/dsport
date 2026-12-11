@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: weapon breakage, build'
 description: 'Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: difficulty-gear-degradation
 priority: 5
 size: M
@@ -33,3 +33,9 @@ generated:
 
 ## Done when
 Scenario (with the chance forced high, or the roll stubbed through the table): on Hard an eligible melee weapon breaks into Broken Weapon and the log shows the message; on Balanced it never breaks; a magical, metal, launcher or thrown weapon never breaks. DS1 and DS2 both covered. All scenarios pass.
+
+## What was built (2026-12-11)
+- `tools/items.py` `breakable` / `break_odds` / `write_break_table`: melee (equip bit 1), material `& 0x3F` in 0-3 (DS1 clubs and staves carry 128, DS2's club 64; bits 6-7 have no documented meaning), not magical, not DS2 breakage 255, not a Broken Weapon type (DS1 rows 93/107, DS2 row 21). DS1 12 weapons (1 in 80 to 1 in 320), DS2 13. Their melee header gets one on-hit effect, target self: opcode 282 SCRIPTINGSTATE10 = 1 for 3 s (GemRB `Item::GetEffectBlock` applies a hit's self-target effects to the attacker; a miss applies none). `dsbreak.2da`: ODDS per weapon (20 x sides^dice), BROKEN (DS1 `DI01210`, DS2 `DI13999`), MESSAGE (TLK "`<DSBRKPC>'s <DSBRKITEM> shatters!`").
+- Design change from the parent (FYI): no opcode 187 LOCALS and no party BCS. A GUIScript timer, `gemrb/GUIScripts/darksun/DSWeaponBreak.py` (installed from `Game.py`, as DSRearAttack), counts the flag effects on each PC's equipped weapon with `GemRB.CountEffects` (source = the weapon) and rolls on Hard/Hideous. Python can't read an actor's LOCALS, and it can swap the item in its own slot (`RemoveItem` + `CreateItem`) and fill the message tokens, which a BCS can't do without per-item blocks. No native route sees the damage roll in 0.9.5.
+- Scenarios `weapon_break` (DS1) and `ds2_weapon_break`: the roll stubbed to always succeed; Balanced counts hits but never rolls; Hard and Hideous break on the first hit into Broken Weapon in the same slot with the message; the metal, magical, launcher, thrown (and DS1 sling) test items are not in the table and carry no flag.
+- Main hand only: off-hand follow-up [weapon-break-offhand](/tasks/weapon-break-offhand.md) (proposed).
