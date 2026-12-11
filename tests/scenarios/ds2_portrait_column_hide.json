@@ -1,28 +1,33 @@
 {
   "name": "ds2_portrait_column_hide",
-  "about": "Portrait column hide/show (task portrait-column-hides-area-edge): the view scrolls only 64 px past an area's east edge (GameControl::MoveViewportTo), so the 150 px column hides an area's last 86 px. The column's '>' button (PORTWIN 90, on its rim) moves the column off screen and puts the '<' tab (PORTTAB, a 24 px window) in the screen's top-right corner; then a real click at D2RG01 x 6120, under where the column was (Exit0 is x 6048-6141), reaches the exit, its dialog S0304D5A and D2RG32 (as ds2_exit_d2rg01). Pressing the tab puts the column back and the tab off screen. The V key is checked by ds2_exit_d2rg01.",
+  "about": "Portrait column hide/show (task portrait-column-hides-area-edge): the view scrolls only 64 px past an area's east edge (GameControl::MoveViewportTo), so the 150 px column hides an area's last 86 px. The V key (keymap Toggle Portrait Column) moves the column off screen and puts the '<' tab (PORTTAB, a 24 px window) in the screen's top-right corner; then a real click at D2RG01 x 6120, under where the column was (Exit0 is x 6048-6141; screen x 1192 of 1280), reaches the exit, its dialog S0304D5A and, by Yes, D2RG32. pre_globals PN3508_1 = 9 stops object 3508's NOORDERS encounter loop: with it on, its dialog S045D078 opened after the exit dialog in every failing run and the chosen reply's actions were dropped (travel in 2 of 4 parallel runs at x 6120; ds2-exit-walk-in); ds2_exit_d2rg01 keeps the loop on. Then, in D2RG32, real clicks on the tab show the column and put the tab off screen, on the column's '>' button (PORTWIN 90, on its rim) hide it, and on the tab show it again.",
   "game": "ds2",
   "start": {
     "area": "D2RG01",
-    "pos": [5850, 4224]
+    "pos": [5850, 4224],
+    "pre_globals": {"PN3508_1": 9}
   },
   "watch": ["GF083"],
   "timeout": 90,
   "steps": [
     {"wait": 800},
     {"py": "from GUIDefines import SV_WIDTH\nsw = GemRB.GetSystemVariable(SV_WIDTH)\nassert GemRB.GetView('PORTWIN').GetFrame()['x'] == sw - 150, 'column not shown at start'\nf = GemRB.GetView('PORTTAB').GetFrame()\nassert (f['x'], f['y'], f['w'], f['h']) == (sw, 0, 24, 24), ('tab not off screen', f)"},
-    {"press": ["PORTWIN", 90], "time": 600},
-    {"log": "\\[DSPortraitColumn\\] hidden", "label": "the column's button hides the column"},
+    {"key": "v", "time": 600},
+    {"log": "\\[DSPortraitColumn\\] hidden", "label": "V hides the column"},
     {"py": "from GUIDefines import SV_WIDTH\nf = GemRB.GetView('PORTWIN').GetFrame()\nsw = GemRB.GetSystemVariable(SV_WIDTH)\nassert f['x'] == sw, ('column not off screen', f)\nassert GemRB.GetView('PORTTAB').GetFrame()['x'] == sw - 24, 'tab not in the corner'"},
-    {"shot": "ds2_portrait_column_hidden", "label": "the area up to its east edge with no portrait column; only the small stone tab with '<' at the screen's top-right corner"},
     {"click": [6120, 4224]},
     {"dialog": "S0304D5A"},
     {"say": "Yes"},
     {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
     {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "a click at x 6120 (under the shown column) takes Exit0 to D2RG32"},
+    {"shot": "ds2_portrait_column_hidden", "label": "D2RG32 with no portrait column; only the small stone tab with '<' at the screen's top-right corner"},
     {"press": ["PORTTAB", 0], "time": 600},
     {"log": "\\[DSPortraitColumn\\] shown", "label": "the tab shows the column again"},
-    {"py": "from GUIDefines import SV_WIDTH\nf = GemRB.GetView('PORTWIN').GetFrame()\nassert f['x'] == GemRB.GetSystemVariable(SV_WIDTH) - 150, ('column not back', f)"},
+    {"py": "from GUIDefines import SV_WIDTH\nsw = GemRB.GetSystemVariable(SV_WIDTH)\nf = GemRB.GetView('PORTWIN').GetFrame()\nassert f['x'] == sw - 150, ('column not back', f)\nassert GemRB.GetView('PORTTAB').GetFrame()['x'] == sw, 'tab not off screen'"},
+    {"press": ["PORTWIN", 90], "time": 600},
+    {"py": "from GUIDefines import SV_WIDTH\nassert GemRB.GetView('PORTWIN').GetFrame()['x'] == GemRB.GetSystemVariable(SV_WIDTH), 'a click on the column button did not hide it'"},
+    {"press": ["PORTTAB", 0], "time": 600},
+    {"py": "from GUIDefines import SV_WIDTH\nassert GemRB.GetView('PORTWIN').GetFrame()['x'] == GemRB.GetSystemVariable(SV_WIDTH) - 150, 'the tab did not show it again'"},
     {"no_log": "\\[DSPortraitColumn\\] press PC", "label": "no click went to a portrait"},
     {"no_log": "Traceback", "label": "no Python error"}
   ]
