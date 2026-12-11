@@ -3,7 +3,7 @@ type: task
 title: 'Options panel: sound and music volume rows'
 description: 'Fill two of the options panel''s empty rows with the sound-effects and music volumes (GemRB variables stored by SaveConfig), DS1''s two slider rows.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: options-menu-ds-panel
 priority: 5
 size: S
