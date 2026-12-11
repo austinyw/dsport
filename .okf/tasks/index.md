@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 888 of 1107 tasks done (+17 done, +20 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 889 of 1108 tasks done (+18 done, +21 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -67,7 +67,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
-* [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S)
 * [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
 * [Options panel: sound and music volume rows](options-sound-volume-rows.md) - Fill two of the options panel's empty rows with the sound-effects and music volumes (GemRB variables stored by SaveConfig), DS1's two slider rows. (P5, S)
@@ -183,6 +182,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)](ds1-spell-target-filters.md) - DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone. (P4, M, from ds1-hold-undead-only)
+* [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S, from music-gm-posix)
 * [Keys work while the map or inventory window is open](hotkeys-in-stock-windows.md) - Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first. (P6, S, from ui-hotkeys)
 
 ## Done
@@ -816,6 +816,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)
+* [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S)
 * [Options menu: a Dark Sun options panel with rows](options-menu-ds-panel.md) - Replace the placeholder Options view (the pause window's four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog). (P5, M)
 * [party_member_vanishes scenario flaky under load](party-member-vanishes-flaky.md) - The scenario failed in harness --all and on its rerun (party still in the pen at step 31), then passed alone: make its leave-the-pen wait robust. (P5, S)
 * [party_member_vanishes times out under load](party-member-vanishes-load-timeout.md) - party_member_vanishes (party 3) hit its 121 s timeout twice in one --all run (first run and its rerun) while other sessions built and ran games; alone it passes in 40 s. (P5, S)
