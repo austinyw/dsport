@@ -121,7 +121,7 @@ assert rec and not rec.GetControl(DSRecord.LEVELUP_ID).IsVisible(), 'Level Up bu
 print('[test] PC %%d levelled: levels %%s THAC0 %%d HP +%%d stars +%%d skills +%%d powers +%%d' %% (pc, lv, GemRB.GetPlayerStat(pc, IE_TOHIT, 1), gain, stars - b['stars'], sk - b['skills'], pw - b['powers']))'''
 
 
-def pc_steps(pc, profs, skills, powers=False, shot=None, cap=9):
+def pc_steps(pc, profs, skills, powers=False, shot=None, cap=9, name="levelup"):
     st = [{"py": BEFORE % {"pc": pc, "cap": cap}, "time": 600},
           {"press": ["WIN_REC", 23], "time": 600},
           {"log": r"\[DSLevelUp\] opened on PC %d" % pc}]
@@ -137,7 +137,11 @@ def pc_steps(pc, profs, skills, powers=False, shot=None, cap=9):
         st += [{"press": ["WIN_LVLUP", 21], "time": 600}, {"py": FILL, "time": 200},
                {"press": ["WIN_CG_ALLOC", 1], "time": 600}]
     if powers:
-        st += [{"press": ["WIN_LVLUP", 24], "time": 600}, {"py": FILL, "time": 200},
+        st += [{"shot": "%s_window_pc%d" % (name, pc), "label": "the Level Up window of a psionicist: the Powers "
+                "button top right, clear of the gains, and 'Psionic powers to pick: N' under the gains"},
+               {"press": ["WIN_LVLUP", 24], "time": 600}, {"py": FILL, "time": 200},
+               {"shot": "%s_powers_pc%d" % (name, pc), "label": "the Psionic Powers allocator: every power a row, the "
+                "known ones 'Known', the picks 'New', 'Picks left: 0', Done enabled"},
                {"press": ["WIN_CG_ALLOC", 1], "time": 600},
                {"log": r"\[DSLevelUp\] plan PC %d .*power picks \+[1-9]" % pc, "label": "psionicist gets power picks"}]
     st += [{"press": ["WIN_LVLUP", 22], "time": 600},
@@ -182,7 +186,7 @@ def scenario(name, start, about, pcs, cap, game_name):
     steps = [{"wait": 800}, {"log": r"\[DSLevelUp\] installed", "label": "DSUIMix installed DSLevelUp"}]
     for pc, profs, skills, *powers in pcs:
         steps += pc_steps(pc, profs, skills, bool(powers and powers[0]),
-                          name + "_window" if pc == pcs[0][0] else None, cap)
+                          name + "_window" if pc == pcs[0][0] else None, cap, name)
     steps += [{"shot": name, "label": "the record of the last PC after its level-up: level %d "
                                       "in the class line, no Level Up button" % cap},
               {"no_log": "Traceback", "label": "no Python error"}]
