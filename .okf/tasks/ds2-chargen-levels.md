@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)'
 description: 'The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game''s chargen do that, keeping DS1''s unchanged.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: M
 depends_on: [/tasks/ds2-new-game-party.md]
