@@ -1,0 +1,20 @@
+{
+  "name": "healer_party_hurt",
+  "about": "DS1 healers (GPL 12/37/40) call GPL 74@0x0588 before their menu: it walks the party (GETPARTY) and sets gnum[27] = 1 at the first member below full hp or not Okay, else 255; `gnum[27] == 1` then offers \"Will you heal our wounds?\". The port states the routine as a formula (core.known_routine: any PlayerN HPPercentLT 100 or stunned, task gap-cond-gnum-leftovers); before, the test was assumed true and the Wind Druid (object 6, G0120064) offered healing to a party at full hp.",
+  "start": {
+    "area": "D1RG1C",
+    "pos": [820, 360]
+  },
+  "record": true,
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS6"},
+    {"no_reply": "heal our wounds", "label": "party at full hp: no healing offered (gnum[27] = 255)"},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"do": "ApplyDamage(Player1,3,0)", "who": 1, "time": 500},
+    {"talk": "DS6"},
+    {"say": "heal our wounds", "label": "Player1 hurt: healing offered (gnum[27] = 1)"},
+    {"continue": true}
+  ]
+}

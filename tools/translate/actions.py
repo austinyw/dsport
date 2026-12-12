@@ -467,6 +467,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             if not unwritten(cur) and not unwritten(w):
                 pre = [f'SetGlobal("{name}","GLOBAL",{cur})'] if isinstance(cur, int) and not isinstance(cur, bool) else []
                 env.pop(key, None)                    # a runtime value: later tests read the global
+                env.pop(f'_cases{key}', None)
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None

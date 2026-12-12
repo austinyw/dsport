@@ -210,8 +210,9 @@ class DialogBuilder:
             # so are string_switch choices: no token holds them at runtime
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
+            # and a known routine's result cases (core.known_routine): its variable is never written
             return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click'))) or
+                                                     k.startswith(('_reg', 'prefix', '_click', '_cases'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -378,6 +379,8 @@ class DialogBuilder:
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
+                if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
+                    addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
@@ -878,6 +881,7 @@ class DialogBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
+            env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
