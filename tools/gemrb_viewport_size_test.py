@@ -10,8 +10,12 @@ the action on the area):
   2. the console line GetView("GC", 0).SetSize(600, 600) (Console.Exec, as typed after Ctrl+Space): the
      GameControl now ends 200 px left of the 800 px screen's right edge, as when a UI docks a window
      beside the map;
-  3. MoveViewPoint far west and far east again.
+  3. MoveViewPoint far west and far east again;
+  4. SetSize(800, 600) back, logged with no move: fixed, the resize itself clamps the view (right = areaw + 64).
 VP_ZOOM=<x> (EE only) first runs SetZoomViewport([x.0]) with Zoom Lock cleared (x 1000 gives 25%).
+  (SetZoomViewport always lands on 25%: its search keeps the most negative difference, so it cannot zoom out.)
+VP_ZOOMOUT=1 (with VP_ZOOM) runs only the zoom, a move far east and ZoomLock(TRUE), which zooms back to 100%
+around the view's centre, logged with no move: fixed, the zoom clamps the view (right = areaw + 64).
 GetAreaInfo's PositionX is the area point under the mouse, which stays at 0,0 on the hidden desktop: the
 view origin. Lines: VPTEST <step> frame=<GameControl frame> origin=<view origin x> right=<origin x +
 frame width, the area x at the GameControl's right edge (at 100% zoom)> areaw=<area width from the first
@@ -29,7 +33,7 @@ import time
 import harness as H
 from paths import CHECKOUT
 
-GOG = r'D:\GOG Galaxy\Games'
+GOG = r'E:\games'   # the classic installs (moved from D:\GOG Galaxy\Games)
 GAMES = {   # game: (GameType, GamePath, GUIScripts subfolder, default CRE)
     'bg1': ('bg1', GOG + r'\Baldurs Gate', 'bg1', 'charbase'),
     'bg2': ('bg2', GOG + r'\Baldurs Gate 2', 'bg2', 'charbase'),
@@ -40,7 +44,7 @@ GAMES = {   # game: (GameType, GamePath, GUIScripts subfolder, default CRE)
 }
 # the GOG IWD and PST Override folders hold non-stock files (WorldMap.WMP naming missing MOS files): use
 # the stock file list instead (pitfalls.md, "The GOG IWD and PST installs are not stock")
-STOCK_OVERRIDE = {g: rf'..\..\..\Downloads\gemrb\gemrb-build\{g}-stock-override' for g in ('iwd', 'pst')}
+STOCK_OVERRIDE = {g: rf'D:\Downloads\gemrb\gemrb-build\{g}-stock-override' for g in ('iwd', 'pst')}
 AREA = {"iwd": "AR1000"}
 # PST: the 0x8000 flag crashes loading AR0202's regions; FillPlayerInfo gives the PC its animation
 CREATE = {'pst': 'GemRB.CreatePlayer(CRE, 1)\n    GemRB.FillPlayerInfo(1)'}
@@ -56,6 +60,7 @@ import GUICommon
 CRE = %r
 AREA = %r
 ZOOM = %r
+ZOOMOUT = %r
 st = {}
 def Log(tag):
     f = GUICommon.GameControl.GetFrame()
@@ -65,15 +70,20 @@ def Log(tag):
         st["areaw"] = o + f["w"] - 64
     print("VPTEST %%s frame=%%d,%%d,%%d,%%d origin=%%d right=%%d areaw=%%s area=%%s" %% (tag, f["x"], f["y"], f["w"], f["h"],
           o, o + f["w"], st.get("areaw"), GemRB.GetAreaInfo()["CurrentArea"]))
-def Shrink():
+def Resize(w):
     # the line a player types in the Ctrl+Space console (the window is 800x600)
     import Console
-    Console.Exec('GetView("GC", 0).SetSize(600, 600)')
+    Console.Exec('GetView("GC", 0).SetSize(%%d, 600)' %% w)
 # (MoveViewPoint x, tag to log after it ran); ExecuteString only queues the action on the area, which
 # runs it on its next script tick, so each step waits
-STEPS = [(0, "west"), (30000, "east-full"), (None, "shrink"), (0, "west-shrunk"), (30000, "east-shrunk")]
+# ("size", w) resizes the GameControl; "grow" is logged without a move: the resize itself must clamp the view
+STEPS = [(0, "west"), (30000, "east-full"), (("size", 600), "shrink"), (0, "west-shrunk"), (30000, "east-shrunk"),
+         (("size", 800), "grow")]
 if ZOOM:
     STEPS.insert(0, ("SetZoomViewport([%%d.0])" %% ZOOM, "zoom"))
+if ZOOMOUT:  # zoom out while the view sits at the east edge, logged without a move (EE only)
+    # only these steps: BG:EE's AR2600 stops running them after about seven (about 20 s into the game)
+    STEPS[:] = [STEPS[0], (30000, "east-full"), ("ZoomLock(TRUE)", "zoomout")]
 def Next():
     if st.get("pending"):
         Log(st.pop("pending"))
@@ -82,9 +92,10 @@ def Next():
         return
     GemRB.GamePause(0, 3)  # some games pause again after the new game starts (IWD2)
     x, tag = STEPS.pop(0)
-    if x is None:
-        Shrink()
-    elif isinstance(x, str):  # a raw action (VP_ZOOM: SetZoomViewport, EE only)
+    if isinstance(x, tuple):
+        Resize(x[1])
+        st["pending"] = tag
+    elif isinstance(x, str):  # a raw action (VP_ZOOM, VP_ZOOMOUT; EE only)
         GemRB.SetVar("Zoom Lock", 0)  # SetZoomViewport does nothing while it is set
         GemRB.ExecuteString(x, 0)
         st["pending"] = tag
@@ -118,7 +129,7 @@ def main(install, name, game, cre=None):
     shutil.rmtree(d, ignore_errors=True)
     gs = os.path.join(d, 'GUIScripts')
     shutil.copytree(os.path.join(install, 'GUIScripts'), gs)
-    for fn, text in (('Start.py', START), ('VpSetup.py', SETUP % (cre or dcre, AREA.get(game), int(os.environ.get('VP_ZOOM', 0)), CREATE.get(game, 'GemRB.CreatePlayer(CRE, 1 | 0x8000)')))):
+    for fn, text in (('Start.py', START), ('VpSetup.py', SETUP % (cre or dcre, AREA.get(game), int(os.environ.get('VP_ZOOM', 0)), int(os.environ.get('VP_ZOOMOUT', 0)), CREATE.get(game, 'GemRB.CreatePlayer(CRE, 1 | 0x8000)')))):
         with open(os.path.join(gs, sub, fn), 'w', newline='\n') as f:
             f.write(text)
     os.makedirs(os.path.join(d, 'cache'))
@@ -136,6 +147,7 @@ def main(install, name, game, cre=None):
         deadline = time.time() + int(os.environ.get('VP_WAIT', '40'))
         while time.time() < deadline and p.poll() is None:
             time.sleep(1)
+        print(f'VPTEST exit={p.poll()} after {time.time() - deadline + int(os.environ.get("VP_WAIT", "40")):.0f} s')
         if p.poll() is None:
             p.kill() if hasattr(p, 'kill') else subprocess.run(['taskkill', '/F', '/PID', str(p.pid)],
                                                                 capture_output=True)

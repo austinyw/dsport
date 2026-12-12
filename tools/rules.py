@@ -684,6 +684,17 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
                           '0       KIT        kitlist  6    6    1\n1       ALIGNMENT  aligns   3    5    0\n'
                           '2       RACE       races    3    4    0\n3       CLASS      classes  5    7    0\n')
 
+    # modal.2da (task thief-stealth-mode): GemRB's shared table carries BG strrefs, garbage in our TLK. STEALTH
+    # (MS_STEALTH, DSActionBar's Stealth button) casts the shared SNEAK.SPL and runs the Hide action every round
+    # (Actor::TryToHide: d100 against (Hide in Shadows + Move Silently) / 2, lowered by light; fails while an
+    # enemy sees the thief). The other modes have no Dark Sun use: no text.
+    modal = [('NONE', ['*', '*', 0, 0, 0, 0, 0]),
+             ('BARDSONG', ['BARDSONG', 'BattleSong', -1, -1, -1, 1, 1]),
+             ('DETECTTRAPS', ['FINDTRAP', 'FindTraps', -1, -1, -1, 0, 0]),
+             ('STEALTH', ['SNEAK', 'Hide', s('Hiding in shadows'), s('No longer hidden'), s('Failed to hide in shadows'), 0, 0]),
+             ('TURNUNDEAD', ['TURN', 'Turn', -1, -1, -1, 1, 1])]
+    out['MODAL.2DA'] = _table(['SPELL', 'ACTION', 'STR_ON', 'STR_OFF', 'STR_FAIL', 'AOESPELL', 'REPEAT_MSG'], modal, '*')
+
     # ids for scripts (Class(), Race(), LevelInClass(), Kit())
     out['CLASS.IDS'] = _ids([(c['id'], c['row']) for c in classes])
     out['RACE.IDS'] = _ids([(r[2], r[1]) for r in races])

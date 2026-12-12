@@ -1,4 +1,5 @@
 {
+  "enabledMcpjsonServers": ["gemrb-live"],
   "hooks": {
     "PreToolUse": [
       {

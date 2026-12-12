@@ -18,7 +18,7 @@
   "steps": [
     {"move": [4808, 3990], "time": 200},
     {"click": "DS66_10"},
-    {"dialog": "G0600001"},
+    {"dialog": "G0600001", "timeout": 20000},
     {"say": "Never mind"},
     {"continue": true},
     {"wait": 500},

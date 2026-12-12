@@ -1,0 +1,33 @@
+---
+type: task
+title: 'D1RG1A fire ring (object 1307): its sight trigger has no sensor host, so the refugees never appear'
+description: 'GPL 28@0x051c arms a CREATE_INLOS_TRIGGER on the fire ring (object 1307) that spawns Ylakez and Ketzia (DS208/DS209, dialog G0330001) or DS212; DS1307.baf is built, but D1RG1A has no sensor actor carrying it, so the spawn never runs.'
+status: draft
+task_state: proposed
+parent: money-computed-real-paths
+priority: 4
+size: S
+touches: [tools/translate/bafbuild.py, tests/scenarios]
+tags: [translation, ds1, triggers]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-11T00:00:00Z
+---
+
+# Fire ring 1307: sight trigger without a host
+
+**Found (agent, 2026-12-11)** while looking for a real path to `AWARD(32766, gnum[16])` in [money-computed-real-paths](/tasks/money-computed-real-paths.md).
+
+## What happens
+- `work/ds1/src/baf/DS1307.baf` holds the INLOS handler of object 1307 (GPL 28@0x051c, region 1A): with `TL1307 = 1`, Player1 in sight within range 60 and `GF138 = 0` it creates `D1C00208`/`D1C00209` (the refugees, dialogs G0330001/G0330059); with `GF138 != 0` it creates `D1C00212` (G0360001).
+- `work/ds1/src/areas/D1RG1A.yaml` has only `Sensor1356` (`D1RG1A04`) as a sensor host; object 1307 is placed only as the rest info point `Obj1307_0` (`bafbuild.rest_ring_block`, script `D1RG1A06`). No actor carries `DS1307`.
+- Checked in the game (harness, `D1RG1A` at [3688, 600] with `TL1307 = 1`, `GF138 = 0`): `Exists("DS1307")` is false and `Exists("DS208")` never turns true within 15 s.
+
+## Why it matters
+The refugees' whole dialog (G0330001/G0330059, region 1A: begging, giving gold, the xp award) and the DS212 variant (G0360001) are unreachable.
+
+## Approach
+Find why `bafbuild.object_points` / `write_sensor_cre` skip 1307 (probably the rest-ring special case replaces the placement), give it a sensor host as for other placed objects, and add a scenario: arm TL1307, stand near the ring, see DS208 spawn and talk.
+
+## Done when
+DS208 spawns at the D1RG1A fire ring in a scenario through the real trigger, and `harness.py --all` passes.
