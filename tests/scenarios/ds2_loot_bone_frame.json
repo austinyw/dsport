@@ -1,0 +1,58 @@
+{
+  "name": "ds2_loot_bone_frame",
+  "about": "Loot window in DS2's bone frame, DS2 (task loot-window-bone-frame; DS1 is loot_bone_frame). D2RG01's pile PK3212_1 holds DI03212 (rgn2area.add_piles). Player1 clicks the pile: GemRB's container window (Container.py) opens laid out by DSLoot over DSLOOT (DS2's bone frame for the pile, a second one for the backpack); the py step checks the window's alias and that ground slot 0 sits in the frame's first slot; the shot shows it. A real click on ground slot 0 (WIN_LOOT control 0) takes the item: the party has it and the pile is empty.",
+  "start": {
+    "area": "D2RG01",
+    "pos": [
+      1450,
+      620
+    ]
+  },
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Contains(\"DI03212\",\"PK3212_1\")",
+      "label": "the item lies in its pile"
+    },
+    {
+      "click": [
+        1500,
+        528
+      ],
+      "time": 4000
+    },
+    {
+      "py": "import Container, DSLoot\nw = Container.ContainerWindow\nassert w and GemRB.GetView(DSLoot.ALIAS), 'container window not open'\nf = w.GetControl(0).GetFrame()\nxs, ys = DSLoot.SLOTS[DSLoot._game()]\nassert (f['x'], f['y']) == (xs[0], ys[0]), f\nprint('LOOTPROBE win', w.GetFrame(), [(c, w.GetControl(c).GetFrame()) for c in (51, 52, 53, 0x10000036) if w.GetControl(c)])",
+      "retry": 8000,
+      "time": 500
+    },
+    {
+      "shot": "loot_open"
+    },
+    {
+      "press": [
+        "WIN_LOOT",
+        0
+      ],
+      "time": 1000
+    },
+    {
+      "until": "PartyHasItem(\"DI03212\")",
+      "timeout": 5000
+    },
+    {
+      "expect": "PartyHasItem(\"DI03212\")",
+      "label": "clicking the bone slot took the item"
+    },
+    {
+      "expect": "!Contains(\"DI03212\",\"PK3212_1\")",
+      "label": "the pile is empty"
+    },
+    {
+      "shot": "loot_taken"
+    }
+  ]
+}
