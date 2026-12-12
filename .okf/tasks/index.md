@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at cec26bb1: **1343** untranslated GPL sites (no change since 35bb4243); 465 conditions assumed true, 323 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 73450b29: **1343** untranslated GPL sites (no change since cec26bb1); 465 conditions assumed true, 323 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at cec26bb1: **4127** untranslated GPL sites (no change since 8d94c1d3); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 964 of 1181 tasks done (+93 done, +94 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 965 of 1184 tasks done (+94 done, +97 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -26,7 +26,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S)
-* [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M)
 * [Translation gap: DS2 potion price multiplied for a batch (LONG*= on a price variable, GPL 229)](gap-cond-money-batch-multiply.md) - GPL 229 sets the potion price lbignum[0] to a constant, then LONG*=(lbignum[0], 5) for a batch; LONG*= has no mapping, so the price global is never multiplied and the money test gname[10] < lbignum[0] (229@0x13e0) stays assumed true. (P4, S)
 * [DS1 translation gap: register-identity leftovers (17 sites)](gap-cond-register-leftovers.md) - What is left of `condition: field of (...)` after gap-cond-register-is-object: GPL 137 gname[12]/gname[8] identity, GPL 114 script-dialog gname[6]/[7], and single sites. (P4, S)
 * [Level-up: check DS2's default party levels up to DS2's cap](levelup-ds2-party.md) - The level-up scenarios cover DS1 (cap 9, pregen parties 1, 2, 3, 6). DS2 has its own cap (ds2-level-cap) and a default party at level 6-7 with 18 powers; nobody has levelled a DS2 PC through the window. (P4, S)
@@ -179,8 +178,15 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
+### ds1
+* [DS1 translation gap: the cull loop count gnum[62] (GPL 74@0x016a) and its subtractions](gap-cull-count-gnum62.md) - GPL 74@0x016a teleports every copy of object gnum[4] off the map and counts them in gnum[62]; the count stays OPAQUE, so GPL 114@0x0a76 `gnum[62] != 0` is assumed true and 11 `WORD-=(gnum[95|85], gnum[62])` sites are not expressible. (P4, M, from gap-cond-gnum-leftovers)
+* [DS1 translation gap: lnum = sum of lflags (GPL 70, 12) in dialogs](gap-local-flag-sum.md) - GPL 70@0x0310/0x0321 and 12@0x082e count set lflags into an lnum and test it in the same dialog; the sum is not expressible and the test is assumed true. (P5, S, from gap-cond-gnum-leftovers)
+
 ### ds2
 * [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M, from ds2-default-party-priest-books)
+
+### other
+* [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S, from gap-cond-gnum-leftovers)
 
 ## Done
 
@@ -651,6 +657,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
 * [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
+* [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M)
 * [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)](gap-cond-money-runtime-var.md) - Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task's list) stay TODO after gap-cond-money-computed. (P4, S)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
