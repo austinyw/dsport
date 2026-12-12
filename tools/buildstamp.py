@@ -129,12 +129,13 @@ RUN_TOOLS = ('tools/harness.py', 'tools/play2scenario.py', 'tools/gemrb_', 'tool
              'tools/visible_watch.py', 'tools/blender/')
 
 
-def touched_inputs(touches):
+def touched_inputs(touches, modules=None):
     """Which entries of a task's `touches` make the session build and run the game (scoped-baseline): build inputs
     (gemrb/, patches/, tools/ files the build reads, or a tools/ folder holding one), scenarios (tests/: a
     scenario only runs on a built game) and RUN_TOOLS. '.okf/', other dev tools, gemrb-wt/ and other paths do
-    not. Notes after a space ('tools/ (new test script)') and globs ('gemrb/override/*.2da') are cut off."""
-    modules, hits = None, []
+    not. Notes after a space ('tools/ (new test script)') and globs ('gemrb/override/*.2da') are cut off.
+    modules: build_modules() when the caller already has it (session.start checks many tasks)."""
+    hits = []
     for t in touches:
         p = t.split(' ')[0].split('*')[0].replace('\\', '/').lstrip('./').rstrip('/')
         if not p:
