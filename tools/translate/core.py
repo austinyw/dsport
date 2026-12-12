@@ -294,6 +294,27 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                 if cret:
                     todo.append(nxt)
                 continue
+            if n == 'MENU' and ins.extra:
+                # each reply calls its function like CALL_LOCAL and comes back after the menu (dlgbuild
+                # menu replies): GPL 122@0x01f5's reply reaches 114@0x003e, which tests gname[6]/[7]
+                back = False
+                for text, func, cond in ins.extra['entries']:
+                    if hit is None and (uses_register(text, k) or uses_register(cond, k)):
+                        cache[ck] = (True, False)
+                        local[(cid, start)] = (True, False, False)
+                        return True, False, False
+                    fa = gplir.addr_of(func)
+                    if fa is None:
+                        continue
+                    cr, cret, ccyc = walk(cid, fa, nxt_active)
+                    if cr:
+                        cache[ck] = (True, False)
+                        local[(cid, start)] = (True, False, False)
+                        return True, False, False
+                    cyc, back = cyc or ccyc, back or cret
+                if back:
+                    todo.append(nxt)
+                continue
             if n == 'CALL_GLOBAL':
                 if len(ins.args) < 2 or ins.args[1][0] != 'num':
                     cache[ck] = (True, False)
@@ -1852,6 +1873,10 @@ def field_formula(l, op, r, env, chunk):
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
+        elif r[0] == 'field' and fpath(r) == F_ID and r[1] == ('special', 0x25) and o[0] == 'id' and not o[2]:
+            # a non-creature owner (an item a PICKUP handler started a dialog for) is never the active party
+            # member (GPL 114@0x004a, gap-cond-register-leftovers)
+            f = ('const', False)
         else:
             raise Untranslatable(f'object identity {text}')
         return simplify(('not', f) if neg else f)
