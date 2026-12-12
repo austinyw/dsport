@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 967 of 1187 tasks done (+0 done, +1 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 968 of 1188 tasks done (+1 done, +2 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -527,6 +527,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Skill-check scenarios: negative class tests and accurate setup](skill-check-scenario-gaps.md) - No scenario proves that a non-thief with a high skill stat fails a REQUEST 3 check (the reason for the LevelInClassGT pairing), STAT_ROLL and rolled ability checks are untested, and skill_lockpick's about text disagrees with its steps. (P3, S)
 * [Skill checks: source the REQUEST 3 DC and fix class-bit equality](skill-check-semantics.md) - The REQUEST 3 DC formula (35 - 2 * situation) and the STAT_ROLL/BITSNOOP register-keeping claims in core.py have no cited source, and `.71.17 == mask` (pure single class) is translated as "any member has that class". (P3, M)
 * [Show the start menu in the play cfg](start-menu-skipintro.md) - The build cfg sets SkipIntroVideos=1, and Start.py then skips the start menu and starts a new game; players never see the menu or LOAD SAVED GAME. (P3, S)
+* [session.py start: while every build-pool slot is held, prefer a ready task that needs no build](start-prefer-no-build-when-slots-busy.md) - A worker that claims a build task while both build-pool slots are held queues behind them; with a no-build task (docs, tools outside the build, art) it works at once. P1-P2 tasks are never skipped. (P3, S)
 * [Scenario for the gpl031 STAT_ROLL (halfling, CHA)](stat-roll-gpl031-scenario.md) - The halfling's CHA STAT_ROLL in G0310001 sits in the non-halfling branch, which is only built once race tests translate. (P3, S)
 * [Scenario for the gpl151 STAT_ROLL (CHA, difficulty 2)](stat-roll-gpl151-scenario.md) - Cover the second built STAT_ROLL site, CHA at difficulty 2 (DC 16) in G1510199, which tests the CHA stat and difficulty-2 entries that stat_roll_dagger does not. (P3, S)
 * [Scenarios for STAT_ROLL and rolled ability checks](stat-roll-scenarios.md) - STAT_ROLL (stat_roll_formula) and rolled ability checks (_ability_roll_cmp) have no scenario; add one site of each, starting with Dagger's STR check in G1350001. (P3, M)
