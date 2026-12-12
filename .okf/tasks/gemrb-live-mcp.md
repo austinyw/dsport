@@ -6,7 +6,7 @@ status: draft
 task_state: done
 priority: 3
 size: M
-touches: [tools/lib_ticks/logic_runner.cpp, tools/gemrb_mcp.py, .mcp.json, .okf/testing/gemrb-library-mode.md, tools/mainbuild.py, tools/buildstamp.py, CLAUDE.md]
+touches: [tools/lib_ticks/logic_runner.cpp, tools/gemrb_mcp.py, .mcp.json, .okf/testing/gemrb-library-mode.md, tools/mainbuild.py, CLAUDE.md]
 verify: [baf_roundtrip, cell_door, creature_equipment, creature_items, init_arm_sets, phys_damage_kill, pickup_given, range_copy_loop, range_creature_pair, range_mirror, set_area_script]
 tags: [harness, testing, performance, gemrb, mcp]
 generated:
@@ -73,9 +73,14 @@ own turn time is unchanged; that is now most of the cost.
 - A crash path: `FillSlot(SLOT_WEAPON)` exits GemRB with `[Inventory/FATAL]: Invalid slot: -1!`; the server now returns
   the last log lines with the exit code, and the next `load` restarts the runner.
 
-**Also fixed**: `buildstamp.RUN_TOOLS` lacked `tools/lib_ticks`, so a change to the library runner (which 18
-`"runner": "lib"` scenarios use) passed `finish` with no gate. `mainbuild.game_running` now also counts a
-`logic_runner.exe` with a cfg under `build/`, so a swap waits for an open live session instead of failing on its open files.
+**Also fixed**: `mainbuild.game_running` now also counts a `logic_runner.exe` with a cfg under `build/`, so a swap
+waits for an open live session instead of failing on its open files.
+
+**Found, split off**: `buildstamp.RUN_TOOLS` lacks `tools/lib_ticks`, so a library-runner change passes `finish` with no
+gate (the 18 `"runner": "lib"` scenarios run on it). Adding it here made finish impossible: the receipt key reads
+RUN_TOOLS from the running code, so the gate (branch code) and finish (main code) disagreed. Follow-up:
+[gate-lib-runner-run-tools](/tasks/gate-lib-runner-run-tools.md). This branch was gated anyway (DS1 24/24, DS2 12/12,
+the lib scenarios included, as `gemrb_mcp.py` matches the existing `tools/gemrb_` prefix).
 
 **Verdict: keep.** It is cheap to run (no window, no build of its own: it reuses `lib_ticks`), and it answers the
 "what is the state / what does this trigger return" questions that otherwise cost a scenario and a 7-25 s run each
