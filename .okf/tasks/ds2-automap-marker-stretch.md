@@ -3,7 +3,8 @@ type: task
 title: 'Place DS2 automap pictures so the party markers sit as in DS2'
 description: 'DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_submap_map]
 priority: 7
 size: S
 parent: ds2-automap-capture-check
@@ -38,3 +39,5 @@ Agent's recommendation: (a), since the automap's job is showing where the party 
 
 ## Decision (user, 2026-12-12)
 **(a) Stretch** the picture onto the sub-map's rect per axis (nearest resize in `build_ds2.submap_picture`), so the party markers land where DS2 puts them; check with `ds2_submap_map` shots.
+## Result (agent, 2026-12-12)
+**Result:** `build_ds2.submap_picture` now resizes the picture (nearest) to the sub-map's rect per axis and pastes it at the rect's corner (no centring or clamping), so GemRB's MOS/area marker placement matches DS2's rect-to-picture mapping; the stone background keeps its whole-pixel scale. Checked with `harness.py ds2_submap_map --ds2` (pass; shot d24201_map shows D2RG42's tall picture filling the room rect, top to bottom, with the party marker on the drawn room; d20100_map fills its rect).
