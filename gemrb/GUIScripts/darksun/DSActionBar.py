@@ -121,14 +121,20 @@ def Abilities(btn=None):
 	import Spellbook
 	GemRB.SpellCast(pc, -1, 0)   # reinit the GUI spell list, as the stock action bar does
 	stealth = IsThief(pc)
-	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)[:COLS * ROWS - stealth]
+	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)
+	# known psionic powers without a ready copy (the pool cannot pay them, DSPsionics): shown disabled
+	psp, unpaid = _psionics(pc, spells)
+	spells = (spells + unpaid)[:COLS * ROWS - stealth]
 	if not spells and not stealth:
 		print("[DSActionBar] no special abilities")
 	f = msg.GetFrame()
 	n = max(1, len(spells) + stealth)
 	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
+	if psp:
+		cols = max(cols, 2)   # room for the "PSP cur/max" line
+	top = PSP_H if psp else 0
 	w = 2 * PAD + cols * ICON + (cols - 1) * GAP
-	h = 2 * PAD + rows * ICON + (rows - 1) * GAP
+	h = 2 * PAD + top + rows * ICON + (rows - 1) * GAP
 	right = f['x'] + f['w']
 	col = GemRB.GetView("PORTWIN")
 	if col and not (col.Flags & IE_GUI_VIEW_INVISIBLE):
@@ -146,9 +152,13 @@ def Abilities(btn=None):
 		b = DSUIMix.LabelledBox(win, COLS * ROWS, BOX_BASE + COLS * ROWS, PAD, PAD, ICON, ICON, "STEALTH")
 		b.SetTooltip(STEALTH_TIP)
 		b.OnPress(lambda btn: Stealth())
+	if psp:
+		win.CreateLabel(PSP_ID, PAD, PAD - 4, w - 2 * PAD, PSP_H, "NORMAL", "PSP %d/%d" % psp,
+		                IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
+	Shown.clear()
 	for i, spell in enumerate(spells):
 		i += stealth
-		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + (i // COLS) * (ICON + GAP)
+		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + top + (i // COLS) * (ICON + GAP)
 		name = GemRB.GetString(spell['SpellName'])
 		icon = spell.get('SpellbookIcon')
 		if icon and GemRB.HasResource(icon, RES_BAM):
@@ -158,8 +168,55 @@ def Abilities(btn=None):
 			# an innate without an icon BAM (the psionic powers have theirs, tools/pregens.py psi_icon):
 			# the slot box with its name
 			b = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, name[:8])
-		b.SetTooltip(name)
-		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
+		cost = spell.get('PSP')
+		tip = name
+		if cost is not None:
+			# the cost in the icon's bottom right corner and in the tooltip
+			b.SetText(str(cost))
+			b.SetFlags(IE_GUI_BUTTON_ALIGN_RIGHT | IE_GUI_BUTTON_ALIGN_BOTTOM, OP_OR)
+			tip = "%s: %d PSP" % (name, cost)
+			if spell.get('Unpaid'):
+				tip += " (Insufficient PSPs: %d left)" % psp[0]
+		b.SetTooltip(tip)
+		Shown[i] = (spell['SpellResRef'].upper(), cost, not spell.get('Unpaid'), tip)
+		if spell.get('Unpaid'):
+			for v in (b, win.GetControl(BOX_BASE + i)):
+				if v:
+					v.SetState(IE_GUI_BUTTON_DISABLED)
+		else:
+			b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
+
+
+PSP_ID = 40                   # the chooser's "PSP cur/max" label
+PSP_H = 30                    # its strip above the icons
+Shown = {}                    # chooser button id -> (resref, PSP cost or None, usable, tooltip) (scenario psionics_use_ui)
+
+
+def _psionics(pc, spells):
+	"""-> ((current, max) PSPs or None when the PC knows no psionic power, [the known powers without a ready copy as
+	spell dicts marked 'Unpaid']). Puts each psionic power's cost into its dict of `spells` as 'PSP'."""
+	import DSPsionics
+	costs = DSPsionics.Costs()
+	known = DSPsionics._known_powers(pc)
+	if not known:
+		return None, []
+	psp = DSPsionics.GetPSP(pc)
+	ready = set()
+	for s in spells:
+		ref = s['SpellResRef'].upper()
+		base = ref[:-1] if ref.endswith(DSPsionics.FAIL) and ref[:-1] in costs else ref   # the check's fail copy
+		if base in costs:
+			s['PSP'] = DSPsionics.Cost(pc, base)
+			ready.add(base)
+	unpaid = []
+	for ref in known:
+		if ref in ready:
+			continue
+		info = GemRB.GetSpell(ref, 1)
+		if info:
+			unpaid.append({'SpellResRef': ref, 'SpellName': info['SpellName'], 'SpellbookIcon': info['SpellbookIcon'],
+			               'SpellIndex': -1, 'PSP': DSPsionics.Cost(pc, ref), 'Unpaid': True})
+	return psp, unpaid
 
 
 LastStealth = None            # (PC, its modal state just after the last Stealth press) (scenario thief_stealth_backstab)
