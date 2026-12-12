@@ -227,10 +227,15 @@ def RollAbilities(race_row, class_row, kit_row=None, rng=None):
 
 
 def GetStartingXPAndLevels(class_row):
-	"""Return (xp, levels) for DS1 creation from clskills.2da STARTXP and xplevel.2da."""
-	xp = _T("clskills").GetValue(class_row, "STARTXP", GTV_INT)
-	X = _T("xplevel")
+	"""Return (xp, levels) for creation from clskills.2da STARTXP and xplevel.2da (DS1), or STARTXP and the
+	STARTLEV level of every class (DS2: 7 single, 6 per class multi; tools/rules.py DS2_START_LEVELS)."""
+	S = _T("clskills")
+	xp = S.GetValue(class_row, "STARTXP", GTV_INT)
 	members = class_row.split("_")
+	fixed = S.GetValue(class_row, "STARTLEV", GTV_INT)
+	if fixed and fixed > 0:
+		return xp, [fixed] * len(members)
+	X = _T("xplevel")
 	share = xp // len(members)
 	ncols = X.GetColumnCount()
 	levels = []
@@ -293,8 +298,16 @@ def GetThiefSkillRules(class_row, levels=None):
 
 
 def GetPsionicRules(class_row):
-	"""Return {'count': 1|3, 'is_psionicist': bool, 'disciplines': ..., 'powers': [...]}."""
-	is_psi = "CLASS13" in class_row.split("_")
+	"""Return {'count': 1|3+, 'is_psionicist': bool, 'disciplines': ..., 'powers': [...]}.
+	A psionicist gets 3 powers at DS1's start level 2 and, where clskills STARTLEV fixes a higher start (DS2),
+	one more per psionicist level above 2, as a level-up gives (DSLevelUp.PowerPicks): DS2 level 6 = 7 powers."""
+	members = class_row.split("_")
+	is_psi = "CLASS13" in members
+	count = 1
+	if is_psi:
+		count = 3
+		if _T("clskills").GetValue(class_row, "STARTLEV", GTV_INT) > 0:
+			count += max(0, GetStartingXPAndLevels(class_row)[1][members.index("CLASS13")] - 2)
 	T = _T("dspsion")
 	powers = []
 	for i in range(T.GetRowCount()):
@@ -307,7 +320,7 @@ def GetPsionicRules(class_row):
 			"desc": GemRB.GetString(T.GetValue(row, "DESC_REF", GTV_INT)),
 		})
 	return {
-		"count": 3 if is_psi else 1,
+		"count": count,
 		"is_psionicist": is_psi,
 		"disciplines": list(DISCIPLINES),
 		"powers": powers,
