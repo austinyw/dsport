@@ -1,5 +1,6 @@
 {
   "name": "money_computed",
+  "covers_existing": "test-only task: drops the raw do steps for the computed forms, now run through their real dialogs in money_computed_price and award_computed",
   "about": "CHANGE_MONEY and AWARD of a computed amount (task gap-money-computed). Dialog path: Melkor (DS233, D1RG03, G0710001) buys the party's three vases: 'Pottery?' -> 'broken pots' -> 'sell you my vases' -> 'Yes' runs s47's CHANGE_MONEY(lnum[4]) (GPL 71), translated to GiveObjectGoldGlobal + GivePartyGoldGlobal of L071N04 (lnum[4] = lnum[3] * 50 is still untranslated, GPL 71@0x0755, so the scenario sets it). GivePartyGoldGlobal run by an actor gives at most that actor's own gold (none on our CREs), so the sender is funded first with GiveObjectGoldGlobal (action.ids 411). The other computed forms run through their own dialogs (task money-computed-real-paths): CHANGE_MONEY(lbignum[0] * -1) (GPL 88@0x00aa, DSGOLD negation) in money_computed_price (Ssurran's 18,000 deal), AWARD(32766, gnum[16]) (GPL 74) in award_computed (Ssovan). No region script of either game emits the money pair, so the area-sender form is not tested. The last raw steps check the constant form: GiveGoldForce, which an actor sender does not cap (GivePartyGold(100) by Player1 gives nothing).",
   "start": {
     "area": "D1RG03",
