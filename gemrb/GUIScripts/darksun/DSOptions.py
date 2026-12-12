@@ -115,7 +115,7 @@ def DifficultySound(index):
 	from ie_restype import RES_WAV
 	for prefix, ids in DIFFICULTY_SOUNDS:
 		ref = "%s%03d" % (prefix, ids[max(DIFFICULTIES[index][1] - 1, 0)])
-		if GemRB.HasResource(ref, RES_WAV):
+		if GemRB.HasResource(ref, RES_WAV, 1):
 			return ref
 	return None
 
