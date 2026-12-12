@@ -1057,6 +1057,27 @@ def nextto_formula(ins, env, chunk):
             return ('const', True)
     return range_formula(ins, '<=', 1, env, chunk)
 
+
+def get_los_formula(ins, env, chunk):
+    """GET_LOS(a, b, r): 1 when a match of b is in clear sight of a within r DS cells (yuan-ti
+    dsun-exe-reference "Queries", 1A0A:00B3; Bresenham over GMAP 0x80). The distance part is RANGE(a, b) <= r
+    (range_formula: the owner or talker must be one side); a Range(X, n) result gets See(X) beside it, as
+    the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
+    mirror global (neither side the owner) stays a distance test: GemRB has no sight test between two other
+    objects, and DS's sight lines are mostly open where those scripts run."""
+    r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
+    if not isinstance(r, int):
+        raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
+    f = range_formula(ins, '<=', r, env, chunk)
+    if '_owner' not in env and '_geom' not in env:
+        # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
+        # line, and it failed mid-talk where the greeting's had held (stat_roll_dagger, GPL 135@0x04a1)
+        return f
+    m = re.fullmatch(r'Range\((.+),\d+\)', f[1]) if f[0] == 'lit' else None
+    if m:
+        return ('and', [('lit', f'See({m.group(1)})'), f])
+    return f
+
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
@@ -2364,7 +2385,7 @@ def orders_formula(ins, op, c, env, chunk):
 DS2_CD_SPEECH = 1
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
-              'NEXTTO': nextto_formula}
+              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
