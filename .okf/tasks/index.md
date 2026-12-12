@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at dd35b1ce: **1219** untranslated GPL sites (no change since 044b362d); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
-* **DS2** at 044b362d: **3967** untranslated GPL sites (+2 since 804feeb5); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
+* **DS1** at ce5669e2: **1219** untranslated GPL sites (no change since dd35b1ce); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
+* **DS2** at dd35b1ce: **3967** untranslated GPL sites (no change since 044b362d); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
 * **Progress**: 1046 of 1250 tasks done (+79 done, +64 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
@@ -29,7 +29,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [DS2: ActionOverride on the second and third copy of a created creature (DS428_2) finds nobody](ds2-createcreature-copy-names.md) - D2RG43's init creates three D1C00428 and orders DS428 and DS428_2 to attack Player1; GemRB names every copy DS428, so the DS428_2 order fails ("ActionOverride failed ... Object: DS428_2") and only one copy attacks. (P5, S)
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
-* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [DS2: play the ending after the fourth relic](ds2-ending-sequence.md) - The fourth relic on the Temple of the Cosmos statues sets gnum[26] = 2048 and TN1318 (object 1318 NOORDERS, GPL 126@0x026a -> CALL_LOCAL 0x0432); check that this ending path is translated and runs (movie, end of game), and fix what is not. (P5, M)
 * [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md) - DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7). (P5, M)
 * [DS2: run the USE handlers of carried items](ds2-item-use-handlers.md) - DS2 registers about 60 USE handlers on carried items (MAS 99 and others: poison mushroom, gas vial, whistle, spray bottle, the dragon book behind a CALL_LOCAL); the port runs none of them, and only the plain BOOK notes are shown (DSNote). (P5, L)
@@ -131,6 +130,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Installer: name the host libraries a Linux GemRB AppImage lacks](installer-gemrb-linux-host-libs.md) - After fetching or finding the AppImage, run ldd on usr/bin/gemrb and tell the player which host libraries (libasound.so.2, libjack.so.0) to install, instead of the game failing at launch. (P6, S)

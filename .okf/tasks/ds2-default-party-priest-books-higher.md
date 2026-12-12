@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book"
 description: "Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need."
 status: draft
-task_state: open
+task_state: needs-user
 parent: ds2-default-party-priest-books
 priority: 5
 size: M
@@ -28,3 +28,8 @@ DS2 stores no priest book: in the shipped CHARSAVE.GFF, the SPST of cleric Terra
 
 ## Justification
 The first DS2 party's priests should know the spells DS2 gives them. Today the port's Terrannus has no level 2-4 spells and Thy'rokh has no book at all.
+
+## Needs user (agent, 2026-12-12)
+Blocked on captures only the user can take. Checked `ref/captures/`: the DS2 set `ds2-gog-2026-12-04` has dsun_000-022, and only dsun_016 is a USE page (Terrannus, level 1); dsun_017 onward are later game screens (dsun_017: the 10000 XP award). No level 2-4 or druid page exists, and the port cannot derive them (DS2 stores no priest book; the rule DS2 uses to fill it is what the captures must show).
+
+What to capture (DOSBox, GOG DS2, the same way as dsun_016): start a new game with the default party, open USE for Terrannus, and screenshot "SELECT SPELL LEVEL" 2, 3 and 4 (one capture each, plus a second page per level if the list scrolls). Then the same for Thy'rokh at every level the screen offers (druid 6: expect 1-3). Drop them in a new folder `ref/captures/ds2-gog-<date>/`, set this task back to `open`, and the next session matches the icons to ICON `21000 + id - 1`.
