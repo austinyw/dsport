@@ -193,19 +193,59 @@ def frames(game_dir, out_dir, scale=SCALE):
         return im if size == im.size else im.resize(size, Image.NEAREST if k == 1 else Image.LANCZOS)
     game = 'ds1' if BMP in have else 'ds2'
     written = []
+    scaled = {}                       # prefix -> {piece: image at `scale`}, for loot_window
     for prefix, (bmp, per_game) in FRAMES.items():
         if bmp in have:
             art = bmp_art(res, pal, bmp)
             k = art.info.get('prescale', 1)
             for name, im in frame_pieces(art, *per_game[game], f=k).items():
-                up(im, k).save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
+                scaled.setdefault(prefix, {})[name] = up(im, k)
+                scaled[prefix][name].save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
                 written.append(prefix + name)
+    whole = {}
     for ref, bmp in WHOLE.items():
         if bmp in have:
             art = bmp_art(res, pal, bmp)
-            up(art, art.info.get('prescale', 1)).save(os.path.join(out_dir, ref.lower() + '.png'))
+            whole[ref] = up(art, art.info.get('prescale', 1))
+            whole[ref].save(os.path.join(out_dir, ref.lower() + '.png'))
             written.append(ref)
+    if scale == SCALE and 'DSBONE' in whole and 'DSBON' in scaled:
+        loot_window(whole['DSBONE'], scaled['DSBON'], game).save(os.path.join(out_dir, LOOT_REF.lower() + '.png'))
+        written.append(LOOT_REF)
     return written
+
+
+# The loot window (task loot-window-bone-frame): GemRB's container window (Container.py, GUIW window 8) shows the
+# pile in a 3 x 2 grid, the bone frame's own grid, and beside it the PC's backpack (2 x 2, scrolled), gold and
+# encumbrance; DS2's loot window (capture 018) shows the pile only. DSLOOT, the window's background, is the
+# bone frame (DSBONE) for the pile and, LOOT_GAP px to its right, a second copy for the backpack: its third
+# slot column is covered with the frame's grey fill, room for the backpack's scroll bar and the labels (a
+# wider frame tiled from the DSBON pieces showed steps and seams at every join, see ds2-captures).
+# At SCALE: slot columns' x and rows' y per game (measured on DSBONE; DS1's is the 3D render, art/ui3d),
+# LOOT_SLOT a slot's inner size. gemrb/GUIScripts/darksun/DSLoot.py places the buttons on the same numbers.
+LOOT_REF = 'DSLOOT'
+LOOT_SLOTS = {'ds1': ((108, 169, 239), (69, 135)), 'ds2': ((111, 177, 243), (72, 138))}
+LOOT_SLOT = (54, 51)
+LOOT_GAP = 12
+
+
+def loot_window(bone, pieces, game):
+    """-> the DSLOOT image: `bone` (DSBONE at SCALE) twice, LOOT_GAP px apart, the second one's third slot
+    column covered with the frame's fill (DSBON piece C) to leave room for a scroll bar and the labels."""
+    from PIL import Image
+    w, h = bone.size
+    right = bone.copy()
+    xs, ys = LOOT_SLOTS[game]
+    sw, sh = LOOT_SLOT
+    fill = pieces['C']
+    x0, y0, x1, y1 = xs[2] - 4, ys[0] - 4, xs[2] + sw + 4, ys[1] + sh + 4
+    for y in range(y0, y1, fill.height):
+        for x in range(x0, x1, fill.width):
+            right.paste(fill.crop((0, 0, min(fill.width, x1 - x), min(fill.height, y1 - y))), (x, y))
+    out = Image.new('RGBA', (2 * w + LOOT_GAP, h), (0, 0, 0, 0))
+    out.alpha_composite(bone, (0, 0))
+    out.alpha_composite(right, (w + LOOT_GAP, 0))
+    return out
 
 
 def main(game_dir, out_dir):
