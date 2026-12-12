@@ -68,6 +68,20 @@ def fixed(conds):
     return out
 
 
+def top(conds):
+    """The trigger lines of a block that are not OR() lines or inside an OR."""
+    out, ors = [], 0
+    for c in conds:
+        m = re.match(r'OR\((\d+)\)', c)
+        if ors:
+            ors -= 1
+        elif m:
+            ors = int(m.group(1))
+        else:
+            out.append(c)
+    return out
+
+
 def exclusive(a, b, written):
     """True when the Global() literals of a and b cannot both hold for a variable `written` does not touch."""
     for k, la in a.items():
@@ -132,7 +146,10 @@ def audit(path, inst):
         wkeys = {k for k, _ in ws}
         for key, act in ws:
             for j in range(i + 1, len(bl)):
-                if key in rd[j] and not exclusive(fx[i], fx[j], wkeys):
+                tj = top(bl[j][0])
+                negated = any(('!' + c) in tj or (c.startswith('!') and c[1:] in tj)
+                              for c in top(conds) if not _VAR.search(c))
+                if key in rd[j] and not negated and not exclusive(fx[i], fx[j], wkeys):
                     same = 'same-section' if bl[j][2] == sec else 'other-section'
                     hits.append((path.name, i, j, act, key, conds, same))
     return hits
