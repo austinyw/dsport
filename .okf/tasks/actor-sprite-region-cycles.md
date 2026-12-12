@@ -3,7 +3,7 @@ type: task
 title: 'Region palette cycles in static actor sprites'
 description: 'Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them.'
 status: draft
-task_state: done
+task_state: needs-user
 parent: palette-cycling-224-239
 priority: 8
 size: M
@@ -29,6 +29,9 @@ A static DS1 sprite placed in a region (drawn with GPLDATA PAL <region>) cycles 
 A harness shot pair in region 07 shows a placed sprite's 224-239 pixels moving.
 
 **Result (2026-12-11):** done, in region 39 (D1RG27) instead of 07. Static DS1 actors now cycle every range their region's background cycles: `actors.add_to_area` passes `area.cycles` (boot 1-15, 240-248 and the RDAT ranges) to `sprites.static_bam`, whose `palette_cycle` builds one common loop for the ranges the sprite uses (`common_timeline`: the shortest loop of at most 60 frames with every range within 3 % of its speed, else the least-error one; a lone range keeps `cycle_steps`' length, so fire-only sprites are unchanged at 15 frames). Script-created actors (no region) get the boot ranges. The one-BAM-per-object rule stays: an object placed in regions with other ranges keeps the first region's, counted in `pal_clash` (6 in this build). Scenario `actor_region_palette_cycle`: the Bridge of Memory (OJFF 1364, 40 px in 224-230) has a 17-frame loop (main: 1, `--prove` FAIL on main by the frame assert, PASS here), and its two shots 1.81 s apart differ on all 16 bridge pixels in 224-230 not under the party; `fire_palette_cycle` still passes.
+
+## Open question (needs-user, 2026-12-11)
+The work is committed and `--prove` passed, but the suite gate could not finish because the machine ran out of commit memory while other workers were building. Gate runs: (1) DS1 `monster_stats_ds1` failed, fixed on main (merged in); (2) DS1 16/16, DS2 build `MemoryError` (Stage A not seeded: main's build lock was held for over 40 min); (3) DS1 `fire_palette_cycle` failed on the serial-Stage-B bug fixed here; (4) on a14f5284: DS1 16/16 PASS, then the DS2 build died at `build pool: 1 workers` (15.2 GB free) with no traceback; (5) the retry stopped DS1 after one scenario and the DS2 build died again. **Please run `session.py gate actor-sprite-region-cycles --build` in this worktree when fewer workers are running** (pitfalls.md: the cure is fewer workers). If it prints "finish precheck passed", set `task_state: done` and finish.
 
 ## Findings
 - **Region 07 has no placed static sprite with 224-239 pixels.** A survey of every DS1 region's ETAB (actor candidates: SCMD 2 or trigger ids, creatures left out) found only two placed static sprites using their region's RDAT ranges in all of DS1: OJFF 1364 in region 39 (40 px) and OJFF 62 in region 40 (2 px). Region 07's four candidates are creatures. Baked scenery (all other ETAB objects) was already cycled by the background's tile animations. So the region 07 capture's extra cycling indexes are not static actors: see the follow-up.
