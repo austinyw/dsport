@@ -3,7 +3,7 @@ type: task
 title: 'Loot window in the bone frame'
 description: 'Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/ui-ds2-frame-art.md]
@@ -38,4 +38,5 @@ A scenario opens a pile and its shot shows the bone-framed window; taking an ite
 - **Art (Stage A)**: `dialogui.loot_window` writes `DSLOOT` (both games): DSBONE for the pile and, 12 px right, a second copy for the backpack half with its third slot column painted over with the frame's grey fill (room for the backpack scroll bar, gold and Done). A wider frame tiled from the DSBON pieces was tried first and showed steps and seams at every join. Slot positions per game in `dialogui.LOOT_SLOTS` (measured; DS1's DSBONE is the 3D render).
 - **Window**: `gemrb/GUIScripts/darksun/DSLoot.py` (DSUIMix UI module) wraps `OpenContainerWindow`/`UpdateContainerWindow`: window 834x255 at the bottom centre, background DSLOOT, slot buttons on the bone slots with NO_IMAGE (the frame draws the slot, the item icon stays), scroll bars only when a list overflows, container icon and encumbrance labels hidden (the NUMBER font Container.py gives the latter drew nothing), Done a text button (its demo art is missing), alias `WIN_LOOT`.
 - **Difference from DS2**: DS2's loot window is the pile only; GemRB's keeps the backpack half, which is how items are dropped into a pile. Both halves are bone framed.
-- **Proof**: `loot_bone_frame` (DS1, D1RG0F's ring pile) and `ds2_loot_bone_frame` (D2RG01's pile PK3212_1): the window opens over DSLOOT, ground slot 0 sits in the frame's first slot, a real click on it takes the item, the pile is empty. DS1 shot: bone frame with the ring in slot 0, gold 100 and DONE in the backpack frame. `--prove loot_bone_frame`: main FAIL, branch PASS.
+- **Proof**: `loot_bone_frame` (DS1, D1RG0F's ring pile) and `ds2_loot_bone_frame` (D2RG01's pile PK3212_1): the window opens over DSLOOT, ground slot 0 sits in the frame's first slot, a real click on it takes the item, the pile is empty. DS1 shot: bone frame with the ring in slot 0, gold 100 and DONE in the backpack frame. DS2 shot: the same with gold 5000 in full (the gold label spans the column; the backpack scroll bar starts below it). `--prove loot_bone_frame` and `--prove --ds2 ds2_loot_bone_frame`: main FAIL, branch PASS.
+- **Follow-up**: [loot-window-overflow-scroll](/tasks/loot-window-overflow-scroll.md) (proposed): the scroll bars, shown only when a list overflows, are not yet seen in a shot.
