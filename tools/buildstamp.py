@@ -8,10 +8,13 @@ taken when it starts (before its imports), so the stamp names what the build rea
 The DS2 game (build_ds2.py) has its own pair, WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json
 (paths.Layout.stamp_a / stamp_b); write_a, write_b and stale take the layout, DS1 by default.
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
+A worktree whose Stage A was seeded from main (session.seed_work writes WORK/<game>/seed.json: the seeded stamp's
+id and the branch's fork point) judges Stage A against its own branch: tools/ changes main made before the fork
+do not ask for `ab`, only those the branch made since (stage-a-last-good-seed, 2026-12-12).
 
 usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
 """
-import json, os, posixpath, shutil, subprocess, sys, tempfile
+import hashlib, json, os, posixpath, shutil, subprocess, sys, tempfile
 
 import paths
 
@@ -232,6 +235,36 @@ def _read(p):
         return None
 
 
+SEED = 'seed.json'      # beside the Stage A stamp in a seeded worktree's WORK/<game>
+
+
+def stamp_id(stamp):
+    """A short id of a Stage A stamp, so a seed record knows whether the stamp it seeded is still the one in place."""
+    return hashlib.sha1(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def tree_blobs(commit, prefix='tools'):
+    """{path: blob id} of the files under prefix at commit."""
+    out = {}
+    for line in _git('ls-tree', '-r', commit, '--', prefix).splitlines():
+        meta, p = line.split('\t', 1)
+        out[p] = meta.split()[2]
+    return out
+
+
+def seeded_own(a, cur, da, lay=paths.DS1):
+    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its fork point).
+    None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
+    seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
+    if not seed or seed.get('a') != stamp_id(a) or not seed.get('fork'):
+        return None
+    try:
+        fork = tree_blobs(seed['fork'])
+    except RuntimeError:                       # the fork commit is gone: judge strictly
+        return None
+    return seed['fork'], [p for p in da if cur.get(p) != fork.get(p)]
+
+
 def _write(p, data):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -289,7 +322,11 @@ def stale(ignore_gui=False, lay=paths.DS1):
     if not a:
         return {'stage': 'ab', 'why': 'Stage A output has no stamp (built before buildstamp.py)'}
     da = _diff(a['files'], cur, 'tools/')
-    if da:
+    seeded = seeded_own(a, cur, da, lay) if da else None
+    if seeded and seeded[1]:
+        return {'stage': 'ab', 'why': f'the branch changed Stage A inputs since its fork ({seeded[0][:8]}; Stage A '
+                                      f'seeded from main\'s {a["commit"]}): {_few(seeded[1])}'}
+    if da and not seeded:
         return {'stage': 'ab', 'why': f'tools changed since Stage A ({a["commit"]}): {_few(da)}'}
     if a.get('demo') is not None and a['demo'] != demo_inputs():
         return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '

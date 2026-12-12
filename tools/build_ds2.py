@@ -270,9 +270,10 @@ def extract(regions=None):
     # included (DS2's own cap is ds2-level-cap's)
     print(f"  {len(rules.write(bino, strref, game_file(DS2_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    buildstamp.clear(paths.DS2.stamp_a)                   # a failed swap leaves no stamp
-    swap_dir(src, DS2_SRCDIR)
-    buildstamp.write_a(SOURCES, paths.DS2)
+    with buildlock.stage_a(WORK):                         # as build_game.extract: seeds never copy half a swap
+        buildstamp.clear(paths.DS2.stamp_a)               # a failed swap leaves no stamp
+        swap_dir(src, DS2_SRCDIR)
+        buildstamp.write_a(SOURCES, paths.DS2)
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
 

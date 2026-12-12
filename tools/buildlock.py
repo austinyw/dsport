@@ -33,11 +33,12 @@ def _unlock(f):
 
 
 @contextlib.contextmanager
-def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None):
-    """Hold `folder`/.build.lock exclusively for the block, waiting (with one notice) while another process holds it.
-    timeout: seconds to wait at most (0: don't wait), then raise TimeoutError; None waits as long as it takes."""
+def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None, name='.build.lock'):
+    """Hold `folder`/`name` exclusively for the block, waiting (with one notice) while another process holds it.
+    timeout: seconds to wait at most (0: don't wait), then raise TimeoutError; None waits as long as it takes.
+    name: the lock file, .build.lock (a whole build) or STAGE_A (publishing Stage A output, see stage_a)."""
     os.makedirs(folder, exist_ok=True)
-    path = os.path.normcase(os.path.abspath(os.path.join(folder, '.build.lock')))
+    path = os.path.normcase(os.path.abspath(os.path.join(folder, name)))
     if path in _held:
         _held[path][1] += 1
         try:
@@ -69,6 +70,17 @@ def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None):
             _unlock(f)
         finally:
             f.close()
+
+
+STAGE_A = '.stage-a.lock'
+
+
+def stage_a(folder, what='Stage A swap', timeout=None, out=sys.stdout):
+    """Hold `folder`/.stage-a.lock (stage-a-last-good-seed, 2026-12-12): taken only while a build swaps its finished
+    Stage A output and stamp into WORK/<game> (or refresh_rules rewrites them in place), and by session.seed_work
+    while it copies them. A seed then never copies a half-swapped Stage A, yet no longer waits out the whole build
+    (.build.lock), which held it off in 135 of 351 worker sessions."""
+    return held(folder, what, out=out, timeout=timeout, name=STAGE_A)
 
 
 _slot_tls = threading.local()   # the slot this thread holds: a nested run (start.save_by) reuses it
