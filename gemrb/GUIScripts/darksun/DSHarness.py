@@ -746,7 +746,16 @@ def Aim(cur, now):
 		return
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
-	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	# GameControl drops a hovered non-party actor where the party's fog of war hides the point, so the click
+	# would be a ground click in the dark: "dialog did not start" (harness-click-unseen-target). Both forms
+	# false: a game whose trigger.ids lacks PCCanSeePoint (an older build, --prove's base): no check
+	seen = "PCCanSeePoint([%d.%d])" % (x, y)
+	if not pt and not GemRB.EvaluateString(seen, True) and GemRB.EvaluateString("!" + seen, True):
+		Emit("fail", step=S["step"], who=cur["click"], pos=[x, y],
+		     msg="click: target not in sight (the party cannot see %s at [%d.%d]; GemRB ignores a hovered actor in "
+		         "the fog of war): move the party where it can see the target first, or use talk" % (cur["click"], x, y))
+		return
+	w, h =GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
 	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
 	# from where the view must be is that garbage, so aim from the estimate instead
