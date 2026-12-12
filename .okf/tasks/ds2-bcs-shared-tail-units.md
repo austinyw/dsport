@@ -3,7 +3,7 @@ type: task
 title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
-task_state: open
+task_state: done
 verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -40,6 +40,7 @@ Result: join cuts (`resume: join`, `InitBuilder.build_units` / `pick_join`, docu
 - DS2 BCS total 62.28 -> 26.13 MB (main build vs this branch, 2026-12-11): D2RG3E 7.89 -> 1.82 MB (MAS62 estimate 7.16 -> 1.61 MB, 26 of 60 joins kept), D2RG3D 6.86 -> 1.23, D2RG4400 3.60 -> 0.95, DS562 2.57 -> 0.86, D2RG32 2.22 -> 0.75, DS438 3.17 -> 0.51. Largest now: D2RG3E 1.82, D2RG3D 1.23, DS139 1.02 (unchanged).
 - DS1 BCS 18.98 -> 13.30 MB (largest D1RG29 0.69 MB). TODO lines: DS2 12,356 -> 12,304, DS1 3,611 -> 3,512.
 - The proposed follow-up ds2-rg4400-handler-size is dropped: D2RG4400 is 0.95 MB now.
+- After verifier fail 1 (2026-12-12, main 4ef62624+ merged): a join is also rejected when it changes the walk's set of dialog copies. Sizes now: DS2 BCS total 28.64 MB, largest D2RG3E 1.89, D2RG3D 1.45, DS139 1.02, DS438 0.98 MB (all under 2 MB); DS1 BCS total 15.72 MB, largest DS104 0.74 MB. `S002DEFB.d` / `S00283F9.d` are built again (1389 DS1 dialog files, as on main). Full suites: DS1 `harness.py --all -j 4 --retry 1` 228/228, DS2 `--all --ds2` 64/64; `session.py gate --build` passed for ds1, ds2.
 
 ## Finish
 
@@ -58,3 +59,9 @@ Reasons: Join cuts break three DS1 scenarios that pass on main: cinematic_screen
 - check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
 - check-todo-delta: pass - The task records TODO lines DS2 12,356 -> 12,304 and DS1 3,611 -> 3,512, and my todo_summary run agrees (DS1 sites 1348 -> 1337, DS2 lines 12341 -> 12245); the sites removed are all in the joined scripts (D2RG3E/3D/4400/32/3B).
 - check-followups: pass - The branch changes only its own task file and index.md under .okf/tasks/ and files no new tasks.
+
+Fixed (2026-12-12):
+- rand_arithmetic and script_dialog_portrait: not the join's tick. GemRB logged `Cannot start dialog (s002defb)`: the dialog files `S002DEFB.d` / `S00283F9.d` were not built, because joins in D1RG2A made its units start other (less-seeded) dialog copies, and `build_units` only rejected joins that added a copy. A join is now rejected when the walk's set of dialog copies changes at all (`bafbuild.py` build_units, symmetric difference); both files are built again.
+- script_dialog_portrait also sets the resume point that opens S00283F9: `PN2059_1` 7 -> 5 (same block: GN003 = 4, GF006 = 1; main's block 7 also tested GN004 and GB02, now earlier in the unit).
+- cinematic_screen: GPL 177@0x0286 is no longer behind resume point 12; it is an inline area-entry path (PD1RG0B = 0, GF633 != 0, GF336 = 0, GF278 = 1, GF636 = 0). The scenario sets those in `pre_globals` (the area init runs before `start.globals`), and its last block check is now `DS_AREA` = 1011 (what the entry path sets at its end) instead of `PD1RG0B` = 0 (no longer touched by that block). Same four expects, no wait or timeout changed.
+- Merged main (43495555). Full DS1 suite 228/228, DS2 64/64, gate passed.
