@@ -123,6 +123,8 @@ Nothing for the thri-kreen, kank, scorpions, spiders, mastyrial, bulette or dune
 
 No obsidian, bone-sword, sling, chitin or hide-shield models found. **Verdict:** partial. The shapes (sword, axe, spear, bow, shield) can replace our primitive placeholders, re-materialed as bone, obsidian or wood; slings and Athasian specials stay hand-made.
 
+**Gear trialled** ([art-trial-free-gear](/tasks/art-trial-free-gear.md), 2026-12-11): Fantasy Weapons Bits sits behind itch.io's download button (not fetched by the worker); the CC0 [KayKit Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) on GitHub has the same style's swords, axes, dagger, four shields, staff and crossbow (no spear or bow). Quaternius' Drive was over quota; its weapons are on Poly Pizza one by one (CC0: Sword, Axe, Axe Double, Spear, Wooden Bow, Shield, Shield Round). Fitted and re-materialed by `tools/blender/gear_trial.py`; sheet `work/review/art-trial-free-gear/gear-sheet.png`. KayKit's chunky shapes read best at sprite size; Quaternius blades are 2-3 px thin. Pick: [art-free-gear-adopt](/tasks/art-free-gear-adopt.md).
+
 ## Materials
 - [Poly Haven](https://polyhaven.com/license) ("all licensed as CC0"): `aerial_sand`, `coast_sand_02`/`_04`, `brown_mud_dry`, `aerial_rocks_01`/`_02`, `bark_willow_02`, `bark_brown_02`, `beam_wall_01`, `brown_leather`, `clay_plaster`, `clay_block_wall`.
 - [ambientCG](https://docs.ambientcg.com/license/) ("CC0 1.0 Universal"): sand grounds (`Ground054`, `Ground080`, `Ground093C`...), `Leather026`-`Leather039`, `Clay005`-`Clay009`, `Wood092`-`Wood099`, sandstone bricks (`Bricks083`, `Bricks084`).
