@@ -1,0 +1,17 @@
+{
+  "name": "range_local_var",
+  "about": "A RANGE result kept in a local and tested later (task gap-cond-engine-lnum): Churrr's talk (GPL 116@0x0148, dialog G1160025 in D1RG28) sets lnum[0] = RANGE(gname[5], name(-10)) and then tests (gflag[449] == 1) || (lnum[0] == 999), 'Mikquetzl (creature 10) is not in this region'. The local was untranslatable (an engine-computed value) and the test assumed true, so the talk always took the CALL_GLOBAL(115) branch. Now the test reads the RANGE itself (core.call_var_formula -> range_formula): with Mikquetzl in D1RG28 and GF449 = 0 it is false, and the first talk takes the other branch, which sets GF444. Churrr's approach trigger (DS9.baf, the same GPL 116 code) may run it first: it now tests InMyArea(DS10) too, and sets GF444 before starting the talk. Before, the BAF body was skipped and the dialog took the 115 branch: GF444 stayed 0.",
+  "start": {
+    "area": "D1RG28",
+    "pos": [5700, 3279],
+    "globals": {"GF436": 0, "GF437": 0, "GF443": 0, "GF444": 0, "GF445": 0, "GF447": 0, "GF449": 0, "GN089": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["GF444"],
+  "timeout": 40,
+  "steps": [
+    {"talk": "DS9", "dlg": "G1160025"},
+    {"wait": 500},
+    {"expect": "Global(\"GF444\",\"GLOBAL\",1)", "label": "Mikquetzl is in the region: the RANGE != 999 branch ran (GF444 set)"}
+  ]
+}
