@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)'
 description: 'Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task''s list) stay TODO after gap-cond-money-computed.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 parent: gap-cond-money-computed
@@ -37,6 +37,7 @@ The handled sites leave the todo reports, a scenario covers one, and `harness.py
 
 ## Result
 **Result (agent, 2026-12-11):** done. `core.scan_var_values` now (1) accepts a guarded `+=`/`-=` anywhere at the IF body's own level or in its ELSE part (negated test), and (2) adds `SET(v, arithmetic of one variable u)` as expr(u) per value of u. DS2: GPL 54@0x1ac0 (`gname[10] > gnum[51]`, the loan debt: 0, 200..1300, 13 values) and GPL 230@0x16e5 (`gname[10] < lbignum[0]`, `lnum[5] * 6000`: 12,000..54,000, 7 values) left the todo reports (worktree DS2 build, `work/ds2/merged/todo`). Compared with HEAD's scan on both games' GPLDATA: no variable lost or changed values; DS2 gains 31 variables, DS1 8 (DS1's only money tests were already handled). Scenario `ds2_money_debt_repay` (Alhena, debt 500: no repay reply at 400 gold, offered at 600), `--prove`: main's game FAIL, this build PASS.
+- TODO delta (`tools/todo_summary.py`, group condition: comparison, money tests): DS1 1348 -> 1348 sites; DS2 4146 -> 4144 sites (assumed-true conditions 1048 -> 1046).
 - Left TODO (real runtime amounts, no cheap class): GPL 46 (haggling, `lnum[0] = gname[10]`, `gnum[48] += gnum[48] / 10 - lnum[0]`), GPL 157 (`lbignum[0] = gname[10]` snapshot then `!=`). GPL 229 (batch `LONG*=`, unmapped) -> [gap-cond-money-batch-multiply](/tasks/gap-cond-money-batch-multiply.md).
 - Found: GPL 54's menu-exit local `L054F10` outlives the talk (only the handler chunk 56's locals are reset), so Alhena ends every talk after the first Goodbye; the scenario clears it by hand -> [ds2-talk-locals-persist](/tasks/ds2-talk-locals-persist.md).
 
