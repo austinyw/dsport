@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bb74fa5f: **1299** untranslated GPL sites (no change since 4212fb95); 449 conditions assumed true, 312 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
 * **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 1028 of 1240 tasks done (+61 done, +54 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1029 of 1241 tasks done (+62 done, +55 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -111,7 +111,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns](ds2-fli-flag-6298.md) - The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns. (P8, S)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
-* [Installer: desktop launcher for a Flatpak GemRB](installer-gemrb-flatpak-shortcut.md) - install.py makes no shortcut when the GemRB is a Flatpak; write a .desktop entry whose Exec is the flatpak run command. (P8, S)
 * [Art 3D: rendered item icons for DS2 items](items3d-icons-ds2.md) - Give DS2 items of a modelled type the art/items3d renders (inventory and ground icons), as DS1 has since items3d-icons. (P8, S)
 * [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
@@ -172,6 +171,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GET_LOS / INLOS sight beyond a creature's GemRB visual range, and the 7 non-owner GET_LOS sites](get-los-visual-range.md) - GemRB's See() caps the distance at the sender's visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO. (P5, S, from gap-cond-get-los)
 
 ### other
+* [Installer: check the Flatpak GemRB launcher on a real Flatpak](installer-gemrb-flatpak-shortcut-real-check.md) - Start the game from the .desktop launcher install.py --shortcut writes for a Flatpak GemRB, on a Linux box with Flatpak. (P8, S, from installer-gemrb-flatpak-shortcut)
 * [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S, from stage-a-seed-share-check)
 
 ## Done
@@ -1171,6 +1171,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S)
 * [Harness: check when a recorded click on an actor must replay as "click", not "talk"](harness-record-click-vs-talk.md) - play2scenario drafts a player's ordered dialog_open as "talk X", which replays as X's StartDialogNoSet(Player1); find dialogs whose triggers differ for a real click (NIDSpecial1, PC as Sender) and draft "click" for them, or show none exist. (P8, S)
 * [Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix](havespellres-workaround-drop.md) - DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios. (P8, XS)
+* [Installer: desktop launcher for a Flatpak GemRB](installer-gemrb-flatpak-shortcut.md) - install.py makes no shortcut when the GemRB is a Flatpak; write a .desktop entry whose Exec is the flatpak run command. (P8, S)
 * [Art 3D: render item icons and ground sprites from the gear models](items3d-icons.md) - Render inventory icons and ground (dropped) sprites for DS1 items from the Blender gear models, so items match the rendered figures that carry them. (P8, M)
 * [Combat: GemRB looks up '*.spl' when Navo (DS1 default party) hits](navo-hit-star-spl.md) - On a hit by Navo (Player3 of the DS1 default party), GemRB logs \"Couldn't find '*.spl'\" right after two \"Couldn't find 'DPC00.2da'\" lookups. Find what asks for spell '*' and fix the data, or show it is harmless and say why. (P8, S)
 * [Palette cycling of 224-239 (and 1-15)](palette-cycling-224-239.md) - The DS1 capture shows 224-231 and 232-239 cycling too; only the fire ramp 240-248 cycles in the port. (P8, M)
