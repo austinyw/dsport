@@ -22,8 +22,11 @@ Usage (from dsport/):
   .venv/Scripts/python.exe tools/okf_tasks.py --plan N   pick up to N ready tasks that touch no common file,
                                                          i.e. a set that N agents can work on at the same time
   .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles,
-                                                         a `reads` path that does not exist or an unknown
-                                                         task_state
+                                                         a `reads` path that does not exist, an unknown
+                                                         task_state or frontmatter PyYAML would reject or
+                                                         misread (a plain value with ': ' or ' #', a lone '
+                                                         in a single-quoted value); the board run prints them
+  .venv/Scripts/python.exe tools/okf_tasks.py --selftest   check that frontmatter lint on known shapes
   .venv/Scripts/python.exe tools/okf_tasks.py --proposed [--long]   the inbox: proposed tasks grouped by tag,
                                                          oldest first, with parent; --long adds descriptions
   .venv/Scripts/python.exe tools/okf_tasks.py --promote SLUG... [--priority N]   proposed -> open
@@ -67,6 +70,29 @@ def _harness(tags):
     return next((HARNESS_TAGS[t] for t in tags if t in HARNESS_TAGS), None)
 
 
+def yaml_issues(fm_text, first_line=2):
+    """(line number, message) for each top-level frontmatter line that PyYAML would reject or misread
+    (okf-frontmatter-check): a plain value holding ': ' (a nested mapping YAML refuses) or ' #' (YAML cuts the
+    rest off as a comment), or a single-quoted value with a lone ' inside (YAML wants it doubled: '').
+    first_line: the file line of fm_text's first line (2: right after the opening ---)."""
+    out = []
+    for i, line in enumerate(fm_text.splitlines()):
+        k = re.match(r'^([A-Za-z_][\w-]*):[ \t]+(\S.*?)\s*$', line)
+        if not k:
+            continue
+        v = k.group(2)
+        if v[0] == "'":
+            if len(v) < 2 or not v.endswith("'") or "'" in v[1:-1].replace("''", ''):
+                out.append((first_line + i, f"{k.group(1)}: single-quoted value has a lone ' (write it as '')"))
+        elif v[0] not in '"[{|>&*!%@`':
+            if ': ' in v or v.endswith(':'):
+                out.append((first_line + i, f'{k.group(1)}: plain value holds ": " (quote the value)'))
+            elif ' #' in v:
+                out.append((first_line + i, f'{k.group(1)}: plain value holds " #", read as a comment '
+                                            f'(quote the value)'))
+    return out
+
+
 def load():
     tasks = {}
     for f in sorted(os.listdir(TASKS)):
@@ -94,6 +120,7 @@ def load():
             'harness': _harness(tags), 'tags': tags, 'parent': par, 'at': at.group(1) if at else '',
             'wait_runs': int(_scalar(fm.get('wait_runs', '0')) or 0),
             'wait_since': _scalar(fm.get('wait_since', '')),
+            'yaml': yaml_issues(m.group(1)) if m else [],
         }
     return tasks
 
@@ -158,6 +185,8 @@ def check(tasks):
     errs += [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
     errs += [f'{s}: reads path {r} does not exist' for s, t in tasks.items() for r in t['reads']
              if not os.path.isfile(read_path(r)[0])]
+    errs += [f'.okf/tasks/{s}.md:{n}: frontmatter is not valid YAML: {msg}' for s, t in tasks.items()
+             for n, msg in t.get('yaml', ())]
     seen, stack = set(), set()
 
     def visit(s):
@@ -305,10 +334,32 @@ def plan(tasks, n):
     return picked
 
 
+def selftest():
+    """--selftest: yaml_issues flags the two shapes found in okf-task-frontmatter-yaml and passes valid lines."""
+    cases = [("verify_none: harness infrastructure: verified by hand", 1),
+             ("title: 'Level-up: check DS2's party'", 1),
+             ("description: see the log #3 entry", 1),
+             ("title: 'Level-up: check DS2''s party'", 0),
+             ('title: "Level-up: it\'s quoted"', 0),
+             ("touches: [tools/a.py, 'b: c']", 0),
+             ("verify: [harness.py --prove x]", 0),
+             ("title: Level-up check", 0),
+             ("  at: 2026-12-12 10:00:00", 0),       # nested, not top level
+             ("task_state: done", 0)]
+    bad = [f'{line!r}: {len(yaml_issues(line))} issue(s), want {want}' for line, want in cases
+           if len(yaml_issues(line)) != want]
+    if yaml_issues('a: 1\nb: x: y', 2) != [(3, 'b: plain value holds ": " (quote the value)')]:
+        bad.append('line number')
+    print('okf_tasks selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(cases) + 1} checks)')
+    return 1 if bad else 0
+
+
 if __name__ == '__main__':
     CLAIMED = claimed()
     tasks = load()
     args = sys.argv[1:]
+    if '--selftest' in args:
+        sys.exit(selftest())
     errs = check(tasks)
     if '--check' in args:
         print('\n'.join(errs) or 'ok'); sys.exit(1 if errs else 0)

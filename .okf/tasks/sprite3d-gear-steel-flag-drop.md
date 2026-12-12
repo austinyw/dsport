@@ -9,7 +9,7 @@ size: S
 parent: sprite3d-gear-colours-show
 depends_on: [/tasks/upstream-gear-palette-shift-submit.md]
 touches: [tools/items.py]
-verify_none: the proving scenario pilot/sprite3d_gear needs the rendered BAMs and a GemRB with #2649 (not yet on ship); run by hand before and after, PASS 5/5 both, shots in work/review/sprite3d-gear-steel-flag-drop/
+verify_none: "the proving scenario pilot/sprite3d_gear needs the rendered BAMs and a GemRB with #2649 (not yet on ship); run by hand before and after, PASS 5/5 both, shots in work/review/sprite3d-gear-steel-flag-drop/"
 tags: [art, sprites, items]
 generated:
   by: claude-code/claude-opus-5-5
