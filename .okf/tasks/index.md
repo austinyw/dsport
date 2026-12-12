@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 970 of 1189 tasks done (+3 done, +3 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 971 of 1190 tasks done (+4 done, +4 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -87,7 +87,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: power ranks in the power check](psionics-power-ranks.md) - DS1's power check adds the member's rank in the power (rank − 1; 1 when learned, +1 per extra learning from an item or level-up study, at most 30, saved as PSPP); the port counts every rank as 1. (P6, M)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
-* [Check the TASK block cut own task-file reads](task-file-read-check.md) - After session.py start began printing the task brief, rerun token_report.py --task-files and see whether own first whole reads (22 M, 53% before) fell. (P6, S)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [UI mix: drop the demo pause/M/C/I buttons from the message log](ui-log-demo-buttons.md) - The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art. (P6, S)
 * [UI mix: the portrait column cuts long HP lines](ui-portrait-column-hp-line-width.md) - A 3-digit HP line ("165/165 Okay") is wider than the 122 px label in the 150 px portrait column, so its status word is cut off (seen in DS2, where PCs reach 3-digit HP). (P6, S)
@@ -187,6 +186,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S, from gap-cond-gnum-leftovers)
+* [session.py start prints the TASK brief when it resumes a claim](resume-task-brief.md) - resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share). (P6, S, from task-file-read-check)
 
 ## Done
 
@@ -1024,6 +1024,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Load saved game from the start menu](start-menu-load-game.md) - Enable the start menu's LOAD SAVED GAME button with a load screen for GemRB saves. (P6, M)
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
+* [Check the TASK block cut own task-file reads](task-file-read-check.md) - After session.py start began printing the task brief, rerun token_report.py --task-files and see whether own first whole reads (22 M, 53% before) fell. (P6, S)
 * [Cut whole reads of task files](task-file-read-share.md) - Since 2026-12-06 reading .okf/tasks/*.md is 8.7 M tokens carried (6.8% of worker output, 270 calls), the largest doc-read item left after kb.py --section. (P6, S)
 * [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
 * [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
