@@ -188,6 +188,11 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   expects no such entry. A failed check lists the journal's entries
                                    //   (journal_entries)
     {"shot": "name"},              // screenshot to shots/name.png
+    {"shot_pixels": "name", "rgb": [180, 117, 0], "tol": 8, "rect": [x, y, w, h], "min": 50, "max": 0},
+                                   // expect: the pixels of an earlier shot whose R, G, B are each within tol
+                                   //   (default 8) of rgb, inside rect (game pixels; none: whole shot), between
+                                   //   min and max (either optional); the report gives the count (harness.py
+                                   //   shot_pixels; dialog_spoken_reply_dim)
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot
                                    // (GemRB.CreateItem(1, res, slot)); an exception fails the step with its
