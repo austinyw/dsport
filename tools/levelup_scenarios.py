@@ -9,7 +9,9 @@ The check (CHECK) recomputes the rules from the rule formulas and tables, not fr
 levels at the cap (a dual's old class unchanged), THAC0 20 - rate*(level-1)//12 (warrior 12, priest 8, wizard 4, rogue and
 psionicist 6; never raised), saves the best SAVE table value minus the racial table at CON (never raised), HP gain
 within the dice bounds, lore.2da RATE per gained level (GemRB's lore maximum 100), the profs.2da slot gain as new stars (at least that for a dual from gladiator: its
-old class comes back with the kit's stars), 25 thief points per thief level, MXSPL* slots.
+old class comes back with the kit's stars), 25 thief points per thief level, MXSPL* slots, and (task
+levelup-training-powers-spells) one new psionic power per psionicist level gained (DS1's Training pick; at most the
+powers not yet known), picked through the Powers button (WIN_LVLUP 24) for a member with a psionicist class.
 Run: python tools/levelup_scenarios.py   (rewrites the files)
 """
 import json, os
@@ -31,7 +33,8 @@ DSHarness.LU = getattr(DSHarness, 'LU', {})
 DSHarness.LU[pc] = {'members': ms, 'lore': GemRB.GetPlayerStat(pc, IE_LORE, 1), 'hp': GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1), 'thac0': GemRB.GetPlayerStat(pc, IE_TOHIT, 1),
     'saves': [GemRB.GetPlayerStat(pc, IE_SAVEVSDEATH + i, 1) for i in range(5)],
     'stars': sum(GemRB.GetPlayerStat(pc, W.GetValue(i, W.GetColumnIndex('ID'), GTV_INT)) & 7 for i in range(W.GetRowCount())),
-    'skills': sum(GemRB.GetPlayerStat(pc, S.GetValue(i, S.GetColumnIndex('ID'), GTV_INT), 1) for i in range(2, S.GetRowCount()))}
+    'skills': sum(GemRB.GetPlayerStat(pc, S.GetValue(i, S.GetColumnIndex('ID'), GTV_INT), 1) for i in range(2, S.GetRowCount())),
+    'powers': len([p for p in L.Powers(pc) if p['known']])}
 assert L.CanLevelUp(pc), 'PC %(pc)d cannot level at XP %%d' %% GemRB.GetPlayerStat(pc, IE_XP)
 GemRB.GameSelectPC(pc, True, SELECT_REPLACE)
 if not GemRB.GetView('WIN_REC'):
@@ -109,43 +112,50 @@ LO = GemRB.LoadTable('lore')
 lore = sum(LO.GetValue(m['row'], 'RATE', GTV_INT) * (%(cap)d - m['level']) for m in act)
 # GemRB caps IE_LORE at 100 (Actor.cpp maximum_values); DS2's Ar'Anda passes it (57 + 78)
 assert GemRB.GetPlayerStat(pc, IE_LORE, 1) == min(100, b['lore'] + lore), ('lore', GemRB.GetPlayerStat(pc, IE_LORE, 1), b['lore'], lore)
+psi = [m['level'] for m in act if m['row'] == 'CLASS13']
+pw = len([p for p in L.Powers(pc) if p['known']])
+assert pw - b['powers'] == (min(%(cap)d - psi[0], len(L.Powers(pc)) - b['powers']) if psi else 0), ('powers', pw, b['powers'], psi)
 assert not L.CanLevelUp(pc), 'can still level'
 rec = GemRB.GetView('WIN_REC')
 assert rec and not rec.GetControl(DSRecord.LEVELUP_ID).IsVisible(), 'Level Up button still shown'
-print('[test] PC %%d levelled: levels %%s THAC0 %%d HP +%%d stars +%%d skills +%%d' %% (pc, lv, GemRB.GetPlayerStat(pc, IE_TOHIT, 1), gain, stars - b['stars'], sk - b['skills']))'''
+print('[test] PC %%d levelled: levels %%s THAC0 %%d HP +%%d stars +%%d skills +%%d powers +%%d' %% (pc, lv, GemRB.GetPlayerStat(pc, IE_TOHIT, 1), gain, stars - b['stars'], sk - b['skills'], pw - b['powers']))'''
 
 
-def pc_steps(pc, profs, skills, shot=None, cap=9):
+def pc_steps(pc, profs, skills, powers=False, shot=None, cap=9):
     st = [{"py": BEFORE % {"pc": pc, "cap": cap}, "time": 600},
           {"press": ["WIN_REC", 23], "time": 600},
           {"log": r"\[DSLevelUp\] opened on PC %d" % pc}]
     if shot:
         st.append({"shot": shot, "label": "the DS stone Level Up window over the record: the PC's name in yellow, "
                                           "each class's old and new level, HP gained, THAC0, the five saves and the "
-                                          "points to assign; Proficiencies (and Thief Skills) buttons, Done greyed, "
-                                          "Cancel"})
+                                          "points to assign; Proficiencies (and Thief Skills, and top right Powers for "
+                                          "a psionicist) buttons, Done greyed, Cancel"})
     if profs:
         st += [{"press": ["WIN_LVLUP", 20], "time": 600}, {"py": FILL, "time": 200},
                {"press": ["WIN_CG_ALLOC", 1], "time": 600}]
     if skills:
         st += [{"press": ["WIN_LVLUP", 21], "time": 600}, {"py": FILL, "time": 200},
                {"press": ["WIN_CG_ALLOC", 1], "time": 600}]
+    if powers:
+        st += [{"press": ["WIN_LVLUP", 24], "time": 600}, {"py": FILL, "time": 200},
+               {"press": ["WIN_CG_ALLOC", 1], "time": 600},
+               {"log": r"\[DSLevelUp\] plan PC %d .*power picks \+[1-9]" % pc, "label": "psionicist gets power picks"}]
     st += [{"press": ["WIN_LVLUP", 22], "time": 600},
            {"py": CHECK % {"pc": pc, "cap": cap}, "retry": 3000}]
     return st
 
 
-# name: (start party, about, [(pc, has new prof slots, has thief points)])
+# name: (start party, about, [(pc, has new prof slots, has thief points, has psionic power picks)])
 SCEN = {
     'party1': (1, "pregen party 1: gladiator, preserver, cleric/thief, psionicist",
-               [(1, True, False), (2, True, False), (3, True, True), (4, True, False)]),
+               [(1, True, False), (2, True, False), (3, True, True), (4, True, False, True)]),
     'party2': (2, "pregen party 2: fighter, ranger/thief, cleric/fighter, druid",
                [(1, True, False), (2, True, True), (3, True, False), (4, True, False)]),
     'party3': (3, "pregen party 3: thief, fighter/preserver/thief, fighter/psionicist, druid/preserver",
-               [(1, True, True), (2, True, True), (3, True, False), (4, True, False)]),
+               [(1, True, True), (2, True, True), (3, True, False, True), (4, True, False)]),
     'party6': (6, "DS1's default party: Gerakis gladiator, K'Ratchek fighter/druid/psionicist, Cermak preserver "
                   "dualled from gladiator 3 (the old class stays 3 and inactive), Cilla preserver/druid/thief",
-               [(1, True, False), (2, True, False), (3, True, False), (4, True, True)]),
+               [(1, True, False), (2, True, False, True), (3, True, False), (4, True, True)]),
     'cleric_ranger': ([{"name": "Priest", "race": "HUMAN", "sex": "M", "class": "CLERIC"},
                        {"name": "Scout", "race": "HUMAN", "sex": "F", "class": "RANGER"}],
                       "a custom human cleric and ranger (no pregen is a single-class cleric)",
@@ -157,7 +167,7 @@ DS2_CAP = 15
 DS2_SCEN = {
     'party': (None, "DS2's default party: Ar'Anda preserver/psionicist/thief 6/6/7, Terrannus cleric 7, "
                     "Thy'rokh fighter/druid 6/6, Gerakis gladiator 7",
-              [(1, True, True), (2, True, False), (3, True, False), (4, True, False)]),
+              [(1, True, True, True), (2, True, False), (3, True, False), (4, True, False)]),
 }
 
 
@@ -170,8 +180,9 @@ def write(fname, doc):
 
 def scenario(name, start, about, pcs, cap, game_name):
     steps = [{"wait": 800}, {"log": r"\[DSLevelUp\] installed", "label": "DSUIMix installed DSLevelUp"}]
-    for pc, profs, skills in pcs:
-        steps += pc_steps(pc, profs, skills, name + "_window" if pc == pcs[0][0] else None, cap)
+    for pc, profs, skills, *powers in pcs:
+        steps += pc_steps(pc, profs, skills, bool(powers and powers[0]),
+                          name + "_window" if pc == pcs[0][0] else None, cap)
     steps += [{"shot": name, "label": "the record of the last PC after its level-up: level %d "
                                       "in the class line, no Level Up button" % cap},
               {"no_log": "Traceback", "label": "no Python error"}]
