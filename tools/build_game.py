@@ -316,6 +316,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
+            tog = sorted(getattr(ctx, 'toggle_actors', ()))
+            print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
