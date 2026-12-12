@@ -264,7 +264,7 @@ def extract(regions=None):
         ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
-    itms, nicons = items.convert(g, recs, bino, strref)
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
