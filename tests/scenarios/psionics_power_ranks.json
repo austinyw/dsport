@@ -1,0 +1,22 @@
+{
+  "name": "psionics_power_ranks",
+  "about": "Power ranks in the power check (task psionics-power-ranks, darksun/DSPsionics.py; psionics.md 'Using a power' step 2: score = ability + modifier + rank - 1). A psionicist knows Biofeedback (DSPS150, Con - 2), Mental Barrier (DSPS167) and Psionic Blast (DSPS172), each at rank 1 when learned: Biofeedback's score is Con 15 - 2 = 13. Its rank set to 3 (GLOBAL DSPR1_150 = 2) gives 15, two above the rank-1 score, and leaves the other powers' scores alone. A level-up pick of the known power (DSLevelUp.Commit with DSPS150 among the picks) raises it a rank (16) and teaches nothing new; the allocator row of a known power runs from its rank to one higher.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS150", "DSPS167", "DSPS172"]}]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import GemRB, DSPsionics as P\nassert [P.Rank(1, s) for s in ('DSPS150', 'DSPS167', 'DSPS172')] == [1, 1, 1]\nassert GemRB.GetGameVar('DSPR1_150') == 0\nassert P.Score(1, 'DSPS150') == 13, P.Score(1, 'DSPS150')\nimport DSHarness\nDSHarness.RK = {s: P.Score(1, s) for s in ('DSPS167', 'DSPS172')}", "label": "every learned power is rank 1: Biofeedback's score is Con 15 - 2 = 13"},
+    {"py": "import GemRB, DSPsionics as P, DSHarness\nP.SetRank(1, 'DSPS150', 3)\nassert GemRB.GetGameVar('DSPR1_150') == 2, GemRB.GetGameVar('DSPR1_150')\nassert P.Rank(1, 'DSPS150') == 3\nassert P.Score(1, 'DSPS150') == 15, P.Score(1, 'DSPS150')\nassert {s: P.Score(1, s) for s in ('DSPS167', 'DSPS172')} == DSHarness.RK", "label": "rank 3: Biofeedback's score is 15, two above its rank-1 score; the other powers' scores did not move"},
+    {"py": "import GemRB, DSPsionics as P\nP.SetRank(1, 'DSPS172', 99)\nassert P.Rank(1, 'DSPS172') == 30, P.Rank(1, 'DSPS172')\nP.SetRank(1, 'DSPS172', 1)\nassert GemRB.GetGameVar('DSPR1_172') == 0", "label": "a rank is at most 30"},
+    {"py": "import GemRB, DSLevelUp as L, DSPsionics as P\nfrom GUIDefines import *\nfrom ie_stats import IE_XP, IE_LEVEL\nX = GemRB.LoadTable('xplevel')\nGemRB.SetPlayerStat(1, IE_XP, X.GetValue('CLASS13', '4', GTV_INT))\nplan = L.Plan(1)\nassert plan and plan['powers'] == 1, plan\nL.S['pc'], L.S['powers'] = 1, None\nrow = [it for it in L.PowerItems(1) if it['key'] == 'DSPS150'][0]\nassert (row['min'], row['max'], row['val']) == (3, 4, 3), row\nn = GemRB.GetKnownSpellsCount(1, IE_SPELL_TYPE_INNATE, 0)\nL.Commit(1, plan, powers=['DSPS150'])\nassert P.Rank(1, 'DSPS150') == 4, P.Rank(1, 'DSPS150')\nassert P.Score(1, 'DSPS150') == 16, P.Score(1, 'DSPS150')\nassert GemRB.GetKnownSpellsCount(1, IE_SPELL_TYPE_INNATE, 0) == n, 'a rank pick taught a power'\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 4", "label": "a level-up pick of the known Biofeedback (allocator row 3..4) raises it to rank 4 (score 16) and teaches nothing"},
+    {"log": "\\[DSPsionics\\] PC 1 DSPS150 rank 4", "label": "the rank raise was logged"},
+    {"no_log": "Traceback", "label": "nothing raised"}
+  ]
+}
