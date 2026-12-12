@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bb74fa5f: **1299** untranslated GPL sites (no change since 4212fb95); 449 conditions assumed true, 312 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
 * **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 1029 of 1241 tasks done (+62 done, +55 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1030 of 1243 tasks done (+63 done, +57 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -106,7 +106,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dagolar killed by the Device of Tectuktitlay counts as dead](dagolar-device-death-var.md) - When the Device of Tectuktitlay dissolves Dagolar (DestroySelf), set his death var too, so the Draj rumours and any later check see him dead. (P8, S)
 * [The record screen lists a multi-class in DS1's order (Cilla: Preserver/Druid/Thief)](ds1-multi-class-name-order.md) - DS1 capture 015 names Cilla "Preserver/Druid/Thief"; the port's row DRUID_MAGE_THIEF (rules.NAME_ORDER) makes DSRecord show "Druid 2 / Preserver 2 / Thief 3". (P8, S)
 * [DS2 AI: an aim rule for any-side buffs (Haste), if a creature should cast them](ds2-ai-any-side-buff-aim.md) - The DSCOMBAT AI never casts an any-side buff (shape O, DS2 Haste 30): DSUN.EXE weighs it 0 and its 480 px circle is wider than a creature's sight. If new content (adventure series) gives a creature Haste to use, it needs a real aim rule, e.g. cast at an ally with no enemy within Range 30 of it. (P8, S)
-* [DS2 attack routine: condition 4 and the melee penalty 0x5DE34](ds2-attack-routine-conditions.md) - DS2's who-hits routine drops the weapon enchantment from to-hit (and damage) under condition 4 and adds a melee penalty from 0x98:0x2D9; identify both and port them if they matter. (P8, S)
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
 * [DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns](ds2-fli-flag-6298.md) - The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns. (P8, S)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
@@ -169,6 +168,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [GET_LOS / INLOS sight beyond a creature's GemRB visual range, and the 7 non-owner GET_LOS sites](get-los-visual-range.md) - GemRB's See() caps the distance at the sender's visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO. (P5, S, from gap-cond-get-los)
+
+### ds2
+* [DS2: Anti Magic Shell and Disjunction (condition 4)](ds2-anti-magic-shell.md) - Port DS2 spells 69 Anti Magic Shell and 108 Mordenkainen's Disjunction (effect byte 4, condition 4), with DSUN's rule that a shelled attacker loses its weapon enchantment to-hit and either side shelled loses the damage enchantment. (P8, M, from ds2-attack-routine-conditions)
+* [DS2: two-weapon to-hit bonus for DEX 1-5 non-rangers](ds2-two-weapon-low-dex-bonus.md) - DSUN gives a non-ranger who wields two melee weapons +max(0, -DEX reaction adj) to hit (+1..+6 at DEX 5..1); the port applies no two-weapon change. Only a custom half-giant with DEX 3-5 can meet it. (P9, S, from ds2-attack-routine-conditions)
 
 ### other
 * [Installer: check the Flatpak GemRB launcher on a real Flatpak](installer-gemrb-flatpak-shortcut-real-check.md) - Start the game from the .desktop launcher install.py --shortcut writes for a Flatpak GemRB, on a Linux box with Flatpak. (P8, S, from installer-gemrb-flatpak-shortcut)
@@ -1161,6 +1164,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Stop shipping the demo creatures RIDDLER and RABBIT](demo-creatures-drop.md) - The build copies the GemRB demo's riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about. (P8, S)
 * [The record screen lists a dual's new class first (Preserver/Gladiator 1/3)](ds1-dual-class-name-order.md) - DS1 capture 016 shows Cermak as "Preserver/Gladiator 1/3" (new class first); DSRecord.Classes lists the classes.2da row order, so the port shows "Gladiator 3 / Preserver 1". (P8, S)
 * [DS1 Gerakis AC 8: find the -1 over base 10 less DEX 15](ds1-gerakis-ac-minus-one.md) - DSUN.EXE compute_AC gives Gerakis base 10 (+0x27) + DEX 15 (-1) = 9, but capture 009/013 shows 8; parties.txt keeps ac 9 to match. Find the missing -1 (a worn item, the gladiator term, an effect). (P8, S)
+* [DS2 attack routine: condition 4 and the melee penalty 0x5DE34](ds2-attack-routine-conditions.md) - DS2's who-hits routine drops the weapon enchantment from to-hit (and damage) under condition 4 and adds a melee penalty from 0x98:0x2D9; identify both and port them if they matter. (P8, S)
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S)
 * [DS2 tracks 22-36 and 41: use the unplayed music in the port?](ds2-class2-songs-decision.md) - The original 1.10 never plays CD tracks 22-36 (DJ class-2 songs) or 41 (5.FLI); the user decides whether the DS2 port uses them. (P8, S)
 * [DS2: monster faction infighting (allegiances 2, 3, 8..11)](ds2-faction-infighting.md) - IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen. (P8, M)
