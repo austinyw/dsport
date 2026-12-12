@@ -4,6 +4,7 @@ import json, os, sys
 ONLY = [t for t in os.environ.get('ONLY', '').split(',') if t]   # debug: only these phases, written to build/
 
 HELPERS = r'''import GemRB, DSHarness
+START = None   # set per game below
 COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')
 def _names():
     out, miss, gid = {}, 0, 10000
@@ -26,6 +27,11 @@ def _clear():
             GemRB.ExecuteString('DestroySelf()', gid)
 def _phase(level):
     _clear()
+    # creatures are made next to Player1: Player1 back to the start (DS1), the other PCs beside it (fights move them)
+    if START:
+        GemRB.ExecuteString('ActionOverride("%s",JumpToPoint([%d.%d]))' % ((GemRB.GetPlayerName(1, 2),) + START))
+    for pc in range(2, GemRB.GetPartySize() + 1):
+        GemRB.ExecuteString('ActionOverride("%s",JumpToObject(Player1))' % GemRB.GetPlayerName(pc, 2))
     GemRB.SetVar('Difficulty Level', level)
     for pc in range(1, GemRB.GetPartySize() + 1):
         for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):
@@ -85,17 +91,19 @@ def pair(tag, level, made, post, counter, wait, label, extra=''):
 
 def scenario(game):
     ds2 = game == 'ds2'
-    melee, caster = ('D1C00136', 'D1C00208') if ds2 else ('D1C00035', 'D1C00014')
-    holder = 'D1C00208' if ds2 else 'D1C00017'   # DS1 D1C00017 memorises Hold Person (DSSP087) and one other spell
+    melee = 'D1C00136' if ds2 else 'D1C00035'
+    holder = 'D1C00160' if ds2 else 'D1C00017'   # memorises Hold Monster DSSP064 (DS2) / Hold Person DSSP087 (DS1)
+    gspell = 'DSSP064' if ds2 else 'DSSP137'    # guard: a casting-speed-5 spell with range (DS1 DSSP064 is touch range)
     missile = 'DSSP064'     # a level-5 spell: casting speed 5, the longest casting stance
-    bow, arrows = ('DI00700', 'DI00701') if ds2 else ('DI01017', 'DI01010')   # DS1: darts (thrown; DS1 arrows convert with no ability)
-    steps = [{'wait': 1000}, py(HELPERS[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
+    bow, arrows = 'DI00700', 'DI00701'   # DS2 only (see the archer pair)
+    helpers = HELPERS.replace('START = None', 'START = ' + repr(None if ds2 else (1704, 408)))
+    steps = [{'wait': 1000}, py(helpers[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
                                 1500)]
-    archer = (f"import sys\nW, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\nprint('DSHARNESS archer slots', W, Q)\nfor res, slot in (('{arrows}', Q[0]), ('DI01015', 10)):\n"
-              "    print('DSHARNESS archer make', res, slot); sys.stdout.flush()\n"
-              "    GemRB.CreateItem(G[0], res, slot, 20)\n"
-              "print('DSHARNESS archer equip'); sys.stdout.flush()\nGemRB.ExecuteString('EquipRanged()', G[0])\n"
-              "print('DSHARNESS archer done', GemRB.GetEquippedQuickSlot(G[0]), GemRB.GetEquippedAmmunition(G[0]))")
+    # arrows in the first quiver row, the bow in the first weapon row (rows: GemRB.GetSlots; CreateItem equips),
+    # then EquipRanged (queued first, before _new's ChangeEnemyAlly)
+    archer = (f"W, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\n"
+              f"GemRB.CreateItem(G[0], '{arrows}', Q[0], 20)\nGemRB.CreateItem(G[0], '{bow}', W[1])\n"
+              "GemRB.ExecuteString('EquipRanged()', G[0])")
     steps += pair('interrupt', 3, [(melee, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n"
                   f"    GemRB.ExecuteString('SpellNoDecRES(\"{missile}\",NearestEnemyOf(Myself))', pc)",
                   'DSTINT', 8000, 'Hard: the monster attacks a casting PC (tactic 7)')
@@ -104,11 +112,17 @@ def scenario(game):
                   "\nassert n['DSTSHT'] > 0, n")
     steps += pair('helpless', 4, [(melee, '40.0')], 'GemRB.SetPlayerStat(2, 58, 1)',
                   'DSTHLP', 6000, 'Hideous: the monster attacks the held Player2 (tactic 10)')
-    steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
-                  'Hard: the archer steps back from the enemy next to it (tactic 11)')
-    steps += pair('spread', 4, [(melee, '60.0'), (melee, '60.40'), (melee, '170.0')], '',
+    if ds2:     # DS1 has no ranged weapon a script can equip: its arrows convert with no ability (ds1-arrows-ability)
+        steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
+                      'Hard: the archer steps back from the enemy next to it (tactic 11)')
+    steps += pair('spread', 4, [(melee, '30.0'), (melee, '-30.0'), (melee, '250.0')],
+                  # no casters in the party (IE_CLASS 232 = fighter): Hideous tactic 5 would pick them first
+                  "for pc in range(2, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)",
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
-    steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')], '',
+    steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
+                  # G[1], the caster, casts twice at Player1 with its script off (SetInterrupt): a long cast stance
+                  f"for a in ('SetInterrupt(TRUE)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)',"
+                  "          'SetInterrupt(FALSE)'):\n    GemRB.ExecuteString(a, G[1])  # each in front: runs bottom up",
                   'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
     # guard and wasted last: their caster's Hold leaves PCs held (tactic 10 would then fire in later phases)
     steps += pair('wasted', 3, [(holder, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)", 'DSTWST', 8000,
@@ -125,22 +139,22 @@ def scenario(game):
 
 
 ABOUT = {
-    'ds1': ("Hard and Hideous enemy tactics 7-14 (task difficulty-smarter-enemies-more-build, tools/dscombat.py "
-            "'More tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each "
-            "tactic runs once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 "
-            "or Hideous 4), where it counts. 7 DSTINT: Player1 casts Magic Missile (SpellNoDecRES) with an Animated "
-            "Statue (D1C00035) beside it. 8 DSTSHT/DSTHRD: a statue 250 px off sees the party and shouts, one 650 px "
-            "off sees none and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 11 DSTARC: a statue with a bow in "
-            "a weapon slot and arrows in the quiver (GemRB.CreateItem, EquipRanged) beside the party. 12 DSTGRD: "
-            "caster DS14 casts at the party next to it, a statue 140 px off guards it. 13 DSTWST: DS14 with Hold "
-            "Person learnt (GemRB.LearnSpell) and the nearest PC held. 14 DSTSPR: two statues next to Player1, a third "
-            "behind them. Tactic 9 (heal item) has no scenario yet: no port item heals on use "
-            "(difficulty-hideous-enemy-fruit)."),
-    'ds2': ("DS2's DSCOMBAT has tactics 7-14 too (task difficulty-smarter-enemies-more-build): the same steps as "
-            "difficulty_tactics_more in DS2's start area D2RG32, with DS2 creatures (melee D2C00450, caster Draxan "
-            "D1C00208, Hold Monster DSSP064 for tactic 13)."),
+    'ds1': ("Hard and Hideous enemy tactics (task difficulty-smarter-enemies-more-build, tools/dscombat.py 'More "
+            "tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each tactic runs "
+            "once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous "
+            "4), where it counts. 7 DSTINT: every PC casts Magic Missile (SpellNoDecRES) with an Animated Statue "
+            "(D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; one 400 px off with visual "
+            "range 0 sees no one, hears it and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: two "
+            "statues next to Player1, a third 250 px off; the other PCs made fighters (IE_CLASS) so Hideous tactic 5 "
+            "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts at the party next to it, a statue 140 px "
+            "off guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
+            "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase: DS1 arrows convert with no "
+            "ability, so no DS1 ranged weapon can be equipped (ds1-arrows-ability); tactic 9 (heal item) waits for "
+            "difficulty-hideous-enemy-fruit."),
+    'ds2': ("DS2's DSCOMBAT has the same tactics (task difficulty-smarter-enemies-more-build): the steps of "
+            "difficulty_tactics_more in DS2's start area with DS2 creatures (melee D1C00136, Hold Monster caster D1C00160), plus "
+            "11 DSTARC: the melee creature given a bow (DI00700) and arrows (DI00701) and EquipRanged."),
 }
-
 for g in sys.argv[1:]:
     s = scenario(g)
     path = f"build/{s['name']}.json" if ONLY else f"tests/scenarios/{s['name']}.json"
