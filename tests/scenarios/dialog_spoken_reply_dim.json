@@ -1,0 +1,32 @@
+{
+  "name": "dialog_spoken_reply_dim",
+  "about": "Dialog replies already picked are dimmed (task ds-dim-spoken-choices-enable; GemRB GUIEnhancements bit 128, gemrb/gemrb#2675, on the ship GemRB). build_game writes GUIEnhancements = 191 (defaults.ini's 63 plus 128) into darksun.ini, where GemRB takes the game variable from, and colors.2da's TA_LB_SPOKEN row tints the replies to ~70% (0xb4b4b4ff): the DS orange (254,165,0) becomes (179,116,0). Without the row GemRB's GetColor gives red, so the tint would turn the reply red (254,0,0). Hesutu's dialog G0350001 (GF177 = 1: met, GF123 = 0) s5 'Who are you?' -> s8 'What happened to your tribe?' -> s9 -> s10, whose 'Let's change the subject.' leads back to s10. Shot 'first' is s10 on the first visit (no reply dimmed), 'again' after that reply: it alone is dimmed, the other two keep the full orange. Rects are the dialog panel (1280x720 test screen).",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [1416, 342],
+    "globals": {"GF123": 0, "GF177": 1},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"expect": "GlobalGT(\"GF177\",\"GLOBAL\",0)", "label": "Hesutu already met"},
+    {"do": "StartDialogOverride(\"G0350001\",Player1)", "who": 1, "time": 500},
+    {"dialog": "G0350001"},
+    {"say": "Who are you?"},
+    {"say": "What happened to your tribe?"},
+    {"continue": true},
+    {"wait": 800},
+    {"shot": "first"},
+    {"say": "Let's change the subject."},
+    {"wait": 800},
+    {"shot": "again"},
+    {"shot_pixels": "first", "rgb": [179, 116, 0], "rect": [0, 430, 1280, 290], "max": 0,
+     "label": "first visit: no reply dimmed"},
+    {"shot_pixels": "again", "rgb": [179, 116, 0], "rect": [0, 430, 1280, 290], "min": 500,
+     "label": "back at s10: the picked reply is dimmed to ~70% orange"},
+    {"shot_pixels": "again", "rgb": [254, 0, 0], "rect": [0, 430, 1280, 290], "max": 0,
+     "label": "no red reply (colors.2da has TA_LB_SPOKEN)"},
+    {"shot_pixels": "again", "rgb": [254, 165, 0], "rect": [0, 430, 1280, 290], "min": 1500,
+     "label": "the replies not picked keep the full orange"}
+  ]
+}
