@@ -1,0 +1,19 @@
+{
+  "name": "get_los_druid_greets",
+  "about": "GET_LOS(a, b, r) in a condition (task gap-cond-get-los): the Wind Druid's no-orders handler in D1RG1C (DS6.baf, GPL 12@0x000a) tests GET_LOS(gname[5], gname[6], 15) and, while GF83 = 0, greets the party (CALL_GLOBAL 12@0x0064: GF83 = 1 and the script dialog S012135A for a party at full health without creature 30039 and GF77 = 0). On main the test was 'condition on command GET_LOS; body skipped': the druid only wandered and never spoke. Now it is See(Player1) + Range(Player1,45) (15 DS cells, 3 search-map units each, as the INLOS sight guards). With the party at the region entry, far beyond 15 cells, he stays quiet (GF83 still 0); once the party jumps next to his wander points, he starts the greeting. The handler runs only while he is idle (ActionListEmpty, as DS's no-orders trigger), so the greeting waits for his current wander walk to end: 1 to over 10 s, hence the long until. GemRB's See also caps the distance at his visual range, under 15 cells.",
+  "start": {
+    "area": "D1RG1C",
+    "pos": [3272, 3126],
+    "globals": {"TN6": 1, "GF083": 0, "GF077": 0, "GF082": 0}
+  },
+  "watch": ["GF083", "TN6", "OR6", "PN6_1", "L012F01", "L012N00", "DSBOUT"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 3000},
+    {"expect": "Global(\"GF083\",\"GLOBAL\",0)", "label": "party at the entry, out of the druid's sight range: no greeting"},
+    {"jump": [660, 420]},
+    {"until": "Global(\"GF083\",\"GLOBAL\",1)", "timeout": 40000},
+    {"dialog": "S012135A"},
+    {"expect": "Global(\"GF083\",\"GLOBAL\",1)", "label": "party in sight within 15 cells: the druid's greeting ran (GF83 set, S012135A started)"}
+  ]
+}
