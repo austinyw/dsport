@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)'
 description: 'Triggers registered on an object that becomes the area itself have no GemRB event.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 depends_on: []
@@ -32,3 +32,9 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Finish
+
+### Finish refusal 1 (2026-12-12)
+
+Reason: gate-failed rerun still failed: ds2:ds2_exit_d2rg01
