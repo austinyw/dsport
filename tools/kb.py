@@ -608,8 +608,12 @@ def selftest():
                                           '## Verifier', 'v'], 'task brief')
     facts = os.path.join(roots()['dsport'], 'engine', 'gemrb-facts.md')
     if os.path.isfile(facts):    # the PER_ENTRY gate on the real file (read-first-ui-mix-facts-misfire)
-        check(entry_hit(facts, 'darksun override scenarios ui mix journal window frame'.split())[0], 0,
-              'old ui-journal-window words: no facts bullet (was the CaseSensitive line)')
+        # the misfire was the CaseSensitive line; since art-ui-panels (c491ee4a) the window-background /
+        # DSUIMix.Frame bullet is a right hit for these words (kb-selftest-ui-journal-fail)
+        w, ln, _ = entry_hit(facts, 'darksun override scenarios ui mix journal window frame'.split())
+        hit = _read(facts)[ln - 1] if w else ''
+        check(('CaseSensitive' in hit, not w or 'window' in hit.lower()), (False, True),
+              'old ui-journal-window words: no CaseSensitive line, only a window bullet')
         w, ln, _ = entry_hit(facts, 'upstream gemrb deleting button unbinds global hotkey key'.split())
         check((w >= ENTRY_SHARE, 'global hotkey' in _read(facts)[ln - 1]), (True, True), 'hotkey task: its own bullet')
     print('selftest ok' if ok else 'selftest FAILED')

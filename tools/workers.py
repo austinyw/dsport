@@ -77,6 +77,9 @@ through the AGENTS.md session loop, then stop.
 2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
    .okf/project/task-workflow.md and working-rules.md only when a step needs them. On the first failing
    build, test or scenario run: `tools/kb.py --src pitfalls <scenario name or error words>` before debugging.
+   To explore game state (actors, globals, a trigger's value, an action over a few ticks), `load` a headless
+   game in the `gemrb-live` MCP server (tools mcp__gemrb-live__*) before writing a scenario; findings still
+   need a harness scenario as proof.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.

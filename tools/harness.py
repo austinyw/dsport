@@ -334,6 +334,10 @@ def ingame_input(sc):
     """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
     if INPUT == 'window' or sc.get('input') == 'window':
         return None, 'input: window asked'
+    if sc.get('mouse_garbage'):
+        # the garbage scenarios test the driver's window shift by the click's leave: in-game input posts no
+        # Windows messages, so no garbage would ever fire (harness-garbage-scenarios-ingame-input)
+        return None, 'mouse_garbage tests the driver'
     d = paths.PY310_DLLS
     if not d or not os.path.isfile(os.path.join(d, '_ctypes.pyd')):
         return None, f'no CPython 3.10 _ctypes.pyd in {d or "DS_PY310_DLLS"}'
