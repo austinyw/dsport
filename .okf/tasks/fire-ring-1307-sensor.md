@@ -3,7 +3,7 @@ type: task
 title: 'D1RG1A fire ring (object 1307): its sight trigger has no sensor host, so the refugees never appear'
 description: 'GPL 28@0x051c arms a CREATE_INLOS_TRIGGER on the fire ring (object 1307) that spawns Ylakez and Ketzia (DS208/DS209, dialog G0330001) or DS212; DS1307.baf is built, but D1RG1A has no sensor actor carrying it, so the spawn never runs.'
 status: draft
-task_state: done
+task_state: open
 parent: money-computed-real-paths
 priority: 4
 size: S
@@ -34,3 +34,15 @@ Find why `bafbuild.object_points` / `write_sensor_cre` skip 1307 (probably the r
 DS208 spawns at the D1RG1A fire ring in a scenario through the real trigger, and `harness.py --all` passes.
 
 **Result (2026-12-12):** done. Object 1307 is a created creature in D1RG09/D1RG0A (`CreateCreature("D1C01307")`), so its region-1A INLOS handler was hosted on a `DS1307` actor that never exists in 1A. New `bafbuild.scenery_sight`: a sight/attack handler of an object that is no ARE actor anywhere but sits in its region's etab gets a sensor host there (and the CLONE redo pass keeps it). Generated output vs main: only D1RG1A06/07.baf, D1RG1A.yaml (Sensor1307 at [3636, 489]) and the gone DS1307.baf change. Scenario `fire_ring_refugees` (proved: main's game FAIL 2/6, this build PASS 6/6): DS208/DS209 spawn, TL1307 -> 0, GF164 = 1, dialog G0330001 opens. Doc: .okf/translation/object-triggers.md (sensor hosts).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-12)
+
+Reasons: The task changes `tools/translate/bafbuild.py`, so its Result line must give the DS1 TODO-site totals before and after (`tools/todo_summary.py` with `--main` vs without: 1219 → 1219, delta 0); add that to the Result line of `.okf/tasks/fire-ring-1307-sensor.md`. Nothing else needs to change.
+
+- check-done-when: pass - `harness.py --prove fire_ring_refugees` gave "main's game FAIL 2/6, this build PASS 6/6" (DS208 spawns through Sensor1307's INLOS), and `harness.py --all` ended "249/249 passed in 1313s", with `scroll_spell_summons` flaky (passed on rerun).
+- check-scenarios: pass - `fire_ring_refugees` moves the party next to the ring and waits for the translated sensor script (D1RG1A06) to fire by itself, then checks state only that script changes (DS208/DS209 exist, TL1307 goes 1→0, GF164 goes 0→1) and that dialog G0330001 opens.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/fire_ring_refugees.json`; no existing expect, wait or timeout changed.
+- check-todo-delta: fail - the task touches `tools/translate/bafbuild.py`, but its Result line records no TODO-site totals; `todo_summary.py` gives 1219 on this branch and 1219 on main's build, so the delta is 0 but not recorded.
+- check-followups: pass - the only `.okf/tasks/` file the branch changes is `fire-ring-1307-sensor.md` itself; it files no new tasks.
