@@ -3,7 +3,7 @@ type: task
 title: 'Translated TRANSFORM creates its creature after the rest of the response'
 description: 'TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response''s other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing.'
 status: draft
-task_state: open
+task_state: needs-user
 verify: [ds2_faction_staged]
 parent: ds2-faction-infighting
 priority: 6
@@ -56,3 +56,15 @@ Reasons: The task touches `tools/translate/instances.py` and `actions.py`, but i
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `"debugmode": 8` and one new `log` expect; no expect, wait or timeout was removed or loosened.
 - check-todo-delta: fail - The change touches `tools/translate/`, but neither Result line gives the before/after `tools/todo_summary.py` site totals that AGENTS.md:13 requires (this branch now gives `ds2: 3984 untranslated GPL sites`).
 - check-followups: pass - `transform-queue-order-multi` (multiply placed objects) and `transform-other-queue-order` (TRANSFORMs of another object or in dialogs) are both outside this task's "Done when", which covers only a self-TRANSFORM.
+
+### Verifier fail 2 (2026-12-12)
+
+Reasons: The fix and its scenario hold up, but `tools/translate/` changed and the task's Result line does not give the before/after `tools/todo_summary.py ds1 ds2` site totals that AGENTS.md asks of translator tasks. Add them to the Result (DS2 3984 -> 3984 in my comparison of this worktree with main; DS1 should not change either, since the DS67/68 responses are kept), with a note that the pass only reorders actions that were already translated, so the delta is 0.
+
+- check-done-when: pass - My run of `harness.py ds2_faction_staged` on the HEAD 33e329a3 DS2 build passed 10/10, and its run.log shows `createcreatureobjectoffset` from ds280 at line 1369, before ds280's `changeenemyally`/`changespecifics` at 1375/1381; the built `work/ds2/merged/baf/DS280.baf:13` holds the plain `CreateCreatureObjectOffset("D1C00224",Myself,[0.0])` ahead of `ChangeSpecifics("DS224",8)` (the FS/AL mirrors still apply too, but the order shows ds280's own actions now find 224).
+- check-scenarios: pass - The scenario starts the self-TRANSFORM through GPL 97's attack trigger, with Player1 attacking DS280 as a click would, and the new expect reads the engine's action log order rather than any value the scenario set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `"debugmode": 8` and one `log` expect to `ds2_faction_staged.json`; no expect, wait or timeout was removed or relaxed.
+- check-todo-delta: fail - The task touches `tools/translate/` but its Result has no before/after `todo_summary.py` totals, which AGENTS.md:13 requires; my own run shows DS2 at 3984 sites both in this worktree and on main, so the change is 0.
+- check-followups: pass - `transform-queue-order-multi` (a multiply placed DS67/68 -> 138) and `transform-other-queue-order` (a dialog TRANSFORM of another object) are both `proposed` and cover cases outside this task's single-placed self-TRANSFORM "Done when".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
