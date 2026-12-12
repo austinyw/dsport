@@ -1842,6 +1842,40 @@ def fight_over_blocks(tv, rid):
     return latch, reset
 
 
+def iu_var(oid):
+    """Item `oid` was used from the inventory: an area variable (MYAREA) that the item's [Use] button sets
+    (GUIINV.py) and that a USE handler of the item in this area's script takes (gap-area-object-triggers)."""
+    return f'IU{oid}'
+
+
+def item_use_reset(oid):
+    """Area block after the handlers: an inventory use of item `oid` that no registered handler took does
+    nothing (DS: no message), and must not fire a handler that this area registers later."""
+    v = iu_var(oid)
+    return (f'// inventory use of item {oid} that no handler here took\n'
+            f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
+
+
+ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
+
+
+def write_item_uses(ctx, bin_override):
+    """itemdial.2da: an item with a USE handler gets a [Use] button in its info window (GemRB's
+    InventoryCommon.DisplayItem shows the DIALOG column's button labelled by STRREF). The DIALOG value is the
+    IU<oid> variable name, which GUIINV.py's DialogItemWindow sets instead of starting a dialog."""
+    uses = sorted(getattr(ctx, 'item_uses', ()))
+    path = os.path.join(bin_override, 'itemdial.2da')
+    if not uses:
+        if os.path.exists(path):
+            os.remove(path)
+        return 0
+    rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
+    rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
+    os.makedirs(bin_override, exist_ok=True)
+    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    return len(uses)
+
+
 def death_sync_block(tv, i, dead, dh):
     """While death handler `i` (trigger variable `tv`) is not registered, its handled-deaths count `dh` follows
     the deaths `dead` (SPRITE_IS_DEAD<name>), so a death before the registration (or while another handler
@@ -2630,6 +2664,7 @@ def translate_inits(ctx, regions, src_dir):
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
+    item_use_done = set()                      # (rid, item) whose inventory-use reset block is written
     arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
@@ -2791,6 +2826,16 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (-4, det))
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
+            elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
+                # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
+                # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
+                guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
+                tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
+                ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+                if (rid, oid) not in item_use_done:
+                    item_use_done.add((rid, oid))
+                    add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
+                where = f'{a.name} inventory use of item {oid}'
             else:
                 guard = dispatch_guard(letter, kind, rng, eff_host)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
@@ -2822,7 +2867,7 @@ def translate_inits(ctx, regions, src_dir):
                 hkey, order = ('sensor', (rid, oid)), DISPATCH_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-                order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
+                order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
