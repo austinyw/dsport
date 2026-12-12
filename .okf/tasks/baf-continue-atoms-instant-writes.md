@@ -3,13 +3,14 @@ type: task
 title: 'Audit the other Continue() blocks (instances.py atoms, arm sets) for instant writes that later blocks test'
 description: 'A scan of the built BAF finds unheld Continue() blocks whose instant SetGlobal/ChangeEnemyAlly writes a variable a later block tests: DS1 1252 of 2804, DS2 2334 of 8029. Side IF, prefix and side-call blocks are checked; these others are not.'
 status: draft
-task_state: open
+task_state: done
 parent: bafbuild-side-if-instant-writes
 priority: 3
 size: M
 depends_on: []
 touches: [tools/translate/bafbuild.py, tools/translate/instances.py]
 tags: [translator, bafbuild]
+verify_none: audit only; no build input, tool or scenario changed (findings recorded in translator-internals, the defect found is task instances-atoms-queued-guard-writes)
 ---
 
 # Other Continue() blocks and instant writes
@@ -52,3 +53,17 @@ for game in sys.argv[1:]:
 
 ## Done when
 - Each kind is recorded as safe, with a reason, or fixed with a scenario; the suite passes.
+
+## Result (2026-12-12)
+Result: every kind is safe for instant writes; recorded in translator-internals ("Audit of the other Continue()
+blocks"). Main's Stage A at f9c8a327: DS1 1064 hit blocks (1001 other, 54 atoms, 9 arms), DS2 573 (467, 102, 4).
+Atoms and arms run first in the pass after their source block, which has no `Continue()`, so their instant writes
+show the values the inline actions would have given. Reset entries: only resume units (`P..` > 0) read the
+locals. DSPI*: an intended cascade. Other: after dropping pairs exclusive on a literal the block does not write,
+and those an `ActionListEmpty()` shuts, DS1 41 and DS2 119 pairs remain. None shares a trigger or resume variable
+(same handler or unit), so all are cross-entry-point interleavings. The 11 TU2975/DSFIGHT pairs that do share
+one are exclusive by `CombatCounterGT(0)` vs `CombatCounter(0)`.
+Found the opposite defect: an atom queued behind a non-instant action lands its writes a pass late. 37 DS1 and
+135 DS2 source blocks can then fire twice (D1RG1A01 resume reset, D2RG4308 trigger clear, DS122). Filed as
+instances-atoms-queued-guard-writes (proposed, with the check), plus a pitfalls entry. The gemrb-live session
+could not show it: the D1RG1A01 region script did not tick, and D2RG43 opens an arrival dialog.
