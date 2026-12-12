@@ -27,7 +27,8 @@
 # modifier (DSPSION.2DA ABILITY / MOD) + rank - 1 succeeds, 20 fails, 1 succeeds; a fail pays half and does
 # nothing. The cast is only seen after GemRB applied it, so the d20 is rolled ahead, per power: while it fails,
 # the power's ready copy is its fail variant DSPS<id>F (tools/pregens.py: the same SPL without effects, so the
-# same name, icon and targeting), whose cast is charged half. The port has no ranks yet: every rank is 1. The
+# same name, icon and targeting), whose cast is charged half. The rank (task psionics-power-ranks) is 1 when
+# learned, +1 per extra study (a level-up pick of a known power, DSLevelUp), at most 30 (Rank / RaiseRank). The
 # global DSPsiCheck forces the check for scenarios: 1 always passes, 2 always fails.
 #
 # Maintenance (step 5): a power with DSPSION.2DA MAINT > 0 cast successfully is kept up: each round (6 s of game
@@ -35,7 +36,7 @@
 # its effects on the caster end (GemRB.RemoveEffects by the SPL). A kept-up power seen up on first sight (a
 # loaded game) is kept up from then. A jump of game time (a rest) charges one round, not each round slept.
 #
-# Not here (follow-ups): the psionic defence, monsters' pools, ranks, Domination's cost by the target's level
+# Not here (follow-ups): the psionic defence, monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), Share Strength's maintenance ending the target's half (only the caster's ends).
 import GemRB
 import CommonTables
@@ -63,6 +64,10 @@ ABILITY_STATS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)   # DSPSION.2DA
 FAIL = "F"                        # DSPS<id>F: the power without effects, its ready copy while the check fails
 CHECK_VAR = "DSPsiCheck"          # scenarios: 1 every check passes, 2 every check fails, else rolled
 ROUND_SECS = 6                    # a round of game time (GemRB.GetGameTime seconds)
+# A PC's rank in a power, minus 1, in GLOBAL DSPR<party slot>_<power id> (unset = rank 1; keyed by party slot as
+# DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks
+RANK_VAR = "DSPR%d_%d"
+MAX_RANK = 30
 
 _costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
 _msg = None                       # strref of "Insufficient PSPs" (DSPSPOOL.2DA)
@@ -171,10 +176,33 @@ def Cost(pc, spl):
 	return cost
 
 
+def _rank_var(pc, spl):
+	return RANK_VAR % (pc, Costs()[spl][0])
+
+
+def Rank(pc, spl):
+	"""PC `pc`'s rank in power `spl` (1 when learned; psionics.md "Using a power" step 2)."""
+	return 1 + GemRB.GetGameVar(_rank_var(pc, spl))
+
+
+def SetRank(pc, spl, rank):
+	"""Store `rank` (clamped to 1..MAX_RANK) for PC `pc`'s power `spl`."""
+	GemRB.SetGlobal(_rank_var(pc, spl), "GLOBAL", max(1, min(MAX_RANK, rank)) - 1)
+
+
+def RaiseRank(pc, spl):
+	"""A known power studied again (a level-up pick; DS1's items too): one rank higher, at most MAX_RANK.
+	-> the new rank."""
+	SetRank(pc, spl, Rank(pc, spl) + 1)
+	rank = Rank(pc, spl)
+	print("[DSPsionics] PC %d %s rank %d" % (pc, spl, rank))
+	return rank
+
+
 def Score(pc, spl):
-	"""The power check's score: ability + modifier + rank - 1 (every rank is 1 in the port)."""
+	"""The power check's score: ability + modifier + rank - 1."""
 	_pid, _cost, _maint, ability, mod = Costs()[spl]
-	return GemRB.GetPlayerStat(pc, ABILITY_STATS[ability]) + mod
+	return GemRB.GetPlayerStat(pc, ABILITY_STATS[ability]) + mod + Rank(pc, spl) - 1
 
 
 def _passes(pc, spl):
