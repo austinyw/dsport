@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 4212fb95: **1299** untranslated GPL sites (no change since aeccf4da); 449 conditions assumed true, 312 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
-* **DS2** at 99ec1eb0: **3991** untranslated GPL sites (no change since 9c7ab4c2); 1031 conditions assumed true, 777 bodies skipped. Biggest: assignment not expressible 963, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 484.
-* **Progress**: 1022 of 1238 tasks done (+55 done, +52 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 1023 of 1238 tasks done (+56 done, +52 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -46,7 +46,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
-* [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
 * [Trace the DS2 monster power details the port simplified: mode-0 use, DS:0x420E, Engulfed, Suffocating, Burning](ds2-monster-power-trace.md) - ds2-monster-attack-powers ported the special-attack powers with five untraced guesses; read DS2.EXE for when the AI uses a mode-0 power, what DS:0x420E holds, and what Engulfed (30), Suffocating (100) and Burning (19) do each round and what ends them. (P6, M)
 * [DS2 multi-bit and variable masks on globals (gnum[85] & 7, gnum[92] packed, gnum[131] & lnum[0])](ds2-packed-global-bits.md) - Translate the DS2 global bit tests and sets that are not a single constant bit: small counters packed in low bits, two-bit patterns, and masks held in a local. (P6, M)
@@ -104,7 +103,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
-* [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
@@ -990,6 +988,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S)
 * [DS2 CD tracks 22-36 and 41: find what plays them](ds2-cd-class2-trigger.md) - Find the trigger of DS2's DJ class-2 songs 21-35 (CD tracks 22-36) and of 5.FLI (track 41), which static analysis did not reach. (P6, M)
 * [DS2 CD audio tracks: where each one is played](ds2-cd-track-references.md) - Find in DS2's code and data which event plays each CD audio track (MUSIC\\TrackNN.ogg), so the port knows what to play where. (P6, M)
+* [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)](ds2-clone-after-missing-getxy.md) - DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way. (P6, S)
 * [DS2: item CLONE and corpse loot in death handlers](ds2-death-handler-clone-loot.md) - D2RG44 death handler of object 2976 for object 2 (GPL 123@0x0321/0x032e) CLONEs item 5158 at the dead one's cell and GIVEs everything the corpse carries into it; both stay TODOs (CLONE of an item, GIVE of all items from gname[6]). (P6, S)
 * [DS2 default party: PSI, AC, starting HP, weapons and gold as the captures show](ds2-default-party-start-state.md) - Compare the port's DS2 default party at game start with the captures' PSI, AC, current HP (Thy'rokh 47/72), weapons and 5,000 gold, and fix or file each difference. (P6, S)
@@ -1212,4 +1211,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-62 rejected proposals (`task_state: rejected`).
+63 rejected proposals (`task_state: rejected`).
