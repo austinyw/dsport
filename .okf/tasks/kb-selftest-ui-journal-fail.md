@@ -3,7 +3,7 @@ type: task
 title: 'kb.py --selftest fails on old ui-journal-window words'
 description: 'kb.py --selftest on main prints FAIL old ui-journal-window words: no facts bullet (got 0.469, want 0); a pitfall/facts scoring check drifted, likely after a docs change.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: kb-section-output-size

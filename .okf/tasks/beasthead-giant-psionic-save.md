@@ -3,7 +3,7 @@ type: task
 title: 'Beasthead Giant: the 2e save vs spells that negates psionic attacks'
 description: 'MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2''s Beasthead Giant.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-psionic-immunity-books
 priority: 6
 size: S

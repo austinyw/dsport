@@ -115,6 +115,7 @@ REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
+    env.pop(f'_reg{k}_party', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -350,14 +351,29 @@ def _clobber_walk(x, env):
         if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
             b = unwrap(args[REG_SETTING_CALLS[n]])
             oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
+            if b[0] == 'call' and b[1].name == 'NUMTONAME' and b[1].args:
+                # RANGE(gname[5], NUMTONAME(gnum[59])) (GPL 74@0x05ff): a global set from NAMETONUM(name(-n))
+                u = unwrap(b[1].args[0])
+                v = static(u, env, None) if u[0] == 'var' and u[1][:1] == 'g' and u[1] != 'gname' else None
+                v = name_value(v) if isinstance(v, tuple) else v
+                oid = v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-        elif n not in REG_KEEPING_CALLS:
+        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
+            if n == 'GETPARTY':             # gname[8] = the next party member: a loop over the party
+                env[f'_reg{REG_OTHER}_party'] = True
         return
     for y in x:
         _clobber_walk(y, env)
+
+
+def _condition_request(i):
+    """DS2 REQUEST 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    removes the condition from that same gname[8] (task ds2-request-conditions)."""
+    return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
+            and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
@@ -409,6 +425,27 @@ def usewith_pair(a, b):
     """CREATE_USEWITH_TRIGGER(a, b, ..) means 'use a with b' either way round (Key <- Door, Door <- Slavepen
     key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item."""
     return (b, a) if a in ITEMS and b not in ITEMS else (a, b)
+
+
+USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
+
+
+def scan_use_hosts(gpldata, field_types):
+    """Fill USE_HOSTS from every CREATE_USE_TRIGGER(addr, chunk, name(-oid)) (MAS 41 puts GPL 138@0x0300 on
+    both leaves 2141/2142 of one door): a USE handler's gname[7] is one of them (bitsnoop_formula)."""
+    import gplir
+    USE_HOSTS.clear()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'CREATE_USE_TRIGGER' and len(ins.args) >= 3:
+                    a, c, o = (unwrap(x) for x in ins.args[:3])
+                    if a[0] == 'num' and c[0] == 'num' and o[0] == 'name':
+                        USE_HOSTS.setdefault((c[1], a[1]), set()).add(abs(o[1]))
 
 
 def scan_usewith(gpldata, field_types):
@@ -725,7 +762,7 @@ def _bit_test(l, op, rv, env, chunk):
     return None
 
 
-BIT_MODES = {'|': 2, '&~': 4}     # GemRB BitOp OR / NAND (globals.h), for BitGlobal
+BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
 
 
 def bit_set_actions(tgt, val, env, chunk, unknown):
@@ -746,10 +783,11 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     op = e[1][1]
     old = env.get(key, GLOBAL_CONST.get(key))
     if isinstance(old, int) and not isinstance(old, bool):
-        env[key] = old | k if op == '|' else old & ~k
+        env[key] = old | k if op == '|' else old & ~k if op == '&~' else old & k
     elif unknown is OPAQUE and old is not OPAQUE:
         s, c = (old[1], old[2]) if isinstance(old, tuple) and old[:1] == ('bits',) else (0, 0)
-        env[key] = ('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k)
+        env[key] = (('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k) if op == '&~'
+                    else ('bits', s & k, c | (~k & 0xFFFFFFFF)))
     else:
         env[key] = unknown
     return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[op]})']
@@ -1054,6 +1092,8 @@ def in_boxes(obj, dnf, geom):
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
 # current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
+DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
 DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
 CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
@@ -1118,15 +1158,31 @@ MAX_VAR_VALUES = 24                         # a computed money test branches on 
 # (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
 
 
+_SCAN_KINDS = ('gnum', 'gbignum', 'lnum', 'lbignum')
+
+
+def _arith_only(e):
+    """e is numbers and variables joined by + - * / only (a derived SET scan_var_values can evaluate)."""
+    e = unwrap(e)
+    if e[0] in ('num', 'var'):
+        return True
+    if e[0] != 'bin':
+        return False
+    items = e[1]
+    return all(_arith_only(x) for x in items[::2]) and all(o in ('+', '-', '*', '/') for o in items[1::2])
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
     drops the variable. 0 is always in the set (an unset global reads 0).
     Exception: `IF (v op K) { v += c }` / `-= c` (the IF's whole body; DS1 GPL 65@0x0b36 haggles 200 off while
     the price is > 1000) adds every value reachable by repeating the step while the test holds; a variable
-    whose closure passes MAX_CLOSURE values is dropped."""
+    whose closure passes MAX_CLOSURE values is dropped. The step may sit anywhere at the IF body's own level,
+    or in its ELSE part (negated test). `SET(v, arithmetic of one such variable u)` adds expr(u) for every
+    value of u (task gap-cond-money-runtime-var)."""
     import gplir
-    seen, bad, steps = {}, set(), {}
+    seen, bad, steps, derived = {}, set(), {}, {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1137,13 +1193,18 @@ def scan_var_values(gpldata, field_types):
             for i, ins in enumerate(ins_list):
                 t = ins.args[0] if ins.args else None
                 if not (isinstance(t, tuple) and t[:1] == ('var',)
-                        and t[1] in ('gnum', 'gbignum', 'lnum', 'lbignum')):
+                        and t[1] in _SCAN_KINDS):
                     continue
                 if ins.name == 'SET':
                     k = var_key(t, cid)
                     v = unwrap(ins.args[1])
+                    srcs = {var_key(s, cid) for s in _vars_in(v)}
                     if v[0] == 'num':
                         seen.setdefault(k, {0}).add(v[1])
+                    elif len(srcs) == 1 and all(s[1] in _SCAN_KINDS for s in _vars_in(v)) \
+                            and _arith_only(v):
+                        seen.setdefault(k, {0})
+                        derived.setdefault(k, []).append((v, srcs.pop(), cid))
                     else:
                         bad.add(k)
                 elif ins.name.endswith('='):
@@ -1152,6 +1213,22 @@ def scan_var_values(gpldata, field_types):
                         steps.setdefault(var_key(t, cid), []).append(st)
                     else:
                         bad.add(var_key(t, cid))
+    # SET(v, expr of one variable u) (DS2 GPL 230@0x1624 price = lnum[5] * 6000): v also holds expr at every
+    # value of u, once u's own set is final (u has no derived SETs or steps of its own left to resolve)
+    pending = set(derived)
+    while pending:
+        ready = [k for k in pending if all(u not in pending and u not in steps and u not in bad and u in seen
+                                           for _, u, _ in derived[k])]
+        if not ready:
+            bad.update(pending); break
+        for k in ready:
+            pending.discard(k)
+            for e, u, cid in derived[k]:
+                for x in seen[u]:
+                    y = static(e, {u: x}, cid)
+                    if not isinstance(y, int):
+                        bad.add(k); break
+                    seen[k].add(y)
     for k, sts in steps.items():
         vals = seen.setdefault(k, {0})
         todo = list(vals)
@@ -1171,18 +1248,45 @@ MAX_CLOSURE = 24                            # values a guarded `+=`/`-=` may add
 _CMP = {'>': int.__gt__, '>=': int.__ge__, '<': int.__lt__, '<=': int.__le__, '!=': int.__ne__}
 
 
+_NEG_CMP = {'>': '<=', '>=': '<', '<': '>=', '<=': '>', '!=': '=='}
+_CMP['=='] = int.__eq__
+
+
 def _guarded_step(ins_list, i, t):
-    """(signed step, op, K) for `ACCUM (t op K); IF; t +=/-= c; ENDIF` at ins_list[i], else None."""
+    """(signed step, op, K) for a `t +=/-= c` anywhere in the body of `ACCUM (t op K); IF ... ENDIF`, at the
+    IF's own level (not in a nested IF or loop); in its ELSE part the op is negated (DS2 GPL 54@0x1dab lends
+    200 more while the debt is not > 1000). Else None."""
     ins = ins_list[i]
-    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or i < 2 \
-            or i + 1 >= len(ins_list) or ins_list[i + 1].name != 'ENDIF' or ins_list[i - 1].name != 'IF':
+    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or len(ins.args) < 2:
         return None
-    c, acc = unwrap(ins.args[1]), ins_list[i - 2]
+    c = unwrap(ins.args[1])
+    if c[0] != 'num':
+        return None
+    depth, in_else, j = 0, False, i - 1
+    while j >= 1:
+        n = ins_list[j].name
+        if n == 'ENDIF':
+            depth += 1
+        elif n == 'IF' and depth:
+            depth -= 1
+        elif n == 'IF':
+            break
+        elif n == 'ELSE' and not depth:
+            if in_else:
+                return None
+            in_else = True
+        elif n in ('WHILE', 'WEND', 'LOCAL_RET', 'EXIT_GPL') or n.startswith('IFCOMPARE') or n == 'CMPEND':
+            return None                         # a loop or another branch construct: not one guarded step
+        j -= 1
+    else:
+        return None
+    acc = ins_list[j - 1]
     e = unwrap(acc.args[0]) if acc.name == 'ACCUM' and acc.args else None
-    if c[0] != 'num' or not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _CMP
-                             and unwrap(e[1][2])[0] == 'num'):
+    if not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _NEG_CMP
+            and unwrap(e[1][2])[0] == 'num'):
         return None
-    return (c[1] if ins.name.endswith('+=') else -c[1]), e[1][1], unwrap(e[1][2])[1]
+    op = _NEG_CMP[e[1][1]] if in_else else e[1][1]
+    return (c[1] if ins.name.endswith('+=') else -c[1]), op, unwrap(e[1][2])[1]
 
 
 def _vars_in(e):
@@ -1466,8 +1570,33 @@ def _ability_roll_cmp(l, op, r, env, chunk):
     return None
 
 
+def has_condition_formula(ins, env, chunk):
+    """DS2 REQUEST(24, who, a, 0): 1 if `who` has condition a -> StateCheck(who, bit), the state bit the
+    condition's IE effect sets (spells.DS2_SCRIPT_COND)."""
+    import spells
+    a = static(ins.args[2], env, chunk)
+    bit = spells.DS2_SCRIPT_COND.get(a, (0, 0, None))[2] if isinstance(a, int) else None
+    if bit is None:
+        raise Untranslatable(f'HAS_CONDITION {a}: no IE state for it ({instr_text(ins)})')
+    if party_member_reg(ins.args[1], env):          # GPL 99's release loop: any member has it
+        return ('or', [('lit', f'StateCheck(Player{p},{bit})') for p in PARTY_SLOTS])
+    who = obj_ref(ins.args[1], env, chunk)
+    if not who:
+        raise Untranslatable(f'HAS_CONDITION {a} of a computed object ({instr_text(ins)})')
+    return ('lit', f'StateCheck({who},{bit})')
+
+
+def party_member_reg(e, env):
+    """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
+    e = unwrap(e)
+    return e == ('var', 'gname', REG_OTHER) and bool(env and env.get(f'_reg{REG_OTHER}_party'))
+
+
 def skill_check_formula(ins, env, chunk):
-    """REQUEST(3, who, skill, situation) -> party thief skill check (CheckStatGT + LevelInClassGT THIEF)."""
+    """REQUEST(3, who, skill, situation) -> party thief skill check (CheckStatGT + LevelInClassGT THIEF).
+    DS2 REQUEST(24, who, a, 0) (HAS_CONDITION) -> StateCheck of the condition's state bit (has_condition_formula)."""
+    if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 24:
+        return has_condition_formula(ins, env, chunk)
     if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
         raise Untranslatable(f'condition on command {ins.name}')
     who = unwrap(ins.args[1])
@@ -1505,8 +1634,24 @@ def bitsnoop_formula(ins, env, chunk):
             return party_class_formula(b)
         # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
         # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
+        # The object may be the handler's owner (gname[7] of a door's USE/talk handler, GPL 114@0x075d, 138@0x0461:
+        # ('id', oid)) or the RANGE result in gname[8] (GPL 74@0x0615 after RANGE(gname[5], NUMTONAME(gnum[59])),
+        # whose callers set gnum[59] to a door). In a dialog (no env['_door']) DIALOG_DOOR finds the door; OpenState
+        # is false for a door outside the area, where DS's RANGE guard before the test fails too.
         fo = field_obj(a[1], env) if a[0] == 'field' and fpath(a) == F_FLAGS else None
-        door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
+        ref = fo[1] if fo and fo[0] == 'ref' else (
+            f'"{obj_script_name(fo[1])}"' if fo and fo[0] == 'id' and isinstance(fo[1], int) else None)
+        door = door_of(ref, env)
+        k7 = a[0] == 'field' and a[1][:2] == ('special', 0x27)
+        if door is None and '_door' not in env and DIALOG_DOOR is not None and ref:
+            m = re.fullmatch(r'"DS(\d+)"', ref)
+            if m:
+                ds = [DIALOG_DOOR(int(m.group(1)))]
+            else:   # gname[7] = Myself of a USE handler's dialog, set on both leaves of one door (GPL 138@0x0300)
+                hosts = sorted(USE_HOSTS.get(DIALOG_ENTRY, ())) if ref == 'Myself' and k7 else []
+                ds = [DIALOG_DOOR(o) for o in hosts] or [None]
+            d = ds[0] if all(x is not None and x.name == ds[0].name for x in ds) else None
+            door = (d, True) if d else None
         if door is not None and door[1] and door[0].cells and b == 1:
             return ('lit', f'OpenState("{door[0].name}",FALSE)')
         # BITSNOOP(v, k) on a variable is `(v & k) == k` (all bits of k set; GPL 186's `BITSNOOP(gnum[72], 4)`,
@@ -1916,6 +2061,56 @@ def scan_clock(gpldata, field_types):
     return out
 
 
+# Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
+# address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
+# (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
+# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255.
+def _party_hurt():
+    return ('or', [('lit', f'HPPercentLT(Player{p},100)') for p in PARTY_SLOTS]
+            + [('lit', f'StateCheck(Player{p},{STATE_STUNNED})') for p in PARTY_SLOTS])
+
+
+KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
+
+
+def known_routine(tchunk, addr, env):
+    """CALL_GLOBAL(@addr, tchunk) of a KNOWN_ROUTINES entry: the callee is not run; each variable it sets becomes
+    OPAQUE (never written as an IE global) with its value cases under env['_cases<key>'] (cases_formula).
+    -> True when handled."""
+    rid = (GAME, tchunk, addr)
+    if rid not in KNOWN_ROUTINES:
+        return False
+    for key in KNOWN_ROUTINES[rid]():
+        env[key] = OPAQUE
+        env[f'_cases{key}'] = rid                 # hashable (envs are keys); cases_formula rebuilds the cases
+    return True
+
+
+def cases_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a variable with value cases (known_routine) -> formula, else None."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        v, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+        if v[0] != 'var' and r[0] == 'var':
+            v, op, r = r, _FLIP[op], v
+        c = static(r, env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    key = var_key(v, chunk)
+    rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
+    if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
+        return None
+    cases = KNOWN_ROUTINES[rid]()[key]
+    hits = [f for val, f in cases if _CMP[op](val, c)]
+    if len(hits) == len(cases):
+        return ('const', True)
+    return ('or', hits) if hits else ('const', False)
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -1926,6 +2121,9 @@ def formula(e, env, chunk):
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
             return f
+    f = cases_formula(e, env, chunk)
+    if f is not None:
+        return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))

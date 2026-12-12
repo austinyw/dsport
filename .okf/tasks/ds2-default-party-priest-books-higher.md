@@ -1,0 +1,30 @@
+---
+type: task
+title: "DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book"
+description: "Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need."
+status: draft
+task_state: proposed
+parent: ds2-default-party-priest-books
+priority: 5
+size: M
+depends_on: []
+touches: [gemrb/pregens/parties_ds2.txt, tools/spells.py, tests/scenarios]
+tags: [ds2, chargen, fidelity, needs-capture]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-11T00:00:00Z
+---
+
+# DS2 default party: the higher priest books and the druid's
+
+**Opened (agent, 2026-12-11):** follow-up of [ds2-default-party-priest-books](/tasks/ds2-default-party-priest-books.md).
+
+DS2 stores no priest book: in the shipped CHARSAVE.GFF, the SPST of cleric Terrannus (CHAR 41) and of druid Thy'rokh (CHAR 42) is all 0 (`pregens.ds2_roster`), but capture dsun_016 still shows Terrannus with all 12 level-1 priest spells. So DS2 seems to derive a priest's book from rules, probably every spell of each level the priest can cast. Only the level-1 page is captured, though. Terrannus is cleric 7, so 2e gives him spell levels 1-4. Thy'rokh is druid 6, and 2e druids draw from other spheres than clerics (no Bless, for example).
+
+## Do
+- The user captures DS2's USE screen (DOSBox) for Terrannus at "SELECT SPELL LEVEL" 2, 3 and 4, and for Thy'rokh at every level she has. Then match the icons to ICON `21000 + id - 1`, as ds2-spellbook-icons did.
+- Add the DS2 SPLs that are missing (`spells.DS2_SPELLS`, plus `DS2_PARTY_BOOK` for the selftest), and give both members the `spells` the captures show.
+- Extend `ds2_spellbook_icons` (or `ds2_new_game`) to check the new pages.
+
+## Justification
+The first DS2 party's priests should know the spells DS2 gives them. Today the port's Terrannus has no level 2-4 spells and Thy'rokh has no book at all.

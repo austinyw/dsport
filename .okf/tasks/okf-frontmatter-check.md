@@ -3,7 +3,7 @@ type: task
 title: 'OKF: catch task frontmatter that is not valid YAML before it is committed'
 description: 'Task files are written by hand and nine values broke YAML (unquoted ": " in verify_none, unescaped apostrophe in single-quoted titles); add a cheap check so the bundle stays conformant.'
 status: draft
-task_state: proposed
+task_state: open
 parent: okf-task-frontmatter-yaml
 priority: 7
 size: S

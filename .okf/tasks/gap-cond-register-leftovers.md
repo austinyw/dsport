@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: register-identity leftovers (17 sites)'
 description: 'What is left of `condition: field of (...)` after gap-cond-register-is-object: GPL 137 gname[12]/gname[8] identity, GPL 114 script-dialog gname[6]/[7], and single sites.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-register-is-object
 priority: 4
 size: S

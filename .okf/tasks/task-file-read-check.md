@@ -3,7 +3,7 @@ type: task
 title: 'Check the TASK block cut own task-file reads'
 description: 'After session.py start began printing the task brief, rerun token_report.py --task-files and see whether own first whole reads (22 M, 53% before) fell.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: task-file-read-share
