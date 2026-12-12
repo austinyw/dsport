@@ -317,15 +317,6 @@ def _pack_area_bifc(args):
 def compile_dir(src_dir, out_dir, strref=None, pool=None):
     """Stage B: <src_dir>/*.yaml -> <out_dir>/<NAME>.ARE (strref: @id -> TLK strref). Returns the area names."""
     files = [os.path.join(src_dir, fn) for fn in sorted(os.listdir(src_dir)) if fn.lower().endswith('.yaml')]
-    if pool is None or len(files) < 2:
-        names = []
-        for path in files:
-            a = load(path, strref)
-            open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
-            if getattr(a, 'art', None):
-                write_art(a, out_dir)
-            names.append(a.name)
-        return names
     jobs = []
     for path in files:
         v = parse(open(path, encoding='utf-8').read(), path)
@@ -339,4 +330,8 @@ def compile_dir(src_dir, out_dir, strref=None, pool=None):
                 elif val is not None and val != -1:
                     raise ValueError(f'{path}: {k} {it.get("name")}: {f} is a TLK strref ({val}); write "@id"')
         jobs.append((path, v, out_dir))
+    # serial (one worker under the commit cap) runs the same job: the old load() path skipped the cycle
+    # animations, so a low-memory build lost ~9k palette-cycle BAMs (task ds2-talk-locals-persist)
+    if pool is None or len(jobs) < 2:
+        return [_compile_area_job(j) for j in jobs]
     return list(pool.map(_compile_area_job, jobs))
