@@ -143,13 +143,18 @@ def flatpak_shares(lay):
     return [d for d in dirs if not any(o != d and d.startswith(o.rstrip(os.sep) + os.sep) for o in dirs)]
 
 
-def launch_command(binary, cfg, flatpak='', shares=()):
-    """The command that starts the game, quoted for this OS's shell. flatpak: the app-id of a Flatpak GemRB,
-    run as `flatpak run --filesystem=<each share> --command=gemrb <app-id> -c <cfg>` (its own wrapper script
+def launch_argv(binary, cfg, flatpak='', shares=()):
+    """The argv that starts the game (also the launchers' command, shortcut.make). flatpak: the app-id of a Flatpak
+    GemRB, run as `flatpak run --filesystem=<each share> --command=gemrb <app-id> -c <cfg>` (its own wrapper script
     would pass its own cfg, and the sandbox sees no host folder it is not given)."""
-    argv = [binary, '-c', cfg]
     if flatpak:
-        argv = ['flatpak', 'run', *(f'--filesystem={d}' for d in shares), '--command=gemrb', flatpak, '-c', cfg]
+        return ['flatpak', 'run', *(f'--filesystem={d}' for d in shares), '--command=gemrb', flatpak, '-c', cfg]
+    return [binary, '-c', cfg]
+
+
+def launch_command(binary, cfg, flatpak='', shares=()):
+    """launch_argv quoted for this OS's shell."""
+    argv = launch_argv(binary, cfg, flatpak, shares)
     if os.name == 'nt':
         return subprocess.list2cmdline(argv)
     import shlex
@@ -360,12 +365,10 @@ def main(argv):
         hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
         if hint:
             print(hint)
-        if a.shortcut and paths.GEMRB_FLATPAK:
-            print('shortcut: not made for a Flatpak GemRB yet (installer-gemrb-flatpak-shortcut); '
-                  'start the game with the command above')
-        elif a.shortcut:
+        if a.shortcut:
             import shortcut
-            for p in shortcut.make(a.game, paths.GEMRB_BIN, lay.cfg):
+            argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))
+            for p in shortcut.make(a.game, argv):
                 print(f'shortcut: {p}')
 
 
