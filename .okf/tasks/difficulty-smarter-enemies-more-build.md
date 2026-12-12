@@ -22,6 +22,12 @@ The user wants Hard and Hideous to get harder through enemy behaviour, not more 
 [difficulty-smarter-enemies-more](/tasks/difficulty-smarter-enemies-more.md) lists tactics 7-15 with their GemRB
 route and proposed level; this is the work once the user has picked.
 
+## Picked (user, 2026-12-12)
+Tactics 7-14 at the menu's levels (7, 8, 11, 13 Hard and Hideous; 9, 10, 12, 14 Hideous only), DS1 and DS2. Not 15
+(morale): the originals have no such rule. Tactic 9 fires only for monsters that carry a healing item; giving some
+enemies fruit at Hideous is [difficulty-hideous-enemy-fruit](/tasks/difficulty-hideous-enemy-fruit.md), so its
+scenario gives the monster the item itself.
+
 ## Do
 - Read the parent's "Proposed menu" and the user's answers; build only the picked tactics, at the picked levels, as
   `Difficulty`-gated blocks in `tools/dscombat.py` for DS1 and DS2 (as [difficulty-tactical-ai-build](/tasks/difficulty-tactical-ai-build.md)
