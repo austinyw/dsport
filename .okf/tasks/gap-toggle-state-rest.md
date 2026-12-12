@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: TOGGLE_STATE left after toggle-state-objects (15 sites)'
 description: 'REQUEST 5 on named objects (9) and on gname[8] / NUMTONAME(lnum) (6) is still a TODO.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -34,7 +34,7 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 - Named objects: 1308, 2537, 1113 live in storage region 0xFF and 2006/2024/2025 are multi-placed actors (lava bubbles; their gname[8] is the handler's own object), so no scenery door fits: they are actors. 62, 2257, 1108, 1252 have no second picture (no SCMD toggle sequence, or it ends on the rest frame). No GPL reads object flag 0x40 (the one `BITSNOOP(.., 64)` tests gnum[32]).
 - Actor toggle: `ChangeStat(<who>,205,-32768,1)` against a second animation at id + 0x8000 (`actors.ActorBuilder.build_toggled`). GemRB uses `id & 0xffff` and clamps stat 205 at 65535 only when positive as signed, so -0x8000 flips statelessly; +0x8000 would stick at 0xFFFF (checked in the ship source, [GemRB facts](/engine/gemrb-facts.md)).
 
-**Result (2026-12-12):** TOGGLE_STATE sites 17 → 5 (`tools/todo_summary.py ds1 --top 200`, main vs this branch). Toggled actors get `ChangeStat` and an `X<n>` animation (6 built: 1113, 1308, 2006, 2024, 2025, 2537); pictureless toggles translate to nothing. Scenario `toggle_actor`. Left: [gap-toggle-state-last](/tasks/gap-toggle-state-last.md) (proposed).
+**Result (2026-12-12):** TOGGLE_STATE sites 17 → 5; total TODO sites 1331 → 1319 (-12) (`tools/todo_summary.py ds1 --top 200`, main vs this branch). Toggled actors get `ChangeStat` and an `X<n>` animation (6 built: 1113, 1308, 2006, 2024, 2025, 2537); pictureless toggles translate to nothing. Scenario `toggle_actor`. Left: [gap-toggle-state-last](/tasks/gap-toggle-state-last.md) (proposed).
 
 ## Verifier
 
