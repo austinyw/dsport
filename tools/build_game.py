@@ -32,7 +32,7 @@ from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
@@ -804,9 +804,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB_DATA}\n'
+            f'GemRBPath={paths.GEMRB_CFG_DATA}\n'      # GEMRB_DATA, or its /app path for a Flatpak GemRB
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={GEMRB_PLUGINS}\n'
+            f'PluginsPath={paths.GEMRB_CFG_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
