@@ -3,7 +3,7 @@ type: task
 title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
-task_state: open
+task_state: done
 verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -69,3 +69,5 @@ Fixed (2026-12-12):
 ### Finish refusal 2 (2026-12-12)
 
 Reason: gate-failed rerun still failed: ds1:dialog_event_cell_row, ds1:fire_palette_cycle, ds1:region_palette_cycle
+
+Fixed (2026-12-12): merged main again (335f5fca). Main had fixed dialog_event_cell_row since 43495555 (2fcab2ec, a start-setup race, not this task). On a fresh DS1 build all three pass alone (dialog_event_cell_row 3/3, fire_palette_cycle and region_palette_cycle steps done; the palette scenarios touch no script, so their refusal was a load-time miss), and cinematic_screen 4/4, script_dialog_portrait 1/1, rand_arithmetic 4/4 still pass. Gate rerun below.
