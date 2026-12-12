@@ -907,7 +907,8 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
-        r = A.mind_actions(tgt, val, env, chunk)     # obj.75 = v: the AI disposition
+        r = (A.mind_actions(tgt, val, env, chunk)    # obj.75 = v: the AI disposition
+             or A.allegiance_field_actions(tgt, val, env, chunk, self.ctx))    # obj.74 = a: the allegiance
         if r is not None:
             actions.extend(r[0])
             if r[1]:

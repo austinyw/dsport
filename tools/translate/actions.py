@@ -798,7 +798,8 @@ def map_action(ins, env, chunk, ctx):
         return [], 'MUSIC of a computed id'
     if n == 'SETRECORD' and len(ins.args) == 2:
         r = (rename_actions(ins.args[0], ins.args[1], env, chunk)
-             or mind_actions(ins.args[0], ins.args[1], env, chunk))
+             or mind_actions(ins.args[0], ins.args[1], env, chunk)
+             or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
     if n == 'SHOP':
@@ -1281,6 +1282,22 @@ def mind_actions(ref, value, env, chunk):
     if var:
         acts.append(f'SetGlobal("{var[0]}","{var[1]}",{v + 1})')
     return acts, None
+
+
+def allegiance_field_actions(ref, value, env, chunk, ctx):
+    """DS1 obj.74 = a (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 74.
+    Field 74 is the combat record's allegiance (+0x1D), the byte SET_ALLEGIANCE writes (allegiance-hostility.md):
+    GPL 177@0x046f makes the eight lava-lake copies of 214 hostile with `SETRECORD (obj 214).74 = 2`."""
+    if ref[0] != 'field' or C.fpath(ref) != C.F_ALLEGIANCE:
+        return None
+    a = C.static(value, env, chunk)
+    who = _field_object(ref[1], env)
+    if who is None or not isinstance(a, int):
+        return [], 'allegiance (field 74) of a computed object/value'
+    if not who:
+        return [], None
+    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else None
+    return set_allegiance(who, oid, allegiance_ea(a), ctx), None
 
 
 def allegiance_ea(a, game='ds1'):
