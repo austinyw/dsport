@@ -442,16 +442,37 @@ def psi_fail_spl(b):
         struct.pack_into('<H', s, ext + 0x28 * i + 0x1E, 0)    # the ability's effect count
     struct.pack_into('<H', s, 0x70, 0)                          # casting effects
     return bytes(s)
-    return out
+
+
+def psi_icon(sid, game='ds1'):
+    """-> the icon BAM of power `sid` in `game`: the button uimixui.art builds from the ICON the game's DSUN.EXE
+    shows for it. Both exes take index = SPIN id - 1. DS1 (file 0x55AE9, 0x7204A): index < 138 -> ICON 21000 +
+    index, < 172 -> ICON 2862 + index, so the powers (139-172) are ICON 3000-3033. DS2 (file 0x7A81F): index < 269
+    -> ICON 21000 + index; its powers are SPIN 236-269 (spell-catalogue-ds2.md), DS1's 139-172 in the same order,
+    so ICON 21235-21268."""
+    return f'DSI{3000 + sid - 139 if game == "ds1" else 21000 + sid + 96}'
+
+
+def set_spl_icon(b, icon):
+    """SPL bytes `b` with icon BAM `icon` as the spellbook icon (0x3A) and every ability's icon (+0x04, the one
+    Button.SetSpellIcon(res, 1) draws)."""
+    s = bytearray(b)
+    ref = icon.encode().ljust(8, b'\0')
+    s[0x3A:0x42] = ref
+    ext, n = struct.unpack_from('<IH', s, 0x64)
+    for i in range(n):
+        s[ext + 0x28 * i + 0x04:ext + 0x28 * i + 0x0C] = ref
+    return bytes(s)
 
 
 def psi_spl(sid, name_ref, desc_ref, game='ds1'):
-    """power `sid` as an innate SPL: its DS1 effects (spells.PSIONICS, built into `game`), else a stub."""
+    """power `sid` as an innate SPL with its icon (psi_icon): its DS1 effects (spells.PSIONICS, built into
+    `game`), else a stub."""
     if sid in spells.PSIONICS:
-        return spells.spl(sid, name_ref, desc_ref, 'psi', game)
+        return set_spl_icon(spells.spl(sid, name_ref, desc_ref, 'psi', game), psi_icon(sid, game))
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
-    return bytes(s)
+    return set_spl_icon(bytes(s), psi_icon(sid, game))
 
 
 def compile(src, ovr, template, strref, game='ds1', figures=None):

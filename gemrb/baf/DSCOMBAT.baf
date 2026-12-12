@@ -177,6 +177,8 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP059")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),4)
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
@@ -190,6 +192,8 @@ IF
   Difficulty(5)
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP059")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),4)
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
@@ -202,6 +206,8 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP059")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),4)
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -215,6 +221,434 @@ IF
   Difficulty(5)
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP059")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),4)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,1)
+  LevelLT(Myself,3)
+  Range(NearestEnemyOf(Myself),8)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,1)
+  LevelLT(Myself,3)
+  Range(NearestEnemyOf(Myself),8)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,1)
+  LevelLT(Myself,3)
+  Range(NearestEnemyOf(Myself),8)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,1)
+  LevelLT(Myself,3)
+  Range(NearestEnemyOf(Myself),8)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,2)
+  LevelLT(Myself,4)
+  Range(NearestEnemyOf(Myself),11)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,2)
+  LevelLT(Myself,4)
+  Range(NearestEnemyOf(Myself),11)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,2)
+  LevelLT(Myself,4)
+  Range(NearestEnemyOf(Myself),11)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,2)
+  LevelLT(Myself,4)
+  Range(NearestEnemyOf(Myself),11)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,3)
+  LevelLT(Myself,5)
+  Range(NearestEnemyOf(Myself),15)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,3)
+  LevelLT(Myself,5)
+  Range(NearestEnemyOf(Myself),15)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,3)
+  LevelLT(Myself,5)
+  Range(NearestEnemyOf(Myself),15)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,3)
+  LevelLT(Myself,5)
+  Range(NearestEnemyOf(Myself),15)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,4)
+  LevelLT(Myself,6)
+  Range(NearestEnemyOf(Myself),19)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,4)
+  LevelLT(Myself,6)
+  Range(NearestEnemyOf(Myself),19)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,4)
+  LevelLT(Myself,6)
+  Range(NearestEnemyOf(Myself),19)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,4)
+  LevelLT(Myself,6)
+  Range(NearestEnemyOf(Myself),19)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,5)
+  LevelLT(Myself,7)
+  Range(NearestEnemyOf(Myself),22)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,5)
+  LevelLT(Myself,7)
+  Range(NearestEnemyOf(Myself),22)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,5)
+  LevelLT(Myself,7)
+  Range(NearestEnemyOf(Myself),22)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,5)
+  LevelLT(Myself,7)
+  Range(NearestEnemyOf(Myself),22)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,6)
+  LevelLT(Myself,8)
+  Range(NearestEnemyOf(Myself),26)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,6)
+  LevelLT(Myself,8)
+  Range(NearestEnemyOf(Myself),26)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,6)
+  LevelLT(Myself,8)
+  Range(NearestEnemyOf(Myself),26)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,6)
+  LevelLT(Myself,8)
+  Range(NearestEnemyOf(Myself),26)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,7)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,7)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR059","GLOBAL",56)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,7)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR059","GLOBAL",1,55,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP059")
+  LevelGT(Myself,7)
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -367,6 +801,8 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP046")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),15)
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
@@ -380,6 +816,8 @@ IF
   Difficulty(5)
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP046")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),15)
   Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(SecondNearestEnemyOf(Myself),15)
@@ -392,6 +830,8 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP046")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),15)
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -405,6 +845,62 @@ IF
   Difficulty(5)
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP046")
+  LevelLT(Myself,2)
+  Range(NearestEnemyOf(Myself),15)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR046","GLOBAL",60)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP046")
+  LevelGT(Myself,1)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP046")
+  LevelGT(Myself,1)
+  Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(SecondNearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR046","GLOBAL",60)
+    Continue()
+END
+
+IF
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP046")
+  LevelGT(Myself,1)
+  !Range(NearestEnemyOf(Myself),15)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),15)
+THEN
+  RESPONSE #100
+    SetGlobalRandom("DSR046","GLOBAL",1,59,1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSROLL","LOCALS",1)
+  HaveSpellRES("DSSP046")
+  LevelGT(Myself,1)
   !Range(NearestEnemyOf(Myself),15)
   NextTriggerObject(NearestEnemyOf(Myself))
   !Range(NearestEnemyOf(Myself),15)
@@ -587,6 +1083,7 @@ END
 IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP079")
+  Range(NearestEnemyOf(Myself),22)
 THEN
   RESPONSE #100
     SetGlobalRandom("DSR079","GLOBAL",1,19,1)
@@ -597,6 +1094,7 @@ IF
   Difficulty(5)
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP079")
+  Range(NearestEnemyOf(Myself),22)
 THEN
   RESPONSE #100
     SetGlobal("DSR079","GLOBAL",20)
