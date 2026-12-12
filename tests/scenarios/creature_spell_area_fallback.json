@@ -1,0 +1,33 @@
+{
+  "name": "creature_spell_area_fallback",
+  "about": "DSCOMBAT aims a gated area spell at the second nearest enemy when its own side stands beside the nearest (task creature-spell-area-fallback-target; tools/dscombat.py AIM2 and aim_var, as DS's AreaTarget 6466:0179 finds another cell). In D1RG1E (no other caster) a party of 2 gets 999 HP; a non-caster D1C00035 (DS35) is created beside Player1 and a set-1 caster D1C00014 (DS14: Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) about 320 px away, both made hostile; Player2 jumps about 350 px to the other side of DS14, so it is the second nearest enemy and far from DS35. Player1 is gated (DS35 beside it), Player2 is not: an area spell rolls with LOCALS DSA<id> 2 and is cast at Player2 (GLOBAL DSAIM2, DSC<id>), while DS35 lives on.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 2,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 83, 1)\n    GemRB.SetPlayerStat(pc, 1, 999)"},
+    {"wait": 200},
+    {"py": "import GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 0, 999)\nprint('DSHARNESS party', GemRB.GetPartySize(), 'hp', [GemRB.GetPlayerStat(pc, 0) for pc in range(1, GemRB.GetPartySize() + 1)])"},
+    {"expect": ["HPGT(Player1,500)", "HPGT(Player2,500)"], "label": "a party of 2 with 999 HP (no death band kill)"},
+    {"do": "JumpToPoint([1704.408])", "who": 1, "time": 300},
+    {"do": "JumpToPoint([1060.600])", "who": 2, "time": 300},
+    {"do": "CreateCreatureObjectOffset(\"D1C00035\",Player1,[30.0])", "who": 1, "time": 300},
+    {"do": "CreateCreatureObjectOffset(\"D1C00014\",Player1,[-300.120])", "who": 1, "time": 300},
+    {"expect": ["Exists(\"DS35\")", "Exists(\"DS14\")", "!Range(Player2,20)"], "label": "DS14 and DS35 created, Player2 apart from Player1"},
+    {"do": "ChangeEnemyAlly(\"DS35\",ENEMY)", "who": 0},
+    {"do": "ChangeEnemyAlly(\"DS14\",ENEMY)", "who": 0},
+    {"expect": ["Allegiance(\"DS14\",ENEMY)", "Allegiance(\"DS35\",ENEMY)"], "label": "both are hostile"},
+    {"until": "GlobalGT(\"DSAIM2\",\"GLOBAL\",0)", "timeout": 30000},
+    {"py": "import GemRB\nprint('DSHARNESS fallback', {v: GemRB.GetGameVar(v) for v in ('DSAIM2', 'DSR009', 'DSR019', 'DSR028', 'DSR046', 'DSR059', 'DSC009', 'DSC019', 'DSC028', 'DSC046', 'DSC059')}, 'P2 hp', GemRB.GetPlayerStat(2, 0))"},
+    {"expect": ["GlobalGT(\"DSAIM2\",\"GLOBAL\",0)", "Exists(\"DS35\")"], "label": "with DS35 beside Player1, an area spell was still cast, at Player2 (the fallback target)"},
+    {"wait": 3000},
+    {"py": "import GemRB\nprint('DSHARNESS after', {v: GemRB.GetGameVar(v) for v in ('DSAIM2', 'DSC028', 'DSC046', 'DSC059')}, 'P2 hp', GemRB.GetPlayerStat(2, 0))\nGemRB.SetGlobal('DSTAREA', 'GLOBAL', sum(GemRB.GetGameVar(v) for v in ('DSC028', 'DSC046', 'DSC059')))"},
+    {"expect": "GlobalGT(\"DSTAREA\",\"GLOBAL\",0)", "label": "the cast counted as Fireball, Ice Storm or Cone of Cold"},
+    {"shot": "fallback"}
+  ]
+}
