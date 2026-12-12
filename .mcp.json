@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gemrb-live": {
+      "type": "stdio",
+      "command": "D:/Downloads/gemrb/dsport/.venv/Scripts/python.exe",
+      "args": ["D:/Downloads/gemrb/dsport/tools/gemrb_mcp.py"]
+    }
+  }
+}
