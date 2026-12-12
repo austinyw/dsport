@@ -21,7 +21,7 @@ generated:
 ## Context
 - GPL 126@0x0642 plays `5.FLI` (track 41); the next tick runs `REQUEST(19, gname[8], 0, 1)`, the won GAME_OVER. The port maps them to `StartMovie("D2FLI5")` and `TextScreen("D2CREDIT")`.
 - `5.FLI` is an animated credits roll (frame 700: "Music and voice ... Ralph 'Cooksy' Thomas"), so the player sees credits twice: the movie, then the nine RESOURCE.GFF credit cards (BMP 11166-11174).
-- What DSUN.EXE does for GAME_OVER with arg 3 = 1 (credits cards? main menu? quit to DOS?) is not decoded (ovr35 REQUEST dispatcher case 19).
+- What DSUN.EXE does (decoded in [ds2-request-game-over-decode](/tasks/ds2-request-game-over-decode.md), row 19 of [DS2 REQUEST codes](/reference/ds2-request-codes.md)): the credit cards belong to the **FLI player**, not to REQUEST 19. Overlay 18's player shows the nine cards (BMP 11166-11174) right after it plays FLI 5 (ovr18+0x2A0C). So the original also shows credits twice: the 5.FLI roll, then the cards. REQUEST(19, .., 0, 1) then opens the in-game **SAVE** dialog (ovr23 entry +0x15). When that dialog closes, the main loop tears the world down, copies DARKSAVE.GFF over DARKRUN.GFF and goes back to the **main menu** (ovr25). A death (b = 0) skips the Save dialog and goes straight to that reset and the main menu. Neither path quits to DOS.
 - After the cards close, the port leaves the party standing in the temple.
 
 ## Questions for the user
