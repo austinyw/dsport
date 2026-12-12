@@ -112,7 +112,7 @@ def _tree_not_build(tree, cwd):
 def in_scope(path, modules, not_build=None):
     """A path whose change asks for a suite run: gemrb/, patches/, tests/, a tools/ build input or run tool."""
     import buildstamp
-    if path.split('/')[0] in TOP:
+    if path.split('/')[0] in TOP or path.startswith('art/items3d/'):    # buildstamp.INPUTS
         return True
     if path.startswith('tools/'):
         if path.startswith(buildstamp.RUN_TOOLS):
