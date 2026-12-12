@@ -3,7 +3,7 @@ type: task
 title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
-task_state: done
+task_state: open
 verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -46,3 +46,15 @@ Result: join cuts (`resume: join`, `InitBuilder.build_units` / `pick_join`, docu
 ### Finish refusal 1 (2026-12-11)
 
 Reason: sks/index.md REFUSED conflict .okf/translation/translator-internals.md ds2-bcs-shared-tail-units: merge conflict in .okf/tasks/index.md, .okf/translation/translator-internals.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/translation/translator-internals.md CONFLICT (content): Merge conflict in .okf/translation/translator-internals.md Auto-merging tools/translate/bafbuild.py Automatic merge failed; fix conflicts and then commit the result.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: Join cuts break three DS1 scenarios that pass on main: cinematic_screen (D1RG0B's cinematic block never runs, 0/4 expects), script_dialog_portrait ("dialog did not start" at step 12, D1RG2A) and rand_arithmetic ("dialog did not start" at step 3, D1RG27). Each passes on main's built game and fails on this build under `harness.py --prove` (logs in build/verify_prove_*.log). D1RG0B and D1RG2A are among the DS1 scripts that now carry `resume: join` cuts, so the one-tick delay at a join probably breaks script-started dialogs and the cinematic block. Fix the joins (for example, no join where a dialog start or cinematic is below it, or no joins in DS1 scripts that don't need them), then run the full DS1 suite, not just the gate. Also merge `main` again: `.okf/tasks/index.md` conflicts once more.
+
+- check-done-when: fail - All DS2 BCS are under 2 MB after my rebuild (largest D2RG3E.BCS 1,894,399 B; DS2 suite --all passed with rc=0), but `harness.py --all` for DS1 gives "220/223 passed": cinematic_screen, rand_arithmetic and script_dialog_portrait fail, and `--prove` shows each one PASS on main's game and FAIL on this build.
+- check-scenarios: n/a - `git diff main...HEAD -- tests/` is empty, so no scenario was added or changed.
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: pass - The task records TODO lines DS2 12,356 -> 12,304 and DS1 3,611 -> 3,512, and my todo_summary run agrees (DS1 sites 1348 -> 1337, DS2 lines 12341 -> 12245); the sites removed are all in the joined scripts (D2RG3E/3D/4400/32/3B).
+- check-followups: pass - The branch changes only its own task file and index.md under .okf/tasks/ and files no new tasks.
