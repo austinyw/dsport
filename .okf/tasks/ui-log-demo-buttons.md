@@ -3,11 +3,12 @@ type: task
 title: 'UI mix: drop the demo pause/M/C/I buttons from the message log'
 description: 'The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ui-menu-buttons
 priority: 6
 size: S
-touches: [gemrb/GUIScripts/darksun/DSDialogUI.py, gemrb/GUIScripts/darksun/DSMapWindow.py, tests/scenarios/ui_map_window.json]
+touches: [gemrb/GUIScripts/darksun/DSDialogUI.py, gemrb/GUIScripts/darksun/DSMapWindow.py, gemrb/GUIScripts/darksun/DSHotkeys.py, gemrb/override/keymap.2da, gemrb/override/keymap.ini, tests/scenarios/ui_map_window.json, tests/scenarios/ui_hotkeys.json]
+verify: [ui_map_window, ui_hotkeys, ui_menu_buttons, ui_action_bar, ds2_ui_action_bar]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5

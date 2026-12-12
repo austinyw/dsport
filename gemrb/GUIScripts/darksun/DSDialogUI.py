@@ -73,19 +73,20 @@ def _layout(dialog):
 		msg.SetBackground(bg + str(pw))
 		_rims(msg, False)
 	uw = w - (bar.Place(msg, dialog) if bar else 0)   # the log's own part, left of the bar
-	# right column: scrollbar, then the demo's pause/map/centre/inventory buttons in a 2x2 grid
-	bx = uw - RIM - 2 * 42 - 8
-	sbx = bx - 12 - 20
+	# right column: the scrollbar only. The demo's pause/map/centre/inventory buttons (controls 2-5) are
+	# hidden (mockup A, task ui-log-demo-buttons): the action bar pauses, the menu column opens the map and
+	# inventory, and H (DSHotkeys.Center) centres on the party; the log takes their width
+	sbx = uw - RIM - 12 - 20
 	tah = h - 2 * RIM - (CONT_H if dialog else 0)
 	ta = msg.GetControl(0)
 	ta.SetFrame({'x': RIM + 12, 'y': RIM, 'w': sbx - RIM - 24, 'h': tah})
 	sb = msg.GetControl(1)
 	if sb:
 		sb.SetFrame({'x': sbx, 'y': RIM, 'w': 20, 'h': tah})
-	for i, cid in enumerate((2, 3, 4, 5)):
+	for cid in (2, 3, 4, 5):
 		b = msg.GetControl(cid)
 		if b:
-			b.SetPos(bx + (i % 2) * 50, RIM + (i // 2) * 50)
+			b.SetVisible(False)
 
 
 def _style():
