@@ -2,7 +2,7 @@
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
-                   [--gear sword,axe,...|all|weapons|none]
+                   [--gear sword,axe,...|all|weapons|none] [--grime G]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
 insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
@@ -98,6 +98,74 @@ ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
 ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
 
 
+# --grime G (sprite3d-grime-pass; 0 = off, the default, so the game's figures are unchanged until the user picks a
+# level): Athas wear on every lit material. sprite3d.clown keeps only each role's luminance (hue comes from the CRE
+# palette) and stretches it over the role's 1-99th percentile, so the wear is drawn as light and dark: dust that
+# lifts dark colours and dulls bright ones (sun-bleached, low contrast), mottled patches and scuffs (two noise
+# scales), and dirt that darkens the feet and hands (the 'grime' mesh attribute, grime_attrs). Noise runs on the
+# 'rest' attribute (rest-pose position), so the pattern sticks to the skin when the rig moves.
+GRIME = opt('--grime', 0.0)
+DUST = (0.50, 0.42, 0.31)
+DIRT = (0.09, 0.065, 0.045)
+
+
+def _mix(nodes, links, blend, fac, a, b):
+    """An RGBA Mix node (blend MIX / MULTIPLY): fac and a, b are a value or an output socket."""
+    n = nodes.new('ShaderNodeMix')
+    n.data_type, n.blend_type = 'RGBA', blend
+    ins = [s for s in n.inputs if s.enabled]          # Factor, A, B of the RGBA variant
+    for sock, v in zip(ins, (fac, a, b)):
+        if isinstance(v, bpy.types.NodeSocket):
+            links.new(v, sock)
+        else:
+            sock.default_value = v if isinstance(v, float) else (*v, 1)
+    return next(s for s in n.outputs if s.enabled)
+
+
+def grime_nodes(m, bsdf, rgb, role, rough):
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    rest = nodes.new('ShaderNodeAttribute')
+    rest.attribute_name = 'rest'
+    dirt = nodes.new('ShaderNodeAttribute')
+    dirt.attribute_name = 'grime'
+    noise = []
+    for scale, detail in ((4.0, 3.0), (20.0, 2.0)):  # patches a forearm wide, scuffs a few cm (2-4 px in game)
+        t = nodes.new('ShaderNodeTexNoise')
+        t.inputs['Scale'].default_value, t.inputs['Detail'].default_value = scale, detail
+        links.new(rest.outputs['Vector'], t.inputs['Vector'])
+        ramp = nodes.new('ShaderNodeMapRange')       # noise 0.35..0.65 -> 0..1, clamped: crisp patches
+        ramp.inputs['From Min'].default_value, ramp.inputs['From Max'].default_value = 0.35, 0.65
+        links.new(t.outputs['Fac'], ramp.inputs['Value'])
+        noise.append(ramp.outputs['Result'])
+    g = min(GRIME, 1.0)
+    base = (*rgb,) if role != 'metal' else tuple(c * 0.8 for c in rgb)   # duller metal (Athas has little)
+    c = _mix(nodes, links, 'MIX', 0.25 * g, base, DUST)                  # an even film of dust
+
+    def scaled(sock, k):
+        n = nodes.new('ShaderNodeMath')
+        n.operation, n.inputs[1].default_value = 'MULTIPLY', k
+        links.new(sock, n.inputs[0])
+        return n.outputs[0]
+
+    # sun bleach: faces turned up (shoulders, crown, thighs' tops) fade towards pale dust
+    geo = nodes.new('ShaderNodeNewGeometry')
+    sep = nodes.new('ShaderNodeSeparateXYZ')
+    links.new(geo.outputs['Normal'], sep.inputs[0])
+    up = nodes.new('ShaderNodeMath')
+    up.operation, up.use_clamp = 'MAXIMUM', True
+    links.new(sep.outputs['Z'], up.inputs[0])
+    up.inputs[1].default_value = 0.0
+    c = _mix(nodes, links, 'MIX', scaled(up.outputs[0], 0.45 * g), c, (0.80, 0.72, 0.58))
+    c = _mix(nodes, links, 'MIX', scaled(noise[0], 0.55 * g), c, DUST)                 # dust patches
+    c = _mix(nodes, links, 'MULTIPLY', scaled(noise[1], 0.6 * g), c, (0.45, 0.4, 0.36))   # scuffs
+    feet = nodes.new('ShaderNodeMath')                                    # dirt at the feet and hands
+    feet.operation, feet.inputs[1].default_value = 'MULTIPLY', 1.0 * g
+    links.new(dirt.outputs['Fac'], feet.inputs[0])
+    c = _mix(nodes, links, 'MIX', feet.outputs[0], c, DIRT)
+    links.new(c, bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = min(1.0, rough + 0.2 * g)
+
+
 def material(name, rgb, role, rough=0.8):
     """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
     Workbench role pass draws."""
@@ -108,7 +176,38 @@ def material(name, rgb, role, rough=0.8):
     if bsdf:
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
         bsdf.inputs['Roughness'].default_value = rough
+        if GRIME > 0:
+            grime_nodes(m, bsdf, rgb, role, rough)
     return m
+
+
+def grime_attrs(body, gear, rig):
+    """Per-vertex mesh attributes for --grime: 'rest' (rest-pose world position, the noise's coordinates) on
+    every mesh, 'grime' (0..1 dirt) on the body: up from the ground to 0.4 m (feet, boots, shins), and round each
+    hand (MPFB: its wrist bones; mannequin and thri-kreen: each forearm's tail, the fist)."""
+    bones = rig.data.bones
+    hands = ([(rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local) for b in bones
+              if b.name.startswith('wrist')] or
+             [(rig.matrix_world @ b.tail_local,) * 2 for b in bones if b.name.startswith('forearm')])
+
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+        return (p - (a + t * ab)).length
+
+    for o in [*body, *gear.values()]:
+        me, mw = o.data, o.matrix_world
+        pos = [mw @ v.co for v in me.vertices]
+        rest = me.attributes.get('rest') or me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
+        rest.data.foreach_set('vector', [x for p in pos for x in p])
+        if o in body:
+            val = []
+            for p in pos:
+                foot = max(0.0, min(1.0, (0.40 - p.z) / 0.30))
+                hand = max([0.0, *(0.8 * (1 - seg_dist(p, a, b) / 0.12) for a, b in hands)])
+                val.append(max(foot, hand))
+            gr = me.attributes.get('grime') or me.attributes.new('grime', 'FLOAT', 'POINT')
+            gr.data.foreach_set('value', val)
 
 
 def mannequin_parts():
@@ -1191,6 +1290,8 @@ def main():
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
         GRIP = grip_points(arm)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
+    if GRIME > 0:
+        grime_attrs(body, gear, rig if BODY == 'mpfb' else arm)
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
