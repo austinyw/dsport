@@ -5,7 +5,7 @@ ONLY = [t for t in os.environ.get('ONLY', '').split(',') if t]   # debug: only t
 
 HELPERS = r'''import GemRB, DSHarness
 START = None   # set per game below
-COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')
+COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK', 'DSTCST', 'DSTWND')
 def _names():
     out, miss, gid = {}, 0, 10000
     while miss < 400:
@@ -120,7 +120,8 @@ def scenario(game):
                       'Hard: the archer steps back from the enemy next to it (tactic 11)')
     steps += pair('spread', 4, [(melee, '30.0'), (melee, '-30.0'), (melee, '250.0')],
                   # no casters in the party (IE_CLASS 232 = fighter): Hideous tactic 5 would pick them first
-                  "for pc in range(2, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)",
+                  # (all four: DS2's Player1 is class 53, a caster multiclass)
+                  "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)",
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
                   # the caster (not named like the melee one) casts twice at Player1 with its script off (SetInterrupt): a long cast stance

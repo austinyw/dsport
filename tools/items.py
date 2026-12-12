@@ -334,8 +334,11 @@ def write_render_bams(out_dir, gear, look):
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
-               icon=b'', proj=None):
-    """Extended header (0x38 bytes)."""
+               icon=b'', proj=None, qualifier=None):
+    """Extended header (0x38 bytes). `launcher` (0x0e) is the launcher an ammo header needs; the arrow/bolt/bullet
+    words (0x32) default to it, and a launcher's own header passes `qualifier` (the ammo it fires): GemRB matches
+    a launcher to its quiver by these words (ITMImporter ProjectileQualifier; a bow with none counts as a crossbow)."""
+    q = launcher if qualifier is None else qualifier
     if proj is None:
         # 1 = no projectile; a missile fires the port's weapon projectile (projectl.ids value + 1), not row 1
         proj = 1 if kind == 1 else spells.WEAPON_PRO[1] + 1
@@ -343,7 +346,7 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
                     max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
                     0, 0, flags, proj)
     h += struct.pack('<HHH', 34, 33, 33)                     # melee animation % overhand/backhand/thrust
-    h += struct.pack('<HHH', 1 if launcher == 1 else 0, 1 if launcher == 2 else 0, 1 if launcher == 3 else 0)
+    h += struct.pack('<HHH', 1 if q == 1 else 0, 1 if q == 2 else 0, 1 if q == 3 else 0)
     assert len(h) == 0x38, len(h)
     return h
 
@@ -589,7 +592,8 @@ def convert(game, records, out_dir, strref, report=None):
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
             ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, dmg, dmg_type,
-                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon))
+                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon),
+                            qualifier={BOW: 1, XBOW: 2, SLING: 3}.get(itype, 0) if kind == 4 else None)
             brk = kind == 1 and breakable(bt, rec, ds2)
             exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else []))
             if brk:
