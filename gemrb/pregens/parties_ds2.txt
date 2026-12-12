@@ -34,8 +34,10 @@
 # ac       base AC before the worn items: the combat block's +0x12 (10; thri-kreen 5) less the leg armour's AC
 # psp      the record's +12 (= combat block +2), the PSI the captures show (96 31 33 27): the PSP maximum,
 #          dspregen.2da PSP -> SetupGame.py -> DSPsionics.SetMaxPSP, the pool starting full (ds2-pregen-psp)
-# hp_now   current HP when it is below max: Thy'rokh starts at 47 of 72 in DS2 (captures "Default party"); the
-#          66-byte record stores 72 at +8 and the combat block 72 at +0, so where DS2 takes 47 from is not known
+# hp_now   current HP when it is below max (no member uses it): DS2 starts every member at full HP. Thy'rokh's 47 of
+#          72 in the captures came from the opening street fight (shot 006, before VIEW CHARACTER 007-010); CHARSAVE
+#          stores 72 at the record's +8 and the combat block's +0, and DSUN.EXE's new game sets no HP
+#          (ds2-start-hp-gold-source)
 
 party: "Default Party"
 - name: "Ar'Anda"
@@ -88,7 +90,6 @@ party: "Default Party"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P066"
   psp: 33
-  hp_now: 47
   ac: 5
   items: [["DI00630", 9], ["DI00733", 10]]
   profs: {"SPEAR": 2, "POLEARM": 2, "THROWN": 1}
