@@ -54,7 +54,7 @@ def submap_picture(sub, rid, sm, resource):
 
     The canvas is the sub-area's minimap scaled to fit the map window (areasrc.MAP_CONTROL; GemRB places the
     markers by the MOS/area ratio per axis, so any size lines up), filled with DS2's stone; the picture
-    (whole-pixel scale, aspect kept) is centred on the sub-map's rect. Quantized to the region palette.
+    is stretched (nearest) onto the sub-map's rect per axis, so the markers sit as in DS2. Quantized to the region palette.
     DS2 itself draws the picture unscaled, centred in a 186x139 box at (40, 20) of its 265x178 frame, and
     stretches the camera border rect onto the picture per axis to place the party markers (file 0x89939..0x89a9b).
     Returns the BMP id, or None (no picture: the sub-area keeps the map drawn from its tiles)."""
@@ -81,16 +81,16 @@ def submap_picture(sub, rid, sm, resource):
     rx, ry, rw, rh = sm.rect                                  # the sub-map's rect in this canvas's pixels
     bx0, by0 = (rx * T - sub.crop[0]) * k, (ry * T - sub.crop[1]) * k
     bw, bh = rw * T * k, rh * T * k
-    f = max(1, int(min(bw / pic.w, bh / pic.h)))              # whole pixels: DS2's art stays crisp
+    f = max(1, int(min(bw / pic.w, bh / pic.h)))              # the stone's whole-pixel scale
     canvas = Image.new('RGB', (cw, ch))
     tile = stone.resize((stone.width * f, stone.height * f), Image.NEAREST)
     for ty in range(0, ch, tile.height):
         for tx in range(0, cw, tile.width):
             canvas.paste(tile, (tx, ty))
-    big = pim.resize((pic.w * f, pic.h * f), Image.NEAREST)
-    px = int(min(max(bx0 + (bw - big.width) / 2, 0), max(cw - big.width, 0)))
-    py = int(min(max(by0 + (bh - big.height) / 2, 0), max(ch - big.height, 0)))
-    canvas.paste(big, (px, py), big)
+    # stretched onto the rect per axis, as DS2 maps the rect onto the picture: the party markers land where DS2
+    # puts them (the art distorts, up to ~1.8x on one axis: D2RG42's 70x181 picture on a 25x36-cell room)
+    big = pim.resize((max(1, round(bw)), max(1, round(bh))), Image.NEAREST)
+    canvas.paste(big, (round(bx0), round(by0)), big)
     ref = Image.new('P', (1, 1))
     ref.putpalette([c for rgb in sub.art['pal'] for c in rgb])
     sub.art['mini'] = np.array(canvas.quantize(palette=ref, dither=Image.Dither.NONE), np.uint8)
