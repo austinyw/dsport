@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 35bb4243: **1343** untranslated GPL sites (no change since 8d94c1d3); 465 conditions assumed true, 323 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 8d94c1d3: **4127** untranslated GPL sites (no change since 4f9451a4); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 962 of 1180 tasks done (+91 done, +93 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at cec26bb1: **1343** untranslated GPL sites (no change since 35bb4243); 465 conditions assumed true, 323 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at cec26bb1: **4127** untranslated GPL sites (no change since 8d94c1d3); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 963 of 1181 tasks done (+92 done, +94 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -39,7 +39,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Joining NPCs: do they wield their weapons or the fist?](ds1-joining-npc-weapon-cache.md) - CreatePlayer pregens joined with every quick weapon slot on the fist (ds1-pc-attacks-per-round). Check NPCs that join the party mid-game (DS1/DS2 JoinParty) and creatures with a CRE weapon; fix in GUIScript, and propose an upstream GemRB fix if the engine path is the cause. (P5, S)
 * [DS2: ActionOverride on the second and third copy of a created creature (DS428_2) finds nobody](ds2-createcreature-copy-names.md) - D2RG43's init creates three D1C00428 and orders DS428 and DS428_2 to attack Player1; GemRB names every copy DS428, so the DS428_2 order fails ("ActionOverride failed ... Object: DS428_2") and only one copy attacks. (P5, S)
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
-* [DS2 default party: give Terrannus (and Thy'rokh) their priest books](ds2-default-party-priest-books.md) - DS2's capture dsun_016 shows Terrannus knowing all 12 level-1 priest spells (SPIN 116-127), but the port's Terrannus knows none and DS2_SPELLS has SPLs for only 4 of them. Add the missing DS2 SPLs and the priest books to parties_ds2.txt. (P5, M)
 * [DS2: play the ending after the fourth relic](ds2-ending-sequence.md) - The fourth relic on the Temple of the Cosmos statues sets gnum[26] = 2048 and TN1318 (object 1318 NOORDERS, GPL 126@0x026a -> CALL_LOCAL 0x0432); check that this ending path is translated and runs (movie, end of game), and fix what is not. (P5, M)
 * [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md) - DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7). (P5, M)
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
@@ -176,6 +175,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
 * [Art 3D: rebuild the D1RG02 canyon in Blender as the area pilot](area3d-pilot.md) - Model one DS1 area (the D1RG02 canyon) in Blender, render it at the figures camera and light, and build it into the game as TIS/WED over the unchanged DS layout, as the proof of the 3D art route. (P8, L)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M, from ds2-default-party-priest-books)
 
 ## Done
 
@@ -785,6 +791,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: multi-unit area init resume blocks run after leaving the area](ds2-area-init-resume-guard.md) - Multi-unit area init resume blocks (e.g. D2RG32.baf PD2RG32 = 1) lack an AreaCheckObject guard, so leaving D2RG32 before its init finishes lets its remaining ticks overwrite shared globals like TU2976 in the new area. (P5, S)
 * [DS2 build: animate DS2 creatures from their BMP-numbered SCMD and CBMP](ds2-creature-animation.md) - Done: DS2 creatures (an SCMD numbered like the BMP, with walk slots in all four facings) are TYPE 21 animations; DS1's rule is unchanged. (P5, M)
 * [DS2 unplaced USE handlers: fix death_compared COMPARE depth and stale death/fight-over latches](ds2-death-handler-edge-cases.md) - bafbuild.death_compared breaks on EXIT_GPL inside COMPARE/CMPEND, and death/fight-over global latches can misfire across regions or prior deaths. (P5, S)
+* [DS2 default party: give Terrannus (and Thy'rokh) their priest books](ds2-default-party-priest-books.md) - DS2's capture dsun_016 shows Terrannus knowing all 12 level-1 priest spells (SPIN 116-127), but the port's Terrannus knows none and DS2_SPELLS has SPLs for only 4 of them. Add the missing DS2 SPLs and the priest books to parties_ds2.txt. (P5, M)
 * [DS2 build: check DS2 door frames and anchors in game](ds2-door-frames.md) - Checked in game: DS2 doors drawn with BMP frame 0 closed and the last frame open, both at the OJFF anchor, are right (scenario ds2_door); no code change. (P5, S)
 * [DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1](ds2-face-portrait-palette.md) - tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it. (P5, S)
 * [DS2 build: map DS2 status, race, class-bit, allegiance fields and SEARCH criteria](ds2-field-codes.md) - core.DS2_FIELD_DS1 maps only DS2 fields whose values match DS1 (id, abilities, name, sex). Status 22, race 41 / 15.41, class bits 15.40, allegiance 23 and SEARCH on field 0 stay untranslatable until their DS2 codes are checked. (P5, M)
