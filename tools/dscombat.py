@@ -480,14 +480,9 @@ def psi_check_blocks(s):
     or 2 (failed). Score = the drawn power's ability (CheckStatLT on the caster's current stat) + its modifier (a
     monster's rank is 1); 20 always fails, 1 always succeeds. GLOBAL DSPSFORCE 1 / 2 forces a pass / fail."""
     new, out = 'Global("DSPSF","LOCALS",0)', []
-    # the kept roll for the psionic defence (spells.PSI_ROLL, base stat), before the check settles DSPSF
-    for r in range(1, 20):
-        out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, f'Global("DSPSR","LOCALS",{r})'],
-                         [f'ChangeStat(Myself,{spells.PSI_ROLL},{r},0)', 'Continue()']))
     for force in (1, 2):
-        forced = [f'ChangeStat(Myself,{spells.PSI_ROLL},{spells.PSI_R_UNKNOWN},0)'] if force == 1 else []
         out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, f'Global("{PSI_FORCE}","GLOBAL",{force})'],
-                         forced + [f'SetGlobal("DSPSF","LOCALS",{force})', 'Continue()']))
+                         [f'SetGlobal("DSPSF","LOCALS",{force})', 'Continue()']))
     out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, 'Global("DSPSR","LOCALS",20)'],
                      ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
     row = creature_spells.PSI_SETS[s]
@@ -529,9 +524,8 @@ def psi_check_sim(blocks, slot, roll_, ab, score, force):
             else:
                 ok &= true(t)
                 i += 1
-        m = re.search(r'SetGlobal\("DSPSF","LOCALS",(\d)\)', b)
-        if ok and m:
-            var['DSPSF'] = int(m[1])
+        if ok:
+            var['DSPSF'] = int(re.search(r'SetGlobal\("DSPSF","LOCALS",(\d)\)', b)[1])
     return var['DSPSF']
 
 
