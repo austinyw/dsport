@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bb74fa5f: **1299** untranslated GPL sites (no change since 4212fb95); 449 conditions assumed true, 312 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
 * **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 1027 of 1239 tasks done (+60 done, +53 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1028 of 1240 tasks done (+61 done, +54 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -40,7 +40,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
 * [DS1 translation gap: assignments not expressible (257 sites), SET(lflag, SEARCH) first](gap-assign-search-and-copies.md) - Second-biggest DS1 todo group. 55 sites are `SET(lflag[N], SEARCH(N))`; then variable-to-variable copies (lnum = gnum/gname, gnum = gname) and REQUEST results. (P5, M)
 * [Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)](gap-cond-dialog-cell-rest.md) - After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1). (P5, M)
-* [DS1 translation gap: GET_LOS conditions (53 sites, plus 14 in comparisons)](gap-cond-get-los.md) - Conditions on line of sight are skipped (44) or assumed true (9); GemRB has See() / LOS triggers that may cover them. (P5, S)
 * [DS1 translation gap: GET_STATUS and RAND conditions (68 sites, including locals set from RAND)](gap-cond-get-status.md) - Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command), plus 24 sites where lnum[n] = RAND(k) is tested later (GPL 137@0x0aaf lnum[1] = RAND(30)); was gap-cond-lnum-rand. (P5, M)
 * [DS1 translation gap: comparison conditions (337 sites), lflag OR-chains first](gap-cond-lflag-or-chain.md) - The biggest DS1 todo group: `condition: comparison (...)`. About 120 of its sites are one pattern, `IF((lflag[a] || lflag[b] || ...) == N)`, assumed true today. (P5, M)
 * [DS1 translation gap: creature fields of non-creature objects (6 sites)](gap-cond-noncreature-fields.md) - Status (.73), .86 and sex (.71.21) tests of a handler owner that is an item or info-point object: find what DSUN.EXE reads for a non-creature and fold the test. (P5, S)
@@ -168,6 +167,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [GET_LOS / INLOS sight beyond a creature's GemRB visual range, and the 7 non-owner GET_LOS sites](get-los-visual-range.md) - GemRB's See() caps the distance at the sender's visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO. (P5, S, from gap-cond-get-los)
 
 ### other
 * [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S, from stage-a-seed-share-check)
@@ -840,6 +842,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
 * [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
 * [DS1 translation gap: conditions on lnum values the engine computed (117 sites)](gap-cond-engine-lnum.md) - Conditions on a local the DS engine fills itself (GET_ results, REQUEST returns) are skipped (80) or assumed true (37); find which commands set them and test them where GemRB has the same value. (P5, M)
+* [DS1 translation gap: GET_LOS conditions (53 sites, plus 14 in comparisons)](gap-cond-get-los.md) - Conditions on line of sight are skipped (44) or assumed true (9); GemRB has See() / LOS triggers that may cover them. (P5, S)
 * [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
 * [DS1: TELEPORT back from storage issued by another area's script cannot find the actor](gap-teleport-return-cross-area.md) - MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
