@@ -3,7 +3,8 @@ type: task
 title: 'Installer: launcher folder needs Shaders/ so released GemRB 0.9.5 starts with the GL driver'
 description: 'The .lnk starts released 0.9.5 in the cfg folder (cross-drive cache fix); 0.9.5 opens Shaders/*.glsl relative to the cwd, so a real GL launch likely aborts "Cannot initialize shaders".'
 status: draft
-task_state: open
+task_state: done
+verify_none: tools/shortcut.py is no build input, scenario or GemRB-run tool; proved by shortcut.py --selftest and the hidden GL probe in Result
 priority: 2
 size: S
 parent: harness-released-gemrb-cwd
@@ -26,3 +27,6 @@ generated:
 
 ## Done when
 The installer's launcher starts released 0.9.5 with the GL driver past shader setup when GemRB and the game are on different drives.
+
+## Result
+**Result** (2026-12-11): `shortcut.copy_shaders` copies (replaces) GemRB's `Shaders/` beside the cfg; `shortcut.make` calls it on Windows before writing the .lnk, so every install or `--gemrb` change that makes the launcher refreshes it. The selftest checks the copy replaces a stale `Shaders/` and skips GemRB's own folder (`shortcut selftest: ok`). Probe (hidden desktop, default GL driver, released 0.9.5 at `%LOCALAPPDATA%\Dark Sun for GemRB\gemrb\0.9.5` on C:, cfg/cache in the worktree on D:): without the copy, from the cfg's folder: `RGBA shader setup failed: ... Can't open file: Shaders/SDLTextureV.glsl`, `[Main/FATAL] ... Cannot initialize shaders`, exit after 84 log lines. With the .lnk made by `shortcut.make` and its TargetPath/Arguments/WorkingDirectory read back through COM: OpenGL 4.6 renderer, 0 FATAL lines, still running at 25 s (671 log lines, GUI up; killed by the probe). Upstream master 009a63434 (2026-12-11) still never assigns `config.AbsoluteGemRBPath` (only `settings.Set` in InterfaceConfig.cpp:373), so no release has the engine-side fix; the copy stays needed. No follow-up filed: the port works with the copy (port scope only).
