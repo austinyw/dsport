@@ -528,6 +528,25 @@ def shots_differ(a, b, rect, gw):
     return n
 
 
+def shot_pixels(a, rect, gw, rgb, tol):
+    """Count the pixels of a screenshot (w, h, bgra) whose R, G and B are each within tol of rgb, inside rect
+    [x, y, w, h] in game pixels of a gw wide screen (None: the whole shot). None when there is no shot."""
+    if not a:
+        return None
+    w, h = a[:2]
+    s = w / gw if gw else 1.0
+    x0, y0, x1, y1 = (0, 0, w, h) if not rect else (
+        max(0, round(rect[0] * s)), max(0, round(rect[1] * s)),
+        min(w, round((rect[0] + rect[2]) * s)), min(h, round((rect[1] + rect[3]) * s)))
+    r, g, b = rgb
+    n = 0
+    for y in range(y0, y1):
+        row = a[2][(y * w + x0) * 4:(y * w + x1) * 4]
+        n += sum(1 for i in range(0, len(row), 4) if abs(row[i + 2] - r) <= tol and abs(row[i + 1] - g) <= tol
+                 and abs(row[i] - b) <= tol)
+    return n
+
+
 def center_on_cursor(hwnd, x=None, y=None):
     """Hidden desktop only: move the window so its client point (x, y), default the centre, is at screen
     (0, 0), where that desktop's cursor was assumed to sit. Not what makes clicks work: on the hidden desktop
@@ -906,6 +925,14 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 n = shots_differ(shots.get(ev['a']), shots.get(ev['b']), ev['rect'], ev.get('w'))
                 missed.append({'ev': 'expect', 'label': ev['label'], 'ok': bool(n), 'differing_pixels': n,
                                't': ev.get('t')})
+            if ev['ev'] == 'shot_pixels':   # an expect the driver answers: count a colour in a shot
+                k = ev['a']
+                if k not in shots and k in ingame_shots:
+                    shots[k] = game_shot(cur, k)
+                n = shot_pixels(shots.get(k), ev.get('rect'), ev.get('w'), ev['rgb'], ev.get('tol', 8))
+                ok = n is not None and (ev.get('min') is None or n >= ev['min']) and \
+                    (ev.get('max') is None or n <= ev['max'])
+                missed.append({'ev': 'expect', 'label': ev['label'], 'ok': ok, 'pixels': n, 't': ev.get('t')})
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:
