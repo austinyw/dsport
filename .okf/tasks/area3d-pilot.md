@@ -3,12 +3,13 @@ type: task
 title: 'Art 3D: rebuild the D1RG02 canyon in Blender as the area pilot'
 description: 'Model one DS1 area (the D1RG02 canyon) in Blender, render it at the figures camera and light, and build it into the game as TIS/WED over the unchanged DS layout, as the proof of the 3D art route.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: L
 depends_on: [/tasks/area3d-kit.md]
 touches: [tools/blender/, art/]
 tags: [art, areas, blender, ds1]
+verify: [move_trigger, click_jasmine]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T12:00:00Z
@@ -30,3 +31,14 @@ The canyon is where DS1's art looked worst under every scaler (its rim pieces we
 
 ## Done when
 The user approves the shot, the build uses the rendered area, and the gate passes.
+
+## Pilot built (2026-12-11, worker)
+- Steps (all committed, the build uses them): `tools/area3d_layout.py` (DS's area png -> `art/area3d/D1RG02/layout.npz` + `props.json`), `tools/blender/area_scene.py` (kit materials and props, the figures' camera and style.json's sun; the whole 6144x4736 area renders in about 7 s on EEVEE), `tools/area3d_apply.py` (render -> `patches/ds1/areas/D1RG02.png`, `_doors.png`, `_mini.png`). How it maps DS's 3/4 mesas to 3D: `.okf/ideas/art-tools.md`, "Area pilot".
+- The search map, walls, exits, doors and actors are unchanged (only the three art pngs are patched); the build log shows "3 patch files". In-game sand colour at the Entry spot: 133/80/55 (patch png 141/91/56), so the palette came through intact.
+- Shots, party at D1RG02's Entry (3016, 2502), 1280x720 in game: `art/area3d/D1RG02/shots/entry_before.png` (main's build) and `entry_after.png` (this build), taken with `harness.py --prove build/pilot/area3d_shot.json` (a shot-only scenario, not added to the suite).
+- Not in the render yet: the tents, crate, skeleton, bone ladder, arch ruin, cave mouth, bone circles and egg clusters (only terrain, 138 cacti and 11 boulders); the bridge's door tiles keep DS's pixels. Follow-ups: [area3d-pilot-landmarks](/tasks/area3d-pilot-landmarks.md), [area3d-cliff-geometry](/tasks/area3d-cliff-geometry.md).
+- The tilemap png is 18.5 MB (DS's was 1.3 MB).
+
+## Open questions (user)
+1. Do you approve the after shot as the route's direction (the task's "Done when")? If not, what reads worst: the flat panel cliffs, the striped sand, the dark cacti, or the missing landmarks?
+2. Is an 18.5 MB committed png per area acceptable (32 DS1 areas would be about 0.5 GB of history per full re-render)? The other way is to commit only the layout and keep renders out of git, which needs Blender at build time (the task rules that out for players, not for us).
