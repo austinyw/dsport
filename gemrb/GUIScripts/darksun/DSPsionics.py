@@ -35,9 +35,15 @@
 # time) while its effects are on the caster, its maintenance comes off the pool, and when the pool cannot pay,
 # its effects on the caster end (GemRB.RemoveEffects by the SPL). A kept-up power seen up on first sight (a
 # loaded game) is kept up from then. A jump of game time (a rest) charges one round, not each round slept.
+# Share Strength (158) is the one kept-up power with a target: its Borrowed half (+BORROWED Str, source DSPS158)
+# is on the target, which GUIScript cannot ask the caster or the effect for. The timer watches the party: a party
+# member whose Borrowed halves rose got them from a caster that keeps the power up and has no target recorded
+# (_given). A drop removes the DSPS158 effects there too; a drop with no target recorded (a loaded game) removes
+# them from every party member, unless another party member keeps the power up too (then nobody can tell which).
 #
 # Not here (follow-ups): the psionic defence, monsters' pools, items that raise a rank, Domination's cost by the target's level
-# (charged as its lowest tier, 3), Share Strength's maintenance ending the target's half (only the caster's ends).
+# (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour),
+# removing only the Borrowed half (RemoveEffects ends every DSPS158 effect on the target, its own Lent half too).
 import GemRB
 import CommonTables
 import GUICommon
@@ -58,7 +64,9 @@ _TABLES = [0, 1, 2, 3, 4, 5, 6, 7,        # Con 15..22
            20, 22, 24, 26, 28, 30, 32, 34,  # Wis 15..22
            0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 10, 10]  # Wis per psionicist level, Wis 15..26
 CON, INT, WIS, WIS_LEVEL = 0, 8, 16, 24
-ENHANCED_STRENGTH, DOMINATION, MASS_DOMINATION = 154, 159, 160
+ENHANCED_STRENGTH, DOMINATION, MASS_DOMINATION, SHARE_STRENGTH = 154, 159, 160, 158
+SHARE_SPL = "DSPS%d" % SHARE_STRENGTH
+BORROWED = 3                      # Share Strength's target half: Str +3 (tools/spells.py; the caster's half is -6)
 DOMINATION_MIN = 3
 ABILITY_STATS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)   # DSPSION.2DA ABILITY 0..5
 FAIL = "F"                        # DSPS<id>F: the power without effects, its ready copy while the check fails
@@ -75,6 +83,8 @@ _left = {}                        # {(party slot, resref): ready copies this mod
 _pending = set()                  # {(party slot, resref)}: its sentinel's RemoveSpellRES is queued
 _roll = {}                        # {(party slot, resref): the d20 of the power's next check}
 _kept = {}                        # {(party slot, resref): game time its next maintenance is due}
+_given = {}                       # {(party slot, SHARE_SPL): party slot holding that cast's Borrowed half}
+_borrowed = {}                    # {party slot: its Borrowed halves of Share Strength at the last tick}
 _installed = False
 
 
@@ -310,6 +320,7 @@ def _maintain(pc, cur, now):
 			continue
 		if not _up(pc, spl):
 			del _kept[key]                             # expired or dispelled
+			_given.pop(key, None)
 		elif cur >= _maint(spl):
 			cur -= _maint(spl)
 			_kept[key] = now + ROUND_SECS
@@ -318,7 +329,43 @@ def _maintain(pc, cur, now):
 			GemRB.RemoveEffects(pc, spl)
 			del _kept[key]
 			print("[DSPsionics] Player%d drops %s: %d PSP cannot pay its maintenance %d" % (pc, spl, cur, _maint(spl)))
+			if spl == SHARE_SPL:
+				_drop_share(pc)
 	return cur
+
+
+def _halves(slot):
+	"""How many Borrowed halves of Share Strength party member `slot` holds."""
+	return GemRB.CountEffects(slot, "", BORROWED, -1, "", SHARE_SPL)
+
+
+def _drop_share(pc):
+	"""End the Borrowed half of the Share Strength `pc` dropped: on its recorded target, or (none recorded) on
+	every party member unless another party member keeps the power up too."""
+	t = _given.pop((pc, SHARE_SPL), None)
+	if t is not None:
+		targets = [t]
+	elif any(k[1] == SHARE_SPL for k in _kept):
+		print("[DSPsionics] Player%d's Share Strength target is unknown and another caster keeps it up" % pc)
+		targets = []
+	else:
+		targets = [s for s in range(1, GemRB.GetPartySize() + 1) if _halves(s)]
+	for t in targets:
+		if t != pc and _halves(t):
+			GemRB.RemoveEffects(t, SHARE_SPL)
+			print("[DSPsionics] Player%d's Share Strength ends on Player%d" % (pc, t))
+
+
+def _track_shares():
+	"""Record which party member got the Borrowed half of a kept-up Share Strength with no target recorded yet."""
+	now = {s: _halves(s) for s in range(1, GemRB.GetPartySize() + 1)}
+	for s in [s for s in now if now[s] > _borrowed.get(s, now[s])]:
+		open_ = [k for k in _kept if k[1] == SHARE_SPL and k not in _given]
+		if open_:
+			_given[open_[0]] = s
+			print("[DSPsionics] Player%d shares Strength with Player%d" % (open_[0][0], s))
+	_borrowed.clear()
+	_borrowed.update(now)
 
 
 def _drop_depleted(pc, spl):
@@ -410,6 +457,7 @@ def Tick():
 		return
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
+	_track_shares()
 
 
 def Install():
@@ -419,6 +467,8 @@ def Install():
 	_pending.clear()
 	_roll.clear()
 	_kept.clear()
+	_given.clear()
+	_borrowed.clear()
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS)
