@@ -70,22 +70,40 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     from PIL import Image
     rows = art.info.get('centre_rows')
     rim_rows = art.info.get('rim_rows', rows)
+    if art.info.get('prescale'):        # a render tiles mirrored (below): no shading step to avoid, so all rows
+        rows = rim_rows = None
     a = ui3d.resample(art, scale)        # nearest; a 3D render (ui3d.swap) Lanczos from its 3x
     b = rim * scale
     aw, ah = a.size
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    # A 3D render's texture does not wrap: every other tile is mirrored, so tiles meet without a seam (ui3d-panels)
+    mirror = bool(art.info.get('prescale'))
 
     def tile(src, x0, y0, x1, y1):
-        """Fill out[x0:x1, y0:y1] with src repeated."""
+        """Fill out[x0:x1, y0:y1] with src repeated (mirrored every other tile if `mirror`)."""
         sw, sh = src.size
-        for y in range(y0, y1, sh):
-            for x in range(x0, x1, sw):
-                piece = src.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y)))
-                out.paste(piece, (x, y))
+        for j, y in enumerate(range(y0, y1, sh)):
+            for i, x in enumerate(range(x0, x1, sw)):
+                s = src
+                if mirror and i % 2:
+                    s = s.transpose(Image.FLIP_LEFT_RIGHT)
+                if mirror and j % 2:
+                    s = s.transpose(Image.FLIP_TOP_BOTTOM)
+                out.paste(s.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y))), (x, y))
 
     cx0, cy0, cx1, cy1 = b, b, aw - b, ah - b           # centre of the art
     ty0, ty1 = (rows[0] * scale, rows[1] * scale) if rows else (cy0, cy1)   # the rows tiled down
-    tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
+    field = art.info.get('field')       # a render's stone field (ui3d.FIELDS): the whole centre in one piece
+    if field:
+        fd = Image.open(field).convert('RGBA')
+        if scale != art.info['prescale']:
+            fd = fd.resize((fd.width * scale // art.info['prescale'], fd.height * scale // art.info['prescale']),
+                           Image.LANCZOS)
+        field = fd if fd.width >= w - 2 * b and fd.height >= h - 2 * b else None
+    if field:
+        out.paste(field.crop((0, 0, w - 2 * b, h - 2 * b)), (b, b))
+    else:
+        tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
     tile(a.crop((cx0, 0, cx1, b)), b, 0, w - b, b)                 # top rim
     tile(a.crop((cx0, cy1, cx1, ah)), b, h - b, w - b, h)          # bottom rim
     ry0, ry1 = (rim_rows[0] * scale, rim_rows[1] * scale) if rim_rows else (cy0, cy1)
