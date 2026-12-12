@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 10868d9e: **1348** untranslated GPL sites (no change since 08a6c049); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 08a6c049: **4146** untranslated GPL sites (no change since 8c204219); 1048 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 965, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 947 of 1161 tasks done (+76 done, +74 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 10868d9e: **4146** untranslated GPL sites (no change since 08a6c049); 1048 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 965, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 948 of 1161 tasks done (+77 done, +74 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -90,7 +90,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
 * [DS2 REQUEST 46: fly the scripted missile](ds2-missile-projectile.md) - REQUEST 46 shows its missile sprite at the target only; make it fly from the source to the target as a GemRB projectile. (P7, M)
 * [DS2 spells: does Petrified end with its timer (Prismatic Spray 0 rounds, Prismatic Wall L turns)?](ds2-petrified-duration.md) - DS2.EXE gives Prismatic Spray's Petrified a 0 duration and Prismatic Wall's L turns; the port petrifies for good. Trace condition 70's handler. (P7, M)
-* [DS2 region areas get their init picture](ds2-region-area-pictures.md) - MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now. (P7, S)
 * [DS2 build: item totals assigned to variables (SET lnum = SEARCH ...)](ds2-search-count-vars.md) - DS2 scripts store an item's party total (SEARCH field 1, op 2) in lnum[k] and compare it later (33 assignment TODOs); GPL 24@0x957 searches gname[8] for worn boots. (P7, M)
 * [DS2 spells play DS2's own hit visual and sound](ds2-spell-hit-effects.md) - DS1 SPLs play the hit FX object and hit sound of their DSUN.EXE power record (spells.HIT_FX); DS2 SPLs play none yet. (P7, M)
 * [DS2 new game: where Thy'rokh's 47 HP and the 5,000 gold come from](ds2-start-hp-gold-source.md) - Find in DS2 DSUN.EXE or the start GPL where a new game takes Thy'rokh's current HP 47 (record stores 72) and the party gold 5,000, and replace the capture constants with that source. (P7, S)
@@ -1051,6 +1050,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Compare the DS2 sub-area maps with a DS2 automap capture](ds2-automap-capture-check.md) - Check against a DOSBox capture of DS2's automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame. (P7, S)
 * [DS2: play 5.FLI with CD track 41 as the final cinematic](ds2-ending-cinematic.md) - The original 1.10 has no in-game path to 5.FLI and its music (track 41). The user decided the DS2 port plays it as the ending cinematic, which is what its narration implies. (P7, M)
 * [DS2 journal: side quests](ds2-journal-side-quests.md) - The DS2 journal follows the main quest only; add entries for the side quests (Asim's village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set. (P7, M)
+* [DS2 region areas get their init picture](ds2-region-area-pictures.md) - MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now. (P7, S)
 * [DS2 pregens: the roster's spellbooks (SPST) and the rest of its character record](ds2-roster-spells-records.md) - Decode SPST (15 bytes, a bitmask) and the character record's saves/THAC0/proficiency/thief-skill bytes for DS2's roster, and teach the preservers their stored spells once DS2 SPLs exist. (P7, M)
 * [DS2 build: place creature frames by their SCMD hot spots](ds2-scmd-hot-spots.md) - DS2 SCMD walk records carry flag 0x40 hot spots (hx, hy); creature_bam anchors every frame at its bottom centre instead. Work out what hx/hy mean and whether walking figures jitter. (P7, S)
 * [DS2 spells: read the event and 0d0 durations, Fire Shield and Prismatic Spray in DS2.EXE](ds2-spell-durations-exe.md) - ds2-spell-effects guessed a few durations and effects the catalogue does not give; read them in DS2 DSUN.EXE. (P7, M)
