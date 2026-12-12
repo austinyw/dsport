@@ -46,7 +46,8 @@ def _mk(*made):
         GemRB.ExecuteString('CreateCreatureObjectOffset("%s",Player1,[%s])' % (cre, off), 1)
 def _new():
     names = _names()
-    new = sorted(g for g in names if g not in DSHarness._before)
+    want = {'ds%d' % int(cre[3:]) for cre, _ in DSHarness._made}   # script names (area creatures can spawn late)
+    new = sorted(g for g in names if g not in DSHarness._before and names[g] in want)
     assert len(new) == len(DSHarness._made), (DSHarness._made, new)
     for gid in new:
         for st, v in ((83, 1), (1, 999), (0, 999)):
