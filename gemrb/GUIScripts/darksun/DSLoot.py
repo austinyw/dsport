@@ -19,6 +19,7 @@ W, H, GAP = 411, 255, 12                       # one bone frame at dialogui.SCAL
 SLOT = (54, 51)                                # dialogui.LOOT_SLOT
 SLOTS = {"ds1": ((108, 169, 239), (69, 135)),  # dialogui.LOOT_SLOTS: slot columns' x, rows' y
          "ds2": ((111, 177, 243), (72, 138))}
+GOLD_H = 20                                    # the gold label over the backpack scroll bar
 DONE_H = 24                                    # the Done button under the backpack scroll bar
 GOLD, WEIGHT, LIMIT = 0x10000036, 0x10000045, 0x10000046
 _orig = {}
@@ -58,14 +59,12 @@ def Dress(win):
 		f = sb.GetFrame()
 		sb.SetFrame({"x": xs[2] + sw_ + 3, "y": top, "w": f["w"], "h": bottom - top})
 	sb = win.GetControl(53)                     # backpack scroll bar: the column's right edge
-	sbw = 0
 	if sb:
 		sbw = sb.GetFrame()["w"]
-		sb.SetFrame({"x": col + colw - sbw, "y": top, "w": sbw, "h": bottom - top - DONE_H - 4})
-	lw = colw - sbw - 2                         # the gold label: the column left of that scroll bar
+		sb.SetFrame({"x": col + colw - sbw, "y": top + GOLD_H, "w": sbw, "h": bottom - top - GOLD_H - DONE_H - 4})
 	lab = win.GetControl(GOLD)
 	if lab:
-		lab.SetFrame({"x": col, "y": top, "w": lw, "h": 16})
+		lab.SetFrame({"x": col, "y": top, "w": colw, "h": 16})   # the full column: 5000 needs it
 	# hidden: the container type icon (no room) and the encumbrance labels (Container.py gives them the
 	# NUMBER font, which draws nothing here); DS2's loot window shows neither
 	for cid in (50, WEIGHT, LIMIT):
