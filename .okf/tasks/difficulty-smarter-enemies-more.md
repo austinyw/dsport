@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: more of Hard and Hideous from smarter enemies'
 description: 'The user wants the higher levels to be harder mainly through smarter enemy behaviour, not more HP. Propose further DSCOMBAT tactics beyond the six of difficulty-tactical-ai-build, each with its GemRB route and level, for the user to pick.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: M
 parent: difficulty-tactical-ai-build
@@ -83,6 +83,15 @@ Not proposed: avoid friendly fire (already at every level, `area_conds`); coordi
 1. Which of 7-15 do you want, and at which level (H or X as proposed, or another)?
 2. 15 (morale) makes enemies leave the fight: include it (at which level) or leave it out?
 3. Both games, as with the first six?
+
+## User's answer (2026-12-12)
+"7-14 looks good. not 15, since that's not how the other games work. for 9, a future task should be to give some
+enemies fruit (potions) for hideous difficulty."
+- Build 7-14 at the levels proposed in the menu (7, 8, 11, 13 Hard and Hideous; 9, 10, 12, 14 Hideous only).
+- 15 (morale) is out: neither DS1 nor DS2 has enemies that break and regroup.
+- 9 needs enemies that carry healing items; the follow-up
+  [difficulty-hideous-enemy-fruit](/tasks/difficulty-hideous-enemy-fruit.md) gives some enemies fruit at Hideous.
+- Question 3 was not answered; the build keeps the menu's default, both games (as for the first six).
 
 ## Build note
 `bout_pacing` and the AI scenarios (`creature_spell_pick`, `creature_spell_area_aim`, `ds2_ai_heal_ally`,
