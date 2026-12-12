@@ -15,8 +15,9 @@ host's libasound.so.2 and libjack.so.0, which a desktop has). find() looks at PA
 GemRB AppImage the player has (~/Applications, ~/Downloads, ...): that one is unpacked with its own
 --appimage-extract into paths.user_data_dir()/gemrb/<its name> (the AppImage itself mounts at a random
 /tmp/.mount_* path, so a cfg cannot point at its data). Debian and Ubuntu's gemrb package lacks the demo
-data the build reads (stripped for its license), and a Flatpak (org.gemrb.gemrb) runs sandboxed without
-access to the game folder and sees its own files as /app: both are reported, not used.
+data the build reads (stripped for its license): reported, not used. An installed Flatpak (org.gemrb.gemrb)
+comes last: the build reads its files/ tree on the host, the cfg names them as the sandbox sees them (/app/...),
+and install.py prints `flatpak run --filesystem=<out> --command=gemrb org.gemrb.gemrb -c <cfg>` to start it.
 """
 import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
     zipfile
@@ -203,10 +204,10 @@ def find(verbose=True):
             hit = d and _check(d, verbose, older)
             if hit:
                 return hit
-        for d in flatpaks():
-            v = version_of(d)
-            older.append((d, v, 'a Flatpak runs sandboxed: it cannot read the game folder and sees its own '
-                                'files as /app, so the installer cannot point a cfg at it'))
+        for d in flatpaks():     # last: the cfg names its files as /app/..., the game runs through `flatpak run`
+            hit = _check(d, verbose, older)
+            if hit:
+                return hit
     return None, older
 
 
@@ -426,6 +427,32 @@ def selftest():
             assert paths.gemrb_layout(deb)[0] == os.path.join(deb, 'games', 'gemrb')
             older = []
             assert _check(deb, False, older) is None and older[0][2] and 'demo' in older[0][2], older
+            # an installed Flatpak deployment (flathub org.gemrb.GemRB manifest, files as /app/bin/gemrb,
+            # /app/lib/gemrb/plugins, /app/share/gemrb): metadata beside files/, the cfg gets the /app paths
+            fp = os.path.join(tmp, 'flatpak', 'app', 'org.gemrb.gemrb', 'current', 'active')
+            files = os.path.join(fp, 'files')
+            for d in ('bin', 'lib/gemrb/plugins', 'share/gemrb/GUIScripts/demo', 'share/gemrb/demo'):
+                os.makedirs(os.path.join(files, *d.split('/')))
+            for f, body in (('metadata', b'[Application]\nname=org.gemrb.gemrb\nruntime=org.freedesktop.Platform/'
+                                         b'x86_64/24.08\ncommand=org.gemrb.gemrb.sh\n\n[Context]\nshared=ipc;\n'),
+                            ('files/bin/gemrb', b'ELF'), ('files/lib/gemrb/libgemrb_core.so', core),
+                            ('files/share/gemrb/demo/dialog.tlk', b'')):
+                with open(os.path.join(fp, *f.split('/')), 'wb') as fh:
+                    fh.write(body)
+            b, p, d = paths.gemrb_layout(files)
+            assert paths.flatpak_app(files) == 'org.gemrb.gemrb' and paths.flatpak_app(deb) == ''
+            assert (paths.sandbox_path(d, files), paths.sandbox_path(p, files), paths.sandbox_path(deb, files)) \
+                == ('/app/share/gemrb', '/app/lib/gemrb/plugins', deb), (d, p)
+            assert _check(files, False, []) == (files, version_of(files)) and version_of(files)[:3] == (0, 9, 5)
+            import install, types
+            out = os.path.join(tmp, 'out dir')
+            lay = types.SimpleNamespace(game=os.path.join(out, 'ds1'), gui=os.path.join(out, 'GUIScripts'),
+                                        cache=os.path.join(out, 'cache'), saves=os.path.join(tmp, 'saves'),
+                                        cfg=os.path.join(out, 'darksun-ds1.cfg'))
+            assert install.flatpak_shares(lay) == sorted([out, os.path.join(tmp, 'saves')]), install.flatpak_shares(lay)
+            cmd = install.launch_command(b, lay.cfg, 'org.gemrb.gemrb', [out])
+            assert cmd.startswith('flatpak run "--filesystem=' if os.name == 'nt' else "flatpak run '--filesystem=") \
+                and '--command=gemrb org.gemrb.gemrb -c ' in cmd, cmd
             # ldd's output for the AppImage's usr/bin/gemrb in bare WSL Ubuntu (2026-12-11)
             ldd = ('\tlinux-vdso.so.1 (0x00007ffd)\n\tlibjack.so.0 => not found\n'
                    '\tlibasound.so.2 => not found\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f)\n')
