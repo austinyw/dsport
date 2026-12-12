@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: render item icons and ground sprites from the gear models'
 description: 'Render inventory icons and ground (dropped) sprites for DS1 items from the Blender gear models, so items match the rendered figures that carry them.'
 status: draft
-task_state: open
+task_state: done
 verify: [items3d_icons]
 priority: 8
 size: M
