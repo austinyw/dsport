@@ -3,7 +3,7 @@ type: task
 title: 'Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target'
 description: '2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG''s stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar.'
 status: draft
-task_state: done
+task_state: open
 verify: [thief_stealth_backstab, backstab_immune_monster, ui_action_bar]
 priority: 4
 size: M
@@ -59,3 +59,9 @@ Reasons: A real mouse click on the abilities chooser's Stealth button (DSABIL co
 - check-loosened: pass - `git diff main...HEAD --stat -- tests/` lists only the new `tests/scenarios/thief_stealth_backstab.json` (315 insertions); no existing scenario changed.
 - check-todo-delta: n/a - Not a translator task: the change is DSActionBar.py and a `modal.2da` table in tools/rules.py (built as STEALTH SNEAK Hide 681 682 683), with no ds1_/ds2_ script translation.
 - check-followups: fail - The proposed task `chooser-mouse-click-lost` defers whether a mouse click on the Stealth button works at all; my probe reproduces the lost click, so it carries part of this task's own "can enter stealth from the action bar". `upstream-hide-light-unsigned-wrap` is genuinely new scope.
+
+## Finish
+
+### Finish refusal 1 (2026-12-11)
+
+Reason: .md REFUSED conflict gemrb/GUIScripts/darksun/DSActionBar.py thief-stealth-mode: merge conflict in .okf/project/pitfalls.md, gemrb/GUIScripts/darksun/DSActionBar.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/gameplay/character-rules.md Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging gemrb/GUIScripts/darksun/DSActionBar.py CONFLICT (content): Merge conflict in gemrb/GUIScripts/darksun/DSActionBar.py Automatic merge failed; fix conflicts and then commit the result.
