@@ -1,5 +1,6 @@
 {
   "name": "money_computed_price",
+  "covers_existing": "test-only task: runs the CHANGE_MONEY(lbignum[0] * -1) form that gap-money-computed already emits through Ssurran's real deal instead of a raw do step",
   "about": "Party money compared with a variable (task gap-cond-money-computed, core._money_cmp + scan_var_values): Ssurran (DS84, D1RG05, G0880001) asks 25,000 for the statue piece; 'I'll give you 15,000 for it.' makes him counter with 18,000 (GPL 88@0x0cbd lbignum[0] = 18000). Answering that with 'Twenty-five thousand for a rock!' ('I could sell it for more to the mage in Gedron...') reaches a menu (s24) whose 'It's a deal!' tests gname[10] >= lbignum[0] (GPL 88@0x0cc9) where the dialog builder no longer knows the price. lbignum[0] of chunk 88 is only ever set to 25,000 or 18,000, so the test becomes one (!Global(L088B00,v) | PartyGoldGT(v-1)) clause per value. Before, it was assumed true and 16,000 bought the 18,000 piece. With 16,000 the deal now fails ('You don't have the money!', lflag 23 stays 0); with 20,000 it goes through (L088F23 = 1).",
   "start": {
     "area": "D1RG05",
@@ -114,6 +115,15 @@
     {
       "expect": "Global(\"L088F23\",\"GLOBAL\",1)",
       "label": "with 20,000 >= 18,000 the deal goes through (lflag 23 set)"
+    },
+    {
+      "until": "PartyGold(2000)",
+      "timeout": 10000,
+      "label": "'Goodbye.' (s28) ran CHANGE_MONEY(lbignum[0] * -1) (GPL 88@0x00aa: DSGOLD = -L088B00, GiveObjectGoldGlobal + GivePartyGoldGlobal): 18,000 paid"
+    },
+    {
+      "py": "from ie_stats import IE_GOLD\nassert GemRB.GameGetPartyGold() == 2000, GemRB.GameGetPartyGold()\nfor i in range(1, GemRB.GetPartySize() + 1):\n    assert GemRB.GetPlayerStat(i, IE_GOLD) == 0, 'Player%d gold %d' % (i, GemRB.GetPlayerStat(i, IE_GOLD))",
+      "label": "exactly 18,000 left the party, and no party member's own gold moved"
     }
   ]
 }
