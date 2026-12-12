@@ -429,7 +429,7 @@ class ActorBuilder:
         self.done = {}                               # oid -> cre resref
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.world_pal                    # PCs, script-created creatures: no region known
-        self.done_pal = {}                           # oid -> palette its BAM was written with
+        self.done_pal = {}                           # oid -> (palette, cycle ranges) its BAM was written with
         self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
@@ -500,12 +500,15 @@ class ActorBuilder:
             self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} {CREATURE_TYPE:<10} {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
-    def build(self, oid, pal=None):
-        """pal: the palette of the region the object is placed in (None: the world palette, self.pal)."""
+    def build(self, oid, pal=None, cycles=None):
+        """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
+        cycles: that region's palette-cycling ranges (area.cycles; None: DS1's boot ranges, DS2 none)."""
         if oid in self.done:
             return self.done[oid]
         pal = self.pal if pal is None else pal
-        self.done_pal[oid] = pal
+        if cycles is None:
+            cycles = [] if self.g.ds2 else list(sprites.BOOT_CYCLES)
+        self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
@@ -525,7 +528,7 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=not self.g.ds2)
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
         atype = 3
         if bam is None:
             atype = CREATURE_TYPE
@@ -586,12 +589,14 @@ class ActorBuilder:
     def add_to_area(self, area, pal=None):
         """pal: the region's palette. DS draws a region's sprites with the region's VGA palette, so its
         tinted (80-127, 224-239) and cycling (240-252) entries differ by region; a sprite placed in several
-        regions keeps the palette of the first one built (one BAM per object; see self.pal_clash)."""
+        regions keeps the palette and the cycling ranges (area.cycles) of the first one built (one BAM per
+        object; see self.pal_clash)."""
         seen = {}
+        cycles = getattr(area, 'cycles', None)
         for oid, x, y, mirror in area.placements:
-            if pal is not None and oid in self.done and self.done_pal.get(oid) != pal:
+            if pal is not None and oid in self.done and self.done_pal.get(oid) != (pal, list(cycles or [])):
                 self.pal_clash.add(oid)
-            cre = self.build(oid, pal)
+            cre = self.build(oid, pal, cycles)
             k = seen[oid] = seen.get(oid, 0) + 1
             act = {'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
                    'orient': 12 if mirror else 0}
