@@ -2136,6 +2136,63 @@ def cases_formula(e, env, chunk):
     return ('or', hits) if hits else ('const', False)
 
 
+# Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
+# name(-10))`, then `(gflag[449] == 1) || (lnum[0] == 999)` (DS1 GPL 116@0x0163). The test is translated as
+# the same comparison on the call itself (its IE trigger, read when the condition runs). Only calls whose
+# arguments the handler cannot change in between: constants, names and the handler's own objects
+# (gname[5] party member, gname[6]/[7] the trigger's objects); not gname[8] (OTHER), which the call itself
+# rewrites, nor NUMTONAME(gnum[n]) (GPL 3, 74: may change before the test). Task gap-cond-engine-lnum.
+CALL_VARS = ('RANGE', 'READORDERS')
+_CALL_VAR_GNAMES = (5, 6, 7)
+
+
+def _stable_arg(a):
+    a = unwrap(a)
+    if a[0] in ('num', 'name', 'str'):
+        return True
+    if a[0] == 'var':
+        return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
+    return False
+
+
+def call_var_set(tgt, val, env, chunk):
+    """SET tgt = val: remember a CALL_VARS call (env['_callv<key>']) for call_var_formula; any other value
+    forgets it. Call it on every SET of a variable, before the value is stored."""
+    if tgt[0] != 'var':
+        return
+    key = var_key(tgt, chunk)
+    env.pop(f'_callv{key}', None)
+    u = unwrap(val)
+    if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
+        return
+    if all(_stable_arg(a) for a in u[1].args):
+        env[f'_callv{key}'] = u
+
+
+def call_var_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) and not
+    changed since (still OPAQUE) -> the formula of the same test on the call, else None."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        v, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+        if v[0] != 'var' and r[0] == 'var':
+            v, op, r = r, _FLIP[op], v
+        c = static(r, env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    if v[1] == 'gname':
+        return None
+    key = var_key(v, chunk)
+    call = env.get(f'_callv{key}')
+    if call is None or env.get(key) is not OPAQUE:
+        return None
+    return formula(('bin', (call, op, ('num', c))), env, chunk)
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -2147,6 +2204,9 @@ def formula(e, env, chunk):
         if f is not None:
             return f
     f = cases_formula(e, env, chunk)
+    if f is not None:
+        return f
+    f = call_var_formula(e, env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):

@@ -1260,6 +1260,7 @@ class InitBuilder:
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
+        C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
