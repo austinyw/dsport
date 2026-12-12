@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
+* **DS1** at 57ce75b3: **1331** untranslated GPL sites (-4 since 64b8f59c); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 985 of 1205 tasks done (+18 done, +19 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 985 of 1207 tasks done (+18 done, +21 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -136,7 +136,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: some enemies carry healing fruit on Hideous](difficulty-hideous-enemy-fruit.md) - On Hideous, give some enemies healing fruit (the DS potions) so tactic 9 of difficulty-smarter-enemies-more-build (eat or drink a heal item when hurt) has items to use. DS1 and DS2; other levels unchanged. (P5, M) - waits for [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md)
 * [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
 * [DS2 sub-areas: what stays in the whole region areas](ds2-submap-region-remainder.md) - Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0). (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
-* [Review how sessions use the gemrb-live MCP server, then extend or leave it](gemrb-live-usage-review.md) - After 30 worker runs, count gemrb-live calls in the session logs, list the questions they answered and where they fell short, and decide which extensions (equip into a slot, snapshot/restore, compile a test BAF) are worth building. (P5, S) - waits for 3/30 worker runs since 2026-12-12 02:45:00
+* [Review how sessions use the gemrb-live MCP server, then extend or leave it](gemrb-live-usage-review.md) - After 30 worker runs, count gemrb-live calls in the session logs, list the questions they answered and where they fell short, and decide which extensions (equip into a slot, snapshot/restore, compile a test BAF) are worth building. (P5, S) - waits for 5/30 worker runs since 2026-12-12 02:45:00
 * [Difficulty: play the original game's sound on each level change](difficulty-voice-cues-apply.md) - Once difficulty-voice-cues has traced which sounds DS1 and DS2 play per difficulty level, convert them in each game's build and play the level's sound from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S) - waits for [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md)
 * [DS2: psionic powers and creature psionic sets on the DS1 mechanism](ds2-psionics.md) - Port DS2s psionic powers (its own catalogue) and its creature psionic sets (+0x40) onto the PSP pool, effects and AI built for DS1. (P6, M) - waits for [Psionics: use a power from the action bar, with its PSP cost shown](psionics-use-ui.md)
 * [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S) - waits for [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md)
@@ -179,6 +179,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds2
 * [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M, from ds2-default-party-priest-books)
 * [DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns](ds2-fli-flag-6298.md) - The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns. (P8, S, from ds2-fli-frame-timing)
+* [Art 3D: rendered item icons for DS2 items](items3d-icons-ds2.md) - Give DS2 items of a modelled type the art/items3d renders (inventory and ground icons), as DS1 has since items3d-icons. (P8, S, from items3d-icons)
 * [DS2: decode REQUEST 19 (GAME_OVER) in the ovr35 dispatcher](ds2-request-game-over-decode.md) - Find what DSUN.EXE does for GAME_OVER, especially the won ending REQUEST(19, who, 0, 1): credit cards, main menu, or quit to DOS. (P6, S, from ds2-ending-after-credits)
 
 ### upstream
@@ -186,6 +187,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S, from gap-cond-gnum-leftovers)
+* [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M, from items3d-icons)
 * [DSO: spot new-art doors by looking at the 2-3 frame sprites](dso-new-art-door-renders.md) - Render frame 0 and the last frame of the 116 unnamed DSO placements whose BMP has 2-3 frames and mark which are doors by eye, so the scenery table can count doors in Altaruk, the ships and Rich Tyr. (P9, S, from dso-new-art-doors)
 * [session.py start prints the TASK brief when it resumes a claim](resume-task-brief.md) - resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share). (P6, S, from task-file-read-check)
 
