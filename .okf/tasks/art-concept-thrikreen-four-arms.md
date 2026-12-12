@@ -10,6 +10,7 @@ parent: art-concept-sheets
 depends_on: [/tasks/art-concept-sheets.md]
 touches: [art/concept, tools/blender]
 tags: [art, sprites]
+verify_none: art tooling only (a Blender blockout script and the ComfyUI graph builder); no game data or scenario changes, checked by the graph dry run in Progress
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T22:00:00Z
