@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 10868d9e: **1348** untranslated GPL sites (no change since 08a6c049); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 10868d9e: **4146** untranslated GPL sites (no change since 08a6c049); 1048 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 965, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 949 of 1162 tasks done (+78 done, +75 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 949 of 1163 tasks done (+78 done, +76 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: monster_stats_ds1 now fails on main](baseline-regression-2026-12-11-5.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: ds1-rogue-shaman-ssurran, kb-section-output-size, okf-task-frontmatter-yaml, ship-gear-palette-shift, task-file-read-share, harness-released-gemrb-cwd, installer-gemrb-linux-fetch, psionic-power-icons, creature-spell-range-stepback, ds2-automap-marker-stretch, ds1-material-to-hit, ds1-pc-record-ac-dex, art-trial-free-animations, sprite3d-kiln-trial, art-trial-free-creatures. (P1, S)
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
 * [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
