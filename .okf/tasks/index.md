@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 73450b29: **1343** untranslated GPL sites (no change since cec26bb1); 465 conditions assumed true, 323 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 62aeef5d: **1335** untranslated GPL sites (-8 since 73450b29); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at cec26bb1: **4127** untranslated GPL sites (no change since 8d94c1d3); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 966 of 1185 tasks done (+95 done, +98 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 967 of 1186 tasks done (+96 done, +99 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -411,6 +411,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Board: mark the seven merged tasks left at in-progress as done](board-stale-in-progress.md) - Seven tasks were merged into main with task_state: in-progress and no claim held them, so the board showed them as stalled work. (P3, S)
 * [Measure concurrent builds; cap heavy stages machine-wide only if it helps](build-concurrency-cap.md) - With unattended workers several worktree builds and main's background rebuild overlap. Measure wall time and peak memory for 1, 2 and 4 builds at once and add a counting lock for Stage A only if queuing beats running side by side. (P3, S)
 * [Limit Stage A/B build pools machine-wide with a named semaphore](build-pool-machine-semaphore.md) - The free-commit cap in build_game.pool_workers reads free memory once per pool; builds that open pools together all see the same free commit and still overcommit. (P3, S)
+* [Log build-pool slot waits machine-wide and report them (tools/pool_waits.py)](build-pool-wait-log.md) - Each build pool appends its slot events (wait, take, release, serial) with a timestamp to main's work/build-pool.log; tools/pool_waits.py sums how often and how long builds waited, so a day of workers.py -n 6 shows whether waits matter. (P3, S)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [Buildstamp: include build_ds2.py and track GUI changes in baseline](buildstamp-ds2-and-gui-baseline.md) - buildstamp.build_modules misses tools/build_ds2.py (so session.py says BUILD not needed and --ds2 misses edits), and mainbuild.baseline_current ignores gemrb/GUIScripts changes before Stage B finishes. (P3, S)
 * [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M)
