@@ -3,7 +3,7 @@ type: task
 title: 'Loot window in the bone frame'
 description: 'Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/ui-ds2-frame-art.md]
