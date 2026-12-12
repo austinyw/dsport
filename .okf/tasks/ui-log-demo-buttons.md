@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: drop the demo pause/M/C/I buttons from the message log'
 description: 'The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ui-menu-buttons
 priority: 6
 size: S
@@ -16,6 +16,8 @@ generated:
 ---
 
 # UI mix: drop the demo pause/M/C/I buttons from the message log
+
+Result (2026-12-12): `DSDialogUI._layout` hides MSGWIN controls 2-5 and the log runs to the scrollbar beside the action bar (shot `ui_menu_buttons_rest`: bottom panel = log + action bar only). Map and inventory stay on the menu column, pause on the action bar; "centre on the party" moved to a new keymap key **H** (`DSHotkeys.Center`, `SF_CENTERONACTOR`, in the K list). `DSMapWindow.Install` no longer rebinds MSGWIN 3; `ui_map_window` opens the map with `DSMENU` 0 and asserts the four demo buttons are hidden; `ui_hotkeys` presses H (13 keymap keys). DS1 runs: ui_map_window 4/4, ui_hotkeys 14/14, ui_menu_buttons 7/7, ui_action_bar 5/5 PASS.
 
 ## Goal
 The bottom panel shows only the log and the action bar, as mockup A ([UI mix](/ideas/ui-mix.md) "Layout mockups").
