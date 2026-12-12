@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on lnum values the engine computed (117 sites)'
 description: 'Conditions on a local the DS engine fills itself (GET_ results, REQUEST returns) are skipped (80) or assumed true (37); find which commands set them and test them where GemRB has the same value.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
