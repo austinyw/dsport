@@ -2399,7 +2399,9 @@ def mirror_blocks(ctx, oid):
     LOCALS of the same name that it is counted and
     adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
-    pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
+    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
     the action queue for a new block), once per crossing of a tested range.
     A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
     and a dead `other` counts as far (DS: 999)."""
@@ -2420,7 +2422,7 @@ def mirror_blocks(ctx, oid):
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
 
