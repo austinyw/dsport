@@ -115,6 +115,7 @@ REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
+    env.pop(f'_reg{k}_party', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -352,12 +353,21 @@ def _clobber_walk(x, env):
             oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-        elif n not in REG_KEEPING_CALLS:
+        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
+            if n == 'GETPARTY':             # gname[8] = the next party member: a loop over the party
+                env[f'_reg{REG_OTHER}_party'] = True
         return
     for y in x:
         _clobber_walk(y, env)
+
+
+def _condition_request(i):
+    """DS2 REQUEST 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    removes the condition from that same gname[8] (task ds2-request-conditions)."""
+    return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
+            and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
@@ -1530,8 +1540,33 @@ def _ability_roll_cmp(l, op, r, env, chunk):
     return None
 
 
+def has_condition_formula(ins, env, chunk):
+    """DS2 REQUEST(24, who, a, 0): 1 if `who` has condition a -> StateCheck(who, bit), the state bit the
+    condition's IE effect sets (spells.DS2_SCRIPT_COND)."""
+    import spells
+    a = static(ins.args[2], env, chunk)
+    bit = spells.DS2_SCRIPT_COND.get(a, (0, 0, None))[2] if isinstance(a, int) else None
+    if bit is None:
+        raise Untranslatable(f'HAS_CONDITION {a}: no IE state for it ({instr_text(ins)})')
+    if party_member_reg(ins.args[1], env):          # GPL 99's release loop: any member has it
+        return ('or', [('lit', f'StateCheck(Player{p},{bit})') for p in PARTY_SLOTS])
+    who = obj_ref(ins.args[1], env, chunk)
+    if not who:
+        raise Untranslatable(f'HAS_CONDITION {a} of a computed object ({instr_text(ins)})')
+    return ('lit', f'StateCheck({who},{bit})')
+
+
+def party_member_reg(e, env):
+    """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
+    e = unwrap(e)
+    return e == ('var', 'gname', REG_OTHER) and bool(env and env.get(f'_reg{REG_OTHER}_party'))
+
+
 def skill_check_formula(ins, env, chunk):
-    """REQUEST(3, who, skill, situation) -> party thief skill check (CheckStatGT + LevelInClassGT THIEF)."""
+    """REQUEST(3, who, skill, situation) -> party thief skill check (CheckStatGT + LevelInClassGT THIEF).
+    DS2 REQUEST(24, who, a, 0) (HAS_CONDITION) -> StateCheck of the condition's state bit (has_condition_formula)."""
+    if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 24:
+        return has_condition_formula(ins, env, chunk)
     if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
         raise Untranslatable(f'condition on command {ins.name}')
     who = unwrap(ins.args[1])
