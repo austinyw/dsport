@@ -41,7 +41,14 @@
 # (_given). A drop removes the DSPS158 effects there too; a drop with no target recorded (a loaded game) removes
 # them from every party member, unless another party member keeps the power up too (then nobody can tell which).
 #
-# Not here (follow-ups): the psionic defence, monsters' pools, items that raise a rank, Domination's cost by the target's level
+# The psionic defence (task psionics-psionic-defence; psionics.md "Psionic defence and saves"): the attack SPLs
+# (tools/spells.py psi_defence_fx) read two stats this module writes each pass: a party member's defence D in
+# DEF_STAT (Wis - 7, or its best kept-up defence mode's rank + cost / 2 if better and the pool pays that cost, at
+# most DEF_MAX) and its kept check roll in ROLL_STAT (one pre-rolled d20 shared by the six attack powers, DS1's
+# single kept roll; forced passes use GLOBAL DSPsiRoll, else 19). An attack that reaches a member marks it for a
+# round (ScriptingState HIT_STATE); a new mark while a defence mode gave D charges that mode's cost again.
+#
+# Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour),
 # removing only the Borrowed half (RemoveEffects ends every DSPS158 effect on the target, its own Lent half too).
 import GemRB
@@ -76,6 +83,13 @@ ROUND_SECS = 6                    # a round of game time (GemRB.GetGameTime seco
 # DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks
 RANK_VAR = "DSPR%d_%d"
 MAX_RANK = 30
+ATTACK_SPLS = frozenset("DSPS%d" % i for i in (159, 160, 161, 164, 165, 170))   # tools/spells.py PSI_ATTACK
+ATTACK = "ATTACK"                 # the _roll key the attack powers share
+DEFENCE_MODES = tuple("DSPS%d" % i for i in (163, 166, 167, 169, 172))
+DEF_STAT, ROLL_STAT = 162, 163    # SCRIPTINGSTATE7 / 8 (spells.PSI_DEF / PSI_ROLL)
+HIT_STATE = 21                    # opcode 282 param2 of the attack mark (SCRIPTINGSTATE22, spells.PSI_HIT)
+DEF_MAX = 40                      # spells.PSI_DMAX
+ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
 
 _costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
 _msg = None                       # strref of "Insufficient PSPs" (DSPSPOOL.2DA)
@@ -85,6 +99,7 @@ _roll = {}                        # {(party slot, resref): the d20 of the power'
 _kept = {}                        # {(party slot, resref): game time its next maintenance is due}
 _given = {}                       # {(party slot, SHARE_SPL): party slot holding that cast's Borrowed half}
 _borrowed = {}                    # {party slot: its Borrowed halves of Share Strength at the last tick}
+_hits = {}                        # {party slot: its attack marks at the last tick}
 _installed = False
 
 
@@ -215,12 +230,60 @@ def Score(pc, spl):
 	return GemRB.GetPlayerStat(pc, ABILITY_STATS[ability]) + mod + Rank(pc, spl) - 1
 
 
+def _roll_key(pc, spl):
+	return (pc, ATTACK) if spl in ATTACK_SPLS else (pc, spl)
+
+
+def _attack_roll(pc):
+	"""The kept check roll the attack SPLs compare the target's defence with (0: none rolled yet, counts as 19)."""
+	if (GemRB.GetVar(CHECK_VAR) or 0) == 1:
+		return GemRB.GetVar(ROLL_VAR) or FORCED_ROLL
+	return _roll.get((pc, ATTACK), 0)
+
+
+def Defence(pc):
+	"""-> (psionic defence, the defence mode that gives it or None): Wis - 7, or the best kept-up defence mode's
+	rank + cost / 2 if better and the pool pays its cost again; 1..DEF_MAX."""
+	d, mode = GemRB.GetPlayerStat(pc, IE_WIS) - 7, None
+	modes = [spl for spl in _known_powers(pc) if spl in DEFENCE_MODES and _up(pc, spl)]
+	if modes:
+		cur = GetPSP(pc)[0]
+		for spl in modes:
+			v = Rank(pc, spl) + Cost(pc, spl) // 2
+			if v > d and Cost(pc, spl) <= cur:
+				d, mode = v, spl
+	return max(1, min(DEF_MAX, d)), mode
+
+
+def _set_base(pc, stat, value):
+	if GemRB.GetPlayerStat(pc, stat, 1) != value:
+		GemRB.SetPlayerStat(pc, stat, value, 0)
+
+
+def _defend(pc):
+	"""Write `pc`'s defence and kept roll for the attack SPLs; charge the defence mode for each new attack mark."""
+	d, mode = Defence(pc)
+	hits = GemRB.CountEffects(pc, "ScriptingState", 1, HIT_STATE)
+	new = hits - _hits.get(pc, hits)
+	_hits[pc] = hits
+	if new > 0:
+		print("[DSPsionics] Player%d met %d psionic attack(s) with defence %d" % (pc, new, d))
+		if mode:
+			cur, mx = GetPSP(pc)
+			cur = max(0, cur - Cost(pc, mode) * new)
+			SetPSP(pc, cur, mx)
+			print("[DSPsionics] Player%d's %s pays %d PSP again, %d/%d left" % (pc, mode, Cost(pc, mode), cur, mx))
+			d, mode = Defence(pc)
+	_set_base(pc, DEF_STAT, d)
+	_set_base(pc, ROLL_STAT, _attack_roll(pc))
+
+
 def _passes(pc, spl):
 	"""Whether the power's next check passes: its d20 (rolled once per use) against the current score."""
 	force = GemRB.GetVar(CHECK_VAR) or 0
 	if force in (1, 2):
 		return force == 1
-	key = (pc, spl)
+	key = _roll_key(pc, spl)
 	if key not in _roll:
 		_roll[key] = GemRB.Roll(1, 20, 0)
 	d20 = _roll[key]
@@ -409,14 +472,14 @@ def Update(pc):
 		if ready < lp:
 			cur -= cost * (lp - ready)
 			spent = True
-			_roll.pop(key, None)
+			_roll.pop(_roll_key(pc, spl), None)
 			if _maint(spl) > 0:
 				_kept[key] = now + ROUND_SECS
 			print("[DSPsionics] Player%d cast %s: -%d PSP, %d/%d left" % (pc, spl, cost, max(cur, 0), mx))
 		if fready < lf:
 			cur -= cost // 2 * (lf - fready)
 			spent = True
-			_roll.pop(key, None)
+			_roll.pop(_roll_key(pc, spl), None)
 			print("[DSPsionics] Player%d failed the check of %s: -%d PSP, %d/%d left" % (pc, spl, cost // 2, max(cur, 0), mx))
 		if ready > lp or fready > lf:
 			refill = True
@@ -457,6 +520,7 @@ def Tick():
 		return
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
+		_defend(pc)
 	_track_shares()
 
 
@@ -469,6 +533,7 @@ def Install():
 	_kept.clear()
 	_given.clear()
 	_borrowed.clear()
+	_hits.clear()
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS)
