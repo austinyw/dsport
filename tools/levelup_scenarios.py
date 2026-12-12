@@ -188,7 +188,9 @@ def main():
         write('levelup_' + name, scenario('levelup_' + name, start, about, pcs, 9, 'DS1'))
     for name, (party, about, pcs) in DS2_SCEN.items():
         doc = scenario('ds2_levelup_' + name, {"area": "D2RG32"}, about, pcs, DS2_CAP, 'DS2')
-        doc = dict([("name", doc.pop("name")), ("game", "ds2")] + list(doc.items()))
+        doc = dict([("name", doc.pop("name")), ("game", "ds2"),
+                    ("covers_existing", "DS2 level-up already worked; this task found no game fault (only the "
+                                        "check's lore maximum)")] + list(doc.items()))
         write('ds2_levelup_' + name, doc)
 
 
