@@ -662,6 +662,7 @@ def psi_subs():
     out = {f'DSP147G{k}': [on_caster(dict(op=18, p1=k, p2=0, timing=0, dur=HOUR, save=None))] for k in range(1, 7)}
     out['DSP148G'] = [on_caster(e) for e in DISEASE_FX]
     out[DISEASE_SPL] = DISEASE_FX
+    out.update(psi_defence_subs())
     return out
 
 
@@ -712,11 +713,10 @@ PSIONICS.update({
 })
 
 
-# Telepathy (159-172), yuan-ti SpellRules.Default.cs / Battle.Effects.cs. The psionic defence that DS rolls
-# before the save of a psionic-element attack (159-161, 164, 165, 170; .okf/gameplay/psionics.md "Psionic
-# defence and saves") is not ported: the SPL keeps DS's save only. The defence modes and Synaptic Static act
-# only through the psionic defence and the power check; until those are ported each sets a marker,
-# GemRB scripting state SCRIPTINGSTATE<n+1> = 1 (opcode 282, p2 = n), for them to read.
+# Telepathy (159-172), yuan-ti SpellRules.Default.cs / Battle.Effects.cs. A psionic-element attack (PSI_ATTACK)
+# meets the psionic defence before its save (psi_defence_fx). The defence modes and Synaptic Static act only
+# through the psionic defence and the power check: each sets a marker, GemRB scripting state
+# SCRIPTINGSTATE<n+1> = 1 (opcode 282, p2 = n), which DSPsionics.py reads.
 PSI_MARK = {163: 0, 166: 1, 167: 2, 169: 3, 171: 4, 172: 5}
 MIND_OPCODES = (5, 24, 76, 128, 175)   # the port's charm, panic, feeblemind, confusion, hold (DS flags 0x26)
 PSIONICS.update({
@@ -743,6 +743,63 @@ PSIONICS.update({
 PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(282, HOUR, p1=1, p2=n)])(PSI_MARK[sid]))
                  for sid, name in ((163, 'Tower of Iron Will'), (166, 'Intellect Fortress'), (167, 'Mental Barrier'),
                                    (169, 'Mind Blank'), (171, 'Synaptic Static'), (172, 'Thought Shield'))})
+
+# The psionic defence (task psionics-psionic-defence; psionics.md "Psionic defence and saves", 6698:0E68): an
+# effect whose element is psionic alone meets the target's defence D before its save; two rolls of 1..D both over
+# the attacker's kept check roll R resist it, so it lands with chance 1 - ((D - R) / D)^2 when D > R, else always.
+# D = Wis - 7, a party member's best kept-up defence mode's rank + cost / 2 if better and payable (it pays), a
+# monster's level if better, at least 1. An effect can test only the actor it lands on (opcode 326 + splprot), so
+# the two sides meet in stats, all scripting states (opcode 282 p2 = stat - 156; free in the port):
+#   PSI_DEF  (SCRIPTINGSTATE7) on the target: D. DSPsionics.py sets a party member's base value each pass; anyone
+#            else has 0, and the hub DSPDEF sets it for the cast from Wis and level (max by later effects winning).
+#   PSI_ROLL (SCRIPTINGSTATE8) on the caster: R. DSPsionics.py sets a PC's to its attack powers' pre-rolled d20,
+#            a monster's GENERAL script (dscombat.psi_check_blocks) to its drawn DSPSR; 0 (unknown) counts as 19.
+#   PSI_LAND (SCRIPTINGSTATE21) on the caster: the land chance - 1, written by the bridge: the target's branch on
+#            D casts DSPDB<D>, whose original-caster (target 9) 326s branch on R and cast DSPDL<chance - 1> there.
+#   PSI_HIT  (SCRIPTINGSTATE22) on the target: 1 for a round, the attack mark DSPsionics.py charges a mode for.
+# Last, GemRB's stat-based chance (probability low byte 100: 0..the caster's stat, EffectQueue first apply) casts
+# the power's effects DSPS<id>H on the target with that chance; those keep DS's save. One 0-99 roll per queue
+# (AddAllEffects), applied in order, so each step sees the stats the one before set. The chance is in whole
+# percents. splprot rows 177-179 are the port's (gemrb/override/splprot.2da: GemRB's shared table plus these).
+PSI_ATTACK = (159, 160, 161, 164, 165, 170)
+PSI_DEF, PSI_ROLL, PSI_LAND, PSI_HIT = 162, 163, 176, 177
+SCRIPTING_STATE1 = 156
+SPLPROT_DEF_EQ, SPLPROT_ROLL_EQ, SPLPROT_LEVEL_GE, SPLPROT_WIS_GE = 177, 178, 179, 161
+PSI_DMAX, PSI_RMAX, PSI_R_UNKNOWN = 40, 19, 19
+TARGET_ORIGINAL = 9
+
+
+def psi_land(d, r):
+    """the attack's chance (whole percent) against defence d with the attacker's kept roll r."""
+    r = r if 1 <= r <= PSI_RMAX else PSI_R_UNKNOWN
+    return 100 if d <= r else round(100 * (1 - ((d - r) / d) ** 2))
+
+
+def _state(stat, value, secs=ROUND):
+    return dict(op=282, p1=value, p2=stat - SCRIPTING_STATE1, timing=0, dur=secs, save=None)
+
+
+def psi_defence_fx(sid):
+    """the outer SPL's effects of psionic attack sid: mark, D for a non-party target, the bridge, the hit."""
+    return ([_state(PSI_HIT, 1, ROUND), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
+            + [apply_if(SPLPROT_DEF_EQ, d, f'DSPDB{d:02d}') for d in range(1, PSI_DMAX + 1)]
+            + [dict(apply_if(SPLPROT_ANY, 0, f'DSPS{sid}H'), prob=(PSI_LAND, 100))])
+
+
+def psi_defence_subs():
+    """{resref: [effect]}: the hub, D values, bridges, land chances and each attack's hit SPL."""
+    out = {'DSPDEF': [apply_if(SPLPROT_ANY, 0, 'DSPDV01')]
+           + [e for d in range(2, PSI_DMAX + 1)
+              for e in (apply_if(SPLPROT_WIS_GE, d + 7, f'DSPDV{d:02d}'), apply_if(SPLPROT_LEVEL_GE, d, f'DSPDV{d:02d}'))]}
+    for d in range(1, PSI_DMAX + 1):
+        out[f'DSPDV{d:02d}'] = [_state(PSI_DEF, d)]
+        out[f'DSPDB{d:02d}'] = [dict(apply_if(SPLPROT_ROLL_EQ, r, f'DSPDL{psi_land(d, r) - 1:02d}'), tgt=TARGET_ORIGINAL)
+                                for r in range(0, PSI_RMAX + 2)]
+    for x in sorted({psi_land(d, r) - 1 for d in range(1, PSI_DMAX + 1) for r in range(0, PSI_RMAX + 2)}):
+        out[f'DSPDL{x:02d}'] = [_state(PSI_LAND, x)]
+    for sid in PSI_ATTACK:
+        out[f'DSPS{sid}H'] = PSIONICS[sid][5](1)
+    return out
 PSI_AREA = {139: ('B', 40)}
 PSI_SELF = {144, 145, 146, 149, 150, 151, 153, 154, 155, 156, 162, 163, 166, 167, 168, 169, 171, 172}
 HIT_FX.update({139: (8205, 95), 140: (8305, 96), 141: (8215, 95), 142: (8202, 97), 143: (8300, 96),
@@ -949,7 +1006,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     exts, feats = b'', b''
     nfeat = 0
     for lv in levels:
-        fx = [feature(e, level) for e in hit_effects(sid, build) + effects(lv)]
+        own = psi_defence_fx(sid) if game == 'psi' and sid in PSI_ATTACK else effects(lv)
+        fx = [feature(e, level) for e in hit_effects(sid, build) + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
@@ -1365,9 +1423,21 @@ def selftest():
           [h[2][-1]['p1'] for h in parse(spl(155, 1, 2, 'psi'))[2]] == [10 - L for L in range(1, MAX_LEVEL + 1)])
     check('no Psychometabolism power is a stub', all(PSIONICS[s][5](1) for s in range(145, 159)))
     check('no Telepathy power is a stub', all(PSIONICS[s][5](1) for s in range(159, 173)))
-    _k, _l, heads = parse(spl(170, 1, 2, 'psi'))
-    check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death',
-          [(e['op'], e['p1'], e['p2'], e['save']) for e in heads[0][2]] == [(17, 20, 2, SAVE['poison'])])
+    check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death (its hit SPL DSPS170H)',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in subs['DSPS170H']] == [(17, 20, 2, 'poison')])
+    _k, _l, heads = parse(spl(164, 1, 2, 'psi'))
+    fx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    check('Ego Whip: the defence chain (mark, hub on D 0, bridges D 1..40, the hit at the caster-stat chance)',
+          [(e['op'], e['p2'], e['res']) for e in fx[:3]] == [(282, PSI_HIT - SCRIPTING_STATE1, ''),
+                                                            (326, SPLPROT_DEF_EQ, 'DSPDEF'), (326, SPLPROT_DEF_EQ, 'DSPDB01')]
+          and len(fx) == 3 + PSI_DMAX and fx[-1]['res'] == 'DSPS164H'
+          and struct.unpack_from('<BB', feature(psi_defence_fx(164)[-1], 1), 0x12) == (PSI_LAND, 100))
+    check('defence: two rolls of 1..D both over R resist; D <= R always lands; R 0 counts as 19',
+          psi_land(5, 5) == 100 and psi_land(10, 3) == 51 and psi_land(20, 10) == 75 and psi_land(20, 0) == psi_land(20, 19))
+    check('defence bridges: target-9 326 on R 0..20 to the land chance - 1',
+          all(e['tgt'] == TARGET_ORIGINAL and e['p2'] == SPLPROT_ROLL_EQ for e in subs['DSPDB12']) and
+          [e['res'] for e in subs['DSPDB12']][:3] == ['DSPDL99', 'DSPDL15', 'DSPDL30'] and
+          subs['DSPDL15'] == [dict(op=282, p1=15, p2=PSI_LAND - SCRIPTING_STATE1, timing=0, dur=ROUND, save=None)])
     check('Ego Whip: 1d4 rounds of sleep damage does not end, one band a face',
           [(e['op'], e['p2'], e['dur']) for e in PSIONICS[164][5](1)] == [(39, 1, k * ROUND) for k in range(1, 5)])
     _k, _l, heads = parse(spl(171, 1, 2, 'psi'))
