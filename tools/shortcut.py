@@ -7,7 +7,7 @@ Re-running the installer overwrites them in place.
 
 usage: shortcut.py --selftest
 """
-import os, shlex, subprocess, sys, tempfile
+import os, shlex, shutil, subprocess, sys, tempfile
 
 TITLES = {'ds1': 'Dark Sun - Shattered Lands (GemRB)', 'ds2': 'Dark Sun 2 - Wake of the Ravager (GemRB)'}
 
@@ -67,6 +67,19 @@ def unix_targets(game, home=None, platform=None, env=None):
 # _wmkdir on each prefix, starting with the bare drive "X:", which is EEXIST only when the process's current folder is
 # on drive X (else EACCES, "Unable to create cache directory"). The cache sits beside the cfg, so its drive then
 # always matches, even with GemRB on C: and the game on D: (upstream gemrb#2625 fixes the engine side).
+# That folder then also needs GemRB's Shaders/: 0.9.5's GL driver opens Shaders/*.glsl from the current folder, then
+# GemDataPath(), then BinaryPath(), which is empty (LoadFromArgs never copies AbsoluteGemRBPath into the config; still
+# so on upstream master 009a63434, 2026-12-11), else it aborts "Cannot initialize shaders" (installer-launcher-shaders).
+def copy_shaders(binary, folder):
+    """Copy (replace) the Shaders/ beside binary into folder; returns the copy's path, or None when there is none."""
+    src, dst = os.path.join(os.path.dirname(binary), 'Shaders'), os.path.join(folder, 'Shaders')
+    if not os.path.isdir(src) or os.path.normcase(os.path.abspath(src)) == os.path.normcase(os.path.abspath(dst)):
+        return None
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)
+    return dst
+
+
 def make(game, binary, cfg, dirs=None):
     """Create or update game's launchers; returns their paths. A failure only warns (the game is installed).
     dirs: folders for the launchers instead of the desktop and Start menu / applications folder (the selftest's
@@ -78,6 +91,7 @@ def make(game, binary, cfg, dirs=None):
         os.makedirs(dirs[0], exist_ok=True)
     try:
         if os.name == 'nt':
+            copy_shaders(binary, os.path.dirname(cfg))
             env = dict(os.environ, DS_LNK_NAME=TITLES[game], DS_LNK_BIN=binary, DS_LNK_DIRS='|'.join(dirs or ()),
                        DS_LNK_ARGS=subprocess.list2cmdline(['-c', cfg]), DS_LNK_DIR=os.path.dirname(cfg))
             r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', _PS], env=env,
@@ -122,7 +136,16 @@ def selftest():
     if os.name == 'nt':                                   # a real .lnk in a temp folder, read back through COM
         with tempfile.TemporaryDirectory() as tmp:
             binary, cfg = os.path.join(tmp, 'gem rb', 'gemrb.exe'), os.path.join(tmp, 'out dir', 'darksun-ds1.cfg')
+            out = os.path.dirname(cfg)
+            os.makedirs(os.path.join(os.path.dirname(binary), 'Shaders'))
+            with open(os.path.join(os.path.dirname(binary), 'Shaders', 'SDLTextureV.glsl'), 'w') as f:
+                f.write('new')
+            os.makedirs(os.path.join(out, 'Shaders'))     # a stale copy from an earlier --gemrb is replaced
+            with open(os.path.join(out, 'Shaders', 'old.glsl'), 'w') as f:
+                f.write('old')
             made = make('ds1', binary, cfg, dirs=[tmp])
+            assert os.listdir(os.path.join(out, 'Shaders')) == ['SDLTextureV.glsl'], os.listdir(out)
+            assert copy_shaders(os.path.join(out, 'gemrb.exe'), out) is None   # GemRB's own folder: nothing to copy
             assert made == [os.path.join(tmp, TITLES['ds1'] + '.lnk')], made
             r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
                                 '$l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:P); '
