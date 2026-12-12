@@ -1295,7 +1295,8 @@ class InitBuilder:
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
-        r = A.mind_actions(tgt, val, env, cid)       # obj.75 = v: the AI disposition
+        r = (A.mind_actions(tgt, val, env, cid)      # obj.75 = v: the AI disposition
+             or A.allegiance_field_actions(tgt, val, env, cid, self.ctx))      # obj.74 = a: the allegiance
         if r is not None:
             actions.extend(r[0])
             if r[1]:

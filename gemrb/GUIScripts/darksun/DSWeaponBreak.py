@@ -7,10 +7,11 @@
 # GemRB effects cannot see the damage roll. Each breakable weapon's melee header carries one on-hit effect, target
 # self: opcode 282 (ScriptingState) SCRIPTINGSTATE10 = 1 for 3 s, source = the weapon (Item::GetEffectBlock applies
 # self-target effects of a hit to the wielder; a miss applies none). This timer counts those effects on each PC's
-# equipped weapon (GemRB.CountEffects); each new one is a hit, which breaks the weapon 1 time in ODDS
+# equipped weapon and off-hand (shield slot) weapon (GemRB.CountEffects); each new one is a hit, which breaks the weapon 1 time in ODDS
 # (dsbreak.2da: 20 x sides^dice, the chance of a maximum-damage hit times 1 in 20). A broken weapon becomes the
 # game's Broken Weapon (dsbreak.2da BROKEN) in the same slot, and the message log says so (MESSAGE).
 import GemRB
+from ie_slots import SLOT_SHIELD
 
 TICK_MS = 100
 TABLE = "dsbreak"
@@ -22,9 +23,9 @@ _installed = False
 _odds = None         # {weapon resref: N}
 _broken = ""
 _message = -1
-_seen = {}           # {pc: (weapon resref, its hit-effect count at the last tick)}
+_seen = {}           # {pc: {weapon resref in either hand: its hit-effect count at the last tick}}
 Hits = {}            # {pc: hits seen with a breakable weapon} (all levels; the scenario reads it)
-Broken = []          # [(pc, weapon resref, message text)] of every break this session
+Broken = []          # [(pc, weapon resref, message text, slot)] of every break this session
 
 
 def _load():
@@ -73,32 +74,46 @@ def Break(pc, slot, resref):
 	if _message >= 0:
 		GemRB.DisplayString(_message, COLOR)
 		text = GemRB.GetString(_message, 16)   # STRING_FLAGS_RESOLVE_TAGS, as the log resolves it
-	Broken.append((pc, resref.upper(), text))
+	Broken.append((pc, resref.upper(), text, slot))
 	print("[DSWeaponBreak] Player%d: %s -> %s (%s)" % (pc, resref, _broken, text))
 
 
+def Hands(pc):
+	"""{weapon resref: [slots]} of Player<pc>'s breakable weapons: the equipped one and an off-hand one."""
+	out = {}
+	for slot in [GemRB.GetEquippedQuickSlot(pc)] + list(GemRB.GetSlots(pc, SLOT_SHIELD, 1)):
+		item = GemRB.GetSlotItem(pc, slot)
+		res = item["ItemResRef"].upper() if item else ""
+		if res and Odds(res) and slot not in out.get(res, []):
+			out.setdefault(res, []).append(slot)
+	return out
+
+
 def Update(pc):
-	slot = GemRB.GetEquippedQuickSlot(pc)
-	item = GemRB.GetSlotItem(pc, slot)
-	res = item["ItemResRef"].upper() if item else ""
-	n = Odds(res) if res else 0
-	if not n:
+	# The hit effects only name their source weapon, not the hand, so they are counted per resref: two of the
+	# same weapon share one count, and a break picks either hand at random (dual-wielders alternate hands).
+	hands = Hands(pc)
+	last = _seen.get(pc, {})
+	seen = {}
+	for res, slots in hands.items():
+		cnt = GemRB.CountEffects(pc, "ScriptingState", 1, STATE, "", res)
+		seen[res] = cnt
+		new = cnt - last.get(res, 0)
+		if new <= 0:
+			continue
+		Hits[pc] = Hits.get(pc, 0) + new
+		if not Active():
+			continue
+		n = Odds(res)
+		for _ in range(new):
+			if Roll(n):
+				slot = slots[0] if len(slots) == 1 else slots[GemRB.Roll(1, len(slots), -1)]
+				Break(pc, slot, res)
+				break
+	if seen:
+		_seen[pc] = seen
+	else:
 		_seen.pop(pc, None)
-		return
-	cnt = GemRB.CountEffects(pc, "ScriptingState", 1, STATE, "", res)
-	last_res, last = _seen.get(pc, ("", 0))
-	new = cnt - (last if last_res == res else 0)
-	_seen[pc] = (res, cnt)
-	if new <= 0:
-		return
-	Hits[pc] = Hits.get(pc, 0) + new
-	if not Active():
-		return
-	for _ in range(new):
-		if Roll(n):
-			Break(pc, slot, res)
-			_seen.pop(pc, None)
-			return
 
 
 def Tick():
