@@ -1,0 +1,40 @@
+---
+type: task
+title: 'Seed worktrees from main''s last good Stage A, so only tasks that change Stage A inputs rebuild it'
+description: 'Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main''s Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it.'
+status: draft
+task_state: open
+priority: 2
+size: M
+depends_on: []
+touches: [tools/session.py, tools/mainbuild.py, tools/build_game.py, tools/buildstamp.py]
+tags: [build, memory, workers]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-12T00:30:00Z
+---
+
+# Stage A only when a task needs it
+
+**Opened (user, 2026-12-12):** from the "20 workers" discussion after [build-pool-wait-log](/tasks/build-pool-wait-log.md): Stage A builds are the longest builds and the biggest memory users, so building Stage A only when a task changes its inputs is the main lever for running more workers.
+
+## Context
+- Measured 2026-12-12 (scratch scripts, history since 2026-12-01): of 924 task merges, 34% changed a Stage A input (a `tools/` build module); 66% did not (10% Stage B inputs only, 15% scenarios or run tools only, 41% no build input).
+- Of 351 worker sessions 2026-12-10..12, only 70 seeded Stage A from main (`SEEDED work/...`). `session.seed_work` refused 135 because main's Stage A was being rebuilt (build lock held, never waited for) and 46 because main's Stage A stamp predates HEAD's `tools/` blobs. With ~28 Stage-A-changing merges a day, main's Stage A is almost always mid-rebuild or behind HEAD.
+- A refused seed means a full `ab`: DS2 Stage A held a pool slot for 26 min in the build-pool-wait-log gate (6 workers), DS1 11-18 min; Stage B alone is ~1 min (DS1) / ~1.5 min (DS2).
+- `buildstamp.stale()` asks for `ab` when any `tools/` build input differs from the Stage A stamp, so even a copied older Stage A would be rebuilt at once.
+
+## Approach
+1. **Last-good copy**: main's Stage A build (mainbuild.py serve, `build_game.py`/`build_ds2.py` a) writes into a staging folder and swaps it in when done, keeping `work/<game>/src` (and its stamp) whole and readable while a rebuild runs. Seeding takes the build lock only for the swap, not for the whole Stage A.
+2. **Seed when the task does not change Stage A**: `seed_work` copies the last-good Stage A whenever the worktree's own changes (against its fork point) touch no Stage A input, even if main's stamp predates HEAD's tools. The worktree records which commit its Stage A came from.
+3. **Stage A staleness against the task, not HEAD**: in a worktree, `buildstamp.stale()` asks for `ab` only when the branch changed a Stage A input since the fork point (or the demo inputs differ), not when main moved on before the fork. Main's own rebuild keeps today's strict check.
+4. **Finish gate**: a branch that changed a Stage A input still gates on its own full `ab`; others gate on the seeded Stage A plus their Stage B. Main's rebuild and baseline after the merge stay the check for interactions with Stage A changes merged in between (as for the 18 baseline-regression tasks so far).
+5. Docs: plaintext-sources-pipeline.md (build time), task-workflow.md (start output), pitfalls if a stale-Stage-A false fail shows up.
+
+## Justification
+Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at full width), and two thirds of sessions run it while only one third need it. Cutting the needless rebuilds frees build-pool slots and commit, which are what limit how many workers can run.
+
+## Done when
+- A worker session whose task changes no Stage A input seeds Stage A while main's Stage A is being rebuilt, and its first build is `b` (start output and its build log).
+- A task that changes a Stage A input still builds `ab`.
+- After a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is near the share of tasks that change no Stage A input, against 70 of 351 before.

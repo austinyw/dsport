@@ -6,12 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 62aeef5d: **1335** untranslated GPL sites (-8 since 73450b29); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at cec26bb1: **4127** untranslated GPL sites (no change since 8d94c1d3); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 967 of 1186 tasks done (+96 done, +99 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 967 of 1187 tasks done (+0 done, +1 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [Seed worktrees from main's last good Stage A, so only tasks that change Stage A inputs rebuild it](stage-a-last-good-seed.md) - Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main's Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it. (P2, M)
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
 * [Talk handlers keep the locals of a GPL chunk they call (Alhena ends every talk after the first Goodbye)](ds2-talk-locals-persist.md) - Fresh locals (fresh_locals) reset only the handler chunk's own locals; a talk handler that calls another chunk (DS2 G0560001: GPL 56 -> 54) keeps that chunk's lflags as globals across talks, so lflag[10] (menu exit) set by Goodbye makes every later talk with Alhena end at once. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
