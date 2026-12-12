@@ -3,12 +3,13 @@ type: task
 title: 'Psionics: the psionic defence and the defence modes'
 description: 'DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: psionics-effects-telepathy
 priority: 5
 size: M
 depends_on: [/tasks/psionics-effects-telepathy.md, /tasks/psionics-power-check-maintenance.md]
-touches: [tools/spells.py, tools/pregens.py, tests/scenarios]
+touches: [tools/spells.py, tools/dscombat.py, gemrb/GUIScripts/darksun/DSPsionics.py, gemrb/override/splprot.2da, tests/scenarios]
+verify: [psionics_psionic_defence, psionics_telepathy, psionics_power_check, psionics_psp_pool, psionics_use_ui, creature_psionic_psurlon, creature_psionic_check_range]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
@@ -34,3 +35,5 @@ Without the defence a psionic attack lands far more often than in DS1, and the d
 
 ## Done when
 A psionic-element attack meets the defence before its save, and a defence mode measurably raises it.
+
+**Result (2026-12-12):** done. The six psionic-element attacks meet DS1's defence before their save, in effects only (.okf/gameplay/psionics.md "Port psionic defence"): the target's D and the caster's kept roll R meet in scripting-state stats, a target-9 bridge writes the land chance on the caster, and GemRB's stat-based chance (probability 100/stat) casts the power's effects DSPS<id>H. DSPsionics writes each party member's D (Wis - 7 or its best payable defence mode's rank + cost / 2) and its shared attack roll, and charges a mode its cost per attack mark; monsters' check scripts write R by ChangeStat. Scenario psionics_psionic_defence PASS: with Tower of Iron Will at rank 30 Player2's D is 33, the caster's land stat 5 (6%) on each of 3 Ego Whips, 0 of 3 landed, the mode paid 6 three times (20 -> 14 -> 8 -> 2); mode gone: D 1, land stat 99, the Ego Whip landed; a target with D 0 got 18 from the hub (Wis 25), land stat 10. psionics_telepathy still PASS. Follow-up: ds2-monster-psionic-defence (proposed).
