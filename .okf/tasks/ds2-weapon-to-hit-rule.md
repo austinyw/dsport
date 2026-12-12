@@ -3,12 +3,13 @@ type: task
 title: 'DS2 weapon to-hit: trace DSUN''s rule (base-type bonus, material)'
 description: 'DS1''s to-hit is the item bonus + a material penalty, without the IT1R damage bonus (ds1-material-to-hit). DS2''s ITMs still put base-type bonus + enchantment into the header to-hit and have no material penalty; check DS2''s DSUN.EXE and match it.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds1-material-to-hit
 priority: 7
 size: S
 depends_on: []
-touches: [tools/items.py]
+touches: [tools/items.py, tests/scenarios/ds2_weapon_to_hit.json, .okf/conversion/item-conversion.md]
+verify: [ds2_weapon_to_hit, ds2_new_game, ds1_default_party, creature_equipment]
 tags: [ds2, items, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,6 +39,8 @@ So DS2 = DS1: to-hit = enchantment + material to-hit; damage = base-type bonus +
 
 **Change:** `items._material_penalty` no longer skips DS2; `weapon_to_hit` = bonus + material to-hit for both games. 42 DS2 item records change (script over item_records.json): e.g. +1 Chatchka 3 -> 1 (damage 3 stays), Chatchka 2 -> -2 / damage 2 -> 1, Longsword (obsidian, bt 73) 0 -> -2 / damage -1, Quarterstaff/Club/Bow/Arrow/Sling/Darts (wooden) -3 / -2, Mace 1 -> -1, Flameblade 4 -> 0 (metal, base +4: damage only). The default party's wielded weapons (+1 Longsword, +1 Gythka, +4 Dragonsbane) are enchanted, so unchanged.
 
-**Scenario:** `ds2_weapon_to_hit` (Player1 wields DI00633 / DI00733 / DI00612 in turn; checks GetCombatDetails to-hit and damage bonus).
+**Scenario:** `ds2_weapon_to_hit` (Player1 wields DI00633 / DI00733 / DI00612 in turn; GetCombatDetails, THAC0-wise): +1 Longsword Weapon -1 / damage 1, +1 Chatchka Weapon -1 / damage 3, Dagger Weapon 0 + Generic +2 (opcode 54) / damage -1. `harness.py --prove ds2_weapon_to_hit --ds2`: main's game FAIL (Chatchka Weapon -3, i.e. +3), this build PASS.
 
 **Not ported (follow-ups):** condition 4 cancelling the enchantment and the melee penalty 0x5DE34 ([ds2-attack-routine-conditions](/tasks/ds2-attack-routine-conditions.md)); a launcher and its ammo both carry a material to-hit header in GemRB, while DSUN calls the function once per attack ([ranged-material-to-hit-once](/tasks/ranged-material-to-hit-once.md)).
+
+**Result (agent, 2026-12-12):** DS2's DSUN.EXE uses DS1's rule (same material functions and tables, file 0x1D401/0x1D47B; to-hit = enchantment + material, ovr4 0x5C758-0x5C9F8; base-type bonus damage only, 0x5CF23); `items.weapon_to_hit` / `material_damage` now apply it to DS2 (42 DS2 records change), proven by `ds2_weapon_to_hit`.
