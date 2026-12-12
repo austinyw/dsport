@@ -9,6 +9,7 @@ size: M
 depends_on: [/tasks/area3d-kit.md]
 touches: [tools/blender/, art/, tools/dialogui.py, tools/uimixui.py, tools/startui.py, tools/loadui.py]
 tags: [art, ui, blender]
+verify: [ui_mix_art, start_menu, store_window, options_display, big_dialog, ds2_money_debt_repay]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T12:00:00Z
