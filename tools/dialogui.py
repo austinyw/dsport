@@ -22,6 +22,11 @@ BMP, TOP, ROWS = 3007, 0, 58        # the panel inside BMP 3007 (rows 0-57 uprig
 # BMP 12003, rows 0-57 of a 320x200 frame (ds2-ui-art-rules). panel_art takes the first one the game has.
 # Rows count from the top of the upright image (dsimg.decode_upright, image-orientation-by-encoding).
 PANELS = ((BMP, TOP), (12003, 0))
+# Rows (start, end) of the panel that nine_slice repeats for the centre and the left/right rims, per panel
+# BMP; default: all between the rims. DS2's 12003 shades from about 130 (row 8) down to 102 (row 49) while
+# DS1's 3007 is flat, so its full band tiled as light lines every 126 px (task ds2-stone-seam); rows
+# 19-44 are flat (119-122).
+CENTRE_ROWS = {12003: (19, 44)}
 # The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
 BUTTONS = (5016, 19003)
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
@@ -41,7 +46,10 @@ def panel_art(game_dir):
     pal = dsimg.palette(res.get('PAL ', 1000))
     bmp, top = next((b, t) for b, t in PANELS if b in res.types['BMP '])
     im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
-    return im.crop((0, top, im.width, top + ROWS))
+    im = im.crop((0, top, im.width, top + ROWS))
+    if bmp in CENTRE_ROWS:
+        im.info['centre_rows'] = CENTRE_ROWS[bmp]   # read by nine_slice
+    return im
 
 
 def button_bmp(res):
@@ -50,7 +58,10 @@ def button_bmp(res):
 
 
 def nine_slice(art, w, h, scale=SCALE, rim=RIM):
+    """-> a w x h RGBA image: `art` scaled, its corners kept, its rims and centre tiled. The centre and the
+    left/right rims repeat the art's rows art.info['centre_rows'] (unscaled) if set (CENTRE_ROWS)."""
     from PIL import Image
+    rows = art.info.get('centre_rows')
     a = art.resize((art.width * scale, art.height * scale), Image.NEAREST)
     b = rim * scale
     aw, ah = a.size
@@ -65,11 +76,12 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
                 out.paste(piece, (x, y))
 
     cx0, cy0, cx1, cy1 = b, b, aw - b, ah - b           # centre of the art
-    tile(a.crop((cx0, cy0, cx1, cy1)), b, b, w - b, h - b)
+    ty0, ty1 = (rows[0] * scale, rows[1] * scale) if rows else (cy0, cy1)   # the rows tiled down
+    tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
     tile(a.crop((cx0, 0, cx1, b)), b, 0, w - b, b)                 # top rim
     tile(a.crop((cx0, cy1, cx1, ah)), b, h - b, w - b, h)          # bottom rim
-    tile(a.crop((0, cy0, b, cy1)), 0, b, b, h - b)                 # left rim
-    tile(a.crop((cx1, cy0, aw, cy1)), w - b, b, w, h - b)          # right rim
+    tile(a.crop((0, ty0, b, ty1)), 0, b, b, h - b)                 # left rim
+    tile(a.crop((cx1, ty0, aw, ty1)), w - b, b, w, h - b)          # right rim
     for sx, sy, dx, dy in ((0, 0, 0, 0), (cx1, 0, w - b, 0), (0, cy1, 0, h - b), (cx1, cy1, w - b, h - b)):
         out.paste(a.crop((sx, sy, sx + b, sy + b)), (dx, dy))
     return out
