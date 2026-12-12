@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: monster_stats_ds1 now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: ds1-rogue-shaman-ssurran, kb-section-output-size, okf-task-frontmatter-yaml, ship-gear-palette-shift, task-file-read-share, harness-released-gemrb-cwd, installer-gemrb-linux-fetch, psionic-power-icons, creature-spell-range-stepback, ds2-automap-marker-stretch, ds1-material-to-hit, ds1-pc-record-ac-dex, art-trial-free-animations, sprite3d-kiln-trial, art-trial-free-creatures.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/monster_stats_ds1.json]
 tags: [testing, regression, baseline]
 verify: [monster_stats_ds1]
 generated:
