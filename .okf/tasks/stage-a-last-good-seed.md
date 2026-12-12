@@ -3,7 +3,7 @@ type: task
 title: 'Seed worktrees from main''s last good Stage A, so only tasks that change Stage A inputs rebuild it'
 description: 'Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main''s Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: M
 depends_on: []

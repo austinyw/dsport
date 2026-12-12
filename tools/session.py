@@ -485,29 +485,31 @@ def _build_cmd(lay):
     return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
 
 
-def seed_work(wt, lay=paths.DS1):
-    """Copy main's Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt when the
-    worktree's sources would extract the same: every tools/ build input in main's Stage A stamp has the same blob at
-    wt's HEAD, and the GemRB demo files Stage A reads are unchanged. Then the worktree's first build is Stage B alone
-    (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1). DS2 too (ds2-main-build-baseline): main
-    builds every DS2 region, so a DS2 task tests on the full game by default. Copied, not linked: Stage A rewrites
-    some files in place (refresh_rules), which must not reach main. Skipped, never waited for, while main's build
-    lock is held. Returns a one-line note for start's output ('' for DS2 while main has no DS2 Stage A)."""
+def seed_work(wt, lay=paths.DS1, wait=120):
+    """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
+    its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
+    for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
+    tools/ file main's Stage A read, even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
+    2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
+    `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
+    Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
+    lock (buildlock.stage_a), which this copy holds too: a running rebuild of main no longer blocks the seed.
+    The GemRB demo files Stage A reads must be unchanged. Copied, not linked: Stage A rewrites some files in place
+    (refresh_rules), which must not reach main. DS2 too (ds2-main-build-baseline). Returns a one-line note for
+    start's output ('' for DS2 while main has no DS2 Stage A)."""
     import buildlock, buildstamp
     src, cmd = lay.src, _build_cmd(lay)
+    fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
+    own = set(git('diff', '--name-only', fork, '--', 'tools', cwd=wt).stdout.split())
     try:
-        with buildlock.held(paths.WORK, 'worktree seed', timeout=0):
+        with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
             stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
                 return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            head = {}
-            for line in git('ls-tree', '-r', 'HEAD', '--', 'tools', cwd=wt).stdout.splitlines():
-                meta, p = line.split('\t', 1)
-                head[p] = meta.split()[2]
-            differ = [p for p, blob in stamp['files'].items() if p.startswith('tools/') and head.get(p) != blob]
-            if differ:
-                return (f"main's {lay.name} Stage A ({stamp['commit']}) predates tools changes "
-                        f"({', '.join(differ[:3])}): the first build is {cmd} ab")
+            changed = sorted(p for p in own if p in stamp['files'])
+            if changed:
+                return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
+                        f"the first build is {cmd} ab")
             if stamp.get('demo') is not None and stamp['demo'] != buildstamp.demo_inputs():
                 return (f"main's {lay.name} Stage A used other GemRB demo files than {paths.GEMRB}: "
                         f"the first build is {cmd} ab")
@@ -515,10 +517,13 @@ def seed_work(wt, lay=paths.DS1):
             t0 = time.time()
             shutil.copytree(src, os.path.join(dst, 'src'))
             shutil.copy2(lay.stamp_a, os.path.join(dst, os.path.basename(lay.stamp_a)))
+            buildstamp._write(os.path.join(dst, buildstamp.SEED),
+                              {'a': buildstamp.stamp_id(stamp), 'from': stamp['commit'], 'fork': fork})
     except TimeoutError:
-        return f"main's Stage A is being rebuilt (build lock held), not copied: the first build is {cmd} ab"
-    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}, {time.time() - t0:.0f} s): "
-            f"build the game with {cmd} b (DS1 ~1 min), or ab after changing tools/")
+        return f"main's Stage A swap lock was held over {wait} s, not copied: the first build is {cmd} ab"
+    behind = '' if stamp['commit'] == fork[:len(stamp['commit'])] else f', fork {fork[:8]}'
+    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}{behind}, {time.time() - t0:.0f} s): "
+            f"build the game with {cmd} b (DS1 ~1 min), or ab after changing a Stage A input in tools/")
 
 
 def remove_worktree(c):
