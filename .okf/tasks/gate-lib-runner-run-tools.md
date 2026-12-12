@@ -3,10 +3,11 @@ type: task
 title: 'Finish gate: count tools/lib_ticks as a run tool, and key receipts on the tree''s own scope rules'
 description: 'A change to the library runner (tools/lib_ticks.py, tools/lib_ticks/logic_runner.cpp) passes finish with no gate, though 18 "runner": "lib" scenarios run on it. Add it to buildstamp.RUN_TOOLS, and make receipt.key read RUN_TOOLS from the tree, as it does NOT_BUILD, so a branch that changes RUN_TOOLS can still finish.'
 status: draft
-task_state: open
+task_state: done
 parent: gemrb-live-mcp
 priority: 3
 size: S
+verify_none: gate tooling only (receipt.py --selftest covers it); no game input or scenario changes
 touches: [tools/buildstamp.py, tools/receipt.py]
 tags: [harness, testing, gate]
 generated:
@@ -46,3 +47,6 @@ main first (3dab69c8). So the bug is any scope rule read from the running code, 
 ## Done when
 `touched_inputs(['tools/lib_ticks/logic_runner.cpp'])` returns it; the receipt selftest covers a RUN_TOOLS change;
 a later branch touching `tools/lib_ticks/` gets gated for DS1 and DS2 and finishes.
+
+## Result
+Done 2026-12-12. `buildstamp.RUN_TOOLS` gains `'tools/lib_ticks'`; scope rules live in `buildstamp.SCOPE_RULES` (`INPUTS`, new `SUITE_ONLY = ('tests',)`, `NOT_BUILD`, `RUN_TOOLS`; `in_top()` replaces the hard-coded `receipt.TOP` / `art/items3d/` and `touched_inputs`' literal). `receipt.tree_rules(tree)` reads them all in one AST pass of the tree's `buildstamp.py` (running values as fallback); `key()` uses them, and `touched_games` counts a path in scope under either side's rules (like the modules). Evidence: `receipt.py --selftest` OK, with new cases for a branch adding a RUN_TOOLS prefix and a top-level INPUTS folder (refused without a receipt, merges on its worktree receipt, a later edit makes it stale); `touched_inputs(['tools/lib_ticks/logic_runner.cpp', 'tools/lib_ticks.py'])` returns both; a throwaway commit editing `logic_runner.cpp` on this branch gives `touched_games` = ['ds1', 'ds2']. This branch itself needs no receipt (see the gate run below).
