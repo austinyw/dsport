@@ -129,6 +129,7 @@ def LabelledBox(win, cid, box_cid, x, y, w, h, label):
 
 
 SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # storeui's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
+SCROLLBAR_ID = 9100  # its id in the generic 'control' group (Main.py's SBGLOB took -1: a second -1 is a null ref)
 
 
 def TextArea(win, cid, x, y, w, h, font="NORMAL"):
@@ -141,7 +142,7 @@ def TextArea(win, cid, x, y, w, h, font="NORMAL"):
 	demo = GemRB.GetView("DSSBDEMO") or GemRB.GetView("SBGLOB")
 	ds = GemRB.GetView("DSSBGLOB")
 	if not ds and GemRB.HasResource(SCROLLBAR[0], RES_BAM):
-		ds = GemRB.CreateView(-1, IE_GUI_SCROLLBAR, {'x': 0, 'y': 0, 'w': 20, 'h': 0}, SCROLLBAR)
+		ds = GemRB.CreateView(SCROLLBAR_ID, IE_GUI_SCROLLBAR, {'x': 0, 'y': 0, 'w': 20, 'h': 0}, SCROLLBAR)
 		ds.AddAlias("DSSBGLOB")
 	if not ds:
 		print("[DSUIMix] no scrollbar %s" % SCROLLBAR[0])
