@@ -19,6 +19,15 @@
 //                WATCH name               print this global at END (scenario "watch")
 //                END                      the scenario is over
 //   [first]    index of the first SCN to run (tools/lib_runner.py restarts after a crash with the next one)
+//   <commands> "-": interactive (task gemrb-live-mcp, tools/gemrb_mcp.py): commands come from stdin, every
+//              command is live (no SCN needed), and each reply ends with "RUN ready". Extra commands there:
+//                NEW                      a new game (as SCN, without a scenario name)
+//                ACTORS                   the current area's actors, one "RUN actor" line each
+//                ACTOR name               one actor in full: stats, scripts, dialog, action queue, locals
+//                GLOBALS [prefix]         the game's globals (names starting with prefix, case ignored)
+//                EVAL who trigger         a trigger in the context of who (0 / area, PlayerN, n, a script name)
+//                DOAS who action          an action on who, as DO but who may be a script name
+//                AREAINFO                 the current area: name, game time, dialog/fade state, actor count
 // Prints "RUN ..." lines: scn, area, travel (a later area's actors given their map), expect ok/FAIL,
 // until ok/TIMEOUT, error, crash, end (with times).
 //
@@ -38,9 +47,11 @@
 #include "InterfaceConfig.h"
 #include "Logging/Loggers/Stdio.h"
 #include "Logging/Logging.h"
+#include "Inventory.h"
 #include "Map.h"
 #include "ScriptEngine.h"
 #include "Scriptable/Actor.h"
+#include "Strings/StringConversion.h"
 #include "TableMgr.h"
 #include "ie_stats.h"
 
@@ -48,7 +59,9 @@
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
 
+#include <algorithm>
 #include <atomic>
+#include <iostream>
 #include <chrono>
 #include <clocale>
 #include <cstdio>
@@ -135,6 +148,16 @@ struct UpdateScriptsTag {
 	friend type Member(UpdateScriptsTag);
 };
 template struct MemberOf<UpdateScriptsTag, &Interface::update_scripts>;
+// Scriptable::actionQueue (protected): the interactive ACTOR/ACTORS commands report its length.
+struct ActionQueueTag {
+	using type = std::list<Action*> Scriptable::*;
+	friend type Member(ActionQueueTag);
+};
+template struct MemberOf<ActionQueueTag, &Scriptable::actionQueue>;
+static size_t Queued(const Scriptable* s)
+{
+	return (s->*Member(ActionQueueTag())).size();
+}
 // GlobalTimer's fade and shake state (private): the runner steps the fade as GlobalTimer::DoFadeStep does,
 // without its WindowManager writes (no window manager in library mode). See LibTimerStep.
 #define GLOBALTIMER_MEMBER(Tag, Type, name) \
@@ -556,6 +579,110 @@ struct Runner {
 		return map && GameScript::EvaluateString(map, trigger.c_str()) != 0;
 	}
 
+	// Interactive mode: who is 0 or "area" (the current area), PlayerN or a party slot number, or a script name
+	// in the current area.
+	Scriptable* Named(const std::string& who)
+	{
+		Game* game = core->GetGame();
+		Map* map = game->GetCurrentArea();
+		if (who.empty() || who == "0" || who == "area") return map;
+		if (std::all_of(who.begin(), who.end(), ::isdigit)) return Who(std::atoi(who.c_str()));
+		if (who.size() > 6 && _strnicmp(who.c_str(), "Player", 6) == 0) return Who(std::atoi(who.c_str() + 6));
+		return map ? map->GetActor(ieVariable(who), 0) : nullptr;
+	}
+
+	static std::string Name(const Actor* a)
+	{
+		std::string s = MBStringFromString(a->GetName());
+		for (char& c : s) {
+			if (c == '"') c = '\'';
+		}
+		return s;
+	}
+
+	void ActorLine(const Actor* a)
+	{
+		std::printf("RUN actor %s name=\"%s\" pos=%d,%d hp=%d/%d ea=%u general=%u race=%u class=%u level=%u state=%x "
+			    "stance=%d party=%d actions=%d dialog=%s script=%s\n",
+			    a->GetScriptName().c_str(), Name(a).c_str(), a->Pos.x, a->Pos.y, int(a->GetStat(IE_HITPOINTS)),
+			    int(a->GetStat(IE_MAXHITPOINTS)), unsigned(a->GetStat(IE_EA)), unsigned(a->GetStat(IE_GENERAL)),
+			    unsigned(a->GetStat(IE_RACE)), unsigned(a->GetStat(IE_CLASS)), unsigned(a->GetStat(IE_LEVEL)),
+			    unsigned(a->GetStat(IE_STATE_ID)), int(a->GetStance()), int(a->InParty),
+			    int(Queued(a)) + (a->GetCurrentAction() != nullptr), a->GetDialog(GD_NORMAL).c_str(),
+			    a->GetScript(0).c_str());
+	}
+
+	void Actors()
+	{
+		Map* map = core->GetGame()->GetCurrentArea();
+		if (!map) {
+			Error("no current area");
+			return;
+		}
+		for (int i = 0, n = map->GetActorCount(true); i < n; ++i) {
+			const Actor* a = map->GetActor(i, true);
+			if (a) ActorLine(a);
+		}
+	}
+
+	void ActorFull(const std::string& who)
+	{
+		const Scriptable* s = Named(who);
+		const Actor* a = s ? Scriptable::As<Actor>(s) : nullptr;
+		if (!a) {
+			Error("no actor " + who);
+			return;
+		}
+		ActorLine(a);
+		std::printf("RUN actor_ac %d gid=%u internal=%x\n", int(a->GetStat(IE_ARMORCLASS)), unsigned(a->GetGlobalID()),
+			    unsigned(a->GetInternalFlag()));
+		std::string scripts;
+		for (int i = 0; i < 8; i++) {
+			ResRef r = a->GetScript(i);
+			if (!r.IsEmpty()) scripts += " " + std::to_string(i) + "=" + r.c_str();
+		}
+		std::printf("RUN actor_scripts%s\n", scripts.c_str());
+		const Action* cur = a->GetCurrentAction();
+		std::printf("RUN actor_action current=%d queued=%zu\n", cur ? int(cur->actionID) : -1, Queued(a));
+		// the inventory: every filled slot, the equipped weapon slot marked (Inventory::GetEquippedSlot)
+		const int equipped = a->inventory.GetEquippedSlot();
+		for (int i = 0, n = a->inventory.GetSlotCount(); i < n; ++i) {
+			const CREItem* it = a->inventory.GetSlotItem(static_cast<ieDword>(i));
+			if (it) {
+				std::printf("RUN actor_item slot=%d %s flags=%x%s\n", i, it->ItemResRef.c_str(), unsigned(it->Flags),
+					    i == equipped ? " equipped-weapon" : "");
+			}
+		}
+		for (const auto& [name, value] : a->locals) {
+			std::printf("RUN actor_local %s=%u\n", name.c_str(), unsigned(value));
+		}
+	}
+
+	void Globals(const std::string& prefix)
+	{
+		std::vector<std::pair<std::string, ieDword>> rows;
+		for (const auto& [name, value] : core->GetGame()->locals) {
+			if (prefix.empty() || _strnicmp(name.c_str(), prefix.c_str(), prefix.size()) == 0) {
+				rows.emplace_back(name.c_str(), value);
+			}
+		}
+		std::sort(rows.begin(), rows.end());
+		for (const auto& [name, value] : rows) {
+			std::printf("RUN global %s=%u\n", name.c_str(), unsigned(value));
+		}
+	}
+
+	void AreaInfo()
+	{
+		Game* game = core->GetGame();
+		Map* map = game->GetCurrentArea();
+		const GameControl* gc = core->GetGameControl();
+		std::printf("RUN areainfo area=%s gametime=%u party=%d actors=%d dialog=%d frozen=%d fading=%d\n",
+			    map ? map->GetScriptRef().c_str() : "-", unsigned(game->GameTime), game->GetPartySize(false),
+			    map ? map->GetActorCount(true) : 0, gc ? int(gc->InDialog()) : 0,
+			    gc ? int((gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS) != 0) : 0, int(core->timer.IsFading()));
+	}
+
 	void NewGame()
 	{
 		viewArea = nullptr;
@@ -703,6 +830,30 @@ struct Runner {
 			std::printf("RUN info %s: anims=%d frame=%d/%d end=%d\n", cmd[1].c_str(), ca != nullptr,
 				    first ? int(first->GetCurrentFrameIndex()) : -1, first ? int(first->GetFrameCount()) : -1,
 				    first ? int(first->endReached) : -1);
+		} else if (op == "ACTORS") {
+			Actors();
+		} else if (op == "ACTOR") {
+			ActorFull(cmd.size() > 1 ? cmd[1] : "");
+		} else if (op == "GLOBALS") {
+			Globals(cmd.size() > 1 ? cmd[1] : "");
+		} else if (op == "AREAINFO") {
+			AreaInfo();
+		} else if (op == "EVAL") {
+			auto a = Split(cmd[1], 2);
+			Scriptable* who = Named(a[0]);
+			if (!who || a.size() < 2) {
+				Error("no scriptable " + a[0]);
+				return;
+			}
+			std::printf("RUN eval %d %s\n", GameScript::EvaluateString(who, a[1].c_str()) != 0, a[1].c_str());
+		} else if (op == "DOAS") {
+			auto a = Split(cmd[1], 2);
+			Scriptable* who = Named(a[0]);
+			if (!who || a.size() < 2) {
+				Error("no scriptable " + a[0]);
+				return;
+			}
+			Exec(who, a[1]);
 		} else if (op == "WATCH") {
 			watch.push_back(cmd[1]);
 		} else if (op == "TICKS") {
@@ -737,8 +888,11 @@ int main(int argc, char** argv)
 	}
 	setlocale(LC_ALL, "");
 	int first = argc > 3 ? std::atoi(argv[3]) : 0;
-	std::ifstream in(argv[2]);
-	if (!in) {
+	const bool live = std::strcmp(argv[2], "-") == 0;
+	std::ifstream file;
+	if (!live) file.open(argv[2]);
+	std::istream& in = live ? std::cin : file;
+	if (!live && !file) {
 		std::fprintf(stderr, "logic_runner: cannot read %s\n", argv[2]);
 		return 2;
 	}
@@ -768,6 +922,37 @@ int main(int argc, char** argv)
 	run.stub = std::make_shared<NullScriptEngine>();
 	run.gemrb->*Member(GuiScriptTag()) = run.stub;
 	std::printf("RUN init_s=%.3f\n", Seconds(tInit));
+
+	if (live) {
+		// one reply block per command, ended by "RUN ready" after the command's log lines (DrainLogs)
+		std::printf("RUN ready\n");
+		std::fflush(stdout);
+		std::string line;
+		bool started = false;
+		while (std::getline(in, line)) {
+			if (!line.empty() && line.back() == '\r') line.pop_back();
+			if (line == "QUIT") break;
+			if (line == "NEW" || line.rfind("SCN\t", 0) == 0) {
+				run.scn = line == "NEW" ? "live" : line.substr(4);
+				run.fails = 0;
+				run.ticks = 0;
+				run.setup = -1;
+				run.t0 = Clock::now();
+				run.NewGame();
+				started = true;
+			} else if (!line.empty() && line != "END") {
+				if (!started) {
+					run.Error("no game: send NEW first");
+				} else {
+					run.Line(line);
+				}
+			}
+			DrainLogs();
+			std::printf("RUN ready\n");
+			std::fflush(stdout);
+		}
+		TerminateProcess(GetCurrentProcess(), 0);
+	}
 
 	int index = -1;
 	bool active = false;
