@@ -784,12 +784,12 @@ def OpenLevelUpAlloc(mode, title, draft, items, total, pool, on_done):
 
 
 def _RedrawPowers():
-	"""Level-up psionic power picks (DSLevelUp.OpenPowers): a row is one power, 1 = known or picked."""
+	"""Level-up psionic power picks (DSLevelUp.OpenPowers): a row is one power, valued by rank (0 = not known)."""
 	win = A["win"]
 	if not win:
 		return
 	for it in A["items"]:
-		it["val_text"] = "Known" if it["min"] else ("New" if it["val"] else "")
+		it["val_text"] = ("Rank %d" % it["val"]) if it["min"] else ("New" if it["val"] else "")
 	_SyncAllocScroll()
 	RedrawAllocRows()
 	win.GetControl(LBL + 1).SetText("Picks left: %d / %d" % (A["pool"], A["total"]))
