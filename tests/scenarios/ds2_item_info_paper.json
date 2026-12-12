@@ -1,0 +1,44 @@
+{
+  "name": "ds2_item_info_paper",
+  "game": "ds2",
+  "about": "Item info window on paper (task item-info-paper-frame), DS2. Player1 gets DI03212; its item info window (GUIINV window 5 through InventoryCommon.UpdateItemDisplay, as a right click in the inventory) is dressed by DSItemInfo: background DSITEMI (a 513x481 paper sheet from the DSPAP pieces, tools/dialogui.py), labels and description in DS2's ink (113,12,0), the description and its scroll bar moved inside the paper's rims. The shot shows it. Done (control 4) closes it.",
+  "start": {
+    "area": "D2RG01",
+    "pos": [
+      1450,
+      620
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "GemRB.CreateItem(1, 'DI03212')",
+      "label": "Player1 gets DI03212"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import InventoryCommon, DSItemInfo\nfrom ie_slots import SLOT_INVENTORY\ns = [s for s in GemRB.GetSlots(1, SLOT_INVENTORY) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI03212']\nassert s, 'DI03212 not in the inventory'\nit = GemRB.GetSlotItem(1, s[0])\nit['Slot'] = s[0]\nw = GemRB.LoadWindow(5, 'GUIINV')\nw.AddAlias('WIN_ITEMINFO')\nInventoryCommon.UpdateItemDisplay(w, it, 1)\nf = w.GetFrame()\nassert (f['w'], f['h']) == (DSItemInfo.W, DSItemInfo.H), f\nassert w.GetControl(DSItemInfo.TEXT).GetFrame() == DSItemInfo.TEXT_FRAME, 'not dressed: %r' % w.GetControl(DSItemInfo.TEXT).GetFrame()\nassert w.GetControl(DSItemInfo.SCROLL).GetFrame()['x'] == DSItemInfo.SCROLL_X\nassert w.GetControl(0x10000000).QueryText(), 'no item name'\nprint('ITEMINFOPROBE', f)",
+      "label": "the item info window is on the paper sheet (DSITEMI), its description inside the rims"
+    },
+    {
+      "shot": "item_info_paper"
+    },
+    {
+      "press": [
+        "WIN_ITEMINFO",
+        4
+      ],
+      "time": 800
+    },
+    {
+      "py": "assert not GemRB.GetView('WIN_ITEMINFO'), 'Done did not close the item info window'",
+      "retry": 3000,
+      "label": "Done closes it"
+    }
+  ]
+}
