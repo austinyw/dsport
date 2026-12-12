@@ -198,6 +198,34 @@ class Ctx:
             self.toggles = set()
         self.toggles.add(door.name)
 
+    def toggle_sets(self):
+        """(objects whose toggled state has its own resting picture and is no door: doors.scenery_frames,
+        objects placed as actors in an area or in the storage region 0xFF) for toggle_actor."""
+        if not hasattr(self, '_toggle_sets'):
+            import doors
+            from region import Game, Region
+            game = Game(os.path.dirname(self.g.path))
+            pics = frozenset(o for o in game.objex.types.get('OJFF', {})
+                             if not doors.is_door(game, o) and doors.scenery_frames(game, o) is not None)
+            placed = {act['oid'] for a in self.areas.values() for act in getattr(a, 'actors', ())
+                      if act.get('oid', 0) > 0}
+            if 0xFF in game.region_files():
+                placed |= {abs(e[4]) for e in Region(game, 0xFF).etab}
+            self._toggle_sets = (pics, frozenset(placed))
+        return self._toggle_sets
+
+    def toggle_actor(self, oid):
+        """REQUEST 5 on object `oid`: True when it is an actor with a toggled picture (placed as an actor, kept
+        in storage or created by a script; toggle_sets), recorded in self.toggle_actors so the build writes
+        its second animation (actors.ActorBuilder.build_toggled)."""
+        pics, placed = self.toggle_sets()
+        if oid not in pics or (oid not in placed and oid not in self.creatures):
+            return False
+        if not hasattr(self, 'toggle_actors'):
+            self.toggle_actors = set()
+        self.toggle_actors.add(oid)
+        return True
+
     def cell_door(self, r, x, y):
         """Hidden ARE door over GMAP cell (x, y) of region r (BLOCK/UNBLOCK_CELL), recorded in self.cell_doors
         so the build adds it (rgn2area.add_cell_doors)."""
@@ -461,7 +489,8 @@ class _AreaLite:
         self.crop = crop
 
 
-def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game):
+def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game,
+                 toggle_sets=None):
     """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
     global _WCTX
     sys.setrecursionlimit(20000)
@@ -470,6 +499,8 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     w = Ctx(g, areas_lite, scale, audio=audio, records=records, item_types=it,
             sound_prefix=sound_prefix, game=game)
     w._doors = doors_map
+    if toggle_sets is not None:
+        w._toggle_sets = toggle_sets
     w._reg_chunk_info = {}
     w._reg_graph_reads = {}
     w._reg_live = {}
@@ -560,6 +591,13 @@ class _RecordCtx:
 
     def toggle(self, door):
         self._log.append(('toggle', door.name, None))
+
+    def toggle_actor(self, oid):
+        pics, placed = self._base.toggle_sets()
+        ok = oid in pics and (oid in placed or oid in self.creatures)
+        if ok:
+            self._log.append(('toggle_actor', oid, None))
+        return ok
 
     def cell_door(self, r, x, y):
         self._log.append(('cell_door', (r, x, y), None))
@@ -688,7 +726,7 @@ def open_pool(ctx, workers):
     areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
     init_args = (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-                 ctx.scale, audio, ctx.sound_prefix, ctx.game)
+                 ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
     return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=init_args)
 
 
@@ -787,6 +825,10 @@ def _apply_log(ctx, log, tra_list, deltas):
             if not hasattr(ctx, 'toggles'):
                 ctx.toggles = set()
             ctx.toggles.add(args)
+        elif kind == 'toggle_actor':
+            if not hasattr(ctx, 'toggle_actors'):
+                ctx.toggle_actors = set()
+            ctx.toggle_actors.add(args)
         elif kind == 'cell_door':
             ctx.cell_door(*args)
         elif kind == 'cell_sight':

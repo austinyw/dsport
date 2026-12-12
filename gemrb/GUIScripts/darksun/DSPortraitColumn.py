@@ -8,7 +8,8 @@
 #   shift/ctrl click add to / take from the selection
 #   double click     open the inventory on that PC (BG2)
 #   hover            the PC's feet circle flashes on the map
-# The selected PCs get a gold rim; the face darkens bottom-up with lost HP (the BG2 blood overlay).
+# The selected PCs get a gold rim; the face darkens bottom-up with lost HP (the BG2 blood overlay); a PC who
+# can level up (DSLevelUp.CanLevelUp) gets a gold "UP" left of the face's top and "Can level up" in its tooltip.
 #
 # Hide / show (task portrait-column-hides-area-edge): the view scrolls only 64 px past an area's east edge
 # (GameControl::MoveViewportTo), so the column hides an area's last 86 px (edge exits). The V key (keymap.ini
@@ -23,6 +24,7 @@ import GemRB
 import GUICommon
 import GUICommonWindows
 import DSUIMix
+import DSLevelUp
 from GUIDefines import *
 from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_STATE_ID, STATE_DEAD, STATE_PETRIFIED, STATE_HELPLESS,
                       STATE_PANIC, STATE_POISONED)
@@ -36,6 +38,9 @@ LINE_H = 18            # the HP line under the frame
 GAP = 14               # between slots, at most (less when the column is short: 720 px screens)
 LABEL_BASE = 200       # HP line label of PC n: LABEL_BASE + n; the portrait button of PC n: n - 1
 FRAME_BASE = 100       # the frame over PC n's face: FRAME_BASE + n
+LEVEL_BASE = 300       # PC n's level-up mark: LEVEL_BASE + n
+LEVEL_MARK = "UP"      # the level-up mark, gold left of the face's top (task levelup-portrait-flag; the DS
+LEVEL_W, LEVEL_H = 22, 24   # font's "+" is a 3 px dot, too small for BG2's "+")
 SEL_RIMS = (0, 1)      # the selection rim: border k, inset k px
 GOLD = {'r': 255, 'g': 204, 'b': 0, 'a': 255}      # the DSI icons' selected rim
 YELLOW = {'r': 255, 'g': 230, 'b': 40}             # DS1's HP line (inventory, "54/54 Okay")
@@ -52,6 +57,32 @@ Hidden = False
 # STATE_ID bits (ie_stats STATE_*) shown instead of "Okay", first match wins
 STATUS = ((STATE_DEAD, "Dead"), (STATE_PETRIFIED, "Stone"), (STATE_HELPLESS, "Helpless"),
           (STATE_PANIC, "Panic"), (STATE_POISONED, "Poisoned"))
+
+
+LINE_W = COL_W - DSUIMix.RIM - 4   # the HP line's width (x 4 to the right rim)
+# DSFONT's glyph widths (Dark Sun FONT 100 at 2x, tools/fonts.py; the only font): 12 px unless listed. GemRB's
+# Python cannot measure text, and a single-line label cuts what does not fit at a word (task
+# ui-portrait-column-hp-line-width: "165/165 Okay" is 138 px and showed as "165/165").
+GLYPH_W, GLYPH_W_DEFAULT = {' ': 8, '!': 8, '$': 14, '*': 8, '+': 8, ',': 8, '.': 8, ':': 8, ';': 8, '?': 10,
+                            'I': 8, '^': 14, 'f': 10, 'h': 10, 'i': 4, 'j': 8, 'k': 10, 'l': 4, 'n': 10,
+                            'r': 10, 's': 10, 't': 10, 'u': 10, '|': 14}, 12
+SHORT = {"Poisoned": "Poison"}   # a status word's short form, for a line that does not fit
+
+
+def TextWidth(text):
+	"""-> text's width in px in the HP line's font (DSFONT)."""
+	return sum(GLYPH_W.get(c, GLYPH_W_DEFAULT) for c in text)
+
+
+def HPLine(hp, hp_max, status, width=LINE_W):
+	"""-> the first of "hp/max Status", "hp/max" (Okay only: the yellow colour says it), "hp Status",
+	"hp Short" (SHORT), "Status" that fits width px."""
+	word = SHORT.get(status, status)
+	lines = ["%d/%d %s" % (hp, hp_max, status)]
+	if status == "Okay":
+		lines.append("%d/%d" % (hp, hp_max))
+	lines += ["%d %s" % (hp, status), "%d %s" % (hp, word), word]
+	return next((s for s in lines if TextWidth(s) <= width), word)
 
 
 def Slots():
@@ -125,9 +156,15 @@ def _Slot(win, i, pitch):
 	rim.SetBackground(DSUIMix.PORTRAIT_FRAME)
 	for k in SEL_RIMS:   # a 2 px gold rim on the frame's edge
 		rim.SetBorder(k, GOLD, 0, 0, rim.GetInsetFrame(k, k, k, k))
-	label = win.CreateLabel(LABEL_BASE + pc, 4, y + FRAME_H, COL_W - DSUIMix.RIM - 4, LINE_H, "NORMAL", "",
+	label = win.CreateLabel(LABEL_BASE + pc, 4, y + FRAME_H, LINE_W, LINE_H, "NORMAL", "",
 	                        IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 	label.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+	# the level-up mark, in the free strip left of the frame's top: a label over the face or the frame is
+	# never drawn (tried: any size, text or colour, even after the window moved)
+	mark = win.CreateLabel(LEVEL_BASE + pc, 2, y + 2, max(LEVEL_W, x - 2), LEVEL_H, "NORMAL", LEVEL_MARK,
+	                       IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
+	mark.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+	mark.SetVisible(False)
 
 
 def Open():
@@ -236,6 +273,9 @@ def Update():
 		label.SetVisible(shown)
 		rim.SetVisible(shown)
 		if not shown:
+			mark = win.GetControl(LEVEL_BASE + pc)
+			if mark:
+				mark.SetVisible(False)
 			continue
 		btn.SetPicture(Face(pc), "NOPORTSM")
 		hp, hp_max = GemRB.GetPlayerStat(pc, IE_HITPOINTS), GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS)
@@ -245,10 +285,15 @@ def Update():
 		else:
 			ratio = max(0.0, min(1.0, hp / float(hp_max))) if hp_max > 0 else 0.0
 			btn.SetOverlay(ratio, BLOOD_DARK, BLOOD)
-		line = "%d/%d %s" % (hp, hp_max, status)
+		line = HPLine(hp, hp_max, status)
 		label.SetText(line)
 		label.SetColor(YELLOW if status == "Okay" else GREY)
-		btn.SetTooltip(GemRB.GetPlayerName(pc, 1) + "\n" + line)
+		can_level = status != "Dead" and DSLevelUp.CanLevelUp(pc)
+		mark = win.GetControl(LEVEL_BASE + pc)
+		if mark:
+			mark.SetColor(GOLD)   # after the text: a colour set before it is lost (the HP line's order too)
+			mark.SetVisible(can_level)
+		btn.SetTooltip(GemRB.GetPlayerName(pc, 1) + "\n" + line + ("\nCan level up" if can_level else ""))
 		for k in SEL_RIMS:
 			rim.EnableBorder(k, GemRB.GameIsPCSelected(pc))
 

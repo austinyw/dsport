@@ -480,6 +480,8 @@ def _who_actions(who, action):
 
 MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
 BIT_XOR = 3                      # GemRB BitOp XOR (globals.h), for BitGlobal
+ANIMATION_ID_STAT = 205          # GemRB IE_ANIMATION_ID (includes/ie_stats.h), for ChangeStat
+TOGGLE_ANIM_ADD = -0x8000        # ChangeStat step flipping an actor's animation id (actors.TOGGLE_ANIM_STEP)
 
 
 def _money_var(e, chunk):
@@ -964,8 +966,28 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
-            oid = _object_id(ins.args[1])
+            oid = _static_object_id(ins.args[1], env, chunk)
+            if oid is None:                 # gname[8] of an object-trigger handler or after RANGE, ...
+                oid = C.obj_id(ins.args[1], env, chunk)
             door = ctx.door(oid) if oid is not None else None
+            who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
+            if who and oid == owner_id(('var', 'gname', 6), ctx, env):
+                # the object running the handler toggles itself (an attacked lava bubble 2006, placed 49 times):
+                # refer to it as gname[6] does (Myself in its own script), not by a name every copy shares
+                who = _obj_ref(('var', 'gname', 6), env, chunk, ctx) or who
+            if who and ctx.toggle_actor(oid):
+                # an actor (a creature-hosted object, or one a script creates): its toggled picture is a second
+                # animation 0x8000 above its own (actors.ActorBuilder.build_toggled). GemRB masks the animation
+                # id to 16 bits (Actor::SetAnimationID), so adding -0x8000 flips between the two with no state to
+                # test: 0x7xxx -> 0xFFFFFxxx (0xFxxx) -> 0xFFFF7xxx (0x7xxx) -> ... Adding +0x8000 would not: the
+                # stat is clamped to 65535 unless negative as signed (Actor::ClampStat). ChangeStat takes its
+                # target itself, so no ActionOverride clears the actor's queue
+                return [f'ChangeStat({who},{ANIMATION_ID_STAT},{TOGGLE_ANIM_ADD},1)'], None
+            if oid is not None and door is None and oid not in ctx.toggle_sets()[0]:
+                # no second resting picture (no SCMD toggle sequence, or it ends on the rest frame: 62, 2257,
+                # 1108, 1252): DS plays the sequence once and sets object flag 0x40, which no GPL reads (the one
+                # BITSNOOP(.., 64) tests gnum[32]), so only the passing animation is lost
+                return [], None
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
                 # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)

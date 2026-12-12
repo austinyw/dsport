@@ -5,6 +5,12 @@
 # XP reaches a new level; it opens a DS stone window with the gains, and buttons for the new proficiency slots
 # and thief points (chargen's allocator, DSCharGenScreens.OpenLevelUpAlloc). Done applies everything.
 #
+# Psionic powers (task levelup-training-powers-spells): DS1's Training box gives one pick per psionicist level
+# (psionics.md "Level-up": WIND 17501 "PICK A PSIONIC POWER", a new power of any discipline or a known one a rank
+# higher). A pick is a new power or a known one's rank + 1 (DSPsionics.RaiseRank; the Powers button, the same
+# allocator, one pick per power a level-up), at most as many picks as rows that can take one. DS1 gives no spell picks to take over: the port keeps BG2's spellbook (a preserver
+# learns from scrolls, a priest knows every spell of its levels; ds-spell-known-casts rejected).
+#
 # The numbers come from the port's tables by the rules pregens.py writes them with (character-rules: best member
 # THAC0 and saves at its level, racial saves at CON), not through the shared LevelUp.py's LUCommon calls: a dual's
 # old class stays inactive and gives no HP until the new class passes it (as BG2), and the HP roll happens once,
@@ -13,7 +19,7 @@
 #   Members(pc)   -> [{row, stat, level, active}]: the classes in the class row's order (IE_LEVEL..3)
 #   Plan(pc)      -> the gains, or None when no class levels (HP rolled here, once)
 #   CanLevelUp(pc)
-#   Commit(pc, plan, profs=None, skills=None)   apply a plan (scenarios call it with the allocator's picks)
+#   Commit(pc, plan, profs=None, skills=None, powers=None)   apply a plan (scenarios call it with the picks)
 #   Open(pc) / Close()
 import GemRB
 import GUICommon
@@ -28,12 +34,13 @@ W, H = 680, 520
 PAD = 30
 BTN_W, BTN_H = 130, 40
 TITLE_ID, NEWS_ID = 1, 2
-PROFS_ID, SKILLS_ID, DONE_ID, CANCEL_ID = 20, 21, 22, 23
+PROFS_ID, SKILLS_ID, DONE_ID, CANCEL_ID, POWERS_ID = 20, 21, 22, 23, 24
+PSIONICIST = "CLASS13"   # the psionicist's class row (character-rules: the spare slot CLASS13)
 YELLOW = {'r': 255, 'g': 230, 'b': 40}
 LEVEL_STATS = (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)
 SAVE_NAMES = ("Paralysis, Poison, Death", "Rod, Staff, Wand", "Petrification, Polymorph", "Breath Weapon", "Spell")
 
-S = {"pc": 0, "plan": None, "profs": None, "skills": None}
+S = {"pc": 0, "plan": None, "profs": None, "skills": None, "powers": None}
 
 
 def _T(name):
@@ -156,8 +163,32 @@ def ThiefPoints(row, members, old, new):
 	return 0
 
 
+def Powers(pc):
+	"""-> [{spl, name, discipline, desc, known}] every psionic power of dspsion.2da, in its order."""
+	from GUIDefines import IE_SPELL_TYPE_INNATE
+	known = {GemRB.GetKnownSpell(pc, IE_SPELL_TYPE_INNATE, 0, i)["SpellResRef"].upper()
+	         for i in range(GemRB.GetKnownSpellsCount(pc, IE_SPELL_TYPE_INNATE, 0))}
+	T = _T("dspsion")
+	out = []
+	for i in range(T.GetRowCount()):
+		row = T.GetRowName(i)
+		spl = T.GetValue(row, "SPL", GTV_STR).upper()
+		out.append({"spl": spl, "name": GemRB.GetString(T.GetValue(row, "NAME_REF", GTV_INT)),
+		            "discipline": T.GetValue(row, "DISCIPLINE", GTV_STR),
+		            "desc": GemRB.GetString(T.GetValue(row, "DESC_REF", GTV_INT)), "known": spl in known})
+	return out
+
+
+def PowerPicks(pc, members, old, new):
+	"""DS1's Training: one psionic power pick per psionicist level gained, at most the rows that can take one (a
+	new power, or a known one below DSPsionics.MAX_RANK)."""
+	gained = sum(b - a for m, a, b in zip(members, old, new) if m["row"] == PSIONICIST)
+	return min(gained, len([it for it in PowerItems(pc) if it["max"] > it["min"]])) if gained else 0
+
+
 def Plan(pc):
-	"""-> {'members', 'old', 'new', 'hp', 'thac0', 'saves', 'profs', 'skills'} or None (nothing to gain)."""
+	"""-> {'members', 'old', 'new', 'hp', 'thac0', 'saves', 'profs', 'skills', 'lore', 'powers'} or None (nothing
+	to gain)."""
 	members = Members(pc)
 	new = NewLevels(pc, members)
 	old = [m["level"] for m in members]
@@ -172,15 +203,18 @@ def Plan(pc):
 	        "profs": max(0, ProfSlots(row, act_new) - ProfSlots(row, act_old)),
 	        "skills": ThiefPoints(row, members, old, new),
 	        # lore.2da RATE per gained level of each class (party-lore-rule; LUCommon.SetupLore's rule)
-	        "lore": sum(_T("lore").GetValue(m["row"], "RATE", GTV_INT) * (b - a) for m, a, b in zip(members, old, new))}
-	print("[DSLevelUp] plan PC %d %s: levels %s -> %s, HP +%d, THAC0 %d, saves %s, prof slots +%d, thief points +%d"
-	      % (pc, row, old, new, plan["hp"], plan["thac0"], plan["saves"], plan["profs"], plan["skills"]))
+	        "lore": sum(_T("lore").GetValue(m["row"], "RATE", GTV_INT) * (b - a) for m, a, b in zip(members, old, new)),
+	        "powers": PowerPicks(pc, members, old, new)}
+	print("[DSLevelUp] plan PC %d %s: levels %s -> %s, HP +%d, THAC0 %d, saves %s, prof slots +%d, thief points +%d, "
+	      "power picks +%d" % (pc, row, old, new, plan["hp"], plan["thac0"], plan["saves"], plan["profs"],
+	                           plan["skills"], plan["powers"]))
 	return plan
 
 
-def Commit(pc, plan, profs=None, skills=None):
+def Commit(pc, plan, profs=None, skills=None, powers=None):
 	"""Apply `plan`: levels, max and current HP, THAC0, lore, saves, the picked proficiency stars ({weapprof row:
-	stars}) and thief skill values ({skills row: base value}), then the classes' spell slots."""
+	stars}), thief skill values ({skills row: base value}) and psionic powers ([SPL]; learned as chargen teaches
+	them, DSPsionics readies them on first sight), then the classes' spell slots."""
 	for m, n in zip(plan["members"], plan["new"]):
 		GemRB.SetPlayerStat(pc, m["stat"], n)
 	GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1) + plan["hp"])
@@ -197,6 +231,14 @@ def Commit(pc, plan, profs=None, skills=None):
 	S_ = _T("skills")
 	for srow, val in (skills or {}).items():
 		GemRB.SetPlayerStat(pc, S_.GetValue(srow, "ID", GTV_INT), val)
+	known = {p["spl"] for p in Powers(pc) if p["known"]}
+	for spl in (powers or [])[:plan["powers"]]:
+		if spl.upper() in known:   # a known power studied again: a rank higher
+			import DSPsionics
+			DSPsionics.RaiseRank(pc, spl.upper())
+			continue
+		GemRB.LearnSpell(pc, spl, 0)
+		print("[DSLevelUp] PC %d learned power %s" % (pc, spl))
 	import DSSpellbook
 	DSSpellbook.SetupSlots(pc)
 	print("[DSLevelUp] PC %d now %s" % (pc, [GemRB.GetPlayerStat(pc, s) for s in LEVEL_STATS]))
@@ -285,12 +327,42 @@ def OpenSkills():
 	Scr.OpenLevelUpAlloc("thief_skills", "Thief Skills", draft, items, plan["skills"], pool, done)
 
 
+def PowerItems(pc):
+	"""Allocator rows: every psionic power, valued by rank; a known one from its rank (min) to a rank higher (below
+	DSPsionics.MAX_RANK), a new one 0..1. One pick per row a level-up."""
+	import DSPsionics
+	got = S["powers"] or []
+	items = []
+	for p in Powers(pc):
+		have = DSPsionics.Rank(pc, p["spl"]) if p["known"] else 0
+		items.append({"key": p["spl"], "label": p["name"], "val": have + (p["spl"] in got), "min": have,
+		              "max": min(have + 1, DSPsionics.MAX_RANK), "desc": p["desc"], "discipline": p["discipline"],
+		              "stat": 0, "val_text": ""})
+	return items
+
+
+def OpenPowers():
+	Scr = _screens()
+	pc, plan = S["pc"], S["plan"]
+	draft = _draft(pc)
+	items = PowerItems(pc)
+	pool = plan["powers"] - sum(it["val"] - it["min"] for it in items)
+
+	def done(changed=False):
+		if "powers" in draft:
+			S["powers"] = draft["powers"]
+		_Refresh()
+	Scr.OpenLevelUpAlloc("powers", "Psionic Powers", draft, items, plan["powers"], pool, done)
+
+
 # ------------------------------------------------------------------ window
 
 def _spent(kind):
 	plan = S["plan"]
 	if not plan[kind]:
 		return True
+	if kind == "powers":
+		return len(S["powers"] or []) == plan["powers"]
 	items = (ProfItems if kind == "profs" else SkillItems)(S["pc"])
 	got = S[kind] or {}
 	return sum(max(0, got.get(it["key"], it["min"]) - it["min"]) for it in items) == plan[kind]
@@ -311,6 +383,8 @@ def News(pc, plan):
 		lines += ["", "Proficiency slots to assign: %d" % plan["profs"]]
 	if plan["skills"]:
 		lines += ["Thief skill points to assign: %d" % plan["skills"]]
+	if plan["powers"]:
+		lines += ["Psionic powers to pick: %d" % plan["powers"]]
 	return "\n".join(lines)
 
 
@@ -321,7 +395,8 @@ def _Refresh():
 	plan = S["plan"]
 	win.GetControl(PROFS_ID).SetVisible(bool(plan["profs"]))
 	win.GetControl(SKILLS_ID).SetVisible(bool(plan["skills"]))
-	ok = _spent("profs") and _spent("skills")
+	win.GetControl(POWERS_ID).SetVisible(bool(plan["powers"]))
+	ok = _spent("profs") and _spent("skills") and _spent("powers")
 	win.GetControl(DONE_ID).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
 	win.Focus()
 
@@ -345,6 +420,8 @@ def _create():
 	news = win.CreateLabel(NEWS_ID, PAD, 64, inner - 2 * PAD, by - 74, "NORMAL", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_TOP)
 	news.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
 	step = (inner - 2 * PAD - BTN_W) // 3
+	# Powers sits top right, beside the gains' short lines: the bottom row already holds four buttons at this width
+	_button(win, POWERS_ID, inner - PAD - BTN_W, 64, "Powers", OpenPowers)
 	_button(win, PROFS_ID, PAD, by, "Proficiencies", OpenProfs)
 	_button(win, SKILLS_ID, PAD + step, by, "Thief Skills", OpenSkills)
 	_button(win, DONE_ID, PAD + 2 * step, by, "Done", Done)
@@ -361,7 +438,7 @@ def Open(pc=None):
 	if not plan:
 		print("[DSLevelUp] PC %d cannot level" % pc)
 		return None
-	S.update(pc=pc, plan=plan, profs=None, skills=None)
+	S.update(pc=pc, plan=plan, profs=None, skills=None, powers=None)
 	win = GemRB.GetView("WIN_LVLUP") or _create()
 	win.GetControl(TITLE_ID).SetText("Level Up: " + GemRB.GetPlayerName(pc, 1))
 	win.GetControl(NEWS_ID).SetText(News(pc, plan))
@@ -379,10 +456,10 @@ def Close():
 
 
 def Done():
-	if not S["plan"] or not (_spent("profs") and _spent("skills")):
+	if not S["plan"] or not (_spent("profs") and _spent("skills") and _spent("powers")):
 		return
 	pc = S["pc"]
-	Commit(pc, S["plan"], S["profs"], S["skills"])
+	Commit(pc, S["plan"], S["profs"], S["skills"], S["powers"])
 	Close()
 	import DSRecord
 	if GemRB.GetView("WIN_REC"):
