@@ -159,6 +159,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     sc, cam = scene()
     index = {}
+    if ONLY and os.path.exists(os.path.join(OUT, 'index.json')):   # --only: the other items' entries stay
+        with open(os.path.join(OUT, 'index.json')) as f:
+            index = json.load(f)
     for name in ONLY or list(rs.GEAR):
         _, _, item_mat = rs.GEAR[name]
         metal = item_mat[2] == 'metal'
