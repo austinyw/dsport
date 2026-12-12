@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 2e73f1e2: **1331** untranslated GPL sites (no change since 57ce75b3); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 141.
+* **DS1** at 89c66f49: **1331** untranslated GPL sites (no change since 2e73f1e2); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 2374f188: **4125** untranslated GPL sites (no change since e6f5d3bb); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 999 of 1213 tasks done (+32 done, +27 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 999 of 1214 tasks done (+32 done, +28 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -107,7 +107,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
-* [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: SDXL-painted textures for the worn Athas look](sprite3d-sd-textures.md) - Paint worn, dusty textures onto the 3D figures with SDXL guided by depth renders from Blender, baked onto the models so every frame and direction stays consistent, without breaking the recolourable clown-colour regions. (P8, M)
 * [Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone](ui3d-panels.md) - Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS's layouts and sizes, so the UI matches the 3D areas; both games. (P8, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
@@ -149,6 +148,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender](upstream-see-myself-invisible-submit.md) - The user pushes pr-see-myself-invisible and opens the issue and PR prepared by upstream-see-myself-invisible; a short session records the links. (P7, XS)
 * [Art 3D: rebuild the D1RG02 canyon in Blender as the area pilot](area3d-pilot.md) - Model one DS1 area (the D1RG02 canyon) in Blender, render it at the figures camera and light, and build it into the game as TIS/WED over the unchanged DS layout, as the proof of the 3D art route. (P8, L)
 * [Rendered sprites: judge the grime pass and pick a level](sprite3d-grime-choice.md) - Look at the grime sheets (human and thri-kreen at grime 0, 0.5 and 1 on the 3D-rebuilt D1RG02) and say whether the worn look is right, which level to ship, or what to change. (P8, S)
+* [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Decide: keep or repaint the magenta pixels of four D2RG3D automap pictures](ds2-automap-magenta-repaint.md) - DS2 itself draws BMP 21625/21626/21650/21651 with magenta in palette slots 48..55 (nothing fills them); the user decides whether the port keeps that or repaints them. (P9, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
@@ -181,6 +181,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: run the four-armed thri-kreen ControlNet sheets](art-concept-thrikreen-four-arms-run.md) - Queue the depth and canny thri-kreen sheets (strengths 0.6-0.8, 3 seeds) over the blockout from art-concept-thrikreen-four-arms while ComfyUI is up, and record which strength gives four arms in all three views. (P7, S, from art-concept-thrikreen-four-arms)
 * [DSO: spot new-art doors by looking at the 2-3 frame sprites](dso-new-art-door-renders.md) - Render frame 0 and the last frame of the 116 unnamed DSO placements whose BMP has 2-3 frames and mark which are doors by eye, so the scenery table can count doors in Altaruk, the ships and Rich Tyr. (P9, S, from dso-new-art-doors)
 * [session.py start prints the TASK brief when it resumes a claim](resume-task-brief.md) - resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share). (P6, S, from task-file-read-check)
+* [Rendered sprites: run TRELLIS on the approved thri-kreen sheet and compare routes](sprite3d-image-to-mesh-trellis-run.md) - With TRELLIS installed in ComfyUI and a thri-kreen concept sheet approved, generate the mesh, fit it with tools/blender/mesh_to_figure.py, and put it next to the scripted and kiln figures on one sheet with the time and licence of each route. (P8, M, from sprite3d-image-to-mesh)
 * [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S, from stage-a-last-good-seed)
 
 ## Done
