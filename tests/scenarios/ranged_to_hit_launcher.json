@@ -1,0 +1,14 @@
+{
+  "name": "ranged_to_hit_launcher",
+  "about": "DS1 ranged to-hit comes from the launcher only (task ranged-material-to-hit-once): DSUN 612E:1359 takes the attack item from the hand slot (612E:234A: an equipped hand item with IT1R range > 1 for a missile attack) and adds its item bonus + material to-hit (6868:0411); the ammo (found by 612E:1FCF) only raises the magic level. GemRB adds the ammo header's THAC0 bonus to the launcher's (Inventory.cpp, launcherTHAC0Bonus), so ammo ITMs must carry no to-hit: Arrows (DI01070) and +1 Arrows (DI02275) have no header THAC0 and no equipped opcode 54 (DS1 ammo base types have no melee/missile/thrown bit, so items.py gives them no weapon header at all; this guards that). Player1 then holds the Bow (DI01017) with no ammo, Arrows and +1 Arrows: the to-hit is the same each time.",
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef itm(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n, fx = struct.unpack_from('<IHI', b, 0x64)\n    eq, neq = struct.unpack_from('<HH', b, 0x6E)\n    hit = [struct.unpack_from('<h', b, ext + 0x38 * i + 0x14)[0] for i in range(n)]\n    ops = [struct.unpack_from('<Hxxi', b, fx + 0x30 * (eq + k)) for k in range(neq)]\n    return hit, [p for o, p in ops if o == 54]\nitems = {res: itm(res) for res in ('DI01017', 'DI01070', 'DI02275')}\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nquiver = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 512)\nout = {}\nfor arrow in (None, 'DI01070', 'DI02275'):\n    for s in (weapon, quiver):\n        if GemRB.GetSlotItem(1, s):\n            GemRB.RemoveItem(1, s)\n    if arrow:\n        GemRB.CreateItem(1, arrow, quiver, 20)\n    GemRB.CreateItem(1, 'DI01017', weapon)\n    GemRB.SetEquippedQuickSlot(1, 0)\n    out[arrow] = dict(GemRB.GetCombatDetails(1, 0)['ToHitStats'])\nprint('[ranged_to_hit_launcher] items %s to-hit %s' % (items, out))\nfor res in ('DI01070', 'DI02275'):\n    assert not any(items[res][0]) and items[res][1] == [], '%s: ammo header THAC0 0, no opcode 54 (DSUN: the launcher only) %s' % (res, items[res])\nassert out[None] == out['DI01070'] == out['DI02275'], 'Bow alone, with Arrows, with +1 Arrows: one to-hit %s' % out",
+      "label": "Arrows and +1 Arrows carry no to-hit (header 0, no opcode 54); the Bow's to-hit is the same with any ammo"
+    }
+  ]
+}
