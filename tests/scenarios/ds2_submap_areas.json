@@ -1,6 +1,6 @@
 {
  "name": "ds2_submap_areas",
- "about": "DS2 sub-map areas (task ds2-submap-area-split): build_ds2.split_submaps writes one area D2<region><index> per sub-map of .okf/reference/ds2-sub-maps.md next to the region areas; the party is moved into each of the 119 sub-areas (LeaveAreaLUA to its Entry, the walkable cell nearest the sub-map's centre) and each one loads.",
+ "about": "DS2 sub-map areas (task ds2-submap-area-split): build_ds2.split_submaps writes one area D2<region><index> per sub-map of .okf/reference/ds2-sub-maps.md next to the region areas; the party is moved into each of the 122 sub-areas (LeaveAreaLUA to its Entry, the walkable cell nearest the sub-map's centre) and each one loads.",
  "game": "ds2",
  "timeout": 360,
  "steps": [
@@ -68,7 +68,7 @@
    "label": "the party is in sub-area D20104"
   },
   {
-   "do": "LeaveAreaLUA(\"D20105\",\"\",[2536.2106],0)",
+   "do": "LeaveAreaLUA(\"D20105\",\"\",[520.330],0)",
    "time": 100
   },
   {
@@ -80,7 +80,19 @@
    "label": "the party is in sub-area D20105"
   },
   {
-   "do": "LeaveAreaLUA(\"D20107\",\"\",[760.330],0)",
+   "do": "LeaveAreaLUA(\"D20106\",\"\",[2536.2106],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20106\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20106\")",
+   "label": "the party is in sub-area D20106"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20107\",\"\",[648.330],0)",
    "time": 100
   },
   {
@@ -90,6 +102,30 @@
   {
    "expect": "AreaCheck(\"D20107\")",
    "label": "the party is in sub-area D20107"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20109\",\"\",[712.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20109\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20109\")",
+   "label": "the party is in sub-area D20109"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20110\",\"\",[760.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20110\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20110\")",
+   "label": "the party is in sub-area D20110"
   },
   {
    "do": "LeaveAreaLUA(\"D23300\",\"\",[1512.1962],0)",
