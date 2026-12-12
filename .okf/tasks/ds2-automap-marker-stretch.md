@@ -3,7 +3,7 @@ type: task
 title: 'Place DS2 automap pictures so the party markers sit as in DS2'
 description: 'DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: S
 parent: ds2-automap-capture-check
@@ -35,3 +35,6 @@ Claimed by a worker after the bulk promotion (5bcc15ea), but that commit records
 - **(b) kept** as now (whole-pixel scale, aspect kept, centred on the rect): crisp art, markers only roughly on the drawing.
 
 Agent's recommendation: (a), since the automap's job is showing where the party is and DS2 itself maps the rect onto the picture per axis; the distortion is on small stone-framed pictures. Answer with a/b in this section and set `task_state: open`; the (a) change is ~5 lines plus a `ds2_submap_map` shot check.
+
+## Decision (user, 2026-12-12)
+**(a) Stretch** the picture onto the sub-map's rect per axis (nearest resize in `build_ds2.submap_picture`), so the party markers land where DS2 puts them; check with `ds2_submap_map` shots.

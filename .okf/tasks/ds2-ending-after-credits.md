@@ -3,7 +3,7 @@ type: task
 title: 'DS2: decide what follows the won ending (credits shown twice, then back to the menu?)'
 description: '5.FLI is itself an animated end-credits roll; the port then shows the D2CREDIT cards for REQUEST(19, .., 0, 1) and the game goes on in the temple. Decide whether to keep both credit sequences and end the game (main menu) after them.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds2-ending-cinematic
 priority: 6
 size: S
@@ -35,3 +35,9 @@ generated:
 
 ## Done when
 The ending sequence matches the user's choice and `ds2_ending_movie` checks it.
+
+## Decision (user, 2026-12-12)
+Only one credit sequence, then save and go to the main menu:
+- **Drop the D2CREDIT cards; keep 5.FLI.** The user keeps one sequence as long as the two are duplicates. Checked (agent, same day): the nine cards (BMP 11166-11174, in `extract/ds2/img/resource/bmp`) are a subset of the 5.FLI roll, same lettering. Every card's text is in the movie (sheet of every 40th frame from 560 on). The movie also credits the voice actors (Merle Madlin as Melantha ...), Tim August (voice director), region design support and the test supervisor, which the cards lack. So dropping the cards loses nothing.
+- **Then, as DS2's REQUEST(19, .., 0, 1) does:** open the in-game Save dialog, and when it closes go back to the main menu (no further play in the temple). A death (b = 0) skips the Save dialog and goes straight to the main menu.
+- Work: `actions.py`'s REQUEST 19 mapping (no `TextScreen("D2CREDIT")` after the movie; the Save dialog, then the main menu) and `TextScreen.py`'s `ENDINGS` if the cards no longer show there. `ds2_ending_movie` checks movie -> Save dialog -> main menu.

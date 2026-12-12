@@ -3,7 +3,7 @@ type: task
 title: 'Decide: keep or repaint the magenta pixels of four D2RG3D automap pictures'
 description: 'DS2 itself draws BMP 21625/21626/21650/21651 with magenta in palette slots 48..55 (nothing fills them); the user decides whether the port keeps that or repaints them.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds2-automap-magenta-slots
 priority: 9
 size: S
@@ -32,3 +32,6 @@ The task was promoted to open, but the question above is still unanswered, and o
 2. **Repaint from a neighbour ramp**: copy slots 48..55 from another region's palette (e.g. PAL 58 or PAL 63, both red-brown) into `submap_picture` / `region_picture` for region 61 in `tools/build_ds2.py`.
 3. **Repaint by nearest colour**: replace each 48..55 pixel with the most common non-48..55 colour around it.
 Write the choice here and set `task_state: open` so a worker can do it.
+
+## Decision (user, 2026-12-12)
+**Option 2: repaint from a neighbour ramp.** Copy slots 48..55 from a neighbouring region's red-brown ramp (PAL 58 or PAL 63; pick the one closest to the pictures' surrounding colours and say which) into `submap_picture` / `region_picture` for region 61 in `tools/build_ds2.py`; check the four pictures (21625, 21626, 21650, 21651) have no magenta left.
