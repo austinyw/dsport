@@ -3,12 +3,13 @@ type: task
 title: 'Psionics: exact amounts for the Psychometabolism powers the SPLs approximate'
 description: 'Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target''s missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: psionics-effects-psychometabolism
 priority: 5
 size: M
 depends_on: [/tasks/psionics-effects-psychometabolism.md]
-touches: [tools/spells.py, tests/scenarios]
+touches: [tools/spells.py, gemrb/override/effects.ids, tests/scenarios]
+verify: [psionics_psychometabolism, rest_cures_poison, temple_services]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
@@ -33,3 +34,6 @@ The DS1 handlers (yuan-ti `Battle.Effects.cs`, `80F5` handler table; [Psionics](
 
 ## Done when
 Each power above is exact with a scenario check, or the concept says why it stays approximate.
+
+## Result
+**Result (2026-12-12):** done. Life Draining exact: damage k and a 326 casting `DSP147G<k>` (+k max HP on the user) share band k of the target's roll (scenario: did 5, gave 5). Absorb Disease exact: the port's disease is now `DSDISEAS` (opcode 78 + spell state 150 via `State:Set` 0x148), the power's 326 on SPLSTATE 150 gives the user `DSP148G`; every cure also removes both by resource (scenario: healthy target gives nothing; diseased target (0,0,1,1) → (1,1,0,0); Cell Adjustment clears the user). Lend Health: PST's TransferHP (0x1B2) moves min(target missing, 999) — exact while the user has HP − 5 to spare (scenario: 4 moved, 27 → 23, target 6 → 10); floor via opcode 208 set 5 keeps the user at 5, but the target still gains its whole missing HP (approximate, why in psionics.md). Share Strength stays a = 3 (both Strengths on both sides is beyond any effect). Animal Affinity / Body Weaponry: fist-item route found (opcode 143 with duration), filed as [psionics-natural-attack-dice](/tasks/psionics-natural-attack-dice.md).

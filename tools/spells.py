@@ -701,7 +701,7 @@ PSIONICS.update({
     # first), so the user stops at 5; the target still gains its whole missing HP then, and a user below 5 HP
     # is raised to 5 (no effect can read the user's HP on the target's side)
     157: ('Lend Health', INNATE, 1, -2, False,
-          lambda L: [on_caster(buff(208, 1, p1=5)), dict(op=TRANSFER_HP_OP, p1=999, p2=0, timing=1, dur=0, save=None)]),
+          lambda L: [on_caster(buff(208, 1, p1=5, p2=1)), dict(op=TRANSFER_HP_OP, p1=999, p2=0, timing=1, dur=0, save=None)]),
     # Share Strength: a = min(24 - target Str, (user Str - 3) / 2): Borrowed (64) +a, the user Lent (65) -2a.
     # A fixed a = 3: opcode 326 tests only the actor it lands on, and no effect carries a value from the user
     # to the target, so neither side can see both Strengths
@@ -1353,7 +1353,7 @@ def selftest():
           all(e['target'] == 1 for e in [dict(e, target=e['tgt']) for e in subs['DSP148G']]))
     _k, _l, heads = parse(spl(157, 1, 2, 'psi'))
     check('Lend Health: user min HP 5 first, then TransferHP (999) to the target',
-          [(e['op'], e['target'], e['p1']) for e in heads[0][2]] == [(208, 1, 5), (TRANSFER_HP_OP, 2, 999)])
+          [(e['op'], e['target'], e['p1']) for e in heads[0][2]] == [(208, 1, 5), (TRANSFER_HP_OP, 2, 999)] and heads[0][2][0]['p2'] == 1)
     check('State:Set writes special 1 (IsVariable: the spell-state mode)',
           struct.unpack_from('<H', feature(DISEASE_FX[1], 1), 0x2C)[0] == 1)
     bands = [e['prob'] for e in rolled(6, lambda k: buff(44, HOUR, p1=k))]
