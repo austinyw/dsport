@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: render item icons and ground sprites from the gear models'
 description: 'Render inventory icons and ground (dropped) sprites for DS1 items from the Blender gear models, so items match the rendered figures that carry them.'
 status: draft
-task_state: open
+task_state: done
 verify: [items3d_icons]
 priority: 8
 size: M
@@ -38,3 +38,6 @@ Reason:  of 2026-12-11 23:34:12 is stale (the game, tests or harness changed sin
 ### Finish refusal 2 (2026-12-12)
 
 Reason:  of 2026-12-12 02:05:53 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate items3d-icons` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-12 03:11:42 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate items3d-icons --ds2` in the worktree (after its build), commit, then finish again verify: items3d_icons is in no receipt of ds1, ds2 (a scenario of an untouched game, or misspelt?)
+
+### Merged (2026-12-12, interactive session)
+Both refusals were a gate bug, not the work: the branch added `art/items3d/` to the receipt scope (`buildstamp.INPUTS`, `receipt.in_scope`), its receipts were keyed with that scope (`c42d9b05...`), and finish on main keyed the tip with main's scope (`89184343...`). The scope lines went to main first (3dab69c8); main's key of the tip was then `c42d9b05...`, and `session.py finish` merged it with the receipts of 2026-12-12 02:05 (ds1, 19/19) and 03:11 (ds2, 15/15). Cause filed under [gate-lib-runner-run-tools](/tasks/gate-lib-runner-run-tools.md).

@@ -1,6 +1,6 @@
 ---
 type: task
-title: 'Finish gate: count tools/lib_ticks as a run tool, and key receipts on the tree''s own RUN_TOOLS'
+title: 'Finish gate: count tools/lib_ticks as a run tool, and key receipts on the tree''s own scope rules'
 description: 'A change to the library runner (tools/lib_ticks.py, tools/lib_ticks/logic_runner.cpp) passes finish with no gate, though 18 "runner": "lib" scenarios run on it. Add it to buildstamp.RUN_TOOLS, and make receipt.key read RUN_TOOLS from the tree, as it does NOT_BUILD, so a branch that changes RUN_TOOLS can still finish.'
 status: draft
 task_state: open
@@ -27,11 +27,19 @@ code. The gate ran the branch's code (lib_ticks in scope, key `70bcbdc9…`), an
 `77d9fc47…`), so the receipts were always stale. `_tree_not_build` already solves the same problem for `NOT_BUILD` by
 reading it from the tree's own `tools/buildstamp.py`.
 
+Second case (2026-12-12, [items3d-icons](/tasks/items3d-icons.md), refused twice, ~87 worker minutes): the branch
+added `art/items3d/` to `buildstamp.INPUTS` and to the hard-coded prefixes in `receipt.in_scope`. Receipts keyed
+`c42d9b05…` (branch scope), finish keyed the tip `89184343…` (main's scope). Unblocked by landing the scope lines on
+main first (3dab69c8). So the bug is any scope rule read from the running code, not only `RUN_TOOLS`.
+
 ## Do
-- `receipt.key`: read `RUN_TOOLS` from `tree`'s `tools/buildstamp.py` (an `_tree_run_tools` beside `_tree_not_build`,
-  same AST read, the running code's value as fallback), and pass it to `in_scope`.
+- Put every scope rule in `tools/buildstamp.py` constants (the top folders now hard-coded in `receipt.TOP` and
+  `in_scope`'s `art/items3d/`, `INPUTS`, `RUN_TOOLS`, `NOT_BUILD`), and have `receipt.key` read all of them from
+  `tree`'s own `tools/buildstamp.py` (generalise `_tree_not_build` to one AST read of named constants, the running
+  code's values as fallback), passing them to `in_scope`.
 - Add `'tools/lib_ticks'` to `buildstamp.RUN_TOOLS` (covers `lib_ticks.py` and `lib_ticks/`).
-- `receipt.py --selftest`: a case where the branch adds a RUN_TOOLS prefix and the receipt still matches at finish.
+- `receipt.py --selftest`: cases where the branch adds a RUN_TOOLS prefix, and where it adds a top-level input folder
+  (as `art/items3d`), and the receipt still matches at finish.
 - This branch itself changes no run tool under main's rules at merge time (`buildstamp.py` is in `NOT_BUILD`,
   `receipt.py` is no run tool), so it needs no receipt; check that `finish` says so.
 
