@@ -3,7 +3,7 @@ type: task
 title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
-task_state: done
+task_state: open
 verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -65,3 +65,7 @@ Fixed (2026-12-12):
 - script_dialog_portrait also sets the resume point that opens S00283F9: `PN2059_1` 7 -> 5 (same block: GN003 = 4, GF006 = 1; main's block 7 also tested GN004 and GB02, now earlier in the unit).
 - cinematic_screen: GPL 177@0x0286 is no longer behind resume point 12; it is an inline area-entry path (PD1RG0B = 0, GF633 != 0, GF336 = 0, GF278 = 1, GF636 = 0). The scenario sets those in `pre_globals` (the area init runs before `start.globals`), and its last block check is now `DS_AREA` = 1011 (what the entry path sets at its end) instead of `PD1RG0B` = 0 (no longer touched by that block). Same four expects, no wait or timeout changed.
 - Merged main (43495555). Full DS1 suite 228/228, DS2 64/64, gate passed.
+
+### Finish refusal 2 (2026-12-12)
+
+Reason: gate-failed rerun still failed: ds1:dialog_event_cell_row, ds1:fire_palette_cycle, ds1:region_palette_cycle
