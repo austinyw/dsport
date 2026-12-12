@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: give Terrannus (and Thy'rokh) their priest books"
 description: "DS2's capture dsun_016 shows Terrannus knowing all 12 level-1 priest spells (SPIN 116-127), but the port's Terrannus knows none and DS2_SPELLS has SPLs for only 4 of them. Add the missing DS2 SPLs and the priest books to parties_ds2.txt."
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds2-spellbook-icons
 priority: 5
 size: M
@@ -28,3 +28,4 @@ The USE capture `ref/captures/ds2-gog-2026-12-04/dsun_016.png` shows the DS2 def
 
 ## Justification
 DS2's default cleric starts with an empty priest book, though the original shows a full level-1 list. That is a visible fidelity gap in the first DS2 party.
+verify: [ds2_spellbook_icons, ds2_new_game]

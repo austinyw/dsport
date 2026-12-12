@@ -313,6 +313,10 @@ def no_attacks(seconds, save):
 # Plus the roster preservers' spellbooks (CHARSAVE.GFF SPST, gemrb/pregens/parties_ds2.txt `spells`; task
 # ds2-roster-spells-records), which list spells no creature set does.
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
+# The default party's cleric Terrannus's level-1 book, DS2 SPIN 116-127 (every level-1 priest spell): the USE capture
+# ds2-gog-2026-12-04/dsun_016 shows their 12 icons. CHARSAVE.GFF stores no priest book (his SPST is all 0; task
+# ds2-default-party-priest-books).
+DS2_PARTY_BOOK = set(range(116, 128))
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -362,6 +366,16 @@ DS2_SPELLS = {
     119: ('Cause Light Wounds', PRIEST, 1, -2, False, same(73)),
     120: ('Entangle', PRIEST, 1, 200, False, lambda L: stuck(ROUND)),                     # cannot move a round
     122: ('Magic Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),
+    # the rest of the default party's cleric Terrannus's level-1 book (DS2_PARTY_BOOK): as DS1's spell of the name
+    # (SPELLS 71-80; 71, 75, 77, 78, 80 are added below, so written out here; selftest checks they match)
+    117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),        # enemies in the area, no save
+    118: ('Cure Light Wounds', PRIEST, 1, -2, False, same(72)),
+    121: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),       # undead not told apart yet: not ported
+    123: ('Protection from Evil', PRIEST, 1, -2, True, NONE),          # DS condition: not ported
+    124: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),     # ends Afraid (Cause Fear)
+    125: ('Cause Fear', PRIEST, 1, 30, True, same(79)),                # Afraid L rounds
+    126: ('Sanctuary', PRIEST, 1, -2, True, lambda L: [buff(153, (2 + L) * ROUND)]),   # 2d1+L rounds; DS2 only
+    127: ('Shillelagh', PRIEST, 1, -1, True, NONE),                    # a conjured weapon: not ported
     131: ('Channel Stench', PRIEST, 2, 0, False, lambda L: no_attacks(MIN_ROUND, 'poison')),   # cone
     141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
     143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
@@ -389,7 +403,10 @@ DS2_SPELLS = {
 # DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
 DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
-           230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52}
+           230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
+           # the party book: Cursed, Invisible to Undead, Protected vs Evil (121 and 123 not ported), Afraid removed
+           # (-35) and set, Sanctuary
+           117: 22, 121: 54, 123: 75, 124: -35, 125: 35, 126: 87}
 DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
 
 
@@ -457,7 +474,7 @@ DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B
             181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40),
             8: ('B', 40), 17: ('B', 80), 25: ('B', 80), 120: ('B', 160), 141: ('B', 60), 151: ('B', 120),
             229: ('B', 480), 230: ('B', 120), 231: ('B', 120), 91: ('C', 40), 131: ('C', 40),
-            30: ('A', 160), 116: ('A', 200),
+            30: ('A', 160), 116: ('A', 200), 117: ('E', 200),
             70: ('C', 40), 101: ('W', (1, 160)), 209: ('W', 240), 223: ('W', (10, 80))}
 # DS2 walls (catalogue target 2, task ds2-spell-walls): a box centred on the point, across the caster's facing
 # (DS1's wall templates turn the line a quarter, +6 = 4), one DS cell thick (a field is a row of one-cell map
@@ -470,7 +487,7 @@ TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
 DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L}
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 74}
+DS2_SELF = {13, 14, 43, 74, 127}
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
                        64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120}
@@ -1160,7 +1177,7 @@ def selftest_ds2():
         rules = None                                      # no DS2 install: the set check needs DS2.EXE
     if rules:
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
-        want |= DS2_ROSTER_BOOK
+        want |= DS2_ROSTER_BOOK | DS2_PARTY_BOOK
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')
@@ -1177,6 +1194,10 @@ def selftest_ds2():
     ch = [(e['op'], e['p1']) for h in parse(spl(3, 1, 2, 'ds2'))[2] for e in h[2] if e['op'] == 5]
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
+    # the party book's DS1 namesakes (ds2-default-party-priest-books): the same effects at every level
+    for d2, d1 in ((117, 71), (118, 72), (121, 75), (123, 77), (124, 78), (125, 79), (127, 80)):
+        if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
+            bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
