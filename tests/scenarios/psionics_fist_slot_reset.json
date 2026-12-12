@@ -1,0 +1,21 @@
+{
+  "name": "psionics_fist_slot_reset",
+  "about": "Why Animal Affinity (DSPS145) / Body Weaponry (DSPS151) stay a flat damage bonus instead of DS's 1d10 / 2d4 natural attack (task psionics-pm-exact-amounts; .okf/gameplay/psionics.md 'Port effects'). A fist item put in the fist slot by opcode 143 (Item:CreateInSlot) is there at once, but the next GemRB.SetPlayerStat on the actor (DSPsionics.py writes the PSP pool in IE_XPVALUE on every cast and maintenance round) runs Actor::CreateDerivedStats -> SetupFist, which puts the default FIST back. Then Player1 casts DSPS145: its damage bonus (IE_DAMAGEBONUS) rises by 4. The game starts at the arena opening (S002E051), clicked through first; the checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"py": "import GemRB\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('fist slot before', fist)\nassert fist == 'FIST', fist\nGemRB.ApplyEffect(1, 'Item:CreateInSlot', 0, 0, 'DN10100', '', '', '', 1)\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('fist slot after opcode 143', fist)\nassert fist == 'DN10100', fist", "time": 200, "label": "opcode 143 puts an item in the fist slot (slot 0)"},
+    {"py": "import GemRB\nfrom ie_stats import IE_XPVALUE\nGemRB.SetPlayerStat(1, IE_XPVALUE, GemRB.GetPlayerStat(1, IE_XPVALUE))\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('fist slot after SetPlayerStat', fist)\nassert fist == 'FIST', fist", "time": 200, "label": "the next SetPlayerStat (as DSPsionics.py's pool writes) puts the default FIST back"},
+    {"py": "import GemRB\nfrom ie_stats import IE_DAMAGEBONUS\nGemRB.SetVar('DSDB1', GemRB.GetPlayerStat(1, IE_DAMAGEBONUS))", "time": 200},
+    {"do": "ForceSpellRES(\"DSPS145\",Player1)", "who": 1},
+    {"py": "import GemRB\nfrom ie_stats import IE_DAMAGEBONUS\ndb = GemRB.GetPlayerStat(1, IE_DAMAGEBONUS)\nprint('Animal Affinity: damage bonus', GemRB.GetVar('DSDB1'), '->', db)\nassert db == GemRB.GetVar('DSDB1') + 4, db", "retry": 6000, "label": "Animal Affinity (DSPS145) gives +4 damage (the port's approximation)"}
+  ]
+}
