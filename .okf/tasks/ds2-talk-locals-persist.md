@@ -3,7 +3,7 @@ type: task
 title: 'Talk handlers keep the locals of a GPL chunk they call (Alhena ends every talk after the first Goodbye)'
 description: 'Fresh locals (fresh_locals) reset only the handler chunk''s own locals; a talk handler that calls another chunk (DS2 G0560001: GPL 56 -> 54) keeps that chunk''s lflags as globals across talks, so lflag[10] (menu exit) set by Goodbye makes every later talk with Alhena end at once.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: S
 parent: gap-cond-money-runtime-var

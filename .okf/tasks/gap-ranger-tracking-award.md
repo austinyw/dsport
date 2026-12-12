@@ -3,7 +3,7 @@ type: task
 title: 'DS1 gap: GPL 210 ranger-level experience roll (class-slot BITSNOOPs)'
 description: 'GPL 210@0x05fd-0x0742 tests obj_special(0x26).17 and the class slots .71.35-37 with mask 512 (ranger), then awards (level bonus + Wis) x 75 XP on a d20; 4 BITSNOOP sites still assumed true.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-bitsnoop-object-flags
 priority: 6
 size: S

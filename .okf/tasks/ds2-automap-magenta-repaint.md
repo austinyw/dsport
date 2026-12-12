@@ -3,7 +3,7 @@ type: task
 title: 'Decide: keep or repaint the magenta pixels of four D2RG3D automap pictures'
 description: 'DS2 itself draws BMP 21625/21626/21650/21651 with magenta in palette slots 48..55 (nothing fills them); the user decides whether the port keeps that or repaints them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-automap-magenta-slots
 priority: 9
 size: S

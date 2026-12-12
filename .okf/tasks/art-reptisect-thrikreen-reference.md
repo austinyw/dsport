@@ -3,7 +3,7 @@ type: task
 title: 'Art: reptisect download (user) and a turnaround beside our thri-kreen; pick from Ultimate Monsters'
 description: 'User downloads the CC BY Sketchfab "walking reptisect" into extract/art-free/reptisect/ and says whether any Ultimate Monsters model (Dino for a ssurran) is worth reworking; then render the reptisect turnaround beside our thri-kreen as a sculpt reference.'
 status: draft
-task_state: proposed
+task_state: open
 parent: art-trial-free-creatures
 priority: 7
 size: S

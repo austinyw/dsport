@@ -3,7 +3,7 @@ type: task
 title: 'DS2: mark the race-0 and race-12 people as persons (GENERAL 1)'
 description: 'DS2 records of race 0 (36) and 12 (63) include people (VA Member, Guard, Farmer, Aravinda, Danya, Scout, Speaker...) beside monsters (Umber Hulk, Tarrasque, drakes, golems); actors.cre_general gives them GENERAL 0, so Charm Person / Hold Person skip them. A DS2 PERSON_OIDS list, as DS1 got in ds1-race12-persons.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spell-target-filters
 priority: 4
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick which CC0 materials (if any) replace the procedural leather, wood, sand and clay'
 description: 'User picks from the art-trial-free-materials sheet: keep flat/procedural, or adopt Poly Haven brown_leather / bark_brown_02 / aerial_sand / clay_plaster or ambientCG Leather026 / Wood092 for figure leather, gear wood, area sand and walls; then the picks go into render_sprites.py / area_kit.py with the texture files and licence noted.'
 status: draft
-task_state: proposed
+task_state: open
 parent: art-trial-free-materials
 priority: 7
 size: S

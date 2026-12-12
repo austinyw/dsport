@@ -3,7 +3,7 @@ type: task
 title: 'Art: adopt the chosen free animation clips on the MPFB figure'
 description: 'User picks clips per stance from the art-trial-free-animations sheets; then render_sprites.py --body mpfb plays them (clip_trial.py retarget) instead of the hand-keyed poses, with the credits added.'
 status: draft
-task_state: proposed
+task_state: open
 parent: art-trial-free-animations
 priority: 6
 size: M

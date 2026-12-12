@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick which free weapon and shield shapes replace the placeholder gear'
 description: 'User picks per item (sword, axe, spear, bow, shield) from the art-trial-free-gear sheet (placeholder, KayKit, Quaternius a/b) and says whether to fetch KayKit Fantasy Weapons Bits by hand; then the picks go into render_sprites.py GEAR as imported meshes with the procedural materials.'
 status: draft
-task_state: proposed
+task_state: open
 parent: art-trial-free-gear
 priority: 7
 size: M

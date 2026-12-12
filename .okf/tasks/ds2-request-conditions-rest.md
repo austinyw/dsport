@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 23/40: untraced conditions 1/2, the a >= 113 ailment list, the add timer'
 description: 'Trace what DS2 conditions 1 and 2 are (below the name table), which ailments REMOVE_CONDITION a >= 113 takes off (ovr24 0x608:0x4D), and the add timer b (ovr24+0x166F), then map them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-request-conditions
 priority: 6
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick or reject the SDXL concept sheets'
 description: 'The user looks at the 12 concept sheets of art-concept-sheets (thri-kreen, templar guard, bone shield, obsidian sword; 3 seeds each) and keeps or rejects each, so the 3D tasks know which references they may trace.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: art-concept-sheets

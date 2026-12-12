@@ -3,7 +3,7 @@ type: task
 title: 'Installer: launcher folder needs Shaders/ so released GemRB 0.9.5 starts with the GL driver'
 description: 'The .lnk starts released 0.9.5 in the cfg folder (cross-drive cache fix); 0.9.5 opens Shaders/*.glsl relative to the cwd, so a real GL launch likely aborts "Cannot initialize shaders".'
 status: draft
-task_state: proposed
+task_state: open
 priority: 2
 size: S
 parent: harness-released-gemrb-cwd

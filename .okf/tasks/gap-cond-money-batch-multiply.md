@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: DS2 potion price multiplied for a batch (LONG*= on a price variable, GPL 229)'
 description: 'GPL 229 sets the potion price lbignum[0] to a constant, then LONG*=(lbignum[0], 5) for a batch; LONG*= has no mapping, so the price global is never multiplied and the money test gname[10] < lbignum[0] (229@0x13e0) stays assumed true.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: gap-cond-money-runtime-var

@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender'
 description: 'The user pushes pr-see-myself-invisible and opens the issue and PR prepared by upstream-see-myself-invisible; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-see-myself-invisible
 priority: 7
 size: XS

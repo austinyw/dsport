@@ -3,7 +3,7 @@ type: task
 title: 'Art: four-armed thri-kreen concept sheet through a pose ControlNet'
 description: 'SDXL base draws the thri-kreen with two arms whatever the prompt says; condition it on a four-armed A-pose blockout (Blender, headless) through the union ControlNet to get a usable front/side/back sheet.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: M
 parent: art-concept-sheets

@@ -3,7 +3,7 @@ type: task
 title: 'Music: apply the macOS FluidSynth check result'
 description: 'Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth.'
 status: draft
-task_state: proposed
+task_state: open
 parent: music-gm-macos
 priority: 5
 size: S

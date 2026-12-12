@@ -3,7 +3,7 @@ type: task
 title: 'Suite: harness_aim_creature_walking fails "dialog did not start" under harness.py --all -j4'
 description: 'In a parallel suite run, clicking DS66_10 mid-walk did not open the dialog; seen once, not rerun because the run was stopped.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-spell-pick-flaky-j4
 priority: 3
 size: S

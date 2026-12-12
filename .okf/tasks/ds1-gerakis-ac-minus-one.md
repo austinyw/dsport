@@ -3,7 +3,7 @@ type: task
 title: 'DS1 Gerakis AC 8: find the -1 over base 10 less DEX 15'
 description: 'DSUN.EXE compute_AC gives Gerakis base 10 (+0x27) + DEX 15 (-1) = 9, but capture 009/013 shows 8; parties.txt keeps ac 9 to match. Find the missing -1 (a worn item, the gladiator term, an effect).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-pc-record-ac-dex
 priority: 8
 size: S

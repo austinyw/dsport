@@ -3,7 +3,7 @@ type: task
 title: 'DSO: find doors and containers drawn in new DSO art'
 description: 'The DSO notable-scenery table finds doors only by DS1/DS2 door sprites (28 placements); detect DSO doors drawn in its own art from their OJFF/BMP structure so the ships, Altaruk and Rich Tyr rows are not zero.'
 status: draft
-task_state: proposed
+task_state: open
 parent: dso-scenery-object-names
 priority: 9
 size: S

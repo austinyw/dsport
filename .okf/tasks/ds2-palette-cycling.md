@@ -3,7 +3,7 @@ type: task
 title: 'DS2 background palette cycling (boot 1..31 and the per-region slot 5)'
 description: 'rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-automap-magenta-slots
 priority: 8
 size: S

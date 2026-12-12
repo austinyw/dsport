@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: real cliff geometry and terrain texture scale for the area renders'
 description: 'The pilot''s cliffs are one-quad-tall heightfield walls with a bump texture and the sand ripples read as fine stripes at 3x; give the cliffs strata, ledges and rock in geometry and tune texture scale and contrast.'
 status: draft
-task_state: proposed
+task_state: open
 parent: area3d-pilot
 priority: 9
 size: M

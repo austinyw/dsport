@@ -3,7 +3,7 @@ type: task
 title: 'DS2 creature AC: combat record AC byte vs the character record base AC'
 description: 'DS1 creatures now build from the character record base AC (+0x27) because the combat record AC byte holds DEX on 19 records. Check whether DS2 combat record +18 also stores a computed AC that differs from its character record base, and switch DS2 if so.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-pc-record-ac-dex
 priority: 7
 size: S
