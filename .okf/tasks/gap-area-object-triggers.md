@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)'
 description: 'Triggers registered on an object that becomes the area itself have no GemRB event.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
