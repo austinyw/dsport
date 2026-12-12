@@ -1,0 +1,26 @@
+{
+  "name": "psionics_natural_fist",
+  "about": "Animal Affinity (DSPS145) and Body Weaponry (DSPS151) set the unarmed attack's dice to DS's 1d10 / 2d4 (task psionics-pm-exact-amounts; tools/spells.py natural_fist): opcode 143 puts the power's fist item DSFIST45 / DSFIST51 in the fist slot for the hour, a delayed 143 puts the default FIST back at its end. Player1 (unarmed) casts Animal Affinity: its weapon dice (GetCombatDetails) go from FIST's to 1d10. Game time then passes the hour: the default fist is back. Body Weaponry gives 2d4; dropped early (RemoveEffects, as DSPsionics.py does when the pool cannot pay), DSPsionics._restore_fist gives FIST back. The game starts at the arena opening (S002E051), clicked through first; the checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('before: fist slot', fist, 'dice', d['HitHeaderNumDice'], d['HitHeaderDiceSides'], 'slot', d['Slot'])\nassert fist == 'FIST', fist\nGemRB.SetVar('DSFD', d['HitHeaderNumDice'] * 100 + d['HitHeaderDiceSides'])", "time": 200, "label": "Player1 fights unarmed with the default FIST"},
+    {"do": "ForceSpellRES(\"DSPS145\",Player1)", "who": 1},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('Animal Affinity: fist slot', fist, 'dice', d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert fist == 'DSFIST45', fist\nassert (d['HitHeaderNumDice'], d['HitHeaderDiceSides']) == (1, 10), d", "retry": 6000, "label": "Animal Affinity (DSPS145): the unarmed attack is 1d10"},
+    {"do": "AdvanceTime(3700)", "who": 1},
+    {"wait": 1000},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nfist = GemRB.GetSlotItem(1, 0)\nprint('after the hour: fist slot', fist and fist['ItemResRef'], 'dice', d['HitHeaderNumDice'], d['HitHeaderDiceSides'], 'effects left', GemRB.CountEffects(1, '', -1, -1, '', 'DSPS145'))\nassert fist and fist['ItemResRef'] == 'FIST', fist\nassert d['HitHeaderNumDice'] * 100 + d['HitHeaderDiceSides'] == GemRB.GetVar('DSFD'), d\nassert GemRB.CountEffects(1, '', -1, -1, '', 'DSPS145') == 0", "retry": 6000, "label": "Animal Affinity ends after the hour: the default FIST is back"},
+    {"do": "ForceSpellRES(\"DSPS151\",Player1)", "who": 1},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nfist = GemRB.GetSlotItem(1, 0)['ItemResRef']\nprint('Body Weaponry: fist slot', fist, 'dice', d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert fist == 'DSFIST51', fist\nassert (d['HitHeaderNumDice'], d['HitHeaderDiceSides']) == (2, 4), d", "retry": 6000, "label": "Body Weaponry (DSPS151): the unarmed attack is 2d4"},
+    {"py": "import GemRB, DSPsionics\nGemRB.RemoveEffects(1, 'DSPS151')\nDSPsionics._restore_fist(1)", "time": 200},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nfist = GemRB.GetSlotItem(1, 0)\nprint('Body Weaponry dropped: fist slot', fist and fist['ItemResRef'], 'dice', d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert fist and fist['ItemResRef'] == 'FIST', fist\nassert d['HitHeaderNumDice'] * 100 + d['HitHeaderDiceSides'] == GemRB.GetVar('DSFD'), d", "retry": 6000, "label": "Body Weaponry dropped early (DSPsionics.py): the default FIST is back"}
+  ]
+}

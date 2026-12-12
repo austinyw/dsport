@@ -3,13 +3,13 @@ type: task
 title: 'Psionics: exact amounts for the Psychometabolism powers the SPLs approximate'
 description: 'Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target''s missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts.'
 status: draft
-task_state: open
+task_state: done
 parent: psionics-effects-psychometabolism
 priority: 5
 size: M
 depends_on: [/tasks/psionics-effects-psychometabolism.md]
-touches: [tools/spells.py, gemrb/override/effects.ids, tests/scenarios]
-verify: [psionics_psychometabolism, rest_cures_poison, temple_services]
+touches: [tools/spells.py, tools/pregens.py, gemrb/GUIScripts/darksun/DSPsionics.py, gemrb/override/effects.ids, tests/scenarios]
+verify: [psionics_psychometabolism, psionics_natural_fist, rest_cures_poison, temple_services]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
