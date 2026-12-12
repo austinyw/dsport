@@ -715,6 +715,8 @@ def _RedrawAlloc():
 		_RedrawProficiencies()
 	elif mode == "thief_skills":
 		_RedrawThiefSkills()
+	elif mode == "powers":
+		_RedrawPowers()
 
 
 def AllocBackPressed():
@@ -745,6 +747,11 @@ def AllocDonePressed():
 		if (draft.get("skills") or {}) != skills:
 			draft["skills"] = skills
 			changed = True
+	elif mode == "powers":
+		powers = [it["key"] for it in A["items"] if it["val"] > it["min"]]
+		if (draft.get("powers") or []) != powers:
+			draft["powers"] = powers
+			changed = True
 	cb = A["on_done"]
 	_CloseAlloc()
 	if cb:
@@ -752,8 +759,8 @@ def AllocDonePressed():
 
 
 def ResetAlloc():
-	"""Clear all allocated points back into the pool (proficiencies / thief skills)."""
-	if A["mode"] not in ("proficiencies", "thief_skills"):
+	"""Clear all allocated points back into the pool (proficiencies / thief skills / level-up powers)."""
+	if A["mode"] not in ("proficiencies", "thief_skills", "powers"):
 		return
 	for it in A["items"]:
 		it["val"] = it["min"]   # a level-up's rows start at the PC's current values
@@ -763,7 +770,8 @@ def ResetAlloc():
 
 def OpenLevelUpAlloc(mode, title, draft, items, total, pool, on_done):
 	"""The allocator for a level-up (DSLevelUp): `items` start at the PC's values (`min`), `total` new points,
-	`pool` of them still free. Done stores the rows into draft["profs"] / draft["skills"] as in chargen."""
+	`pool` of them still free. Done stores the rows into draft["profs"] / draft["skills"] as in chargen, or for
+	mode "powers" the picked rows' keys (val above min) into draft["powers"]."""
 	A["items"] = items
 	A["total"] = total
 	A["pool"] = pool
@@ -773,6 +781,22 @@ def OpenLevelUpAlloc(mode, title, draft, items, total, pool, on_done):
 	win.Focus()
 	print("[DSCharGen] level-up %s open (%d of %d free)" % (mode, pool, total))
 	return win
+
+
+def _RedrawPowers():
+	"""Level-up psionic power picks (DSLevelUp.OpenPowers): a row is one power, 1 = known or picked."""
+	win = A["win"]
+	if not win:
+		return
+	for it in A["items"]:
+		it["val_text"] = "Known" if it["min"] else ("New" if it["val"] else "")
+	_SyncAllocScroll()
+	RedrawAllocRows()
+	win.GetControl(LBL + 1).SetText("Picks left: %d / %d" % (A["pool"], A["total"]))
+	win.GetControl(LBL + 2).SetText("New level: %s" % "/".join(str(x) for x in A["draft"].get("levels") or ()))
+	it = A["items"][A["sel"]]
+	win.GetControl(50).SetText("%s (%s)\n\n%s" % (it["label"], Rules.DISCIPLINE_NAMES.get(it.get("discipline"), it.get("discipline", "")), it["desc"]))
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
 
 
 # ------------------------------------------------------------------ 4. Abilities
