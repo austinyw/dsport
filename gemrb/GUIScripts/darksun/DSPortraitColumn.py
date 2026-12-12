@@ -214,6 +214,8 @@ def Toggle(*args):
 	if not win:
 		return
 	Hidden = not Hidden
+	import DSActionBar
+	GemRB.SetTimer(DSActionBar._close_abilities, 1, 0)   # the chooser sits left of the shown column only
 	_Place(win)
 	print("[DSPortraitColumn] %s" % ("hidden" if Hidden else "shown"))
 
