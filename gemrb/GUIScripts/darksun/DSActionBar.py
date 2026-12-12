@@ -129,7 +129,15 @@ def Abilities(btn=None):
 	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
 	w = 2 * PAD + cols * ICON + (cols - 1) * GAP
 	h = 2 * PAD + rows * ICON + (rows - 1) * GAP
-	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': f['x'] + f['w'] - w, 'y': f['y'] - h, 'w': w, 'h': h})
+	right = f['x'] + f['w']
+	col = GemRB.GetView("PORTWIN")
+	if col and not (col.Flags & IE_GUI_VIEW_INVISIBLE):
+		c = col.GetFrame()
+		if c['x'] < right and c['y'] + c['h'] > f['y'] - h:
+			# left of the portrait column: it is the front window (DSPortraitColumn._Place focuses it), so a
+			# click on a chooser button under it went to the column (task thief-stealth-mode, verifier fail 1)
+			right = c['x']
+	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': right - w, 'y': f['y'] - h, 'w': w, 'h': h})
 	win.AddAlias(ABIL_ALIAS)
 	DSUIMix.Frame(win)
 	if stealth:

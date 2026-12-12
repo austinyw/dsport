@@ -1,6 +1,6 @@
 {
   "name": "thief_stealth_backstab",
-  "about": "BG-style stealth mode for thieves (task thief-stealth-mode). The thief Navo (Player3) has a Stealth toggle as the first slot of the action bar's abilities chooser (DSActionBar.Stealth, GemRB's MS_STEALTH; the port's modal.2da from tools/rules.py); Torvak (Player1, no thief levels) has none. Navo's backstab multiplier stat (IE_BACKSTABDAMAGEMULTIPLIER 56, GemRB's (thief level + 7) / 4 capped at 5 with no backstab.2da) matches the PHB Table 30 at his level. To make each hit deterministic, Navo gets Hide in Shadows and Move Silently 200 (the hide roll never fails), luck +20 (never misses), damage luck 127 (maximum damage dice), CriticalHitModifier -25 (no critical hits; a natural 1 is still a critical miss, which luck cannot prevent and the port has no CriticalMissModifier opcode; (c) therefore hides and attacks twice) and IE_ALWAYSBACKSTAB 192 = 4 (GemRB ignores only the 'from behind' position check, the facing of a spawned creature being unknown; the attacker must still be hidden). (a) Unhidden, Navo attacks a neutral humanoid: no hit is multiplied. (b) Hidden from the chooser (Stealth again leaves the mode; the button hides him again), he attacks a backstab-immune Dark Spider (opcode 0x124): a normal hit, and the attack ends his stealth. (c) Hidden again, his first hit on a Djinn is multiplied. The other PCs stand away; party AI is off; party HP 999. The chooser's Stealth button is pressed by its hotkey path (\"mouse\": false): a posted mouse click on a chooser button ran nothing (task chooser-mouse-click-lost). The modal state is read as the button left it (DSActionBar.LastStealth): GemRB re-rolls the hide every round and a failed re-roll ends the mode. \"Couldn't find '*.spl'\" per backstab is GemRB's harmless BackstabResRef noise (gemrb-facts).",
+  "about": "BG-style stealth mode for thieves (task thief-stealth-mode). The thief Navo (Player3) has a Stealth toggle as the first slot of the action bar's abilities chooser (DSActionBar.Stealth, GemRB's MS_STEALTH; the port's modal.2da from tools/rules.py); Torvak (Player1, no thief levels) has none. Navo's backstab multiplier stat (IE_BACKSTABDAMAGEMULTIPLIER 56, GemRB's (thief level + 7) / 4 capped at 5 with no backstab.2da) matches the PHB Table 30 at his level. To make each hit deterministic, Navo gets Hide in Shadows and Move Silently 200 (the hide roll never fails), luck +20 (never misses), damage luck 127 (maximum damage dice), CriticalHitModifier -25 (no critical hits; a natural 1 is still a critical miss, which luck cannot prevent and the port has no CriticalMissModifier opcode; (c) therefore hides and attacks twice) and IE_ALWAYSBACKSTAB 192 = 4 (GemRB ignores only the 'from behind' position check, the facing of a spawned creature being unknown; the attacker must still be hidden). (a) Unhidden, Navo attacks a neutral humanoid: no hit is multiplied. (b) Hidden from the chooser (Stealth again leaves the mode; the button hides him again), he attacks a backstab-immune Dark Spider (opcode 0x124): a normal hit, and the attack ends his stealth. (c) Hidden again, his first hit on a Djinn is multiplied. The other PCs stand away; party AI is off; party HP 999. The chooser's Stealth button is pressed by a real mouse click (the default press path): the chooser opens left of the portrait column, which is the front window and took the clicks on a chooser under it. The modal state is read as the button left it (DSActionBar.LastStealth): GemRB re-rolls the hide every round and a failed re-roll ends the mode. \"Couldn't find '*.spl'\" per backstab is GemRB's harmless BackstabResRef noise (gemrb-facts).",
   "start": {
     "area": "D1RG1D",
     "pos": [
@@ -89,7 +89,6 @@
         "DSABIL",
         10
       ],
-      "mouse": false,
       "time": 300
     },
     {
@@ -118,7 +117,6 @@
         "DSABIL",
         10
       ],
-      "mouse": false,
       "time": 300
     },
     {
@@ -178,7 +176,6 @@
         "DSABIL",
         10
       ],
-      "mouse": false,
       "time": 300
     },
     {
@@ -224,7 +221,6 @@
         "DSABIL",
         10
       ],
-      "mouse": false,
       "time": 300
     },
     {
