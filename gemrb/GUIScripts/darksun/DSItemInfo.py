@@ -14,7 +14,8 @@ BG = "DSITEMI"
 W, H = 513, 481                  # dialogui.ITEM_INFO_SIZE: the CHU window's size
 INK = {'r': 113, 'g': 12, 'b': 0, 'a': 255}       # DS2's text on paper (DSNote.INK)
 LABELS = (0x0fffffff, 0x10000000, 0x1000000b)    # title, item name, "not identified"
-TEXT, SCROLL = 5, 6
+TEXT, SCROLL, NAME = 5, 6, 0x10000000
+NAME_FRAME = {'x': 42, 'y': 111, 'w': 274, 'h': 18}   # stock 26,111 290x18: lined up with the text
 TEXT_FRAME = {'x': 42, 'y': 132, 'w': 402, 'h': 286}   # stock 23,132 435x286: into the paper's 36 px rim
 SCROLL_X = 450                   # stock 480: on the torn right rim
 _orig = {}
@@ -32,6 +33,9 @@ def Dress(win):
 		lab = win.GetControl(cid)
 		if lab:
 			lab.SetColor(INK)
+	name = win.GetControl(NAME)
+	if name:
+		name.SetFrame(NAME_FRAME)
 	ta = win.GetControl(TEXT)
 	if ta:
 		ta.SetColor(INK, TA_COLOR_NORMAL)    # before the text is set: the markup takes it then
