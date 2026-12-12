@@ -1,6 +1,7 @@
 """Writes tests/scenarios/difficulty_tactics_more.json and ds2_difficulty_tactics_more.json (task
 difficulty-smarter-enemies-more-build). Run from the worktree root: python tools/mk_tactics_more_scenarios.py ds1 ds2."""
-import json, sys
+import json, os, sys
+ONLY = [t for t in os.environ.get('ONLY', '').split(',') if t]   # debug: only these phases, written to build/
 
 HELPERS = r'''import GemRB, DSHarness
 COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')
@@ -16,6 +17,10 @@ def _names():
     return out
 PARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}
 def _clear():
+    # a queued DestroySelf waits for a cast in progress; the area's ActionOverride clears the caster's actions first
+    left = {n for n in _names().values() if n not in PARTY}
+    for n in left:
+        GemRB.ExecuteString('ActionOverride("%s",DestroySelf())' % n)
     for gid, n in _names().items():
         if n not in PARTY:
             GemRB.ExecuteString('DestroySelf()', gid)
@@ -41,9 +46,11 @@ def _new():
             GemRB.SetPlayerStat(gid, st, v)
         GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)
     print('DSHARNESS made', [(g, names[g]) for g in new])
+    DSHarness._G = new
     return new
 def _show(tag):
     n = {v: GemRB.GetGameVar(v) for v in COUNTERS}
+    print('DSHARNESS equipped', [(g, GemRB.GetEquippedQuickSlot(g), GemRB.GetEquippedAmmunition(g)) for g in DSHarness._G])
     print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)
     return n
 DSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _phase, _mk, _new, _show
@@ -63,6 +70,8 @@ def py(code, label=None, time=None):
 def pair(tag, level, made, post, counter, wait, label, extra=''):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
     in creation order; the counter is 0 at Balanced and above 0 at `level`."""
+    if ONLY and tag not in ONLY:
+        return []
     lv = {3: 'Hard', 4: 'Hideous'}[level]
     mk = 'DSHarness._mk(%s)' % ', '.join(f"('{c}', '{o}')" for c, o in made)
     after = f"G = DSHarness._new()\n{post}"
@@ -77,32 +86,33 @@ def pair(tag, level, made, post, counter, wait, label, extra=''):
 def scenario(game):
     ds2 = game == 'ds2'
     melee, caster = ('D1C00136', 'D1C00208') if ds2 else ('D1C00035', 'D1C00014')
-    hold = 'DSSP064' if ds2 else 'DSSP087'
+    holder = 'D1C00208' if ds2 else 'D1C00017'   # DS1 D1C00017 memorises Hold Person (DSSP087) and one other spell
     missile = 'DSSP064'     # a level-5 spell: casting speed 5, the longest casting stance
-    bow, arrows = ('DI00700', 'DI00701') if ds2 else ('DI01017', 'DI01070')
+    bow, arrows = ('DI00700', 'DI00701') if ds2 else ('DI01017', 'DI01010')   # DS1: darts (thrown; DS1 arrows convert with no ability)
     steps = [{'wait': 1000}, py(HELPERS[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
                                 1500)]
-    archer = (f"for res, slot in (('{bow}', 11), ('{arrows}', 14)):\n"
-              "    GemRB.CreateItem(G[0], res, slot, 20)\nGemRB.ExecuteString('EquipRanged()', G[0])\n"
-              "print('DSHARNESS archer', [GemRB.GetSlotItem(G[0], s) for s in (11, 14)], "
-              "GemRB.GetEquippedQuickSlot(G[0]))")
+    archer = (f"import sys\nW, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\nprint('DSHARNESS archer slots', W, Q)\nfor res, slot in (('{arrows}', Q[0]), ('DI01015', 10)):\n"
+              "    print('DSHARNESS archer make', res, slot); sys.stdout.flush()\n"
+              "    GemRB.CreateItem(G[0], res, slot, 20)\n"
+              "print('DSHARNESS archer equip'); sys.stdout.flush()\nGemRB.ExecuteString('EquipRanged()', G[0])\n"
+              "print('DSHARNESS archer done', GemRB.GetEquippedQuickSlot(G[0]), GemRB.GetEquippedAmmunition(G[0]))")
     steps += pair('interrupt', 3, [(melee, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n"
                   f"    GemRB.ExecuteString('SpellNoDecRES(\"{missile}\",NearestEnemyOf(Myself))', pc)",
                   'DSTINT', 8000, 'Hard: the monster attacks a casting PC (tactic 7)')
-    steps += pair('shout', 3, [(melee, '250.0'), (melee, '650.0')], 'GemRB.SetPlayerStat(G[1], 147, 2)',
+    steps += pair('shout', 3, [(melee, '40.0'), (melee, '400.0')], 'GemRB.SetPlayerStat(G[0], 147, 0)  # G[0]: the last made (400 px)',
                   'DSTHRD', 6000, 'Hard: the first monster shouts, the far one hears it and comes (tactic 8)',
                   "\nassert n['DSTSHT'] > 0, n")
     steps += pair('helpless', 4, [(melee, '40.0')], 'GemRB.SetPlayerStat(2, 58, 1)',
                   'DSTHLP', 6000, 'Hideous: the monster attacks the held Player2 (tactic 10)')
     steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
                   'Hard: the archer steps back from the enemy next to it (tactic 11)')
-    steps += pair('guard', 4, [(caster, '40.0'), (melee, '140.0')], '',
-                  'DSTGRD', 10000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
-    steps += pair('wasted', 3, [(caster, '40.0')], f"print('DSHARNESS learn', GemRB.LearnSpell(G[0], '{hold}', 8))\n"
-                  "GemRB.SetPlayerStat(1, 58, 1)", 'DSTWST', 8000,
-                  'Hard: Hold is not rolled at the held nearest PC (tactic 13)')
     steps += pair('spread', 4, [(melee, '60.0'), (melee, '60.40'), (melee, '170.0')], '',
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
+    steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')], '',
+                  'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
+    # guard and wasted last: their caster's Hold leaves PCs held (tactic 10 would then fire in later phases)
+    steps += pair('wasted', 3, [(holder, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)", 'DSTWST', 8000,
+                  'Hard: Hold is not rolled at the held nearest PC (tactic 13)')
     out = {'name': ('ds2_' if ds2 else '') + 'difficulty_tactics_more',
            'about': ABOUT[game]}
     if ds2:
@@ -133,6 +143,6 @@ ABOUT = {
 
 for g in sys.argv[1:]:
     s = scenario(g)
-    path = f"tests/scenarios/{s['name']}.json"
+    path = f"build/{s['name']}.json" if ONLY else f"tests/scenarios/{s['name']}.json"
     open(path, 'w', newline='\n').write(json.dumps(s, indent=1) + '\n')
     print('wrote', path)

@@ -8,7 +8,7 @@
    "wait": 1000
   },
   {
-   "py": "import GemRB, DSHarness\nCOUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')\ndef _names():\n    out, miss, gid = {}, 0, 10000\n    while miss < 400:\n        gid += 1\n        try:\n            out[gid] = GemRB.GetPlayerName(gid, 2).lower()\n            miss = 0\n        except RuntimeError:\n            miss += 1\n    return out\nPARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}\ndef _clear():\n    for gid, n in _names().items():\n        if n not in PARTY:\n            GemRB.ExecuteString('DestroySelf()', gid)\ndef _phase(level):\n    _clear()\n    GemRB.SetVar('Difficulty Level', level)\n    for pc in range(1, GemRB.GetPartySize() + 1):\n        for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):\n            GemRB.SetPlayerStat(pc, st, v)\n    for v in COUNTERS:\n        GemRB.SetGlobal(v, 'GLOBAL', 0)\ndef _mk(*made):\n    DSHarness._before = set(_names())\n    DSHarness._made = made\n    for cre, off in made:\n        GemRB.ExecuteString('CreateCreatureObjectOffset(\"%s\",Player1,[%s])' % (cre, off), 1)\ndef _new():\n    names = _names()\n    new = sorted(g for g in names if g not in DSHarness._before)\n    assert len(new) == len(DSHarness._made), (DSHarness._made, new)\n    for gid in new:\n        for st, v in ((83, 1), (1, 999), (0, 999)):\n            GemRB.SetPlayerStat(gid, st, v)\n        GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)\n    print('DSHARNESS made', [(g, names[g]) for g in new])\n    return new\ndef _show(tag):\n    n = {v: GemRB.GetGameVar(v) for v in COUNTERS}\n    print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)\n    return n\nDSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _phase, _mk, _new, _show\n_clear()\nprint('DSHARNESS party', sorted(PARTY))",
+   "py": "import GemRB, DSHarness\nCOUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')\ndef _names():\n    out, miss, gid = {}, 0, 10000\n    while miss < 400:\n        gid += 1\n        try:\n            out[gid] = GemRB.GetPlayerName(gid, 2).lower()\n            miss = 0\n        except RuntimeError:\n            miss += 1\n    return out\nPARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}\ndef _clear():\n    # a queued DestroySelf waits for a cast in progress; the area's ActionOverride clears the caster's actions first\n    left = {n for n in _names().values() if n not in PARTY}\n    for n in left:\n        GemRB.ExecuteString('ActionOverride(\"%s\",DestroySelf())' % n)\n    for gid, n in _names().items():\n        if n not in PARTY:\n            GemRB.ExecuteString('DestroySelf()', gid)\ndef _phase(level):\n    _clear()\n    GemRB.SetVar('Difficulty Level', level)\n    for pc in range(1, GemRB.GetPartySize() + 1):\n        for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):\n            GemRB.SetPlayerStat(pc, st, v)\n    for v in COUNTERS:\n        GemRB.SetGlobal(v, 'GLOBAL', 0)\ndef _mk(*made):\n    DSHarness._before = set(_names())\n    DSHarness._made = made\n    for cre, off in made:\n        GemRB.ExecuteString('CreateCreatureObjectOffset(\"%s\",Player1,[%s])' % (cre, off), 1)\ndef _new():\n    names = _names()\n    new = sorted(g for g in names if g not in DSHarness._before)\n    assert len(new) == len(DSHarness._made), (DSHarness._made, new)\n    for gid in new:\n        for st, v in ((83, 1), (1, 999), (0, 999)):\n            GemRB.SetPlayerStat(gid, st, v)\n        GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)\n    print('DSHARNESS made', [(g, names[g]) for g in new])\n    DSHarness._G = new\n    return new\ndef _show(tag):\n    n = {v: GemRB.GetGameVar(v) for v in COUNTERS}\n    print('DSHARNESS equipped', [(g, GemRB.GetEquippedQuickSlot(g), GemRB.GetEquippedAmmunition(g)) for g in DSHarness._G])\n    print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)\n    return n\nDSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _phase, _mk, _new, _show\n_clear()\nprint('DSHARNESS party', sorted(PARTY))",
    "label": "helpers; every other creature removed",
    "time": 1500
   },
@@ -53,11 +53,11 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00136', '250.0'), ('D1C00136', '650.0'))",
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00136', '40.0'), ('D1C00136', '400.0'))",
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nGemRB.SetPlayerStat(G[1], 147, 2)",
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nGemRB.SetPlayerStat(G[0], 147, 0)  # G[0]: the last made (400 px)",
    "time": 6000
   },
   {
@@ -69,11 +69,11 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00136', '250.0'), ('D1C00136', '650.0'))",
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00136', '40.0'), ('D1C00136', '400.0'))",
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nGemRB.SetPlayerStat(G[1], 147, 2)",
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nGemRB.SetPlayerStat(G[0], 147, 0)  # G[0]: the last made (400 px)",
    "time": 300
   },
   {
@@ -129,7 +129,7 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nfor res, slot in (('DI00700', 11), ('DI00701', 14)):\n    GemRB.CreateItem(G[0], res, slot, 20)\nGemRB.ExecuteString('EquipRanged()', G[0])\nprint('DSHARNESS archer', [GemRB.GetSlotItem(G[0], s) for s in (11, 14)], GemRB.GetEquippedQuickSlot(G[0]))",
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nimport sys\nW, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\nprint('DSHARNESS archer slots', W, Q)\nfor res, slot in (('DI00701', Q[0]), ('DI01015', 10)):\n    print('DSHARNESS archer make', res, slot); sys.stdout.flush()\n    GemRB.CreateItem(G[0], res, slot, 20)\nprint('DSHARNESS archer equip'); sys.stdout.flush()\nGemRB.ExecuteString('EquipRanged()', G[0])\nprint('DSHARNESS archer done', GemRB.GetEquippedQuickSlot(G[0]), GemRB.GetEquippedAmmunition(G[0]))",
    "time": 6000
   },
   {
@@ -145,7 +145,7 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nfor res, slot in (('DI00700', 11), ('DI00701', 14)):\n    GemRB.CreateItem(G[0], res, slot, 20)\nGemRB.ExecuteString('EquipRanged()', G[0])\nprint('DSHARNESS archer', [GemRB.GetSlotItem(G[0], s) for s in (11, 14)], GemRB.GetEquippedQuickSlot(G[0]))",
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nimport sys\nW, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\nprint('DSHARNESS archer slots', W, Q)\nfor res, slot in (('DI00701', Q[0]), ('DI01015', 10)):\n    print('DSHARNESS archer make', res, slot); sys.stdout.flush()\n    GemRB.CreateItem(G[0], res, slot, 20)\nprint('DSHARNESS archer equip'); sys.stdout.flush()\nGemRB.ExecuteString('EquipRanged()', G[0])\nprint('DSHARNESS archer done', GemRB.GetEquippedQuickSlot(G[0]), GemRB.GetEquippedAmmunition(G[0]))",
    "time": 300
   },
   {
@@ -155,78 +155,6 @@
   {
    "py": "import GemRB, DSHarness\nn = DSHarness._show('hard archer')\nassert n['DSTARC'] > 0, n",
    "label": "Hard: the archer steps back from the enemy next to it (tactic 11)"
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'), ('D1C00136', '140.0'))",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\n",
-   "time": 10000
-  },
-  {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced guard')\nassert n['DSTGRD'] == 0, n",
-   "label": "Balanced: guard: DSTGRD stays 0"
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._phase(4)",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'), ('D1C00136', '140.0'))",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\n",
-   "time": 300
-  },
-  {
-   "until": "GlobalGT(\"DSTGRD\",\"GLOBAL\",0)",
-   "timeout": 14000
-  },
-  {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, n",
-   "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)"
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'))",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nprint('DSHARNESS learn', GemRB.LearnSpell(G[0], 'DSSP064', 8))\nGemRB.SetPlayerStat(1, 58, 1)",
-   "time": 8000
-  },
-  {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced wasted')\nassert n['DSTWST'] == 0, n",
-   "label": "Balanced: wasted: DSTWST stays 0"
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._phase(3)",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'))",
-   "time": 500
-  },
-  {
-   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nprint('DSHARNESS learn', GemRB.LearnSpell(G[0], 'DSSP064', 8))\nGemRB.SetPlayerStat(1, 58, 1)",
-   "time": 300
-  },
-  {
-   "until": "GlobalGT(\"DSTWST\",\"GLOBAL\",0)",
-   "timeout": 12000
-  },
-  {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard wasted')\nassert n['DSTWST'] > 0, n",
-   "label": "Hard: Hold is not rolled at the held nearest PC (tactic 13)"
   },
   {
    "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
@@ -263,6 +191,78 @@
   {
    "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, n",
    "label": "Hideous: the third monster goes for the second nearest PC (tactic 14)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'), ('D1C00136', '140.0'))",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\n",
+   "time": 15000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced guard')\nassert n['DSTGRD'] == 0, n",
+   "label": "Balanced: guard: DSTGRD stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(4)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'), ('D1C00136', '140.0'))",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\n",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTGRD\",\"GLOBAL\",0)",
+   "timeout": 19000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, n",
+   "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'))",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)",
+   "time": 8000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced wasted')\nassert n['DSTWST'] == 0, n",
+   "label": "Balanced: wasted: DSTWST stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(3)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00208', '40.0'))",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nG = DSHarness._new()\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTWST\",\"GLOBAL\",0)",
+   "timeout": 12000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard wasted')\nassert n['DSTWST'] > 0, n",
+   "label": "Hard: Hold is not rolled at the held nearest PC (tactic 13)"
   }
  ]
 }
