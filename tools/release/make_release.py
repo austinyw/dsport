@@ -27,7 +27,7 @@ import freeze_installer
 
 ENTRIES = ('install.py',)              # what install.exe runs; every other tool comes in by import or by name
 TOP_FILES = ('COPYING',)
-TOP_DIRS = ('gemrb', 'LICENSES', 'patches')
+TOP_DIRS = ('gemrb', 'LICENSES', 'patches', 'art/items3d')   # art/items3d: item icons the install's build reads
 # Checked on the final file list (lower-cased, '/'-separated, relative to the release folder)
 FORBIDDEN_DIRS = ('.okf', 'tests', 'work', 'extract', 'ref', 'build', '.claude', '.venv', 'voices')
 FORBIDDEN_TOOLS = ('harness.py', 'session.py', 'workers.py', 'workers_api.py', 'kb.py', 'run_capture.ps1',
@@ -165,7 +165,7 @@ def check_contents(files):
 def stage(dest, installer, version):
     """Fill dest from the frozen installer folder and git-tracked sources."""
     for name in os.listdir(installer):                       # install.exe, _internal/ (freeze's copies left out)
-        if name in ('tools', 'gemrb', 'patches', 'COPYING', 'LICENSES', 'README.md'):
+        if name in ('tools', 'gemrb', 'patches', 'art', 'COPYING', 'LICENSES', 'README.md'):
             continue
         src = os.path.join(installer, name)
         (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(dest, name))
