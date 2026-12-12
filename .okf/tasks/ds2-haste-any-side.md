@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Haste hits any side in its area (book rule), and the AI aims it so'
 description: 'DS2 DSSP030 Haste explodes through DSPA160, an allies-only circle; the book (PHB p307) hastes 1 creature/level in the area, any side. Needs a new circle shape (everyone, caster included) and dscombat aiming that does not haste the enemy.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-spell-target-filters
 priority: 4
 size: S
@@ -39,3 +39,9 @@ A DS2 scenario shows Haste hasting a hostile standing in the area, and the AI ca
 
 ## Result
 Done 2026-12-12: DS2 Haste uses the any-side circle DSPO160 (caster included); the AI casts an any-side buff only on itself with no enemy within 30 Range units. Scenario `ds2_haste_any_side` proven; `ds2_spell_conditions` passes.
+
+## Finish
+
+### Finish refusal 1 (2026-12-12)
+
+Reason: REFUSED conflict .okf/project/pitfalls.md ds2-haste-any-side: merge conflict in .okf/project/pitfalls.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Automatic merge failed; fix conflicts and then commit the result.
