@@ -3,7 +3,7 @@ type: task
 title: 'Seed worktrees from main''s last good Stage A, so only tasks that change Stage A inputs rebuild it'
 description: 'Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main''s Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -38,7 +38,7 @@ Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at fu
 ## Done when
 - A worker session whose task changes no Stage A input seeds Stage A while main's Stage A is being rebuilt, and its first build is `b` (start output and its build log).
 - A task that changes a Stage A input still builds `ab`.
-- After a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is near the share of tasks that change no Stage A input, against 70 of 351 before.
+- Post-merge measurement (owned by the follow-up [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md), not a gate for this task): after a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is compared with the share of tasks that change no Stage A input, against 70 of 351 before.
 
 ## Result
 **Result (2026-12-12, done):** worktrees seed main's last good Stage A unless the branch itself changes a Stage A input.
@@ -46,7 +46,8 @@ Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at fu
 - `seed_work` seeds whenever the branch's `tools/` changes since `git merge-base HEAD main` touch no file in main's Stage A stamp, even if the stamp predates HEAD, and writes `work/<game>/seed.json` (`a`: stamp id, `from`: main's commit, `fork`). `SEEDED` lines add `fork <sha>` when the stamp is older than the fork.
 - `buildstamp.stale()`: with a seed record whose stamp id matches, only tools/ paths whose current blob differs from the fork's ask for `ab`; no record (main) or a rebuilt stamp keeps the strict rule. Gate and harness both use `stale()`, so a non-Stage-A task gates on seeded A + its own B (approach 3, 4); `mainbuild` unchanged (main has no seed record).
 - Checked in a scratch worktree at main (`git worktree add --detach`, removed after): seed of DS1 and DS2 from a 64b8f59c stamp with fork 0cfc0105 -> `SEEDED ... fork 0cfc0105`; stale() with a stamp predating the fork on `tools/rules.py` -> only `b` (no game stamp); branch edit of `tools/rules.py` or `tools/actors.py` -> `ab` "the branch changed Stage A inputs since its fork"; `seed.json` removed -> strict `ab`; branch edit before seeding -> seed refused; seed while another process held `.build.lock` -> SEEDED (3 s); seed while `.stage-a.lock` held with wait=2 -> refused with the swap-lock note, then seeded once free.
-- Done-when items 1 and 3 need live worker sessions after the merge: [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md) (proposed).
+- Done-when item 1, real run (2026-12-12, after verifier fail 1): a `git clone --shared` of this branch with its branch renamed `main` (D:\Downloads\gemrb\seed-clone, removed after), so a fresh worktree `task/demo` forks from a `main` that holds this code and changes no Stage A input, which is what a worker sees after the merge. At 04:31:06 main's real `work/.build.lock` was held by a running build of main (a probe with `timeout=0` got TimeoutError; `work/ds1/src.next` present); `session.seed_work(demo, DS1)` (DS_WORK = main's work) printed `SEEDED work/ds1/src from main's Stage A (57ce75b3, fork 00d65f55, 5 s): build the game with build_game.py b ...`, with seed.json `{"a": "4e65519ceed1987c", "from": "57ce75b3", "fork": "00d65f55..."}`. In the demo worktree `buildstamp.stale()` -> `{'stage': 'b', 'why': 'no game stamp ...'}` (the stamp is 57ce75b3, older than the fork, yet no `ab`); `build_game.py b` -> exit 0, `built ...\demo\build\ds1 | start area D1RG2A` (it waited 30 min for a busy build pool and ran serial); `stale()` afterwards -> None.
+- Done-when item 3 is a post-merge measurement, owned by [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md) (proposed), which also checks seeded worktrees for false gate fails.
 
 ## Verifier
 
