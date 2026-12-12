@@ -3,13 +3,14 @@ type: task
 title: 'DSO: name its per-region scenery objects by matching sprites to DS1/DS2'
 description: 'Most objects placed in DSO regions have no RDFF name (each region has its own id range); match their OJFF sprites to DS1/DS2 objects to name them, so the region catalogue can list notable scenery.'
 status: draft
-task_state: open
+task_state: done
 parent: dso-region-catalogue
 priority: 8
 size: S
 depends_on: []
 touches: [extract/dso, .okf/reference/dark-sun-online.md]
 tags: [dso, research, reference]
+verify_none: reference page only; extract/dso is gitignored and no game file, tool or scenario changed
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T00:00:00Z
@@ -33,3 +34,11 @@ the useful part, and DSO is reference only (nothing shipped), so this is low pri
 
 ## Done when
 Each real region in the table lists its notable scenery, or the page says why a region's objects stay unnamed.
+
+## Result
+Done 2026-12-11: `.okf/reference/dark-sun-online.md` gains a "Notable scenery" table (doors, containers, top named
+props, DS2 / new art per real region, 44 rows) and says why most scenery stays unnamed. The table comes from
+`extract/dso/catalogue/scenery.py` (gitignored; output `scenery.txt`). Exact frame-0 sprite matching names 371
+placements beyond the 1530 DSO RDFF ones; 21437 stay unnamed, because DS2 scenery has no RDFF names (15226 placements
+are DS2 art) and 6219 use new DSO art. No DSO sprite equals a DS1 sprite. Doors by DS1/DS2 door sprite: 28
+placements (DSO door ids such as 11330 and 14501 are outside `doors.py`'s ranges). Follow-up proposed: dso-new-art-doors.

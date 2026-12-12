@@ -104,6 +104,68 @@ Also DS2 regions DSO keeps with new placements only: Yuan-ti Tunnels 0x36 (88 ce
 Volcano Level 1 0x3E (220) and 3 0x3F (406, 211 placements against DS2's 393), Mosaic 0x3C (238, 112 msgs) and
 Cloud 0x42 (identical tiles; 92 of 130 / 630 of 656 placements at the same spots as DS2).
 
+**Notable scenery** (task dso-scenery-object-names, 2026-12-11; rebuild with
+`.venv/Scripts/python.exe extract/dso/catalogue/scenery.py > extract/dso/catalogue/scenery.txt`, gitignored). Each
+placed non-creature object is named by its DSO RDFF if it has one, else by its sprite: the OJFF `bmp_id` frame 0
+(size and palette-index pixels) is matched exactly against every DS1 and DS2 OJFF sprite, taking the name of a DS1/DS2
+object with that sprite and an RDFF name. *Doors*: named `Door` or drawn with the sprite of a DS1/DS2 door object
+(`doors.py` id ranges; DSO's own door ids are not in those ranges, e.g. 11330, 14501). *Containers*: Chest, Crate,
+Barrel, Cabinet, Bookcase, Pot, Jar (the container names that occur). *Art*: all placements (creatures too) whose sprite is DS2 art / new DSO art.
+
+Why most scenery stays unnamed: of 23338 non-creature placements, 1530 have a DSO RDFF and 371 more get a name from
+a sprite match; the other 21437 are unnamed. 15226 placements reuse DS2 art, but DS2 itself names only objects with an
+RDFF (items, doors, interactive props), and its walls, floors, furniture and rubble have none; 6219 use new DSO art
+that matches nothing. No DSO sprite matches a DS1 sprite pixel for pixel, so all of DSO's reused object art comes
+from DS2. So regions built from new art (the ships, Altaruk, Arena, Blasted Land, Three Sands, Rich
+Tyr) show few names even when the render is full of props, and doors drawn in new art count as zero.
+
+| id | name | doors | containers | named props (top 6) | art DS2 / new |
+|---|---|---|---|---|---|
+| 0x01 | forest | 1 | 3 | Plant 25, Campfire 4, Barrel 3, Bed 2, Trash 2, Ward 2 | 701 / 10 |
+| 0x0F-0x14 | Guild Hall 1-6 | 0 | 13 | Bookcase 7, Campfire 6, Plant 4, Font 4, Crate 3, Bed 1 | 1162 / 176 |
+| 0x19 | Balic | 0 | 3 | Rudder 2, Chest 2, Bell 2, Barrel 1, Bed 1 | 147 / 21 |
+| 0x31 | Dwarven Silt | 0 | 2 | Tree 7, Crate 2, Campfire 1 | 280 / 212 |
+| 0x32 | Tyr | 0 | 1 | Wall 218, Shutters 6, Barrel 1 | 836 / 5 |
+| 0x33 | VA Headquarters | 0 | 3 | Bookcase 3, Bell 2, Book 1, Font 1, Garvinalia 1 | 361 / 12 |
+| 0x34 | Pyramid | 1 | 3 | Plant 36, Draxan 12, Grate 11, Hole 5, Cabinet 2, Cork 2 | 828 / 6 |
+| 0x35 | Lava1 | 0 | 0 | none | 1 / 2 |
+| 0x36 | Yuan-ti Tunnels | 2 | 0 | Egg 10, Snake 9, Trash 5, Rock 4, Coins 4, Rocksap 2 | 397 / 19 |
+| 0x37 | El's Temple | 0 | 0 | none | 263 / 0 |
+| 0x38 | Mines | 0 | 0 | Ore vein 12, Ore 2, Crack 1 | 397 / 0 |
+| 0x39 | Pirate Cove | 3 | 17 | Crate 12, Voucher 7, Coal ember 4, Barrel 4, Canvas 3, Rock 2 | 469 / 22 |
+| 0x3A | Underdark | 18 | 9 | Mine car 30, Rudder 25, Bones 18, Orb 14, Flayer ichor 5, Crate 5 | 833 / 133 |
+| 0x3B | Elven Caravan | 0 | 0 | Rune Staff 2, Guard 2, Campfire 1, Rock 1 | 144 / 69 |
+| 0x3C | Mosaic | 0 | 2 | Tapestry 6, Table 5, Bust 4, Draxan 2, Body 1, Alchemy Device 1 | 124 / 6 |
+| 0x3D | Clockwork Minis | 0 | 10 | Mining machine 24, Rune 19, Bones 16, Crate 8, Body 6, Statue 6 | 773 / 222 |
+| 0x3E | Volcano Level 1 | 0 | 12 | Bookcase 7, Barrel 2, Crate 2, Table 1, Campfire 1, Book 1 | 701 / 10 |
+| 0x3F | Volcano Level 3 | 0 | 0 | Bridge 14, Rune 5, Bones 2, Body 1 | 205 / 6 |
+| 0x40 | Lava2 | 0 | 0 | Body 1 | 7 / 25 |
+| 0x41 | Island Minis | 1 | 0 | Rune 6, Coal ember 6, Pool 4, Tree 4, Pyre 3, Rock 1 | 345 / 654 |
+| 0x42 | Cloud | 0 | 0 | Dirt 12, Voucher 8, Rock 6, Pedestal 5, Switch 4, Stick 4 | 649 / 7 |
+| 0x43 | Below Tyr | 0 | 0 | Niche 34, Bell 6, Bones 3, Trash 1 | 514 / 114 |
+| 0x44 | Cosmos | 0 | 0 | Gate 12, Portal 4, Campfire 2, Bed 2 | 662 / 22 |
+| 0x45 | UnderTyr | 4 | 1 | Bones 11, Trash 11, Body 4, Obsidian Golem 3, Sarcophagus 2, Chest 1 | 808 / 38 |
+| 0x46 | Caravan Way | 4 | 8 | Rock 5, Cage 4, Plant 3, Crate 3, Bookcase 2, Barrel 2 | 766 / 333 |
+| 0x47 | Shadow Square | 3 | 15 | Barrel 8, Crate 4, Fountain 3, Cabinet 2, Bell 2, Pedestal 2 | 639 / 295 |
+| 0x48 | Arena | 0 | 0 | Statue 3, Rock 3 | 113 / 410 |
+| 0x49 | Altaruk | 0 | 21 | Barrel 11, Crate 9, Rock 1, Bookcase 1, Book 1, Trash 1 | 192 / 476 |
+| 0x4A | Fields | 0 | 11 | Bookcase 11, Campfire 1, Plant 1 | 39 / 177 |
+| 0x4B | Murder Mystery Ship | 1 | 0 | Coal ember 2, Body 1 | 2 / 98 |
+| 0x4C | Great Spyre | 0 | 0 | Seal 1, Writing 1 | 3 / 48 |
+| 0x4F | Defiler vs Defiler | 0 | 0 | Rune 10, Rock 3, Note 1 | 22 / 131 |
+| 0x50 | Clockwork Isle | 0 | 1 | Sarcophagus 2, Coal ember 2, Crate 1, Campfire 1, Rock 1, Bones 1 | 24 / 193 |
+| 0x51 | Three Sands | 0 | 0 | Campfire 1, Drain 1 | 14 / 262 |
+| 0x53 | Catacombs | 0 | 0 | Niche 24 | 356 / 144 |
+| 0x54 | Blasted Land | 0 | 0 | Bones 1, Body 1 | 3 / 332 |
+| 0x55 | Storm Ship | 1 | 0 | Shutters 6, Rope 3, Spellbook 2, Coal ember 2, Medallion 1 | 4 / 100 |
+| 0x56 | Merchant/Pirate Ship | 2 | 0 | Coal ember 2 | 11 / 202 |
+| 0x57 | Anti-clock | 0 | 0 | Sarcophagus 2, Bust 1, Mirror 1 | 10 / 178 |
+| 0x59 | Temple | 0 | 1 | Chest 1 | 566 / 21 |
+| 0x5A | Org.Underground | 0 | 0 | none | 742 / 13 |
+| 0x5B | Underbrown | 0 | 0 | none | 323 / 22 |
+| 0x64-0x6B | Shadow Square 1-8 | 2 | 8 | Rock 7, Body 5, Bookcase 4, Crate 3, Fan 3, Sarcophagus 1 | 629 / 287 |
+| 0x6E-0x72 | Rich Tyr 3-7 | 0 | 20 | Chest 12, Bookcase 8, Table 7, Bell 6, Alhena 5, Portal 4 | 245 / 513 |
+
 **Reworked DS2 regions.** The tile-byte counts from the survey (Tyr 4015 ... VA HQ 11631) mostly come from DSO
 renumbering a pruned tile set (Pyramid 130 -> 82 tiles). Comparing the decoded tile pixels cell by cell, and
 placements by position:
