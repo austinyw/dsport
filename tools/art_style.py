@@ -71,9 +71,10 @@ def check(spec=None):
     return probs
 
 
-def graph(j, image=None, refs=()):
+def graph(j, image=None, refs=(), control=None):
     """ComfyUI API prompt for job settings J. IMAGE: the uploaded input image name (img2img; None = txt2img at
-    width x height); REFS: uploaded style reference names, batched into IP-Adapter (skipped at weight 0)."""
+    width x height); REFS: uploaded style reference names, batched into IP-Adapter (skipped at weight 0);
+    CONTROL: an uploaded ControlNet hint image used instead of IMAGE (e.g. a pose blockout for txt2img)."""
     m = j['models']
     g = {'ckpt': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': m['checkpoint']}}}
     model, clip = ['ckpt', 0], ['ckpt', 1]
@@ -101,22 +102,24 @@ def graph(j, image=None, refs=()):
     if image is not None:
         g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
         g['lat'] = {'class_type': 'VAEEncode', 'inputs': {'pixels': ['img', 0], 'vae': ['ckpt', 2]}}
-        if j['controlnet_strength'] > 0:
-            hint = ['img', 0]
-            if j.get('controlnet_preprocess') == 'canny':
-                g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint, 'low_threshold': 0.2,
-                                                               'high_threshold': 0.5}}
-                hint = ['hint', 0]
-            g['cn_m'] = {'class_type': 'ControlNetLoader', 'inputs': {'control_net_name': m['controlnet']}}
-            g['cn_t'] = {'class_type': 'SetUnionControlNetType', 'inputs': {'control_net': ['cn_m', 0],
-                                                                            'type': j.get('controlnet_type', 'tile')}}
-            g['cn'] = {'class_type': 'ControlNetApplyAdvanced', 'inputs': {
-                'positive': pos, 'negative': neg, 'control_net': ['cn_t', 0], 'image': hint, 'vae': ['ckpt', 2],
-                'strength': j['controlnet_strength'], 'start_percent': 0.0, 'end_percent': 1.0}}
-            pos, neg = ['cn', 0], ['cn', 1]
     else:
         g['lat'] = {'class_type': 'EmptyLatentImage', 'inputs': {'width': j['width'], 'height': j['height'],
                                                                  'batch_size': 1}}
+    if control is not None:
+        g['ctl'] = {'class_type': 'LoadImage', 'inputs': {'image': control}}
+    if (image is not None or control is not None) and j['controlnet_strength'] > 0:
+        hint = ['ctl', 0] if control is not None else ['img', 0]
+        if j.get('controlnet_preprocess') == 'canny':
+            g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint, 'low_threshold': 0.2,
+                                                           'high_threshold': 0.5}}
+            hint = ['hint', 0]
+        g['cn_m'] = {'class_type': 'ControlNetLoader', 'inputs': {'control_net_name': m['controlnet']}}
+        g['cn_t'] = {'class_type': 'SetUnionControlNetType', 'inputs': {'control_net': ['cn_m', 0],
+                                                                        'type': j.get('controlnet_type', 'tile')}}
+        g['cn'] = {'class_type': 'ControlNetApplyAdvanced', 'inputs': {
+            'positive': pos, 'negative': neg, 'control_net': ['cn_t', 0], 'image': hint, 'vae': ['ckpt', 2],
+            'strength': j['controlnet_strength'], 'start_percent': 0.0, 'end_percent': 1.0}}
+        pos, neg = ['cn', 0], ['cn', 1]
     g['ks'] = {'class_type': 'KSampler', 'inputs': {
         'model': model, 'positive': pos, 'negative': neg, 'latent_image': ['lat', 0], 'seed': j['seed'],
         'steps': j['steps'], 'cfg': j['cfg'], 'sampler_name': j['sampler'], 'scheduler': j['scheduler'],
