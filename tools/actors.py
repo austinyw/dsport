@@ -15,6 +15,7 @@ from translate.core import ds2_specific        # DS2: the record's allegiance ->
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
 PC_SPEED = 9                # their moverate.2da speed (build_game.py; = the demo's 0xC800 walk frames)
+TOGGLE_ANIM_STEP = 0x8000   # a toggled actor's second animation: its id + this (build_toggled)
 ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 or 21 rows appended to avatars.2da)
 CREATURE_TYPE = 21          # avatars.2da TYPE of sprites.creature_bam's G1/G2 files (IE_ANI_TWO_FILES_5)
 
@@ -427,6 +428,7 @@ class ActorBuilder:
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
+        self.statics = {}                            # oid -> (animation id, anchor) of a static_bam actor
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.world_pal                    # PCs, script-created creatures: no region known
         self.done_pal = {}                           # oid -> palette its BAM was written with
@@ -457,6 +459,27 @@ class ActorBuilder:
         for name, text in sorted(self.psi_scripts.items()):
             open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
         return len(self.psi_scripts)
+
+    def build_toggled(self, oid):
+        """The toggled picture of static actor `oid` (GPL REQUEST 5, translate.actions): an animation
+        TOGGLE_ANIM_STEP above its own, showing the resting frame of its SCMD toggle sequence
+        (doors.scenery_frames). GemRB masks the animation id to 16 bits, so the script's ChangeStat adds
+        -TOGGLE_ANIM_STEP to flip it and back (the stat goes negative, so it is never clamped). -> True when written (an actor built as a static sprite)."""
+        if oid not in self.statics:
+            return False
+        frames = doors.scenery_frames(self.g, oid)
+        if frames is None:
+            return False
+        anim_id, (xo, yo) = self.statics[oid]
+        bmp, (_rf, rhx, rhy), (tf, thx, thy) = frames
+        prefix = f'X{anim_id - ANIM_BASE:04X}'            # 5 chars like D<n>: files X0000G1 / X0000G1E
+        # the toggled frame keeps the rest frame's place: its SCMD hot spot moves the anchor as DS draws it
+        bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), self.done_pal.get(oid, self.pal),
+                                 anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=not self.g.ds2)
+        for suf in ('G1', 'G1E'):
+            open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
+        self.avatars.append(f'0x{anim_id + TOGGLE_ANIM_STEP:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
+        return True
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -526,6 +549,8 @@ class ActorBuilder:
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
             bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=not self.g.ds2)
+            if oid not in self.invisible:
+                self.statics[oid] = (anim_id, (xo, yo))
         atype = 3
         if bam is None:
             atype = CREATURE_TYPE
