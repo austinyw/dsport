@@ -15,8 +15,8 @@
 # frame. So the controls are laid out first, then the window is resized and scrolled back to 0,0.
 #
 # GUIMA.OpenMapWindow and ToggleMapWindow are CreateTopWinLoader closures bound to GUIMA.InitMapWindow at
-# import, so they are built again here around our InitMapWindow, and the message window's map button
-# (MSGWIN control 3, bound in MessageWindow.OnLoad before Install runs) is pointed at the new loader.
+# import, so they are built again here around our InitMapWindow. The menu column's map button (DSMENU 0)
+# and M look ToggleMapWindow up at press time; the demo's MSGWIN map button is hidden (ui-log-demo-buttons).
 import GemRB
 import GUICommonWindows
 import GUIMA
@@ -86,7 +86,3 @@ def Install():
 	                                                            InitMapWindow)
 	GUIMA.OpenMapWindow = GUICommonWindows.CreateTopWinLoader(0, "GUIMAP", GUICommonWindows.OpenWindowOnce,
 	                                                          InitMapWindow)
-	msg = GemRB.GetView("MSGWIN")
-	btn = msg.GetControl(3) if msg else None
-	if btn:
-		btn.OnPress(GUIMA.OpenMapWindow)

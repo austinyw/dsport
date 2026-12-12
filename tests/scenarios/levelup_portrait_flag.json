@@ -1,0 +1,22 @@
+{
+  "name": "levelup_portrait_flag",
+  "about": "The level-up mark on the portrait column (task levelup-portrait-flag): no PC of a fresh party shows it; once PC 1 has the XP for DS1's level cap, the engine's XP hook (pcf_xp -> LUCommon.CanLevelUp -> EF_PORTRAIT) redraws the column and PC 1's slot shows a gold 'UP' left of its face and 'Can level up' in its tooltip, PC 2's does not; with the XP taken back the mark goes.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"log": "\\[DSPortraitColumn\\] \\d+ slots, party of \\d+", "label": "DSUIMix.Install opened the portrait column"},
+    {"py": "import DSPortraitColumn as P, DSLevelUp as L\nwin = GemRB.GetView('PORTWIN')\nn = GemRB.GetPartySize()\nassert n >= 2, n\nfor pc in range(1, n + 1):\n\tassert not L.CanLevelUp(pc), ('PC can level at start', pc)\n\tassert not win.GetControl(P.LEVEL_BASE + pc).IsVisible(), ('mark shown at start', pc)", "time": 300},
+    {"py": "import DSLevelUp as L, DSHarness\nfrom GUIDefines import GTV_INT\nfrom ie_stats import IE_XP\nX = GemRB.LoadTable('xplevel')\nact = [m for m in L.Members(1) if m['active']]\nDSHarness.LU_XP = GemRB.GetPlayerStat(1, IE_XP)\nGemRB.SetPlayerStat(1, IE_XP, len(act) * max(X.GetValue(m['row'], '9', GTV_INT) for m in act))\nassert L.CanLevelUp(1), 'PC 1 cannot level'", "time": 600},
+    {"py": "import DSPortraitColumn as P\nwin = GemRB.GetView('PORTWIN')\nm = win.GetControl(P.LEVEL_BASE + 1)\nassert m.IsVisible(), 'no level-up mark on PC 1'\nassert m.QueryText() == P.LEVEL_MARK, m.QueryText()\nassert not win.GetControl(P.LEVEL_BASE + 2).IsVisible(), 'mark on PC 2'", "retry": 3000},
+    {"shot": "levelup_portrait_flag", "label": "the portrait column with a gold 'UP' left of the top of PC 1's face (PC 1 can level up), no mark on the other faces"},
+    {"py": "import DSPortraitColumn as P, DSHarness\nfrom ie_stats import IE_XP\nGemRB.SetPlayerStat(1, IE_XP, DSHarness.LU_XP)\nP.Update()\nassert not GemRB.GetView('PORTWIN').GetControl(P.LEVEL_BASE + 1).IsVisible(), 'mark kept without the XP'"},
+    {"no_log": "\\[DSLevelUp\\] CanLevelUp", "label": "CanLevelUp raised for no PC"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}

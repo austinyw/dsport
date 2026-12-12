@@ -3,11 +3,12 @@ type: task
 title: 'DS1 Gerakis AC 8: find the -1 over base 10 less DEX 15'
 description: 'DSUN.EXE compute_AC gives Gerakis base 10 (+0x27) + DEX 15 (-1) = 9, but capture 009/013 shows 8; parties.txt keeps ac 9 to match. Find the missing -1 (a worn item, the gladiator term, an effect).'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-pc-record-ac-dex
 priority: 8
 size: S
 touches: [gemrb/pregens/parties.txt]
+verify: [ds1_default_party]
 tags: [ds1, combat, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,5 @@ DSUN.EXE's compute_AC (ovr5 file 0x58dd3, also the VIEW CHARACTER AC: display si
 
 ## Justification
 Only DS1 party member whose AC the engine rule does not yet explain; the port matches the capture today through a hand-set base.
+
+**Result (agent, 2026-12-12):** the -1 is a worn **Arm Armor** (record 1023, IT1R base type 7: Arms, base AC 1, flag 0x80), no effect bit. Its 14x13 world sprite (OJFF bmp 2391, frame 0) matches capture 009's left column 2nd slot (the arms slot; its empty icon is a bracer) on all 58 opaque pixels at (59,64); Ring/Brigandine Arm Armor match 1 and 5 pixels. So Gerakis = base 10 - 1 armor - 1 DEX 15 = 8, the same rule as Cilla. parties.txt: `ac: 10`, items + `["DI01023", 3]` (gloves word, as actors.PLACEMENT_SLOT gives placement 3); scenario `ds1_default_party` expects the piece in GUI slot 4 and still AC 8 0 6 4 (PASS 14/14). character-rules.md "Pre-generated parties" updated.

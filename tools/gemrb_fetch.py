@@ -227,6 +227,50 @@ def manual_hint(version=RELEASE):
             f'system\'s gemrb package), unpack it and run the installer again with --gemrb <its folder>')
 
 
+# Host libraries the official Linux AppImage links but does not carry (seen 2026-12-11 in bare WSL Ubuntu:
+# AppRun died with "error while loading shared libraries: libjack.so.0"), with the package holding each per
+# distribution family. Any other missing library is named with no package.
+HOST_LIB_PACKAGES = {
+    'libasound.so.2': (('Debian/Ubuntu', 'libasound2t64 (before Ubuntu 24.04 / Debian 13: libasound2)'),
+                       ('Fedora', 'alsa-lib'), ('Arch', 'alsa-lib')),
+    'libjack.so.0': (('Debian/Ubuntu', 'libjack-jackd2-0 (or pipewire-jack)'),
+                     ('Fedora', 'jack-audio-connection-kit or pipewire-jack-audio-connection-kit-libs'),
+                     ('Arch', 'jack2 or pipewire-jack')),
+}
+
+
+def missing_host_libs(root):
+    """Linux only: the shared libraries GemRB's binary under root needs that the host lacks (`ldd`'s
+    `=> not found` lines, LD_LIBRARY_PATH honoured), sorted; [] elsewhere or when ldd cannot tell."""
+    if not sys.platform.startswith('linux'):
+        return []
+    binary = os.path.join(root, 'usr', 'bin', 'gemrb')     # an AppImage tree: AppRun is a shell script
+    if not os.path.isfile(binary):
+        binary = paths.gemrb_layout(root)[0]
+    try:
+        out = subprocess.run(['ldd', binary], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_ldd_missing(out)
+
+
+def parse_ldd_missing(text):
+    """The sonames ldd output marks `=> not found`, sorted and unique."""
+    return sorted({m[1] for m in re.finditer(r'^\s*(\S+)\s+=>\s+not found', text, re.M)})
+
+
+def host_libs_hint(missing):
+    """Lines telling the player which packages provide the missing host libraries ('' when none miss)."""
+    if not missing:
+        return ''
+    lines = [f'gemrb: GemRB will not start until these system libraries are installed: {", ".join(missing)}']
+    for lib in missing:
+        for family, pkg in HOST_LIB_PACKAGES.get(lib, ()):
+            lines.append(f'  {lib}: {family}: {pkg}')
+    lines.append('  (the build itself is fine; install them with your package manager, then launch the game)')
+    return '\n'.join(lines)
+
+
 def fetch(version=RELEASE, archive=None, dest=None):
     """Download (or take `archive`), verify and unpack the official release for this platform; returns its root.
     Exits with a clear message when there is no asset for this platform, the download fails or the file differs."""
@@ -382,6 +426,13 @@ def selftest():
             assert paths.gemrb_layout(deb)[0] == os.path.join(deb, 'games', 'gemrb')
             older = []
             assert _check(deb, False, older) is None and older[0][2] and 'demo' in older[0][2], older
+            # ldd's output for the AppImage's usr/bin/gemrb in bare WSL Ubuntu (2026-12-11)
+            ldd = ('\tlinux-vdso.so.1 (0x00007ffd)\n\tlibjack.so.0 => not found\n'
+                   '\tlibasound.so.2 => not found\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f)\n')
+            assert parse_ldd_missing(ldd) == ['libasound.so.2', 'libjack.so.0']
+            hint = host_libs_hint(['libasound.so.2', 'libjack.so.0', 'libfoo.so.1'])
+            assert 'libjack-jackd2-0' in hint and 'jack2 or pipewire-jack' in hint and 'libfoo.so.1' in hint
+            assert host_libs_hint([]) == '' and parse_ldd_missing('\tnot a dynamic executable\n') == []
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')

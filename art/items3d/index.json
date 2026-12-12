@@ -1,0 +1,64 @@
+{
+ "sword": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "shortsword": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "dagger": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "axe": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "mace": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "spear": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "halberd": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "staff": [
+  "own"
+ ],
+ "bow": [
+  "own"
+ ],
+ "crossbow": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "sling": [
+  "own"
+ ],
+ "chatkcha": [
+  "steel",
+  "bone",
+  "wood"
+ ],
+ "shield": [
+  "own"
+ ],
+ "helmet": [
+  "steel",
+  "bone",
+  "wood"
+ ]
+}

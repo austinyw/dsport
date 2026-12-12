@@ -3,12 +3,13 @@ type: task
 title: 'Harness: mouse_garbage scenarios no longer test anything under in-game input'
 description: 'With in-game input the driver posts no Windows messages, so mouse_garbage and the topleft garbage never happen: harness_aim_garbage and harness_aim_garbage_offwindow pass with aim: mouse. Pin them to "input": "window", or make the in-game input simulate the leave garbage.'
 status: draft
-task_state: open
+task_state: done
 parent: harness-aim-view-path-test
 priority: 6
 size: S
 depends_on: []
-touches: [tests/scenarios, gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [tools/harness.py, .okf/testing/play-test-harness.md]
+verify: [harness_aim_garbage, harness_aim_garbage_offwindow]
 tags: [harness]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,6 @@ generated:
 
 ## Done when
 The garbage scenarios fail when the `leave` shift is removed again, or they are retired with the reason recorded.
+
+## Result
+**Result (agent, 2026-12-12):** pinned, not retired. `harness.ingame_input` now returns window input for any scenario with `mouse_garbage` (`'mouse_garbage tests the driver'`), so both scenarios run on the hidden desktop through the driver without a per-scenario key. Checked on the worktree's DS1 build: both PASS with `video hidden (step 'click' needs the window)` and click events `aim: view`, `leave [-390, -300]` / `[-390, -360]` (before: `aim: mouse`, no `leave`). With the shift removed (`lv = (0, 0)` in `place`) both FAIL `dialog did not start` at step 4. Doc note in play-test-harness.md (in-game input paragraph).
