@@ -926,6 +926,8 @@ def resume(claims, slug, now, why):
     print(f'VENV {paths.VENV}')
     print_build_need(claims[slug].get('touches', []), slug in okf_tasks.load())
     print_read_first(slug)
+    # the worktree's copy: it may hold the earlier session's progress
+    print_task_brief(paths.local_path(claims[slug]['worktree']), slug)
 
 
 def status(args):
