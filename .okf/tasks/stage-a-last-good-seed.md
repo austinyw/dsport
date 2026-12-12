@@ -3,7 +3,7 @@ type: task
 title: 'Seed worktrees from main''s last good Stage A, so only tasks that change Stage A inputs rebuild it'
 description: 'Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main''s Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it.'
 status: draft
-task_state: done
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -47,3 +47,15 @@ Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at fu
 - `buildstamp.stale()`: with a seed record whose stamp id matches, only tools/ paths whose current blob differs from the fork's ask for `ab`; no record (main) or a rebuilt stamp keeps the strict rule. Gate and harness both use `stale()`, so a non-Stage-A task gates on seeded A + its own B (approach 3, 4); `mainbuild` unchanged (main has no seed record).
 - Checked in a scratch worktree at main (`git worktree add --detach`, removed after): seed of DS1 and DS2 from a 64b8f59c stamp with fork 0cfc0105 -> `SEEDED ... fork 0cfc0105`; stale() with a stamp predating the fork on `tools/rules.py` -> only `b` (no game stamp); branch edit of `tools/rules.py` or `tools/actors.py` -> `ab` "the branch changed Stage A inputs since its fork"; `seed.json` removed -> strict `ab`; branch edit before seeding -> seed refused; seed while another process held `.build.lock` -> SEEDED (3 s); seed while `.stage-a.lock` held with wait=2 -> refused with the swap-lock note, then seeded once free.
 - Done-when items 1 and 3 need live worker sessions after the merge: [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md) (proposed).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-12)
+
+Reasons: Done-when items 1 and 3 are not met on this branch; they were moved into the proposed follow-up stage-a-seed-share-check, which is this task's own Done when, not new scope. The author should either show item 1 with a real run (a worktree whose branch changes no Stage A input, seeded while main's `.build.lock` is held, with its start output and a first build of `b` in build/build.log) and reword item 3 as a post-merge measurement that the follow-up owns, or keep this task open (not done) until those runs exist; as it stands the task is marked done with two of its three Done-when items unproven.
+
+- check-done-when: fail - Only item 2 is supported, by this branch's gate log (`GATE ds1: building (tools changed since Stage A (64b8f59c): tools/build_ds2.py, tools/build_game.py)`); items 1 and 3 have no run behind them, the task's Result defers both to a follow-up, and my own test of seeded `stale()` was blocked by the permission classifier.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty, so the branch adds or changes no scenario.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - This is build-infrastructure work (`tools/session.py`, `buildstamp`, `buildlock`, builders), not a ds1_/ds2_ translator task.
+- check-followups: fail - The new task `stage-a-seed-share-check.md` says it covers "The parent's done-when items 1 and 3", so it is this task's own "Done when" moved out, not new scope.
