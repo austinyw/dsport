@@ -27,6 +27,9 @@ PANELS = ((BMP, TOP), (12003, 0))
 # DS1's 3007 is flat, so its full band tiled as light lines every 126 px (task ds2-stone-seam); rows
 # 19-44 are flat (119-122).
 CENTRE_ROWS = {12003: (19, 44)}
+# Rows (start, end) the left/right rims repeat, per panel BMP; default: CENTRE_ROWS. 12003's left rim goes on
+# shading through rows 19-43 (132 -> 102), a +28 step at every repeat; its rows 26-36 are flat (117-126).
+RIM_ROWS = {12003: (26, 37)}
 # The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
 BUTTONS = (5016, 19003)
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
@@ -49,6 +52,8 @@ def panel_art(game_dir):
     im = im.crop((0, top, im.width, top + ROWS))
     if bmp in CENTRE_ROWS:
         im.info['centre_rows'] = CENTRE_ROWS[bmp]   # read by nine_slice
+    if bmp in RIM_ROWS:
+        im.info['rim_rows'] = RIM_ROWS[bmp]
     return im
 
 
@@ -59,9 +64,11 @@ def button_bmp(res):
 
 def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     """-> a w x h RGBA image: `art` scaled, its corners kept, its rims and centre tiled. The centre and the
-    left/right rims repeat the art's rows art.info['centre_rows'] (unscaled) if set (CENTRE_ROWS)."""
+    left/right rims repeat the art's rows art.info['centre_rows'] (unscaled) if set (CENTRE_ROWS), the rims
+    art.info['rim_rows'] if set (RIM_ROWS)."""
     from PIL import Image
     rows = art.info.get('centre_rows')
+    rim_rows = art.info.get('rim_rows', rows)
     a = art.resize((art.width * scale, art.height * scale), Image.NEAREST)
     b = rim * scale
     aw, ah = a.size
@@ -80,8 +87,9 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
     tile(a.crop((cx0, 0, cx1, b)), b, 0, w - b, b)                 # top rim
     tile(a.crop((cx0, cy1, cx1, ah)), b, h - b, w - b, h)          # bottom rim
-    tile(a.crop((0, ty0, b, ty1)), 0, b, b, h - b)                 # left rim
-    tile(a.crop((cx1, ty0, aw, ty1)), w - b, b, w, h - b)          # right rim
+    ry0, ry1 = (rim_rows[0] * scale, rim_rows[1] * scale) if rim_rows else (cy0, cy1)
+    tile(a.crop((0, ry0, b, ry1)), 0, b, b, h - b)                 # left rim
+    tile(a.crop((cx1, ry0, aw, ry1)), w - b, b, w, h - b)          # right rim
     for sx, sy, dx, dy in ((0, 0, 0, 0), (cx1, 0, w - b, 0), (0, cy1, 0, h - b), (cx1, cy1, w - b, h - b)):
         out.paste(a.crop((sx, sy, sx + b, sy + b)), (dx, dy))
     return out
