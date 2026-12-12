@@ -344,6 +344,9 @@ def main(argv):
         get_voices(build_game.VOICE_ZIP, a.voices)
         build_game.compile_game(lay)
         print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg)}')
+        hint = gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))   # Linux: warns, never fails
+        if hint:
+            print(hint)
         if a.shortcut:
             import shortcut
             for p in shortcut.make(a.game, paths.GEMRB_BIN, lay.cfg):
