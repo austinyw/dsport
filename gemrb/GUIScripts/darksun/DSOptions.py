@@ -125,8 +125,11 @@ def NextDifficulty():
 # 0/25/50/75/100 and stored in the cfg like the difficulty (a cfg key wins over the game ini at start).
 # SFX applies at once (AudioSettings reads "Volume SFX" for every sound it plays); the playing music
 # needs GemRB.UpdateVolume(1) (GEM_SND_VOL_MUSIC), as GUIOPT's music slider does.
+# DS1 has one sound control, so the Sound row also sets "Volume Ambients" and "Volume Voices" (task
+# options-sound-row-ambients); the playing ambients need GemRB.UpdateVolume(2) (GEM_SND_VOL_AMBIENTS).
 VOLUMES = (0, 25, 50, 75, 100)
 VOLUME_VARS = ("Volume SFX", "Volume Music")
+SOUND_LINKED = ("Volume Ambients", "Volume Voices")
 
 
 def Volume(var):
@@ -138,11 +141,15 @@ def NextVolume(var):
 	store it. Returns whether it was stored."""
 	cur = Volume(var)
 	vol = next((v for v in VOLUMES if v > cur), VOLUMES[0])
-	GemRB.SetVar(var, vol)
+	names = (var,) + (SOUND_LINKED if var == "Volume SFX" else ())
+	for name in names:
+		GemRB.SetVar(name, vol)
 	if var == "Volume Music":
 		GemRB.UpdateVolume(1)
-	print("[DSOptions] %s %d" % (var, vol))
-	return WriteCfg({var: vol})
+	elif var == "Volume SFX":
+		GemRB.UpdateVolume(2)
+	print("[DSOptions] %s %d" % ("/".join(names), vol))
+	return WriteCfg({name: vol for name in names})
 
 
 def DesktopSize():
