@@ -507,6 +507,9 @@ class DialogBuilder:
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
         seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        party = f'_reg{C.REG_OTHER}_party'
+        if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
+            seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
@@ -860,6 +863,18 @@ class DialogBuilder:
             return
         C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
+        uv = C.unwrap(val)
+        if tgt[0] == 'var' and uv[0] == 'call' and uv[1].name == 'GETPARTY':
+            # it = GETPARTY(it), a loop over the party: what the body does to its member (gname[8]) goes to
+            # Player1-4 at once (core.party_member_reg), so the first call yields a member and the next one the
+            # end (9999). Before, the loop's `it != 9999` was assumed true: GPL 99's release page (S099D858)
+            # looped on itself for ever, waiting for a flag only its host script (frozen by the dialog) sets
+            key = C.var_key(tgt, chunk)
+            done = f'_getparty_{key}'
+            if env.get(done):
+                v = 9999
+            else:
+                env[done] = True; env[key] = C.OPAQUE; return
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
