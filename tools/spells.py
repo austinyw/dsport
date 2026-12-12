@@ -315,7 +315,10 @@ def no_attacks(seconds, save):
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
-    3: ('Charm Person', WIZARD, 1, 1440, False, lambda L: [cond(5, FIGHT)]),
+    # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
+    # p263). fx_set_charmed_state skips a target whose GENERAL is not param1: HUMANOID, which actors.cre_general
+    # sets for DS2 races 1-7 (charrec +0x12, DS1's PC codes; 8 thri-kreen, 9+ monsters).
+    3: ('Charm Person', WIZARD, 1, 1440, False, lambda L: [cond(5, FIGHT, p1=GEN_HUMANOID)]),
     4: ('Chill Touch', WIZARD, 1, -2, False, lambda L: [dmg(1, 4, save='spells')]),       # roster book
     12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                                     # roster book
     14: ('Detect Invisibility', WIZARD, 2, -1, True, lambda L: [buff(193, 5 * L * ROUND)]),  # roster book
@@ -1170,6 +1173,10 @@ def selftest_ds2():
     f = heads[0][2][0]
     if (kind, level, heads[0][1], f['n'], f['sides'], f['p2']) != (PRIEST, 4, 5, 2, 9, DMG['magic']):
         bad.append('ds2 Cause Serious Wounds 172')
+    # Charm Person 3 (ds2-spell-target-filters): persons only, opcode 5 param1 = GENERAL HUMANOID
+    ch = [(e['op'], e['p1']) for h in parse(spl(3, 1, 2, 'ds2'))[2] for e in h[2] if e['op'] == 5]
+    if not ch or set(ch) != {(5, GEN_HUMANOID)}:
+        bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
