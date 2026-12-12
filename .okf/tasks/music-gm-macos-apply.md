@@ -3,7 +3,7 @@ type: task
 title: 'Music: apply the macOS FluidSynth check result'
 description: 'Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: music-gm-macos
 depends_on: [/tasks/music-gm-macos.md]
 priority: 5
@@ -32,3 +32,8 @@ README line 14 still says "macOS not tested yet". `find_fluidsynth()` only uses 
 A worker claimed this before the Mac check existed. Checked: [music-gm-macos](/tasks/music-gm-macos.md) is still `needs-user` (last change cdfa06b9), and no `mac_dm02.wav` is under `D:\Downloads` or `C:\Users\austi\Downloads`. Nothing to compare yet, so nothing changed in code or docs. Added `depends_on: [/tasks/music-gm-macos.md]` so workers wait for the parent.
 
 **Question for the user:** run the Mac steps in music-gm-macos's "Needs user" section, then put `mac_dm02.wav` and the printed lines (`fetch_fluidsynth.py`, `music.py 2`, `fluidsynth --version`, and whether a build started outside Terminal logged `OPL2 model`) into the parent task, and set both tasks back to `open`.
+
+## Mac check result (user, 2026-12-12): unblocked
+The check in [music-gm-macos](/tasks/music-gm-macos.md) is done; its Result has the numbers. For this task:
+- The Mac render matches Windows (correlation 1.0), so the README can drop "macOS untested" for the music and name `brew install fluidsynth`.
+- **The Homebrew-prefix fallback is needed:** with `/opt/homebrew/bin` off PATH the build fell back to OPL2 silently. Add `/opt/homebrew/bin/fluidsynth` (Apple Silicon) and `/usr/local/bin/fluidsynth` (Intel) to `find_fluidsynth()`'s candidates on darwin, after `shutil.which`, with a selftest or unit check that fakes the prefix.
