@@ -51,8 +51,8 @@ A new game started with an empty party gets these four, in this order (party slo
 | DAM line | 1x1D4+4 | 1x1D8+8 | 1.5x2D4+8 | 2x1D8+16 |
 | Weapons (inventory screen) | Sling 1D4-2, Dagger 1D4+3, +1 Longsword 1D8+5 | +1 Longsword 1D8+8 | +1 Chatchka 1D6+3, +1 Gythka 1.5x2D4+8 (1D4+8) | +4 Dragonsbane 2x1D8+16, +1 Longsword 2x1D8+13 |
 
-- Thy'rokh starts hurt (47 of 72). Her "Druid" and its level are drawn in red, Terrannus's "Cleric 7" in a dim brown; the other class lines are yellow. What the colours mean is not known.
-- Party gold: 5,000.
+- Thy'rokh is hurt (47 of 72): these shots follow the opening fight (006), and the new game itself starts her at 72 (CHARSAVE; [data formats](/reference/dark-sun-data-formats.md) "DS2 new-game state"). Her "Druid" and its level are drawn in red, Terrannus's "Cleric 7" in a dim brown; the other class lines are yellow. What the colours mean is not known.
+- Party gold: 5,000 (set by DSUN.EXE's START GAME handler, file 0x812FF).
 - Each PC has a full-figure picture on the inventory's paper sheet and a small standing figure as the party-list portrait (not a face portrait). The inventory picture is RESOURCE.GFF `BMP ` 20000-20013 (76x106, PAL 1000, paper background included), one per race and sex in the OJFF 300-313 order (human M, F, dwarf M, F, elf M, F, half-elf M, F, half-giant M, F, halfling M, F, mul M, thri-kreen); Gerakis in 012 = 20008 (ds2-pc-figure-portraits, 2026-12-06).
 
 ## Window frames (user preference, 2026-12-04)
