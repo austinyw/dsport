@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR worktrees: build in one shared, incremental GemRB build folder'
 description: 'Have gemrb_build.py build upstream PR worktrees in one shared build folder instead of a fresh folder per PR, so a PR touching a few files recompiles only those.'
 status: draft
-task_state: open
+task_state: rejected
 parent: gemrb-live-mcp
 priority: 6
 size: M
@@ -31,3 +31,6 @@ full build (configure 18 s + build 125 s). Most PRs touch a few files. Do this o
 
 ## Done when
 A second PR builds in a fraction of a full build (numbers in this file), and the recipe is in `gemrb-source-build.md`.
+
+## Rejected (build-time-usage-survey, 2026-12-12)
+All GemRB builds (full and incremental, every folder) took ~1.8 h a week against ~78 h of game builds; see the table in [build-time-usage-survey](/tasks/build-time-usage-survey.md). Speed up Stage A first ([stage-a-last-good-seed](/tasks/stage-a-last-good-seed.md)).

@@ -3,7 +3,7 @@ type: task
 title: 'ship-nogl: reuse ship-install and build only its SDLVideo plugin'
 description: 'Make ship-nogl-install a copy of ship-install with its own SDLVideo.dll, instead of a second full build folder, since the OpenGL setting reaches only SDLVideo.'
 status: draft
-task_state: open
+task_state: rejected
 parent: gemrb-live-mcp
 priority: 7
 size: S
@@ -34,3 +34,6 @@ so `gemrb-build\ship-nogl` recompiles everything once. Do this only if
 
 ## Done when
 `ship-nogl-install` is made without a second full build, and the dummy-video scenarios pass on it.
+
+## Rejected (build-time-usage-survey, 2026-12-12)
+All GemRB builds (full and incremental, every folder) took ~1.8 h a week against ~78 h of game builds; see the table in [build-time-usage-survey](/tasks/build-time-usage-survey.md). Speed up Stage A first ([stage-a-last-good-seed](/tasks/stage-a-last-good-seed.md)).
