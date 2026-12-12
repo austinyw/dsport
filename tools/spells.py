@@ -753,7 +753,7 @@ PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(28
 #   PSI_DEF  (SCRIPTINGSTATE7) on the target: D. DSPsionics.py sets a party member's base value each pass; anyone
 #            else has 0, and the hub DSPDEF sets it for the cast from Wis and level (max by later effects winning).
 #   PSI_ROLL (SCRIPTINGSTATE8) on the caster: R. DSPsionics.py sets a PC's to its attack powers' pre-rolled d20,
-#            a monster's GENERAL script (dscombat.psi_check_blocks) to its drawn DSPSR; 0 (unknown) counts as 19.
+#            0 (anyone else: a monster, whose roll is a LOCALS variable no effect reads) counts as 19.
 #   PSI_LAND (SCRIPTINGSTATE21) on the caster: the land chance - 1, written by the bridge: the target's branch on
 #            D casts DSPDB<D>, whose original-caster (target 9) 326s branch on R and cast DSPDL<chance - 1> there.
 #   PSI_HIT  (SCRIPTINGSTATE22) on the target: 1 for a round, the attack mark DSPsionics.py charges a mode for.
