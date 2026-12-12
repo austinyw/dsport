@@ -1,0 +1,31 @@
+{
+  "name": "ds2_condition_chandelier",
+  "about": "DS2 REQUEST 23/24/40 through GPL 99's own dialogs (task ds2-request-conditions). D2RG3C's chandelier: S10560C0 ('Noooo! Not again!', GPL 99@0x0a95) puts ADD_CONDITION 69 Paralyzed, 70 Petrified and 91 Slowed on the party member (ApplySpellRES DSCA069/070/091 on Player1: STATE_HELPLESS 32, STATE_SLOWED 65536). S099D858 (GPL 99@0x08dc, 'The remaining crystalline shards float back') then runs GPL 99's release loop over GETPARTY (0x0966): its transitions test HAS_CONDITION on each member (StateCheck on Player1-4) and REMOVE_CONDITION what they find (DSCR069/070/091 on Player1-4, L099F02 = 1), and the page ends with 'release from this everlasting tomb'. Before, the loop's `it != 9999` was assumed true and the release ran in a dialog call whose host script the open dialog froze, so the page '... is suddenly released' repeated for ever and nobody was freed (dlgbuild now ends a dialog's GETPARTY loop after one pass).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3C"
+  },
+  "timeout": 150,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "!StateCheck(Player1,32)", "label": "Player1 starts unheld"},
+    {"do": "StartDialogOverride(\"S10560C0\",Player2)", "who": 1},
+    {"dialog": "S10560C0"},
+    {"continue": true},
+    {"continue": true},
+    {"until": "StateCheck(Player1,65536)", "timeout": 10000},
+    {"expect": "StateCheck(Player1,32)", "label": "S10560C0: ADD_CONDITION 69/70 held Player1 (HAS_CONDITION 69)"},
+    {"expect": "StateCheck(Player1,65536)", "label": "S10560C0: ADD_CONDITION 91 slowed Player1"},
+    {"shot": "ds2_condition_chandelier_held"},
+    {"do": "StartDialogOverride(\"S099D858\",Player2)", "who": 3},
+    {"dialog": "S099D858"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"until": "!StateCheck(Player1,65536)", "timeout": 15000},
+    {"expect": "!StateCheck(Player1,32)", "label": "S099D858's release: REMOVE_CONDITION 69/70 freed Player1"},
+    {"expect": "!StateCheck(Player1,65536)", "label": "S099D858's release: REMOVE_CONDITION 91, no longer slowed"},
+    {"expect": "Global(\"L099F02\",\"GLOBAL\",1)", "label": "the HAS_CONDITION 69 branch ran (L099F02)"},
+    {"shot": "ds2_condition_chandelier_freed"}
+  ]
+}

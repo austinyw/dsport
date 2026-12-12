@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: more smarter-enemy tactics, build'
 description: 'Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-smarter-enemies-more
 priority: 4
 size: L

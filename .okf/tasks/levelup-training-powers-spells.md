@@ -3,7 +3,7 @@ type: task
 title: 'Level-up: offer DS1''s Training picks (new psionic powers and spells)'
 description: 'DS1 shows a Training box at a level-up that offers new spells or psionic powers to pick (manual p5); the port''s level-up window (DSLevelUp) raises levels, HP, THAC0, saves, lore, proficiencies and thief skills but offers no new power or spell.'
 status: draft
-task_state: proposed
+task_state: open
 parent: rules-level-up-all-classes
 priority: 4
 size: M

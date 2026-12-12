@@ -3,7 +3,7 @@ type: task
 title: 'Installer: name the host libraries a Linux GemRB AppImage lacks'
 description: 'After fetching or finding the AppImage, run ldd on usr/bin/gemrb and tell the player which host libraries (libasound.so.2, libjack.so.0) to install, instead of the game failing at launch.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-gemrb-linux-fetch
 priority: 6
 size: S

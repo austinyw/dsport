@@ -3,11 +3,12 @@ type: task
 title: 'DS2 FLI cinematics: decode the player''s timing values (1000 / 4000 / [ds:13F2])'
 description: 'The port stretches 2.FLI-4.FLI over their CD tracks (an assumption); decode how DSUN.EXE''s FLI player uses its timing value so the frame pacing matches the original.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-area-transition-cinematics
 priority: 9
 size: S
 touches: [tools/fli2mve.py]
+verify: [ds2_fli_movie, ds2_ending_movie]
 tags: [ds2, cinematics, re]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,6 @@ Frame pacing of the port's DS2 movies matches DSUN.EXE's FLI player.
 
 ## Done when
 The pacing rule is documented in ds2-cd-audio.md and `fli2mve` follows it (or the stretch is confirmed).
+
+## Result (2026-12-11)
+Result: decoded; the stretch was wrong. DSUN.EXE's FLI player is not driven by the CD position: after starting the track it waits `delay` ms on a black screen (3.FLI 1000, 5.FLI 4000, else `[ds:13F2]` = 2800), then shows a frame every `[ds:13F4]` = 107 ms on a 1000 Hz timer (`0x258:0x992`: 1,000,000 / rate µs), ignoring the FLI header's speed; details and file offsets in [DS2 CD audio tracks](/engine/ds2-cd-audio.md), "FLI pacing". `tools/fli2mve.py` now encodes 107 ms frames led by round(delay / 107) black frames (D2FLI2 26 + 373, D2FLI3 9 + 575, D2FLI4 26 + 284, D2FLI5 37 + 1398); ffprobe counts 310 frames in the new D2FLI4. Not decoded: `[ds:6298]` (1 for 2.FLI only) and whether the CD stops when the player returns.

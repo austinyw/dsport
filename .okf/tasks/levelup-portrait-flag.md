@@ -3,7 +3,7 @@ type: task
 title: 'Level-up: mark a PC who can level on its portrait'
 description: 'BG2 marks a portrait when its PC can level up; the port''s portrait column (DSPortraitColumn replaces PortraitWindow.UpdatePortraitWindow) shows no mark, so only the record window''s Level Up button tells the player.'
 status: draft
-task_state: proposed
+task_state: open
 parent: rules-level-up-all-classes
 priority: 5
 size: S

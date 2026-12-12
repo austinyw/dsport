@@ -9,12 +9,14 @@ in every release, so each FLI is re-encoded as MVE, video only:
     At most 4000 x 16 + 14 bytes per frame, inside MVEPlayer's 65000-byte segment limit.
   - palette segments when the FLI's palette changes (6-bit, entries 0-254: MVEPlayer refuses 255, which it
     keeps for subtitles; pixels of colour 255 take the nearest of the other 255).
-  - the frame time stretches the animation over its CD track, as DSUN.EXE runs it against the track position.
+  - DSUN.EXE's pacing (ds2-fli-frame-timing; /engine/ds2-cd-audio.md, "FLI pacing"): after starting the CD
+    track it waits DELAY_MS on a black screen (mode 13h was just set), then shows one frame every FRAME_MS
+    ([ds:13F4] = 107, a 1000 Hz timer; the FLI header's speed is ignored). The delay becomes black frames.
 The track plays beside the movie through mvesnd.2da's sound_override column (Interface::PlayMovie), from a copy
 of the OGG in override (D2FLS<n>.ogg; music/ is not a sound source).
 
 Written by build_ds2.extract: movies to bin/movies (Stage B copies them to the game's movies/, where GemRB
-looks), sounds and mvesnd.2da to bin/override. Standalone: fli2mve.py <in.FLI> <out.mve> [<seconds>].
+looks), sounds and mvesnd.2da to bin/override. Standalone: fli2mve.py <in.FLI> <out.mve> [<frame ms> [<delay ms>]].
 """
 import os, struct, sys
 
@@ -24,6 +26,9 @@ import gamedirs
 MOVIES = (2, 3, 4, 5)                  # REQUEST(6, ..) in DS2's GPL (5: the ending, GPL 126@0x0642)
 SIG = b'Interplay MVE File\x1a\x00\x1a\x00\x00\x01\x11\x33'
 SCALE = 2
+FRAME_MS = 107                         # DSUN.EXE [ds:13F4] (default; only a debug switch changes it)
+DELAY_MS = {3: 1000, 5: 4000}          # wait before frame 0 (overlay 18, file 0x725A3); others [ds:13F2] = 2800
+DEFAULT_DELAY_MS = 2800
 
 
 def movie_name(n: int) -> str:
@@ -32,17 +37,6 @@ def movie_name(n: int) -> str:
 
 def sound_name(n: int) -> str:
     return f'D2FLS{n}'
-
-
-def ogg_seconds(path: str) -> float:
-    """Length of an Ogg Vorbis file: the last page's granule position / the identification header's rate."""
-    data = open(path, 'rb').read()
-    nseg = data[26]
-    ident = 27 + nseg
-    assert data[ident:ident + 7] == b'\x01vorbis', path
-    rate = struct.unpack_from('<I', data, ident + 12)[0]
-    last = data.rfind(b'OggS')
-    return struct.unpack_from('<q', data, last + 6)[0] / rate
 
 
 def _seg(kind: int, payload: bytes = b'', version: int = 0) -> bytes:
@@ -120,14 +114,15 @@ def _frames(fli_path):
         yield px, bytes((pal[:255] >> 2).astype(np.uint8).ravel())
 
 
-def encode(fli_path: str, out_path: str, seconds: float = None) -> dict:
-    """Write out_path; return dict(frames, us (per frame), size)."""
+def encode(fli_path: str, out_path: str, frame_ms: int = FRAME_MS, delay_ms: int = 0) -> dict:
+    """Write out_path; return dict(frames (FLI's), lead (black frames for delay_ms), us (per frame), size)."""
     import numpy as np
     from PIL import Image
     im = Image.open(fli_path)
     nfr, (w, h) = im.n_frames, im.size
-    us = int(round(seconds * 1e6 / nfr)) if seconds else int(im.info.get('duration', 100)) * 1000
     im.close()
+    us = frame_ms * 1000
+    lead = int(round(delay_ms / frame_ms))   # MVE has one frame time: the delay as whole black frames
     W, H = w * SCALE, h * SCALE
     bw, bh = W // 8, H // 8
     out = [SIG]
@@ -139,7 +134,13 @@ def encode(fli_path: str, out_path: str, seconds: float = None) -> dict:
                       _seg(0x0A, struct.pack('<HHH', W, H, 0), 2), _seg(0x01)))                  # video mode
     out.append(_chunk(0, _seg(0x01)))
     prev_px, prev_pal = None, None
-    for px, pal in _frames(fli_path):
+    def frames():
+        if lead:
+            black = (np.zeros((h, w), np.uint8), bytes(255 * 3))
+            for _ in range(lead):
+                yield black
+        yield from _frames(fli_path)
+    for px, pal in frames():
         q = px.reshape(bh, 4, bw, 4).transpose(0, 2, 1, 3).reshape(bh * bw, 16)            # 4x4 source per block
         if prev_px is None:
             changed = np.ones(len(q), bool)
@@ -160,7 +161,7 @@ def encode(fli_path: str, out_path: str, seconds: float = None) -> dict:
     out.append(_chunk(5, _seg(0x00)))
     blob = b''.join(out)
     open(out_path, 'wb').write(blob)
-    return dict(frames=nfr, us=us, size=len(blob), w=W, h=H)
+    return dict(frames=nfr, lead=lead, us=us, size=len(blob), w=W, h=H)
 
 
 def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
@@ -174,14 +175,16 @@ def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
         if not fli:
             print(f'  fli2mve: no {n}.FLI in {ds2_dir}, skipped')
             continue
-        info = encode(fli, os.path.join(movies_dir, movie_name(n) + '.mve'), ogg and ogg_seconds(ogg))
+        info = encode(fli, os.path.join(movies_dir, movie_name(n) + '.mve'), FRAME_MS,
+                      DELAY_MS.get(n, DEFAULT_DELAY_MS))
         snd = '*'
         if ogg:
             shutil.copyfile(ogg, os.path.join(ovr, sound_name(n) + '.ogg'))
             snd = sound_name(n)
         rows.append(f'{movie_name(n):<10}{movie_name(n):<10}{snd}')
         done.append(movie_name(n))
-        print(f"  {movie_name(n)}.mve: {info['frames']} frames x {info['us'] / 1000:.1f} ms, {info['size']} bytes"
+        print(f"  {movie_name(n)}.mve: {info['lead']} black + {info['frames']} frames x {info['us'] / 1000:.0f} ms, "
+              f"{info['size']} bytes"
               f"{', track ' + str(n + 36) if ogg else ', no CD track'}")
     with open(os.path.join(ovr, 'mvesnd.2da'), 'w', encoding='ascii', newline='\n') as f:
         f.write('2DA V1.0\n*\n          override  sound_override\n' + ''.join(r + '\n' for r in rows))
@@ -190,4 +193,4 @@ def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    print(encode(a[0], a[1], float(a[2]) if len(a) > 2 else None))
+    print(encode(a[0], a[1], *map(int, a[2:4])))

@@ -1,0 +1,36 @@
+{
+  "name": "ds1_record_base_ac",
+  "about": "DS1 creature AC from the character record's base AC (+0x27), not the combat record's AC byte (ds1-pc-record-ac-dex). DSUN.EXE's compute_AC (ovr5 file 0x58dd3) reads +0x27 and adds worn armor and DEX (dexmod.2da) itself; the combat record's AC byte is a stored result that already holds DEX on 19 records, so building from it counted DEX twice. In D1RG29: Arena Guard DS317 (base 10, stored 6, DEX 18), Scar DS87 (base 10, stored 7, DEX 17), Legcrusher DS326 (base 10, stored 9, DEX 15); none wears armor (all carried items are in the pack, slot 255). So the CRE file's AC (0x46) is 10 and the live AC (GemRB's IE_ARMORCLASS already holds the dexmod.2da bonus, as GetCombatDetails' Total) is 10 + DEX = 6, 7, 9, DS1's own numbers (the stored bytes), where the old build gave 2, 4, 8 (measured with --prove).",
+  "start": {
+    "area": "D1RG29",
+    "pos": [
+      5385,
+      4420
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 40,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Exists(\"DS317\")",
+      "label": "the Arena Guard is in the area"
+    },
+    {
+      "expect": "Exists(\"DS87\")",
+      "label": "Scar is in the area"
+    },
+    {
+      "expect": "Exists(\"DS326\")",
+      "label": "Legcrusher is in the area"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nwant = {'DS317': 6, 'DS87': 7, 'DS326': 9}\nbad = []\nfor name, exp in want.items():\n    g = DSHarness.SpeakerID(name)\n    assert g, 'no actor %s' % name\n    got = (GemRB.GetPlayerStat(g, IE_ARMORCLASS), GemRB.GetCombatDetails(g, 0)['AC']['Total'])\n    if got != (exp, exp):\n        bad.append((name, got, exp))\nassert not bad, '(live AC, total AC) differ from DS1: %r' % bad",
+      "label": "live AC 6 7 9 = base 10 (record +0x27) + DEX once, as DS1's compute_AC (old build: 2 4 8)"
+    }
+  ]
+}

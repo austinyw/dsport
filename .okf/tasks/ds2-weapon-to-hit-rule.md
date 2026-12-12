@@ -3,7 +3,7 @@ type: task
 title: 'DS2 weapon to-hit: trace DSUN''s rule (base-type bonus, material)'
 description: 'DS1''s to-hit is the item bonus + a material penalty, without the IT1R damage bonus (ds1-material-to-hit). DS2''s ITMs still put base-type bonus + enchantment into the header to-hit and have no material penalty; check DS2''s DSUN.EXE and match it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-material-to-hit
 priority: 7
 size: S
