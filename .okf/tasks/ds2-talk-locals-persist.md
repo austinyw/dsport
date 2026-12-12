@@ -10,6 +10,7 @@ parent: gap-cond-money-runtime-var
 depends_on: []
 touches: [tools/translate/dlgbuild.py, tools/translate/core.py, tests/scenarios]
 tags: [translation, ds2, dialog]
+verify: [ds2_money_debt_repay, prisoner_free]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T17:00:00Z
