@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone'
 description: 'Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS''s layouts and sizes, so the UI matches the 3D areas; both games.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: M
 depends_on: [/tasks/area3d-kit.md]
