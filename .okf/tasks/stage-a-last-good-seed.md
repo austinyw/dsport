@@ -3,11 +3,12 @@ type: task
 title: 'Seed worktrees from main''s last good Stage A, so only tasks that change Stage A inputs rebuild it'
 description: 'Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main''s Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/session.py, tools/mainbuild.py, tools/build_game.py, tools/buildstamp.py]
+touches: [tools/session.py, tools/build_game.py, tools/build_ds2.py, tools/buildstamp.py, tools/buildlock.py, .okf/pipeline/plaintext-sources-pipeline.md, .okf/project/task-workflow.md, .okf/project/working-rules.md, .okf/project/pitfalls.md]
+verify: [ds1_default_party, ds2_allegiance]
 tags: [build, memory, workers]
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,3 +39,11 @@ Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at fu
 - A worker session whose task changes no Stage A input seeds Stage A while main's Stage A is being rebuilt, and its first build is `b` (start output and its build log).
 - A task that changes a Stage A input still builds `ab`.
 - After a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is near the share of tasks that change no Stage A input, against 70 of 351 before.
+
+## Result
+**Result (2026-12-12, done):** worktrees seed main's last good Stage A unless the branch itself changes a Stage A input.
+- `buildlock.stage_a` (`WORK/.stage-a.lock`): `build_game.extract`, `build_ds2` Stage A and `refresh_rules` hold it only while they swap/rewrite `work/<game>/src` and its stamp; `session.seed_work` copies under it (waits up to 120 s) instead of the whole-build `.build.lock` (approach 1: the `src.next` staging swap already existed).
+- `seed_work` seeds whenever the branch's `tools/` changes since `git merge-base HEAD main` touch no file in main's Stage A stamp, even if the stamp predates HEAD, and writes `work/<game>/seed.json` (`a`: stamp id, `from`: main's commit, `fork`). `SEEDED` lines add `fork <sha>` when the stamp is older than the fork.
+- `buildstamp.stale()`: with a seed record whose stamp id matches, only tools/ paths whose current blob differs from the fork's ask for `ab`; no record (main) or a rebuilt stamp keeps the strict rule. Gate and harness both use `stale()`, so a non-Stage-A task gates on seeded A + its own B (approach 3, 4); `mainbuild` unchanged (main has no seed record).
+- Checked in a scratch worktree at main (`git worktree add --detach`, removed after): seed of DS1 and DS2 from a 64b8f59c stamp with fork 0cfc0105 -> `SEEDED ... fork 0cfc0105`; stale() with a stamp predating the fork on `tools/rules.py` -> only `b` (no game stamp); branch edit of `tools/rules.py` or `tools/actors.py` -> `ab` "the branch changed Stage A inputs since its fork"; `seed.json` removed -> strict `ab`; branch edit before seeding -> seed refused; seed while another process held `.build.lock` -> SEEDED (3 s); seed while `.stage-a.lock` held with wait=2 -> refused with the swap-lock note, then seeded once free.
+- Done-when items 1 and 3 need live worker sessions after the merge: [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md) (proposed).

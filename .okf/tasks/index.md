@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 969 of 1189 tasks done (+2 done, +3 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 970 of 1190 tasks done (+3 done, +4 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Seed worktrees from main's last good Stage A, so only tasks that change Stage A inputs rebuild it](stage-a-last-good-seed.md) - Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main's Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it. (P2, M)
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
 * [Talk handlers keep the locals of a GPL chunk they call (Alhena ends every talk after the first Goodbye)](ds2-talk-locals-persist.md) - Fresh locals (fresh_locals) reset only the handler chunk's own locals; a talk handler that calls another chunk (DS2 G0560001: GPL 56 -> 54) keeps that chunk's lflags as globals across talks, so lflag[10] (menu exit) set by Goodbye makes every later talk with Alhena end at once. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
@@ -188,6 +187,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S, from gap-cond-gnum-leftovers)
+* [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S, from stage-a-last-good-seed)
 
 ## Done
 
@@ -353,6 +353,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchants (SHOP) into IE stores: STO files with their stock, StartStore in their dialogs. (P2, L)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P2, L)
+* [Seed worktrees from main's last good Stage A, so only tasks that change Stage A inputs rebuild it](stage-a-last-good-seed.md) - Two thirds of worker sessions rebuild Stage A, though only a third of tasks change a Stage A input: main's Stage A is mostly mid-rebuild or older than HEAD. Keep a last-good copy and let a task that touches no Stage A input build only Stage B on it. (P2, M)
 * [session.py start prints READ FIRST paths for the task](start-read-first.md) - Push the matching concept pages and pitfalls at the agent when it claims a task, instead of hoping it searches for them. (P2, S)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
