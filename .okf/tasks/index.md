@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at d138c017: **1348** untranslated GPL sites (-26 since a7b2cf53); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at a7b2cf53: **4153** untranslated GPL sites (no change since 1982a173); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 930 of 1145 tasks done (+59 done, +58 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 2b511681: **1348** untranslated GPL sites (no change since 10868d9e); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 10868d9e: **4146** untranslated GPL sites (no change since 08a6c049); 1048 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 965, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 929 of 1145 tasks done (+58 done, +58 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -165,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
@@ -400,7 +401,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Board: a needs-user task whose dependencies are not done shows as blocked](board-needs-user-waits-on-deps.md) - upstream-trigger-override-false-alarm-submit sat under "Needs the user" although its work task (no branch, no drafts yet) is still open. okf_tasks.bucket now puts a needs-user task with unfinished depends_on under Blocked. (P3, XS)
 * [Board: mark the seven merged tasks left at in-progress as done](board-stale-in-progress.md) - Seven tasks were merged into main with task_state: in-progress and no claim held them, so the board showed them as stalled work. (P3, S)
 * [Measure concurrent builds; cap heavy stages machine-wide only if it helps](build-concurrency-cap.md) - With unattended workers several worktree builds and main's background rebuild overlap. Measure wall time and peak memory for 1, 2 and 4 builds at once and add a counting lock for Stage A only if queuing beats running side by side. (P3, S)
-* [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [Buildstamp: include build_ds2.py and track GUI changes in baseline](buildstamp-ds2-and-gui-baseline.md) - buildstamp.build_modules misses tools/build_ds2.py (so session.py says BUILD not needed and --ds2 misses edits), and mainbuild.baseline_current ignores gemrb/GUIScripts changes before Stage B finishes. (P3, S)
 * [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M)

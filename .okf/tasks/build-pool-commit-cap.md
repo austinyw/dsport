@@ -3,7 +3,7 @@ type: task
 title: 'Cap parallel Stage A build workers by free commit memory'
 description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 3
 size: S
@@ -41,6 +41,14 @@ With `workers.py -n 6` busy, no event 2004 is logged for a day, or a test run sh
 - Live check: in that build, Stage A opened 8 workers. Stage B then saw 12.4 GB free and opened 1 worker (`build pool: 1 workers, not 8 (12.4 GB commit free, ...)`; the line was printed before the estimate went from 1.8 to 2.0 GB). The build exited 0. Free commit on the machine was 8.4 GB at 16:16, with 6 uncapped builds from other worktrees (each about 15 GB).
 - Not shown: the "Done when" day without event 2004. The other worktrees still ran the old code, so this needs the merge and a day of `workers.py -n 6`. Remaining gap: builds that open their pools at the same moment all see the same free commit. A machine-wide limit on pools (approach 2) would close it: [build-pool-machine-semaphore](/tasks/build-pool-machine-semaphore.md), proposed.
 - Cost: when free commit is under ~18 GB, a pool runs with 1 worker. The gate's DS2 rebuild then took about 48 min for Stage A (16:32-17:20, one worker at 15.9 GB free) and about 6 min for Stage B (1 worker at 14.7 GB), against ~8 min for Stage A at 8 workers. The gate passed for ds1 and ds2 (`session.py gate --build`, finish precheck passed). If that wait is too long, a machine-wide pool limit that queues builds is the better trade (see the follow-up).
+
+## Open questions for the user (agent, 2026-12-11, after verifier fail 1)
+- The serial-build cost the verifier asked for is already in the Result ("Cost" bullet, commit 14eaca6b): 1 worker under ~18 GB free, about 48 min for DS2 Stage A against ~8 min at 8 workers.
+- Why no 4-build test: at 19:40 today free commit was 25.2 GB of 80.5 GB, with 5 large `python.exe` builds already running and no event 2004 in the last 6 h. Four new build parents (about 3.5 GB each before any pool opens) use about 14 GB, more than the 9 GB above the 16 GB reserve. They also all read the same free value when their pools open (the known gap). `pool_workers()` can only shrink pools, so a run of 4 builds cannot show free commit staying above 16 GB. Only a machine-wide limit ([build-pool-machine-semaphore](/tasks/build-pool-machine-semaphore.md)) could do that.
+- The day without event 2004 needs this branch merged first (other worktrees still build with the old code), and a verifier cannot merge before "Done when" holds. Please choose one:
+  1. Merge as is (`session.py finish build-pool-commit-cap`), then check `Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004}` after a day of `workers.py -n 6`.
+  2. Reword "Done when" to "pools shrink when free commit is low" (shown: 12.4 GB free gave 1 worker) and promote build-pool-machine-semaphore for the reserve guarantee.
+  3. Drop this task in favour of build-pool-machine-semaphore, if the 48 min single-worker builds cost too much.
 
 ## Verifier
 
