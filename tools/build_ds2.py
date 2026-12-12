@@ -26,7 +26,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, cdimage_intr, cinematics, items
+import actors, buildlock, cdimage_intr, cinematics, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
@@ -266,6 +266,8 @@ def extract(regions=None):
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     itms, nicons = items.convert(g, recs, bino, strref)
     print(f'  {len(itms)} items ({nicons} icons)')
+    # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
+    print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
     # Rule tables from DS2's DSUN.EXE + RESOURCE.GFF DATA 1001 (rules.read_grid): the same as DS1's, level cap
     # included (DS2's own cap is ds2-level-cap's)
     print(f"  {len(rules.write(bino, strref, game_file(DS2_DATA, 'DSUN.EXE')))} rule tables")
