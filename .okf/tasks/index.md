@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 969 of 1189 tasks done (+2 done, +3 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 970 of 1189 tasks done (+3 done, +3 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -55,7 +55,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3](handler-1297-compare-cases.md) - GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf. (P5, M)
-* [kb.py --selftest fails on old ui-journal-window words](kb-selftest-ui-journal-fail.md) - kb.py --selftest on main prints FAIL old ui-journal-window words: no facts bullet (got 0.469, want 0); a pitfall/facts scoring check drifted, likely after a docs change. (P5, S)
 * [Level-up: mark a PC who can level on its portrait](levelup-portrait-flag.md) - BG2 marks a portrait when its PC can level up; the port's portrait column (DSPortraitColumn replaces PortraitWindow.UpdatePortraitWindow) shows no mark, so only the record window's Level Up button tells the player. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
@@ -863,6 +862,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Journal entries for the alliance quests](journal-alliance-quests.md) - Add start and end journal entries for each village or tribe that joins the alliance against Draj. (P5, M)
 * [Fill the quest journal table](journal-quest-table.md) - Add journal entries for the main DS1 quests and their outcomes to translate/journal.py. (P5, M)
 * [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
+* [kb.py --selftest fails on old ui-journal-window words](kb-selftest-ui-journal-fail.md) - kb.py --selftest on main prints FAIL old ui-journal-window words: no facts bullet (got 0.469, want 0); a pitfall/facts scoring check drifted, likely after a docs change. (P5, S)
 * [Linara's healing reply: check it fits every story state](linara-healing-story-gating.md) - The healing reply is added to every "What do you say?" menu of Linara's dialog; check none comes after the village falls or she turns hostile. (P5, S)
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
