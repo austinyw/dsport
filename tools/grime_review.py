@@ -1,6 +1,7 @@
 """Review sheet for rendered figures on an area background, as the game draws them (sprite3d-grime-pass).
 
 usage: grime_review.py <out png> <area png> <x,y> <label=frames dir> [<label=frames dir> ...] [--zoom N]
+                       [--shots seq:dir:frame,...]
 
 Each frames dir is a render_sprites.py output (stand and walk at least). Its frames go through sprite3d.clown,
 as `sprite3d.py bam` does (each role shaded by its own lit luminance), and are drawn with the FIRST dir's preview
@@ -35,6 +36,11 @@ def main():
     if '--zoom' in args:
         i = args.index('--zoom')
         zoom = int(args[i + 1])
+        del args[i:i + 2]
+    if '--shots' in args:                                           # seq:dir:frame,... (default SHOTS)
+        i = args.index('--shots')
+        global SHOTS
+        SHOTS = tuple((s, int(d), int(k)) for s, d, k in (x.split(':') for x in args[i + 1].split(',')))
         del args[i:i + 2]
     out, area, xy, sets = args[0], args[1], args[2], args[3:]
     cx, cy = (int(v) for v in xy.split(','))

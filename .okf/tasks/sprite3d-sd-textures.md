@@ -3,11 +3,11 @@ type: task
 title: 'Rendered sprites: SDXL-painted textures for the worn Athas look'
 description: 'Paint worn, dusty textures onto the 3D figures with SDXL guided by depth renders from Blender, baked onto the models so every frame and direction stays consistent, without breaking the recolourable clown-colour regions.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: M
 depends_on: [/tasks/art-painted-comfyui-install.md, /tasks/art-style-spec.md]
-touches: [tools/blender/render_sprites.py]
+touches: [tools/blender/render_sprites.py, tools/blender/paint_views.py, tools/sprite3d_paint.py, tools/grime_review.py, art/style.json]
 tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5

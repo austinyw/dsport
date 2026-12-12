@@ -108,6 +108,17 @@ GRIME = opt('--grime', 0.0)
 DUST = (0.50, 0.42, 0.31)
 DIRT = (0.09, 0.065, 0.045)
 
+# --paint DIR (sprite3d-sd-textures; off by default): painted views of the figure (tools/blender/paint_views.py
+# renders the depth / normal / role views, tools/sprite3d_paint.py paints them in ComfyUI and turns each into a
+# greyscale detail map, detail_<view>.png, 0.5 = unchanged). Every lit material multiplies its base colour by the
+# detail of the views that see the point: projected from the rest-pose position ('rest'), weighted by how squarely
+# the rest-pose normal ('rest_n') faces each view, and dropped where that view's depth map shows something in
+# front (an arm before the chest). Rest-pose coordinates keep the paint stuck to the skin while the rig moves, so
+# nothing is baked per frame (no flicker). Only brightness changes, never hue: sprite3d.clown keeps a role's
+# luminance and takes its hue from the CRE palette.
+PAINT = opt('--paint', '', str)
+PAINT_VIEWS = json.load(open(os.path.join(PAINT, 'views.json'), encoding='utf-8')) if PAINT else None
+
 
 def _mix(nodes, links, blend, fac, a, b):
     """An RGBA Mix node (blend MIX / MULTIPLY): fac and a, b are a value or an output socket."""
@@ -178,7 +189,72 @@ def material(name, rgb, role, rough=0.8):
         bsdf.inputs['Roughness'].default_value = rough
         if GRIME > 0:
             grime_nodes(m, bsdf, rgb, role, rough)
+        if PAINT:
+            paint_nodes(m, bsdf)
     return m
+
+
+def paint_nodes(m, bsdf):
+    """--paint: base colour x 2 * (the views' detail maps, weighted, see PAINT)."""
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+
+    def op(kind, a, b=None, clamp=False):
+        n = nodes.new('ShaderNodeMath')
+        n.operation, n.use_clamp = kind, clamp
+        for sock, v in zip(n.inputs, (a, b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                links.new(v, sock)
+            elif v is not None:
+                sock.default_value = v
+        return n.outputs[0]
+
+    def vmath(op, a, b):
+        n = nodes.new('ShaderNodeVectorMath')
+        n.operation = op
+        links.new(a, n.inputs[0])
+        n.inputs[1].default_value = b
+        return n.outputs['Value' if op == 'DOT_PRODUCT' else 'Vector']
+
+    def image(path, interp):
+        t = nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(path, check_existing=True)
+        t.image.colorspace_settings.name = 'Non-Color'
+        t.interpolation, t.extension = interp, 'EXTEND'
+        return t
+
+    attr = {}
+    for a in ('rest', 'rest_n'):
+        attr[a] = nodes.new('ShaderNodeAttribute')
+        attr[a].attribute_name = a
+    q = vmath('SUBTRACT', attr['rest'].outputs['Vector'], PAINT_VIEWS['centre'])
+    acc = wsum = None
+    half = PAINT_VIEWS['depth_range'] / 2
+    for v in PAINT_VIEWS['views']:
+        s = PAINT_VIEWS['scale']
+        uv = nodes.new('ShaderNodeCombineXYZ')
+        for i, axis in enumerate(('right', 'up')):
+            links.new(op('ADD', op('DIVIDE', vmath('DOT_PRODUCT', q, v[axis]), s), 0.5), uv.inputs[i])
+        depth = image(os.path.join(PAINT, f"depth_{v['name']}.png"), 'Closest')
+        detail = image(os.path.join(PAINT, f"detail_{v['name']}.png"), 'Linear')
+        for t in (depth, detail):
+            links.new(uv.outputs[0], t.inputs['Vector'])
+        # this point's depth along the view, 0 (nearest) .. 1, as paint_views.py writes it; seen when the depth
+        # map holds nothing nearer than it by more than 3 cm
+        dn = op('DIVIDE', op('ADD', vmath('DOT_PRODUCT', q, v['forward']), half), 2 * half)
+        seen = op('LESS_THAN', op('SUBTRACT', dn, depth.outputs['Color']), 0.03 / (2 * half))
+        facing = op('MAXIMUM', op('MULTIPLY', vmath('DOT_PRODUCT', attr['rest_n'].outputs['Vector'],
+                                                        v['forward']), -1.0), 0.0)
+        w = op('MULTIPLY', op('MULTIPLY', facing, facing), seen)
+        g = op('MULTIPLY', w, detail.outputs['Color'])
+        acc = g if acc is None else op('ADD', acc, g)
+        wsum = w if wsum is None else op('ADD', wsum, w)
+    # unseen points (wsum 0) keep their colour: 0.5 * 1e-4 / 1e-4 = 0.5
+    k = op('MULTIPLY', op('DIVIDE', op('ADD', acc, 0.5e-4), op('ADD', wsum, 1e-4)), 2.0)
+    base = bsdf.inputs['Base Color']
+    src = base.links[0].from_socket if base.is_linked else base.default_value[:3]
+    links.new(_mix(nodes, links, 'MULTIPLY', 1.0, src, (1, 1, 1)), base)
+    mul = base.links[0].from_node
+    links.new(k, [s for s in mul.inputs if s.enabled][2])
 
 
 def grime_attrs(body, gear, rig):
@@ -200,6 +276,11 @@ def grime_attrs(body, gear, rig):
         pos = [mw @ v.co for v in me.vertices]
         rest = me.attributes.get('rest') or me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
         rest.data.foreach_set('vector', [x for p in pos for x in p])
+        if PAINT and o in body:   # rest-pose world normals for paint_nodes (inverse transpose: the parts are
+            # scaled); gear has none, so its facing weight is 0 and the body's views never paint it
+            nm = mw.to_3x3().inverted().transposed()
+            rn = me.attributes.get('rest_n') or me.attributes.new('rest_n', 'FLOAT_VECTOR', 'POINT')
+            rn.data.foreach_set('vector', [x for v in me.vertices for x in (nm @ v.normal).normalized()])
         if o in body:
             val = []
             for p in pos:
@@ -1290,7 +1371,7 @@ def main():
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
         GRIP = grip_points(arm)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
-    if GRIME > 0:
+    if GRIME > 0 or PAINT:
         grime_attrs(body, gear, rig if BODY == 'mpfb' else arm)
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
