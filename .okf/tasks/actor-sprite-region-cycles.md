@@ -3,11 +3,12 @@ type: task
 title: 'Region palette cycles in static actor sprites'
 description: 'Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them.'
 status: draft
-task_state: open
+task_state: done
 parent: palette-cycling-224-239
 priority: 8
 size: M
 touches: [tools/sprites.py, tools/actors.py]
+verify: [actor_region_palette_cycle, fire_palette_cycle]
 tags: [art]
 generated:
   by: claude-code/claude-opus-5-5
@@ -26,3 +27,10 @@ A static DS1 sprite placed in a region (drawn with GPLDATA PAL <region>) cycles 
 
 ## Done when
 A harness shot pair in region 07 shows a placed sprite's 224-239 pixels moving.
+
+**Result (2026-12-11):** done, in region 39 (D1RG27) instead of 07. Static DS1 actors now cycle every range their region's background cycles: `actors.add_to_area` passes `area.cycles` (boot 1-15, 240-248 and the RDAT ranges) to `sprites.static_bam`, whose `palette_cycle` builds one common loop for the ranges the sprite uses (`common_timeline`: the shortest loop of at most 60 frames with every range within 3 % of its speed, else the least-error one; a lone range keeps `cycle_steps`' length, so fire-only sprites are unchanged at 15 frames). Script-created actors (no region) get the boot ranges. The one-BAM-per-object rule stays: an object placed in regions with other ranges keeps the first region's, counted in `pal_clash` (6 in this build). Scenario `actor_region_palette_cycle`: the Bridge of Memory (OJFF 1364, 40 px in 224-230) has a 17-frame loop (main: 1, `--prove` FAIL on main by the frame assert, PASS here), and its two shots 1.81 s apart differ on all 16 bridge pixels in 224-230 not under the party; `fire_palette_cycle` still passes.
+
+## Findings
+- **Region 07 has no placed static sprite with 224-239 pixels.** A survey of every DS1 region's ETAB (actor candidates: SCMD 2 or trigger ids, creatures left out) found only two placed static sprites using their region's RDAT ranges in all of DS1: OJFF 1364 in region 39 (40 px) and OJFF 62 in region 40 (2 px). Region 07's four candidates are creatures. Baked scenery (all other ETAB objects) was already cycled by the background's tile animations. So the region 07 capture's extra cycling indexes are not static actors: see the follow-up.
+- Combined ranges cannot always be exact: 8 colours delay 2 (13.19 frames) with 9 colours delay 2 (14.84) is best at 14 frames (6 % off each way) within 60 frames; region 39's own pair lands at 17 frames.
+- GemRB does play the static actor's loop (it is the actor: `DestroySelf` on DS1364 removes the bridge from the shot); a shot pair about one loop apart looks frozen (pitfalls.md, the shot-spacing line).
