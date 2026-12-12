@@ -3,12 +3,13 @@ type: task
 title: 'Options panel: Sound volume row also sets ambients and voices'
 description: 'DS1 has one sound slider; the port''s Sound volume row sets only GemRB''s Volume SFX, so area ambients and voices stay at full volume when the player turns sound down.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: options-sound-volume-rows
 priority: 6
 size: S
 touches: [gemrb/GUIScripts/darksun/DSOptions.py, tests/scenarios/options_display.json]
 tags: [ui, options, sound]
+verify: [options_display]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T00:00:00Z
