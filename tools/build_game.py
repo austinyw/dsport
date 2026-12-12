@@ -35,7 +35,9 @@ import rgn2area, resolution, check_anims, sprite3d
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots
 
-DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
+# 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
+# dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
+DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'rabb', 'riddler', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
 DS2_START_GOLD = 5000                                   # DS2's new-game party gold: DSUN.EXE file 0x812FF (ds2-start-hp-gold-source)
