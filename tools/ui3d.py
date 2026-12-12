@@ -35,6 +35,11 @@ ITEMS = {
     17000: ('paper', 'bbox'),             # rolled scroll (DSSCROL)
     13008: ('bone', 'bbox'),              # lashed-bone frame round the loot slots (DSBON pieces, DSBONE)
 }
+# Panels that also get a stone field: <id>F.jpg, FIELD px (3x) of the same material in the panel's mean centre colour,
+# no relief, so nine_slice fills a wide window's centre from one piece instead of repeating the 912 px centre.
+# FIELD covers the widest nine-slices: DSPD2560 (2560x300) and uimixui's 1920x1080 + rim.
+FIELDS = (3007, 12003)
+FIELD = (2600, 1140)
 
 
 def game_key(res):
@@ -53,6 +58,9 @@ def swap(res, bmp, im):
         return im
     r.info.update(im.info)
     r.info['prescale'] = P
+    field = os.path.join(ART, game_key(res), f'{bmp}F.jpg')
+    if bmp in FIELDS and os.path.exists(field):
+        r.info['field'] = field
     return r
 
 
@@ -122,6 +130,13 @@ def prepare(game_dir, work):
         src.save(os.path.join(work, f'{bmp}_src.png'))
         height.save(os.path.join(work, f'{bmp}_height.png'))
         spec['items'].append({'id': bmp, 'kind': kind, 'w': src.width, 'h': src.height, 'colours': colours(im)})
+        if bmp in FIELDS:                 # the field: DS's mean centre colour, flat, no relief
+            from PIL import Image
+            c = im.crop((8, 8, im.width - 8, im.height - 8)).convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0))
+            Image.new('RGBA', FIELD, c + (255,)).save(os.path.join(work, f'{bmp}F_src.png'))
+            Image.new('I;16', FIELD, 65535).save(os.path.join(work, f'{bmp}F_height.png'))
+            spec['items'].append({'id': f'{bmp}F', 'kind': kind, 'w': FIELD[0], 'h': FIELD[1], 'colours': colours(im),
+                                  'format': 'JPEG'})
     with open(os.path.join(work, 'spec.json'), 'w', encoding='utf-8') as f:
         json.dump(spec, f, indent=1)
     return spec
