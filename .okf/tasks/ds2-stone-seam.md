@@ -9,6 +9,7 @@ priority: 8
 size: S
 touches: [tools/dialogui.py, tools/uimixui.py]
 tags: [ui, ds2, art]
+verify: [ui_record_window_ds2, ds2_ui_portrait_column, ui_mix_art]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T17:25:00Z
