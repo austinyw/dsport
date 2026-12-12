@@ -211,8 +211,10 @@ class DialogBuilder:
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
+            # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click', '_cases'))) or
+                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
+                                                                   '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
