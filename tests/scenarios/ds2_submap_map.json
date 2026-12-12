@@ -1,6 +1,6 @@
 {
   "name": "ds2_submap_map",
-  "about": "DS2 sub-area maps (task ds2-submap-minimaps): build_ds2.submap_picture makes a sub-map's DS2 automap picture (REQUEST 34's BMP region*25+n+20100 on BMP 20120's stone) the sub-area's minimap, scaled to fit the map control. D20100 (D2RG01 room 0,0+24,16) shows BMP 20126 and D24201 (D2RG42 room 103,1+25,36) the tall BMP 21752: check the shots against the BMPs; the party marker sits on the picture. D20100.MOS must be 672 wide (the 1x tile map is 384); GemRB.GetSprite tries a BAM first, hence one 'Couldn't find D20100.bam' log line. Explore() before the second shot: GemRB fogs an area the party just entered (the map was all black).",
+  "about": "DS2 sub-area maps (task ds2-submap-minimaps): build_ds2.submap_picture makes a sub-map's DS2 automap picture (REQUEST 34's BMP region*25+n+20100 on BMP 20120's stone) the sub-area's minimap, scaled to fit the map control. D20100 (D2RG01 room 0,0+24,16) shows BMP 20126 and D24201 (D2RG42 room 103,1+25,36) the tall BMP 21752: check the shots against the BMPs; the party marker sits on the picture. D20100.MOS must be 672 wide (the 1x tile map is 384); GemRB.GetSprite tries a BAM first, hence one 'Couldn't find D20100.bam' log line. Explore() before the second shot: GemRB fogs an area the party just entered (the map was all black). Region areas (ds2-region-area-pictures): D2RG32 (its whole-region border, 21350) and D2RG3D (MAS 61's init with gflag[442] clear, 21626) get their picture as the MOS too; shot d2rg3d_map shows D2RG3D's.",
   "game": "ds2",
   "start": {
     "area": "D20100",
@@ -10,7 +10,7 @@
   "steps": [
     {"wait": 1500},
     {"py": "d = GemRB.GetSprite('D20100', -1, 0, 0, 1)\nassert d and d['w'] == 672, ('D20100.MOS is the picture scaled to the map control (672 wide), not the 1x tile map', d)", "time": 200},
-    {"py": "for a in ('D23805', 'D23401', 'D23600', 'D24101'):\n    d = GemRB.GetSprite(a, -1, 0, 0, 1)\n    assert d and (d['w'] == 672 or d['h'] == 582), (a + '.MOS is a picture fitted to the 672x582 map control (ds2-submap-picture-gaps: GPL 81 room table, GPL 313 local, GPL 244 called border, GPL 119 room search)', d)\nd = GemRB.GetSprite('D23801', -1, 0, 0, 1)\nassert d and d['w'] < 672 and d['h'] < 582, ('D23801 (no picture) keeps its 1x tile map', d)", "time": 300},
+    {"py": "for a in ('D23805', 'D23401', 'D23600', 'D24101'):\n    d = GemRB.GetSprite(a, -1, 0, 0, 1)\n    assert d and (d['w'] == 672 or d['h'] == 582), (a + '.MOS is a picture fitted to the 672x582 map control (ds2-submap-picture-gaps: GPL 81 room table, GPL 313 local, GPL 244 called border, GPL 119 room search)', d)\nd = GemRB.GetSprite('D23801', -1, 0, 0, 1)\nassert d and d['w'] < 672 and d['h'] < 582, ('D23801 (no picture) keeps its 1x tile map', d)\nfor a in ('D2RG32', 'D2RG3D'):\n    d = GemRB.GetSprite(a, -1, 0, 0, 1)\n    assert d and (d['w'] == 672 or d['h'] == 582), (a + '.MOS is its region picture fitted to the map control (ds2-region-area-pictures: D2RG32 whole-region border 21350, D2RG3D MAS 61 init 21626)', d)", "time": 300},
     {"py": "import GUIMA\nGUIMA.OpenMapWindow()", "time": 800},
     {"py": "import GUIMA\nassert GUIMA.AreaMapControl, 'area map not open'", "time": 200},
     {"shot": "d20100_map"},
@@ -23,6 +23,15 @@
     {"py": "import GUIMA\nGUIMA.OpenMapWindow()", "time": 800},
     {"py": "import GUIMA\nassert GUIMA.AreaMapControl, 'area map not open'", "time": 200},
     {"shot": "d24201_map"},
+    {"key": "esc", "time": 800},
+    {"do": "LeaveAreaLUA(\"D2RG3D\",\"\",[400.400],0)", "time": 100},
+    {"until": "AreaCheck(\"D2RG3D\")", "timeout": 20000},
+    {"expect": "AreaCheck(\"D2RG3D\")", "label": "the party is in region area D2RG3D"},
+    {"wait": 1000},
+    {"do": "Explore()", "time": 300},
+    {"py": "import GUIMA\nGUIMA.OpenMapWindow()", "time": 800},
+    {"py": "import GUIMA\nassert GUIMA.AreaMapControl, 'area map not open'", "time": 200},
+    {"shot": "d2rg3d_map"},
     {"key": "esc", "time": 800}
   ]
 }
