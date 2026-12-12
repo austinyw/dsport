@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick which free weapon and shield shapes replace the placeholder gear'
 description: 'User picks per item (sword, axe, spear, bow, shield) from the art-trial-free-gear sheet (placeholder, KayKit, Quaternius a/b) and says whether to fetch KayKit Fantasy Weapons Bits by hand; then the picks go into render_sprites.py GEAR as imported meshes with the procedural materials.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: art-trial-free-gear
 priority: 7
 size: M
@@ -31,5 +31,5 @@ Follow-up of [art-trial-free-gear](/tasks/art-trial-free-gear.md). Sheet: `work/
 - Rebuild the gear overlays (sprite3d) and run the sprite3d gear scenarios.
 
 ## Answers (user, 2026-12-12)
-1. Picks: **sword quat_b** (bone), **axe quat_b** (double obsidian), **spear quat_a** (obsidian), **shield quat_b** (obsidian). **Bow: still open.** The user said quat_b, but the sheet has no quat_b bow (that cell is empty); the choices are the placeholder or quat_a (wooden recurve). Asked again the same day.
+1. Picks: **sword quat_b** (bone), **axe quat_b** (double obsidian), **spear quat_a** (obsidian), **shield quat_b** (obsidian). **bow quat_a** (wooden recurve; the user first said quat_b, but the sheet has no quat_b bow, and on being asked again picked quat_a).
 2. KayKit Fantasy Weapons Bits: not needed (no KayKit pick), no download.
