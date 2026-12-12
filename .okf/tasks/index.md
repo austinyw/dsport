@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at a0704f2b: **1228** untranslated GPL sites (-71 since bb74fa5f); 433 conditions assumed true, 253 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
 * **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 1035 of 1243 tasks done (+68 done, +57 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1036 of 1245 tasks done (+69 done, +59 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -37,7 +37,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: run the USE handlers of carried items](ds2-item-use-handlers.md) - DS2 registers about 60 USE handlers on carried items (MAS 99 and others: poison mushroom, gas vial, whistle, spray bottle, the dragon book behind a CALL_LOCAL); the port runs none of them, and only the plain BOOK notes are shown (DSNote). (P5, L)
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
 * [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md) - Translate TELEPORT to a cell of a split region as travel to the sub-area that holds it; REQUEST 33/34 then need nothing and 38 is rebased; scenario for one room change. (P5, M)
-* [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
 * [DS1 translation gap: assignments not expressible (257 sites), SET(lflag, SEARCH) first](gap-assign-search-and-copies.md) - Second-biggest DS1 todo group. 55 sites are `SET(lflag[N], SEARCH(N))`; then variable-to-variable copies (lnum = gnum/gname, gnum = gname) and REQUEST results. (P5, M)
 * [Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)](gap-cond-dialog-cell-rest.md) - After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1). (P5, M)
 * [DS1 translation gap: GET_STATUS and RAND conditions (68 sites, including locals set from RAND)](gap-cond-get-status.md) - Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command), plus 24 sites where lnum[n] = RAND(k) is tested later (GPL 137@0x0aaf lnum[1] = RAND(30)); was gap-cond-lnum-rand. (P5, M)
@@ -162,6 +161,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### ds1
+* [D1RG08: a dialog opened at the rope spot never ends and runs no transition actions](d1rg08-rope-spot-dialog-stuck.md) - The rope climb (S21083F0) cannot complete: after any reply the dialog stays in GS_DIALOG and its actions (GF093, LeaveAreaLUA to D1RG2D) never run. (P3, S, from gap-area-object-triggers)
+* [DS1 translation gap: ATTACK/INLOS/LOOK/USE triggers on objects placed in no region (16 sites)](gap-unplaced-object-triggers.md) - What is left of the "no GemRB event for this trigger on a area" group after item USE got the inventory [Use] button. (P5, S, from gap-area-object-triggers)
 * [GET_LOS / INLOS sight beyond a creature's GemRB visual range, and the 7 non-owner GET_LOS sites](get-los-visual-range.md) - GemRB's See() caps the distance at the sender's visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO. (P5, S, from gap-cond-get-los)
 
 ### ds2
@@ -837,6 +838,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: Yuan-ti attack each other around D2RG36/D2RG37](ds2-yuanti-infighting.md) - A short run through D2RG37 and down the hole to D2RG36 logs dozens of "Yuan-ti -> Yuan-ti" attacks with no party involvement; check whether the original has two hostile Yuan-ti groups there or the port sets allegiances wrong. (P5, S)
 * [Creature spell AI: gate the spell roll with HaveAnySpells() now that it works](dscombat-haveanyspells.md) - tools/dscombat.py avoids HaveAnySpells() because 0.9.5 always returned false (upstream-haveanyspells, GemRB #2632); with #2632 on ship-install, decide whether the OR(n) HaveSpellRES gate becomes HaveAnySpells() and drop the workaround comment. (P5, S)
 * [Scenario follow_clone fails "232 walked up to the party" under load](follow-clone-flaky.md) - follow_clone failed 1 of 3 full harness --all -j4 runs on 2026-12-03 (expects 4/7, UNTIL timeout Global("FTNEAR","GLOBAL",1) three times) while other workers loaded the machine. (P5, S)
+* [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
 * [DS1 gap: BITSNOOP on object flag words (15 sites left)](gap-bitsnoop-object-flags.md) - BITSNOOP on obj_special(0x27|0x28).0 (door closed bit of a computed object) and obj_special(0x26).71.35-37 / .17 with mask 512, still assumed true. (P5, S)
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
 * [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
