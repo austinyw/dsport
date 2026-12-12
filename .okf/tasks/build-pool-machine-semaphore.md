@@ -3,7 +3,7 @@ type: task
 title: 'Limit Stage A/B build pools machine-wide with a named semaphore'
 description: 'The free-commit cap in build_game.pool_workers reads free memory once per pool; builds that open pools together all see the same free commit and still overcommit.'
 status: draft
-task_state: proposed
+task_state: open
 parent: build-pool-commit-cap
 priority: 3
 size: S
