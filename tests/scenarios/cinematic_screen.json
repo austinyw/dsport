@@ -1,6 +1,6 @@
 {
   "name": "cinematic_screen",
-  "about": "REQUEST(6, who, n) cinematics -> TextScreen(\"DSCIN<n>\") (.okf/tasks/cinematic-requests.md). In D1RG0B, resume point 12 of D1RG0B.BCS (10 before GPL 176 RAND(2) + 1 split into exact paths; 13 until range-condition-folding dropped a never-true unit) (GPL 177@0x0286, GF278=1, GF636=0) sets GF636=1, TL114=1, runs TextScreen(\"DSCIN200\") (ruined temple CMAT/CPAL 200), and clears PD1RG0B=0. Esc dismisses the modal screen and unpauses the game; then TextScreen(\"DSCIN300\") (Kraxis CMAT/CPAL 300) is shown, screenshotted, dismissed with Esc, and a follow-up script action confirms the game continues.",
+  "about": "REQUEST(6, who, n) cinematics -> TextScreen(\"DSCIN<n>\") (.okf/tasks/cinematic-requests.md). In D1RG0B, the area-entry block of D1RG0B.BCS (inputs in pre_globals: the init runs before start.globals; PD1RG0B=0, GF633!=0, GF336=0, GF278=1, GF636=0; GPL 177@0x0286: resume point 12 until ds2-bcs-shared-tail-units' join cuts made it an inline entry path) sets GF636=1, TL114=1, runs TextScreen(\"DSCIN200\") (ruined temple CMAT/CPAL 200), and marks the entry done (DS_AREA=1011). Esc dismisses the modal screen and unpauses the game; then TextScreen(\"DSCIN300\") (Kraxis CMAT/CPAL 300) is shown, screenshotted, dismissed with Esc, and a follow-up script action confirms the game continues.",
   "start": {
     "area": "D1RG0B",
     "pos": [
@@ -8,12 +8,14 @@
       2406
     ],
     "pre_globals": {
-      "DS_AREA": 1042
-    },
-    "globals": {
-      "PD1RG0B": 12,
+      "DS_AREA": 1042,
+      "GF633": 1,
+      "GF336": 0,
       "GF278": 1,
       "GF636": 0
+    },
+    "globals": {
+      "PD1RG0B": 0
     }
   },
   "watch": [
@@ -49,8 +51,8 @@
       "label": "D1RG0B cinematic block armed TL114=1"
     },
     {
-      "expect": "Global(\"PD1RG0B\",\"GLOBAL\",0)",
-      "label": "D1RG0B cinematic block finished and cleared PD1RG0B=0"
+      "expect": "Global(\"DS_AREA\",\"GLOBAL\",1011)",
+      "label": "D1RG0B cinematic block finished (DS_AREA=1011)"
     },
     {
       "do": "TextScreen(\"DSCIN300\")"
