@@ -8,14 +8,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bb74fa5f: **1299** untranslated GPL sites (no change since 4212fb95); 449 conditions assumed true, 312 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 125.
 * **DS2** at 4212fb95: **3984** untranslated GPL sites (-7 since 99ec1eb0); 1022 conditions assumed true, 770 bodies skipped. Biggest: assignment not expressible 968, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 1024 of 1238 tasks done (+57 done, +52 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1025 of 1239 tasks done (+58 done, +53 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Audit the other Continue() blocks (instances.py atoms, arm sets) for instant writes that later blocks test](baf-continue-atoms-instant-writes.md) - A scan of the built BAF finds unheld Continue() blocks whose instant SetGlobal/ChangeEnemyAlly writes a variable a later block tests: DS1 1252 of 2804, DS2 2334 of 8029. Side IF, prefix and side-call blocks are checked; these others are not. (P3, M)
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
-* [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [ds2_exit_d2rg01 sometimes keeps the road-to-Tyr prompt open after Yes](ds2-exit-d2rg01-flake.md) - In a loaded suite run the scenario chose Yes (trans 15, end) in S0304D5A but the dialog stayed open and no variable changed, twice in a row; alone it passes on the same build. (P4, S)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -169,6 +168,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone](ui3d-panels.md) - Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS's layouts and sizes, so the UI matches the 3D areas; both games. (P8, M)
 * [Decide: keep or repaint the magenta pixels of four D2RG3D automap pictures](ds2-automap-magenta-repaint.md) - DS2 itself draws BMP 21625/21626/21650/21651 with magenta in palette slots 48..55 (nothing fills them); the user decides whether the port keeps that or repaints them. (P9, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S, from stage-a-seed-share-check)
 
 ## Done
 
@@ -515,6 +521,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Develop against our own GemRB build; delete the downloaded binary](ship-own-gemrb-build.md) - dsport development runs our own GemRB build (a ship branch: the shipped commit plus our pending fixes); end users get a released GemRB. Delete the downloaded win32 binary. (P3, S)
 * [Skill-check scenarios: negative class tests and accurate setup](skill-check-scenario-gaps.md) - No scenario proves that a non-thief with a high skill stat fails a REQUEST 3 check (the reason for the LevelInClassGT pairing), STAT_ROLL and rolled ability checks are untested, and skill_lockpick's about text disagrees with its steps. (P3, S)
 * [Skill checks: source the REQUEST 3 DC and fix class-bit equality](skill-check-semantics.md) - The REQUEST 3 DC formula (35 - 2 * situation) and the STAT_ROLL/BITSNOOP register-keeping claims in core.py have no cited source, and `.71.17 == mask` (pure single class) is translated as "any member has that class". (P3, M)
+* [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S)
 * [Show the start menu in the play cfg](start-menu-skipintro.md) - The build cfg sets SkipIntroVideos=1, and Start.py then skips the start menu and starts a new game; players never see the menu or LOAD SAVED GAME. (P3, S)
 * [session.py start: while every build-pool slot is held, prefer a ready task that needs no build](start-prefer-no-build-when-slots-busy.md) - A worker that claims a build task while both build-pool slots are held queues behind them; with a no-build task (docs, tools outside the build, art) it works at once. P1-P2 tasks are never skipped. (P3, S)
 * [Scenario for the gpl031 STAT_ROLL (halfling, CHA)](stat-roll-gpl031-scenario.md) - The halfling's CHA STAT_ROLL in G0310001 sits in the non-halfling branch, which is only built once race tests translate. (P3, S)

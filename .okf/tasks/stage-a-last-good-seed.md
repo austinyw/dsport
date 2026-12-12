@@ -38,7 +38,7 @@ Stage A is the long, memory-heavy part of every build (about 15 GB for DS2 at fu
 ## Done when
 - A worker session whose task changes no Stage A input seeds Stage A while main's Stage A is being rebuilt, and its first build is `b` (start output and its build log).
 - A task that changes a Stage A input still builds `ab`.
-- Post-merge measurement (owned by the follow-up [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md), not a gate for this task): after a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is compared with the share of tasks that change no Stage A input, against 70 of 351 before.
+- Post-merge measurement (owned by the follow-up [stage-a-seed-share-check](/tasks/stage-a-seed-share-check.md), not a gate for this task): after a day of workers, the share of sessions that seeded (`SEEDED` lines in work/worker-logs) is compared with the share of tasks that change no Stage A input, against 70 of 351 before. Measured 2026-12-12 05:50-14:55 (stage-a-seed-share-check): 30 of 30 fresh claims seeded both games (60 of 60 SEEDED lines, 0 "not copied" or `ab` notes; the 8 adopted resumes don't seed, by design). 11 of the 23 merged sessions changed no Stage A input. One false gate fail came from a seed older than the fork (pitfalls.md).
 
 ## Result
 **Result (2026-12-12, done):** worktrees seed main's last good Stage A unless the branch itself changes a Stage A input.
