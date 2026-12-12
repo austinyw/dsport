@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal tabs that show the open section, and a scrollbar'
 description: 'The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar.'
 status: draft
-task_state: open
+task_state: done
 parent: ui-journal-window
 priority: 7
 size: S
@@ -38,3 +38,5 @@ Result (2026-12-12): the open tab gets the portrait column's selection look, gol
 ### Finish refusal 1 (2026-12-12)
 
 Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-journal-tabs-polish: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Automatic merge failed; fix conflicts and then commit the result.
+
+Merge 2026-12-12: merged main (conflict in .okf/ideas/ui-mix.md: kept this task's journal sentence and main's map-window sentence); gate rerun on the merged HEAD.
