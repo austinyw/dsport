@@ -1,0 +1,145 @@
+r"""Machine-wide build-pool slots (build-pool-machine-semaphore, build-pool-wait-log; 2026-12-11).
+
+build_game.pool_workers() reads free commit once per pool, so builds that opened their pools together all saw the
+same free commit and still ran the machine out. A pool (Stage A or B, any WORK) first takes one of SLOTS named
+mutexes `Local\dsport-build-pool-<i>` (build_game.build_pool). Mutexes, not one counted semaphore: a build killed
+mid-pool would leak a semaphore count, while its mutex goes to the next waiter (WAIT_ABANDONED). After WAIT_MIN a
+waiting build runs serial instead of blocking.
+
+Every slot event is appended to LOG (main's work/build-pool.log, shared by all worktrees), one tab-separated line:
+ISO time, pid, pool name, event, slot, minutes waited. Events: wait (all slots in use), take, release, serial (no slot
+after WAIT_MIN), cap (slot handed back: the commit cap left one worker). tools/pool_waits.py summarises it.
+busy() lets session.py start see whether every slot is held without taking one.
+"""
+import ctypes, os, time
+from ctypes import wintypes
+
+import paths
+
+SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '2')))
+WAIT_MIN = 30
+LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
+_WAIT_TIMEOUT, _ABANDONED = 0x102, 0x80
+
+
+def log(what, event, slot='', waited=''):
+    """Append one event line to LOG; a failed write never stops a build. On Windows through a FILE_APPEND_DATA-only
+    handle: each WriteFile lands whole at the end. Python's 'a' mode seeks then writes, so lines from builds
+    logging at the same moment overwrote each other (scratch test of 6 pools, 2026-12-11: 3 of 14 lines lost)."""
+    line = f'{time.strftime("%Y-%m-%dT%H:%M:%S")}\t{os.getpid()}\t{what}\t{event}\t{slot}\t{waited}\n'.encode()
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        if os.name != 'nt':
+            with open(LOG, 'ab') as f:
+                f.write(line)
+            return
+        k32 = _k32()
+        h = k32.CreateFileW(LOG, 0x4, 0x7, None, 4, 0x80, None)   # FILE_APPEND_DATA, share all, OPEN_ALWAYS
+        if h in (None, wintypes.HANDLE(-1).value):
+            return
+        try:
+            k32.WriteFile(h, line, len(line), ctypes.byref(wintypes.DWORD()), None)
+        finally:
+            k32.CloseHandle(h)
+    except OSError:
+        pass
+
+
+def _k32():
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+    k32.WaitForMultipleObjects.restype = wintypes.DWORD
+    k32.WaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL,
+                                           wintypes.DWORD)
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k32.ReleaseMutex.argtypes = (wintypes.HANDLE,)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE)
+    k32.WriteFile.argtypes = (wintypes.HANDLE, ctypes.c_char_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                              ctypes.c_void_p)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return k32
+
+
+def _open(k32):
+    hs = [k32.CreateMutexW(None, False, f'Local\\dsport-build-pool-{i}') for i in range(SLOTS)]
+    if all(hs):
+        return hs
+    close(hs)
+    return None
+
+
+def close(hs):
+    k32 = _k32()
+    for h in hs:
+        if h:
+            k32.CloseHandle(h)
+
+
+def take(what):
+    """Take a free slot: (handles, index); (handles, None) after WAIT_MIN; ([], -1) when slots are off here."""
+    if os.name != 'nt' or SLOTS == 0:
+        return [], -1
+    k32 = _k32()
+    hs = _open(k32)
+    if hs is None:
+        print(f'build pool ({what}): no slot mutex (error {ctypes.get_last_error()}), not gated', flush=True)
+        return [], -1
+    arr = (wintypes.HANDLE * len(hs))(*hs)
+    t0, said = time.time(), False
+    while True:            # 1 s waits so Ctrl+C still stops a waiting build
+        r = k32.WaitForMultipleObjects(len(hs), arr, False, 1000)
+        if r < len(hs) or _ABANDONED <= r < _ABANDONED + len(hs):     # WAIT_OBJECT_0 + i, WAIT_ABANDONED_0 + i
+            i, waited = r & 0x7F, (time.time() - t0) / 60
+            print(f'build pool ({what}): slot {i} of {len(hs)} taken'
+                  + (f' after {waited:.1f} min' if said else '')
+                  + (' (left by a killed build)' if r >= _ABANDONED else ''), flush=True)
+            log(what, 'take', i, f'{waited:.1f}')
+            return hs, i
+        if r != _WAIT_TIMEOUT:                                     # WAIT_FAILED
+            print(f'build pool ({what}): slot wait failed ({ctypes.get_last_error()}), not gated', flush=True)
+            close(hs)
+            return [], -1
+        if not said:
+            print(f'build pool ({what}): all {len(hs)} slots in use machine-wide, waiting up to '
+                  f'{WAIT_MIN} min', flush=True)
+            log(what, 'wait')
+            said = True
+        if time.time() - t0 > WAIT_MIN * 60:
+            print(f'build pool ({what}): no slot after {WAIT_MIN} min, running serial', flush=True)
+            log(what, 'serial', '', f'{(time.time() - t0) / 60:.1f}')
+            return hs, None
+
+
+def give(hs, i, what, event='release'):
+    """Release slot i (if held) and close the handles."""
+    if i is not None and i >= 0:
+        _k32().ReleaseMutex(hs[i])
+        print(f'build pool ({what}): slot {i} released', flush=True)
+        log(what, event, i)
+    close(hs)
+
+
+def busy():
+    """Slots held by other processes now (0..SLOTS), or None when slots are off here. Probes each mutex with a
+    zero wait and lets go at once, so a build that asks at the same moment waits at most that long."""
+    if os.name != 'nt' or SLOTS == 0:
+        return None
+    k32 = _k32()
+    hs = _open(k32)
+    if hs is None:
+        return None
+    held = 0
+    try:
+        for h in hs:
+            r = k32.WaitForSingleObject(h, 0)
+            if r == _WAIT_TIMEOUT:
+                held += 1
+            elif r in (0, _ABANDONED):
+                k32.ReleaseMutex(h)
+    finally:
+        close(hs)
+    return held
