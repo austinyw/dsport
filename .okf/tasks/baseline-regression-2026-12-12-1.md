@@ -3,7 +3,7 @@ type: task
 title: 'DS2 baseline regression: ds2_exit_d2rg01 now fails on main'
 description: 'main''s DS2 baseline lost 1 scenario(s) that passed before; merged since: gemrb-live-mcp, live-mcp-followups, levelup-ds2-party, ds2-stone-seam, thief-stealth-mode, build-time-usage-survey, workers-gemrb-live, gap-setrecord-rest, ds2-ending-after-credits, items3d-icons, levelup-portrait-flag, art-adopt-free-animations, harness-garbage-scenarios-ingame-input, options-sound-row-ambients, hotkeys-in-stock-windows, weapon-break-offhand, levelup-training-powers-spells, ui-log-demo-buttons, art-concept-thrikreen-four-arms, art-free-gear-adopt, art-free-materials-adopt, ds2-weapon-to-hit-rule, stage-a-last-good-seed, ds1-dual-class-name-order, ui-portrait-column-hp-line-width, gate-lib-runner-run-tools, sprite3d-grime-pass, sprite3d-image-to-mesh.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
