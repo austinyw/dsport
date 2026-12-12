@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at aa0c5484: **1320** untranslated GPL sites (-12 since 8e6c34a6); 461 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at aa0c5484: **3984** untranslated GPL sites (-138 since ee67d513); 1046 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 958, condition: comparison (...) 763, condition: lnum[N] holds a value the engine computed 471.
-* **Progress**: 1010 of 1226 tasks done (+43 done, +40 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1011 of 1226 tasks done (+44 done, +40 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -88,7 +88,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
 * [Let bursts and lines hit their own caster, as in DS1](spell-area-hits-caster.md) - DS1 spares only a cone caster; the port sets PSF_IGNORE_CENTER on every area PRO. Drop it on bursts and lines once the creature AI stops aiming area spells at its own feet. (P7, S)
 * [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M)
-* [UI mix: journal tabs that show the open section, and a scrollbar](ui-journal-tabs-polish.md) - The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
 * [Region palette cycles in static actor sprites](actor-sprite-region-cycles.md) - Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them. (P8, M)
@@ -1136,6 +1135,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
 * [Teaquetzl and Draj rumours follow the quest state](tavern-rumours-quest-state-more.md) - Give the Teaquetzl (DSRUMTEA) and Draj fields (DSRUMDRJ) rumours that describe the world before the party acts quest-flag triggers and after-the-fact variants, as Gedron has. (P7, S)
+* [UI mix: journal tabs that show the open section, and a scrollbar](ui-journal-tabs-polish.md) - The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar. (P7, S)
 * [UI mix: character record window on DS2](ui-record-window-ds2.md) - Run and check DSRecord on DS2: its pregens, races, classes, psionics and stone art (BMP 12003 seam). (P7, S)
 * [All-PCs-dead crash: push the branch, open the GemRB issue and PR](upstream-all-pcs-dead-crash-submit.md) - User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
 * [Check GemRB for crashes when every PC is dead (GetPC(0, true) == nullptr)](upstream-all-pcs-dead-null.md) - Found by the medium review of pr-upstream-getpc-onlyalive, unverified: the can-save check and the rest checks dereference GetPC(0, true) without a null check, which is nullptr once the whole party is dead. (P7, S)
