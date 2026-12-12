@@ -521,13 +521,6 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
         open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
         open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
-        if sid in spells.PSI_FISTS:                  # Animal Affinity / Body Weaponry's fist (spells.natural_fist)
-            import items                             # items imports spells; only the fist writer needs it
-            res, dice, sides = spells.PSI_FISTS[sid]
-            ex = items.ext_header(1, 1, 1, sides, dice, 0, 0, 2, 0, 1)    # melee, crushing, add strength bonus
-            open(os.path.join(ovr, res + '.ITM'), 'wb').write(items.write_itm(
-                nref, strref(f'{name.title()}\n\nNatural attack: {dice}d{sides}'), items.FIST, 0, 0, '', 0, 0,
-                [(ex, [])], []))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
         rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(

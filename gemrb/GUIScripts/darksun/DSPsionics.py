@@ -231,17 +231,6 @@ def _maint(spl):
 	return Costs()[spl][2]
 
 
-FIST_ITEMS = ("DSFIST45", "DSFIST51")   # Animal Affinity / Body Weaponry's fist (tools/spells.py PSI_FISTS)
-
-
-def _restore_fist(pc):
-	"""Put the default FIST back in the fist slot (0) if a power's fist item is still there: its effects that
-	end it at the power's end are gone once the power is dropped or removed early."""
-	item = GemRB.GetSlotItem(pc, 0)
-	if item and item["ItemResRef"].upper() in FIST_ITEMS:
-		GemRB.ApplyEffect(pc, "Item:CreateInSlot", 0, 0, "FIST", "", "", "", 1)
-
-
 def _up(pc, spl):
 	"""Whether effects of the power `spl` are on `pc`."""
 	return GemRB.CountEffects(pc, "", -1, -1, "", spl) > 0
@@ -332,14 +321,12 @@ def _maintain(pc, cur, now):
 		if not _up(pc, spl):
 			del _kept[key]                             # expired or dispelled
 			_given.pop(key, None)
-			_restore_fist(pc)
 		elif cur >= _maint(spl):
 			cur -= _maint(spl)
 			_kept[key] = now + ROUND_SECS
 			print("[DSPsionics] Player%d maintains %s: -%d PSP, %d left" % (pc, spl, _maint(spl), cur))
 		else:
 			GemRB.RemoveEffects(pc, spl)
-			_restore_fist(pc)
 			del _kept[key]
 			print("[DSPsionics] Player%d drops %s: %d PSP cannot pay its maintenance %d" % (pc, spl, cur, _maint(spl)))
 			if spl == SHARE_SPL:
