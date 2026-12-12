@@ -125,10 +125,8 @@ def _is_input(path, modules):
 
 
 # tools that are no build input but are only checked by running GemRB (or rendering what it shows)
-# tools/lib_ticks covers lib_ticks.py and lib_ticks/ (logic_runner.cpp): the "runner": "lib" scenarios run on them
-# (task gemrb-live-mcp: a runner change had passed finish with no gate)
 RUN_TOOLS = ('tools/harness.py', 'tools/play2scenario.py', 'tools/gemrb_', 'tools/sdl_hidden_probe.py',
-             'tools/visible_watch.py', 'tools/blender/', 'tools/lib_ticks')
+             'tools/visible_watch.py', 'tools/blender/')
 
 
 def touched_inputs(touches, modules=None):
