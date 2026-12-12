@@ -1,0 +1,23 @@
+{
+  "name": "dialog_spoken_reply_dim",
+  "about": "draft",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [1416, 342],
+    "globals": {"GF123": 0, "GF177": 1},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"do": "StartDialogOverride(\"G0350001\",Player1)", "who": 1, "time": 500},
+    {"dialog": "G0350001"},
+    {"say": "Who are you?"},
+    {"say": "What happened to your tribe?"},
+    {"continue": true},
+    {"wait": 800},
+    {"shot": "first"},
+    {"say": "Let's change the subject."},
+    {"wait": 800},
+    {"shot": "again"}
+  ]
+}
