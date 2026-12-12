@@ -3,7 +3,7 @@ type: task
 title: 'Suite: harness_aim_creature_walking fails "dialog did not start" under harness.py --all -j4'
 description: 'In a parallel suite run, clicking DS66_10 mid-walk did not open the dialog; seen once, not rerun because the run was stopped.'
 status: draft
-task_state: open
+task_state: done
 parent: creature-spell-pick-flaky-j4
 priority: 3
 size: S
@@ -30,6 +30,12 @@ generated:
 
 ## Justification
 A suite scenario that fails in parallel can block the finish gate for unrelated tasks.
+
+## Findings (agent, 2026-12-12)
+- The failing run folder is gone (its worktree was removed), so the `click` event could not be read. Timing points at the `dialog` step's default 10 s wait running out: the pass takes 13 s end to end, the fail 21 s (= the ~10 s dialog give-up plus the failing `say`/`continue` steps). With slot 0 (aim-creature-click-player1-queue) the click lands within a few ticks, so a miss would fail fast on every run, not once in three; a slow walk + talk start under -j4 frame-rate drop fits one failure in three.
+- Fix: the scenario's `dialog` step now waits 20 s (`"timeout": 20000`, as `event_cell_seed` / `ds2_rg39_passage` do). The scenario's 40 s total still covers it.
+
+**Result (2026-12-12):** cause written above (dialog wait ran out under -j4 load); the dialog step now waits 20 s. `harness.py --all -j4` passed 227/227 (scenario 13 s) before the change; the gate's suite run checks it after.
 
 ## Done when
 harness_aim_creature_walking passes in three consecutive `harness.py --all -j4` runs, or the failure has a cause written here.

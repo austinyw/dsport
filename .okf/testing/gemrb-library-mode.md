@@ -79,3 +79,26 @@ Proof of concept from task [gemrb-library-logic-runner](/tasks/gemrb-library-log
   | `pickup_given` | 0.83 s | 0.01 s | 11.8 s |
 
   The whole batch took 12.6 s in one process, engine init included. The five harness runs took 59.9 s one after another, so the runner is about 5 times faster. Almost all of its time goes to `LoadGame` and loading the area (D1RG29 is the slowest). Ticking takes almost no time.
+
+## Live session over MCP (2026-12-12, task [gemrb-live-mcp](/tasks/gemrb-live-mcp.md))
+`logic_runner <cfg> -` is an interactive mode: commands come from stdin, every command applies at once (no `SCN`
+needed; `NEW` starts a game), and each reply ends with `RUN ready`, written after the command's GemRB log lines
+(`DrainLogs`). Batch mode is unchanged. Extra commands: `ACTORS` (one `RUN actor` line per actor of the current area:
+script name, name, position, HP, EA, general, race, class, level, state, stance, party slot, queued actions, dialog,
+override script), `ACTOR who` (that line plus AC, global id, all script slots, current action id, its locals and every
+filled inventory slot, the equipped weapon slot marked), `GLOBALS [prefix]`, `EVAL who trigger` (a trigger in the
+context of an actor or the area), `DOAS who action` (`DO` by script name) and `AREAINFO`. `who` is `0`/`area`,
+`PlayerN` or a slot number, or a script name in the current area. The action queue is reached through the same
+member-pointer trick as `guiscript` (`Scriptable::actionQueue` is protected).
+
+`tools/gemrb_mcp.py` serves it to Claude Code as the MCP server `gemrb-live` (`.mcp.json`, stdlib only, `--selftest`).
+It keeps one runner per game (`ds1`, `ds2`) on the main checkout's build, starts it on the first `load`, and stops it
+after 15 idle minutes. `mainbuild.game_running` counts a `logic_runner.exe` with a cfg under `build/` as a running game,
+so a swap waits for it. Tools: `load` (a scenario's start fields), `areainfo`, `actors`, `actor`, `globals`,
+`set_global`, `eval`, `do`, `tick`, `until`, `restart`. When the runner dies, the reply carries the last GemRB log lines
+(for example `FillSlot(SLOT_WEAPON)` in DS1: `[Inventory/FATAL]: Invalid slot: -1!`, exit 1).
+
+Speed, same machine (2026-12-12): the windowed harness takes 7.0-11.2 s per run of `set_area_script`,
+`creature_items` and `range_creature_pair`. On the runner they take 0.2-0.5 s each, a `load` takes 0.25-0.6 s, and a
+query or a 150-tick step takes milliseconds to 0.35 s. It is for exploring, not proof: what it finds still becomes a
+scenario that the harness runs from a fresh game.

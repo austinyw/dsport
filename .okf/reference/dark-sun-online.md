@@ -108,8 +108,10 @@ Cloud 0x42 (identical tiles; 92 of 130 / 630 of 656 placements at the same spots
 `.venv/Scripts/python.exe extract/dso/catalogue/scenery.py > extract/dso/catalogue/scenery.txt`, gitignored). Each
 placed non-creature object is named by its DSO RDFF if it has one, else by its sprite: the OJFF `bmp_id` frame 0
 (size and palette-index pixels) is matched exactly against every DS1 and DS2 OJFF sprite, taking the name of a DS1/DS2
-object with that sprite and an RDFF name. *Doors*: named `Door` or drawn with the sprite of a DS1/DS2 door object
-(`doors.py` id ranges; DSO's own door ids are not in those ranges, e.g. 11330, 14501). *Containers*: Chest, Crate,
+object with that sprite and an RDFF name. *Doors*: named `Door`, of DSO's door item type (IT1R row 38), or drawn
+with the sprite of a DS1/DS2 door object named `Door` (`doors.py` id ranges, minus DS2 2770 `Hole`: its sprite, BMP
+3647, is what 11330 and 14501 are, 5 placements in Pirate Cove and UnderTyr that earlier counted as doors).
+*Containers*: Chest, Crate,
 Barrel, Cabinet, Bookcase, Pot, Jar (the container names that occur). *Art*: all placements (creatures too) whose sprite is DS2 art / new DSO art.
 
 Why most scenery stays unnamed: of 23338 non-creature placements, 1530 have a DSO RDFF and 371 more get a name from
@@ -118,6 +120,17 @@ RDFF (items, doors, interactive props), and its walls, floors, furniture and rub
 that matches nothing. No DSO sprite matches a DS1 sprite pixel for pixel, so all of DSO's reused object art comes
 from DS2. So regions built from new art (the ships, Altaruk, Arena, Blasted Land, Three Sands, Rich
 Tyr) show few names even when the render is full of props, and doors drawn in new art count as zero.
+
+Why new-art doors can't be told apart (task dso-new-art-doors, 2026-12-12; `build/explore*.py` in that task's
+worktree, not kept): DSO keeps DS2's door structure only for the doors it took from DS2. Its 49 IT1R-row-38 records
+(2400-2505 plus 3146) are all named `Door` and keep the DS2 state at +0x10 (`mirror` 0/1/4/5), with 2-3 frame BMPs.
+DSO's own doors and gates are generic scenery: IT1R row 47 (the row of fountains, beds and pools), state 0, and 1-3
+frames (1345, 2217, 2266, 5136 and all 14 `Gate`s 3022-3043 have one frame: no open frame to draw). An unnamed
+new-art placement has no RDFF at all, so only its sprite is left, and no frame rule fits: over all placed non-creature
+objects, "2-3 frames, first frame at least 40 px high" matches 31 of 52 placements named Door/Gate, but also 80
+placements of other named props (Snake, Shutters, Rope, ...) and 58 unnamed ones; adding "width changes by 8+
+px between first and last frame" keeps 10 of the 52. Only 116 unnamed placements have 2-3 frames at all, so new-art
+doors that open by frame are at most that many; telling which would take looking at their renders.
 
 | id | name | doors | containers | named props (top 6) | art DS2 / new |
 |---|---|---|---|---|---|
@@ -132,7 +145,7 @@ Tyr) show few names even when the render is full of props, and doors drawn in ne
 | 0x36 | Yuan-ti Tunnels | 2 | 0 | Egg 10, Snake 9, Trash 5, Rock 4, Coins 4, Rocksap 2 | 397 / 19 |
 | 0x37 | El's Temple | 0 | 0 | none | 263 / 0 |
 | 0x38 | Mines | 0 | 0 | Ore vein 12, Ore 2, Crack 1 | 397 / 0 |
-| 0x39 | Pirate Cove | 3 | 17 | Crate 12, Voucher 7, Coal ember 4, Barrel 4, Canvas 3, Rock 2 | 469 / 22 |
+| 0x39 | Pirate Cove | 0 | 17 | Crate 12, Voucher 7, Coal ember 4, Barrel 4, Hole 3, Canvas 3 | 469 / 22 |
 | 0x3A | Underdark | 18 | 9 | Mine car 30, Rudder 25, Bones 18, Orb 14, Flayer ichor 5, Crate 5 | 833 / 133 |
 | 0x3B | Elven Caravan | 0 | 0 | Rune Staff 2, Guard 2, Campfire 1, Rock 1 | 144 / 69 |
 | 0x3C | Mosaic | 0 | 2 | Tapestry 6, Table 5, Bust 4, Draxan 2, Body 1, Alchemy Device 1 | 124 / 6 |
@@ -144,7 +157,7 @@ Tyr) show few names even when the render is full of props, and doors drawn in ne
 | 0x42 | Cloud | 0 | 0 | Dirt 12, Voucher 8, Rock 6, Pedestal 5, Switch 4, Stick 4 | 649 / 7 |
 | 0x43 | Below Tyr | 0 | 0 | Niche 34, Bell 6, Bones 3, Trash 1 | 514 / 114 |
 | 0x44 | Cosmos | 0 | 0 | Gate 12, Portal 4, Campfire 2, Bed 2 | 662 / 22 |
-| 0x45 | UnderTyr | 4 | 1 | Bones 11, Trash 11, Body 4, Obsidian Golem 3, Sarcophagus 2, Chest 1 | 808 / 38 |
+| 0x45 | UnderTyr | 2 | 1 | Bones 11, Trash 11, Body 4, Obsidian Golem 3, Sarcophagus 2, Hole 2 | 808 / 38 |
 | 0x46 | Caravan Way | 4 | 8 | Rock 5, Cage 4, Plant 3, Crate 3, Bookcase 2, Barrel 2 | 766 / 333 |
 | 0x47 | Shadow Square | 3 | 15 | Barrel 8, Crate 4, Fountain 3, Cabinet 2, Bell 2, Pedestal 2 | 639 / 295 |
 | 0x48 | Arena | 0 | 0 | Statue 3, Rock 3 | 113 / 410 |
