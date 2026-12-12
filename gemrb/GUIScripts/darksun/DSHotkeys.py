@@ -173,6 +173,26 @@ def BindBar():
 	return n
 
 
+def ProxyTopWindows():
+	"""Give every WIN_TOP window (GUIMA's map, GUIINV's inventory) GameControl as its event proxy, so the
+	keymap keys work while one is in front (task hotkeys-in-stock-windows). CreateTopWinLoader's closures
+	look SetTopWindow up in GUICommonWindows when they run, so wrapping it reaches the loaders built at
+	import too. The window's own hotkeys, Esc and a focused text field still take a key first
+	(Window::OnKeyPress passes only what is left to the proxy); a disabled GAMEWIN does not stop it."""
+	import GUICommon
+	import GUICommonWindows
+	orig = GUICommonWindows.SetTopWindow
+	if getattr(orig, "ds_proxy", False):
+		return   # EnterGame runs Install again on every load
+	def SetTopWindow(window, selectionHandler=None):
+		orig(window, selectionHandler)
+		if window and GUICommon.GameControl:
+			window.SetEventProxy(GUICommon.GameControl)
+	SetTopWindow.ds_proxy = True
+	GUICommonWindows.SetTopWindow = SetTopWindow
+
+
 def Install():
 	"""DSUIMix.Install (Game.EnterGame), after DSActionBar.Install: bind the bar's F keys."""
+	ProxyTopWindows()
 	print("[DSHotkeys] F1-F%d on the action bar; %d keymap keys" % (BindBar(), len(KEYMAP)))
