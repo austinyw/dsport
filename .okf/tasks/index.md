@@ -8,7 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 977 of 1193 tasks done (+10 done, +7 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 977 of 1194 tasks done (+10 done, +8 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+
+## In progress
+
+* [GemRB live-session MCP server (pilot): query and drive a loaded game headless](gemrb-live-mcp.md) - An MCP server that keeps one headless logic_runner (GemRB as a library) open per game and offers load, actors, actor, globals, eval, do and tick tools, so a session can inspect a running game call by call instead of writing a scenario and relaunching. Pilot: measure harness launch cost first, then judge on real questions. (P3, M)
 
 ## Ready (no open dependencies)
 
