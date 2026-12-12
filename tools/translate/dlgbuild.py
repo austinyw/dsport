@@ -863,6 +863,18 @@ class DialogBuilder:
             return
         C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
+        uv = C.unwrap(val)
+        if tgt[0] == 'var' and uv[0] == 'call' and uv[1].name == 'GETPARTY':
+            # it = GETPARTY(it), a loop over the party: what the body does to its member (gname[8]) goes to
+            # Player1-4 at once (core.party_member_reg), so the first call yields a member and the next one the
+            # end (9999). Before, the loop's `it != 9999` was assumed true: GPL 99's release page (S099D858)
+            # looped on itself for ever, waiting for a flag only its host script (frozen by the dialog) sets
+            key = C.var_key(tgt, chunk)
+            done = f'_getparty_{key}'
+            if env.get(done):
+                v = 9999
+            else:
+                env[done] = True; env[key] = C.OPAQUE; return
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)

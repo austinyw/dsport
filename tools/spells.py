@@ -388,6 +388,14 @@ DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 4
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52}
 DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
+
+
+def rolled(sides, make):
+    """1d`sides` of a value an opcode cannot dice (Strength): one copy of make(k) per face k, each in its own
+    band of GemRB's 0-99 effect roll (one roll per target's queue, so exactly one copy applies)."""
+    return [dict(make(k), prob=(100 * k // sides - 1, 100 * (k - 1) // sides)) for k in range(1, sides + 1)]
+
+
 # DS2 conditions the scripts put on, test and take off (REQUEST 23 ADD_CONDITION, 24 HAS_CONDITION, 40
 # REMOVE_CONDITION; task ds2-request-conditions). code: (effects of the add SPL DSCA<code>, cure opcodes of the
 # remove SPL DSCR<code>, the GemRB state bit (ie_stats.h) HAS_CONDITION tests, or None). The remove SPL also
@@ -396,6 +404,7 @@ DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   
 # traced: GPL 99's chandelier "everlasting tomb" holds the member until the script frees it (until cured); fear
 # lasts a turn (GPL 322 has the monster FLEE too); the trap's poison (GPL 238) 1 HP a round for a turn.
 RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.h)
+BLINK_OP = 0x1B1        # IWD2's Blink; gemrb/override/effects.ids (BG2's) names it for the darksun game type
 DS2_SCRIPT_COND = {
     18: ([buff(161, 0, timing=1), buff(101, TURN, p2=24)], [], None),       # Brave: fear off, immune a turn
     35: ([cond(24, TURN, None)], [161], 0x4),                               # Afraid: panic; STATE_PANIC
@@ -410,6 +419,18 @@ DS2_SCRIPT_COND = {
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
     91: ([cond(40, 24 * HOUR, None)], [], 0x10000),
+    # Burning: the 1d10 fire once, as the creature attack that gives it (297 Burning Touch: DS2's burn each round
+    # is not traced); no IE state, and DSCR019 has nothing lasting to take off (GPL 89 soup, GPL 162/184)
+    19: ([dmg(1, 10, kind='fire')], [], None),
+    # Strength (GPL 184's tome, "suddenly feels much stronger"): + 1d6 for an hour, as DS1's Strength gain
+    # (Adrenalin Control 149, opcode 44 rolled); no IE state
+    98: (rolled(6, lambda k: buff(44, HOUR, p1=k)), [], None),
+    # Immune to Missiles (GPL 164 on itself): Inertial Barrier's opcode 83 against every ranged weapon's projectile
+    47: ([buff(83, HOUR, p2=WEAPON_PRO[1])], [], None),
+    # Blinking (GPL 164): GemRB's Blink (IWDOpcodes fx_blink, opcode 433 = BLINK_OP in our effects.ids):
+    # pulsing translucence and ETHEREALNESS 50 (Actor.cpp reads it & 0x64: 32% of attacks on it miss); p2 = 1
+    # skips the 20 << 8 for its own misses, since the stat caps at 255 (seen) and 255 & 0x64 missed every attack
+    11: ([buff(BLINK_OP, HOUR, p2=1)], [], None),
 }
 REMOVE_BY_RES = 321
 
@@ -585,12 +606,6 @@ PSIONICS = {
 def on_caster(e):
     """effect `e` on the power's user (SPL feature target 1) instead of its target."""
     return dict(e, tgt=1)
-
-
-def rolled(sides, make):
-    """1d`sides` of a value an opcode cannot dice (Strength): one copy of make(k) per face k, each in its own
-    band of GemRB's 0-99 effect roll (one roll per target's queue, so exactly one copy applies)."""
-    return [dict(make(k), prob=(100 * k // sides - 1, 100 * (k - 1) // sides)) for k in range(1, sides + 1)]
 
 
 # Psychometabolism (145-158). The conditions as yuan-ti CombatRules.cs / Battle.Effects.cs (80F5 handlers,
