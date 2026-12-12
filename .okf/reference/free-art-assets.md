@@ -64,6 +64,20 @@ Survey for [art-free-assets-survey](/tasks/art-free-assets-survey.md), read 2026
 - **Retargeting:** MPFB documents no general BVH or clip retargeting: only static MakeHuman BVH poses (default skeleton, "well enough for static posing") and a Mixamo round trip (excluded). We would sample a clip's bone rotations per frame onto MPFB's bones ourselves, as `render_sprites.py`'s `Retarget` class already does for the mannequin, or use a Blender retarget add-on (e.g. BVH Retargeter, formerly MakeWalk, GPL). Bone maps from cgspeed and UAL names to `MPFB_BONES` are short.
 - **Verdict:** a real win. KayKit's free set alone covers stand, ready, walk, attacks, cast, hit, die and lie down; UAL2 adds better melee; CMU/100STYLE give realistic walks. Get-up can be the lie-down clip played backwards. Trial one clip set on MPFB before committing to it.
 
+### Trial on MPFB (art-trial-free-animations, 2026-12-11)
+- **Downloads** (in `extract/art-free/<pack>/`, never committed): KayKit free 1.1 (14.9 MB), UAL1 Standard (15.9 MB), UAL2 Standard (18.7 MB), all three from itch.io's free "no thanks, just take me to the downloads" flow (scriptable: POST `<game>/download_url` with the page's `csrf_token`, open the returned page in the same cookie session, then POST `<game>/file/<upload_id>?source=game_download` with that page's token; no `key` parameter, the session carries it, and the page key expires in about 16 s). CMU BVH from the github.com/una-dinosauria/cmu-mocap mirror (02_01 walk, 02_07 swordplay, 137_41 strong-man wait, 120_03 cast spell, 90_16 fall on face, 140_06 idle); 100STYLE from Zenodo record 8127870 (`100STYLE.zip` is 1.47 GB; HTTP Range reads fetch single members: Neutral_FW/ID, Proud_FW, Old_FW, Heavyset_FW, `Frame_Cuts.csv`).
+- **Clip names (verified):** KayKit Rig_Medium: General (Idle_A/B, Hit_A/B, Death_A/B, Spawn, Throw, Use_Item), MovementBasic (Walking_A/B/C, Running_A/B, Jump_*), CombatMelee (Melee_1H/2H/Dualwield_Attack_Chop/Slice/Stab, Block, Unarmed punch/kick), CombatRanged (Ranged_Magic_Spellcasting...), Special (Skeletons_*). UAL1 Standard (43): Idle_Loop, Walk_Loop, Walk_Formal_Loop, Sword_Attack, Sword_Idle, Spell_Simple_Enter/Shoot/Exit, Hit_Chest, Hit_Head, Death01, Punch_Jab/Cross, Roll, Sitting_*. UAL2 Standard (43): Sword_Regular_A/B/C (+ _Rec recoveries), Sword_Heavy_Combo, Sword_Block, Hit_Knockback, Idle_Shield_*, LayToIdle (a get-up), Zombie_*. No UAL2 death.
+- **Bone maps** (canonical: MPFB): hips: `root`, spine: `spine04`, chest: `spine02`, neck: `neck01`, head: `head`, upper arm/forearm/hand: `upperarm01`/`lowerarm01`/`wrist`, thigh/shin/foot: `upperleg01`/`lowerleg01`/`foot` (`.L`/`.R`). UAL (Unreal names): pelvis, spine_01, spine_03, neck_01, Head, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, toes ball_l. KayKit: hips, spine, chest, head (no neck), upperarm.l, lowerarm.l, wrist.l, upperleg.l, lowerleg.l, foot.l, toes.l. CMU: Hips, Spine, Spine1, Neck, Head, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase. 100STYLE: Hips, Chest2, Chest4, Neck, Head, LeftShoulder (upper arm; LeftCollar is the clavicle), LeftElbow, LeftWrist, LeftHip, LeftKnee, LeftAnkle, LeftToe. All in `tools/blender/clip_trial.py` (`RIGS`, `MPFB`).
+- **Retarget** (`clip_trial.py`): world orientation deltas with a rest swing on the limbs (sources rest in a T-pose, MPFB in an A-pose); limb directions taken joint to joint, because a glTF bone keeps its node axes (its Y need not run along the limb: the first try with bone Y axes threw KayKit's arms overhead). Check: every limb's direction on MPFB matches the source's to 0.0 degrees in all 21 clips (`limb_miss_deg` in clips.json), so what the sheets show is the source motion.
+- **Findings** (sheets in `work/review/art-trial-free-animations/`, d1 SW and d6 E, today's MPFB renders on top):
+  - KayKit is stylised for its chunky rig: arms held out and swung far back in the walk, idle and attack; on MPFB's realistic proportions they read as flailing. Its death (Death_A, a fall onto the back) is clean.
+  - UAL1 reads natural: Walk_Loop, Idle_Loop and Death01 (a twisting fall that ends flat on the back) are the best of the trial; Sword_Attack is played from a sideways fencing stance (the hips turn about 90 degrees), so the swing faces off-screen in some directions.
+  - UAL2 Sword_Regular_A is a short low lunge (6 source frames, stretched to 10); Hit_Knockback is strong.
+  - CMU 02_01 gives a natural walk; the 90_16 fall window (auto-detected from the hips' drop) includes the jump before the fall, so it needs a hand-picked window; 137_41's 2 s idle is not a closed loop.
+  - 100STYLE: the Neutral_FW stride drifts in heading within one cycle (the figure turns about 45 degrees), Old_FW raises one arm; Proud_FW is usable. Locomotion only.
+  - Timing: a clip squeezed into today's frame counts plays faster (clips.json `speed`: walks 1.4-1.8x, UAL1 Death01 4x, CMU fall 2.9x); idles played at their own length (16-37 frames) because 12 frames made them 2.5-5x fast. Adopting a clip means letting stand (and maybe die) have more frames.
+- **Credit lines** (in the credits if adopted): "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." (CMU's requested wording, READMEFIRST.txt) (appreciated, BVH conversion by Bruce Hahne / cgspeed); "100STYLE dataset, Ian Mason, Sebastian Starke, Taku Komura (2022), CC BY 4.0" (required). KayKit and UAL are CC0 (credit to Kay Lousberg and Quaternius optional).
+
 ## Non-humans (thri-kreen, desert beasts)
 Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four-armed mantis man was found.
 | Candidate | Licence | Notes |
@@ -77,6 +91,28 @@ Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four
 
 **Verdict:** the thri-kreen stays our own model ([sprite3d-thrikreen-model-rework](/tasks/sprite3d-thrikreen-model-rework.md) or image-to-mesh); the CC BY mantis models are at most a sculpt reference or a base to rework. Desert beasts: check Ultimate Monsters first. Sketchfab downloads need a (free) account.
 
+### Ultimate Monsters checked (art-trial-free-creatures, 2026-12-11)
+**Getting it:** quaternius.com's button opens a Google Drive folder (`18m4KpzpEzhC9wl7jzr6dUc0N8Jozr79C`: `Big/`, `Blob/`, `Flying/`, each with Blends, FBX, glTF, OBJ), but Drive answered "Quota exceeded" for every file. Poly Pizza hosts the same models one by one (CC0, creator Quaternius): its search page embeds `__SERVER_APP_STATE__` JSON whose `previewUrl` `static.poly.pizza/<uuid>.webp` gives the model at `<uuid>.glb`. 41 of the 50 were found by exact title and are in `extract/art-free/ultimate-monsters/` (`polypizza_ids.json` maps file to Poly Pizza id); same-named models from other Quaternius packs came along and are told apart by their clip set. Sheet: `work/review/ultimate-monsters.png`.
+
+**The 50 (Drive listing) and their clips:** one clip set per group, every model in a group has the same clips.
+- *Big* (16, humanoid-ish, 43-98 joints, 5-8k tris; Death, Duck, HitReact, Idle, Jump, Jump_Idle, Jump_Land, No, Punch, Run, Walk, Wave, Weapon, Yes): Alien, Birb, BlueDemon (+Run2), Bunny, Cactoro, Demon, Dino, Fish, Frog, Monkroose, MushroomKing, Ninja, Orc, Orc_Skull, Tribal, Yeti.
+- *Blob* (17, a head on feet, 4-12 joints, 1.2-5k tris; Bite_Front, Dance, Death, HitRecieve, Idle, Jump, No, Walk, Yes): Alien, Birb, Cactoro, Cat, Chicken, Dog, Fish, GreenBlob, GreenSpikyBlob, Mushnub, Mushnub_Evolved, Ninja, Orc, Pigeon, PinkBlob, Wizard, Yeti.
+- *Flying* (17, hovering, 13-129 joints, 2.3-7.4k tris; Death, Fast_Flying, Flying_Idle, Headbutt, HitReact, No, Punch, Yes): Alpaking, Alpaking_Evolved, Armabee, Armabee_Evolved, Demon, Dragon, Dragon_Evolved, Ghost, Ghost_Skull, Glub, Glub_Evolved, Goleling, Goleling_Evolved, Hywirl, Pigeon, Squidle, Tribal.
+- Not on Poly Pizza (only on Drive): Big Birb, Fish, Orc_Skull, Tribal; Blob Dog, Fish, Orc, PinkBlob; Flying Pigeon. None is a desert beast.
+
+**Fit for DS:** none as it is. The whole pack is chibi: big round heads, huge cartoon eyes, toy proportions (see the sheet). There is no insect walker, scorpion, spider, mantis, beetle, worm or lizard. The nearest DS creature for each plausible one, as a *rig/clip donor* (re-sculpted body) only:
+
+| Model (group) | Would stand in for | Why / problem |
+|---|---|---|
+| Dino (Big) | ssurran (DS1 type 19) | the only reptile: upright, tail, Weapon/Punch/Death clips; chibi dinosaur head |
+| Dragon, Dragon_Evolved (Flying) | wyvern (DS1 type 26) | winged reptile with flying attack clips; no tail sting, cute face |
+| GreenBlob, GreenSpikyBlob (Blob) | Dagolar / Tyrian slime (type 22) | shapeless blob with Bite_Front/Death; remove the eye |
+| Ghost, Ghost_Skull (Flying) | shadow (types 13/15) | dark floating silhouette; DS1's shadows walk |
+| Armabee, Armabee_Evolved (Flying) | insect swarm (type 0) | the only insect, a round cartoon bee; a swarm is better as particles |
+| Demon (Big), Demon (Flying) | babau (3), vrock (25) | horned humanoid / winged imp; small and cute |
+
+Nothing for the thri-kreen, kank, scorpions, spiders, mastyrial, bulette or dune reaper. **Verdict:** Ultimate Monsters does not supply DS desert beasts; at most the Dino rig as a start for a ssurran. Desert beasts stay our own models or image-to-mesh. Ultimate Animated Animals (mammals) was not checked.
+
 ## Gear (weapons, shields, helmets)
 | Candidate | Licence | Contents |
 |---|---|---|
@@ -86,6 +122,8 @@ Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four
 | Quaternius "Bone", "Large Bone", "Skull" on [Poly Pizza](https://poly.pizza/search/bone) | CC0 (Bone, on its page) | single bones: parts for bone clubs or trophies |
 
 No obsidian, bone-sword, sling, chitin or hide-shield models found. **Verdict:** partial. The shapes (sword, axe, spear, bow, shield) can replace our primitive placeholders, re-materialed as bone, obsidian or wood; slings and Athasian specials stay hand-made.
+
+**Gear trialled** ([art-trial-free-gear](/tasks/art-trial-free-gear.md), 2026-12-11): Fantasy Weapons Bits sits behind itch.io's download button (not fetched by the worker); the CC0 [KayKit Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) on GitHub has the same style's swords, axes, dagger, four shields, staff and crossbow (no spear or bow). Quaternius' Drive was over quota; its weapons are on Poly Pizza one by one (CC0: Sword, Axe, Axe Double, Spear, Wooden Bow, Shield, Shield Round). Fitted and re-materialed by `tools/blender/gear_trial.py`; sheet `work/review/art-trial-free-gear/gear-sheet.png`. KayKit's chunky shapes read best at sprite size; Quaternius blades are 2-3 px thin. Pick: [art-free-gear-adopt](/tasks/art-free-gear-adopt.md).
 
 ## Materials
 - [Poly Haven](https://polyhaven.com/license) ("all licensed as CC0"): `aerial_sand`, `coast_sand_02`/`_04`, `brown_mud_dry`, `aerial_rocks_01`/`_02`, `bark_willow_02`, `bark_brown_02`, `beam_wall_01`, `brown_leather`, `clay_plaster`, `clay_block_wall`.

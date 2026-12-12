@@ -95,18 +95,18 @@ def SetFullScreen(on):
 
 
 # Difficulty (task difficulty-settings): the DS levels on GemRB's options slider ("Difficulty Level" 0-4,
-# difflvls.2da column = slider + 1; tools/difficulty.py LEVELS: sliders 0 and 1 are both DS Easy).
+# difflvls.2da column = slider + 1; tools/difficulty.py LEVELS: slider 0 is Story, 1 Easy).
 # GemRB.SetVar applies it at once (it calls UpdateActorConfig, which re-reads the slider). It is stored in
 # the cfg, not by GemRB.SaveConfig: that writes gem-darksun.ini into the game folder, which every harness
 # run shares and which would shadow the build's darksun.ini from then on; a cfg key has priority over the
 # game ini at start (Interface::InitializeVarsWithINI skips variables the cfg already set).
-DIFFICULTIES = (("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
+DIFFICULTIES = (("Story", 0), ("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
 
 
 def DifficultyIndex():
 	"""The DIFFICULTIES row of the current slider."""
 	slider = _int(GemRB.GetVar("Difficulty Level"), 2)
-	return max(i for i, (_, s) in enumerate(DIFFICULTIES) if s <= max(slider, 1))
+	return max(i for i, (_, s) in enumerate(DIFFICULTIES) if s <= max(slider, 0))
 
 
 def DifficultyName():

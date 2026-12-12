@@ -11,7 +11,8 @@ usage: token_report.py [FILES or DIRS ...] [--since YYYY-MM-DD] [--top N] [--cal
   sessions: pass ~/.claude/projects/<project folder> (Claude Code's own transcripts, same event shapes).
   Prints per session cost (when the log has it), the kinds of call carrying the most tokens, and the single
   heaviest calls, the costliest sessions, and how much came from reading a file the session had already read.
-  --by tool groups by tool name only.
+  --by tool groups by tool name only. --task-files instead splits the reads of .okf/tasks/*.md (Read and shell
+  Get-Content/cat/sed/Select-String) by own task vs other tasks, first read vs re-read, whole vs ranged.
 """
 import glob, json, os, re, sys
 from collections import defaultdict
@@ -97,6 +98,73 @@ def session(path):
     return calls, cost
 
 
+TASKREAD = re.compile(r'(?:Get-Content|\bgc|\bcat|\btype|\bhead|\btail|\bsed|Select-String)\b[^;|&]*?'
+                      r'\.okf[/\\]tasks[/\\]([\w.-]+)\.md')
+RANGED = re.compile(r'-TotalCount|-First|-Skip|-Tail|-Pattern|\)\[\d|\bsed -n|\bhead\b|\btail\b|Select-String')
+CLAIMED = re.compile(r'CLAIMED ([\w.-]+):')
+WTREE = re.compile(r'\.claude[/\\]worktrees[/\\]([\w.-]+)')
+
+
+def task_reads(path):
+    """[(own, reread, ranged, chars, later)] for every read of an .okf/tasks/*.md file in one log."""
+    own, uses, out, msgs, last = None, {}, [], 0, None
+    for line in open(path, encoding='utf-8', errors='replace'):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        t, msg = e.get('type'), e.get('message')
+        msg = msg if isinstance(msg, dict) else {}
+        content = msg.get('content') if isinstance(msg.get('content'), list) else []
+        if t == 'assistant':
+            if msg.get('id') and msg.get('id') != last:
+                msgs += 1; last = msg.get('id')
+            for c in content:
+                if c.get('type') != 'tool_use':
+                    continue
+                inp = c.get('input') or {}
+                s = str(inp.get('command') or inp.get('file_path') or '')
+                own = own or (WTREE.search(s).group(1) if WTREE.search(s) else None)
+                m = None
+                if c.get('name') == 'Read':
+                    m = re.search(r'\.okf[/\\]tasks[/\\]([\w.-]+)\.md$', s)
+                    ranged = bool(inp.get('offset') or inp.get('limit'))
+                elif c.get('name') in ('Bash', 'PowerShell'):
+                    m = TASKREAD.search(s)
+                    ranged = bool(m and RANGED.search(s[m.start():]))
+                if m:
+                    uses[c['id']] = (m.group(1), ranged)
+        elif t == 'user':
+            for c in content:
+                if c.get('type') != 'tool_result':
+                    continue
+                body = c.get('content')
+                text = body if isinstance(body, str) else ' '.join(x.get('text', '') for x in body or [])
+                if not own and CLAIMED.search(text):
+                    own = CLAIMED.search(text).group(1)
+                if c.get('tool_use_id') in uses:
+                    out.append((uses[c['tool_use_id']], text_len(body), msgs))
+    rows, seen = [], set()
+    for (slug, ranged), chars, at in out:
+        rows.append((slug == own, slug in seen, ranged, chars, max(msgs - at, 0)))
+        seen.add(slug)
+    return rows
+
+
+def task_split(fs):
+    """--task-files: split task-file reads by own/other task, first/re-read, whole/ranged."""
+    agg, total = defaultdict(lambda: [0, 0]), 0
+    for f in fs:
+        for own, reread, ranged, chars, later in task_reads(f):
+            k = ('own' if own else 'other', 're-read' if reread else 'first', 'ranged' if ranged else 'whole')
+            agg[k][0] += 1; agg[k][1] += chars * later; total += chars * later
+    print(f'{len(fs)} sessions, {sum(a[0] for a in agg.values())} task-file reads, '
+          f'{total / 4e6:.2f} M tokens carried')
+    print(f'{"carried Mtok":>12} {"share":>6} {"calls":>6}  task / read / range')
+    for k, (n, carried) in sorted(agg.items(), key=lambda kv: -kv[1][1]):
+        print(f'{carried / 4e6:12.2f} {carried / max(total, 1):6.1%} {n:6}  {" / ".join(k)}')
+
+
 def files(args, since):
     out = []
     for a in args or [os.path.join(paths.MAIN, 'work', 'worker-logs')]:
@@ -119,8 +187,12 @@ def main(argv):
         return default
     since, top, ncalls, by = opt('--since', None), int(opt('--top', 15)), int(opt('--calls', 10)), opt('--by', 'kind')
     nsess = int(opt('--sessions', 8))
+    split = '--task-files' in argv
+    argv = [a for a in argv if a != '--task-files']
     fs = files(argv, since)
-    agg = defaultdict(lambda: [0, 0, 0, 0])   # kind -> calls, chars, carried chars, max chars
+    if split:
+        return task_split(fs)
+    agg =defaultdict(lambda: [0, 0, 0, 0])   # kind -> calls, chars, carried chars, max chars
     heavy, total_cost, total_carried, sess, reread = [], 0.0, 0, [], [0, 0]
     for f in fs:
         calls, cost = session(f)

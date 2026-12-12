@@ -4,7 +4,7 @@ title: 'Rendered sprites: use the thri-kreen figure for thri-kreen PCs'
 description: 'Map the thri-kreen race (pregens and chargen) to the rendered animation 0x7F01 instead of DS1 party figure OJFF 313, behind the same opt-in as the human figure.'
 status: draft
 task_state: done
-verify_none: proven by sprite3d_thrikreen_pc (pilot, not in --all: needs the rendered D3TK BAMs; run 2026-12-10 as harness.py --prove tests/scenarios/pilot/sprite3d_thrikreen_pc.json --video hidden on a build with DS_SPRITE3D=build/sprite3d/tk_bam: main's game FAIL, this build PASS, Kitik 0x7F01 with colours 88/89/4 and races.2da THRI_KREEN 32513; a plain rebuild without the BAMs kept DSPG14 0x6F0D)
+verify_none: 'proven by sprite3d_thrikreen_pc (pilot, not in --all: needs the rendered D3TK BAMs; run 2026-12-10 as harness.py --prove tests/scenarios/pilot/sprite3d_thrikreen_pc.json --video hidden on a build with DS_SPRITE3D=build/sprite3d/tk_bam: main''s game FAIL, this build PASS, Kitik 0x7F01 with colours 88/89/4 and races.2da THRI_KREEN 32513; a plain rebuild without the BAMs kept DSPG14 0x6F0D)'
 parent: sprite3d-nonhuman-rigs
 priority: 7
 size: M

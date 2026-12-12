@@ -3,11 +3,11 @@ difficulty-monster-tohit-build, difficulty-enemy-hp, difficulty-player-accuracy)
 
 The user's values (2026-12-02, .okf/ideas/difficulty-monster-tohit.md) per DS level, mapped onto GemRB's five
 levels (the `Difficulty` trigger's 1..5 = the options slider 0..4 + 1 = difflvls.2da columns EASY..INSANE):
-EASY and NORMAL = DS Easy, CORE = Balanced, HARD = Hard, INSANE = Hideous (a proposal, see the task).
+EASY = Story, NORMAL = DS Easy, CORE = Balanced, HARD = Hard, INSANE = Hideous.
 
 Stage A writes (all into bin/override, BAF into src/baf):
-- DSDIF0.SPL: opcode 321 removes the three bonus spells' effects;
-- DSDIFE/H/X.SPL: one opcode 54 (ToHitModifier) effect, timing 9 (kept in the effect queue and saved, so 321
+- DSDIF0.SPL: opcode 321 removes the four bonus spells' effects;
+- DSDIFS/E/H/X.SPL: one opcode 54 (ToHitModifier) effect, timing 9 (kept in the effect queue and saved, so 321
   can remove it; timing 1 would change the base stat for good), and one opcode 18 (MaximumHPModifier) effect,
   mode 2 (percent), timing 9: max HP x pct/100; on its first application GemRB scales current HP by the same
   percent (FXOpcodes.cpp fx_maximum_hp_modifier), so a hurt monster stays as hurt in proportion, and a save
@@ -29,13 +29,15 @@ import os, struct
 # Enemy max HP % (difficulty-enemy-hp, 2026-12-11): the task's proposed -10/0/+10/+25, no user values yet.
 # Party to-hit and enemy save bonus (difficulty-player-accuracy, 2026-12-11): the task's example values
 # (party Easy +1, Hard -1, Hideous -1; enemy saves the mirror image), no user values yet.
+# Story (difficulty-story-mode, user 2026-12-11): Hideous mirrored around Balanced; party to-hit and enemy saves
+# the same as Easy (the mirror of Hideous's -1/+1).
 #            GemRB level: (DS level,  monster to-hit, enemy damage %, enemy max HP %, party to-hit, enemy save)
-LEVELS = {1: ('Easy', -1, -10, -10, 1, -1),         # EASY
+LEVELS = {1: ('Story', -3, -50, -25, 1, -1),        # EASY
           2: ('Easy', -1, -10, -10, 1, -1),         # NORMAL
           3: ('Balanced', 0, 0, 0, 0, 0),           # CORE
           4: ('Hard', 1, 25, 10, -1, 1),            # HARD
           5: ('Hideous', 3, 50, 25, -1, 1)}         # INSANE
-SPELLS = {-1: 'DSDIFE', 1: 'DSDIFH', 3: 'DSDIFX'}    # to-hit bonus -> SPL (that level's to-hit and HP effects)
+SPELLS = {-3: 'DSDIFS', -1: 'DSDIFE', 1: 'DSDIFH', 3: 'DSDIFX'}    # to-hit bonus -> SPL (that level's to-hit and HP effects)
 REMOVE = 'DSDIF0'
 SCRIPT = 'DSDIFF'
 VAR = 'DSDIFF'

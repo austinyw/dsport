@@ -4,7 +4,7 @@ title: 'Rendered sprites: thri-kreen with long gangly arms and orange chitin, le
 description: 'User review of the remodelled thri-kreen: better, but it reads as a grasshopper. Give it longer, more gangly arms and more orange than green chitin, then a new review set.'
 status: draft
 task_state: done
-verify_none: proven by sprite3d_thrikreen (pilot, not in --all; run 2026-12-10 on this branch's build with harness.py tests/scenarios/pilot/sprite3d_thrikreen.json --video hidden: "PASS expects 1/1", "expect ok every stance has its BAM", shots of DS1's figure and all 8 stances show the long-armed orange thri-kreen)
+verify_none: 'proven by sprite3d_thrikreen (pilot, not in --all; run 2026-12-10 on this branch''s build with harness.py tests/scenarios/pilot/sprite3d_thrikreen.json --video hidden: "PASS expects 1/1", "expect ok every stance has its BAM", shots of DS1''s figure and all 8 stances show the long-armed orange thri-kreen)'
 priority: 5
 size: M
 parent: sprite3d-thrikreen-model-review

@@ -98,9 +98,12 @@ TOUCH_RANGE = 4
 # 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy. Range(o,n) is true within n + 1
 # search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
 # the creatures' own size. Not ported: DS's HP sums, its search of the cells within 2 of the target (no fallback
-# target: the spell just sits out the roll), and the caster's step back (creature-spell-range-stepback).
+# target: the spell just sits out the roll). DS1's step back before a cast is difficulty tactic 3 (step_blocks).
 CONE_AIM = 240
 SEARCH_UNIT = 16
+# A creature's IE_VISUALRANGE (Range units; CREImporter sets VOODOO_VISUAL_RANGE, 28 outside PST): a spell range
+# this long never needs a range gate.
+VISUAL_RANGE = 28
 
 
 def area_reach(sid, game='ds1'):
@@ -119,6 +122,27 @@ def area_reach(sid, game='ds1'):
         other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
         px = math.hypot(width, other) / 2
     return math.ceil(px / SEARCH_UNIT)
+
+
+def range_conds(sid, game='ds1'):
+    """[trigger lists], one roll block each, for spell sid's range (creature-spell-range-stepback; DS TrySpells
+    rolls only a spell its target is in range of). The SPL range (spells.ie_range, 16 px units like Range) grows
+    with the caster level for some spells; a class-0 creature casts at its XP level (GetXPLevel, which LevelGT
+    reads too) and levels past MAX_LEVEL use the last header. Levels with the same gate share one block; a range
+    of VISUAL_RANGE or more needs no gate (GemRB caps a casting distance at the visual range, and SEE_ENEMY tests
+    sight). Touch spells keep TOUCH_RANGE (one DS cell, below their SPL range)."""
+    if touch(sid, game):
+        return [[]]
+    top = spells.MAX_LEVEL
+    gates = [r if r < VISUAL_RANGE else None for r in (spells.ie_range(sid, lv, game) for lv in range(1, top + 1))]
+    out, lo = [], 1
+    for lv in range(1, top + 1):
+        if lv < top and gates[lv] == gates[lv - 1]:
+            continue
+        conds = ([f'LevelGT(Myself,{lo - 1})'] if lo > 1 else []) + ([f'LevelLT(Myself,{lv + 1})'] if lv < top else [])
+        out.append(conds + ([f'Range(NearestEnemyOf(Myself),{gates[lv - 1]})'] if gates[lv - 1] else []))
+        lo = lv + 1
+    return out
 
 
 def area_conds(sid, game='ds1'):
@@ -237,7 +261,8 @@ SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'
 #     a preserver, cleric, druid or psionicist level (LevelInClassGT, multi-classes included; class ids as in
 #     skill-checks.md), so a monster does not cross the map past fighters.
 #   3 casters keep their distance (Hard, Hideous): with a non-touch spell picked and an enemy within STEP_RANGE,
-#     run from it for STEP_TIME s, then cast (DS1's own unported step back, creature-spell-range-stepback).
+#     run from it for STEP_TIME s, then cast (DS1 steps back within 5 cells on
+#     every difficulty; creature-step-back-all-difficulties asks the user).
 #   4 retreat when badly hurt (Hideous): below RETREAT_PCT % HP with one of its side within RETREAT_ALLIES, run
 #     from the nearest enemy for RETREAT_TIME s, once per creature (LOCALS DSFLED), then fight on.
 #   5 aim area spells (Hideous): cast at the nearest of the 5 nearest enemies with two, else one, of its own side
@@ -546,7 +571,7 @@ def baf(game='ds1'):
         cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
-        for aim in area_conds(s, game):
+        for aim in [r + a for r in range_conds(s, game) for a in area_conds(s, game)]:
             out.append(block(cond + aim, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
             # tactic 6: on Hideous the score is the weight itself (the most a roll can give)
             out.append(block([HIDEOUS] + cond + aim, [f'SetGlobal("{roll(s)}","GLOBAL",{w[s] + 1})', 'Continue()']))
@@ -668,11 +693,24 @@ def selftest():
         # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 2 picks x 5 targets per single-target one
         assert text.count(' SpellRES(') == len(castable(game)) + heals + 20 * len(areas) + 10 * len(single)
         # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too;\n        # each roll block has a tactic-6 copy
-        assert text.count(f'  Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
-            2 * sum(touch(s, game) for s in castable(game)) + psi_touch + 2 * areas.count(TOUCH_RANGE)
+        # roll blocks: one per range band (range_conds) and aim (area_conds), each with a tactic-6 copy
+        aims = {s: [r + a for r in range_conds(s, game) for a in area_conds(s, game)] for s in castable(game)}
+        near = f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})'
+        assert text.count(f'  {near}') == 2 * sum(touch(s, game) for s in castable(game)) + psi_touch + \
+            2 * sum(aim.count(near) for s in castable(game) for aim in aims[s])
         # area_conds: 2 NextTriggerObject and 1 !Range(SecondNearest..) per area spell, twice (the tactic-6 copy of each roll\n        # block); aimed casts: 8 and 4
-        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == 12 * len(areas) and \
-            text.count('!Range(SecondNearestEnemyOf(Myself),') == 6 * len(areas)
+        area_sids = [s for s in castable(game) if area_reach(s, game)]
+        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == \
+            8 * len(areas) + 2 * sum(len(aims[s]) for s in area_sids) and \
+            text.count('!Range(SecondNearestEnemyOf(Myself),') == \
+            4 * len(areas) + 2 * sum(len(range_conds(s, game)) for s in area_sids)
+        # range gate: each band's roll blocks carry its level and Range triggers, ranges past sight none
+        for s in castable(game):
+            bands = range_conds(s, game)
+            assert all(f'HaveSpellRES("{res(s)}")\n' + ''.join(f'  {t}\n' for t in r) in text for r in bands), s
+            gates = [int(t.split(',')[-1][:-1]) for r in bands for t in r if t.startswith('Range(')]
+            assert all(g < VISUAL_RANGE for g in gates) and \
+                (touch(s, game) or bool(gates) == (spells.ie_range(s, 1, game) < VISUAL_RANGE)), s
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
