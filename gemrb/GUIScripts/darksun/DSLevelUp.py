@@ -7,8 +7,8 @@
 #
 # Psionic powers (task levelup-training-powers-spells): DS1's Training box gives one pick per psionicist level
 # (psionics.md "Level-up": WIND 17501 "PICK A PSIONIC POWER", a new power of any discipline or a known one a rank
-# higher). The port has no ranks, so a pick is a new power (the Powers button, the same allocator), at most as many
-# picks as powers left to learn. DS1 gives no spell picks to take over: the port keeps BG2's spellbook (a preserver
+# higher). A pick is a new power or a known one's rank + 1 (DSPsionics.RaiseRank; the Powers button, the same
+# allocator, one pick per power a level-up), at most as many picks as rows that can take one. DS1 gives no spell picks to take over: the port keeps BG2's spellbook (a preserver
 # learns from scrolls, a priest knows every spell of its levels; ds-spell-known-casts rejected).
 #
 # The numbers come from the port's tables by the rules pregens.py writes them with (character-rules: best member
@@ -180,9 +180,10 @@ def Powers(pc):
 
 
 def PowerPicks(pc, members, old, new):
-	"""DS1's Training: one psionic power pick per psionicist level gained, at most the powers not yet known."""
+	"""DS1's Training: one psionic power pick per psionicist level gained, at most the rows that can take one (a
+	new power, or a known one below DSPsionics.MAX_RANK)."""
 	gained = sum(b - a for m, a, b in zip(members, old, new) if m["row"] == PSIONICIST)
-	return min(gained, len([p for p in Powers(pc) if not p["known"]])) if gained else 0
+	return min(gained, len([it for it in PowerItems(pc) if it["max"] > it["min"]])) if gained else 0
 
 
 def Plan(pc):
@@ -230,7 +231,12 @@ def Commit(pc, plan, profs=None, skills=None, powers=None):
 	S_ = _T("skills")
 	for srow, val in (skills or {}).items():
 		GemRB.SetPlayerStat(pc, S_.GetValue(srow, "ID", GTV_INT), val)
+	known = {p["spl"] for p in Powers(pc) if p["known"]}
 	for spl in (powers or [])[:plan["powers"]]:
+		if spl.upper() in known:   # a known power studied again: a rank higher
+			import DSPsionics
+			DSPsionics.RaiseRank(pc, spl.upper())
+			continue
 		GemRB.LearnSpell(pc, spl, 0)
 		print("[DSLevelUp] PC %d learned power %s" % (pc, spl))
 	import DSSpellbook
@@ -322,11 +328,17 @@ def OpenSkills():
 
 
 def PowerItems(pc):
-	"""Allocator rows: every psionic power; a known one is fixed at 1 (min = max = 1), a new one 0..1."""
+	"""Allocator rows: every psionic power, valued by rank; a known one from its rank (min) to a rank higher (below
+	DSPsionics.MAX_RANK), a new one 0..1. One pick per row a level-up."""
+	import DSPsionics
 	got = S["powers"] or []
-	return [{"key": p["spl"], "label": p["name"], "val": 1 if p["known"] or p["spl"] in got else 0,
-	         "min": 1 if p["known"] else 0, "max": 1, "desc": p["desc"], "discipline": p["discipline"],
-	         "stat": 0, "val_text": ""} for p in Powers(pc)]
+	items = []
+	for p in Powers(pc):
+		have = DSPsionics.Rank(pc, p["spl"]) if p["known"] else 0
+		items.append({"key": p["spl"], "label": p["name"], "val": have + (p["spl"] in got), "min": have,
+		              "max": min(have + 1, DSPsionics.MAX_RANK), "desc": p["desc"], "discipline": p["discipline"],
+		              "stat": 0, "val_text": ""})
+	return items
 
 
 def OpenPowers():
