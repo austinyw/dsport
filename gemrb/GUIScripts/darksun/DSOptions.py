@@ -102,6 +102,23 @@ def SetFullScreen(on):
 # game ini at start (Interface::InitializeVarsWithINI skips variables the cfg already set).
 DIFFICULTIES = (("Story", 0), ("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
 
+# The sound each level plays on a change (task difficulty-voice-cues), as the originals do: DSUN.EXE plays
+# BVOC <table[level]> (Easy..Hideous) from its options panel when sound effects are on. The tables are DGROUP
+# words right after the EASY/BALANCED/HARD/HIDEOUS name pointers: DS1 0x2341 (read at file 0x7f870),
+# DS2 0x26C9 (file 0x8b6bc). The build writes BVOC n as D1S<nnn> / D2S<nnn> (music.sound_effects); each
+# game is its own install, so the first prefix present picks the game. Story (no original level) plays Easy's.
+DIFFICULTY_SOUNDS = (("D2S", (205, 143, 231, 24)), ("D1S", (79, 76, 75, 9)))
+
+
+def DifficultySound(index):
+	"""-> the sound resref of DIFFICULTIES row index for this game, or None without the BVOC sounds."""
+	from ie_restype import RES_WAV
+	for prefix, ids in DIFFICULTY_SOUNDS:
+		ref = "%s%03d" % (prefix, ids[max(DIFFICULTIES[index][1] - 1, 0)])
+		if GemRB.HasResource(ref, RES_WAV, 1):
+			return ref
+	return None
+
 
 def DifficultyIndex():
 	"""The DIFFICULTIES row of the current slider."""
@@ -115,9 +132,13 @@ def DifficultyName():
 
 def NextDifficulty():
 	"""Switch to the next level (wrapping) now and store it. Returns whether it was stored."""
-	name, slider = DIFFICULTIES[(DifficultyIndex() + 1) % len(DIFFICULTIES)]
+	index = (DifficultyIndex() + 1) % len(DIFFICULTIES)
+	name, slider = DIFFICULTIES[index]
 	GemRB.SetVar("Difficulty Level", slider)
-	print("[DSOptions] difficulty %s (slider %d)" % (name, slider))
+	sound = DifficultySound(index)
+	if sound:
+		GemRB.PlaySound(sound)
+	print("[DSOptions] difficulty %s (slider %d, sound %s)" % (name, slider, sound))
 	return WriteCfg({"Difficulty Level": slider})
 
 
