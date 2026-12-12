@@ -3,7 +3,8 @@ type: task
 title: 'Translated TRANSFORM creates its creature after the rest of the response'
 description: 'TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response''s other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds2_faction_staged]
 parent: ds2-faction-infighting
 priority: 6
 size: M
@@ -36,3 +37,6 @@ generated:
 
 ## Done when
 Actions after a self-TRANSFORM on the new object take effect in a harness scenario without the template mirrors.
+
+## Result
+- Result (2026-12-12): `instances.self_create_first` turns a self-TRANSFORM's `ActionOverride("DS<own>",CreateCreatureObjectOffset(...))` into the plain create when the object is placed once and the new name is not itself replaced/removed in that response, so GPL 97's `ChangeEnemyAlly/ChangeSpecifics("DS224",...)` in `DS280.baf` run after 224 exists. `ds2_faction_staged` checks the order in the action log (create by ds280 before its ChangeSpecifics). Multiply placed objects and TRANSFORMs of another object still rely on the mirrors: proposed [transform-queue-order-multi](/tasks/transform-queue-order-multi.md), [transform-other-queue-order](/tasks/transform-other-queue-order.md).
