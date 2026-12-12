@@ -102,3 +102,8 @@ Speed, same machine (2026-12-12): the windowed harness takes 7.0-11.2 s per run 
 `creature_items` and `range_creature_pair`. On the runner they take 0.2-0.5 s each, a `load` takes 0.25-0.6 s, and a
 query or a 150-tick step takes milliseconds to 0.35 s. It is for exploring, not proof: what it finds still becomes a
 scenario that the harness runs from a fresh game.
+
+Use in the first 66 worker runs (2026-12-12, [gemrb-live-usage-review](/tasks/gemrb-live-usage-review.md)): 3 calls,
+from one run (`load`, then `actors` to find which actor owns a script). The runs that skipped it needed Python
+values (combat details, class names), which the stubbed script engine can't give. Those questions still need a harness
+`py` step.

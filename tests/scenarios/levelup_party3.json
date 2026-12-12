@@ -47,7 +47,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
@@ -65,7 +65,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
@@ -108,7 +108,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
@@ -126,7 +126,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
@@ -169,7 +169,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
@@ -191,12 +191,12 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {
       "shot": "levelup_party3_powers_pc3",
-      "label": "the Psionic Powers allocator: every power a row, the known ones 'Known', the picks 'New', 'Picks left: 0', Done enabled"
+      "label": "the Psionic Powers allocator: every power a row, the known ones 'Rank N' (a known one picked: its rank + 1), the new picks 'New', 'Picks left: 0', Done enabled"
     },
     {
       "press": [
@@ -242,7 +242,7 @@
       "time": 600
     },
     {
-      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
+      "py": "import DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\ni = 0\nwhile Scr.A['pool'] > 0 and i < len(Scr.A['items']):\n    if (Scr.A['mode'] == 'powers' and Scr.A['items'][i]['min']) or not Scr.AdjustAlloc(i, 1):\n        i += 1\nassert Scr.A['pool'] == 0, ('points left', Scr.A['pool'])",
       "time": 200
     },
     {

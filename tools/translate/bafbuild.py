@@ -44,6 +44,12 @@ MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
+JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
+JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
+JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below this share of the best so far
+JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
+JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-5%)
+JOIN_BIG_MAX = 60
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
@@ -147,6 +153,9 @@ class InitBuilder:
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
+        self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
+        self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
+        self.cands = {}          # chunk key -> addresses where control flow can meet (join_points)
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
@@ -286,6 +295,103 @@ class InitBuilder:
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
     def build_units(self, key, addr, first=0):
+        """Task ds2-bcs-shared-tail-units: every resume unit (and every split path inside one) that reaches the same
+        point walks the rest of the code again with its own splits (DS438: GPL 245's tail after each WHILE loop
+        iteration). For a big handler or init (estimate over JOIN_FROM), the walk is retried with a join at the
+        point that would save the most (the blocks below it, times 1 - 1/visits): a path that reaches it cuts
+        there (`resume: join`), so the code below is one resume unit. A join is kept only when the estimate drops
+        below JOIN_GAIN of the best so far and no TODO is added (a resumed unit loses the walk's static values:
+        an object register, a computed TELEPORT). It costs the paths through it one tick."""
+        ntodo, nmoves = len(self.todo), len(self.moves)
+        snap = self.ctx_snapshot()
+        units = self.walk_units(key, addr, first)
+        if not self.side_ifs or sum(len(ps) for _, ps in units) < 32:
+            return units
+        est = sum(bcs_estimate(ps) for _, ps in units)
+        if est < JOIN_FROM:
+            return units
+        est0 = est
+        best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits, self.below)
+        n_todo, kept, tried = len(set(self.todo[ntodo:])), frozenset(), set()
+        dialogs = set(getattr(self.ctx, 'script_dialogs', ()))
+        for i in range(JOIN_BIG_MAX):
+            big = best[0] > JOIN_BIG
+            if i >= JOIN_MAX and not big:
+                break
+            p = self.pick_join(best[5], best[6], kept | tried)
+            if p is None:
+                break
+            tried.add(p)
+            del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
+            self.joins = kept | {p}
+            units = self.walk_units(key, addr, first)
+            est = sum(bcs_estimate(ps) for _, ps in units)
+            # and the same dialog copies as the plain walk: a resumed unit starts a dialog with fewer seed values
+            # (driver.script_dialog), a new copy that may have lost a known TELEPORT destination, or another
+            # existing copy instead of the plain walk's (DS1 D1RG2A lost S002DEFB / S00283F9, verifier fail 1)
+            new_todo = len(set(self.todo[ntodo:])) - n_todo
+            new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) ^ dialogs)
+            if os.environ.get('DS_JOIN_LOG'):
+                print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
+                      f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
+            if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg:
+                kept = self.joins
+                best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits,
+                        self.below)
+        if kept and os.environ.get('DS_JOIN_LOG'):
+            print(f'  joins {key[0].strip()}{key[1]}@{addr:#06x}: {len(kept)} kept of {len(tried)}, estimate '
+                  f'{est0} -> {best[0]}', flush=True)
+        self.joins = frozenset()
+        self.units = best[1]
+        del self.todo[ntodo:]; del self.moves[nmoves:]
+        self.todo.extend(best[2]); self.moves.extend(best[3]); self.ctx_restore(best[4])
+        return self.units
+
+    def ctx_snapshot(self):
+        """The script dialogs a walk registered (driver.script_dialog), to undo a rejected join walk's."""
+        c = self.ctx
+        if not hasattr(c, 'script_dialogs'):
+            return None
+        return (dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
+                {k: set(v) for k, v in c.dialog_hosts.items()})
+
+    def ctx_restore(self, snap):
+        if snap is not None:
+            c = self.ctx
+            c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
+            c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
+
+    @staticmethod
+    def pick_join(visits, below, skip):
+        """The point a join saves the most at: the estimated bytes of the blocks below it, times 1 - 1/visits."""
+        gain = {p: b * (1 - 1 / visits[p]) for p, b in below.items() if visits[p] >= 2 and p not in skip}
+        # a (chunk key, address) group joins that point under every call stack at once (GPL 196's runner
+        # subroutines are called from several sites, 245 <-> 256 recurse): one try instead of one per stack
+        groups, size = collections.Counter(), collections.Counter()
+        for p, g in gain.items():
+            groups[p[:2]] += g; size[p[:2]] += 1
+        gain.update((q, g) for q, g in groups.items() if size[q] >= 2 and q not in skip)
+        return max(gain, key=lambda p: (gain[p], repr(p))) if gain else None
+
+    def join_points(self, key):
+        """Addresses in a chunk where control flow can meet: forward jump targets and call returns."""
+        if key not in self.cands:
+            pts = set()
+            for ins in self.chunk(key).ins:
+                n, nxt = ins.name, ins.addr + ins.size
+                if n in ('IF', 'WHILE'):
+                    pts.add(self.false_target(key, gplir.addr_of(ins.args[0])))
+                elif n in ('ELSE', 'JUMP', 'ORELSE', 'IFCOMPARE'):
+                    t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
+                    if t > ins.addr:
+                        pts.add(t)
+                elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                    pts.add(nxt)
+            self.cands[key] = pts
+        return self.cands[key]
+
+    def walk_units(self, key, addr, first=0):
+        self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, (), ())]
         if first:
             self.resume_ids[(key, addr, (), ())] = first
@@ -403,6 +509,10 @@ class InitBuilder:
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
+            if self.trail:                                # pick_join: what the points this path passed have below
+                cost = bcs_estimate(self.paths[-1:])      # (its triggers too: DS2 conditions are wide)
+                for p in set(self.trail):
+                    self.below[p] += cost
 
     PREFIX = '\x00prefix '                            # + id: a placeholder for a shared prefix's actions
 
@@ -731,6 +841,13 @@ class InitBuilder:
         return True
 
     def run(self, key, addr, stack, env, path, actions, depth=0):
+        mark = len(self.trail)                            # the join points this walk passed (build_units)
+        try:
+            return self._run(key, addr, stack, env, path, actions, depth)
+        finally:
+            del self.trail[mark:]
+
+    def _run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
         steps = 0
         while True:
@@ -743,6 +860,11 @@ class InitBuilder:
             if k is None:
                 self.note(key, None, f'jump into the middle of an instruction at {addr:#x}', actions)
                 break
+            if self.side_ret is None and addr in self.join_points(key):
+                p = (key, addr, stack)
+                if (p in self.joins or p[:2] in self.joins) and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
+                    return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
+                self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
             if n in NOOP:
                 addr = nxt; continue
