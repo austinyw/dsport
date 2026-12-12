@@ -9,6 +9,7 @@ import fli2mve
 import gplir
 import paths
 import rules
+import spells
 
 _REQ = {}
 _reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
@@ -143,10 +144,33 @@ def ds2_request(code, ins, env, chunk, ctx):
         return [], None if ctx.missile_to[1] else 'PROJECTILE_TARGET at a computed cell'
     if code == 46:
         return ds2_missile(ins, env, chunk, ctx)
+    if code in (23, 40):
+        return ds2_condition(code, ins, env, chunk)
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
     return None
+
+
+def ds2_condition(code, ins, env, chunk):
+    """ADD_CONDITION (23) / REMOVE_CONDITION (40)(who, a, b) -> ApplySpellRES of the condition's add or remove SPL
+    (spells.DS2_SCRIPT_COND) on who."""
+    nm = DS2_REQ[code][0]
+    a = C.static(ins.args[2], env, chunk)
+    if not isinstance(a, int):
+        return [], f'{nm} of a computed condition'
+    if a not in spells.DS2_SCRIPT_COND:
+        if code == 40 and a >= 113:
+            return [], f'{nm} {a}: the fixed ailment list (ovr24 0x608:0x4D) is not traced'
+        return [], f'{nm} {a}: condition with no port effect'
+    res = spells.cond_res(a, code == 23)
+    if code == 40 and C.party_member_reg(ins.args[1], env):
+        # GPL 99 frees each member of a GETPARTY loop that has it: off every member (a no-op on the rest)
+        return [f'ApplySpellRES("{res}",Player{p})' for p in C.PARTY_SLOTS], None
+    who = C.obj_ref(ins.args[1], env, chunk)
+    if not who:
+        return [], f'{nm} {a} on a computed object'
+    return [f'ApplySpellRES("{res}",{who})'], None
 
 
 def ds2_missile(ins, env, chunk, ctx):
@@ -443,6 +467,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             if not unwritten(cur) and not unwritten(w):
                 pre = [f'SetGlobal("{name}","GLOBAL",{cur})'] if isinstance(cur, int) and not isinstance(cur, bool) else []
                 env.pop(key, None)                    # a runtime value: later tests read the global
+                env.pop(f'_cases{key}', None)
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
@@ -641,8 +666,8 @@ def accum_effects(e, env, chunk, ctx):
     if reads and pre is not None:
         e = _subst_reg(e, C.REG_OTHER, ('name', pre))
     C.clobber_registers(e, env)
-    if reads and pre is None:
-        C.set_register(env, C.REG_OTHER, None)
+    if reads and pre is None and not env.get(f'_reg{C.REG_OTHER}_party'):   # GETPARTY's member: kept unless
+        C.set_register(env, C.REG_OTHER, None)                              # e clobbered it (above)
 
     def walk(x):
         if x[0] == 'call' and x[1].name == 'SET_OTHER':     # sets gname[12]; its 0/1 result stays a test

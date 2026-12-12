@@ -210,8 +210,9 @@ class DialogBuilder:
             # so are string_switch choices: no token holds them at runtime
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
+            # and a known routine's result cases (core.known_routine): its variable is never written
             return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click'))) or
+                                                     k.startswith(('_reg', 'prefix', '_click', '_cases'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -378,6 +379,8 @@ class DialogBuilder:
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
+                if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
+                    addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
@@ -507,6 +510,9 @@ class DialogBuilder:
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
         seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        party = f'_reg{C.REG_OTHER}_party'
+        if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
+            seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
@@ -860,9 +866,22 @@ class DialogBuilder:
             return
         C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
+        uv = C.unwrap(val)
+        if tgt[0] == 'var' and uv[0] == 'call' and uv[1].name == 'GETPARTY':
+            # it = GETPARTY(it), a loop over the party: what the body does to its member (gname[8]) goes to
+            # Player1-4 at once (core.party_member_reg), so the first call yields a member and the next one the
+            # end (9999). Before, the loop's `it != 9999` was assumed true: GPL 99's release page (S099D858)
+            # looped on itself for ever, waiting for a flag only its host script (frozen by the dialog) sets
+            key = C.var_key(tgt, chunk)
+            done = f'_getparty_{key}'
+            if env.get(done):
+                v = 9999
+            else:
+                env[done] = True; env[key] = C.OPAQUE; return
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
+            env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
@@ -1258,10 +1277,13 @@ class DialogBuilder:
             env['getxy'] = env['_reg_getxy'] = 'Player1'
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
+        C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
+            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

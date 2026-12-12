@@ -10,7 +10,10 @@
 # saves    the record's +0x31..0x35 (DEATH WANDS POLY BREATH SPELL, as stored: no racial bonus added)
 # thac0    the combat block's +0x16 (both taken instead of the derived ones; task ds2-roster-spells-records)
 # spells   the SPST wizard spellbook (15 bytes, bit n LSB first = DS2 SPIN n + 1; preservers only), learned in
-#          SetupGame.py as DSSP<id>.SPL (tools/spells.py DS2_SPELLS)
+#          SetupGame.py as DSSP<id>.SPL (tools/spells.py DS2_SPELLS). A cleric's book is not stored (Terrannus's
+#          SPST is all 0): his `spells` are the 12 level-1 priest spells, DS2 SPIN 116-127, that DS2's USE capture
+#          dsun_016 shows (task ds2-default-party-priest-books). His level 2-4 books and druid Thy'rokh's are not
+#          captured (follow-up ds2-default-party-priest-books-higher).
 # Grouping, from DS2 (DOSBox, task ds2-roster-dosbox-check; captures .okf/reference/ds2-captures.md "Default party"):
 # DS2's Create party starts empty and offers no pre-made parties; a game started with an empty party gets one default
 # party, Ar'Anda, Terrannus, Thy'rokh, Gerakis in party slots 1-4. So this file holds that one party, in that order.
@@ -63,6 +66,7 @@ party: "Default Party"
   hp: 64
   saves: [8, 12, 11, 14, 13]
   thac0: 16
+  spells: [116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127]
   align: "LG"
   stats: [19, 17, 18, 12, 19, 18]
   portrait: "D2P116"

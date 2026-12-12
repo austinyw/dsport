@@ -136,7 +136,28 @@ class ChunkScan:
         if sel:                              # inside case v of COMPARE(x), x == v (GPL 100: bmp = gnum[26])
             base[sel[0]] = sel[1]
         base.update(env)
+        base.update(self.callee(n))
         return base
+
+    def callee(self, n):
+        """Constants the unconditional runs of the routine run n's CALL_LOCAL enters set, in
+        order (GPL 30's tree handlers: SET lnum[0..4]; CALL_LOCAL 181, which sets lnum[5..6]
+        and calls the border routine), so each caller run is its own case."""
+        k = self.runs[n][0]
+        while k < len(self.ins) and self.ins[k].name == 'SET':
+            k += 1
+        if k >= len(self.ins) or self.ins[k].name != 'CALL_LOCAL' or _lit(self.ins[k].args[0]) is None:
+            return {}
+        start = next((j for j, i in enumerate(self.ins) if i.addr == _lit(self.ins[k].args[0])), None)
+        if start is None:
+            return {}
+        end = next((j for j in range(start, len(self.ins))
+                    if self.ins[j].name in ('END_FUNCTION', 'LOCAL_RET')), len(self.ins))
+        out = {}
+        for j, e, s in self.runs:
+            if start <= j < end and s is None and j != self.runs[n][0]:
+                out.update(e)
+        return out
 
     def envs(self, need):
         """Every run that sets one of `need` and, with its routine's earlier constants, all of
@@ -526,6 +547,8 @@ def selftest():
            'a COMPARE case or literal border did not resolve'),
           ([s.bmps for s in t[66]] == [(1,), (2,), (3,), (4,), (5,)], 'D2RG42: GPL 4 table, BMPs 1-5'),
           (len(t[56]) >= 24, 'D2RG38: the 24 rooms of GPL 81'),
+          ({(24, 0, 22, 15), (44, 0, 27, 15), (69, 0, 28, 15), (96, 0, 32, 15)} <= {tuple(s.rect) for s in t[1]},
+           'D2RG01: the four tree tops of GPL 30 (CALL_LOCAL 181 sets y)'),
           (set(ambiguous) <= {'GPL 38@0x0b03'}, f'new ambiguous sites {sorted(ambiguous)}')]
     bad = [m for good, m in ok if not good]
     for m in bad:

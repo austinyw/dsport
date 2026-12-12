@@ -564,7 +564,9 @@ class ActorBuilder:
                          if self.ea_from_records and m.get('allegiance') is not None else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else None,
-                         ac=ds_ac(m.get('ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
+                         # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
+                         # 'ac' already holds DEX on 19 records, ds1-pc-record-ac-dex); DEX: dexmod.2da
+                         ac=ds_ac(m.get('base_ac', m.get('ac', 10))) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
