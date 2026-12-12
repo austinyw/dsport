@@ -301,6 +301,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
             missing = []
             # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
@@ -700,6 +701,11 @@ def compile_game(lay=paths.DS1):
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
+    p = os.path.join(lay.ovr, 'itemdial.2da')
+    if os.path.isfile(p):
+        text = open(p).read().replace(bafbuild.ITEM_USE_LABEL, str(strref('Use')))
+        open(p, 'w', newline='\n').write(text)
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string text as an
     # entry header ("Invalid seek position" errors). A TLK short of it (DS1) is padded with empty entries.
     strref.pad_reserved(9400)
