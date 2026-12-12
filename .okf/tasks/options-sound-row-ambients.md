@@ -3,7 +3,7 @@ type: task
 title: 'Options panel: Sound volume row also sets ambients and voices'
 description: 'DS1 has one sound slider; the port''s Sound volume row sets only GemRB''s Volume SFX, so area ambients and voices stay at full volume when the player turns sound down.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: options-sound-volume-rows
 priority: 6
 size: S
@@ -28,3 +28,6 @@ DS1's options panel has one music and one sound slider. GemRB splits sound into 
 
 ## Done when
 Turning the Sound row to 0 silences effects, ambients and voices at once and after a restart; the scenario passes with all others.
+
+## Result
+Result: the Sound row (`DSOptions.NextVolume('Volume SFX')`) now sets and stores `Volume SFX`, `Volume Ambients` and `Volume Voices` together (cfg keys, which win over the game ini at start, so they hold after a restart) and calls `GemRB.UpdateVolume(2)` for the playing ambients. `options_display` asserts all three variables and cfg keys after the press: PASS (run log `[DSOptions] Volume SFX/Volume Ambients/Volume Voices 75`).
