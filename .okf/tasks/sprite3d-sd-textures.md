@@ -9,6 +9,7 @@ size: M
 depends_on: [/tasks/art-painted-comfyui-install.md, /tasks/art-style-spec.md]
 touches: [tools/blender/render_sprites.py, tools/blender/paint_views.py, tools/sprite3d_paint.py, tools/grime_review.py, art/style.json]
 tags: [art, sprites, blender]
+verify_none: 'proven by sprite3d_clown (pilot; harness run on this branch''s build) and pixel checks: --paint is off by default, so the game''s figures are unchanged; painted vs clean role (_id) pass differs in 0.28% / 0.00% of pixels, the run-to-run noise'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-08T13:00:00Z
