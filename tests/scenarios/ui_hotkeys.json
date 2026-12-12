@@ -17,7 +17,7 @@
       "wait": 1500
     },
     {
-      "log": "\\[DSHotkeys\\] F1-F10 on the action bar; 12 keymap keys",
+      "log": "\\[DSHotkeys\\] F1-F10 on the action bar; 13 keymap keys",
       "label": "DSUIMix.Install bound the bar's F keys"
     },
     {
@@ -179,6 +179,14 @@
     {
       "log": "\\[DSMenuButtons\\] rest: (rested|refused)",
       "label": "Z rests the party through the menu column's rest"
+    },
+    {
+      "key": "h",
+      "time": 800
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Center\\)",
+      "label": "H runs the keymap's Center (centre on the party; the demo's hidden MSGWIN 'C' button)"
     },
     {
       "key": "k",
