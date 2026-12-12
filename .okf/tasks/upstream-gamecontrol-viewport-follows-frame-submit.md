@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: GameControl viewport follows its frame size'
 description: 'The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
 parent: upstream-gamecontrol-viewport-follows-frame
 priority: 3
 size: XS
@@ -39,3 +39,7 @@ The user asked for the `ScaleViewport` follow-ups from the review (origin not re
 - clang-format 17 clean, `upstream_check.py lint` 0 findings, unit tests 284 passed. PR text updated (title and the refit paragraph); the issue text is unchanged.
 - Not measured: the audio listener (the test runs with `AudioDriver=none`).
 - `/code-review medium` on `d71ff2169`: 3 findings, no code change. (1) `WillDraw` clips the zoomed draw by screen size x scale: not a mismatch, `DrawSelf` draws `area->DrawMap(viewport, ...)`, and the clip only bounds the game window's scale buffer. (2) `GlobalTimer::currentVP` goes stale when the refit moves the origin during a pan: master's `ScaleViewport` already moves the origin (`Region::Scale`/`Unscale`) without telling the timer, and `DoStep` clamps through `MoveViewportTo`, so the next step lands on the same point either way. (3) A zoom during a screen shake re-clamps a shaken origin once; master's zoom also moves the origin, and the shake goes on from there.
+
+## Rejected (user, 2026-12-12)
+Not sent. The port does not need it: for [portrait-column-hides-area-edge](/tasks/portrait-column-hides-area-edge.md) the user chose (b) only on 2026-12-10 (a Python hide toggle for the column, "no upstream engine change"), and that shipped on 2026-12-11. No stock GUI script resizes the GameControl (grep of `GUIScripts` for `GetView("GC")`: only existence checks in `GUILOAD.py` / `GUIOPT.py`), so only a mod or the console hits the resize part; the zoom part (BG:EE zoom back in at the east edge shows up to 364 px of void until the next scroll) is cosmetic. Port-scope rule: neither needed nor critical. The branch `pr-gamecontrol-viewport-size` (d71ff2169) is kept locally, unpushed.
+- Play-test note: BG:EE's GUI is drawn for 1024x768. At 800x600 GemRB clips every window to 0..688 x 0..516 (seen by the user, and in a hidden shot of stock master), so the PR text's BG:EE rows at 800x600 would have needed re-measuring at 1024x768. The launcher `gemrb-build\playtest-viewport\play.ps1` now uses 1024x768.
