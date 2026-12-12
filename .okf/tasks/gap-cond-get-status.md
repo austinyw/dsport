@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: GET_STATUS and RAND conditions (68 sites, including locals set from RAND)'
 description: 'Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command), plus 24 sites where lnum[n] = RAND(k) is tested later (GPL 137@0x0aaf lnum[1] = RAND(30)); was gap-cond-lnum-rand.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
