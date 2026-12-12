@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ed623e7c: **1313** untranslated GPL sites (no change since 9457cfe5); 454 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 91b71a31: **1313** untranslated GPL sites (no change since ed623e7c); 454 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at aa0c5484: **3984** untranslated GPL sites (-138 since ee67d513); 1046 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 958, condition: comparison (...) 763, condition: lnum[N] holds a value the engine computed 471.
-* **Progress**: 1017 of 1230 tasks done (+50 done, +44 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1018 of 1230 tasks done (+51 done, +44 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -86,7 +86,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
 * [Region palette cycles in static actor sprites](actor-sprite-region-cycles.md) - Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them. (P8, M)
 * [Dagolar killed by the Device of Tectuktitlay counts as dead](dagolar-device-death-var.md) - When the Device of Tectuktitlay dissolves Dagolar (DestroySelf), set his death var too, so the Draj rumours and any later check see him dead. (P8, S)
-* [Stop shipping the demo creatures RIDDLER and RABBIT](demo-creatures-drop.md) - The build copies the GemRB demo's riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about. (P8, S)
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
@@ -1156,6 +1155,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: our own concept sheets for figures and gear with SDXL](art-concept-sheets.md) - Generate front, side and back concept sheets in the shared art style for the thri-kreen, a few gear items and one DS1 NPC, so 3D modelling and image-to-3D have references we may use freely. (P8, M)
 * [Art: one style spec shared by painted areas and rendered figures](art-style-spec.md) - Write down the settings both art pipelines must share (light direction, camera, palette notes, style reference set, prompt, seed, sampler, later a style LoRA) in one file that the area painting, concept sheets and texture jobs read. (P8, S)
 * [Creature AI aims a gated area spell at another enemy instead of dropping it](creature-spell-area-fallback-target.md) - When the nearest enemy has one of the caster's side within an area spell's reach, try the second (or third) nearest enemy as the target before the spell sits out the roll, as DS searches other cells. (P8, M)
+* [Stop shipping the demo creatures RIDDLER and RABBIT](demo-creatures-drop.md) - The build copies the GemRB demo's riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about. (P8, S)
 * [The record screen lists a dual's new class first (Preserver/Gladiator 1/3)](ds1-dual-class-name-order.md) - DS1 capture 016 shows Cermak as "Preserver/Gladiator 1/3" (new class first); DSRecord.Classes lists the classes.2da row order, so the port shows "Gladiator 3 / Preserver 1". (P8, S)
 * [DS1 Gerakis AC 8: find the -1 over base 10 less DEX 15](ds1-gerakis-ac-minus-one.md) - DSUN.EXE compute_AC gives Gerakis base 10 (+0x27) + DEX 15 (-1) = 9, but capture 009/013 shows 8; parties.txt keeps ac 9 to match. Find the missing -1 (a worn item, the gladiator term, an effect). (P8, S)
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S)
