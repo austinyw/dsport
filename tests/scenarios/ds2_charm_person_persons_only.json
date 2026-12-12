@@ -1,0 +1,26 @@
+{
+  "name": "ds2_charm_person_persons_only",
+  "about": "DS2 Charm Person charms persons only (task ds2-spell-target-filters; user decision 2026-12-11: the books' rules). Dark Sun boxed set PDF p92: Charm Person affects all PC races except thri-kreen, plus the belgoi. The build marks DS2 races 1-7 (charrec +0x12) GENERAL 1 HUMANOID (CRE 0x271, actors.cre_general, stat IE_GENERAL 233); DSSP003 charms with opcode 5 param1 1, and GemRB's fx_set_charmed_state skips a target whose GENERAL is not param1. In D2RG32, after its init, a Draxan (D1C00208, race 1 human) and an Air Elemental (D1C00422, race 14) are spawned near Player1, made hostile, given save vs spell 25 (nobody saves) and magic resistance 0. Player1 casts DSSP003 at each: the Draxan turns EA_CHARMED (6) with STATE_CHARMED, the Air Elemental stays hostile and uncharmed. The party has 999 HP in case the spawns fight.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"until": ["Global(\"DS_AREA\",\"GLOBAL\",1050)", "Global(\"PD2RG32\",\"GLOBAL\",0)"], "timeout": 20000},
+    {"expect": "!Exists(\"DS208\")", "label": "no Draxan DS208 in the area yet"},
+    {"expect": "!Exists(\"DS422\")", "label": "no Air Elemental DS422 in the area yet"},
+    {"py": "from ie_stats import *\nimport GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)", "time": 200, "label": "party 999 HP"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[80.0])", "who": 1, "time": 800},
+    {"do": "CreateCreatureObjectOffset(\"D1C00422\",Player1,[-80.0])", "who": 1, "time": 800},
+    {"expect": "CheckStat(\"DS208\",1,233)", "label": "the Draxan (race 1) is GENERAL HUMANOID"},
+    {"expect": "!CheckStat(\"DS422\",1,233)", "label": "the Air Elemental (race 14) is not"},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_SAVEVSSPELL, IE_RESISTMAGIC, IE_EA\nfor who in ('DS208', 'DS422'):\n    g = DSHarness.SpeakerID(who)\n    assert g, 'no actor %s' % who\n    GemRB.SetPlayerStat(g, IE_EA, 255)\n    GemRB.SetPlayerStat(g, IE_SAVEVSSPELL, 25)\n    GemRB.SetPlayerStat(g, IE_RESISTMAGIC, 0)\n    st = (GemRB.GetPlayerStat(g, IE_SAVEVSSPELL), GemRB.GetPlayerStat(g, IE_RESISTMAGIC), GemRB.GetPlayerStat(g, IE_EA))\n    assert st == (25, 0, 255), '%s save/MR/EA %s' % (who, st)", "time": 300, "label": "both hostile, neither can save (save vs spell 25) or resist"},
+    {"do": "ForceSpellRES(\"DSSP003\",\"DS208\")", "who": 1},
+    {"wait": 3000},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS208')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\nprint('Draxan after Charm Person: EA', ea, 'state 0x%x' % st)\nassert ea == 6 and st & 0x2000, 'Draxan not charmed: EA %d state 0x%x' % (ea, st)", "time": 300, "label": "Charm Person charms the Draxan (a person): EA_CHARMED, STATE_CHARMED"},
+    {"do": "ForceSpellRES(\"DSSP003\",\"DS422\")", "who": 1},
+    {"wait": 3000},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS422')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\nprint('Air Elemental after Charm Person: EA', ea, 'state 0x%x' % st)\nassert ea == 255 and not st & 0x2000, 'Air Elemental charmed: EA %d state 0x%x' % (ea, st)", "time": 300, "label": "Charm Person leaves the Air Elemental (not a person) hostile and uncharmed"},
+    {"shot": "after_charm_person"}
+  ]
+}
