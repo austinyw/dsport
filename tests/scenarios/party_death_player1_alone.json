@@ -1,0 +1,24 @@
+{
+  "name": "party_death_player1_alone",
+  "about": "Game-over rule (task ds-party-death-screen): DS1 and DS2 have no protagonist (the player picks any PC as leader, manuals 'Choose party leader'), so Player1 dying alone does not end the game: protagonist mode 2 (Game.EnterGame), not mode 1, which opened the death screen on Player1's death. Then killing the rest of the party opens it.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"do": "Kill(Player1)", "who": 2, "time": 200},
+    {"until": "StateCheck(Player1,2048)", "timeout": 3000},
+    {"wait": 1500},
+    {"expect": "StateCheck(Player1,2048)", "label": "Player1 is dead"},
+    {"expect": "!StateCheck(Player2,2048)", "label": "Player2 is alive"},
+    {"py": "import DSDeathScreen\nassert not DSDeathScreen.PartyDead(), 'party counted dead'\nassert not DSDeathScreen.IsOpen(), 'death screen opened on Player1 alone'", "time": 200},
+    {"py": "for pc in range(2, GemRB.GetPartySize() + 1):\n\tGemRB.ExecuteString('Kill(Player%d)' % pc)", "time": 200},
+    {"until": "StateCheck(Player2,2048)", "timeout": 3000},
+    {"wait": 1500},
+    {"py": "import DSDeathScreen\nassert DSDeathScreen.IsOpen(), 'no death screen with the whole party dead'", "time": 200},
+    {"log": "\\[DSDeathScreen\\] open", "label": "the whole party dead opens the death screen"}
+  ]
+}

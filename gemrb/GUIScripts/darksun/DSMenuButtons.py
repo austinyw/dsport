@@ -65,6 +65,9 @@ def Rest():
 	GUICommonWindows.RestPress: its GemRB.RunRestScripts asserts on BG2's pdialog.2da, which Dark Sun lacks,
 	and crashed the game (0.9.5 GUIScript.cpp, RunRestScripts). No movie (-1, as DSStore's inn rest);
 	hp 0 heals fully, as GemRB's GUI rest. DS1 areas refuse it outside fire rings (rest-fire-rings-healing)."""
+	import DSDeathScreen
+	if DSDeathScreen.PartyDead():
+		return   # the 10 ticks before the death screen: 0.9.5's CanPartyRest asserts on GetPC(0, true) (gemrb-facts)
 	import GUICommonWindows
 	GUICommonWindows.CloseTopWindow()
 	import DSSpellbook
