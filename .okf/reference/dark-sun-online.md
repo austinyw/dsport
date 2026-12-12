@@ -132,6 +132,17 @@ placements of other named props (Snake, Shutters, Rope, ...) and 58 unnamed ones
 px between first and last frame" keeps 10 of the 52. Only 116 unnamed placements have 2-3 frames at all, so new-art
 doors that open by frame are at most that many; telling which would take looking at their renders.
 
+Looked at by eye (task dso-new-art-door-renders, 2026-12-12; contact sheet of every frame in that task's worktree
+`build/doorsheet.png`, not kept): **none are doors**, so the doors column stays as is. Counted as placements with no
+RDFF, not a creature, no sprite-match name and a 2-3 frame BMP, they are 93 placements of 42 BMPs (the 116 above
+was counted another way). Of the 42, 9 are spell and effect sprites placed only in Limbo 1 (sparkles, vortices, a
+skull burst). The rest are 2-3 pose figures (mostly Shadow Square and Caravan Way), tentacles, cobwebs, a tent, an
+ice pool, a desk with a hinged front (BMP 631) and two tall wooden cabinets (BMP 3507/3508, 22 placements in Guild
+Halls 1, 3, 4, 5). The cabinets are the nearest thing to a door, but they stand inside the rooms, not in a wall, and
+their open frame shows a dark wooden inside, not the floor beyond. The two "torn canvas" pieces (BMP 4617/4618,
+Storm Ship) are its sails. So any new-art door DSO has is drawn with a single frame (like the `Gate`s), and no
+sprite rule finds it.
+
 | id | name | doors | containers | named props (top 6) | art DS2 / new |
 |---|---|---|---|---|---|
 | 0x01 | forest | 1 | 3 | Plant 25, Campfire 4, Barrel 3, Bed 2, Trash 2, Ward 2 | 701 / 10 |
