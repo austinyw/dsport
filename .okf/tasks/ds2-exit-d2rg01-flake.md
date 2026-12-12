@@ -3,12 +3,13 @@ type: task
 title: 'ds2_exit_d2rg01 sometimes keeps the road-to-Tyr prompt open after Yes'
 description: 'In a loaded suite run the scenario chose Yes (trans 15, end) in S0304D5A but the dialog stayed open and no variable changed, twice in a row; alone it passes on the same build.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 parent: ds2-talk-locals-persist
 depends_on: []
 touches: [tests/scenarios, tools/harness.py]
+verify_none: no game, tool or scenario change (the cause was already fixed on main by 69a928d6); only this task file and a pitfalls.md sentence, checked by 3 loaded --all --ds2 runs in Result
 tags: [harness, ds2, flaky]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +33,8 @@ A suite flake blocks `session.py finish` gates for unrelated tasks and wastes re
 
 ## Done when
 `ds2_exit_d2rg01` passes in several loaded `--all --ds2` runs.
+
+## Result
+**Result (agent, 2026-12-12):** not a choice-timing flake, and already fixed on main. Every archived failing run of `ds2_exit_d2rg01` with this symptom (main's `build/harness/runs`: 18 runs from 2026-12-04 to 2026-12-12 07:15, plus `transform-queue-order`'s `20261212-105627`) has `Found 's045d078.dlg'` in its `run.log` and never loads `s0304d5a.dlg`. Object 3508's NOORDERS encounter dialog opened instead of the road prompt. The driver's `[S0304D5A s0]` page and `chose Yes` came from the scenario's named dialog, not the engine, so it looked like a lost reply. Every one of those runs used a scenario copy without `start.pre_globals` `PN3508_1 = 9`. Commit 69a928d6 (baseline-regression-2026-12-12-1, 07:29) added that line to hold the encounter loop off. The task's own runs (01:23, 01:28) predate it. The one later failure (10:56) came from a worktree forked before it.
+Check: on this branch (which has 69a928d6), 3 `harness.py --all --ds2 -j4` runs while other workers built and tested on the machine all passed `ds2_exit_d2rg01` (15-16 s). Runs `20261212-160623` and `-161520` loaded `s0304d5a.dlg` and set GF083 0->1, GN022 0->256, L030F01 0->1, TU2975 0->4. No driver or scenario change was needed. The pitfalls.md entry on `[DLG sN]` labels now says how to tell which dialog opened from an archived run.
+Side note: all 3 runs failed `ds2_chargen_levels` ("single 7"). The worktree's DS2 Stage A was seeded from main at 4212fb95, before ds2-chargen-levels (df32969d) added STARTLEV in `tools/rules.py` (seeded `clskills.2da` has no STARTLEV column; main's Stage A is now 804feeb5 with the new `rules.py`). This is the seed gap that [stage-a-seed-gap-fail-hint](/tasks/stage-a-seed-gap-fail-hint.md) already proposes to flag, so no new task.
