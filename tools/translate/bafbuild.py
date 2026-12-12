@@ -115,6 +115,23 @@ def _transform_clicked_ins(i):
             and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
 
 
+def _owner_read(x):
+    """Does instruction or expression `x` read the identity (`.72`) of gname[6|7]? start_dialog seeds the
+    owner only for those, the tests it folds (GPL 114@0x004a, 122@0x025a): for a creature field of the
+    non-creature owner (still a TODO) or a plain object use (REQUEST(16, gname[7], ..) in GPL 137@0x1eaa) it
+    only made identical copies per owner (19 dialogs; S137A2F8 -> S137A2F9 broke usewith_infopoint).
+    MENU replies' texts and conditions count too."""
+    if hasattr(x, 'args'):
+        return any(_owner_read(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            _owner_read(t) or _owner_read(c) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
+                                                                                         ('special', 0x27)):
+        return C.fpath(x) == C.F_ID
+    return any(_owner_read(y) for y in x)
+
+
 class _SideAbort(Exception):
     """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
 
@@ -235,6 +252,13 @@ class InitBuilder:
             regs['_click_gname7'] = True
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
+        # an area-hosted handler (an item's PICKUP, GPL 122@0x01b6) has no IE object for gname[6]/[7] in the
+        # dialog (gname_maps): its owner's id stays them, so identity tests fold (GPL 114@0x004a, 122@0x025a).
+        # Only when the dialog can read its identity or the object itself: a creature field of the (non-creature)
+        # owner stays a TODO anyway, and a copy per owner for it made 19 dialogs (S137A2F9: usewith_infopoint)
+        if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
+            regs['_owner'] = env['_owner']
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
