@@ -3,7 +3,7 @@ type: task
 title: 'Audit the other Continue() blocks (instances.py atoms, arm sets) for instant writes that later blocks test'
 description: 'A scan of the built BAF finds unheld Continue() blocks whose instant SetGlobal/ChangeEnemyAlly writes a variable a later block tests: DS1 1252 of 2804, DS2 2334 of 8029. Side IF, prefix and side-call blocks are checked; these others are not.'
 status: draft
-task_state: proposed
+task_state: open
 parent: bafbuild-side-if-instant-writes
 priority: 3
 size: M

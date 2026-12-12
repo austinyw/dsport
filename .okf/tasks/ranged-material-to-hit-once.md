@@ -3,7 +3,7 @@ type: task
 title: 'Ranged attacks: apply the material to-hit penalty once (launcher or ammo)'
 description: 'GemRB adds a launcher''s and its ammo''s to-hit; DSUN calls its material to-hit function once per attack. Check which item DS1/DS2 pass for a shot and keep the penalty on that one only.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-weapon-to-hit-rule
 priority: 8
 size: S

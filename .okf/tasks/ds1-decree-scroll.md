@@ -3,7 +3,7 @@ type: task
 title: 'DS1: the king decree on the rolled scroll'
 description: 'Show the arena announcer decree (dialog S002F611, "Citizens of Draj! ... Let the games begin!") on DS1 rolled scroll art DSSCROL, as DS1 capture 005.'
 status: draft
-task_state: proposed
+task_state: open
 parent: note-window-paper-frame
 priority: 7
 size: M

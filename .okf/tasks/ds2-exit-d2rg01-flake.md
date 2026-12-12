@@ -3,7 +3,7 @@ type: task
 title: 'ds2_exit_d2rg01 sometimes keeps the road-to-Tyr prompt open after Yes'
 description: 'In a loaded suite run the scenario chose Yes (trans 15, end) in S0304D5A but the dialog stayed open and no variable changed, twice in a row; alone it passes on the same build.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: ds2-talk-locals-persist

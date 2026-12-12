@@ -3,7 +3,7 @@ type: task
 title: 'Loot window: scroll bars when a pile overflows the bone slots'
 description: 'Check the bone-framed loot window with a pile of 7+ items and a full backpack: the scroll bars DSLoot places must show, sit inside the frames and scroll.'
 status: draft
-task_state: proposed
+task_state: open
 parent: loot-window-bone-frame
 priority: 6
 size: S

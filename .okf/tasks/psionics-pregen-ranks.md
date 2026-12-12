@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: pregens'' stored power ranks'
 description: 'DS1''s default party and DS2''s roster may hold power ranks above 1 (DS1 saves them as PSPP; DS2 PSST bytes are 2 or 3); the port starts every pregen at rank 1. Decode them and set DSPsionics.SetRank from SetupGame.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-power-ranks
 priority: 7
 size: M

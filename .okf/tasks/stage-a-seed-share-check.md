@@ -3,7 +3,7 @@ type: task
 title: 'Check the Stage A seed share after a day of workers'
 description: 'After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A.'
 status: draft
-task_state: proposed
+task_state: open
 parent: stage-a-last-good-seed
 priority: 3
 size: S

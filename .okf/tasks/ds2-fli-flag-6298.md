@@ -3,7 +3,7 @@ type: task
 title: 'DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns'
 description: 'The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-fli-frame-timing
 priority: 8
 size: S

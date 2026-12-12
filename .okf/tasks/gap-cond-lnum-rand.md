@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on a local set from RAND (24 sites)'
 description: 'lnum[n] = RAND(k) followed by several tests on it (GPL 137@0x0aaf lnum[1] = RAND(30)) is untranslatable; split the RAND into exclusive RandomNum cases or set a random global and test that.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-engine-lnum
 priority: 5
 size: M

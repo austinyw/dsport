@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book"
 description: "Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need."
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-priest-books
 priority: 5
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'session.py start prints the TASK brief when it resumes a claim'
 description: 'resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share).'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: task-file-read-check

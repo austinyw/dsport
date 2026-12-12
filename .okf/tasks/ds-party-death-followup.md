@@ -3,7 +3,7 @@ type: task
 title: 'Party death: check the Load game button, DS2, and what the originals show'
 description: 'ds-party-death-screen left three things unchecked: its Load game button (scenarios had no saves), the screen in DS2, and what DS1/DS2 actually show (and whether an all-unconscious party ends the game) when the party dies.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds-party-death-screen
 priority: 6
 size: S

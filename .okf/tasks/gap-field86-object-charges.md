@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: field 86 (an object''s charges) as a per-object counter'
 description: 'Reads and writes of obj.86 (item-record charges) on ruins, levers and wells: ~50 TODO sites in GPL 86, 124, 164, 191, 198; map them to a per-object GLOBAL like DS2 field 7.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-setrecord-rest
 priority: 5
 size: M

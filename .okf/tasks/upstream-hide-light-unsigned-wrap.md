@@ -3,7 +3,7 @@ type: task
 title: 'GemRB: hiding on a spot darker than 43 always succeeds (unsigned wrap in TryToHide)'
 description: 'Actor::TryToHide computes light_diff and chance in ieDword: below lightness 43 (lightness - ref_lightness) wraps, so the chance is about 10^7 and any thief hides there whatever the skill. Port stealth (thief-stealth-mode) inherits it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: thief-stealth-mode
 priority: 6
 size: S

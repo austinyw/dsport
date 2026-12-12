@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: the last TOGGLE_STATE sites (5)'
 description: 'REQUEST 5 on GPL 206''s engine-set gname[8], GPL 83''s NUMTONAME(lnum[0]) and the background copies of 1358 is still a TODO.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-toggle-state-rest
 priority: 7
 size: S

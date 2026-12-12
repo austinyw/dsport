@@ -3,7 +3,7 @@ type: task
 title: 'DSO: spot new-art doors by looking at the 2-3 frame sprites'
 description: 'Render frame 0 and the last frame of the 116 unnamed DSO placements whose BMP has 2-3 frames and mark which are doors by eye, so the scenery table can count doors in Altaruk, the ships and Rich Tyr.'
 status: draft
-task_state: proposed
+task_state: open
 parent: dso-new-art-doors
 priority: 9
 size: S

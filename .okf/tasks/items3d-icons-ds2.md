@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: rendered item icons for DS2 items'
 description: 'Give DS2 items of a modelled type the art/items3d renders (inventory and ground icons), as DS1 has since items3d-icons.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items3d-icons
 priority: 8
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'DS2 attack routine: condition 4 and the melee penalty 0x5DE34'
 description: 'DS2''s who-hits routine drops the weapon enchantment from to-hit (and damage) under condition 4 and adds a melee penalty from 0x98:0x2D9; identify both and port them if they matter.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-weapon-to-hit-rule
 priority: 8
 size: S

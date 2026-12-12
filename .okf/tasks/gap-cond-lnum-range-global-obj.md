@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: a local set from RANGE to an object held in a global (16 sites)'
 description: 'lnum[0] = RANGE(gname[5], NUMTONAME(gnum[n])) and a later test (GPL 3@0x006d, GPL 74@0x0612) stays untranslatable: the object is a runtime global, unknown to the static walk.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-engine-lnum
 priority: 6
 size: M

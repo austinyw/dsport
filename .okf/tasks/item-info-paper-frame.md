@@ -3,7 +3,7 @@ type: task
 title: 'Item info window on the paper pop-up'
 description: 'Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games.'
 status: draft
-task_state: proposed
+task_state: open
 parent: note-window-paper-frame
 priority: 6
 size: M

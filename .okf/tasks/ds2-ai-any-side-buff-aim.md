@@ -3,7 +3,7 @@ type: task
 title: 'DS2 AI: an aim rule for any-side buffs (Haste), if a creature should cast them'
 description: 'The DSCOMBAT AI never casts an any-side buff (shape O, DS2 Haste 30): DSUN.EXE weighs it 0 and its 480 px circle is wider than a creature''s sight. If new content (adventure series) gives a creature Haste to use, it needs a real aim rule, e.g. cast at an ally with no enemy within Range 30 of it.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: ds2-haste-any-side

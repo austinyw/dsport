@@ -3,7 +3,7 @@ type: task
 title: 'DS2: run the USE handlers of carried items'
 description: 'DS2 registers about 60 USE handlers on carried items (MAS 99 and others: poison mushroom, gas vial, whistle, spray bottle, the dragon book behind a CALL_LOCAL); the port runs none of them, and only the plain BOOK notes are shown (DSNote).'
 status: draft
-task_state: proposed
+task_state: open
 parent: note-window-paper-frame
 priority: 5
 size: L

@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Share Strength''s Borrowed half as its own SPL, and targets outside the party'
 description: 'A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-share-strength-drop
 priority: 8
 size: S

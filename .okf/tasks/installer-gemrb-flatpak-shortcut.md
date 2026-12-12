@@ -3,7 +3,7 @@ type: task
 title: 'Installer: desktop launcher for a Flatpak GemRB'
 description: 'install.py makes no shortcut when the GemRB is a Flatpak; write a .desktop entry whose Exec is the flatpak run command.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-gemrb-flatpak
 priority: 8
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: the cull loop count gnum[62] (GPL 74@0x016a) and its subtractions'
 description: 'GPL 74@0x016a teleports every copy of object gnum[4] off the map and counts them in gnum[62]; the count stays OPAQUE, so GPL 114@0x0a76 `gnum[62] != 0` is assumed true and 11 `WORD-=(gnum[95|85], gnum[62])` sites are not expressible.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-gnum-leftovers
 priority: 4
 size: M

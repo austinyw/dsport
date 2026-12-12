@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: which sound the Story level plays'
 description: 'The originals have no Story level; the port plays Easy''s difficulty sound for it until the user picks another.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-voice-cues
 priority: 7
 size: S

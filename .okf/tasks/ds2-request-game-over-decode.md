@@ -3,7 +3,7 @@ type: task
 title: 'DS2: decode REQUEST 19 (GAME_OVER) in the ovr35 dispatcher'
 description: 'Find what DSUN.EXE does for GAME_OVER, especially the won ending REQUEST(19, who, 0, 1): credit cards, main menu, or quit to DOS.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ending-after-credits
 priority: 6
 size: S

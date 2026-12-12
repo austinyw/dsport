@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: tell apart items that share a gear model'
 description: 'Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items3d-icons
 priority: 9
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value'
 description: 'actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state''s trigger reads the global before the queued AddGlobals has run.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-gnum-leftovers
 priority: 3
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'The record screen lists a multi-class in DS1''s order (Cilla: Preserver/Druid/Thief)'
 description: 'DS1 capture 015 names Cilla "Preserver/Druid/Thief"; the port''s row DRUID_MAGE_THIEF (rules.NAME_ORDER) makes DSRecord show "Druid 2 / Preserver 2 / Thief 3".'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-dual-class-name-order
 priority: 8
 size: S

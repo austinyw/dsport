@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: paint the figure views in ComfyUI and render them'
 description: 'With ComfyUI up, paint the human and thri-kreen views from sprite3d-sd-textures with SDXL (depth ControlNet + IP-Adapter), make the detail maps, render the stance set with --paint and make the clean vs painted review sheets.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: sprite3d-sd-textures

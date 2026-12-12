@@ -3,7 +3,7 @@ type: task
 title: 'gemrb-live: find out whether the logic runner can answer GUIScript/Python questions'
 description: 'Three of 40 worker runs skipped gemrb-live because it has no Python: combat details, class names, the GemRB_* API of the psionics rules. Find out whether a py/GUIScript eval tool is feasible, and at what cost.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gemrb-live-usage-review
 priority: 5
 size: M

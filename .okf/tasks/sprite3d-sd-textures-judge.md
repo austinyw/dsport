@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: judge the SDXL-painted figures'
 description: 'Look at the clean vs SDXL-painted figure sheets (human, thri-kreen) on the 3D-rebuilt D1RG02 and say whether the painted wear reads at game zoom, compared with the grime pass, and which (if any) to ship.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: sprite3d-sd-textures

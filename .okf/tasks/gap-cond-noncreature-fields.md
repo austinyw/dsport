@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: creature fields of non-creature objects (6 sites)'
 description: 'Status (.73), .86 and sex (.71.21) tests of a handler owner that is an item or info-point object: find what DSUN.EXE reads for a non-creature and fold the test.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-register-leftovers
 priority: 5
 size: S

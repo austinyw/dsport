@@ -3,7 +3,7 @@ type: task
 title: 'Art: run the four-armed thri-kreen ControlNet sheets'
 description: 'Queue the depth and canny thri-kreen sheets (strengths 0.6-0.8, 3 seeds) over the blockout from art-concept-thrikreen-four-arms while ComfyUI is up, and record which strength gives four arms in all three views.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: art-concept-thrikreen-four-arms

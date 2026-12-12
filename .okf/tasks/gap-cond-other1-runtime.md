@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: gname[12]/gname[8] left by an earlier script (runtime OTHER registers)'
 description: 'Identity tests of gname[12] (SET_OTHER) and gname[8] whose value comes from another handler or a short-circuited engine call: track the register in a runtime global instead of assuming true.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-register-leftovers
 priority: 4
 size: M
