@@ -325,9 +325,28 @@ def _ReadItemWindow (item, pc):
 		_OpenErrorWindow ("You failed to learn this spell.")
 
 
+# Dark Sun inventory Use (task gap-area-object-triggers): an item that a GPL USE handler waits for (the rope,
+# Tynan's heart, ...) has an itemdial.2da row whose DIALOG is the area variable IU<oid> (bafbuild.write_item_uses),
+# so its info window shows [Use]. Using it sets that variable in the user's area; the area script runs the handler
+# if one is registered there, else clears it. The inventory closes so the handler's text shows.
+_dialog_item_window = InventoryCommon.DialogItemWindow
+
+
+def _DialogItemWindow (slot_item, pc):
+	var = GemRB.GetItem (slot_item["ItemResRef"])["Dialog"]
+	if not var.upper ().startswith ("IU"):
+		_dialog_item_window (slot_item, pc)
+		return
+	GemRB.ExecuteString ('SetGlobal("' + var + '","MYAREA",1)', pc)
+	win = GemRB.GetView ("WIN_INV")
+	if win:
+		win.Close ()
+
+
 if not getattr (InventoryCommon, "_ds_patched", False):
 	InventoryCommon.OpenErrorWindow = _OpenErrorWindow
 	InventoryCommon.ReadItemWindow = _ReadItemWindow
+	InventoryCommon.DialogItemWindow = _DialogItemWindow
 	InventoryCommon._ds_patched = True
 
 ###################################################
