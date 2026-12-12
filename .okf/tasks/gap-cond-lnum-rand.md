@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on a local set from RAND (24 sites)'
 description: 'lnum[n] = RAND(k) followed by several tests on it (GPL 137@0x0aaf lnum[1] = RAND(30)) is untranslatable; split the RAND into exclusive RandomNum cases or set a random global and test that.'
 status: draft
-task_state: open
+task_state: rejected
 parent: gap-cond-engine-lnum
 priority: 5
 size: M
@@ -26,3 +26,6 @@ Each of these sites skips its body or assumes it true, so random events (encount
 1. See why the existing RAND paths (`rand_range` -> `SetGlobalRandom`, `rand_alternatives` forks) leave these OPAQUE: too wide to fork, or set in a script where the value is never written.
 2. Where `SetGlobalRandom` already writes the global, translate the later test on the global (it is OPAQUE only to the static walk).
 3. A scenario for one site.
+
+## Rejected (user, 2026-12-12)
+Combined into [gap-cond-get-status](/tasks/gap-cond-get-status.md): its 24 sites, approach and done-when are in that task's "Locals set from RAND" section.

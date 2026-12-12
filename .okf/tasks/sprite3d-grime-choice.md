@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: judge the grime pass and pick a level'
 description: 'Look at the grime sheets (human and thri-kreen at grime 0, 0.5 and 1 on the 3D-rebuilt D1RG02) and say whether the worn look is right, which level to ship, or what to change.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 8
 size: S
 parent: sprite3d-grime-pass
@@ -29,3 +29,6 @@ What `--grime G` does: an even film of dust, sun bleach on faces turned up (crow
 ## Questions
 1. Is the look at G 1 right, too weak, or too strong? If too weak, the next step up is more contrast in the patches. Past that, painted textures ([sprite3d-sd-textures](/tasks/sprite3d-sd-textures.md)) or darker CRE colours, since the clown stretch caps what shading alone can do.
 2. If it is right, which level becomes the default? Then the game's figures get re-rendered with it (the sprite3d pilot scenarios). Today the default is 0, so nothing in the game has changed.
+
+## Rejected (user, 2026-12-12)
+Combined into [sprite3d-sd-textures-judge](/tasks/sprite3d-sd-textures-judge.md): the worn-look decision (grime level and SDXL-painted figures) is asked once there, with these sheets and questions.

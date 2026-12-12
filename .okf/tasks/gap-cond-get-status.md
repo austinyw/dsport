@@ -1,13 +1,13 @@
 ---
 type: task
-title: 'DS1 translation gap: GET_STATUS and RAND conditions (44 sites)'
-description: 'Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command).'
+title: 'DS1 translation gap: GET_STATUS and RAND conditions (68 sites, including locals set from RAND)'
+description: 'Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command), plus 24 sites where lnum[n] = RAND(k) is tested later (GPL 137@0x0aaf lnum[1] = RAND(30)); was gap-cond-lnum-rand.'
 status: draft
 task_state: open
 priority: 5
-size: S
+size: M
 depends_on: []
-touches: [tools/translate/core.py]
+touches: [tools/translate/core.py, tests/scenarios]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -25,6 +25,10 @@ generated:
 ## Approach
 1. RAND against a constant -> `RandomNumLT`; against a global -> a few constant branches if the global is constant-set.
 2. GET_STATUS: find the values and map to `Dead`/`StateCheck`.
+3. Locals set from RAND (below): see why the existing RAND paths (`rand_range` -> `SetGlobalRandom`, `rand_alternatives` forks) leave them OPAQUE (too wide to fork, or set in a script where the value is never written); where `SetGlobalRandom` already writes the global, translate the later test on the global (it is OPAQUE only to the static walk); otherwise split the RAND into exclusive `RandomNum` cases.
+
+## Locals set from RAND (merged from gap-cond-lnum-rand, user, 2026-12-12)
+From [gap-cond-engine-lnum](/tasks/gap-cond-engine-lnum.md), whose tally (`lnum[N] holds a value the engine computed`, 125 unique sites after it) has RAND as the largest feeder left: 24 sites, e.g. GPL 137@0x0aaf `lnum[1] = RAND(30)` followed by several tests on `lnum[1]`. Each site skips its body or assumes it true, so random events (encounters, loot, lines) always or never happen. Same fix family as the direct RAND comparisons above, so one task covers both.
 
 ## Done when
-The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+Both groups shrink (before/after counts from `tools/todo_summary.py ds1` in the result line: the GET_STATUS/RAND comparisons and the `lnum` set from RAND), a scenario for the most common form of each passes (a RAND comparison and a local set from RAND), and `harness.py --all` passes.
