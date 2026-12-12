@@ -3,11 +3,12 @@ type: task
 title: 'gemrb-live: find out whether the logic runner can answer GUIScript/Python questions'
 description: 'Three of 40 worker runs skipped gemrb-live because it has no Python: combat details, class names, the GemRB_* API of the psionics rules. Find out whether a py/GUIScript eval tool is feasible, and at what cost.'
 status: draft
-task_state: open
+task_state: done
 parent: gemrb-live-usage-review
 priority: 5
 size: M
-touches: [tools/gemrb_mcp.py, .okf/testing/gemrb-library-mode.md]
+touches: [tools/gemrb_mcp.py, tools/lib_ticks.py, tools/lib_ticks/logic_runner.cpp, .okf/testing/gemrb-library-mode.md, CLAUDE.md]
+verify: [creature_items, ds2_death_clone_loot]
 tags: [mcp, harness, investigation]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +33,14 @@ skipped the server because it cannot show class names, and `psionics-share-stren
 
 ## Done when
 A `py` tool answers `GemRB.GetCombatDetails(1, 0)` on a loaded DS2 game, or the concept records why it can't.
+
+## Result
+Done (2026-12-12). It works: the runner's new `PY`/`PYHEX` command starts the real GUIScript plugin on first use, as
+a side engine (the core keeps the stub, so a session with `py` ticks the same as the batch scenarios), and the
+`gemrb-live` MCP server has a `py` tool (REPL-style: a trailing expression returns its repr). Checked on the three
+examples: `GemRB.GetCombatDetails(1, 0)` on a loaded DS2 game returns ToHitStats Total 18 / AC Total 4 / APR 2;
+`DSRecord.Classes(1)` on DS1 returns `[('Gladiator', 3)]` and `DSRecord.Lines(1)` the record text;
+`DSPsionics.MaxPSP(1)` 16, `GetPSP(1)` (16, 16). What broke: creating a window (`LoadWindow`, `CreateView` of type
+255) crashed the runner with 0xc0000005, so those and the game-flow calls (`EnterGame`, `QuitGame`, `LoadGame`,
+`SaveGame`, `SetNextScript`) now raise `RuntimeError`. `gemrb_mcp.py --selftest` covers `py` (ok, 1.5 s). Findings in
+the library-mode concept, "Python on demand".
