@@ -1252,8 +1252,12 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                        if m.group(1).lower() != m.group(2).lower()})
     manual = sc.get('manual')   # no done event is expected: the user closed the game
     ready = any(e['ev'] == 'ready' for e in events)
+    # "expect_fail": a regex; a negative test of a harness step's own failure message (harness_click_unseen): it
+    # passes only when there are step fails and every one matches it
+    xfail = sc.get('expect_fail')
+    fails_ok = (bool(fails) and all(re.search(xfail, e.get('msg', '')) for e in fails)) if xfail else not fails
     ok = ((ready if manual else done and done['reason'] == 'steps done') and all(e['ok'] for e in expects)
-          and not fails and not untils and not id_clash
+          and fails_ok and not untils and not id_clash
           # "expect_trace_mismatch": a negative test of the trace check itself; it passes only on a mismatch
           and bool(trace_bad) == bool(sc.get('expect_trace_mismatch')))
     if done:
