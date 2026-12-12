@@ -8,7 +8,8 @@ shading). Per item: a flat plane w x h px at the figures' 60 px/m, the kit mater
 its colour ramp set to the item's dark/mid/light, mixed with DS's own colours (SRC_MIX) so rims and gradients
 stay where DS drew them; the relief bumps the surface on top of the kit's pattern; alpha is DS's outline. Lit
 by a sun from the upper left (art/style.json `light`), seen straight down by an orthographic camera at
-exactly w x h pixels. Writes <out dir>/<id>.png (RGBA).
+exactly w x h pixels. Writes <out dir>/<id>.png (RGBA), or <id>.jpg for an item with 'format': 'JPEG' (a
+panel's opaque stone field, ui3d.FIELDS).
 """
 import bpy, json, math, os, sys
 from mathutils import Vector
@@ -112,7 +113,13 @@ def main():
         cam.rotation_euler = (0, 0, 0)
         cam.data.ortho_scale = max(w, h)
         sc.render.resolution_x, sc.render.resolution_y = item['w'], item['h']
-        sc.render.filepath = os.path.join(OUT, f'{item["id"]}.png')
+        jpeg = item.get('format') == 'JPEG'          # a stone field (ui3d.FIELDS): opaque, large
+        st = sc.render.image_settings
+        st.file_format, st.color_mode = ('JPEG', 'RGB') if jpeg else ('PNG', 'RGBA')
+        if jpeg:
+            st.quality = 90
+        sc.render.film_transparent = not jpeg
+        sc.render.filepath = os.path.join(OUT, f'{item["id"]}.{"jpg" if jpeg else "png"}')
         bpy.ops.render.render(write_still=True)
         print('ui3d', item['id'], item['kind'], item['w'], item['h'], '->', sc.render.filepath)
         bpy.data.objects.remove(plane, do_unlink=True)
