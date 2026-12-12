@@ -128,6 +128,33 @@ def LabelledBox(win, cid, box_cid, x, y, w, h, label):
 	return btn
 
 
+SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # storeui's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
+
+
+def TextArea(win, cid, x, y, w, h, font="NORMAL"):
+	"""A text area of `win` whose scrollbar (shown only while the text is longer than the area) is the
+	DS stone one (DSSCRL) rather than the demo's SCRLBAR1. -> the text area.
+	A script-made TextArea's ScrollView clones the scrollbar aliased SBGLOB (Main.py; ScrollView::SetVScroll)
+	when it is built, and Python cannot attach a scrollbar later (TextArea::SetScrollbar is CHU-only). So
+	SBGLOB points at a DS template while the area is built, then back at the demo's (both keep a second
+	alias, DSSBDEMO / DSSBGLOB, so either can be re-aliased)."""
+	demo = GemRB.GetView("DSSBDEMO") or GemRB.GetView("SBGLOB")
+	ds = GemRB.GetView("DSSBGLOB")
+	if not ds and GemRB.HasResource(SCROLLBAR[0], RES_BAM):
+		ds = GemRB.CreateView(-1, IE_GUI_SCROLLBAR, {'x': 0, 'y': 0, 'w': 20, 'h': 0}, SCROLLBAR)
+		ds.AddAlias("DSSBGLOB")
+	if not ds:
+		print("[DSUIMix] no scrollbar %s" % SCROLLBAR[0])
+	if ds and demo and not GemRB.GetView("DSSBDEMO"):
+		demo.AddAlias("DSSBDEMO")
+	if ds:
+		ds.AddAlias("SBGLOB", 0, True)
+	ta = win.CreateTextArea(cid, x, y, w, h, font)
+	if ds and demo:
+		GemRB.GetView("DSSBDEMO").AddAlias("SBGLOB", 0, True)
+	return ta
+
+
 def Install():
 	"""Called by Game.EnterGame: Install() of each UI module in UI_MODULES that exists. A module that is
 	there but fails to import or install raises, so a broken UI shows up in the log and the tests."""
