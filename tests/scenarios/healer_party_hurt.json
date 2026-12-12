@@ -1,0 +1,29 @@
+{
+  "name": "healer_party_hurt",
+  "about": "DS1 healers (GPL 12/37/40) call GPL 74@0x0588 before their menu: it walks the party (GETPARTY) and sets gnum[27] = 1 at the first member below full hp or not Okay, else 255; `gnum[27] == 1` then offers \"Will you heal our wounds?\". The port states the routine as a formula (core.known_routine: any PlayerN HPPercentLT 100 or stunned, task gap-cond-gnum-leftovers); before, the test was assumed true and the Wind Druid (object 6, G0120064) offered healing to a party at full hp. GF083/GF085 (the wyvern hook quest taken) lead to the menu at GPL 12@0x062a, which holds the healing reply.",
+  "start": {
+    "area": "D1RG1C",
+    "pos": [820, 360],
+    "globals": {"GF083": 1, "GF085": 1}
+  },
+  "record": true,
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS6"},
+    {"no_reply": "L012S00", "label": "party at full hp: no healing offered (gnum[27] = 255; the reply's static text is the lstr[0] token, main offered it here)"},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"do": "ApplyDamage(Player1,3,0)", "who": 1, "time": 500},
+    {"talk": "DS6"},
+    {"no_reply": "no such reply", "label": "pass the reply-less page"},
+    {"shot": "menu_hurt"},
+    {"say": "L012S00", "label": "Player1 hurt: healing offered (gnum[27] = 1; the harness reads the reply's static text, the lstr[0] token \"Will you heal our wounds?\", screenshot menu_hurt shows it resolved)"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 1000},
+    {"expect": "!HPPercentLT(Player1,100)", "label": "the druid healed Player1"}
+  ]
+}
