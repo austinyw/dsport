@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick or reject the SDXL concept sheets'
 description: 'The user looks at the 12 concept sheets of art-concept-sheets (thri-kreen, templar guard, bone shield, obsidian sword; 3 seeds each) and keeps or rejects each, so the 3D tasks know which references they may trace.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: S
 parent: art-concept-sheets
@@ -47,3 +47,7 @@ A worker claimed this on 2026-12-12 and set it to needs-user, because only you c
 | obsidian_sword | 1066 | Dark scabbarded blades, metal look, no obsidian edge. | reject (re-run wanted) |
 
 If you want re-runs, the obvious ones are: the four-arm thri-kreen (already proposed as [art-concept-thrikreen-four-arms](/tasks/art-concept-thrikreen-four-arms.md)) and an obsidian sword prompt with a wooden or bone core and knapped black glass edges. A worker files these as tasks once you confirm.
+
+## Decision (user, 2026-12-12)
+- **Keep:** all nine non-thri-kreen sheets: templar_guard, bone_shield and obsidian_sword, seeds 18071995, 424242 and 1066 ("everything looks good except the thri-kreens"). The first pass's maybe/reject notes on these are overruled; no obsidian sword re-run is wanted.
+- **Reject:** all three thri-kreen sheets. None is accurate: every one has two arms. The four-armed sheet is [art-concept-thrikreen-four-arms](/tasks/art-concept-thrikreen-four-arms.md) (and its run task); until it gives one, no thri-kreen concept is approved for tracing or image-to-3D ([sprite3d-image-to-mesh-trellis-run](/tasks/sprite3d-image-to-mesh-trellis-run.md) waits for it).

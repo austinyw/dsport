@@ -3,7 +3,7 @@ type: task
 title: 'Art: reptisect download (user) and a turnaround beside our thri-kreen; pick from Ultimate Monsters'
 description: 'User downloads the CC BY Sketchfab "walking reptisect" into extract/art-free/reptisect/ and says whether any Ultimate Monsters model (Dino for a ssurran) is worth reworking; then render the reptisect turnaround beside our thri-kreen as a sculpt reference.'
 status: draft
-task_state: needs-user
+task_state: rejected
 parent: art-trial-free-creatures
 priority: 7
 size: S
@@ -30,3 +30,7 @@ Follow-up of [art-trial-free-creatures](/tasks/art-trial-free-creatures.md). Lin
 
 ## Done when
 The turnaround sheet is in `work/review/`, the user's Ultimate Monsters answer is in the reference page, and a ssurran task exists if they kept the Dino.
+
+## Rejected (user, 2026-12-12)
+- Ultimate Monsters: dropped ("definitely not"); no ssurran task from its Dino rig.
+- The Sketchfab reptisect: not downloaded. Sketchfab needs an Epic account, which the user won't make. So no reptisect turnaround; the thri-kreen rework goes on without it.

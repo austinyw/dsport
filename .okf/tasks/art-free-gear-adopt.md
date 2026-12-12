@@ -29,3 +29,7 @@ Follow-up of [art-trial-free-gear](/tasks/art-trial-free-gear.md). Sheet: `work/
 ## Do (after the answers)
 - Load the picked meshes in `build_gear` (render_sprites.py) via gear_trial.py's import and fit, with the procedural materials mapped to the role pass (obsidian and bone as `metal`/`minor`, wood as `leather`, as today). The downloads stay in `extract/art-free/` (never committed): the build needs them present, so note them in the build inputs or copy the picked meshes into a committed, CC0-credited folder.
 - Rebuild the gear overlays (sprite3d) and run the sprite3d gear scenarios.
+
+## Answers (user, 2026-12-12)
+1. Picks: **sword quat_b** (bone), **axe quat_b** (double obsidian), **spear quat_a** (obsidian), **shield quat_b** (obsidian). **Bow: still open.** The user said quat_b, but the sheet has no quat_b bow (that cell is empty); the choices are the placeholder or quat_a (wooden recurve). Asked again the same day.
+2. KayKit Fantasy Weapons Bits: not needed (no KayKit pick), no download.

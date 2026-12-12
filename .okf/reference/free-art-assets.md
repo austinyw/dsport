@@ -78,6 +78,8 @@ Survey for [art-free-assets-survey](/tasks/art-free-assets-survey.md), read 2026
   - Timing: a clip squeezed into today's frame counts plays faster (clips.json `speed`: walks 1.4-1.8x, UAL1 Death01 4x, CMU fall 2.9x); idles played at their own length (16-37 frames) because 12 frames made them 2.5-5x fast. Adopting a clip means letting stand (and maybe die) have more frames.
 - **Credit lines** (in the credits if adopted): "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." (CMU's requested wording, READMEFIRST.txt) (appreciated, BVH conversion by Bruce Hahne / cgspeed); "100STYLE dataset, Ian Mason, Sebastian Starke, Taku Komura (2022), CC BY 4.0" (required). KayKit and UAL are CC0 (credit to Kay Lousberg and Quaternius optional).
 
+**User decision (2026-12-12):** no free clip is adopted; all trial clips were judged very bad, and the figures keep the hand-keyed poses ([art-adopt-free-animations](/tasks/art-adopt-free-animations.md), rejected).
+
 ## Non-humans (thri-kreen, desert beasts)
 Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four-armed mantis man was found.
 | Candidate | Licence | Notes |
@@ -113,6 +115,8 @@ Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four
 
 Nothing for the thri-kreen, kank, scorpions, spiders, mastyrial, bulette or dune reaper. **Verdict:** Ultimate Monsters does not supply DS desert beasts; at most the Dino rig as a start for a ssurran. Desert beasts stay our own models or image-to-mesh. Ultimate Animated Animals (mammals) was not checked.
 
+**User decision (2026-12-12):** Ultimate Monsters dropped (no ssurran from its Dino rig); the Sketchfab reptisect is not used, since Sketchfab needs an Epic account the user won't make ([art-reptisect-thrikreen-reference](/tasks/art-reptisect-thrikreen-reference.md), rejected).
+
 ## Gear (weapons, shields, helmets)
 | Candidate | Licence | Contents |
 |---|---|---|
@@ -125,12 +129,16 @@ No obsidian, bone-sword, sling, chitin or hide-shield models found. **Verdict:**
 
 **Gear trialled** ([art-trial-free-gear](/tasks/art-trial-free-gear.md), 2026-12-11): Fantasy Weapons Bits sits behind itch.io's download button (not fetched by the worker); the CC0 [KayKit Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) on GitHub has the same style's swords, axes, dagger, four shields, staff and crossbow (no spear or bow). Quaternius' Drive was over quota; its weapons are on Poly Pizza one by one (CC0: Sword, Axe, Axe Double, Spear, Wooden Bow, Shield, Shield Round). Fitted and re-materialed by `tools/blender/gear_trial.py`; sheet `work/review/art-trial-free-gear/gear-sheet.png`. KayKit's chunky shapes read best at sprite size; Quaternius blades are 2-3 px thin. Pick: [art-free-gear-adopt](/tasks/art-free-gear-adopt.md).
 
+**User picks (2026-12-12):** sword quat_b (bone), axe quat_b (double obsidian), spear quat_a (obsidian), shield quat_b (obsidian); bow still open (no quat_b bow exists: placeholder or quat_a). No KayKit pick ([art-free-gear-adopt](/tasks/art-free-gear-adopt.md)).
+
 ## Materials
 - [Poly Haven](https://polyhaven.com/license) ("all licensed as CC0"): `aerial_sand`, `coast_sand_02`/`_04`, `brown_mud_dry`, `aerial_rocks_01`/`_02`, `bark_willow_02`, `bark_brown_02`, `beam_wall_01`, `brown_leather`, `clay_plaster`, `clay_block_wall`.
 - [ambientCG](https://docs.ambientcg.com/license/) ("CC0 1.0 Universal"): sand grounds (`Ground054`, `Ground080`, `Ground093C`...), `Leather026`-`Leather039`, `Clay005`-`Clay009`, `Wood092`-`Wood099`, sandstone bricks (`Bricks083`, `Bricks084`).
 - None on either site for bone, obsidian, chitin or hide; those stay procedural shaders. At sprite size (~100 px figures) a texture matters less than its colour; useful mainly for leather, wood and props.
 - Trial (art-trial-free-materials, 2026-12-11; sheet `work/review/art-trial-free-materials/`, `tools/blender/material_trial.py`): `brown_leather`, `Leather026`, `bark_brown_02`, `Wood092`, `aerial_sand`, `clay_plaster` (1k, in `extract/art-free/materials/`). On the figure the grain is invisible and the clown palette (sprite3d.clown: role shades by luminance, hue from the CRE) erases nearly every difference from the flat colour, gear included; `Leather026` renders near black, `bark_brown_02` grey and mottled, `Wood092` clean; `aerial_sand` is pale grey (needs a tint), `clay_plaster` a featureless slab beside the kit's mudbrick. Adoption waits on the user: [art-free-materials-adopt](/tasks/art-free-materials-adopt.md).
 - Procedural wear (sprite3d-grime-pass, 2026-12-12): `render_sprites.py --grime G` (dust film, sun bleach on faces turned up, noise patches and scuffs on a `rest` position attribute, dirt at the feet and hands from a `grime` vertex attribute, duller metal). The clown palette keeps only luminance, stretched per role, so an even film or tint vanishes: only contrast within a role shows (patches, scuffs, dark boots). G 1 is visible at game zoom, 0.5 barely; sheets `work/review/sprite3d-grime-pass/` (`tools/grime_review.py`), level pending [sprite3d-grime-choice](/tasks/sprite3d-grime-choice.md).
+
+**User decision (2026-12-12):** keep all procedural materials for figures, gear and areas; no CC0 textures adopted ([art-free-materials-adopt](/tasks/art-free-materials-adopt.md), done).
 
 ## Not covered
 itch.io browse pages, OpenGameArt search and Blender Studio returned HTTP 403 to the fetcher; the CMU FAQ failed its TLS check (its terms are quoted from the cgspeed mirror). itch.io was covered only through the KayKit and Quaternius pack pages. Clip names, bone names and creature species need the downloads.
