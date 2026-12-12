@@ -616,6 +616,12 @@ def compile_game(lay=paths.DS1):
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
+    # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
+    # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
+    # colors.2da's TA_LB_SPOKEN tint (gemrb/gemrb#2675; a GemRB without it ignores the bit).
+    assert '[Program Options]\n' in ini, 'gem-demo.ini has no [Program Options] section'
+    ini = ini.replace('[Program Options]\n', '[Program Options]\nGUIEnhancements = 191\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
