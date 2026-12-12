@@ -1,6 +1,7 @@
 {
   "name": "psionics_fist_slot_reset",
   "about": "Why Animal Affinity (DSPS145) / Body Weaponry (DSPS151) stay a flat damage bonus instead of DS's 1d10 / 2d4 natural attack (task psionics-pm-exact-amounts; .okf/gameplay/psionics.md 'Port effects'). A fist item put in the fist slot by opcode 143 (Item:CreateInSlot) is there at once, but the next GemRB.SetPlayerStat on the actor (DSPsionics.py writes the PSP pool in IE_XPVALUE on every cast and maintenance round) runs Actor::CreateDerivedStats -> SetupFist, which puts the default FIST back. Then Player1 casts DSPS145: its damage bonus (IE_DAMAGEBONUS) rises by 4. The game starts at the arena opening (S002E051), clicked through first; the checks are py steps.",
+  "covers_existing": "records why Animal Affinity / Body Weaponry stay a flat bonus: GemRB's SetupFist undoing an opcode 143 fist item, and DSPS145's existing +4 damage; no game change goes with it",
   "start": {
     "area": "D1RG2A",
     "pos": [2100, 1060],
