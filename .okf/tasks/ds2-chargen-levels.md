@@ -3,7 +3,8 @@ type: task
 title: 'DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)'
 description: 'The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game''s chargen do that, keeping DS1''s unchanged.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds2_chargen_levels, custom_party_chargen, chargen_rules, rule_tables, ds2_levelup_party]
 priority: 6
 size: M
 depends_on: [/tasks/ds2-new-game-party.md]
@@ -26,3 +27,6 @@ Evidence (DS2 saves under the install's `cloud_saves`): characters created in DS
 
 ## Done when
 A DS2 custom character comes out at 7 / 6-per-class, and `custom_party_chargen` (DS1) still passes.
+
+## Result
+Done (2026-12-12). `tools/rules.py` writes a clskills.2da `STARTLEV` column: `DS2_START_LEVELS` (7 single, 6 per class multi) in the DS2 build, 0 in DS1 (derive from STARTXP as before). DS2 STARTXP: a single class its level-7 threshold (fighter 64000, cleric 55000 = roster Terrannus); a multi n x the highest member's level-6 threshold, held below the cheapest member's level 7 (F/M/T 119997), so no class levels up at once. `DSCharGenRules.GetStartingXPAndLevels` returns the fixed levels, so proficiency slots, thief points, spell slots, HP, THAC0 and PSPs follow them; `GetPsionicRules` gives a DS2 psionicist 3 + 1 per psionicist level above 2 (7 at level 6, 8 at 7; the level-up pick rule). New scenario `ds2_chargen_levels` (DS2) PASS: gladiator 7 at 64000 XP, THAC0 14; Thri-Kreen F/Psi 6/6, THAC0 15, 7 powers. DS1 `custom_party_chargen`, `chargen_rules`, `rule_tables`, `chargen_abilities_skills` and DS2 `ds2_levelup_party` PASS. Doc: character-rules.md "DS2 start levels".
