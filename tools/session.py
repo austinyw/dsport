@@ -523,7 +523,7 @@ def seed_work(wt, lay=paths.DS1, wait=120):
         return f"main's Stage A swap lock was held over {wait} s, not copied: the first build is {cmd} ab"
     behind = '' if stamp['commit'] == fork[:len(stamp['commit'])] else f', fork {fork[:8]}'
     return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}{behind}, {time.time() - t0:.0f} s): "
-            f"build the game with {cmd} b (DS1 ~1 min), or ab after changing a Stage A input in tools/")
+            f"build the game with {cmd} b (~1-1.5 min), or ab after changing a Stage A input in tools/")
 
 
 def remove_worktree(c):
