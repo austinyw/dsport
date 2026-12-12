@@ -3,7 +3,7 @@ type: task
 title: 'Finish gate: count tools/lib_ticks as a run tool, and key receipts on the tree''s own scope rules'
 description: 'A change to the library runner (tools/lib_ticks.py, tools/lib_ticks/logic_runner.cpp) passes finish with no gate, though 18 "runner": "lib" scenarios run on it. Add it to buildstamp.RUN_TOOLS, and make receipt.key read RUN_TOOLS from the tree, as it does NOT_BUILD, so a branch that changes RUN_TOOLS can still finish.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: gemrb-live-mcp
 priority: 3
 size: S
