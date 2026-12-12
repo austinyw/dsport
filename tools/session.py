@@ -359,7 +359,7 @@ def start(args):
                 if not free:
                     sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
                              'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '): ' + ', '.join(sorted(claims)))
-                t = free[0]; slug = t['slug']
+                t = prefer_no_build(free); slug = t['slug']
             touches = t['touches']
         if dry:
             print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
@@ -411,6 +411,30 @@ def start(args):
                     f'the first build is {_build_cmd(lay)} ab')
         if note:
             print(note)
+
+
+def prefer_no_build(free):
+    """The task start claims from the ready free tasks (best first): free[0], unless every build-pool slot is held
+    (buildslots.busy) and free[0] is P3 or lower; then the first task whose `touches` need no build, so the worker
+    works at once instead of queueing behind the held pools (start-prefer-no-build-when-slots-busy). A task with no
+    touches counts as needing a build."""
+    first = free[0]
+    if len(free) < 2 or first['prio'] <= 2:
+        return first
+    import buildslots
+    held = buildslots.busy()
+    if held is None or held < buildslots.SLOTS:
+        return first
+    import buildstamp
+    modules = buildstamp.build_modules()
+    if first['touches'] and not buildstamp.touched_inputs(first['touches'], modules):
+        return first
+    for t in free[1:]:
+        if t['touches'] and not buildstamp.touched_inputs(t['touches'], modules):
+            print(f'PREFERRED {t["slug"]} (P{t["prio"]}, needs no build) over {first["slug"]} (P{first["prio"]}): '
+                  f'all {buildslots.SLOTS} build-pool slots are held')
+            return t
+    return first
 
 
 def print_build_need(touches, known):
