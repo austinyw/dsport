@@ -1,6 +1,6 @@
 ---
 type: task
-title: 'DS2: Haste hits any side in its area (book rule), and the AI aims it so'
+title: 'DS2: Haste hits any side in its area (book rule), and the AI never casts it'
 description: 'DS2 DSSP030 Haste explodes through DSPA160, an allies-only circle; the book (PHB p307) hastes 1 creature/level in the area, any side. Needs a new circle shape (everyone, caster included) and dscombat aiming that does not haste the enemy.'
 status: draft
 task_state: done
