@@ -1,5 +1,6 @@
 {
   "name": "ds2_loot_bone_frame",
+  "game": "ds2",
   "about": "Loot window in DS2's bone frame, DS2 (task loot-window-bone-frame; DS1 is loot_bone_frame). D2RG01's pile PK3212_1 holds DI03212 (rgn2area.add_piles). Player1 clicks the pile: GemRB's container window (Container.py) opens laid out by DSLoot over DSLOOT (DS2's bone frame for the pile, a second one for the backpack); the py step checks the window's alias and that ground slot 0 sits in the frame's first slot; the shot shows it. A real click on ground slot 0 (WIN_LOOT control 0) takes the item: the party has it and the pile is empty.",
   "start": {
     "area": "D2RG01",
