@@ -1762,6 +1762,7 @@ def _Tick():
 		S["wait_until"] = now + 0.8
 		return
 	if k == "shot_pixels":  # expect: how many pixels of an earlier shot are near a colour (harness.py counts)
+		from GUIDefines import SV_WIDTH
 		Emit("shot_pixels", a=st["shot_pixels"], rgb=st["rgb"], tol=st.get("tol", 8), rect=st.get("rect"),
 		     min=st.get("min"), max=st.get("max"), w=GemRB.GetSystemVariable(SV_WIDTH),
 		     label=st.get("label") or "shot %s: pixels near %s" % (st["shot_pixels"], st["rgb"]))
