@@ -5,14 +5,14 @@ description: 'items.ext_header writes the arrow/bolt/bullet words (ext header 0x
 status: draft
 task_state: proposed
 parent: ranged-material-to-hit-once
-priority: 4
+priority: 2
 size: S
 depends_on: []
 touches: [tools/items.py]
 tags: [ds1, ds2, items, combat, fidelity]
 ---
-**Opened (agent, 2026-12-12):** found while working on [ranged-material-to-hit-once](/tasks/ranged-material-to-hit-once.md). In `tools/items.py` the weapon loop calls `ext_header(..., launcher if kind == 2 else 0, ...)`, so launcher headers (kind 4) get qualifier 0. GemRB 0.9.5 `ITMImporter.cpp` (about line 337) turns "no qualifier on an ITEM_AT_BOW header" into `PROJ_BOLT` (Nordom's crossbow hack), and `Inventory::FindRangedProjectile` matches `ammo qualifier & launcher qualifier`: Arrows (PROJ_ARROW) and Bullets (PROJ_BULLET) never match a Bow or Sling. Seen live (gemrb-live, main's DS1 build): Bow DI01017 in the weapon slot with Arrows DI01070 in the quiver gives `GetEquippedAmmunition(1) == -1` and `GetCombatDetails` hits with the bow's own header (Slot 10, 1d4). This has not been checked with a real attack yet.
-**Justification:** bows and slings would then fire without using arrows or bullets, and enchanted ammo would do nothing, unlike DS1/DS2. Crossbows only work by accident.
+**Opened (agent, 2026-12-12):** found while working on [ranged-material-to-hit-once](/tasks/ranged-material-to-hit-once.md). In `tools/items.py` the weapon loop calls `ext_header(..., launcher if kind == 2 else 0, ...)`, so launcher headers (kind 4) get qualifier 0. GemRB 0.9.5 `ITMImporter.cpp` (about line 337) turns "no qualifier on an ITEM_AT_BOW header" into `PROJ_BOLT` (Nordom's crossbow hack), and `Inventory::FindRangedProjectile` matches `ammo qualifier & launcher qualifier`: Arrows (PROJ_ARROW) and Bullets (PROJ_BULLET) never match a Bow or Sling. Seen live (gemrb-live, main's DS1 build): Bow DI01017 in the weapon slot with Arrows DI01070 in the quiver gives `GetEquippedAmmunition(1) == -1` and `GetCombatDetails` hits with the bow's own header (Slot 10, 1d4). Worse, with game ticks between equipping and reading (gemrb-live on main's DS2 build, and this branch's harness): Bow DI00700 alone reads as a ranged attack (1d8, Ability 0, its -3 as Generic 3), but Bow + Arrow DI00701 in the quiver reads 1d4, Ability -2 (the melee strength modifier, as with a longsword), Generic 0, `GetEquippedAmmunition -1`: the PC seems to fall back to fists. Not yet checked with a real attack.
+**Justification:** a PC with a bow and arrows may punch instead of shoot; at best bows and slings fire without using ammo. Crossbows only work by accident.
 ## Do
 - Give each launcher header its type's qualifier word (bow -> arrow, crossbow -> bolt, sling -> bullet) and check with a scenario that the Bow equips Arrows (`GetEquippedAmmunition`) and that a real shot uses up one arrow.
 - DS1 ammo has no weapon header at all (its IT1R equip bits are 8 only, so `BaseType.is_weapon` is false) and `FindRangedProjectile` reads the ammo's header 0: DS1 Arrows/Bullets need a type-2 header too. DS2's Arrow (DI00701) has one.

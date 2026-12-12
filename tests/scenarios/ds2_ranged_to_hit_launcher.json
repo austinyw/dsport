@@ -1,6 +1,6 @@
 {
   "name": "ds2_ranged_to_hit_launcher",
-  "about": "DS2 ranged to-hit comes from the launcher only (task ranged-material-to-hit-once): the attack routine (ovr4 file 0x5C6FA) takes the item from the hand slot (0x5D73B: an equipped hand item whose base-type range is > 1 for a missile attack) and adds its enchantment + material to-hit (0x98:0x3B1); the ammo (found by 0x5D3BA) only raises the magic level. The wooden Bow (DI00700) and wooden Arrow (DI00701) were both -3 (equipped opcode 54); GemRB sums launcher and ammo to-hit, so now only the bow keeps it. Player1 then holds the +1 Longsword (DI00633, metal) and the Bow with Arrows: the bow is -3 (Generic +3, THAC0-wise), no weapon bonus.",
+  "about": "DS2 ranged to-hit comes from the launcher only (task ranged-material-to-hit-once): the attack routine (ovr4 file 0x5C6FA) takes the item from the hand slot (0x5D73B: an equipped hand item whose base-type range is > 1 for a missile attack) and adds its enchantment + material to-hit (0x98:0x3B1); the ammo (found by 0x5D3BA) only raises the magic level. The wooden Bow (DI00700) and wooden Arrow (DI00701) were both -3 (equipped opcode 54); GemRB sums launcher and ammo to-hit, so now only the bow keeps it. Player1 then holds the +1 Longsword (DI00633, metal) and the Bow: the shot is -3 once (Generic +3, THAC0-wise), no weapon bonus. Bow + Arrows is not measured: bows never equip arrows yet (task launcher-ammo-qualifier; with arrows in the quiver GetCombatDetails reads the fist).",
   "game": "ds2",
   "timeout": 60,
   "steps": [
@@ -8,8 +8,22 @@
       "wait": 500
     },
     {
-      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef itm(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n, fx = struct.unpack_from('<IHI', b, 0x64)\n    eq, neq = struct.unpack_from('<HH', b, 0x6E)\n    hit = [struct.unpack_from('<h', b, ext + 0x38 * i + 0x14)[0] for i in range(n)]\n    ops = [struct.unpack_from('<Hxxi', b, fx + 0x30 * (eq + k)) for k in range(neq)]\n    return hit, [p for o, p in ops if o == 54]\nitems = {res: itm(res) for res in ('DI00700', 'DI00701')}\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nquiver = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 512)\nout = {}\nfor name, items_ in (('sword', (('DI00633', weapon),)), ('bow', (('DI00701', quiver), ('DI00700', weapon)))):\n    for s in (weapon, quiver):\n        if GemRB.GetSlotItem(1, s):\n            GemRB.RemoveItem(1, s)\n    for res, s in items_:\n        GemRB.CreateItem(1, res, s, 20 if s == quiver else 1)\n    GemRB.SetEquippedQuickSlot(1, 0)\n    out[name] = dict(GemRB.GetCombatDetails(1, 0)['ToHitStats'])\nprint('[ds2_ranged_to_hit_launcher] items %s to-hit %s' % (items, out))\nassert items['DI00701'] == ([0], []), 'Arrow: header THAC0 0, no opcode 54 (was -3: DSUN takes the launcher only) %s' % (items,)\nassert items['DI00700'][1] == [-3], 'Bow (wooden): opcode 54 -3 %s' % (items,)\ns, b = out['sword'], out['bow']\nassert (b['Weapon'], b['Generic'] - s['Generic']) == (0, 3), 'Bow + Arrow: the bow wooden -3 once %s' % out",
-      "label": "Arrow carries no to-hit (was opcode 54 -3); Bow keeps its -3: one -3 per shot"
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef itm(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n, fx = struct.unpack_from('<IHI', b, 0x64)\n    eq, neq = struct.unpack_from('<HH', b, 0x6E)\n    hit = [struct.unpack_from('<h', b, ext + 0x38 * i + 0x14)[0] for i in range(n)]\n    ops = [struct.unpack_from('<Hxxi', b, fx + 0x30 * (eq + k)) for k in range(neq)]\n    return hit, [p for o, p in ops if o == 54]\nitems = {res: itm(res) for res in ('DI00700', 'DI00701')}\nprint('[ds2_ranged_to_hit_launcher] items %s' % (items,))\nassert not any(items['DI00701'][0]) and items['DI00701'][1] == [], 'Arrow: header THAC0 0, no opcode 54 (was -3: DSUN takes the launcher only) %s' % (items,)\nassert items['DI00700'][1] == [-3], 'Bow (wooden): opcode 54 -3 %s' % (items,)\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00633', weapon)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "Arrow carries no to-hit (was opcode 54 -3); Bow keeps its -3; equip the +1 Longsword"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import builtins\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nbuiltins.ranged_sword = dict(GemRB.GetCombatDetails(1, 0)['ToHitStats'])\nGemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00700', weapon)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "read the longsword to-hit, equip the Bow"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import builtins\ns, b = builtins.ranged_sword, dict(GemRB.GetCombatDetails(1, 0)['ToHitStats'])\nprint('[ds2_ranged_to_hit_launcher] sword %s bow %s' % (s, b))\nassert (b['Weapon'], b['Generic'] - s['Generic']) == (0, 3), 'Bow shot: the bow wooden -3 once (Generic +3 over the longsword, THAC0-wise) %s %s' % (s, b)",
+      "label": "Bow shot: to-hit -3 once"
     }
   ]
 }
