@@ -129,6 +129,10 @@ EXTRA_TRIGGERS = [
     # IWD2's (GemRB IsPlayerNumber: the object is party member n, matched as PlayerN is). DSRearAttack.py asks
     # "is my target's target me?" with it, Sender-free, from GemRB.EvaluateString (combat-flank-backstab)
     '0x40E9 IsPlayerNumber(O:Object*,I:Value*)',
+    # PST's (0x407D there; GemRB PCCanSeePoint: the area's fog-of-war IsVisible at the point, the test GameControl
+    # makes before it lets the mouse hover a non-party actor). DSHarness asks it before an aimed creature click,
+    # to fail with "target not in sight" rather than "dialog did not start" (harness-click-unseen-target)
+    '0x40EA PCCanSeePoint(P:Point*)',
 ]
 
 
