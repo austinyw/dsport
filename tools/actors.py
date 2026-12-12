@@ -367,17 +367,23 @@ PERSON_RACES = range(1, 8)
 PERSON_OIDS = frozenset({12, 140,                                  # Blind One
                          67, 68, 80, 129, 130, 138, 139, 141, 69,  # Slave, Slave Leaders
                          137, 251, 94})                            # Worker, Wagon Guard
+# DS1 race-1 records that are not people (task ds1-rogue-shaman-ssurran): the Rogue Shaman 77 is "the shaman of the
+# Tribe of the Chipped Fang" (@2060), placed among his ten ssurran Shaman Followers 133 in region 0F, guarding the
+# ruins whose treasure the oasis druid places with "the tribe of ssurrans" in the painted badlands (@3724). DS1 draws
+# him with the ssurran figure (BMP 280) and gives him the ssurran creature type 19: a ssurran (MC2 p104), not a person.
+NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shaman
 
 
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
     (rabbit.cre: 0)."""
     race = m.get('race') if m else None
     if race == UNDEAD_RACE:
         return GEN_UNDEAD
-    person = race in PERSON_RACES or (not ds2 and race == 12 and m.get('rdff_id') in PERSON_OIDS)
+    oid = m.get('rdff_id') if m and not ds2 else None
+    person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
     return GEN_HUMANOID if person else None
 
 
@@ -558,7 +564,9 @@ class ActorBuilder:
                          if self.ea_from_records and m.get('allegiance') is not None else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
                          if self.ea_from_records and m.get('allegiance') is not None else None,
-                         ac=ds_ac(m.get('ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
+                         # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
+                         # 'ac' already holds DEX on 19 records, ds1-pc-record-ac-dex); DEX: dexmod.2da
+                         ac=ds_ac(m.get('base_ac', m.get('ac', 10))) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
