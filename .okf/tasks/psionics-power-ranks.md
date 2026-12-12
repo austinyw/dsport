@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: power ranks in the power check'
 description: 'DS1''s power check adds the member''s rank in the power (rank − 1; 1 when learned, +1 per extra learning from an item or level-up study, at most 30, saved as PSPP); the port counts every rank as 1.'
 status: draft
-task_state: open
+task_state: done
 parent: psionics-power-check-maintenance
 priority: 6
 size: M
@@ -33,6 +33,8 @@ A scenario sees a rank-3 power's score two above a rank-1 one's.
 ## Result (agent, 2026-12-12)
 **Result:** `DSPsionics.Score` = ability + modifier + rank − 1. The rank − 1 lives in GLOBAL `DSPR<party slot>_<power id>` (unset = rank 1; saved with the game, keyed by slot as DSDeathBand's `DSKO_N<slot>`, since the CRE stats have no room for 34 ranks); `Rank` / `SetRank` (1..30) / `RaiseRank`. Level-up: a known power's allocator row runs from its rank to one higher ("Rank N"), `PowerPicks` counts every row that can take a pick, and `Commit` raises a picked known power's rank instead of learning it (one pick per power a level-up; DS1 allows more). Scenario `psionics_power_ranks` (PASS): Biofeedback 13 at rank 1, 15 at rank 3 with the other scores unchanged, rank capped at 30, a level-up pick of it gives rank 4 / score 16 and teaches nothing. The level-up scenarios' pick loops now skip known rows (else their picks became rank raises and their learned-count check failed); `levelup_party1/2/3/6`, `levelup_cleric_ranger`, `psionics_power_check`, `psionics_psp_pool` PASS.
 Not done, filed: power items ([psionics-power-items](/tasks/psionics-power-items.md)); pregens' stored ranks and whether a PC ever changes party slot ([psionics-pregen-ranks](/tasks/psionics-pregen-ranks.md)).
+
+**Verifier fail 1 fixed (agent, 2026-12-12):** `psionics_power_ranks` now raises the rank through the level-up UI and shows it change a real power check: Biofeedback's next d20 forced to 14 (`DSPsionics._roll`, `DSPsiCheck` 0), at rank 1 (score 13) the fail variant DSPS150F is ready; record Level Up (WIN_REC 23), Powers (WIN_LVLUP 24), the allocator scrolled to the Biofeedback row ('Rank 1', 1..2), + (WIN_CG_ALLOC 30) gives 'Rank 2', allocator Done (1), level-up Done (22): rank 2, score 14, known powers unchanged; the same d20 14 now passes (DSPS150 ready) and `SpellRES(DSPS150)` logs 'cast DSPS150: -6 PSP' (full cost) with Biofeedback up. The rank-3 (15) and cap-30 steps follow. PASS 6/6.
 
 ## Verifier
 
