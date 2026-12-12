@@ -616,6 +616,12 @@ def compile_game(lay=paths.DS1):
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
+    # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
+    # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
+    # colors.2da's TA_LB_SPOKEN tint (gemrb/gemrb#2675; a GemRB without it ignores the bit).
+    assert '[Program Options]\n' in ini, 'gem-demo.ini has no [Program Options] section'
+    ini = ini.replace('[Program Options]\n', '[Program Options]\nGUIEnhancements = 191\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
@@ -805,16 +811,13 @@ def write_cfgs(lay):
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
     w, h = resolution.default()
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
-    # scrolling, while the pointer is outside the window) plus 128 (dialog replies already picked are
-    # dimmed by colors.2da's TA_LB_SPOKEN tint; gemrb/gemrb#2675, a no-op on a GemRB without it).
-    # The test cfg leaves 8 out: the harness posts clicks to the window while the real pointer may be
-    # elsewhere, and those would be ignored. It keeps 128, so scenarios see the replies players see.
-    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=159\n'
+    # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
+    # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
+    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nGUIEnhancements=151\n'
-                                    'SkipIntroVideos=1\nDSAutoTest=1\n')
+    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(lay.cache, exist_ok=True)
     os.makedirs(lay.saves, exist_ok=True)
 
