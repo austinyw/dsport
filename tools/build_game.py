@@ -33,7 +33,7 @@ from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock
+import paths, buildlock, buildslots
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -91,83 +91,24 @@ def pool_workers(free_gb=None):
     return n
 
 
-# Machine-wide pool slots (build-pool-machine-semaphore, 2026-12-11): pool_workers() reads free commit once,
-# so builds that open their pools together all saw the same free commit and still ran the machine out. A
-# pool (Stage A or B, any WORK) first takes one of POOL_SLOTS named mutexes `Local\dsport-build-pool-<i>`,
-# then reads pool_workers(). Mutexes, not one counted semaphore: a build killed mid-pool would leak a
-# semaphore count, while its mutex is handed to the next waiter (WAIT_ABANDONED). After POOL_WAIT_MIN the
-# waiting build runs serial instead of blocking. DS_JOBS skips the slots (as it skips the commit cap).
-POOL_SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '2')))
-POOL_WAIT_MIN = 30
-
-
-def _slot_take(what):
-    """Take a free pool slot: (handles, index) or (handles, None) after POOL_WAIT_MIN; ([], -1) = no slots here."""
-    if os.name != 'nt' or 'DS_JOBS' in os.environ or POOL_SLOTS == 0 or BUILD_WORKERS == 1:
-        return [], -1
-    import ctypes
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    k32.CreateMutexW.restype = wintypes.HANDLE
-    k32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
-    k32.WaitForMultipleObjects.restype = wintypes.DWORD
-    k32.WaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL,
-                                           wintypes.DWORD)
-    hs = [k32.CreateMutexW(None, False, f'Local\\dsport-build-pool-{i}') for i in range(POOL_SLOTS)]
-    if not all(hs):
-        print(f'build pool ({what}): no slot mutex (error {ctypes.get_last_error()}), not gated', flush=True)
-        _slot_give(hs, None)
-        return [], -1
-    arr = (wintypes.HANDLE * len(hs))(*hs)
-    t0, said = time.time(), False
-    while True:            # 1 s waits so Ctrl+C still stops a waiting build
-        r = k32.WaitForMultipleObjects(len(hs), arr, False, 1000)
-        if r < len(hs) or 0x80 <= r < 0x80 + len(hs):        # WAIT_OBJECT_0 + i, WAIT_ABANDONED_0 + i
-            i = r & 0x7F
-            print(f'build pool ({what}): slot {i} of {len(hs)} taken'
-                  + (f' after {(time.time() - t0) / 60:.1f} min' if said else '')
-                  + (' (left by a killed build)' if r >= 0x80 else ''), flush=True)
-            return hs, i
-        if r != 0x102:                                       # not WAIT_TIMEOUT: WAIT_FAILED
-            print(f'build pool ({what}): slot wait failed ({ctypes.get_last_error()}), not gated', flush=True)
-            _slot_give(hs, None)
-            return [], -1
-        if not said:
-            print(f'build pool ({what}): all {len(hs)} slots in use machine-wide, waiting up to '
-                  f'{POOL_WAIT_MIN} min', flush=True)
-            said = True
-        if time.time() - t0 > POOL_WAIT_MIN * 60:
-            print(f'build pool ({what}): no slot after {POOL_WAIT_MIN} min, running serial', flush=True)
-            return hs, None
-
-
-def _slot_give(hs, i, what=None):
-    import ctypes
-    k32 = ctypes.windll.kernel32
-    if i is not None:
-        k32.ReleaseMutex(ctypes.c_void_p(hs[i]))
-        if what:
-            print(f'build pool ({what}): slot {i} released', flush=True)
-    for h in hs:
-        if h:
-            k32.CloseHandle(ctypes.c_void_p(h))
-
-
 @contextlib.contextmanager
 def build_pool(what, make):
-    """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot while
-    the pool is open; a serial run (one worker after the commit cap, or no slot in time) holds none."""
-    hs, i = _slot_take(what)
+    """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
+    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) while the pool is open; a serial
+    run (one worker after the commit cap, or no slot in time) holds none. DS_JOBS skips the slots, as it skips
+    the commit cap."""
+    gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    hs, i = buildslots.take(what) if gated else ([], -1)
     workers = pool_workers() if i is not None else 1
     if workers <= 1 and i not in (None, -1):
-        _slot_give(hs, i, what)                    # serial: leave the slot to a build that can use it
+        buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
         hs, i = [], -1
     try:
         with (make(workers) if workers > 1 else contextlib.nullcontext()) as pool:
             yield pool
     finally:
         if hs:
-            _slot_give(hs, i, what)
+            buildslots.give(hs, i, what)
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
