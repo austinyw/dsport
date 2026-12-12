@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Haste hits any side in its area (book rule), and the AI aims it so'
 description: 'DS2 DSSP030 Haste explodes through DSPA160, an allies-only circle; the book (PHB p307) hastes 1 creature/level in the area, any side. Needs a new circle shape (everyone, caster included) and dscombat aiming that does not haste the enemy.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds2-spell-target-filters
 priority: 4
 size: S
@@ -29,3 +29,8 @@ User decision 2026-12-11 (ds1-spell-target-filters): spells follow the books' ta
 
 ## Done when
 A DS2 scenario shows Haste hasting a hostile standing in the area, and the AI cast still hastes only its own side in an ordinary fight.
+
+## Work (2026-12-11)
+- `spells.DS2_AREA` 30: `('O', 160)`, a new shape: `pro('O', ...)` writes `0x0c` = 0 (caster included) and area flags 0 (everyone in sight). PRO `DSPO160`; the spells selftest checks it. The book's 1 creature/level, closest first, is still not ported.
+- Aim rule (decided here, no user question needed: no DS2 creature set holds Haste, `30 in dscombat.order('ds2')` is False, so no live AI casts it): `dscombat.buff_reach` gives an 'O' spell's reach (30 Range units, 480 px); `area_reach` returns None for it as for 'A'. In `baf`, its roll blocks need `!Range(NearestEnemyOf(Myself),30)` and the cast is `SpellRES(...,Myself)`, never at an enemy. Cost: a caster in melee never casts it. The dscombat selftest adds Haste to a copy of the DS2 pick and checks the one cast line is at Myself and both roll blocks carry the gate. The generated DS2 BAF is unchanged.
+- Scenario `ds2_haste_any_side` (new): a hostile Draxan near Player1 is hasted by Player1's DSSP030 at Player2, with Player1 and Player2. `ds2_spell_conditions` text names DSPO160 now.

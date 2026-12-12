@@ -329,7 +329,7 @@ DS2_SPELLS = {
     17: ('Glitterdust', WIZARD, 2, 0, True, lambda L: [cond(74, (2 + L) * ROUND)]),       # blind 1d4+L rounds
     18: ('Invisibility', WIZARD, 2, -2, False, lambda L: [buff(20, HOUR)]),   # DS2: 1 charge; until it attacks (op 20 type 0)
     23: ('Stinking Cloud', WIZARD, 2, 90, False, same(23)),                               # roster book
-    30: ('Haste', WIZARD, 3, 180, True, lambda L: [buff(16, (3 + L) * ROUND)]),           # allies in the area
+    30: ('Haste', WIZARD, 3, 180, True, lambda L: [buff(16, (3 + L) * ROUND)]),           # any side in the area
     8: ('Grease', WIZARD, 1, 120, False, lambda L: stuck(ROUND)),                         # cannot move a round
     9: ('Magic Missile', WIZARD, 1, 720, True, same(9)),
     13: ('Blur', WIZARD, 2, -1, True, lambda L: [buff(0, (3 + L) * ROUND, p1=2)]),        # -2 to be hit
@@ -469,12 +469,15 @@ def cond_spls():
             [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
     return out
 # DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells). 'A': a circle that hits the
-# caster's allies only, the caster too (Bless, Haste).
+# caster's allies only, the caster too (Bless). 'O': a circle that hits everyone, any side, the caster too (Haste,
+# PHB p307: "creatures" in a 40-ft cube, any side; ds2-haste-any-side, user decision 2026-12-11: the books' target
+# rules). The book's 1 creature/level cap, closest to the centre first, is not ported (GemRB's area projectiles
+# have no count).
 DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B', 80), 106: ('B', 120),
             181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40),
             8: ('B', 40), 17: ('B', 80), 25: ('B', 80), 120: ('B', 160), 141: ('B', 60), 151: ('B', 120),
             229: ('B', 480), 230: ('B', 120), 231: ('B', 120), 91: ('C', 40), 131: ('C', 40),
-            30: ('A', 160), 116: ('A', 200), 117: ('E', 200),
+            30: ('O', 160), 116: ('A', 200), 117: ('E', 200),
             70: ('C', 40), 101: ('W', (1, 160)), 209: ('W', 240), 223: ('W', (10, 80))}
 # DS2 walls (catalogue target 2, task ds2-spell-walls): a box centred on the point, across the caster's facing
 # (DS1's wall templates turn the line a quarter, +6 = 4), one DS cell thick (a field is a row of one-cell map
@@ -819,8 +822,9 @@ def pro(shape, size, rounds=0):
     b[0:8] = b'PRO V1.0'
     ext = PEF_WALL if shape in 'LW' else 0
     struct.pack_into('<HH', b, 0x08, 3, 20 if shape == 'C' else 0)  # type: area, speed (0: at the target)
-    # never the caster (as GemRB's cones), but an allies' circle ('A': Bless, Haste) includes it
-    struct.pack_into('<I', b, 0x0c, 0 if shape == 'A' else PSF_IGNORE_CENTER)
+    # never the caster (as GemRB's cones), but an allies' circle ('A': Bless) and an any-side buff ('O': Haste)
+    # include it
+    struct.pack_into('<I', b, 0x0c, 0 if shape in 'AO' else PSF_IGNORE_CENTER)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     # 'E': an enemies' circle (Curse)
     aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
@@ -1205,6 +1209,9 @@ def selftest_ds2():
         bad.append(f'ds2 projectiles {names}')
     if 'DSPA200' not in names or struct.unpack_from('<I', pro('A', 200), 0x200)[0] != PAF_ALLIES:
         bad.append('ds2 Bless: no allies-only circle DSPA200')
+    if 'DSPO160' not in names or struct.unpack_from('<I', pro('O', 160), 0x200)[0] != 0 or \
+            struct.unpack_from('<I', pro('O', 160), 0x0c)[0] != 0:
+        bad.append('ds2 Haste: no any-side circle DSPO160 (area flags 0, caster included)')
     bad += selftest_ds2_walls(cat)
     return bad + selftest_ds2_exe()
 

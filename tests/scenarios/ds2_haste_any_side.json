@@ -1,0 +1,19 @@
+{
+  "name": "ds2_haste_any_side",
+  "about": "DS2 Haste hastes any side in its area (task ds2-haste-any-side; user decision 2026-12-11: the books' target rules; PHB p307: creatures in a 40-ft cube, any side). DSSP030 carries the any-side circle DSPO160 (PRO area flags 0, no PSF_IGNORE_CENTER: everyone in it, its caster too), no longer the allies-only DSPA160. In D2RG32, after its init, a Draxan (D1C00208) is spawned near Player1 and made hostile (EA 255), save vs spell 25 and magic resistance 0; the party has 999 HP in case it fights. Player1 casts DSSP030 at Player2 with ForceSpellRES (a combat script's path): the hostile Draxan within the 480 px circle is hasted (STATE_HASTED 0x8000), and so are Player2 and the caster. The AI side (dscombat.buff_reach: an any-side buff only on itself, only with no enemy within its reach) is checked by dscombat --selftest: no DS2 creature set holds Haste.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"until": ["Global(\"DS_AREA\",\"GLOBAL\",1050)", "Global(\"PD2RG32\",\"GLOBAL\",0)"], "timeout": 20000},
+    {"expect": "!Exists(\"DS208\")", "label": "no Draxan DS208 in the area yet"},
+    {"py": "from ie_stats import *\nimport GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)", "time": 200, "label": "party 999 HP"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[80.0])", "who": 1, "time": 800},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_SAVEVSSPELL, IE_RESISTMAGIC, IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS208')\nassert g, 'no actor DS208'\nGemRB.SetPlayerStat(g, IE_EA, 255)\nGemRB.SetPlayerStat(g, IE_SAVEVSSPELL, 25)\nGemRB.SetPlayerStat(g, IE_RESISTMAGIC, 0)\nst = (GemRB.GetPlayerStat(g, IE_SAVEVSSPELL), GemRB.GetPlayerStat(g, IE_RESISTMAGIC), GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID) & 0x8000)\nassert st == (25, 0, 255, 0), 'DS208 save/MR/EA/hasted %s' % (st,)", "time": 300, "label": "the Draxan is hostile, cannot save or resist, not hasted"},
+    {"do": "ForceSpellRES(\"DSSP030\",Player2)", "who": 1},
+    {"wait": 3000},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS208')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\npcs = [GemRB.GetPlayerStat(pc, IE_STATE_ID) for pc in (1, 2)]\nprint('Draxan after Haste: EA', ea, 'state 0x%x' % st, 'PCs', [hex(x) for x in pcs])\nassert ea == 255, 'Draxan EA %d' % ea\nassert st & 0x8000, 'Haste did not haste the hostile Draxan in its area: state 0x%x' % st\nassert pcs[0] & 0x8000 and pcs[1] & 0x8000, 'Haste missed its caster or target %s' % pcs", "time": 300, "label": "Haste (DSPO160) hastes the hostile Draxan in its area, its target and its caster"},
+    {"shot": "after_haste"}
+  ]
+}
