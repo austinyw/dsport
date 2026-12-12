@@ -3,7 +3,7 @@ type: task
 title: 'GemRB live-session MCP server (pilot): query and drive a loaded game headless'
 description: 'An MCP server that keeps one headless logic_runner (GemRB as a library) open per game and offers load, actors, actor, globals, eval, do and tick tools, so a session can inspect a running game call by call instead of writing a scenario and relaunching. Pilot: measure harness launch cost first, then judge on real questions.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: M
 touches: [tools/lib_ticks/logic_runner.cpp, tools/gemrb_mcp.py, .mcp.json, .okf/testing/gemrb-library-mode.md, tools/mainbuild.py, tools/buildstamp.py, CLAUDE.md]

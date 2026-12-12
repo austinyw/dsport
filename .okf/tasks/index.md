@@ -8,11 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 977 of 1194 tasks done (+10 done, +8 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [GemRB live-session MCP server (pilot): query and drive a loaded game headless](gemrb-live-mcp.md) - An MCP server that keeps one headless logic_runner (GemRB as a library) open per game and offers load, actors, actor, globals, eval, do and tick tools, so a session can inspect a running game call by call instead of writing a scenario and relaunching. Pilot: measure harness launch cost first, then judge on real questions. (P3, M)
+* **Progress**: 978 of 1194 tasks done (+11 done, +8 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -475,6 +471,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
 * [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
+* [GemRB live-session MCP server (pilot): query and drive a loaded game headless](gemrb-live-mcp.md) - An MCP server that keeps one headless logic_runner (GemRB as a library) open per game and offers load, actors, actor, globals, eval, do and tick tools, so a session can inspect a running game call by call instead of writing a scenario and relaunching. Pilot: measure harness launch cost first, then judge on real questions. (P3, M)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
 * [Suite: harness_aim_creature_walking fails "dialog did not start" under harness.py --all -j4](harness-aim-creature-walking-flaky-j4.md) - In a parallel suite run, clicking DS66_10 mid-walk did not open the dialog; seen once, not rerun because the run was stopped. (P3, S)
