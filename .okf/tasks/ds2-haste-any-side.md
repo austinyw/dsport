@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Haste hits any side in its area (book rule), and the AI aims it so'
 description: 'DS2 DSSP030 Haste explodes through DSPA160, an allies-only circle; the book (PHB p307) hastes 1 creature/level in the area, any side. Needs a new circle shape (everyone, caster included) and dscombat aiming that does not haste the enemy.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-spell-target-filters
 priority: 4
 size: S
@@ -47,3 +47,15 @@ Done 2026-12-12: DS2 Haste uses the any-side circle DSPO160 (caster included); t
 Reason: REFUSED conflict .okf/project/pitfalls.md ds2-haste-any-side: merge conflict in .okf/project/pitfalls.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Automatic merge failed; fix conflicts and then commit the result.
 
 Resolved 2026-12-12: merged main, kept both pitfall entries (doc-only conflict), re-gated with `session.py gate ds2-haste-any-side --build`.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-12)
+
+Reasons: The "Done when" line asks to show that "the AI cast still hastes only its own side in an ordinary fight", and nothing has run that. The only evidence is a selftest that temporarily adds Haste to the DS2 spell order and reads the generated BAF text; no game ever runs that script. Add a DS2 scenario in the style of `creature_spell_pick` / `creature_spell_area_aim`: give a creature a spell set that holds Haste, using its real generated combat script, and show two things in a running fight. First, it casts Haste on itself with no enemy in reach, so only its own side gets hasted and the party does not. Second, it does not cast Haste while an enemy is within 30 Range units. Also change `ds2_haste_any_side` so the cast goes through a player or game path instead of the raw `do` of `ForceSpellRES` (for example, that creature's own script casting next to a party member standing in the circle). Then run `--prove` again for the new or changed scenarios.
+
+- check-done-when: fail - `harness.py --all --ds2 ds2_haste_any_side ds2_spell_conditions` printed "2/2 passed in 25s" and both selftests printed ok, so the hostile Draxan does get hasted, but the AI half is only a `dscombat --selftest` check of generated BAF text (no DS2 creature holds Haste), not a run of an AI cast in a fight.
+- check-scenarios: fail - `ds2_haste_any_side` casts with a raw `{"do": "ForceSpellRES(\"DSSP030\",Player2)", "who": 1}` instead of a player's spellbook cast or a creature script firing, and no scenario covers the new AI aim rule (`buff_reach`, the `!Range(NearestEnemyOf(Myself),30)` gate, `SpellRES(...,Myself)`).
+- check-loosened: pass - `git diff main...HEAD --word-diff -- tests/scenarios/ds2_spell_conditions.json` shows only text changes (allies-only→any-side, DSPA160→DSPO160, labels); no expect, wait or timeout was loosened or removed.
+- check-todo-delta: n/a - the branch changes `tools/spells.py` and `tools/dscombat.py` (the spell and AI generators), not `tools/ds1_*` / `tools/ds2_*` translation or script patches.
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks` lists only `M .okf/tasks/ds2-haste-any-side.md`, so the branch files no new tasks.
