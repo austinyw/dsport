@@ -1,0 +1,23 @@
+{
+  "name": "party_death_screen",
+  "about": "Party death (task ds-party-death-screen): with every PC killed, GemRB's GUIWORLD.DeathWindow opens the port's death screen (DSDeathScreen, the pause menu's window aliased DSDEATH: Load game / Main menu / Exit game) over the paused game, not the stock window 17 the port has not ('win cannot be null', a soft lock). Rest (Z) and Esc do nothing over a dead party (0.9.5's CanPartyRest / CanSave would crash on GetPC(0, true)).",
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"py": "n = GemRB.GetPartySize()\nassert n >= 2, 'party of %d' % n\nfor pc in range(1, n + 1):\n\tGemRB.ExecuteString('Kill(Player%d)' % pc)", "time": 200},
+    {"until": "StateCheck(Player1,2048)", "timeout": 3000},
+    {"wait": 1500},
+    {"py": "import DSDeathScreen\nassert DSDeathScreen.PartyDead(), 'party not dead'\nassert DSDeathScreen.IsOpen(), 'no death screen'", "time": 200},
+    {"log": "\\[DSDeathScreen\\] open", "label": "the death screen opened"},
+    {"no_log": "win cannot be null", "label": "not the stock window 17 (missing from the port's GUI)"},
+    {"shot": "party_death_screen"},
+    {"py": "import DSMenuButtons\nDSMenuButtons.Rest()", "time": 300},
+    {"py": "import DSEscGuard\nDSEscGuard._OnEsc()\nimport DSPauseMenu, DSDeathScreen\nassert not DSPauseMenu.IsOpen(), 'pause menu over the dead party'\nassert DSDeathScreen.IsOpen(), 'death screen closed'", "time": 300},
+    {"log": "\\[DSEscGuard\\] Esc caught: party dead", "label": "Esc over the death screen opens no pause menu"}
+  ]
+}
