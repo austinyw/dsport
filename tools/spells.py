@@ -80,6 +80,29 @@ def hp(n, sides, bonus, set_hp=False):
     return dict(op=17, p1=bonus, p2=1 if set_hp else 0, n=n, sides=sides, save=None, timing=1, dur=0)
 
 
+# Disease (task psionics-pm-exact-amounts). Every disease the port gives (Cause Disease, Harm, and a target's
+# to Absorb Disease's user) is DISEASE_SPL cast by opcode 326 (splprot row 0, EA >= 0: always): 1 HP every
+# 10 s (opcode 78) and spell state DISEASE_STATE (opcode 328 State:Set; special 1 picks the spell-state mode,
+# FXOpcodes fx_set_state), which Absorb Disease tests (splprot row 141, SPLSTATE == param1). Every cure ends
+# both (cure_disease: opcode 79, and 321 on DISEASE_SPL). gemrb/override/effects.ids names 0x148 State:Set.
+DISEASE_SPL, DISEASE_STATE, STATE_SET_OP = 'DSDISEAS', 150, 0x148
+SPLPROT_ANY, SPLPROT_SPELLSTATE = 0, 141
+DISEASE_FX = [dict(op=78, p1=10, p2=3, timing=1, dur=0, save=None),
+              dict(op=STATE_SET_OP, p1=0, p2=DISEASE_STATE, timing=1, dur=0, save=None, special=1)]
+
+
+def disease(save='spells'):
+    """the port's disease (DISEASE_SPL) on the target; `save` (vs spells by default, None: no save) negates."""
+    return dict(op=326, p1=0, p2=SPLPROT_ANY, timing=1, dur=0, save=save, res=DISEASE_SPL)
+
+
+def cure_disease():
+    """ends the port's disease: opcode 79 and the marker (321 on DISEASE_SPL and on DSP148G, Absorb Disease's
+    copy on its user: a 326 with target 1 casts at a point, fx_add_effects_list, so that copy is its own SPL)."""
+    return [buff(79, 0, timing=1), dict(buff(321, 0, timing=1), res=DISEASE_SPL),
+            dict(buff(321, 0, timing=1), res='DSP148G')]
+
+
 # SPIN id: (name, type, level, DS range, levelled, effects(level) -> [effect]); names from SPIN (catalogue)
 SPELLS = {
     9: ('Magic Missile', WIZARD, 1, 720, True,      # ((lvl+1)/2) missiles of 1d4+1, no save
@@ -103,7 +126,7 @@ SPELLS = {
          lambda L: [cond(HOLD_UNDEAD_OP, 2 * L * ROUND, p1=GEN_HUMANOID, p2=IDS_GENERAL)]),
     96: ('Cause Blindness or Deafness', PRIEST, 3, -2, False, lambda L: [cond(74, 0, timing=1)]),  # blind
     98: ('Cause Disease', PRIEST, 3, -2, False,   # diseased: 1 HP every 10 s until cured
-         lambda L: [cond(78, 0, p1=10, p2=3, timing=1)]),
+         lambda L: [disease()]),
     109: ('Blood Flow', PRIEST, 4, -2, False,     # others, if they fail: Paralyzed 1d4 rounds (own-side heal: no)
           lambda L: [cond(109, 3 * ROUND)]),
     115: ('Dehydrate', PRIEST, 4, -2, True, lambda L: [dmg(2, 6, L)]),
@@ -116,7 +139,7 @@ SPELLS = {
     72: ('Cure Light Wounds', PRIEST, 1, -2, False, lambda L: [hp(1, 8, 0)]),               # 1-8 (catalogue)
     95: ('Cure Blindness', PRIEST, 3, -2, False,    # SPIN 'Cure Blindness or Deafness': the port's Cause
          lambda L: [buff(75, 0, timing=1), buff(81, 0, timing=1)]),  # Blindness only blinds; and it fits a store row
-    97: ('Cure Disease', PRIEST, 3, -2, False, lambda L: [buff(79, 0, timing=1)]),          # ends Cause Disease
+    97: ('Cure Disease', PRIEST, 3, -2, False, lambda L: cure_disease()),                   # ends Cause Disease
     113: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),            # 3-17 (catalogue)
     119: ('Neutralize Poison', PRIEST, 4, -2, False,    # cure poisoned (11); and DS Poisoned: the Poison
           lambda L: [buff(11, 0, timing=1),             # spell's pending kill (321 removes all DSSP120 effects,
@@ -391,9 +414,9 @@ DS2_SPELLS = {
     199: ('Flame Strike', PRIEST, 5, 180, False, same(132)),
     209: ('Blade Barrier', PRIEST, 6, 90, True,      # a wall of 240 for 3 rounds a level: 8d8 each round
           lambda L: [dmg(8, 8, kind='slashing', save='spells')]),
-    211: ('Heal', PRIEST, 6, -2, False, lambda L: [hp(0, 0, 999), buff(79, 0, timing=1)]),   # all HP, disease
+    211: ('Heal', PRIEST, 6, -2, False, lambda L: [hp(0, 0, 999), *cure_disease()]),   # all HP, disease
     212: ('Harm', PRIEST, 6, -2, False,   # all but 1d4 HP, and a disease (DS1 Cause Disease's)
-          lambda L: [hp(1, 4, 0, set_hp=True), cond(78, 0, None, p1=10, p2=3, timing=1)]),
+          lambda L: [hp(1, 4, 0, set_hp=True), disease(None)]),
     223: ('Firestorm', PRIEST, 7, 1920, True,        # a wall of 10 + 80/level, one pass
           lambda L: [dmg(2, 8, L, kind='fire', save='spells')]),
     229: ('Symbol of Hopelessness', PRIEST, 7, 28, False, lambda L: no_attacks(45 * ROUND, 'spells')),  # 3d4 turns
@@ -425,6 +448,7 @@ def rolled(sides, make):
 # lasts a turn (GPL 322 has the monster FLEE too); the trap's poison (GPL 238) 1 HP a round for a turn.
 RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.h)
 BLINK_OP = 0x1B1        # IWD2's Blink; gemrb/override/effects.ids (BG2's) names it for the darksun game type
+TRANSFER_HP_OP = 0x1B2  # PST's TransferHP (PSTOpcodes fx_transfer_hp), named the same way: Lend Health
 DS2_SCRIPT_COND = {
     18: ([buff(161, 0, timing=1), buff(101, TURN, p2=24)], [], None),       # Brave: fear off, immune a turn
     35: ([cond(24, TURN, None)], [161], 0x4),                               # Afraid: panic; STATE_PANIC
@@ -631,38 +655,58 @@ def on_caster(e):
     return dict(e, tgt=1)
 
 
+def psi_subs():
+    """{resref: [effect]} of the powers' sub-spells, cast by opcode 326 from the target's queue (the caster stays
+    the user, so target-1 effects land on the user): Life Draining's + k maximum HP (DSP147G<k>), Absorb
+    Disease's disease for its user (DSP148G), and the port's disease (DISEASE_SPL)."""
+    out = {f'DSP147G{k}': [on_caster(dict(op=18, p1=k, p2=0, timing=0, dur=HOUR, save=None))] for k in range(1, 7)}
+    out['DSP148G'] = [on_caster(e) for e in DISEASE_FX]
+    out[DISEASE_SPL] = DISEASE_FX
+    return out
+
+
 # Psychometabolism (145-158). The conditions as yuan-ti CombatRules.cs / Battle.Effects.cs (80F5 handlers,
 # .okf/gameplay/psionics.md "Port effects"); Extra Hit Points (69) last 600 rounds as Aid's (80F5:3142).
 PSIONICS.update({
     # Animal Affinity (61) / Body Weaponry (62): the natural attack's damage at least 1d10 / 2d4
-    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2
+    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2. A fist item
+    # by opcode 143 does not hold: every GemRB.SetPlayerStat (DSPsionics.py's pool writes) puts FIST back
+    # (psionics.md "Port effects", scenario psionics_fist_slot_reset)
     145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=4)]),
     # Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each
     146: ('Energy Containment', INNATE, 1, -1, False,
           lambda L: [buff(op, HOUR, p1=100) for op in (28, 29, 30, 31)]),
-    # 1d6 damage; the user gains Extra Hit Points (69) as many (80F5:316E). GemRB rolls the user's queue on its
-    # own: the max-HP gain is a second 1d6
+    # 1d6 damage; the user gains Extra Hit Points (69) as many (80F5:316E). `rolled` damage k in band k of the
+    # target's one roll, and in the same band opcode 326 casts DSP147G<k> (psi_subs), whose effect lands on the
+    # user (target 1): + k maximum HP, the same k
     147: ('Life Draining', INNATE, 1, -2, False,
-          lambda L: [dmg(1, 6), on_caster(dict(op=18, p1=0, p2=0, n=1, sides=6, save=None, timing=0, dur=HOUR))]),
-    # the user takes the target's disease (not ported: an SPL cannot ask whether the target has one); the
-    # handler's 1d6 Strength after it is a DS bug (yuan-ti Fixes.NoStrengthFromAbsorbDisease): not ported
-    148: ('Absorb Disease', INNATE, 1, -2, False, lambda L: [buff(79, 0, timing=1)]),
+          lambda L: rolled(6, lambda k: dmg(0, 0, k)) + rolled(6, lambda k: apply_if(SPLPROT_ANY, 0, f'DSP147G{k}'))),
+    # the user takes the target's disease (326 on the target's disease marker: DSP148G casts DISEASE_SPL on the
+    # user), then the target's ends; the handler's 1d6 Strength after it is a DS bug (yuan-ti
+    # Fixes.NoStrengthFromAbsorbDisease): not ported
+    148: ('Absorb Disease', INNATE, 1, -2, False,
+          lambda L: [apply_if(SPLPROT_SPELLSTATE, DISEASE_STATE, 'DSP148G'), *cure_disease()]),
     # Adrenalin Control (66): Strength + 1d6 (opcode 44 is not diced: rolled)
     149: ('Adrenalin Control', INNATE, 1, -1, False, lambda L: rolled(6, lambda k: buff(44, HOUR, p1=k))),
     150: ('Biofeedback', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=1)]),            # AC -1
     151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=3)]),
     152: ('Cell Adjustment', INNATE, 1, -2, False,     # heal 2, ends Diseased
-          lambda L: [hp(0, 0, 2), buff(79, 0, timing=1)]),
+          lambda L: [hp(0, 0, 2), *cure_disease()]),
     153: ('Displacement', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=2)]),           # AC -2
     154: ('Enhanced Strength', INNATE, 1, -1, False, lambda L: [buff(44, HOUR, p1=24, p2=1)]),   # Str 24
     # Flesh Armor (59): AC at most 10 - the user's level (opcode 0 type 16, as Spirit Armor)
     155: ('Flesh Armor', INNATE, 1, -1, True, lambda L: [buff(0, HOUR, p1=10 - L, p2=16)]),
     156: ('Graft Weapon', INNATE, 1, -1, False, lambda L: [buff(54, HOUR, p1=1)]),          # +1 to hit
-    # Lend Health: min(target's missing HP, user's HP - 5) moves from the user to the target. An SPL cannot
-    # read either: a fixed 5 HP (DS keeps the user above 5 HP; here a user at 5 HP or less can drop to 0)
-    157: ('Lend Health', INNATE, 1, -2, False, lambda L: [hp(0, 0, 5), on_caster(hp(0, 0, -5))]),
+    # Lend Health: min(target's missing HP, user's HP - 5) moves from the user to the target. GemRB's TransferHP
+    # (PST opcode, TRANSFER_HP_OP) moves min(target's missing HP, param1) from the user: exact while the user
+    # has HP - 5 to spare. The floor: the user's minimum HP is 5 for the cast's second (opcode 208, applied
+    # first), so the user stops at 5; the target still gains its whole missing HP then, and a user below 5 HP
+    # is raised to 5 (no effect can read the user's HP on the target's side)
+    157: ('Lend Health', INNATE, 1, -2, False,
+          lambda L: [on_caster(buff(208, 1, p1=5, p2=1)), dict(op=TRANSFER_HP_OP, p1=999, p2=0, timing=1, dur=0, save=None)]),
     # Share Strength: a = min(24 - target Str, (user Str - 3) / 2): Borrowed (64) +a, the user Lent (65) -2a.
-    # An SPL cannot read the Strengths: a fixed a = 3
+    # A fixed a = 3: opcode 326 tests only the actor it lands on, and no effect carries a value from the user
+    # to the target, so neither side can see both Strengths
     158: ('Share Strength', INNATE, 1, -2, False,
           lambda L: [buff(44, HOUR, p1=3), on_caster(buff(44, HOUR, p1=-6))]),
 })
@@ -877,7 +921,8 @@ def ie_range(sid, level, game='ds1'):
 
 
 def feature(e, level):
-    special = 0x10000 if e.get('half') else 0                 # word 2: IsSaveForHalfDamage
+    # word 1: IsVariable (`special`, e.g. State:Set's spell-state mode); word 2: IsSaveForHalfDamage
+    special = (0x10000 if e.get('half') else 0) | e.get('special', 0)
     save = SAVE[e['save']] if e.get('save') else 0
     # target: 2 preset (the spell's target), 1 the caster (on_caster)
     return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], e.get('tgt', 2), level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
@@ -974,6 +1019,8 @@ def write(ovr, strref, game='ds1'):
         for name, fx in cond_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
+    for name, fx in psi_subs().items():
+        open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
     return len(table)
 
@@ -1292,9 +1339,25 @@ def selftest():
     check('Inertial Barrier: on the caster, opcode 83 against the weapon projectile',
           heads[0][3] == 5 and [(e['op'], e['p2']) for e in heads[0][2]][-1:] == [(83, WEAPON_PRO[1])])
     _k, _l, heads = parse(spl(147, 1, 2, 'psi'))
-    check('Life Draining: 1d6 on the target at reach 5, then 1d6 max HP on the user, DS1 hit effects',
-          [(e['op'], e['target'], e['n'], e['sides']) for e in heads[0][2]] == [(12, 2, 1, 6), (18, 1, 1, 6)] and
-          heads[0][1] == 5 and len(heads[0][5]) == 2)
+    fx = heads[0][2]
+    check('Life Draining: damage k and 326 DSP147G<k> share band k, reach 5, DS1 hit effects',
+          [(e['op'], e['target'], e['p1']) for e in fx[:6]] == [(12, 2, k) for k in range(1, 7)] and
+          [(e['op'], e['res']) for e in fx[6:]] == [(326, f'DSP147G{k}') for k in range(1, 7)] and
+          [e['prob'] for e in fx[:6]] == [e['prob'] for e in fx[6:]] and heads[0][1] == 5 and len(heads[0][5]) == 2)
+    subs = psi_subs()
+    check('DSP147G<k>: + k maximum HP on the user for the hour',
+          all(subs[f'DSP147G{k}'] == [dict(op=18, p1=k, p2=0, timing=0, dur=HOUR, save=None, tgt=1)]
+              for k in range(1, 7)))
+    _k, _l, heads = parse(spl(148, 1, 2, 'psi'))
+    check('Absorb Disease: 326 on the disease state casts DSP148G, then the cure (79, 321 x2)',
+          [(e['op'], e['p1'], e['p2'], e['res']) for e in heads[0][2]][:2] ==
+          [(326, DISEASE_STATE, SPLPROT_SPELLSTATE, 'DSP148G'), (79, 0, 0, '')] and
+          all(e['target'] == 1 for e in [dict(e, target=e['tgt']) for e in subs['DSP148G']]))
+    _k, _l, heads = parse(spl(157, 1, 2, 'psi'))
+    check('Lend Health: user min HP 5 first, then TransferHP (999) to the target',
+          [(e['op'], e['target'], e['p1']) for e in heads[0][2]] == [(208, 1, 5), (TRANSFER_HP_OP, 2, 999)] and heads[0][2][0]['p2'] == 1)
+    check('State:Set writes special 1 (IsVariable: the spell-state mode)',
+          struct.unpack_from('<H', feature(DISEASE_FX[1], 1), 0x2C)[0] == 1)
     bands = [e['prob'] for e in rolled(6, lambda k: buff(44, HOUR, p1=k))]
     check('rolled 1d6: six bands covering 0-99 once',
           sorted(v for hi, lo in bands for v in range(lo, hi + 1)) == list(range(100)))
