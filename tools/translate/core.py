@@ -762,7 +762,7 @@ def _bit_test(l, op, rv, env, chunk):
     return None
 
 
-BIT_MODES = {'|': 2, '&~': 4}     # GemRB BitOp OR / NAND (globals.h), for BitGlobal
+BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
 
 
 def bit_set_actions(tgt, val, env, chunk, unknown):
@@ -783,10 +783,11 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     op = e[1][1]
     old = env.get(key, GLOBAL_CONST.get(key))
     if isinstance(old, int) and not isinstance(old, bool):
-        env[key] = old | k if op == '|' else old & ~k
+        env[key] = old | k if op == '|' else old & ~k if op == '&~' else old & k
     elif unknown is OPAQUE and old is not OPAQUE:
         s, c = (old[1], old[2]) if isinstance(old, tuple) and old[:1] == ('bits',) else (0, 0)
-        env[key] = ('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k)
+        env[key] = (('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k) if op == '&~'
+                    else ('bits', s & k, c | (~k & 0xFFFFFFFF)))
     else:
         env[key] = unknown
     return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[op]})']
@@ -2060,6 +2061,56 @@ def scan_clock(gpldata, field_types):
     return out
 
 
+# Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
+# address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
+# (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
+# stops at the first member below full hp or with a status above Okay: gnum[27] = 1, else 255.
+def _party_hurt():
+    return ('or', [('lit', f'HPPercentLT(Player{p},100)') for p in PARTY_SLOTS]
+            + [('lit', f'StateCheck(Player{p},{STATE_STUNNED})') for p in PARTY_SLOTS])
+
+
+KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
+
+
+def known_routine(tchunk, addr, env):
+    """CALL_GLOBAL(@addr, tchunk) of a KNOWN_ROUTINES entry: the callee is not run; each variable it sets becomes
+    OPAQUE (never written as an IE global) with its value cases under env['_cases<key>'] (cases_formula).
+    -> True when handled."""
+    rid = (GAME, tchunk, addr)
+    if rid not in KNOWN_ROUTINES:
+        return False
+    for key in KNOWN_ROUTINES[rid]():
+        env[key] = OPAQUE
+        env[f'_cases{key}'] = rid                 # hashable (envs are keys); cases_formula rebuilds the cases
+    return True
+
+
+def cases_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a variable with value cases (known_routine) -> formula, else None."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        v, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+        if v[0] != 'var' and r[0] == 'var':
+            v, op, r = r, _FLIP[op], v
+        c = static(r, env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    key = var_key(v, chunk)
+    rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
+    if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
+        return None
+    cases = KNOWN_ROUTINES[rid]()[key]
+    hits = [f for val, f in cases if _CMP[op](val, c)]
+    if len(hits) == len(cases):
+        return ('const', True)
+    return ('or', hits) if hits else ('const', False)
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -2070,6 +2121,9 @@ def formula(e, env, chunk):
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
             return f
+    f = cases_formula(e, env, chunk)
+    if f is not None:
+        return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
