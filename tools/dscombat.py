@@ -250,7 +250,9 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 // Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
-// tools/dscombat.py "Difficulty tactics". Easy and Balanced run none of them.
+// tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
+// range, skip a spell the target already suffers; on Hideous also use a heal item, finish the helpless, guard a
+// casting ally, spread out on the party): tools/dscombat.py "More tactics". Easy and Balanced run none of them.
 '''
 HEAD_DS2 = '''//
 // DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
@@ -301,16 +303,69 @@ SIDES = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]', '[GOODCUTOFF]'),
          ('Allegiance(Myself,GOODCUTOFF)', '[GOODCUTOFF]', '[EVILCUTOFF]'))   # (test, own side, enemies' side)
 
 
+# More tactics (task difficulty-smarter-enemies-more-build; the user's picks of 2026-12-12 in
+# difficulty-smarter-enemies-more), each its own Difficulty-gated block as above (GemRB 0.9.5 behaviour of each
+# trigger in .okf/engine/gemrb-facts.md "Enemy tactics"):
+#   7 interrupt casters (Hard, Hideous): an enemy within INTERRUPT_REACH that is casting (stance IE_ANI_CAST,
+#     AnimState; GemRB's SpellCast trigger only fires once the cast is done) is the target of attacks and
+#     single-target spells before any other (a hit can spoil the cast).
+#   8 call for help (Hard, Hideous): the first time a creature sees an enemy it shouts (Shout(SHOUT_ID), GemRB's
+#     fixed hearing radius); one of its side that hears it and sees no enemy walks to the shouter.
+#   9 heal item (Hideous): below POTION_PCT % HP, a creature carrying one of HEAL_ITEMS uses it on itself, once.
+#     No port item heals on use yet (DS potions and fruit convert with no ability): HEAL_ITEMS stays empty until
+#     difficulty-hideous-enemy-fruit makes them.
+#   10 finish the helpless (Hideous): an enemy asleep, stunned, helpless or held (StateCheck HELPLESS_STATES, stat
+#     IE_HELD) is the target before tactic 1's wounded.
+#   11 archers keep range (Hard, Hideous): with a ranged weapon equipped (IsWeaponRanged) and an enemy within
+#     STEP_RANGE, run from it for STEP_TIME s, then shoot; again at most every ARCHER_WAIT s.
+#   12 guard the caster (Hideous): one of its side within GUARD_REACH is casting (monsters have no class levels,
+#     so the cast stance marks a caster) and an enemy is within GUARD_CLOSE of it: attack that enemy.
+#   13 skip wasted spells (Hard, Hideous): a disabling spell (WASTED) does not roll, or is not cast at a picked
+#     target, when the target already suffers it. Every castable spell goes at an enemy (castable drops buffs), so
+#     there is no self buff to skip.
+#   14 spread out (Hideous): when its nearest enemy, out of its reach, already has two of its side within
+#     SPREAD_REACH, attack the second nearest enemy instead.
+# GLOBAL counters: DSTINT, DSTSHT (shouts), DSTHRD (answers), DSTPOT, DSTHLP, DSTARC, DSTGRD, DSTWST, DSTSPR.
+INTERRUPT_REACH = 12                        # about 4 DS cells
+CAST_STANCE = 2                             # IE_ANI_CAST (CharAnimations.h): the stance during the casting time
+SHOUT_ID = 77                               # Heard() id of tactic 8 (no other script shouts)
+POTION_PCT = 35
+HEAL_ITEMS = {'ds1': (), 'ds2': ()}         # heal-on-use item resrefs (none yet, see tactic 9)
+HELPLESS_STATES = 0x29                      # STATE_SLEEP | STATE_STUNNED | STATE_HELPLESS (ie_stats.h)
+IE_HELD = 58                                # stats: set by Hold (opcodes 175, 185), not a state bit
+ARCHER_WAIT = 6
+GUARD_REACH, GUARD_CLOSE = 15, 8
+SPREAD_REACH = 5                            # Range units: next to the enemy
+HELD = 'CheckStatGT({},0,%d)' % IE_HELD
+WASTED = {'ds1': {87: HELD, 79: 'StateCheck({},4)', 96: 'StateCheck({},262144)'},   # STATE_PANIC, STATE_BLIND
+          'ds2': {64: HELD}}
+
+
 def nth_enemy(n):
     return f'{NTH[n - 1]}EnemyOf(Myself)'
 
 
+def nth_own(n, own):
+    return own if n == 1 else f'{NTH[n - 1]}({own})'
+
+
 def picked_targets():
-    """Tactics 1 and 2, in priority order: [(triggers, the enemy, [counter actions])]. Each use is its own
+    """Tactics 7, 10, 1 and 2, in priority order: [(triggers, the enemy, [counter actions])]. Each use is its own
     non-Continue block (attack_blocks, the cast loop), never a target variable set by an always-matching Continue
     block: GemRB's pass returns at the first matching block when it is the last-run one and the creature is busy
     (GameScript::Update), so such a head block would stall the whole script while the creature attacks or casts."""
     out = []
+    for n in range(1, len(NTH) + 1):
+        e = nth_enemy(n)
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        out.append(([HARD_UP, f'Detect({e})', f'Range({e},{INTERRUPT_REACH})', f'AnimState({e},{CAST_STANCE})'], e,
+                    ['IncrementGlobal("DSTINT","GLOBAL",1)'] + far))
+    for n in range(1, len(NTH) + 1):
+        e = nth_enemy(n)
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        for state in (f'StateCheck({e},{HELPLESS_STATES})', HELD.format(e)):
+            out.append(([HIDEOUS, f'Detect({e})', f'HPGT({e},0)', state], e,
+                        ['IncrementGlobal("DSTHLP","GLOBAL",1)'] + far))
     for n in range(1, len(NTH) + 1):
         e = nth_enemy(n)
         far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
@@ -335,6 +390,75 @@ def retreat_blocks():
                       'Exists(NearestEnemyOf(Myself))'],
                      [f'RunAwayFrom(NearestEnemyOf(Myself),{RETREAT_TIME * 15})']))
     return out
+
+
+def shout_blocks(gate):
+    """Tactic 8: shout once on first sight of an enemy; one of its side that hears it and sees none walks over."""
+    out = []
+    for side, own, _ in SIDES:
+        out.append(block([HARD_UP, *gate, side, 'Global("DSSHOUT","LOCALS",0)', SEE_ENEMY],
+                         ['SetGlobal("DSSHOUT","LOCALS",1)', 'IncrementGlobal("DSTSHT","GLOBAL",1)',
+                          f'Shout({SHOUT_ID})', 'Continue()']))
+        out.append(block([HARD_UP, side, f'Heard({own},{SHOUT_ID})', f'!{SEE_ENEMY}'],
+                         ['IncrementGlobal("DSTHRD","GLOBAL",1)', 'MoveToObject(LastHeardBy(Myself))']))
+    return out
+
+
+def potion_blocks(game):
+    """Tactic 9: once, below POTION_PCT % HP, use a carried heal item on itself."""
+    return [block([HIDEOUS, SEE_ENEMY, 'Global("DSPOT","LOCALS",0)', f'HPPercentLT(Myself,{POTION_PCT})',
+                   f'HasItem("{r}",Myself)'],
+                  ['SetGlobal("DSPOT","LOCALS",1)', 'IncrementGlobal("DSTPOT","GLOBAL",1)', 'StopMoving()',
+                   f'UseItem("{r}",Myself)']) for r in HEAL_ITEMS[game]]
+
+
+def archer_blocks(gate):
+    """Tactic 11: a ranged weapon equipped and an enemy close: run from it for STEP_TIME s, at most every
+    STEP_TIME + ARCHER_WAIT s."""
+    enemy = 'NearestEnemyOf(Myself)'
+    return [block([HARD_UP, *gate, 'IsWeaponRanged(Myself)', SEE_ENEMY, f'Range({enemy},{STEP_RANGE})',
+                   '!GlobalTimerNotExpired("DSARCW","LOCALS")'],
+                  [f'SetGlobalTimer("DSARCW","LOCALS",{STEP_TIME + ARCHER_WAIT})',
+                   f'SetGlobalTimer("DSARCT","LOCALS",{STEP_TIME})', 'IncrementGlobal("DSTARC","GLOBAL",1)',
+                   'Continue()']),
+            block([HARD_UP, 'GlobalTimerNotExpired("DSARCT","LOCALS")', SEE_ENEMY],
+                  [f'RunAwayFrom({enemy},{STEP_TIME * 15})'])]
+
+
+def guard_blocks(gate):
+    """Tactic 12: one of its 3 nearest of its side within GUARD_REACH casting, an enemy within GUARD_CLOSE of it
+    (NextTriggerObject makes the ally the Sender): attack that enemy."""
+    out = []
+    for side, own, _ in SIDES:
+        for n in range(1, 4):
+            a = nth_own(n, own)
+            out.append(block([HIDEOUS, *gate, side, f'Range({a},{GUARD_REACH})', f'AnimState({a},{CAST_STANCE})',
+                              f'NextTriggerObject({a})', f'Range(NearestEnemyOf(Myself),{GUARD_CLOSE})',
+                              f'Detect(NearestEnemyOf({a}))'],
+                             ['IncrementGlobal("DSTGRD","GLOBAL",1)', f'Attack(NearestEnemyOf({a}))']))
+    return out
+
+
+def spread_blocks(gate):
+    """Tactic 14: the nearest enemy out of reach with two of its side next to it: attack the second nearest."""
+    e1, e2 = nth_enemy(1), nth_enemy(2)
+    return [block([HIDEOUS, *gate, side, SEE_ENEMY, f'!Range({e1},{SPREAD_REACH})', f'NextTriggerObject({e1})',
+                   f'Range(SecondNearest({own}),{SPREAD_REACH})', f'Detect({e2})'],
+                  ['IncrementGlobal("DSTSPR","GLOBAL",1)', 'IncrementGlobal("DSTATK","GLOBAL",1)', f'Attack({e2})'])
+            for side, own, _ in SIDES]
+
+
+def wasted_blocks(s, game, aimed):
+    """Tactic 13: spell s does not roll when its target already suffers it (the nearest enemy; an area spell's
+    fallback target when it rolled for that one)."""
+    if s not in WASTED[game]:
+        return []
+    who = [(f'Global("{aim_var(s)}","LOCALS",0)', 'NearestEnemyOf(Myself)'),
+           (f'Global("{aim_var(s)}","LOCALS",2)', AIM2)] if aimed else [('', 'NearestEnemyOf(Myself)')]
+    return [block([HARD_UP, 'Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",0)'] + ([c] if c else []) +
+                  [WASTED[game][s].format(t)],
+                  [f'SetGlobal("{roll(s)}","GLOBAL",0)', 'IncrementGlobal("DSTWST","GLOBAL",1)', 'Continue()'])
+            for c, t in who]
 
 
 def step_blocks(sids, game):
@@ -576,6 +700,7 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
+    out += shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
         out += mons_blocks(gate)
@@ -601,6 +726,7 @@ def baf(game='ds1'):
             # tactic 6: on Hideous the score is the weight itself (the most a roll can give)
             out.append(block([HIDEOUS] + cond + aim, [f'SetGlobal("{roll(s)}","GLOBAL",{w[s] + 1})', *mark,
                                                       'Continue()']))
+        out += wasted_blocks(s, game, bool(area_reach(s, game)))
     for i, s in enumerate(sids):
         cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",{floor})']
         cond += [f'GlobalsGT("{roll(s)}","{roll(t)}")' for t in sids[:i]]
@@ -614,13 +740,17 @@ def baf(game='ds1'):
             out.append(block([f'Detect({AIM2})', f'Global("DSPICK","LOCALS",{s})', f'Global("{aim_var(s)}","LOCALS",2)'],
                              cast_actions(s, AIM2, ['IncrementGlobal("DSAIM2","GLOBAL",1)'])))
         elif not touch(s, game):            # tactics 1 and 2: the picked target
+            waste = [f'!{WASTED[game][s].format("{}")}'] if s in WASTED[game] else []   # tactic 13
             for conds, e, count in picked_targets():
-                out.append(block([f'Global("DSPICK","LOCALS",{s})'] + conds, cast_actions(s, e, count)))
+                out.append(block([f'Global("DSPICK","LOCALS",{s})'] + conds + [w_.format(e) for w_ in waste],
+                                 cast_actions(s, e, count)))
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids)
+    out += archer_blocks(gate) + guard_blocks(gate)
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
+    out += spread_blocks(gate)
     out.append(block(gate + [SEE_ENEMY], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
@@ -718,9 +848,10 @@ def selftest():
         psi_touch = 2 * sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
         areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
         single = [s for s in castable(game) if not touch(s, game) and not area_reach(s, game)]
-        # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 2 picks x 5 targets per single-target one
-        # (+1 per area spell: the fallback cast at the second nearest enemy)
-        assert text.count(' SpellRES(') == len(castable(game)) + heals + 21 * len(areas) + 10 * len(single)
+        # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 5 picks (casting, 2 helpless, wounded,
+        # caster) x 5 targets per single-target one (+1 per area spell: the fallback cast at the second nearest enemy)
+        assert len(picked_targets()) == 25
+        assert text.count(' SpellRES(') == len(castable(game)) + heals + 21 * len(areas) + 25 * len(single)
         # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too;\n        # each roll block has a tactic-6 copy
         # roll blocks: one per range band (range_conds) and aim (area_conds), each with a tactic-6 copy
         aims = {s: [r + a for r in range_conds(s, game) for a in area_conds(s, game)] for s in castable(game)}
@@ -730,7 +861,7 @@ def selftest():
         # area_conds: 2 NextTriggerObject and 1 !Range(SecondNearest..) per area spell, twice (the tactic-6 copy of each roll\n        # block); aimed casts: 8 and 4
         area_sids = [s for s in castable(game) if area_reach(s, game)]
         assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == \
-            8 * len(areas) + 2 * sum(len(aims[s]) for s in area_sids) and \
+            8 * len(areas) + 2 * sum(len(aims[s]) for s in area_sids) + len(SIDES) and \
             text.count('!Range(SecondNearestEnemyOf(Myself),') == \
             4 * len(areas) + 6 * sum(len(range_conds(s, game)) for s in area_sids)
         # fallback target: its aim check per band and aim (both tactic copies) beside the aimed casts' 8, its
@@ -763,10 +894,20 @@ def selftest():
                 del DS2_PORT_WEIGHTS[30]
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
-            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \
+            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK', 'DSTINT', 'DSTHLP',
+                                    'DSSHOUT', 'DSTHRD', 'DSPOT', 'DSARC', 'DSTGRD', 'DSTWST', 'DSTSPR',
+                                    'AnimState', 'Heard(', 'IsWeaponRanged')) or \
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
+        # tactic 9 with a stand-in heal item: one gated block; tactic 13: each wasted spell is castable
+        assert all(s in castable(game) for s in WASTED[game]), WASTED[game]
+        HEAL_ITEMS[game] = HEAL_ITEMS[game] + ('DSTEST',)
+        try:
+            pot = [b for b in baf(game).split('END\n') if 'UseItem("DSTEST",Myself)' in b]
+            assert len(pot) == 1 and HIDEOUS in pot[0], pot
+        finally:
+            HEAL_ITEMS[game] = HEAL_ITEMS[game][:-1]
         # tactic 6: with every score at weight + 1, the P blocks pick the heaviest spell (the earliest on a tie)
         w, sids = weights(game), castable(game)
         for have in ([9, 19, 28, 46, 59], [9, 19]) if game == 'ds1' else ([9, 54, 37, 29],):

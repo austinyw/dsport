@@ -221,3 +221,5 @@
 0x40E7 ForceMarkedSpell(I:Spell*Spell)
 0x40E8 IsRotation(O:Object*,I:Value*)
 0x40E9 IsPlayerNumber(O:Object*,I:Value*)
+0x40EA AnimState(O:Object*,I:State*)
+0x40EB IsWeaponRanged(O:Object*)

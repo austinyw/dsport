@@ -1,0 +1,166 @@
+{
+ "name": "difficulty_tactics_more",
+ "about": "Hard and Hideous enemy tactics 7-14 (task difficulty-smarter-enemies-more-build, tools/dscombat.py 'More tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each tactic runs once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous 4), where it counts. 7 DSTINT: Player1 casts Magic Missile (SpellNoDecRES) with an Animated Statue (D1C00035) beside it. 8 DSTSHT/DSTHRD: a statue 250 px off sees the party and shouts, one 650 px off sees none and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 11 DSTARC: a statue with a bow in a weapon slot and arrows in the quiver (GemRB.CreateItem, EquipRanged) beside the party. 12 DSTGRD: caster DS14 casts at the party next to it, a statue 140 px off guards it. 13 DSTWST: DS14 with Hold Person learnt (GemRB.LearnSpell) and the nearest PC held. 14 DSTSPR: two statues next to Player1, a third behind them. Tactic 9 (heal item) has no scenario yet: no port item heals on use (difficulty-hideous-enemy-fruit).",
+ "start": {
+  "area": "D1RG1E",
+  "pos": [
+   1704,
+   408
+  ],
+  "pre_globals": {
+   "DS_AREA": 1030,
+   "PA2639_1": 1
+  }
+ },
+ "timeout": 300,
+ "steps": [
+  {
+   "wait": 1000
+  },
+  {
+   "py": "import GemRB, DSHarness\nCOUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK')\ndef _names():\n    out, miss, gid = {}, 0, 10000\n    while miss < 3000:\n        gid += 1\n        try:\n            out[gid] = GemRB.GetPlayerName(gid, 2).lower()\n            miss = 0\n        except RuntimeError:\n            miss += 1\n    return out\nPARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}\ndef _clear():\n    for gid, n in _names().items():\n        if n not in PARTY:\n            GemRB.ExecuteString('DestroySelf()', gid)\ndef _phase(level):\n    _clear()\n    GemRB.SetVar('Difficulty Level', level)\n    for pc in range(1, GemRB.GetPartySize() + 1):\n        for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):\n            GemRB.SetPlayerStat(pc, st, v)\n    for v in COUNTERS:\n        GemRB.SetGlobal(v, 'GLOBAL', 0)\ndef _mk(cre, off):\n    before = set(_names())\n    GemRB.ExecuteString('CreateCreatureObjectOffset(\"%s\",Player1,[%s])' % (cre, off), 1)\n    new = [g for g in _names() if g not in before]\n    assert len(new) == 1, (cre, new)\n    gid = new[0]\n    for st, v in ((83, 1), (1, 999), (0, 999)):\n        GemRB.SetPlayerStat(gid, st, v)\n    GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)\n    return gid\ndef _show(tag):\n    n = {v: GemRB.GetGameVar(v) for v in COUNTERS}\n    print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)\n    return n\nDSHarness._phase, DSHarness._mk, DSHarness._show = _phase, _mk, _show\n_clear()\nprint('DSHARNESS party', sorted(PARTY))",
+   "label": "helpers; every other creature removed",
+   "time": 1500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\nDSHarness._mk('D1C00035', '40.0')\nfor i in range(12):\n    GemRB.ExecuteString('SpellNoDecRES(\"DSSP009\",NearestEnemyOf(Myself))', 1)",
+   "time": 8000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced interrupt')\nassert n['DSTINT'] == 0, n",
+   "label": "Balanced: interrupt: DSTINT stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(3)\nDSHarness._mk('D1C00035', '40.0')\nfor i in range(12):\n    GemRB.ExecuteString('SpellNoDecRES(\"DSSP009\",NearestEnemyOf(Myself))', 1)",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTINT\",\"GLOBAL\",0)",
+   "timeout": 12000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard interrupt')\nassert n['DSTINT'] > 0, n",
+   "label": "Hard: the monster attacks the casting Player1 (tactic 7)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\nDSHarness._mk('D1C00035', '250.0')\nDSHarness._mk('D1C00035', '650.0')",
+   "time": 6000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced shout')\nassert n['DSTHRD'] == 0, n",
+   "label": "Balanced: shout: DSTHRD stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(3)\nDSHarness._mk('D1C00035', '250.0')\nDSHarness._mk('D1C00035', '650.0')",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTHRD\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard shout')\nassert n['DSTHRD'] > 0, n\nassert n['DSTSHT'] > 0, n",
+   "label": "Hard: the first monster shouts, the far one hears it and comes (tactic 8)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\nDSHarness._mk('D1C00035', '40.0')\nGemRB.SetPlayerStat(2, 58, 1)",
+   "time": 6000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced helpless')\nassert n['DSTHLP'] == 0, n",
+   "label": "Balanced: helpless: DSTHLP stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(4)\nDSHarness._mk('D1C00035', '40.0')\nGemRB.SetPlayerStat(2, 58, 1)",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTHLP\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous helpless')\nassert n['DSTHLP'] > 0, n",
+   "label": "Hideous: the monster attacks the held Player2 (tactic 10)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\ng = DSHarness._mk('D1C00035', '40.0')\nfor res, slot in (('DI01017', 11), ('DI01070', 14)):\n    GemRB.CreateItem(g, res, slot, 20)\nGemRB.ExecuteString('EquipRanged()', g)\nprint('DSHARNESS archer equipped', GemRB.GetEquippedQuickSlot(g))",
+   "time": 6000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced archer')\nassert n['DSTARC'] == 0, n",
+   "label": "Balanced: archer: DSTARC stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(3)\ng = DSHarness._mk('D1C00035', '40.0')\nfor res, slot in (('DI01017', 11), ('DI01070', 14)):\n    GemRB.CreateItem(g, res, slot, 20)\nGemRB.ExecuteString('EquipRanged()', g)\nprint('DSHARNESS archer equipped', GemRB.GetEquippedQuickSlot(g))",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTARC\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard archer')\nassert n['DSTARC'] > 0, n",
+   "label": "Hard: the archer steps back from the enemy next to it (tactic 11)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\nDSHarness._mk('D1C00014', '40.0')\nDSHarness._mk('D1C00035', '140.0')",
+   "time": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced guard')\nassert n['DSTGRD'] == 0, n",
+   "label": "Balanced: guard: DSTGRD stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(4)\nDSHarness._mk('D1C00014', '40.0')\nDSHarness._mk('D1C00035', '140.0')",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTGRD\",\"GLOBAL\",0)",
+   "timeout": 14000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, n",
+   "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\ng = DSHarness._mk('D1C00014', '40.0')\nGemRB.LearnSpell(g, 'DSSP087', 8)\nGemRB.SetPlayerStat(1, 58, 1)",
+   "time": 8000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced wasted')\nassert n['DSTWST'] == 0, n",
+   "label": "Balanced: wasted: DSTWST stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(3)\ng = DSHarness._mk('D1C00014', '40.0')\nGemRB.LearnSpell(g, 'DSSP087', 8)\nGemRB.SetPlayerStat(1, 58, 1)",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTWST\",\"GLOBAL\",0)",
+   "timeout": 12000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard wasted')\nassert n['DSTWST'] > 0, n",
+   "label": "Hard: Hold is not rolled at the held nearest PC (tactic 13)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)\nfor off in ('25.0', '0.25', '140.0'):\n    DSHarness._mk('D1C00035', off)",
+   "time": 6000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('balanced spread')\nassert n['DSTSPR'] == 0, n",
+   "label": "Balanced: spread: DSTSPR stays 0"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(4)\nfor off in ('25.0', '0.25', '140.0'):\n    DSHarness._mk('D1C00035', off)",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTSPR\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, n",
+   "label": "Hideous: the third monster goes for the second nearest PC (tactic 14)"
+  }
+ ]
+}
