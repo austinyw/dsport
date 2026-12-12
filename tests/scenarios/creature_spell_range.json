@@ -1,0 +1,28 @@
+{
+  "name": "creature_spell_range",
+  "about": "DSCOMBAT rolls a spell only with the nearest enemy within the spell's SPL range (tools/dscombat.py range_conds; task creature-spell-range-stepback, DS TrySpells). In D1RG1E (no other caster, so the shared GLOBAL scratch rolls DSR<id> are this creature's alone) Mehtar (D1C00076, level 7, spell set 6: Cause Fear 79 w19, range 22 units = 352 px; Hold Person 87 w15, range 150, past sight; Cause Blindness or Deafness 96, touch) is created 420 px left of the party (pregen party 1, 26 Range units) and made hostile. Its first round comes at once: block R zeroes every DSR (DSR079 was set to 99 first), Hold Person rolls (DSR087 > 0) and Cause Fear does not (DSR079 stays 0: its roll block needs Range(NearestEnemyOf(Myself),22)), so no Cause Fear is cast (DSC079 0). Ungated, Cause Fear would roll too and win about half of the rounds. Mehtar then closes in (its Attack); once the PC is within Cause Fear's range it rolls Cause Fear (DSR079 > 0).",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nGemRB.SetGlobal('DSR079', 'GLOBAL', 99)\nGemRB.SetGlobal('DSR087', 'GLOBAL', 0)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00076\",Player1,[-420.0])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS76\")", "label": "Mehtar (D1C00076, set 6) is created"},
+    {"do": "ChangeEnemyAlly(\"DS76\",ENEMY)", "who": 0},
+    {"expect": "Allegiance(\"DS76\",ENEMY)", "label": "Mehtar is hostile"},
+    {"until": "GlobalGT(\"DSR087\",\"GLOBAL\",0)", "timeout": 8000},
+    {"py": "import GemRB\nprint('DSHARNESS far round', {v: GemRB.GetGameVar(v) for v in ('DSR079', 'DSR087', 'DSR096', 'DSC079', 'DSC087')})"},
+    {"expect": ["GlobalGT(\"DSR087\",\"GLOBAL\",0)", "Global(\"DSR079\",\"GLOBAL\",0)"], "label": "first round, PC 420 px away: Hold Person rolled, Cause Fear (range 352 px) did not (block R zeroed its 99)"},
+    {"expect": "Global(\"DSC079\",\"GLOBAL\",0)", "label": "no Cause Fear cast while the PC is out of its range"},
+    {"shot": "far"},
+    {"until": "GlobalGT(\"DSR079\",\"GLOBAL\",0)", "timeout": 60000},
+    {"py": "import GemRB\nprint('DSHARNESS near round', {v: GemRB.GetGameVar(v) for v in ('DSR079', 'DSR087', 'DSR096', 'DSC079', 'DSC087')})"},
+    {"expect": "GlobalGT(\"DSR079\",\"GLOBAL\",0)", "label": "with the PC within Cause Fear's range it rolled"},
+    {"shot": "near"}
+  ]
+}

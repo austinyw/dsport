@@ -51,6 +51,44 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
+# Free-commit cap (build-pool-commit-cap): each pool worker peaks at about WORKER_PEAK_GB of commit (DS2
+# workers measured 0.8 GB at start, 1.2-2.1 GB in the dialog drains, 2026-12-11), and COMMIT_RESERVE_GB
+# stays free for harness gemrb.exe runs (commit exhaustion kills them with 0xC0000409).
+WORKER_PEAK_GB = 2.0
+COMMIT_RESERVE_GB = 16
+
+
+def free_commit_gb():
+    """Free commit memory (GlobalMemoryStatusEx ullAvailPageFile) in GB, or None off Windows."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile',
+                                              'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
+                                              'ullAvailExtendedVirtual')]
+    st = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+        return None
+    return st.ullAvailPageFile / 2**30
+
+
+def pool_workers(free_gb=None):
+    """Workers for a Stage A pool, read when the pool opens: BUILD_WORKERS, lowered so that the workers'
+    peak commit plus COMMIT_RESERVE_GB fits in the free commit. DS_JOBS overrides (no memory cap)."""
+    if 'DS_JOBS' in os.environ:
+        return BUILD_WORKERS
+    if free_gb is None:
+        free_gb = free_commit_gb()
+    if free_gb is None:
+        return BUILD_WORKERS
+    n = max(1, min(BUILD_WORKERS, int((free_gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
+    if n < BUILD_WORKERS:
+        print(f'build pool: {n} workers, not {BUILD_WORKERS} ({free_gb:.1f} GB commit free, '
+              f'{COMMIT_RESERVE_GB} GB reserved, {WORKER_PEAK_GB} GB per worker)', flush=True)
+    return n
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
@@ -231,7 +269,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
-    pool_cm = driver.open_pool(ctx, BUILD_WORKERS) if BUILD_WORKERS > 1 else contextlib.nullcontext()
+    workers = pool_workers()
+    pool_cm = driver.open_pool(ctx, workers) if workers > 1 else contextlib.nullcontext()
     with pool_cm as pool:
         ctx._pool = pool
         try:
@@ -581,7 +620,8 @@ def compile_game(lay=paths.DS1):
     # (G3300001 showed "Continue" and "End dialog"; found by tools/roundtrip.py, 2026-12-08).
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
-    pool_cm = ProcessPoolExecutor(max_workers=BUILD_WORKERS) if BUILD_WORKERS > 1 else contextlib.nullcontext()
+    workers = pool_workers()
+    pool_cm = ProcessPoolExecutor(max_workers=workers) if workers > 1 else contextlib.nullcontext()
     with pool_cm as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)

@@ -8,7 +8,7 @@ usage: kb.py WORDS... [--src dsport|gemrb|doc|pitfalls ...] [-n N] [--tasks]
        kb.py --for-task SLUG [-n N]     search with the task's title, tags and touches
        kb.py --read-first SLUG          the READ FIRST lines session.py start prints for the task
        kb.py --section PATH[:LINE]      one doc section: from LINE to the next heading of its level, at most 80
-                                        lines then a `more:` line; PATH "Heading" by heading; PATH:L1,L2 or
+                                        lines or 6000 characters (whole lines) then a `more:` line; PATH "Heading" by heading; PATH:L1,L2 or
                                         --bullets prints just the bullets at those lines
        kb.py --selftest
 
@@ -439,7 +439,9 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
 
 
 SECTION_MAX = 80   # most lines --section prints before a `more:` tail (kb-section-reader, 2026-12-06)
-BULLET_MAX = 30    # most lines per bullet in the PATH:L1,L2 form (pitfalls.md READ FIRST lines)
+SECTION_CHARS = 6000   # and most characters (~1500 tokens; kb-section-output-size, 2026-12-11: 367 of 380 logged
+                       # calls were under 80 lines, the size came from 2-4 k-character paragraph lines)
+BULLET_MAX = 30   # most lines per bullet in the PATH:L1,L2 form (pitfalls.md READ FIRST lines)
 _HEAD = re.compile(r'(#{1,6})\s')
 _ITEM = re.compile(r'(\s*)(?:[-*+]|\d+[.)])\s')
 
@@ -458,7 +460,50 @@ def _levels(lines, start):
     return out
 
 
-def section(spec, heading=None, cap=SECTION_MAX, bullets=False):
+BRIEF_SKIP = re.compile(r'(context|results?|findings|progress|outcome|log|history|notes|status|done)$', re.I)
+BRIEF_CHARS = 6000
+RESULT = re.compile(r'\*\*(result|outcome|findings|progress)\b', re.I)
+
+
+def task_brief(p, show=None):
+    """Lines `session.py start` prints for the claimed task (task-file-read-share, 2026-12-11: the worker's own
+    first whole read of its task file was 53% of task-file read tokens): the body without frontmatter and title,
+    with reference sections (Context, Result, Findings, ...) and anything past BRIEF_CHARS cut to a one-line
+    `kb.py --section` pointer. Verifier sections are always printed in full."""
+    lines = _read(p)
+    if not lines:
+        return []
+    show = show or _show(p)
+    start = _meta(lines)[2]
+    heads = sorted(i for i, lv in _levels(lines, start).items() if lv == 2)
+    bounds = [start] + heads + [len(lines)]
+    out, used = [f'TASK {show} (~{sum(len(s) + 1 for s in lines) // 4} tok whole; below is what to act on, '
+                 f'read a cut section only by its --section line, never the whole file)'], 0
+    for a, b in zip(bounds, bounds[1:]):
+        body = lines[a:b]
+        if a not in heads:                             # preamble: drop the # title line
+            body = [s for s in body if not s.startswith('# ')]
+            if not ''.join(body).strip():
+                continue
+        name = re.sub(r'\s*\(.*', '', lines[a].lstrip('#').strip()) if a in heads else ''
+        size = sum(len(s) + 1 for s in body)
+        verifier = name.lower().startswith('verifier')
+        if a in heads and not verifier and (BRIEF_SKIP.match(name) or used + size > BRIEF_CHARS):
+            out.append(f'{lines[a].strip()}  [{b - a} lines cut: tools/kb.py --section {show}:{a + 1}]')
+            continue
+        res = next((k for k, s in enumerate(body) if RESULT.match(s)), None)   # an inline **Result ...** log
+        if res is not None and not verifier:
+            out += [s for s in body[:res] if s.strip()]
+            out.append(f'{body[res][:60].strip()}...  [{len(body) - res} lines cut: '
+                       f'tools/kb.py --section {show}:{a + res + 1}]')
+            used += sum(len(s) + 1 for s in body[:res])
+            continue
+        used += size
+        out += [s for s in body if s.strip()]
+    return out
+
+
+def section(spec, heading=None, cap=SECTION_MAX, bullets=False, chars=SECTION_CHARS):
     """Lines to print for `--section PATH[:LINE] [HEADING]` (kb-section-reader). LINE (1-based) starts the window
     and it runs to the next heading of the same or higher level than the heading that holds LINE, so a READ FIRST
     `path:line` (a heading line) gives that whole section and a `more:` line continues it; an H1 (the page title)
@@ -510,7 +555,11 @@ def section(spec, heading=None, cap=SECTION_MAX, bullets=False):
     # an H1 is the page title: its "section" is the intro up to the next heading, not the whole page
     end = next((h for h in sorted(lv) if h > i and (level <= 1 or lv[h] <= level)), len(lines))
     title = lines[owner].lstrip('#').strip() if owner is not None else _title(path)
-    stop = min(end, i + cap)
+    stop, size = i + 1, len(lines[i])   # whole lines, at least one; then the line cap and the character cap
+    while stop < min(end, i + cap) and size + len(lines[stop]) <= chars:
+        size += len(lines[stop]) + 1
+        stop += 1
+    stop = min(stop, end)
     out = ['== %s:%d-%d  %s' % (show, i + 1, end, title)] + lines[i:stop]
     if stop < end:
         out.append('more: tools/kb.py --section %s:%d  (%d more lines in this section)' % (show, stop + 1, end - stop))
@@ -539,12 +588,24 @@ def selftest():
         check(section(p + ':7')[1:3], ['a1', '```'], 'mid-section start')
         r = section(p + ':6', cap=3)
         check(r[1:4] + [r[4].split('  ')[0]], ['## A', 'a1', '```', 'more: tools/kb.py --section %s:9' % _show(p)], 'cap')
+        r = section(p + ':6', chars=10)
+        check(r[1:4] + [r[4].split('  ')[0]], ['## A', 'a1', '```', 'more: tools/kb.py --section %s:9' % _show(p)], 'char cap')
+        check(section(p + ':6', chars=1)[1:2] + [section(p + ':6', chars=1)[2].split('  ')[0]],
+              ['## A', 'more: tools/kb.py --section %s:7' % _show(p)], 'char cap keeps one whole line')
         check(section(p + ':15,17'), ['== %s:15' % _show(p), '- one', '  more one', '== %s:17' % _show(p), '- two'],
               'bullets')
         check(section(p + ':17', bullets=True), ['== %s:17' % _show(p), '- two'], 'one bullet (--bullets)')
         check(_cmd(p, 13), '  (read: tools/kb.py --section %s:12)' % _show(p), 'READ FIRST command from the heading')
         check(section(p + ':99')[0].endswith('past the end (18 lines)'), True, 'past end')
         check(section(p, 'zzz')[0].startswith('no heading'), True, 'missing heading')
+        t = os.path.join(d, 't.md')
+        with open(t, 'w', encoding='utf-8') as f:
+            f.write('---\ntitle: T\n---\n# T\n**Opened:** x\n## Context\nc\n## Do\n- d\n## Done when\nw\n'
+                    '**Result (agent):** r\n- r2\n## Verifier\nv\n')
+        check(task_brief(t, 't.md')[1:], ['**Opened:** x', '## Context  [2 lines cut: tools/kb.py --section t.md:6]',
+                                          '## Do', '- d', '## Done when', 'w',
+                                          '**Result (agent):** r...  [2 lines cut: tools/kb.py --section t.md:12]',
+                                          '## Verifier', 'v'], 'task brief')
     facts = os.path.join(roots()['dsport'], 'engine', 'gemrb-facts.md')
     if os.path.isfile(facts):    # the PER_ENTRY gate on the real file (read-first-ui-mix-facts-misfire)
         check(entry_hit(facts, 'darksun override scenarios ui mix journal window frame'.split())[0], 0,

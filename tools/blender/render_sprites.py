@@ -1229,4 +1229,5 @@ def main():
           'engine', lit, 'anchor', anchor, 'gear', ' '.join(gear) or 'none')
 
 
-main()
+if __name__ == '__main__':      # clip_trial.py imports the figure, camera and scene from here
+    main()

@@ -23,9 +23,9 @@ DS2 packs several maps (outdoors, buildings, floors) onto one 128x98-cell region
 ## How the table is built
 - **Sites**: every REQUEST 33 in all 350 GPL and MAS chunks, decoded by `gplir` (the translator's IR; `extract/ds2/gpl` has only the chunks that disassemble cleanly). 92 sites; the DS2 build reaches 59 of them today (the `MAP_BORDER` TODO lines in the region BAFs), all 92 are in the table.
 - **Literal borders** (most sites; GPL 81's 24 rooms and GPL 96's 12 are `COMPARE(gnum[60])` tables of literal REQUEST 33s): read directly.
-- **Computed borders**: the `lbignum` arguments are expanded through their SETs to the `lnum` corners (`lbignum[0] = lnum[6]*1000 + lnum[7]`; the size is `x2-x1+1` in GPL 4/38/119/241 but `x2-x1` in GPL 100). The corners come from "runs" of `SET(var, literal)`: each run that sets them (over the constants its routine set before) is one case. Inside `COMPARE(x)` / `IFCOMPARE(v)` the case also sets `x = v` (GPL 100's picture is the selector `gnum[26]`).
+- **Computed borders**: the `lbignum` arguments are expanded through their SETs to the `lnum` corners (`lbignum[0] = lnum[6]*1000 + lnum[7]`; the size is `x2-x1+1` in GPL 4/38/119/241 but `x2-x1` in GPL 100). The corners come from "runs" of `SET(var, literal)`: each run that sets them (over the constants its routine set before) is one case. Inside `COMPARE(x)` / `IFCOMPARE(v)` the case also sets `x = v` (GPL 100's picture is the selector `gnum[26]`).  A run followed by a `CALL_LOCAL` also takes the constants the unconditional runs of the called routine set (ds2-submap-tree-tops, 2026-12-11: GPL 30's tree handlers set `lnum[0..4]`, the called routine 181 sets `lnum[5..6]` = 0, 14 and calls the border; before this only the last tree resolved).
 - **Pictures away from the border** (ds2-submap-picture-gaps, 2026-12-10): the picture is the REQUEST 34 next to the REQUEST 33, else (1) the first later REQUEST 34 in the same routine whose argument is a local the case's run sets (GPL 313: `lnum[2]`); (2) for a border inside a room table `COMPARE(x)` case `v`, `v` itself when the chunk shows `REQUEST(34, .., x)` (GPL 81/96/327 after the table's `CMPEND`, GPL 119 after its room search loop); (3) for a computed border, every literal REQUEST 34 after the run's `CALL_LOCAL` into the border's routine, up to its routine's return or the next case's corners (GPL 244: both branches' pictures). All 37 pictures this adds fit their rect's aspect within 2x. Where GPL 4 and GPL 119 disagree on D2RG41's 0,0+42,22 (bmp 2 vs 1), 21726 (110x51) is the one shaped like the room and is picked as the lowest number.
-- **Pictures no site shows**: D2RG39's 21525 and 21527-21535 (GPL 287 sets its borders through `gbignum[14/15]` and shows no picture; only MAS 57's bmp 1), D2RG36's 21452-21453, D2RG3B's 21575, region 0 (20104-20107) and 0x4A (21950-21952): no REQUEST 34 anywhere names them. D2RG01's 20131-20133 are GPL 30's tree tops (a run sets x and the picture, then calls a routine that sets y 0..14), rects no sub-map has yet; D2RG3D's 21625/21626 come from MAS 61's init (no border: the region picture, before/after `gflag[442]`), like D2RG32's 21350. D2RG3A (2155x) and D2RG45 (2182x) have pictures named by their room tables but none exist in RESOURCE.GFF.
+- **Pictures no site shows**: D2RG39's 21525 and 21527-21535 (GPL 287 sets its borders through `gbignum[14/15]` and shows no picture; only MAS 57's bmp 1), D2RG36's 21452-21453, D2RG3B's 21575, region 0 (20104-20107) and 0x4A (21950-21952): no REQUEST 34 anywhere names them. D2RG3D's 21625/21626 come from MAS 61's init (no border: the region picture, before/after `gflag[442]`), like D2RG32's 21350. D2RG3A (2155x) and D2RG45 (2182x) have pictures named by their room tables but none exist in RESOURCE.GFF.
 - **Region**: the party TELEPORT before the site (literal, or the case's region local: GPL 4's `lnum[11]`), else the regions whose MAS reaches the chunk through `CALL_GLOBAL` and trigger handlers, narrowed to the regions the chunk teleports into (GPL 81 is reached from 5 MAS but teleports only into D2RG38).
 - **Sub-maps**: rects within 2 cells of each other (the same room bordered by two scripts) or nested rects from one site (a room that grows as its doors open) are one sub-map, listed under `variants`.
 - **Entry cells**: every party TELEPORT target in the region (literal, or from GPL 4's entry routines `gnum[12] = case; lnum[0..1] = x, y`) in the sub-map that contains it.
@@ -35,7 +35,7 @@ DS2 packs several maps (outdoors, buildings, floors) onto one 128x98-cell region
 |---|---|---|
 | 4 | entry routines set `gnum[12]` and the entry cell; `COMPARE(gnum[12])` @0x03cd sets corners `lnum[6..9]`, BMP `lnum[10]`, region `lnum[11]` | 9 cases: D2RG42 5 rooms (BMPs 1-5), D2RG41 4 (BMPs 1, 2, 5) |
 | 21 | `COMPARE(lnum[0])` sets `lbignum[0..1]` directly over a default size set before | 9 cases, D2RG43 |
-| 30 | runs per entry routine, region from the run | 7, D2RG01 (BMPs 0-5, 9) |
+| 30 | runs per entry routine, region from the run; the four tree handlers set x and the picture, then `CALL_LOCAL` a routine that sets y 0..14 (merged into the caller run) | 10, D2RG01 (BMPs 0-9) |
 | 38 | an IF chain on doors (`gflag[118]`, `gflag[119]`) moves corners of room 63,0..125,26 | 4 variants of one room; region ambiguous, see below |
 | 74 | `COMPARE` cases | 8, D2RG3B |
 | 119 | a loop finds the room holding the party (`COMPARE(gnum[12])`, 9 cases) | D2RG41 |
@@ -50,13 +50,13 @@ Every case resolves to a rect except 3 runs in GPL 241/244 that set the same loc
 - **Whole-region views around rooms**: D2RG32 (one border `0,0+128,98`), D2RG34 (`0,0+98,98` and a room right of it), D2RG3E (`0,0+128,49` and `0,49+128,49` halves against `47,0+81,98`), D2RG45 (`79,0+49,98` contains `108,78+20,20`), D2RG41 (`0,22+89,76` overlaps rooms 65,14 and 87,46).
 - **Edge overlaps of one cell** (a script's off-by-one, e.g. D2RG01 `0,57+25,21` / `0,77+25,21`): harmless, the split can clip.
 - **Real overlaps** of several cells: D2RG33 (`64,0+65,20` / `64,16+64,82`), D2RG36 (`63,0+63,27` / `84,25+45,17`), D2RG38 (GPL 268's `0,0+35,30` spans 4 of GPL 81's rooms), D2RG39 (`0,31+128,20` corridor strip / `20,49+41,15`), D2RG3A (`41,53+42,13` / `61,53+23,13`), D2RG3B (`1,60+39,37` / `20,46+21,16`), D2RG3C (`0,46+31,51` / `27,44+30,54`, `2,0+28,23` / `27,0+24,16`), D2RG41 (GPL 119's `0,22+89,76` vs GPL 4's `1,22+85,76` for the same room, 4 cells apart, plus rooms 65,14 / 87,46 / 106,46).
-- **Entries outside every sub-map**: cells no script borders: D2RG01 34,8 and 55,8 (top strip), D2RG3D 53,35, D2RG3F 8 of 9 (its only border is one 20x13 border at 24,59). For the split these belong to the region's unbordered remainder.
+- **Entries outside every sub-map**: cells no script borders: D2RG3D 53,35, D2RG3F 8 of 9 (its only border is one 20x13 border at 24,59). For the split these belong to the region's unbordered remainder.
 - **D2RG43**: GPL 21's cases include seven 20x18 boxes along the top row with picture 255 (no map); purpose unknown (cutscene stages?).
 
 ## Table
 Generated by `python tools/translate/submaps.py --md` (2026-12-10). Rect `x,y+w,h` in cells; BMP is the REQUEST 34 number (`-`: the site sets no picture); sites show the first three.
 
-### D2RG01 (region 1): 8 sub-maps, 24 entry cells
+### D2RG01 (region 1): 11 sub-maps, 24 entry cells
 
 | rect x,y+w,h | variants | BMP | entry cells | sites |
 |---|---|---|---|---|
@@ -65,14 +65,17 @@ Generated by `python tools/translate/submaps.py --md` (2026-12-10). Rect `x,y+w,
 | 0,29+24,28 | - | 3 | 9,54 | GPL 30@0x0168 |
 | 0,57+25,21 | - | 4 | 23,67 | GPL 30@0x0168 |
 | 0,77+25,21 | - | 5 | 22,87 | GPL 30@0x0168 |
+| 24,0+22,15 | - | 6 | 34,8 | GPL 30@0x0168 |
 | 26,16+104,83 | 26,16+103,82 | 0 | 27,21 27,85 29,44 34,62 53,82 56,40 56,46 69,22 73,20 74,87 81,22 85,19 87,45 107,32 124,87 | GPL 30@0x0168, GPL 48@0x00b7 |
+| 44,0+27,15 | - | 7 | 55,8 | GPL 30@0x0168 |
 | 63,0+63,27 | 63,0+35,27 63,0+37,27 63,7+35,20 | - | 69,22 73,20 81,22 83,9 85,19 108,9 | GPL 38@0x0b03 |
+| 69,0+28,15 | - | 8 | 83,9 | GPL 30@0x0168 |
 | 96,0+32,15 | - | 9 | 108,9 | GPL 30@0x0168 |
 
-- edge: 0,57+25,21 / 0,77+25,21
-- overlap: 26,16+104,83 / 63,0+63,27; 63,0+63,27 / 96,0+32,15
-- entries in several sub-maps: 69,22 73,20 81,22 85,19 108,9
-- entries outside every sub-map: 34,8 55,8
+- contains: 63,0+63,27 / 69,0+28,15
+- edge: 0,57+25,21 / 0,77+25,21; 69,0+28,15 / 96,0+32,15
+- overlap: 24,0+22,15 / 44,0+27,15; 26,16+104,83 / 63,0+63,27; 44,0+27,15 / 63,0+63,27; 44,0+27,15 / 69,0+28,15; 63,0+63,27 / 96,0+32,15
+- entries in several sub-maps: 69,22 73,20 81,22 83,9 85,19 108,9
 
 ### D2RG32 (region 50): 1 sub-maps, 7 entry cells
 
@@ -318,7 +321,7 @@ Generated by `python tools/translate/submaps.py --md` (2026-12-10). Rect `x,y+w,
 
 ## Check summary
 ```
-18 regions, 121 sub-maps; 3 ignored rows, 1 ambiguous sites
+18 regions, 124 sub-maps; 3 ignored rows, 1 ambiguous sites
   ignored GPL 241@0x034c: a run (caller, run) that gives no rect on the canvas
   ignored GPL 241@0x034c: a run (caller, run) that gives no rect on the canvas
   ignored GPL 244@0x0923: a run (caller, run) that gives no rect on the canvas

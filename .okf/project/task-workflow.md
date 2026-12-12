@@ -36,6 +36,7 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 - `… tools/okf_tasks.py --plan N` picks up to N ready tasks with disjoint `touches` (tasks that do not conflict, e.g. to batch into one session).
 - `… tools/okf_tasks.py --check` fails on unknown dependencies, cycles or a missing `reads` path.
 - `… tools/kb.py --read-first <slug>` prints the READ FIRST lines `session.py start` would print.
+- After the READ FIRST lines `session.py start` prints a `TASK` block (`kb.task_brief`, task-file-read-share, 2026-12-11): the claimed task file without frontmatter, with reference sections (Context, Result, Findings, Progress, inline `**Result ...**` logs) and anything past 6000 characters cut to a `kb.py --section` line; Verifier sections stay whole. Act on it instead of reading the task file whole (own first whole reads were 53% of task-file read tokens; `tools/token_report.py --task-files` splits them).
 
 ## Taking a task
 1. Read the concepts the task links under Context, and the sections of [Working rules](/project/working-rules.md) your work touches (AGENTS.md carries the musts). `session.py start` prints two lines that say how much building and testing the task needs (scoped-baseline, 2026-12-03):

@@ -1,6 +1,6 @@
 ---
 type: task
-title: 'Level-up: check DS2's default party levels up to DS2's cap'
+title: 'Level-up: check DS2''s default party levels up to DS2''s cap'
 description: 'The level-up scenarios cover DS1 (cap 9, pregen parties 1, 2, 3, 6). DS2 has its own cap (ds2-level-cap) and a default party at level 6-7 with 18 powers; nobody has levelled a DS2 PC through the window.'
 status: draft
 task_state: proposed

@@ -326,7 +326,7 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
         lines.append(f'Spell: {sname} (Level {slvl} Wizard)')
         lines.append('Usable only by: Preserver')
     if bt.is_weapon:
-        bonus = bt.mod + rec['bonus'] + material_damage(bt)
+        bonus = bt.mod + rec['bonus'] + material_damage(bt, rec)
         lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
                      + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
         if bt.attacks:
@@ -347,7 +347,8 @@ FIST = 28                                          # itemtype.2da row FIST (weap
 WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
 
 METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
-MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489
+MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489, by material & 0x0F
+MATERIAL_TO_HIT = {0: -3, 1: -1, 2: -2, 3: -2}     # 6868:0411, by material & 0x0F
 
 
 # Weapon breakage (difficulty-gear-degradation-build; DS box set Rules Book p. 51, Revised Campaign Setting p. 54): a
@@ -383,11 +384,34 @@ def break_odds(bt):
     return BREAK_ROLL * bt.sides ** bt.dice
 
 
-def material_damage(bt):
-    """DS1's damage penalty of a non-metal weapon (6868:0489, keyed on the exact IT1R material byte: clubs and
-    staves carry 128 and get none). Captures 009/012: Gerakis's long sword 1.5x1D8+11 beside his club +12 at
-    STR 24 (+12). DS2's material byte is another table: no penalty there."""
-    return 0 if isinstance(bt, DS2BaseType) else MATERIAL_DAMAGE.get(bt.material, 0)
+def _material_penalty(table, bt, rec):
+    """DS1's non-metal weapon penalties (6868:0411 to-hit, 6868:0489 damage; both return 0 when the IT1R material
+    byte has 0x80 (clubs and staves carry 128) or the item record's bonus (+0x14) is not 0, else look up
+    material & 0x0F, 4 and up none: material 64 (Broken Weapon, Quicksilver Glove) counts as wooden). DS2's
+    material byte is another table: no penalty there."""
+    if isinstance(bt, DS2BaseType) or bt.material & 0x80 or rec.get('bonus', 0):
+        return 0
+    return table.get(bt.material & 0x0F, 0)
+
+
+def material_damage(bt, rec):
+    """Damage penalty (6868:0489). Captures 009/012: Gerakis's long sword 1.5x1D8+11 beside his club +12 at
+    STR 24 (+12)."""
+    return _material_penalty(MATERIAL_DAMAGE, bt, rec)
+
+
+def material_to_hit(bt, rec):
+    """To-hit penalty (6868:0411, called through stub 41f1:004D by 612E:1359, which adds it to the item bonus
+    and takes the sum off the target number)."""
+    return _material_penalty(MATERIAL_TO_HIT, bt, rec)
+
+
+def weapon_to_hit(bt, rec):
+    """An ITM header's to-hit. DS1 (612E:1359): the item bonus + the material penalty; the IT1R damage bonus
+    (+0x0E, `bt.mod`) is not in it. DS2 keeps damage bonus + enchantment (its rule was not traced)."""
+    if isinstance(bt, DS2BaseType):
+        return bt.mod + rec['bonus']
+    return rec['bonus'] + material_to_hit(bt, rec)
 
 
 def is_melee(bt):
@@ -400,7 +424,7 @@ def melee_score(bt, rec):
     the same for every weapon of one creature, so they are left out."""
     magic = rec.get('bonus', 0) > 0 or rec.get('special') == 6 or bt.material == METAL
     return (bt.dice * bt.sides + 2 * bt.mod + 4 * rec.get('bonus', 0) + (10 if magic else 0)
-            + 3 * MATERIAL_DAMAGE.get(bt.material, 0))
+            + 3 * material_damage(bt, rec))
 
 
 def armour_ac(bt, rec):
@@ -478,8 +502,10 @@ def convert(game, records, out_dir, strref):
         dmg_type = IE_DAMAGE.get(bt.dmg_bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
         exts = []
         if bt.is_weapon:
-            bonus = bt.mod + rec['bonus']
-            dmg = bonus + material_damage(bt)                # to-hit keeps the plain bonus
+            hit = weapon_to_hit(bt, rec)
+            bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
+            hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
+            dmg = bt.mod + rec['bonus'] + material_damage(bt, rec)
             launcher = launcher_of(itype)
             if bt.placement == 11:                           # ammo: fired from a launcher
                 kind, rng, eflags = 2, bt.range, 0
@@ -504,7 +530,7 @@ def convert(game, records, out_dir, strref):
             usability = rules.PRESERVER_ONLY_USE
             exts += scroll_headers(sid, F.resref(icon))
         ac = armour_ac(bt, rec)
-        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name)
+        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + (hit_fx if bt.is_weapon else [])
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
