@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: monster_stats_ds1 now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: ds1-rogue-shaman-ssurran, kb-section-output-size, okf-task-frontmatter-yaml, ship-gear-palette-shift, task-file-read-share, harness-released-gemrb-cwd, installer-gemrb-linux-fetch, psionic-power-icons, creature-spell-range-stepback, ds2-automap-marker-stretch, ds1-material-to-hit, ds1-pc-record-ac-dex, art-trial-free-animations, sprite3d-kiln-trial, art-trial-free-creatures.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/monster_stats_ds1.json]
 tags: [testing, regression, baseline]
 verify: [monster_stats_ds1]
 generated:
@@ -36,3 +36,5 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+**Result (2026-12-11):** not a flake and not a bug: ds1-material-to-hit (2d3ccd5f) gives DS1 non-metal weapons DSUN's 6868:0411 to-hit penalty; Chaero (DS41) wields a Long Sword (base 81, material 1 bone, -1), so his THAC0 is 18 + 2 stars + 1 = 21 (live value in the failing baseline run). That merge updated creature_equipment but missed monster_stats_ds1; the scenario now expects 21 and passes (build/harness/runs/20261211-193000-monster_stats_ds1).
