@@ -10,5 +10,6 @@
       "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef itm(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n, fx = struct.unpack_from('<IHI', b, 0x64)\n    eq, neq = struct.unpack_from('<HH', b, 0x6E)\n    hit = [struct.unpack_from('<h', b, ext + 0x38 * i + 0x14)[0] for i in range(n)]\n    ops = [struct.unpack_from('<Hxxi', b, fx + 0x30 * (eq + k)) for k in range(neq)]\n    return hit, [p for o, p in ops if o == 54]\nitems = {res: itm(res) for res in ('DI01017', 'DI01070', 'DI02275')}\nprint('[ranged_to_hit_launcher] items %s' % (items,))\nfor res in ('DI01070', 'DI02275'):\n    assert not any(items[res][0]) and items[res][1] == [], '%s: ammo header THAC0 0, no opcode 54 (DSUN: the launcher only) %s' % (res, items[res])",
       "label": "Arrows and +1 Arrows carry no to-hit (no header THAC0, no opcode 54)"
     }
-  ]
+  ],
+  "covers_existing": "DS1 ammo already had no weapon header (IT1R equip bits 8 only); this guards the launcher-only to-hit rule for DS1 ammo"
 }
