@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender'
 description: 'The user pushes pr-see-myself-invisible and opens the issue and PR prepared by upstream-see-myself-invisible; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-see-myself-invisible
 priority: 7
 size: XS
@@ -47,3 +47,6 @@ Checked hidden on 2026-12-12 (`check_saves.py`, the same console lines, GemRB `D
 - Branch `pr-see-myself-invisible` = `6ec14ad38` (signed G), 0 behind `upstream/master` after a fetch on 2026-12-12; not on `origin`; no matching issue or PR upstream (`gh` search).
 - Send-ready texts in `D:\Downloads\gemrb\pr-text\.submit-2026-12-12\` (issue and PR). Compared with the draft, they add the in-game repro steps to the issue and a second table to the PR (actions by the lone mage under `mage2`, master none / this PR `RunAwayFrom` 94, `RunAwayFromNoLeaveArea` 87, `Spell` 43, `Spell` 40 for BG1/BGEE/BG2/BG2EE, plus the hand play of BGEE). `mage2` gates 24 of its 36 blocks on the trigger (BG2, decompiled).
 - **User:** run `pwsh -File D:\Downloads\gemrb\pr-text\submit-2026-12-12.ps1` (pushes, opens the issue, then the PR with `Fixes #<issue>`, then puts the PR number into the issue; safe to rerun). Then step 2.
+
+## Result (2026-12-12)
+Done: submitted by the user with `submit-2026-12-12.ps1`. Issue https://github.com/gemrb/gemrb/issues/2680, PR https://github.com/gemrb/gemrb/pull/2681, both open. Checked: `origin` has `pr-see-myself-invisible` at `6ec14ad38`; the PR head is that commit (1 commit, base master); both bodies equal the send-ready texts with the numbers filled in. Links recorded in [GemRB reference](/reference/gemrb-reference.md).
