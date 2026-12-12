@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64b8f59c: **1335** untranslated GPL sites (no change since 62aeef5d); 460 conditions assumed true, 322 bodies skipped. Biggest: condition: comparison (...) 343, assignment not expressible 272, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 64b8f59c: **4125** untranslated GPL sites (-2 since cec26bb1); 1043 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 962, condition: comparison (...) 756, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 972 of 1190 tasks done (+5 done, +4 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 973 of 1191 tasks done (+6 done, +5 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -137,7 +137,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: SDXL-painted textures for the worn Athas look](sprite3d-sd-textures.md) - Paint worn, dusty textures onto the 3D figures with SDXL guided by depth renders from Blender, baked onto the models so every frame and direction stays consistent, without breaking the recolourable clown-colour regions. (P8, M)
 * [Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone](ui3d-panels.md) - Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS's layouts and sizes, so the UI matches the 3D areas; both games. (P8, M)
 * [Decide: keep or repaint the magenta pixels of four D2RG3D automap pictures](ds2-automap-magenta-repaint.md) - DS2 itself draws BMP 21625/21626/21650/21651 with magenta in palette slots 48..55 (nothing fills them); the user decides whether the port keeps that or repaints them. (P9, S)
-* [DSO: find doors and containers drawn in new DSO art](dso-new-art-doors.md) - The DSO notable-scenery table finds doors only by DS1/DS2 door sprites (28 placements); detect DSO doors drawn in its own art from their OJFF/BMP structure so the ships, Altaruk and Rich Tyr rows are not zero. (P9, S)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
 * [Before release: refactor the translated scripts to be smaller](translated-scripts-shrink.md) - Go through the BAF/BCS and dialogs the translator emits for DS1 and DS2 and make them smaller (fewer repeated blocks, shared helpers, tighter conditions) without changing behaviour. One of the last optimisations before release. (P9, L)
 
@@ -185,6 +184,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S, from gap-cond-gnum-leftovers)
+* [DSO: spot new-art doors by looking at the 2-3 frame sprites](dso-new-art-door-renders.md) - Render frame 0 and the last frame of the 116 unnamed DSO placements whose BMP has 2-3 frames and mark which are doors by eye, so the scenery table can count doors in Altaruk, the ships and Rich Tyr. (P9, S, from dso-new-art-doors)
 * [session.py start prints the TASK brief when it resumes a claim](resume-task-brief.md) - resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share). (P6, S, from task-file-read-check)
 
 ## Done
@@ -1150,6 +1150,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Consider a null check for the protagonist in Game::TextDream upstream](upstream-textdream-null-pc.md) - Game::TextDream calls GetPC(0, false)->LearnSpell without a null check (PlayerDream checks its actor); found by the /code-review medium of drmtxt2-upstream-mr. Likely unreachable in normal play. (P8, S)
 * [Art: user installs ComfyUI + SDXL locally for the painted-area trial](art-painted-comfyui-install.md) - The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
 * [DS2 FLI cinematics: decode the player's timing values (1000 / 4000 / [ds:13F2])](ds2-fli-frame-timing.md) - The port stretches 2.FLI-4.FLI over their CD tracks (an assumption); decode how DSUN.EXE's FLI player uses its timing value so the frame pacing matches the original. (P9, S)
+* [DSO: find doors and containers drawn in new DSO art](dso-new-art-doors.md) - The DSO notable-scenery table finds doors only by DS1/DS2 door sprites (28 placements); detect DSO doors drawn in its own art from their OJFF/BMP structure so the ships, Altaruk and Rich Tyr rows are not zero. (P9, S)
 * [Move missing_stance_anim into the suite once GemRB ships the fix](missing-stance-anim-scenario-promote.md) - tests/scenarios/upstream/missing_stance_anim.json crashes the shipped GemRB 0.9.5; when the PlaySequenceCore fix is merged upstream and in the GemRB the port targets, move it to tests/scenarios/ so --all runs it. (P9, S)
 * [Upstream PR: BIKPlayer is never built with MSVC](upstream-bik-msvc-ldexpf.md) - BIKPlayer/CMakeLists.txt only adds the plugin if CHECK_FUNCTION_EXISTS("ldexpf") passes; MSVC declares ldexpf inline in its headers, so the check fails and Windows builds silently have no Bink player. Configuring with -DHAVE_LDEXPF=1 builds and plays Bink fine. (P9, S)
 * [Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels.md) - BIKPlayer decodes RDFT-variant Bink audio as interleaved stereo but queues it with channels = 1 at the base sample rate, so such movies would play at half speed on OpenAL (and on SDL since pr-music-channels). Queue header.channels instead; needs a sample movie to test. (P9, S)
