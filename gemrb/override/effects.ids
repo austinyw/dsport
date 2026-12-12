@@ -328,3 +328,4 @@ IDS
 0x141 RemoveEffectsByResource
 0x146 ApplyEffectsList
 0x14C DamageBonusModifier2
+0x1B1 Blink

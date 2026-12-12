@@ -3,14 +3,14 @@ type: task
 title: 'DS2 REQUEST 23/24/40: add, test and remove conditions'
 description: 'REQUEST 23 (ADD_CONDITION), 24 (HAS_CONDITION) and 40 (REMOVE_CONDITION) put, test and clear a DS2 condition (35 Afraid, 69 Paralyzed, 70 Petrified, 91 Slowed, ...) on objects; map them onto the condition effects spells.py already builds.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-request-codes-rest
 priority: 5
 size: M
 depends_on: []
-touches: [tools/translate/actions.py, tools/spells.py]
+touches: [tools/translate/actions.py, tools/translate/core.py, tools/translate/dlgbuild.py, tools/spells.py, gemrb/override/effects.ids]
 tags: [ds2, translator]
-verify: [ds2_request_conditions]
+verify: [ds2_request_conditions, ds2_condition_chandelier]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T00:00:00Z
@@ -46,3 +46,12 @@ Reasons: Replace or extend the ds2_request_conditions scenario so it reaches the
 - check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the new file ds2_request_conditions.json (+49), so no existing expect, wait or timeout changed.
 - check-todo-delta: fail - The task changes tools/translate/ (actions.py, core.py, dlgbuild.py) but its Result records no before/after TODO-site totals as tasks/todo-burndown-metric.md requires (my `todo_summary.py ds2` gives 4135 on the worktree vs 4146 for main's older build).
 - check-followups: fail - The new .okf/tasks/ds2-request-conditions-rest.md takes over conditions the scripts still add or remove (98 Strength from the GPL 184 tome, 19 Burning, 47, 11, REMOVE a >= 113, all still `ADD_CONDITION … condition with no port effect` lines in work/ds2/src/todo), which this task's "Done when" ("the conditions the scripts add, test and remove are mapped") covers.
+
+### After verifier fail 1 (agent, 2026-12-11)
+- **Game path** (scenario `ds2_condition_chandelier`, PASS 6/6): D2RG3C's own dialogs. S10560C0 (GPL 99@0x0a95) holds and slows Player1 (DSCA069/070/091); S099D858 (GPL 99@0x08dc) frees it and ends on "Ahh, release from this everlasting tomb!". The first run found the release broken in game: the GETPARTY loop's `it != 9999` was assumed true and the release ran as a dialog call whose host script the open dialog froze, so the page "... is suddenly released" repeated for ever (report: S099D858 s2 -> s2, `until !StateCheck(Player1,65536)` timed out). `dlgbuild.do_set` now ends a dialog's `it = GETPARTY(it)` loop after one pass (the body's member ops already act on Player1-4), so the release is inlined in the page's own transitions.
+- **More conditions mapped** (`spells.DS2_SCRIPT_COND`, no IE state for any): 19 Burning (1d10 fire once, as 297 Burning Touch; GPL 89, 162, 184), 98 Strength (+1d6 STR an hour, as Adrenalin Control; GPL 184's tome), 47 Immune to Missiles (opcode 83 vs the weapon projectile, as Inertial Barrier; GPL 164), 11 Blinking (GemRB's Blink, IWDOpcodes `fx_blink`, named `0x1B1 Blink` in `gemrb/override/effects.ids`, p2 = 1: ETHEREALNESS 50; without it the 20 << 8 hit the stat's 255 cap and `255 & 0x64` made every attack on it miss; GPL 164). `ds2_request_conditions` (PASS) now also checks Player3's HP drop for 19, STR +1..6 and back for 98, Player4's ETHEREALNESS 50 and back for 11; 47's opcode 83 has no stat to read (not checked in game).
+- **HAS 26 Detect Traps** (GPL 9, 137): no IE state, and nothing in the port gives it (no ported DS2 spell's condition byte is 26, `spells.DS2_EFF`): left TODO, no follow-up (it needs a DS2 Find Traps spell first).
+- **TODO sites** (`tools/todo_summary.py ds2`): main (Stage A 10868d9e; main's translator unchanged since) 4146 (1048 assumed true, 766 bodies skipped); this branch 4129 (1045, 766): -17. Condition sites (ADD/REMOVE/HAS_CONDITION): 16 -> 4 (ADD 1 at GPL 89, ADD 2 at GPL 122 and 236, HAS 26 at GPL 137).
+- **Follow-up** ds2-request-conditions-rest narrowed to the untraced: codes 1/2, REMOVE a >= 113's list, the add timer b.
+
+Result: done. REQUEST 23/24/40 map 11 of the conditions the DS2 scripts use; the chandelier's hold and release work through the game's own dialogs.
