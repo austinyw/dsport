@@ -24,7 +24,7 @@ generated:
 
 ## Do
 - Find where the port could keep a rank per (PC, power) (a saved field, like the pool in `IE_XPVALUE`), and how DS1's pregens' / DS2's roster ranks read (`extract`, `pregens.ds2_roster`).
-- Add the rank to `Score`; raise it where DS1 does (level-up pick of a known power, items `RDFF` 1400-1499), or file those as their own tasks.
+- Add the rank to `Score`; raise it where DS1 does (level-up pick of a known power, items `RDFF` 1400-1499), or file those as their own tasks. The level-up picks exist since levelup-training-powers-spells: `DSLevelUp.PowerItems` fixes a known power's row at 1; a rank raise would let it go above.
 
 ## Done when
 A scenario sees a rank-3 power's score two above a rank-1 one's.
