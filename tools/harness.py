@@ -787,20 +787,28 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         env['SDL_AUDIODRIVER'] = 'dummy'
     log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
+    # cwd = the run folder (on DS_OUT's drive), never GemRB's: released 0.9.5 MakeDirectories(CachePath) does
+    # _wmkdir("D:") first, EEXIST only when the cwd is on drive D, so GemRB on C: with DS_OUT on D: aborted
+    # "Unable to create cache directory" (gemrb#2625). Every cfg path is absolute; DLLs load from the exe's folder.
+    # Only the GL driver's Shaders/*.glsl are cwd-relative in 0.9.5 (BinaryPath() is empty: LoadFromArgs never
+    # copies AbsoluteGemRBPath into the config), so the run folder gets its own copy (2 files, 2 KB)
+    shaders = os.path.join(nogl or GEMRB, 'Shaders')
+    if os.path.isdir(shaders):
+        shutil.copytree(shaders, os.path.join(cur, 'Shaders'))
     # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
     argv = [os.path.join(nogl or GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
     if nogl:   # no window at all: nothing to hide, so no desktop either
         env.update(DUMMY_ENV)
         with _SPAWN:   # as HiddenProcess: no parallel CreateProcess may inherit this run's log handle
-            p = subprocess.Popen(argv, cwd=nogl, stdout=log, stderr=subprocess.STDOUT, env=env,
+            p = subprocess.Popen(argv, cwd=cur, stdout=log, stderr=subprocess.STDOUT, env=env,
                                  stdin=subprocess.DEVNULL, creationflags=0x08000000)   # CREATE_NO_WINDOW
     elif background and not keep_open:
         # Include the driver PID so concurrent harness.py runs in different worktrees (or main's rebuilder)
         # never open the same hidden desktop (CreateDesktopW opens an existing desktop by name).
         desk_name = f'{HIDDEN_DESKTOP}_{os.getpid()}' + ('' if slot is None else f'_{slot}')
-        p = HiddenProcess(argv, GEMRB, log, desk_name, env)
+        p = HiddenProcess(argv, cur, log, desk_name, env)
     else:
-        p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
+        p = subprocess.Popen(argv, cwd=cur, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)
     evp = os.path.join(cur, 'events.jsonl')
     # manual (--manual): the user plays and closes the window; no time limit, no kill
@@ -1225,7 +1233,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         lim = next(e['limit'] for e in events if e['ev'] == 'harness_kill')
         end = f'timeout (no done event; killed by the harness at {lim:.0f} s, the scenario timeout + 40)'
     else:
-        end = 'no done event (crash? exit code %s)' % rc
+        # a crash beside a low-memory event 2004 is the machine's, not the scenario's (harness-crash-low-memory-label)
+        import lowmem
+        end = 'no done event (crash? exit code %s)' % rc + lowmem.note()
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, end: {end}")
     rng = next((e for e in events if e['ev'] == 'rng'), None)
@@ -1419,8 +1429,10 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
               + (f' ({", ".join(q_fail)})' if q_fail else ''))
     if not given or scope == 'gate':   # full suite or --gate: the receipt session.py finish checks
         try:
+            import lowmem   # flaky.log tags: exit code, low commit (harness-crash-low-memory-label)
+            why = {r[0]: lowmem.flaky_tag(next(iter(re.findall(r'end: (.*)', r[2])), '')) for _, r in failed}
             receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary,
-                          scope=scope, ran=[sc['name'] for sc, _ in all_pairs])
+                          scope=scope, ran=[sc['name'] for sc, _ in all_pairs], flaky_why=why)
             label = 'gate receipt' if scope == 'gate' else 'suite receipt'
             print(f'{label}: {receipt.receipt_file(LAY.name)}')
         except Exception as e:   # noqa: BLE001 - the run's result stands; finish will ask for a receipt

@@ -5,7 +5,7 @@
 #   left   name; race, classes and levels, alignment, XP, HP, AC, THAC0; the six abilities; the five saves
 #   right  weapon proficiencies (stars), thief skills (thief classes only), PSPs and the known psionic powers
 # and three buttons: Previous and Next PC (they select that PC, as BG2's record follows the selection) and
-# Close (also Escape). The demo pack has no GUIREC, so the window is built at runtime, not from a CHU.
+# Close (also Escape), plus Level Up while the PC can level (DSLevelUp). The demo pack has no GUIREC, so the window is built at runtime, not from a CHU.
 #
 #   Open(pc=None)   open (or refresh) the record on `pc` (default: the first selected PC); -> the window
 #   Toggle()        open, or close when open (the menu button's action; GUICommonWindows.OpenRecordsWindow)
@@ -36,7 +36,7 @@ SECTIONS = (("summary", 10, 0, TOP, 8), ("abilities", 11, 0, TOP + 9 * LINE, 7),
             ("profs", 13, 1, TOP, 5), ("skills", 14, 1, TOP + 6 * LINE, 6), ("psionics", 15, 1, TOP + 12 * LINE, 10))
 # the psionics label ends above the buttons (H - RIM - BTN_H - 14) and holds a DS2 psionicist's 18 powers (task
 # ui-record-window-ds2: Ar'Anda's wrap to six lines); a gladiator's twelve proficiencies take four lines
-PREV_ID, NEXT_ID, CLOSE_ID = 20, 21, 22
+PREV_ID, NEXT_ID, CLOSE_ID, LEVELUP_ID = 20, 21, 22, 23
 ABILITIES = (("Strength", IE_STR), ("Dexterity", IE_DEX), ("Constitution", IE_CON), ("Intelligence", IE_INT),
              ("Wisdom", IE_WIS), ("Charisma", IE_CHR))
 # 2e save names, in the CRE's order
@@ -151,6 +151,11 @@ def _step(d):
 	Open(pc)
 
 
+def _level_up():
+	import DSLevelUp
+	DSLevelUp.Open(_pc)
+
+
 def Close():
 	win = GemRB.GetView("WIN_REC")
 	if win:
@@ -178,6 +183,8 @@ def _create():
 	_button(win, PREV_ID, PAD, by, "Previous", lambda: _step(-1))
 	_button(win, NEXT_ID, PAD + BTN_W + 16, by, "Next", lambda: _step(1))
 	close = _button(win, CLOSE_ID, inner - PAD - BTN_W, by, "Close", Close)
+	# Level Up (task rules-level-up-all-classes): shown while the PC's XP reaches a new level, as BG2's record
+	_button(win, LEVELUP_ID, inner - PAD - 2 * BTN_W - 16, by, "Level Up", _level_up)
 	close.MakeEscape()
 	# in front it gets the keys: pass the keymap's on (C closes it, task ui-hotkeys)
 	import GUICommon
@@ -196,6 +203,8 @@ def Open(pc=None):
 	win.GetControl(NAME_ID).SetText(text["name"])
 	for key, cid, _, _, _ in SECTIONS:
 		win.GetControl(cid).SetText(text[key])
+	import DSLevelUp
+	win.GetControl(LEVELUP_ID).SetVisible(DSLevelUp.CanLevelUp(pc))
 	win.Focus()
 	print("[DSRecord] record of PC %d (%s)" % (pc, text["name"]))
 	return win
