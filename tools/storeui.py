@@ -147,13 +147,14 @@ def art(game_dir, out_dir):
     from PIL import Image, ImageEnhance
     import dsimg
     from dialogui import button_bmp, nine_slice, panel_art
+    import ui3d
     from gff import GFF
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     button = _bmp(res, pal, button_bmp(res))                  # BMP 5016 (DS2: 19003)
 
     bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
-    bg.alpha_composite(nine_slice(_bmp(res, pal, 13001), W, H, scale=2, rim=12))
+    bg.alpha_composite(nine_slice(ui3d.swap(res, 13001, _bmp(res, pal, 13001)), W, H, scale=2, rim=12))
     stone = panel_art(game_dir)                               # the dialog panel, BMP 3007 (DS2: 12003)
     for x0, y0, x1, y1 in pane_boxes():
         bg.alpha_composite(ImageEnhance.Brightness(nine_slice(stone, x1 - x0, y1 - y0, scale=2)).enhance(0.55),
@@ -162,7 +163,7 @@ def art(game_dir, out_dir):
     bg.alpha_composite(stretch_bar(_bmp(res, pal, 10001).crop((0, 10, 188, 28)), tw, th), (tx, ty))
     bg.convert('RGB').save(os.path.join(out_dir, 'storewin.png'))
 
-    up = nine_slice(button, BTN_W, BTN_H, scale=1, rim=8)
+    up = nine_slice(ui3d.swap(res, button_bmp(res), button), BTN_W, BTN_H, scale=1, rim=8)   # 3D render if any
     _write_bam(os.path.join(out_dir, BTN.lower() + '.bam'), [up, _pressed(up), _disabled(up)])
     _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(_bmp(res, pal, 13007)))
     _write_bam(os.path.join(out_dir, SCRL.lower() + '.bam'),

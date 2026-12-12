@@ -18,8 +18,9 @@ import hashlib, json, os, posixpath, shutil, subprocess, sys, tempfile
 
 import paths
 
-# art/items3d: the rendered item icons items.py reads (items3d-icons); the rest of art/ is no build input
-INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d')
+# art/items3d: the rendered item icons items.py reads (items3d-icons); art/ui3d: the rendered UI panels and buttons
+# the UI tools take through ui3d.swap (ui3d-panels); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d')
 # folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
 SUITE_ONLY = ('tests',)
 # Suite scope rules (gate-lib-runner-run-tools): INPUTS, SUITE_ONLY, NOT_BUILD and RUN_TOOLS. receipt.key() reads
@@ -28,7 +29,7 @@ SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS')
 
 
 def in_top(path, inputs=None, suite_only=None):
-    """`path` lies in a non-tools INPUTS folder or a SUITE_ONLY folder (gemrb/, patches/, art/items3d/, tests/)."""
+    """`path` lies in a non-tools INPUTS folder or a SUITE_ONLY folder (gemrb/, patches/, art/items3d/, art/ui3d/, tests/)."""
     dirs = [d for d in (INPUTS if inputs is None else inputs) if d != 'tools']
     dirs += list(SUITE_ONLY if suite_only is None else suite_only)
     return any(path == d or path.startswith(d + '/') for d in dirs)
