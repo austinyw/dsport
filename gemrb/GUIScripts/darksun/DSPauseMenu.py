@@ -40,8 +40,18 @@ def Open():
 		GemRB.GamePause(1, 3)
 	# the save preview, taken before the menu covers the game (GUISAVE takes it before its window)
 	_state["preview"] = GemRB.GetGamePreview()
+	win = MakeWindow("DSPAUSE")
+	win.GetControl(0).MakeEscape(True)
+	_state["win"] = win
+	ShowMain()
+	win.ShowModal(MODAL_SHADOW_GRAY)
+	print("[DSPauseMenu] open")
+
+
+def MakeWindow(alias):
+	"""The menu window (title label, four buttons), unshown; also the party death screen's (DSDeathScreen)."""
 	win = GemRB.LoadWindow(9, "GUIINV", WINDOW_CENTER)
-	win.AddAlias("DSPAUSE")
+	win.AddAlias(alias)
 	# the window is 278 px wide but its background (COLORWIN) only 203, drawn at its left edge: move the
 	# window so the image is centred, and the controls onto the image. Keep the size: a GemRB window is a
 	# ScrollView, and SetSize below its controls' extent (the text area ends at x 254) scrolls them all left
@@ -58,16 +68,16 @@ def Open():
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
 		btn.SetPos((203 - 156) // 2, 100 + 30 * i)
-	win.GetControl(0).MakeEscape(True)
-	_state["win"] = win
-	ShowMain()
-	win.ShowModal(MODAL_SHADOW_GRAY)
-	print("[DSPauseMenu] open")
+	return win
 
 
 def _ShowView(title, buttons):
+	SetView(_state["win"], title, buttons)
+
+
+def SetView(win, title, buttons):
+	"""Title and (text, handler) buttons, top to bottom; the unused buttons hidden."""
 	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR buttons 156 px wide
-	win = _state["win"]
 	win.GetControl(LABEL_ID).SetText(title)
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
