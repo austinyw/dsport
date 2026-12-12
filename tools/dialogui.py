@@ -16,6 +16,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from gff import GFF, game_file
 import dsimg
+import ui3d
 
 BMP, TOP, ROWS = 3007, 0, 58        # the panel inside BMP 3007 (rows 0-57 upright; 142 was the upside-down row)
 # (BMP, top row) of the 320x58 panel per game: DS2's RESOURCE.GFF has no BMP 3007; its grey stone panel is
@@ -54,7 +55,7 @@ def panel_art(game_dir):
         im.info['centre_rows'] = CENTRE_ROWS[bmp]   # read by nine_slice
     if bmp in RIM_ROWS:
         im.info['rim_rows'] = RIM_ROWS[bmp]
-    return im
+    return ui3d.swap(res, bmp, im)         # the 3D render if art/ui3d has one (ui3d-panels)
 
 
 def button_bmp(res):
@@ -69,22 +70,40 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     from PIL import Image
     rows = art.info.get('centre_rows')
     rim_rows = art.info.get('rim_rows', rows)
-    a = art.resize((art.width * scale, art.height * scale), Image.NEAREST)
+    if art.info.get('prescale'):        # a render tiles mirrored (below): no shading step to avoid, so all rows
+        rows = rim_rows = None
+    a = ui3d.resample(art, scale)        # nearest; a 3D render (ui3d.swap) Lanczos from its 3x
     b = rim * scale
     aw, ah = a.size
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    # A 3D render's texture does not wrap: every other tile is mirrored, so tiles meet without a seam (ui3d-panels)
+    mirror = bool(art.info.get('prescale'))
 
     def tile(src, x0, y0, x1, y1):
-        """Fill out[x0:x1, y0:y1] with src repeated."""
+        """Fill out[x0:x1, y0:y1] with src repeated (mirrored every other tile if `mirror`)."""
         sw, sh = src.size
-        for y in range(y0, y1, sh):
-            for x in range(x0, x1, sw):
-                piece = src.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y)))
-                out.paste(piece, (x, y))
+        for j, y in enumerate(range(y0, y1, sh)):
+            for i, x in enumerate(range(x0, x1, sw)):
+                s = src
+                if mirror and i % 2:
+                    s = s.transpose(Image.FLIP_LEFT_RIGHT)
+                if mirror and j % 2:
+                    s = s.transpose(Image.FLIP_TOP_BOTTOM)
+                out.paste(s.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y))), (x, y))
 
     cx0, cy0, cx1, cy1 = b, b, aw - b, ah - b           # centre of the art
     ty0, ty1 = (rows[0] * scale, rows[1] * scale) if rows else (cy0, cy1)   # the rows tiled down
-    tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
+    field = art.info.get('field')       # a render's stone field (ui3d.FIELDS): the whole centre in one piece
+    if field:
+        fd = Image.open(field).convert('RGBA')
+        if scale != art.info['prescale']:
+            fd = fd.resize((fd.width * scale // art.info['prescale'], fd.height * scale // art.info['prescale']),
+                           Image.LANCZOS)
+        field = fd if fd.width >= w - 2 * b and fd.height >= h - 2 * b else None
+    if field:
+        out.paste(field.crop((0, 0, w - 2 * b, h - 2 * b)), (b, b))
+    else:
+        tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
     tile(a.crop((cx0, 0, cx1, b)), b, 0, w - b, b)                 # top rim
     tile(a.crop((cx0, cy1, cx1, ah)), b, h - b, w - b, h)          # bottom rim
     ry0, ry1 = (rim_rows[0] * scale, rim_rows[1] * scale) if rim_rows else (cy0, cy1)
@@ -121,19 +140,21 @@ PIECES = ('TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR')
 def bmp_art(res, pal, bmp):
     """-> RGBA image of BMP `bmp`, cropped to its opaque box (12001 is a sheet inside a 320x200 frame)."""
     im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
-    return im.crop(im.split()[3].getbbox())
+    return ui3d.swap(res, bmp, im.crop(im.split()[3].getbbox()))
 
 
-def frame_pieces(art, rims, boxes=None):
+def frame_pieces(art, rims, boxes=None, f=1):
     """-> {piece: image} for PIECES: corners, edges between them, fill; `boxes` {piece: box} replaces
-    the cut piece with another crop of the art (an edge or fill tile)."""
-    l, t, r, b = rims
+    the cut piece with another crop of the art (an edge or fill tile). `art` at f x its DS size (a 3D render):
+    rims and boxes (DS pixels) are multiplied by f."""
+    l, t, r, b = (v * f for v in rims)
     w, h = art.size
     xs, ys = (0, l, w - r, w), (0, t, h - b, h)
     out = {}
     for k, name in enumerate(PIECES):
         i, j = k % 3, k // 3
-        out[name] = art.crop((boxes or {}).get(name) or (xs[i], ys[j], xs[i + 1], ys[j + 1]))
+        box = (boxes or {}).get(name)
+        out[name] = art.crop(tuple(v * f for v in box) if box else (xs[i], ys[j], xs[i + 1], ys[j + 1]))
     return out
 
 
@@ -167,17 +188,22 @@ def frames(game_dir, out_dir, scale=SCALE):
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     have = res.types['BMP ']
-    up = lambda im: im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+    def up(im, k=1):                  # k: the piece is a 3D render at k x (ui3d.swap)
+        size = (im.width * scale // k, im.height * scale // k)
+        return im if size == im.size else im.resize(size, Image.NEAREST if k == 1 else Image.LANCZOS)
     game = 'ds1' if BMP in have else 'ds2'
     written = []
     for prefix, (bmp, per_game) in FRAMES.items():
         if bmp in have:
-            for name, im in frame_pieces(bmp_art(res, pal, bmp), *per_game[game]).items():
-                up(im).save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
+            art = bmp_art(res, pal, bmp)
+            k = art.info.get('prescale', 1)
+            for name, im in frame_pieces(art, *per_game[game], f=k).items():
+                up(im, k).save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
                 written.append(prefix + name)
     for ref, bmp in WHOLE.items():
         if bmp in have:
-            up(bmp_art(res, pal, bmp)).save(os.path.join(out_dir, ref.lower() + '.png'))
+            art = bmp_art(res, pal, bmp)
+            up(art, art.info.get('prescale', 1)).save(os.path.join(out_dir, ref.lower() + '.png'))
             written.append(ref)
     return written
 
@@ -195,7 +221,8 @@ def continue_button(game_dir, out_dir):
     (GUIW window 9, placed by DSDialogUI): nine-sliced to CONT_BTN at scale 2; frames up, pressed, disabled."""
     import storeui
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
-    face = storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), button_bmp(res))
+    bmp = button_bmp(res)
+    face = ui3d.swap(res, bmp, storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), bmp))
     up = nine_slice(face, *CONT_BTN, scale=2)
     storeui._write_bam(os.path.join(out_dir, CONT_BAM.lower() + '.bam'),
                        [up, storeui._pressed(up), storeui._disabled(up)])
