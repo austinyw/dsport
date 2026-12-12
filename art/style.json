@@ -77,7 +77,9 @@
       "controlnet_strength": 0.0
     },
     "texture": {
-      "about": "sprite3d-sd-textures: painted textures over the figures' UV layouts; ControlNet union (lineart/depth) holds the layout.",
+      "about": "sprite3d-sd-textures: tools/sprite3d_paint.py paints each view of a figure (front, back, left, right from tools/blender/paint_views.py) txt2img with the union ControlNet in depth mode on the view's depth hint; render_sprites.py --paint projects the views back onto the figure. 'prompt' / 'denoise' are the older UV-texture idea, unused; the views use view_prompt after '<subject>, seen from the <view>, full body, standing, '.",
+      "view_prompt": "hand-painted fantasy RPG character, worn and dusty clothes, dirt, scuffs, cloth folds, flat even lighting, plain light grey background, {palette}",
+      "controlnet_strength": 0.8,
       "prompt": "hand-painted texture of {subject}, flat lighting, seamless, {palette}",
       "denoise": 0.55,
       "ipadapter_weight": 0.3
