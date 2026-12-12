@@ -795,7 +795,7 @@ def _RedrawPowers():
 	win.GetControl(LBL + 1).SetText("Picks left: %d / %d" % (A["pool"], A["total"]))
 	win.GetControl(LBL + 2).SetText("New level: %s" % "/".join(str(x) for x in A["draft"].get("levels") or ()))
 	it = A["items"][A["sel"]]
-	win.GetControl(50).SetText("%s (%s)\n\n%s" % (it["label"], it.get("discipline", ""), it["desc"]))
+	win.GetControl(50).SetText("%s (%s)\n\n%s" % (it["label"], Rules.DISCIPLINE_NAMES.get(it.get("discipline"), it.get("discipline", "")), it["desc"]))
 	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
 
 
