@@ -15,7 +15,8 @@ import json, os, posixpath, shutil, subprocess, sys, tempfile
 
 import paths
 
-INPUTS = ('tools', 'gemrb', 'patches')
+# art/items3d: the rendered item icons items.py reads (items3d-icons); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d')
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
 # under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
@@ -139,7 +140,7 @@ def touched_inputs(touches):
         p = t.split(' ')[0].split('*')[0].replace('\\', '/').lstrip('./').rstrip('/')
         if not p:
             continue
-        if p.split('/')[0] in ('gemrb', 'patches', 'tests'):
+        if p.split('/')[0] in ('gemrb', 'patches', 'tests') or (p + '/').startswith('art/items3d/'):
             hits.append(t)
         elif p == 'tools' or p.startswith('tools/'):
             if modules is None:

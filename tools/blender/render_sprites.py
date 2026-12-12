@@ -528,12 +528,10 @@ MPFB_GEAR_BONES = {'forearm.R': (('lowerarm01.R', 'lowerarm02.R'), 'metacarpal2.
 
 def build_gear(man, rig, bone_map, names):
     """The listed GEAR items, parented to rig's bones -> {name: object}. man: the mannequin armature (rest axes)."""
-    import bmesh
     bpy.context.view_layer.update()
     out = {}
     for name in GEAR_SETS[names[0]]() if names[:1] and names[0] in GEAR_SETS else names:
-        (mbone, frac), pieces, item_mat = GEAR[name]
-        mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
+        (mbone, frac), _, _ = GEAR[name]
         mb = man.data.bones[mbone]
         m_head, m_tail = man.matrix_world @ mb.head_local, man.matrix_world @ mb.tail_local
         (first, last), grip = bone_map.get(mbone, ((mbone, mbone), None))
@@ -545,38 +543,7 @@ def build_gear(man, rig, bone_map, names):
         if grip and frac == 1.0:
             tb = rig.data.bones[grip]
             anchor = rig.matrix_world @ tb.tail_local
-        bm = bmesh.new()
-        for kind, size, off, rot, *pmat in pieces:
-            local = (Matrix.Translation(Vector(off) * scale)
-                     @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
-                        @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
-                     @ Matrix.Diagonal((*(s * scale for s in size), 1)))
-            piece = bmesh.new()
-            if kind == 'cube':
-                bmesh.ops.create_cube(piece, size=1)
-            elif kind in ('cyl', 'cone'):
-                bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1,
-                                      radius2=1 if kind == 'cyl' else 0, depth=1)
-            elif kind == 'sphere':
-                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
-            else:                                   # dome: the upper half of a sphere, open at the bottom
-                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
-                bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
-            bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
-            for f in piece.faces:
-                f.material_index = mats.index(pmat[0] if pmat else item_mat)
-            tmp = bpy.data.meshes.new('tmp')
-            piece.to_mesh(tmp)
-            piece.free()
-            bm.from_mesh(tmp)
-            bpy.data.meshes.remove(tmp)
-        mesh = bpy.data.meshes.new(name)
-        bm.to_mesh(mesh)
-        bm.free()
-        for mname, rgb, role in mats:
-            mesh.materials.append(material(mname, rgb, role))
-        o = bpy.data.objects.new(name, mesh)
-        bpy.context.scene.collection.objects.link(o)
+        o = gear_object(name, scale)
         o.matrix_world = Matrix.Translation(anchor) @ q.to_matrix().to_4x4()
         bpy.context.view_layer.update()
         world = o.matrix_world.copy()
@@ -587,6 +554,47 @@ def build_gear(man, rig, bone_map, names):
         o.matrix_world = world
         out[name] = o
     return out
+
+
+def gear_object(name, scale=1.0, recolour=None):
+    """GEAR item `name` as one mesh object in its own (mannequin rest) axes, the hand point at the origin, linked to
+    the scene. recolour: {material name: rgb} overrides (render_items.py's bone and wood variants)."""
+    import bmesh
+    _, pieces, item_mat = GEAR[name]
+    mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
+    bm = bmesh.new()
+    for kind, size, off, rot, *pmat in pieces:
+        local = (Matrix.Translation(Vector(off) * scale)
+                 @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
+                    @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
+                 @ Matrix.Diagonal((*(s * scale for s in size), 1)))
+        piece = bmesh.new()
+        if kind == 'cube':
+            bmesh.ops.create_cube(piece, size=1)
+        elif kind in ('cyl', 'cone'):
+            bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1,
+                                  radius2=1 if kind == 'cyl' else 0, depth=1)
+        elif kind == 'sphere':
+            bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
+        else:                                   # dome: the upper half of a sphere, open at the bottom
+            bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
+            bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
+        bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
+        for f in piece.faces:
+            f.material_index = mats.index(pmat[0] if pmat else item_mat)
+        tmp = bpy.data.meshes.new('tmp')
+        piece.to_mesh(tmp)
+        piece.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    for mname, rgb, role in mats:
+        mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role))
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(o)
+    return o
 
 
 class Retarget:

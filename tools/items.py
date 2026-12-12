@@ -9,14 +9,21 @@ Icon: the item's world sprite (OJFF bmp_id, frame 0, default palette, index 0 tr
 the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>), used as
 inventory, ground and description icon.
 
+DS1 items with a gear model (items3d-icons) take its renders instead (art/items3d, tools/blender/render_items.py):
+the 32x32 three-quarter icon as inventory and description icon (DIX<code><look>), the item lying at the area
+camera as ground icon (DIY<code><look>), in the metal-role colour gear_colours gives its overlay. Items without a
+model keep the DS icon; build_game lists them (<src>/todo/item_icons.json).
+
 Design and the item-type mapping: .okf/conversion/item-conversion.md.
 """
-import os, struct, sys
+import json, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import paths
 import rules
 import spells
+import sprite3d
 from ie import formats as F
 
 # IE item types (itemtype.2da rows)
@@ -269,9 +276,61 @@ def gear_colours(itype, name):
     if itype not in ANIM_CODE:
         return []
     part = GEAR_PART.get(itype, 0x10)
+    return [effect(7, metal_row(name), part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+
+
+def metal_row(name):
     low = name.lower()
-    metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
-    return [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+    return next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
+
+
+# Rendered icons (items3d-icons): art/items3d/index.json {gear model: [looks]}; a look is the metal-role colour
+# (render_items.VARIANTS) or 'own' for a model without a metal-role material. A build input (buildstamp.INPUTS).
+ITEM3D = os.path.join(paths.CHECKOUT, 'art', 'items3d')
+CODE_GEAR = {code: gear for gear, code in sprite3d.GEAR.items()}
+ROW_LOOK = {STEEL: 'steel', BONE: 'bone', WOOD: 'wood'}
+_LOOKS = None
+
+
+def gear_look(itype, name):
+    """(gear model, look) whose renders draw this item, or None (no model: it keeps its DS icon)."""
+    global _LOOKS
+    if _LOOKS is None:
+        idx = os.path.join(ITEM3D, 'index.json')
+        _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
+    gear = CODE_GEAR.get(ANIM_CODE.get(itype))
+    looks = _LOOKS.get(gear)
+    if not looks:
+        return None
+    return gear, 'own' if looks == ['own'] else ROW_LOOK[metal_row(name)]
+
+
+def render_frame(png, centre):
+    """A rendered RGBA png -> (uint8 image, cx, cy), palette): its own 255 colours from 1, alpha < 50% -> index 0.
+    centre: the frame's centre is its anchor (a ground icon) instead of 0, 0 (an inventory icon)."""
+    from PIL import Image
+    im = Image.open(png).convert('RGBA')
+    a = np.asarray(im)
+    solid = a[..., 3] >= 128
+    rgb = a[..., :3].copy()
+    rgb[~solid] = rgb[solid][0] if solid.any() else 0          # transparent pixels take no palette entry
+    q = Image.fromarray(rgb).quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    img = np.where(solid, np.asarray(q, np.uint8) + 1, 0).astype(np.uint8)
+    flat = q.getpalette()[:255 * 3]
+    pal = [(0, 0, 0)] + [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
+    pal += [(0, 0, 0)] * (256 - len(pal))
+    h, w = img.shape
+    return (img, w // 2, h // 2) if centre else (img, 0, 0), pal
+
+
+def write_render_bams(out_dir, gear, look):
+    """DIX/DIY<code><look letter>.BAM from the gear model's renders -> (inventory resref, ground resref)."""
+    tag = sprite3d.GEAR[gear] + look[0].upper()
+    inv, ground = 'DIX' + tag, 'DIY' + tag
+    for res, png, centre in ((inv, f'{gear}_{look}.png', False), (ground, f'{gear}_{look}_ground.png', True)):
+        frame, pal = render_frame(os.path.join(ITEM3D, png), centre)
+        open(os.path.join(out_dir, res + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
+    return inv, ground
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
@@ -290,10 +349,11 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
 
 
 def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1,
-              unid=None, lore=0, usability=0):
+              unid=None, lore=0, usability=0, ground=None):
     """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects].
     unid: (name_ref, desc_ref) shown while the item is unidentified (default: the identified ones); lore: the
-    LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem)."""
+    LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem). ground: the ground icon
+    (default: icon)."""
     hdr_len = 0x72
     ext_off = hdr_len
     fx_off = ext_off + 0x38 * len(exts)
@@ -304,7 +364,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
                      ITM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
-    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(icon), weight,
+    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(ground or icon), weight,
                      unid_desc, desc_ref, F.resref(icon), enchant)
     struct.pack_into('<IHIHH', hdr, 0x64, ext_off, len(exts), fx_off, 0, len(equip_fx))
     fx = b''.join(equip_fx)
@@ -463,12 +523,14 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
     return res
 
 
-def convert(game, records, out_dir, strref):
-    """Write the ITMs and icon BAMs. Returns {rdff: resref} for the converted records."""
+def convert(game, records, out_dir, strref, report=None):
+    """Write the ITMs and icon BAMs. Returns ({rdff: resref} for the converted records, icon BAMs written).
+    report: a json path listing the DS1 items whose type has no gear model, so they keep the DS icon."""
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
     ds2 = bool(getattr(game, 'ds2', False))
+    renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
@@ -480,12 +542,21 @@ def convert(game, records, out_dir, strref):
         else:
             bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
             icon = bam_name(bmp)
-        if bmp is not None and bmp not in icons:
-            frame = icon_frame(o.get('BMP ', bmp))
-            open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
-                                                                                 game.default_pal))
-            icons.add(bmp)
         itype = item_type(bt, name)
+        look = None if ds2 else gear_look(itype, name)
+        ground = None
+        if look:
+            if look not in renders:
+                renders[look] = write_render_bams(out_dir, *look)
+            icon, ground = renders[look]
+        else:
+            if not ds2:
+                kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
+            if bmp is not None and bmp not in icons:
+                frame = icon_frame(o.get('BMP ', bmp))
+                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
+                                                                                     game.default_pal))
+                icons.add(bmp)
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
@@ -542,7 +613,7 @@ def convert(game, records, out_dir, strref):
             lore = min(100, LORE_PER_PLUS * rec['bonus'])
         itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
                         int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack,
-                        unid=unid, lore=lore, usability=usability)
+                        unid=unid, lore=lore, usability=usability, ground=ground)
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
@@ -553,7 +624,11 @@ def convert(game, records, out_dir, strref):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
-    return done, len(icons)
+    if report:
+        os.makedirs(os.path.dirname(report), exist_ok=True)
+        with open(report, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept}, f, indent=1)
+    return done, len(icons) + 2 * len(renders)
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):

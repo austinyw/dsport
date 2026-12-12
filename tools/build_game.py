@@ -208,7 +208,7 @@ def extract(regions=None):
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
-    itms, nicons = items.convert(g, recs, bino, strref)
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")

@@ -1,0 +1,68 @@
+{
+  "name": "items3d_icons",
+  "about": "Rendered item icons (items3d-icons, tools/blender/render_items.py -> tools/items.py): weapons, shield and helm with a gear model show its 32x32 render (DIX<code><look>; the club wood, the mace steel), chain armour has no model and keeps its DS icon (DIB). The inventory shot must show the renders; then the long sword and the great axe are dropped and the ground shot shows their ground sprites (DIY) beside Player1.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI01012",
+      "DI01184",
+      "DI01185",
+      "DI01187",
+      "DI01011",
+      "DI01017",
+      "DI01015",
+      "DI01010",
+      "DI01018",
+      "DI01020",
+      "DI01021",
+      "DI01036"
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "HasItem(\"DI01012\",Player1)",
+      "label": "long sword created"
+    },
+    {
+      "expect": "HasItem(\"DI01036\",Player1)",
+      "label": "chain armour created"
+    },
+    {
+      "py": "icons = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in ('DI01012', 'DI01185', 'DI01187', 'DI01017', 'DI01020', 'DI01021', 'DI01036')}\nprint('ITEM3D icons', icons)\nassert icons['DI01012'] == 'DIXS1S', icons\nassert icons['DI01185'] == 'DIXMCW', icons\nassert icons['DI01187'] == 'DIXMCS', icons\nassert icons['DI01017'] == 'DIXBWO', icons\nassert icons['DI01020'] == 'DIXD3O', icons\nassert icons['DI01021'] == 'DIXH1S', icons\nassert icons['DI01036'].startswith('DIB'), icons",
+      "label": "modelled items carry the rendered icon, the armour its DS icon"
+    },
+    {
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "shot": "inventory"
+    },
+    {
+      "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "time": 500
+    },
+    {
+      "py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)\nGemRB.ExecuteString('Explore()', 0)\nGemRB.ExecuteString('DropItem(\"DI01012\",[3060,4190])', 1)\nGemRB.ExecuteString('DropItem(\"DI01018\",[2980,4200])', 1)",
+      "time": 3000
+    },
+    {
+      "expect": "!HasItem(\"DI01012\",Player1)",
+      "label": "long sword dropped"
+    },
+    {
+      "shot": "ground"
+    }
+  ]
+}
