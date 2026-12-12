@@ -263,8 +263,42 @@ def _factor_baf(text, counts, stem):
     return '\n'.join(out)
 
 
+SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
+OVERRIDE_ON = re.compile(r'^\s*ActionOverride\("DS(\d+)",(?:CreateCreatureObjectOffset|DestroySelf)\(')
+
+
+def self_create_first(text, counts, stem):
+    """A TRANSFORM of the script's own object (actions.py: ActionOverride on the sender, which GemRB appends to
+    the sender's own queue, behind the rest of the response) -> the plain CreateCreatureObjectOffset, so the new
+    creature exists for the response's later actions on it (GPL 97 in DS280.baf: ChangeEnemyAlly/ChangeSpecifics
+    on DS224; task transform-queue-order). Only when the object is placed once (a multiply placed one keeps the
+    override, which this pass repeats for its other instances) and the new name is not itself replaced or removed
+    in that response (DS365 -> 366 while 366 -> 501: a later ActionOverride("DS366",DestroySelf()) must still find
+    the old 366, not the new one) or the sender's own name (DS139 -> 139)."""
+    m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
+    if not m or int(m.group(1)) in counts or 'CreateCreatureObjectOffset("D1C' not in text:
+        return text
+    own = int(m.group(1))
+    lines = text.split('\n')
+    start = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith('RESPONSE #'):
+            start = i + 1
+        elif s == 'END' and start is not None:
+            resp = range(start, i)
+            touched = {int(o.group(1)) for j in resp for o in [OVERRIDE_ON.match(lines[j])] if o}
+            for j in resp:
+                c = SELF_CREATE.match(lines[j])
+                if c and int(c.group(2)) == own and int(c.group(4)) not in touched | {own}:
+                    lines[j] = c.group(1) + c.group(3)
+            start = None
+    return '\n'.join(lines)
+
+
 def expand_text(text, counts, kind, stem=''):
     if kind == 'baf':
+        text = self_create_first(text, counts, stem)
         factored = _factor_baf(text, counts, stem)
         if factored is not None:
             return factored
