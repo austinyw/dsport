@@ -42,6 +42,7 @@ def _mk(*made):
     DSHarness._before = set(_names())
     DSHarness._made = made
     for cre, off in made:
+        # by Player1 (the area's queue, or the hovered actor's, once made nothing in 2.5 s)
         GemRB.ExecuteString('CreateCreatureObjectOffset("%s",Player1,[%s])' % (cre, off), 1)
 def _new():
     names = _names()
@@ -81,10 +82,10 @@ def pair(tag, level, made, post, counter, wait, label, extra=''):
     lv = {3: 'Hard', 4: 'Hideous'}[level]
     mk = 'DSHarness._mk(%s)' % ', '.join(f"('{c}', '{o}')" for c, o in made)
     after = f"G = DSHarness._new()\n{post}"
-    return [py("DSHarness._phase(2)", time=500), py(mk, time=500), py(after, time=wait),
+    return [py("DSHarness._phase(2)", time=500), py(mk, time=2500), py(after, time=wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n",
                f'Balanced: {tag}: {counter} stays 0'),
-            py(f"DSHarness._phase({level})", time=500), py(mk, time=500), py(after, time=300),
+            py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), py(after, time=300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
             py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, n{extra}", label)]
 
@@ -92,6 +93,7 @@ def pair(tag, level, made, post, counter, wait, label, extra=''):
 def scenario(game):
     ds2 = game == 'ds2'
     melee = 'D1C00136' if ds2 else 'D1C00035'
+    mname = 'ds%d' % int(melee[3:])     # its script name
     holder = 'D1C00160' if ds2 else 'D1C00017'   # memorises Hold Monster DSSP064 (DS2) / Hold Person DSSP087 (DS1)
     gspell = 'DSSP064' if ds2 else 'DSSP137'    # guard: a casting-speed-5 spell with range (DS1 DSSP064 is touch range)
     missile = 'DSSP064'     # a level-5 spell: casting speed 5, the longest casting stance
@@ -120,9 +122,10 @@ def scenario(game):
                   "for pc in range(2, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)",
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
-                  # G[1], the caster, casts twice at Player1 with its script off (SetInterrupt): a long cast stance
+                  # the caster (not named like the melee one) casts twice at Player1 with its script off (SetInterrupt): a long cast stance
                   f"for a in ('SetInterrupt(TRUE)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)',"
-                  "          'SetInterrupt(FALSE)'):\n    GemRB.ExecuteString(a, G[1])  # each in front: runs bottom up",
+                  "          'SetInterrupt(FALSE)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n    GemRB.ExecuteString(a, [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0])"
+                  "  # each in front: runs bottom up",
                   'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
     # guard and wasted last: their caster's Hold leaves PCs held (tactic 10 would then fire in later phases)
     steps += pair('wasted', 3, [(holder, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)", 'DSTWST', 8000,
