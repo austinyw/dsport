@@ -32,7 +32,7 @@ def NoteRef(resref):
 		return None
 	tab = GemRB.LoadTable(TABLE)
 	row = tab.GetRowIndex(resref.upper())
-	if row < 0:
+	if row is None or row < 0:           # None: no such row
 		return None
 	return tab.GetValue(row, 0)
 
