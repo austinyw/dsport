@@ -831,6 +831,9 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
+                                                      env):
+                addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
                     and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
@@ -1130,6 +1133,7 @@ class InitBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
             vk = C.var_key(tgt, cid)
+            env.pop(f'_cases{vk}', None)              # a known routine's result is overwritten
             if vk in env.get('_cellvar', {}):         # x = x +- k moves the cell; any other value forgets it
                 A._cell_shift(env, tgt, cid, A._cell_offset(val, tuple(C.unwrap(tgt)[:3])))
             cell = A.cell_var(val, env)
