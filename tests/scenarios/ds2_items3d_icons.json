@@ -1,0 +1,25 @@
+{
+  "name": "ds2_items3d_icons",
+  "game": "ds2",
+  "about": "DS2 rendered item icons (items3d-icons-ds2, tools/items.py convert no longer skips gear_look for DS2): the Double Spear (DS2-only gear code SP), the Longsword and the Shield have a gear model and show its 32x32 render (DIX<code><look>), the Bow as well (bow and shield models have no metal part: look O); the Chain Armor has no model and keeps its DS icon (DIB). The inventory shot (taken before the icon check, so the --prove run on main gives the before shot) must show the renders; then the spear and the longsword are dropped and the ground shot shows their ground sprites (DIY) beside Player1.",
+  "start": {
+    "area": "D2RG32",
+    "pos": [3000, 260],
+    "items": ["DI00602", "DI00603", "DI00840", "DI00700", "DI00824"]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "HasItem(\"DI00602\",Player1)", "label": "double spear created"},
+    {"expect": "HasItem(\"DI00840\",Player1)", "label": "shield created"},
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 1500},
+    {"shot": "inventory"},
+    {"py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()", "time": 500},
+    {"py": "icons = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in ('DI00602', 'DI00603', 'DI00840', 'DI00700', 'DI00824')}\nprint('ITEM3D icons', icons)\nassert icons['DI00602'] == 'DIXSPS', icons\nassert icons['DI00603'] == 'DIXS1S', icons\nassert icons['DI00840'] == 'DIXD3O', icons\nassert icons['DI00700'] == 'DIXBWO', icons\nassert icons['DI00824'].startswith('DIB'), icons",
+     "label": "modelled DS2 items carry the rendered icon"},
+    {"py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)\nGemRB.ExecuteString('Explore()', 0)\nGemRB.ExecuteString('DropItem(\"DI00602\",[3040,300])', 1)\nGemRB.ExecuteString('DropItem(\"DI00603\",[2960,310])', 1)",
+     "time": 3000},
+    {"expect": "!HasItem(\"DI00602\",Player1)", "label": "double spear dropped"},
+    {"shot": "ground"}
+  ]
+}
