@@ -3,8 +3,9 @@ type: task
 title: 'Creature AI aims a gated area spell at another enemy instead of dropping it'
 description: 'When the nearest enemy has one of the caster''s side within an area spell''s reach, try the second (or third) nearest enemy as the target before the spell sits out the roll, as DS searches other cells.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: creature-spell-area-score
+verify: [creature_spell_area_fallback, creature_spell_area_aim, bout_pacing, creature_spell_pick]
 priority: 8
 size: M
 depends_on: [/tasks/creature-spell-area-score.md]
@@ -29,3 +30,6 @@ Without it, the presence rule makes monster casters in a melee fall back to Magi
 
 ## Done when
 A scenario: with the nearest enemy beside one of the caster's side and a second enemy apart, the caster casts an area spell at the second enemy; `creature_spell_area_aim`, `bout_pacing` and `creature_spell_pick` still pass.
+
+## Result
+Done 2026-12-11. `tools/dscombat.py`: each area spell also runs its aim check (`area_conds(..., target=AIM2)`) and range gate (`range_conds(..., enemy=AIM2)`, plus `Detect`) at `SecondNearestEnemyOf(Myself)`; those roll blocks come first and set LOCALS `DSA<id>` 2, the nearest enemy's roll blocks follow and reset it to 0 (nearest wins). A pick with `DSA<id>` 2 is cast at the second nearest enemy (GLOBAL `DSAIM2`). Third-nearest not tried (one more target would add another block set per band; not needed for the melee case). Selftest counts updated. Scenario `creature_spell_area_fallback` (D1RG1E, DS35 beside Player1, Players 2-4 about 350 px past DS14): run 1 DSAIM2 1, DSC028 (Fireball) 1, Player2 HP 999 -> 971, DS35 alive; PASS 5/5 in 20 s.
