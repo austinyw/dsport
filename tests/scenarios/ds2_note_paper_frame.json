@@ -1,0 +1,59 @@
+{
+  "name": "ds2_note_paper_frame",
+  "game": "ds2",
+  "about": "Notes on DS2's paper sheet (task note-window-paper-frame). Matthias' orders to Bakula (DI30027; DS2 USE handler GPL 26@0x0001 prints BOOK, then the note) are in override/dsnotes.2da (tools/notes.py). Player1 gets the note; its item info window (GUIINV window 5 through InventoryCommon.UpdateItemDisplay, as a right click in the inventory) offers Read on the right button (DSNote); a real click on it closes the info window and opens WIN_NOTE on DSNOTE (BMP 12001 at 3x) with the note in DS2's dark red ink; the shot shows it. Done closes it. Another item (DI03212) offers no Read.",
+  "start": {
+    "area": "D2RG01",
+    "pos": [
+      1450,
+      620
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "import DSNote\nref = DSNote.NoteRef('DI30027')\nassert ref is not None and ref >= 0, 'DI30027 has no note: %r' % ref\nt = GemRB.GetString(ref)\nassert t.startswith('Bakula,') and 'caravan gate' in t and t.rstrip().endswith('Matthias'), 'note text %r' % t\nassert DSNote.NoteRef('DI03212') is None, 'DI03212 has a note'\nGemRB.CreateItem(1, 'DI30027')\nGemRB.CreateItem(1, 'DI03212')",
+      "label": "dsnotes.2da holds Matthias' note for DI30027 and nothing for DI03212; Player1 gets both"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import InventoryCommon, DSHarness\nfrom ie_slots import SLOT_INVENTORY\ndef slot_of(res):\n    s = [s for s in GemRB.GetSlots(1, SLOT_INVENTORY) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == res]\n    assert s, '%s not in the inventory' % res\n    it = GemRB.GetSlotItem(1, s[0])\n    it['Slot'] = s[0]\n    return it\nother = GemRB.LoadWindow(5, 'GUIINV')\nInventoryCommon.UpdateItemDisplay(other, slot_of('DI03212'), 1)\nassert other.GetControl(9).QueryText() != 'Read', 'DI03212 offered Read'\nother.Close()\ninfo = GemRB.LoadWindow(5, 'GUIINV')\ninfo.AddAlias('WIN_NOTEINFO')\nInventoryCommon.UpdateItemDisplay(info, slot_of('DI30027'), 1)\nassert info.GetControl(9).QueryText() == 'Read', 'note info button %r' % info.GetControl(9).QueryText()",
+      "label": "the note's item info offers Read; another item's does not"
+    },
+    {
+      "shot": "note_item_info"
+    },
+    {
+      "press": [
+        "WIN_NOTEINFO",
+        9
+      ],
+      "time": 800
+    },
+    {
+      "py": "import DSNote\nw = GemRB.GetView(DSNote.ALIAS)\nassert w, 'the note window did not open'\nassert not GemRB.GetView('WIN_NOTEINFO'), 'the item info window stayed open'\nf = w.GetFrame()\nassert (f['w'], f['h']) == (DSNote.W, DSNote.H), f\nt = w.GetControl(DSNote.TEXT_ID).QueryText()\nassert 'Bakula,' in t and 'Matthias' in t, 'note window text %r' % t\nprint('NOTEPROBE', f, len(t))",
+      "retry": 3000,
+      "label": "Read opened WIN_NOTE with the note's text"
+    },
+    {
+      "shot": "note_open"
+    },
+    {
+      "press": [
+        "WIN_NOTE",
+        2
+      ],
+      "time": 800
+    },
+    {
+      "py": "import DSNote\nassert not GemRB.GetView(DSNote.ALIAS), 'Done did not close the note'",
+      "retry": 3000,
+      "label": "Done closes the note"
+    }
+  ]
+}
