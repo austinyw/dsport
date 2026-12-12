@@ -86,7 +86,11 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)',
                  # GemRB GlobalSubGlobal (IWD2 merged strings; Actions.cpp): Name -= Name2. GPL `v -= w`
                  # with both variables (actions._addsub; AddGlobals does `+=`)
-                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)'}
+                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)',
+                 # GemRB ChangeStat (IWD; Actions.cpp): sets (Add 0) or adds to (Add 1) an actor's base stat; it
+                 # takes its target itself. GPL REQUEST 5 on an actor adds -0x8000 to its animation id (stat 205):
+                 # GemRB masks the id to 16 bits, so that flips to its toggled picture and back (actions.py)
+                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)'}
 
 
 def triggers():

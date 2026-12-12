@@ -29,7 +29,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 
-TOP = ('gemrb', 'patches', 'tests')
 QUARANTINE_REL = 'tests/quarantine.json'
 SMOKE_REL = 'tests/smoke.json'
 FLAKY_DAYS = 7
@@ -88,38 +87,48 @@ def _git(*args, cwd=paths.CHECKOUT, env=None, check=True):
     return r.stdout
 
 
-def _tree_not_build(tree, cwd):
-    """NOT_BUILD tuple from `tree`'s own tools/buildstamp.py, so a receipt keyed in an older worktree matches
-    at finish even if main later added a path to NOT_BUILD."""
+def tree_rules(tree, cwd):
+    """The suite scope rules (buildstamp.SCOPE_RULES: INPUTS, SUITE_ONLY, NOT_BUILD, RUN_TOOLS) from `tree`'s own
+    tools/buildstamp.py, one AST read; a rule the tree lacks or cannot parse takes the running code's value. So a
+    receipt keyed in a worktree matches at finish even when the branch, or main since the fork, changed a rule
+    (receipt-key-tree-not-build, gate-lib-runner-run-tools)."""
     import buildstamp
+    rules = {n: getattr(buildstamp, n) for n in buildstamp.SCOPE_RULES}
     r = subprocess.run(['git', 'show', f'{tree}:tools/buildstamp.py'], cwd=cwd,
                        capture_output=True, text=True, errors='replace')
     if r.returncode:
-        return buildstamp.NOT_BUILD
+        return rules
     try:
-        for node in ast.parse(r.stdout).body:
-            if isinstance(node, ast.Assign):
-                for tgt in node.targets:
-                    if isinstance(tgt, ast.Name) and tgt.id == 'NOT_BUILD':
-                        val = ast.literal_eval(node.value)
-                        if isinstance(val, (tuple, list)):
-                            return tuple(val)
-    except (SyntaxError, ValueError):
-        pass
-    return buildstamp.NOT_BUILD
+        body = ast.parse(r.stdout).body
+    except SyntaxError:
+        return rules
+    for node in body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for tgt in node.targets:
+            if isinstance(tgt, ast.Name) and tgt.id in rules:
+                try:
+                    val = ast.literal_eval(node.value)
+                except ValueError:
+                    continue
+                if isinstance(val, (tuple, list)) and all(isinstance(v, str) for v in val):
+                    rules[tgt.id] = tuple(val)
+    return rules
 
 
-def in_scope(path, modules, not_build=None):
-    """A path whose change asks for a suite run: gemrb/, patches/, tests/, a tools/ build input or run tool."""
+def in_scope(path, modules, rules=None):
+    """A path whose change asks for a suite run: a non-tools INPUTS folder (gemrb/, patches/, art/items3d/), a
+    SUITE_ONLY folder (tests/), a RUN_TOOLS path, or a tools/ build input. `rules`: tree_rules() of the keyed tree;
+    None uses the running code's buildstamp."""
     import buildstamp
-    if path.split('/')[0] in TOP or path.startswith('art/items3d/'):    # buildstamp.INPUTS
+    if rules is None:
+        rules = {n: getattr(buildstamp, n) for n in buildstamp.SCOPE_RULES}
+    if buildstamp.in_top(path, rules['INPUTS'], rules['SUITE_ONLY']):
         return True
     if path.startswith('tools/'):
-        if path.startswith(buildstamp.RUN_TOOLS):
+        if path.startswith(rules['RUN_TOOLS']):
             return True
-        if not_build is None:
-            return buildstamp._is_input(path, modules)
-        if path.startswith(not_build):
+        if path.startswith(rules['NOT_BUILD']):
             return False
         return (path in modules) if path.endswith('.py') else True
     return False
@@ -144,15 +153,16 @@ def worktree_tree(cwd=paths.CHECKOUT):
 
 def key(tree, cwd=paths.CHECKOUT, modules=None):
     """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id). The tools modules and
-    NOT_BUILD exclusions in scope are by default those of `tree` itself, so a receipt written in a worktree and
-    checked at finish on the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build)."""
+    scope rules (tree_rules) are those of `tree` itself, so a receipt written in a worktree and checked at finish on
+    the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build,
+    gate-lib-runner-run-tools)."""
     import buildstamp
     modules = buildstamp.build_modules(tree=tree, cwd=cwd) if modules is None else modules
-    not_build = _tree_not_build(tree, cwd)
+    rules = tree_rules(tree, cwd)
     h = hashlib.sha256()
     for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
         meta, path = line.split('\t', 1)
-        if in_scope(path, modules, not_build):
+        if in_scope(path, modules, rules):
             mode, _, sha = meta.split()
             h.update(f'{mode} {sha} {path}\n'.encode())
     return h.hexdigest()
@@ -317,11 +327,14 @@ def branch_modules(base, rev, cwd):
 
 def touched_games(base, rev, games, cwd=paths.MAIN, modules=None):
     """Which of `games` (names) the diff base...rev asks a receipt for: a scenario file (tests/scenarios/ or the
-    out-of-suite tests/repro/) its own game, any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch."""
+    out-of-suite tests/repro/) its own game, any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch.
+    In scope means under either side's scope rules, as with the modules: a run tool the branch adds to RUN_TOOLS, or
+    a folder it adds to INPUTS, asks for a receipt (gate-lib-runner-run-tools)."""
     modules = branch_modules(base, rev, cwd) if modules is None else modules
+    sides = (tree_rules(base, cwd), tree_rules(rev, cwd))
     hit = set()
     for f in _git('diff', '--name-only', f'{base}...{rev}', cwd=cwd).split():
-        if not in_scope(f, modules):
+        if not any(in_scope(f, modules, r) for r in sides):
             continue
         is_scenario = f.startswith(('tests/scenarios/', 'tests/repro/')) and f.endswith('.json')
         g = _scenario_game(rev, f, cwd) if is_scenario else None
@@ -651,12 +664,33 @@ def selftest():
     assert task_verify('verify: [a, "b"]\n') == (['a', 'b'], None)
     # receipt-key-tree-not-build: key() reads NOT_BUILD from the tree's own buildstamp.py, so changing NOT_BUILD on
     # main does not invalidate an older worktree's receipt.
-    old_bs = _git('show', 'HEAD:tools/buildstamp.py', cwd=cwd).replace("'tools/lib_ticks/'", "'tools/no_such_dir/'")
+    head_bs = _git('show', 'HEAD:tools/buildstamp.py', cwd=cwd)
+    old_bs = head_bs.replace("'tools/run_capture.ps1'", "'tools/no_such_file.ps1'")
     old_nb = _commit(vnone, {'tools/buildstamp.py': old_bs}, cwd)
-    nb_ok = _tree_not_build(old_nb, cwd) != _tree_not_build(sbase, cwd) and key(old_nb, cwd) != key(vnone, cwd)
+    nb_ok = tree_rules(old_nb, cwd)['NOT_BUILD'] != tree_rules(sbase, cwd)['NOT_BUILD'] \
+        and key(old_nb, cwd) != key(vnone, cwd)
     print(('ok   ' if nb_ok else 'FAIL ') + 'key() uses the tree\'s own buildstamp.NOT_BUILD')
     if not nb_ok:
         fails.append('receipt-key-tree-not-build: key() did not honour tree NOT_BUILD')
+    # gate-lib-runner-run-tools: a branch that adds a RUN_TOOLS prefix (with the tool) or a top-level INPUTS folder
+    # (as art/items3d) is gated, and its worktree receipt, keyed under the branch's rules, matches at finish.
+    rt_path, rt_rule = 'tools/receipt_selftest_runtool.py', "'tools/receipt_selftest_runtool'"
+    in_path, in_rule = 'art/receipt_selftest_in/a.txt', "'art/receipt_selftest_in'"
+    for name, path, const, rule in (('a RUN_TOOLS prefix', rt_path, 'RUN_TOOLS = (', rt_rule),
+                                    ('a top-level INPUTS folder', in_path, 'INPUTS = (', in_rule)):
+        assert const in head_bs, const
+        plain = _commit(sbase, {path: 'x = 1\n', verified: task('verify_none: tooling only\n')}, cwd)
+        ruled = _commit(plain, {'tools/buildstamp.py': head_bs.replace(const, const + rule + ', ', 1)}, cwd)
+        if path not in [p for p in _git('ls-tree', '-r', '--name-only', ruled, cwd=cwd).split()
+                        if in_scope(p, modules, tree_rules(ruled, cwd))]:
+            fails.append(f'{name}: the branch rule does not scope {path}')
+        if touched_games(sbase, plain, both, cwd, modules):
+            fails.append(f'{name}: {path} is in scope without the rule (the case tests nothing)')
+        expect(f'a branch adding {name} needs a receipt', ruled, False, has='no suite receipt', main=sbase)
+        rc_ruled = dict(good, key=key(_git('rev-parse', f'{ruled}^{{tree}}', cwd=cwd).strip(), cwd))
+        expect(f'a branch adding {name} merges on its worktree receipt', ruled, True, rc_ruled, main=sbase)
+        expect(f'a later edit under {name} makes that receipt stale', _commit(ruled, {path: 'x = 2\n'}, cwd),
+               False, rc_ruled, has='stale', main=sbase)
     # suite-flaky-quarantine: quarantined failures/flakes are noted and never refuse, unless named in verify:
     q_json = json.dumps({'sc_b': {'since': '2026-12-07', 'task': 'fix-b', 'why': 'load timeout'}}) + '\n'
     q_code = _commit(code, {QUARANTINE_REL: q_json}, cwd)

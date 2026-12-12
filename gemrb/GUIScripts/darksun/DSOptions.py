@@ -102,6 +102,23 @@ def SetFullScreen(on):
 # game ini at start (Interface::InitializeVarsWithINI skips variables the cfg already set).
 DIFFICULTIES = (("Story", 0), ("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
 
+# The sound each level plays on a change (task difficulty-voice-cues), as the originals do: DSUN.EXE plays
+# BVOC <table[level]> (Easy..Hideous) from its options panel when sound effects are on. The tables are DGROUP
+# words right after the EASY/BALANCED/HARD/HIDEOUS name pointers: DS1 0x2341 (read at file 0x7f870),
+# DS2 0x26C9 (file 0x8b6bc). The build writes BVOC n as D1S<nnn> / D2S<nnn> (music.sound_effects); each
+# game is its own install, so the first prefix present picks the game. Story (no original level) plays Easy's.
+DIFFICULTY_SOUNDS = (("D2S", (205, 143, 231, 24)), ("D1S", (79, 76, 75, 9)))
+
+
+def DifficultySound(index):
+	"""-> the sound resref of DIFFICULTIES row index for this game, or None without the BVOC sounds."""
+	from ie_restype import RES_WAV
+	for prefix, ids in DIFFICULTY_SOUNDS:
+		ref = "%s%03d" % (prefix, ids[max(DIFFICULTIES[index][1] - 1, 0)])
+		if GemRB.HasResource(ref, RES_WAV, 1):
+			return ref
+	return None
+
 
 def DifficultyIndex():
 	"""The DIFFICULTIES row of the current slider."""
@@ -115,9 +132,13 @@ def DifficultyName():
 
 def NextDifficulty():
 	"""Switch to the next level (wrapping) now and store it. Returns whether it was stored."""
-	name, slider = DIFFICULTIES[(DifficultyIndex() + 1) % len(DIFFICULTIES)]
+	index = (DifficultyIndex() + 1) % len(DIFFICULTIES)
+	name, slider = DIFFICULTIES[index]
 	GemRB.SetVar("Difficulty Level", slider)
-	print("[DSOptions] difficulty %s (slider %d)" % (name, slider))
+	sound = DifficultySound(index)
+	if sound:
+		GemRB.PlaySound(sound)
+	print("[DSOptions] difficulty %s (slider %d, sound %s)" % (name, slider, sound))
 	return WriteCfg({"Difficulty Level": slider})
 
 
@@ -125,8 +146,11 @@ def NextDifficulty():
 # 0/25/50/75/100 and stored in the cfg like the difficulty (a cfg key wins over the game ini at start).
 # SFX applies at once (AudioSettings reads "Volume SFX" for every sound it plays); the playing music
 # needs GemRB.UpdateVolume(1) (GEM_SND_VOL_MUSIC), as GUIOPT's music slider does.
+# DS1 has one sound control, so the Sound row also sets "Volume Ambients" and "Volume Voices" (task
+# options-sound-row-ambients); the playing ambients need GemRB.UpdateVolume(2) (GEM_SND_VOL_AMBIENTS).
 VOLUMES = (0, 25, 50, 75, 100)
 VOLUME_VARS = ("Volume SFX", "Volume Music")
+SOUND_LINKED = ("Volume Ambients", "Volume Voices")
 
 
 def Volume(var):
@@ -138,11 +162,15 @@ def NextVolume(var):
 	store it. Returns whether it was stored."""
 	cur = Volume(var)
 	vol = next((v for v in VOLUMES if v > cur), VOLUMES[0])
-	GemRB.SetVar(var, vol)
+	names = (var,) + (SOUND_LINKED if var == "Volume SFX" else ())
+	for name in names:
+		GemRB.SetVar(name, vol)
 	if var == "Volume Music":
 		GemRB.UpdateVolume(1)
-	print("[DSOptions] %s %d" % (var, vol))
-	return WriteCfg({var: vol})
+	elif var == "Volume SFX":
+		GemRB.UpdateVolume(2)
+	print("[DSOptions] %s %d" % ("/".join(names), vol))
+	return WriteCfg({name: vol for name in names})
 
 
 def DesktopSize():

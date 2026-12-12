@@ -15,7 +15,6 @@
     {"no_reply": "money I owe", "label": "400 < 500: no 'Here's the money I owe you.'"},
     {"say": "Goodbye"},
     {"continue": true},
-    {"py": "GemRB.SetGlobal('L054F10', 'GLOBAL', 0)", "label": "clear the menu-exit local lflag[10] that 'Goodbye' left set (it outlives the talk: task ds2-talk-locals-persist)"},
     {"py": "GemRB.GameSetPartyGold(600)", "label": "the party has 600"},
     {"talk": "DS8"},
     {"say": "money I owe", "label": "600 > 500: 'Here's the money I owe you.' is offered"}

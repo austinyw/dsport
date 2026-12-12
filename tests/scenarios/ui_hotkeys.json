@@ -17,7 +17,7 @@
       "wait": 1500
     },
     {
-      "log": "\\[DSHotkeys\\] F1-F10 on the action bar; 12 keymap keys",
+      "log": "\\[DSHotkeys\\] F1-F10 on the action bar; 13 keymap keys",
       "label": "DSUIMix.Install bound the bar's F keys"
     },
     {
@@ -44,8 +44,36 @@
       "label": "I runs the keymap's Inventory"
     },
     {
-      "py": "import GUIINV\nassert GUIINV.InventoryWindow and GemRB.GetView('WIN_TOP'), 'inventory not open'\nimport GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "py": "import GUIINV\nassert GUIINV.InventoryWindow and GemRB.GetView('WIN_TOP'), 'inventory not open'",
       "label": "I opens the inventory"
+    },
+    {
+      "key": "m",
+      "time": 700
+    },
+    {
+      "py": "import GUIMA\ntop = GemRB.GetView('WIN_TOP')\nimport DSMapWindow\nassert top and top.GetFrame()['w'] == DSMapWindow.WIN_W, 'M did not open the map over the inventory'\nprint('[ui_hotkeys] M with the inventory open: map')",
+      "label": "with the inventory in front, M opens the map (WIN_TOP passes keymap keys to GameControl)"
+    },
+    {
+      "key": "m",
+      "time": 700
+    },
+    {
+      "py": "assert not GemRB.GetView('WIN_TOP'), 'M did not close the map'",
+      "label": "M again closes the map"
+    },
+    {
+      "key": "i",
+      "time": 700
+    },
+    {
+      "key": "i",
+      "time": 700
+    },
+    {
+      "py": "assert not GemRB.GetView('WIN_TOP'), 'I did not close the inventory'",
+      "label": "I opens the inventory and I again closes it"
     },
     {
       "key": "c",
@@ -151,6 +179,14 @@
     {
       "log": "\\[DSMenuButtons\\] rest: (rested|refused)",
       "label": "Z rests the party through the menu column's rest"
+    },
+    {
+      "key": "h",
+      "time": 800
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Center\\)",
+      "label": "H runs the keymap's Center (centre on the party; the demo's hidden MSGWIN 'C' button)"
     },
     {
       "key": "k",

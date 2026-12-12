@@ -334,6 +334,10 @@ def ingame_input(sc):
     """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
     if INPUT == 'window' or sc.get('input') == 'window':
         return None, 'input: window asked'
+    if sc.get('mouse_garbage'):
+        # the garbage scenarios test the driver's window shift by the click's leave: in-game input posts no
+        # Windows messages, so no garbage would ever fire (harness-garbage-scenarios-ingame-input)
+        return None, 'mouse_garbage tests the driver'
     d = paths.PY310_DLLS
     if not d or not os.path.isfile(os.path.join(d, '_ctypes.pyd')):
         return None, f'no CPython 3.10 _ctypes.pyd in {d or "DS_PY310_DLLS"}'
@@ -521,6 +525,25 @@ def shots_differ(a, b, rect, gw):
         ra, rb = a[2][(y * w + x0) * 4:(y * w + x1) * 4], b[2][(y * w + x0) * 4:(y * w + x1) * 4]
         if ra != rb:
             n += sum(1 for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+    return n
+
+
+def shot_pixels(a, rect, gw, rgb, tol):
+    """Count the pixels of a screenshot (w, h, bgra) whose R, G and B are each within tol of rgb, inside rect
+    [x, y, w, h] in game pixels of a gw wide screen (None: the whole shot). None when there is no shot."""
+    if not a:
+        return None
+    w, h = a[:2]
+    s = w / gw if gw else 1.0
+    x0, y0, x1, y1 = (0, 0, w, h) if not rect else (
+        max(0, round(rect[0] * s)), max(0, round(rect[1] * s)),
+        min(w, round((rect[0] + rect[2]) * s)), min(h, round((rect[1] + rect[3]) * s)))
+    r, g, b = rgb
+    n = 0
+    for y in range(y0, y1):
+        row = a[2][(y * w + x0) * 4:(y * w + x1) * 4]
+        n += sum(1 for i in range(0, len(row), 4) if abs(row[i + 2] - r) <= tol and abs(row[i + 1] - g) <= tol
+                 and abs(row[i] - b) <= tol)
     return n
 
 
@@ -902,6 +925,14 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 n = shots_differ(shots.get(ev['a']), shots.get(ev['b']), ev['rect'], ev.get('w'))
                 missed.append({'ev': 'expect', 'label': ev['label'], 'ok': bool(n), 'differing_pixels': n,
                                't': ev.get('t')})
+            if ev['ev'] == 'shot_pixels':   # an expect the driver answers: count a colour in a shot
+                k = ev['a']
+                if k not in shots and k in ingame_shots:
+                    shots[k] = game_shot(cur, k)
+                n = shot_pixels(shots.get(k), ev.get('rect'), ev.get('w'), ev['rgb'], ev.get('tol', 8))
+                ok = n is not None and (ev.get('min') is None or n >= ev['min']) and \
+                    (ev.get('max') is None or n <= ev['max'])
+                missed.append({'ev': 'expect', 'label': ev['label'], 'ok': ok, 'pixels': n, 't': ev.get('t')})
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:

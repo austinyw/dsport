@@ -23,7 +23,7 @@
     {"shot": "scaled"},
     {"py": "import DSOptions\nDSOptions.prev3 = DSOptions.Volume('Volume SFX')", "time": 100},
     {"press": ["DSOPTS", 3], "time": 400},
-    {"py": "import DSOptions\nvol = DSOptions.Volume('Volume SFX')\nexp = next((x for x in DSOptions.VOLUMES if x > DSOptions.prev3), 0)\nassert vol == exp, (DSOptions.prev3, vol)\nassert DSOptions.ReadCfg()['volume sfx'] == str(vol), DSOptions.ReadCfg()\nt = GemRB.GetView('DSOPTS').GetControl(3).QueryText()\nassert t == str(vol), t\nprint('Volume SFX', DSOptions.prev3, '->', vol)", "time": 200},
+    {"py": "import DSOptions\nvol = DSOptions.Volume('Volume SFX')\nexp = next((x for x in DSOptions.VOLUMES if x > DSOptions.prev3), 0)\nassert vol == exp, (DSOptions.prev3, vol)\ncfg = DSOptions.ReadCfg()\nfor var in ('Volume SFX',) + DSOptions.SOUND_LINKED:\n  assert DSOptions.Volume(var) == vol, (var, DSOptions.Volume(var), vol)\n  assert cfg[var.lower()] == str(vol), (var, cfg)\nt = GemRB.GetView('DSOPTS').GetControl(3).QueryText()\nassert t == str(vol), t\nprint('Volume SFX', DSOptions.prev3, '->', vol)", "time": 200},
     {"py": "import DSOptions\nDSOptions.prev4 = DSOptions.Volume('Volume Music')", "time": 100},
     {"press": ["DSOPTS", 4], "time": 400},
     {"py": "import DSOptions\nvol = DSOptions.Volume('Volume Music')\nexp = next((x for x in DSOptions.VOLUMES if x > DSOptions.prev4), 0)\nassert vol == exp, (DSOptions.prev4, vol)\nassert DSOptions.ReadCfg()['volume music'] == str(vol), DSOptions.ReadCfg()\nt = GemRB.GetView('DSOPTS').GetControl(4).QueryText()\nassert t == str(vol), t\nprint('Volume Music', DSOptions.prev4, '->', vol)", "time": 200},
