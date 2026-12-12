@@ -241,9 +241,10 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
-    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
-    swap_dir(src, SRCDIR)
-    buildstamp.write_a(SOURCES)
+    with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
+        buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
+        swap_dir(src, SRCDIR)
+        buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
 
 
@@ -416,6 +417,12 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
+        _refresh_rules()
+
+
+def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
     tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
