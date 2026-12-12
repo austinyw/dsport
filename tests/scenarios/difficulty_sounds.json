@@ -1,0 +1,88 @@
+{
+  "name": "difficulty_sounds",
+  "about": "Task difficulty-voice-cues: each difficulty change in the options panel plays the original's sound, BVOC <table[level]> from DSUN.EXE's table after the EASY..HIDEOUS name pointers (DS1: 79 76 75 9), installed as D1S<nnn>. Starts on Hard (cfg 3); five presses go Hideous, Story (plays Easy's), Easy, Balanced, Hard. PlaySound is wrapped to record each resref and still plays it (audio on, dummy driver).",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "cfg": {
+    "Difficulty Level": 3
+  },
+  "timeout": 60,
+  "audio": true,
+  "steps": [
+    {
+      "wait": 1500
+    },
+    {
+      "key": "esc",
+      "time": 1000
+    },
+    {
+      "press": [
+        "DSPAUSE",
+        "Options"
+      ],
+      "time": 800
+    },
+    {
+      "py": "import GemRB\nGemRB._dsPlayed = []\n_play = GemRB.PlaySound\ndef _rec(*a):\n\tGemRB._dsPlayed.append(a[0])\n\treturn _play(*a)\nGemRB.PlaySound = _rec",
+      "time": 200
+    },
+    {
+      "press": [
+        "DSOPTS",
+        2
+      ],
+      "time": 600
+    },
+    {
+      "press": [
+        "DSOPTS",
+        2
+      ],
+      "time": 600
+    },
+    {
+      "press": [
+        "DSOPTS",
+        2
+      ],
+      "time": 600
+    },
+    {
+      "press": [
+        "DSOPTS",
+        2
+      ],
+      "time": 600
+    },
+    {
+      "press": [
+        "DSOPTS",
+        2
+      ],
+      "time": 600
+    },
+    {
+      "py": "import GemRB\nfrom ie_restype import RES_WAV\nexp = ['D1S009', 'D1S079', 'D1S079', 'D1S076', 'D1S075']\ngot = [str(r).upper() for r in GemRB._dsPlayed]\nassert got == exp, got\nassert all(GemRB.HasResource(r, RES_WAV) for r in exp)\nprint('difficulty sounds played: %s' % ' '.join(got))",
+      "time": 200
+    },
+    {
+      "press": [
+        "DSOPTS",
+        "Back"
+      ],
+      "time": 500
+    },
+    {
+      "press": [
+        "DSPAUSE",
+        "Resume"
+      ],
+      "time": 500
+    }
+  ]
+}
