@@ -10,6 +10,7 @@ size: S
 depends_on: []
 touches: [tools/gemrb_fetch.py, tools/install.py]
 tags: [installer, gemrb, linux]
+verify_none: installer-only Linux message (gemrb_fetch.py --selftest covers it); no game file or scenario changes, the gate runs because tools/ changed
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T00:00:00Z
