@@ -95,7 +95,7 @@ TOUCH_RANGE = 4
 # caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
-# 540 px at level 9). 'A' (allies' circles) and 'O' (any-side buffs, buff_reach) are never aimed at an enemy. Range(o,n) is true within n + 1
+# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy, 'O' never cast (any_side_buff). Range(o,n) is true within n + 1
 # search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
 # the creatures' own size. Fallback target (creature-spell-area-fallback-target; DS AreaTarget 6466:0179 looks for
 # another cell): when the nearest enemy fails the check, the same check runs on the second nearest enemy (its own
@@ -109,6 +109,15 @@ SEARCH_UNIT = 16
 # A creature's IE_VISUALRANGE (Range units; CREImporter sets VOODOO_VISUAL_RANGE, 28 outside PST): a spell range
 # this long never needs a range gate.
 VISUAL_RANGE = 28
+
+
+# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its circle, foes too. The AI
+# never casts one: DSUN.EXE weighs Haste 0 (DS2 SpellWeights, 2026-12-12), and no "no enemy in reach" rule can
+# work in BAF: the circle (DSPO160, 480 px, Range 30) is wider than a creature's sight (VISUAL_RANGE 28), so
+# every enemy the caster can Detect would be hasted too. castable() drops it even if a port weight is added.
+def any_side_buff(sid, game='ds1'):
+    area = spells.GAMES[game][1]
+    return sid in area and area[sid][0] == 'O'
 
 
 def area_reach(sid, game='ds1'):
@@ -127,21 +136,6 @@ def area_reach(sid, game='ds1'):
         other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
         px = math.hypot(width, other) / 2
     return math.ceil(px / SEARCH_UNIT)
-
-
-# An any-side buff ('O', DS2 Haste; ds2-haste-any-side) hastes whoever stands in its circle, foes too, so the AI
-# never aims it at an enemy (the burst rule's opposite): it casts it on itself, and only while no enemy of its own
-# is within the circle's reach of it (Range on the nearest enemy, the same 16:12 search ellipse as area_reach).
-# Its side near it shares the buff. Cost: a caster already in melee never casts it; it hastes itself and its
-# side while the foes close in. No DS2 creature set holds Haste (2026-12-11), so the generated BAF has no such
-# block yet; the selftest builds one.
-def buff_reach(sid, game='ds1'):
-    """Range n of any-side buff sid's circle around its caster, or None for any other spell."""
-    area = spells.GAMES[game][1]
-    if sid not in area or area[sid][0] != 'O':
-        return None
-    size = max(spells.area_size(sid, lv, game) for lv in range(1, spells.MAX_LEVEL + 1))
-    return math.ceil(spells.explosion_radius('O', size) / SEARCH_UNIT)
 
 
 def range_conds(sid, game='ds1', enemy='NearestEnemyOf(Myself)'):
@@ -435,7 +429,7 @@ def block(triggers, actions):
 
 def castable(game='ds1'):
     skip = DS2_NOT_AT_ENEMY if game == 'ds2' else ()
-    return [s for s in order(game) if weights(game).get(s, 0) > 0 and s not in skip]
+    return [s for s in order(game) if weights(game).get(s, 0) > 0 and s not in skip and not any_side_buff(s, game)]
 
 
 def touch(sid, game='ds1'):
@@ -598,13 +592,10 @@ def baf(game='ds1'):
         cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
-        if buff_reach(s, game):
-            cond.append(f'!Range({enemy},{buff_reach(s, game)})')
-        aims =[([f'Detect({AIM2})'] + r + a, [f'SetGlobal("{aim_var(s)}","LOCALS",2)'])
+        aims = [([f'Detect({AIM2})'] + r + a, [f'SetGlobal("{aim_var(s)}","LOCALS",2)'])
                 for r in range_conds(s, game, AIM2) for a in area_conds(s, game, AIM2)] if area_reach(s, game) else []
         reset = [f'SetGlobal("{aim_var(s)}","LOCALS",0)'] if aims else []
-        aims += [(r + a, reset) for r in range_conds(s, game) for a in area_conds(s, game)] \
-            if not buff_reach(s, game) else [([], [])]
+        aims += [(r + a, reset) for r in range_conds(s, game) for a in area_conds(s, game)]
         for aim, mark in aims:     # the fallback target's blocks first: the nearest enemy's override them
             out.append(block(cond + aim, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', *mark, 'Continue()']))
             # tactic 6: on Hideous the score is the weight itself (the most a roll can give)
@@ -622,9 +613,6 @@ def baf(game='ds1'):
             out += aimed_cast_blocks(s, game)
             out.append(block([f'Detect({AIM2})', f'Global("DSPICK","LOCALS",{s})', f'Global("{aim_var(s)}","LOCALS",2)'],
                              cast_actions(s, AIM2, ['IncrementGlobal("DSAIM2","GLOBAL",1)'])))
-        elif buff_reach(s, game):           # an any-side buff: on itself, never at an enemy
-            out.append(block([f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, 'Myself')))
-            continue
         elif not touch(s, game):            # tactics 1 and 2: the picked target
             for conds, e, count in picked_targets():
                 out.append(block([f'Global("DSPICK","LOCALS",{s})'] + conds, cast_actions(s, e, count)))
@@ -762,21 +750,17 @@ def selftest():
             assert all(g < VISUAL_RANGE for g in gates) and \
                 (touch(s, game) or bool(gates) == (spells.ie_range(s, 1, game) < VISUAL_RANGE)), s
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
-        if game == 'ds2':       # an any-side buff (Haste 30): only on itself, only with no enemy in its reach
-            n = buff_reach(30, game)
-            assert n == 30 and area_reach(30, game) is None and buff_reach(116, game) is None, n
+        if game == 'ds2':       # an any-side buff (Haste 30) is never cast, even given a port weight
+            assert any_side_buff(30, game) and area_reach(30, game) is None and not any_side_buff(116, game)
+            exe = ds2_exe_weights()
+            assert weights(game).get(30, 0) == 0 and (exe is None or exe[30] == 0), 'Haste weight'
             DS2_ORDER.append(30)
             DS2_PORT_WEIGHTS[30] = 10
             try:
-                hasted = baf(game)
+                assert 30 not in castable(game) and 'DSSP030' not in baf(game)
             finally:
                 DS2_ORDER.pop()
                 del DS2_PORT_WEIGHTS[30]
-            casts = [ln for ln in hasted.splitlines() if 'SpellRES("DSSP030"' in ln and 'Have' not in ln]
-            assert [c.strip() for c in casts] == ['SpellRES("DSSP030",Myself)'], casts
-            rolls = [b for b in hasted.split('END\n')
-                     if 'SetGlobalRandom("DSR030"' in b or 'SetGlobal("DSR030","GLOBAL",11)' in b]
-            assert len(rolls) == 2 and all(f'!Range(NearestEnemyOf(Myself),{n})' in b for b in rolls), rolls
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
             if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \
