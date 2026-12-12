@@ -1,0 +1,23 @@
+{
+  "name": "ds2_money_debt_repay",
+  "game": "ds2",
+  "about": "Party money compared with a variable changed by guarded arithmetic (task gap-cond-money-runtime-var, core.scan_var_values + _money_cmp): Alhena (DS8, D2RG3B, G0560001) lends 200 or 300 at a time while the debt GN051 (gnum[51]) is not > 1000 (GPL 54@0x1dab / 0x1e07, steps in the ELSE part of `gnum[51] > 1000`), so GN051 only holds 0, 200..1300. Her greeting offers 'Here's the money I owe you.' only when the party has more than the debt (GPL 54@0x1aba gname[10] > gnum[51] sets lflag[35]); this became one (!Global(GN051,v) | PartyGoldGT(v)) clause per value. Before, it was assumed true and the repay reply showed with too little money. With a debt of 500 and 400 gold the reply is missing; with 600 gold it is offered.",
+  "start": {
+    "area": "D2RG3B",
+    "pos": [4200, 2319],
+    "globals": {"GN051": 500}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 300},
+    {"py": "GemRB.GameSetPartyGold(400)", "label": "the party has 400, the debt is 500"},
+    {"talk": "DS8"},
+    {"no_reply": "money I owe", "label": "400 < 500: no 'Here's the money I owe you.'"},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"py": "GemRB.SetGlobal('L054F10', 'GLOBAL', 0)", "label": "clear the menu-exit local lflag[10] that 'Goodbye' left set (it outlives the talk: task ds2-talk-locals-persist)"},
+    {"py": "GemRB.GameSetPartyGold(600)", "label": "the party has 600"},
+    {"talk": "DS8"},
+    {"say": "money I owe", "label": "600 > 500: 'Here's the money I owe you.' is offered"}
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "difficulty_enemy_hp",
-  "about": "Difficulty scales enemy max HP (difficulty-enemy-hp, tools/difficulty.py): the per-level SPLs that DSDIFF applies (DSDIFE/H/X) carry an opcode 18 percent effect, timing 9, and DSDIF0 removes it when the level changes. Chaero (DS41, D1RG1D, 30 max HP at Balanced, slider 2) has 27 at Easy (90 %, slider 0 and 1), 33 at Hard (110 %, 3) and 37 at Hideous (125 %, 4), full each time, and it follows the slider both ways. A hurt Chaero is not healed by a level change: at 15 HP, Balanced -> Hard scales his current HP by the same 110 % to 16. Max HP is read with GetPlayerStat; current HP with the HP trigger, since GetPlayerStat hides a monster's current HP ('?', MC_HIDE_HP).",
+  "about": "Difficulty scales enemy max HP (difficulty-enemy-hp, tools/difficulty.py): the per-level SPLs that DSDIFF applies (DSDIFS/E/H/X) carry an opcode 18 percent effect, timing 9, and DSDIF0 removes it when the level changes. Chaero (DS41, D1RG1D, 30 max HP at Balanced, slider 2) has 22 at Story (75 %, slider 0, task difficulty-story-mode), 27 max at Easy (90 %, slider 1; Story -> Easy scales his 22 HP to 19, not healed), 33 at Hard (110 %, 3) and 37 at Hideous (125 %, 4), full each time, and it follows the slider both ways. A hurt Chaero is not healed by a level change: at 15 HP, Balanced -> Hard scales his current HP by the same 110 % to 16. Max HP is read with GetPlayerStat; current HP with the HP trigger, since GetPlayerStat hides a monster's current HP ('?', MC_HIDE_HP).",
   "start": {
     "area": "D1RG1D",
     "pos": [2620, 2388],
@@ -20,10 +20,11 @@
     {"py": "import DSHarness\nDSHarness._hp_max(37, 'Hideous')"},
     {"expect": "HP(\"DS41\",37)", "label": "Hideous: Chaero 37/37 HP (125 %)"},
     {"py": "GemRB.SetVar('Difficulty Level', 0)", "time": 2500},
-    {"py": "import DSHarness\nDSHarness._hp_max(27, 'Easy (EASY)')"},
-    {"expect": "HP(\"DS41\",27)", "label": "Easy (EASY): Chaero 27/27 HP (90 %)"},
+    {"py": "import DSHarness\nDSHarness._hp_max(22, 'Story (EASY)')"},
+    {"expect": "HP(\"DS41\",22)", "label": "Story (EASY): Chaero 22/22 HP (75 %)"},
     {"py": "GemRB.SetVar('Difficulty Level', 1)", "time": 2500},
     {"py": "import DSHarness\nDSHarness._hp_max(27, 'Easy (NORMAL)')"},
+    {"expect": "HP(\"DS41\",19)", "label": "Easy (NORMAL): Chaero 19/27 HP (90 % of 22, not healed)"},
     {"py": "GemRB.SetVar('Difficulty Level', 2)", "time": 2500},
     {"py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nDSHarness._hp_max(30, 'back to Balanced')\nGemRB.SetPlayerStat(DSHarness._hp_gid, IE_HITPOINTS, 15)", "time": 500},
     {"expect": "HP(\"DS41\",15)", "label": "Balanced: Chaero hurt to 15/30 HP"},
