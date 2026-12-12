@@ -1,0 +1,25 @@
+{
+  "name": "toggle_actor",
+  "about": "REQUEST 5 (TOGGLE_STATE) on an actor (task gap-toggle-state-rest): object 1308 in D1RG05, the 'slight movement beneath the sand' that GPL 154 CLONEs, toggles itself when the party comes in sight (INLOS handler GPL 154@0x01b1 -> REQUEST(5, name(-1308))). The translator writes ChangeStat(Myself,205,-32768,1): its animation id (0x7000 + n) flips to the toggled picture 0x8000 above (actors.ActorBuilder.build_toggled), stored as a value negative as signed so GemRB never clamps it. Before, the toggle was a TODO and the sand never changed. A second toggle can't be shown here: 1308 TRANSFORMs into 162 right after (GPL 154@0x01ef).",
+  "start": {
+    "area": "D1RG05",
+    "pos": [1260, 4164],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["TL1308"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"do": "CreateCreatureObjectOffset(\"D1C01308\",Player1,[60.0])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS1308\")", "label": "the sand-ripple creature 1308 is there"},
+    {"expect": "CheckStatGT(\"DS1308\",0,205)", "label": "it starts at its own animation (rest picture)"},
+    {"shot": "before"},
+    {"do": "SetGlobal(\"TL1308\",\"GLOBAL\",1)", "who": 0, "time": 200},
+    {"until": "Global(\"TL1308\",\"GLOBAL\",0)", "timeout": 4000},
+    {"expect": "Global(\"TL1308\",\"GLOBAL\",0)", "label": "the INLOS handler ran"},
+    {"until": "CheckStatLT(\"DS1308\",0,205)", "timeout": 2000},
+    {"expect": "CheckStatLT(\"DS1308\",0,205)", "label": "REQUEST 5 flipped its animation: 0x7000+n - 0x8000 = 0xFFFFFxxx, masked 0xF000+n (the toggled picture)"},
+    {"expect": "CheckStatGT(\"DS1308\",-32769,205)", "label": "one step only (above -0x8000)"},
+    {"shot": "toggled"}
+  ]
+}

@@ -48,7 +48,7 @@ The port must run on other people's stock GemRB installs. Never edit GemRB's bin
 
 ## Building
 A full `build_game.py ab` takes 11 min alone and up to ~18 with other sessions running; most of it is Stage A. Rebuild only the stage you need (`tools/buildstamp.py`, or the harness's `STALE BUILD` line, names it):
-- A new worktree: `session.py start` copies main's Stage A output into it when main's Stage A was extracted from the same tools/ (it prints `SEEDED ...`), so the first build is `build_game.py b` (~1 min). Otherwise it prints why, and the first build is `ab`.
+- A new worktree: `session.py start` copies main's last good Stage A output into it (it prints `SEEDED ...`, also while main rebuilds, and also when main's Stage A predates HEAD's tools/), so the first build is `build_game.py b` (~1 min); the worktree's `buildstamp.stale()` asks for `ab` only once the branch itself changes a Stage A input in `tools/` (stage-a-last-good-seed). Otherwise it prints why, and the first build is `ab`.
 - A change to the rule tables alone (`tools/rules.py`'s output): `build_game.py rb` refreshes Stage A's rule tables in about a second, then runs Stage B. It refuses, and says to run `ab`, if another tools/ file changed or rules.py changed data other modules read (`RACES`, `PC_ANIM_BASE`, ...).
 - Another GemRB install (`DS_GEMRB`, e.g. master vs `ship-install`): `build_game.py b`. Stage A reads only the demo's `dialog.tlk` and `rabbit.cre` from the install (`buildstamp.DEMO_A_INPUTS`); the stamp asks for `ab` if those differ.
 - GUIScripts changes need no build: the harness syncs them.

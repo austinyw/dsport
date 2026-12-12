@@ -3,12 +3,13 @@ type: task
 title: 'Difficulty: original-game voice line on each level change'
 description: 'Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view.'
 status: draft
-task_state: open
+task_state: done
 parent: difficulty-settings
 priority: 6
 size: S
 depends_on: [/tasks/difficulty-settings.md]
-touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py, tools/build_game.py]
+touches: [gemrb/GUIScripts/darksun/DSOptions.py, tests/scenarios/difficulty_sounds.json, tests/scenarios/ds2_difficulty_sounds.json]
+verify: [difficulty_sounds, ds2_difficulty_sounds]
 tags: [ui, audio]
 generated:
   by: claude-code/claude-opus-5-5
@@ -64,3 +65,10 @@ The original games already play a sound when the difficulty changes; the port sh
   levels, so propose what Story plays (e.g. Easy's sound) and ask.
 
 The shortlist above is obsolete unless the trace finds nothing.
+
+## Result (2026-12-12)
+Traced in both executables: the options panel's GAME DIFFICULTY handler plays `BVOC table[level]` (Easy..Hideous) when sound and sound effects are on. The table is the four DGROUP words right after the EASY/BALANCED/HARD/HIDEOUS name pointers.
+- **DS2** (`E:\games\Dark Sun 2\DSUN.EXE`): words `cd 00 8f 00 e7 00 18 00` at file 0x4F6C9 (DGROUP 0x26C9) = BVOC **205, 143, 231, 24**; code at file 0x8b6b2: `cmp [0x13f7],0 / cmp [0x1435],0 / mov al,[0x26b5]; push ax; mov bx,[0x143a]; shl bx,1; push [bx+0x26c9]; call far 0x220:0x97`. Lengths 1.79 s, 0.31 s, 0.77 s, 2.21 s: matches the user's "Make way for the Queen's Garbage", shriek, "Die!", angry yell.
+- **DS1** (`E:\games\Dark Sun\DSUN.EXE`): words `4f 00 4c 00 4b 00 09 00` at file 0x4ACA1 (DGROUP 0x2341) = BVOC **79, 76, 75, 9** (0.69, 2.14, 2.22, 1.95 s); code at file 0x7f866: `mov al,[0x232f]; push ax; mov bx,[0x11ae]; shl bx,1; mov al,[bx+0x2341]; push ax; call far 0x1f8:0xb5`.
+- The build already writes every BVOC as `D1S<nnn>` / `D2S<nnn>` (`music.sound_effects`), so no build change. `DSOptions.DIFFICULTY_SOUNDS` + `DifficultySound(index)` pick the game by the first prefix present; `NextDifficulty` plays it with `GemRB.PlaySound` (GUI channel). Story (no original level) plays Easy's sound for now: the user's question is filed as [difficulty-story-sound](/tasks/difficulty-story-sound.md).
+- Scenarios `difficulty_sounds` (DS1) and `ds2_difficulty_sounds` (DS2), `"audio": true`: press the difficulty row five times from Hard and check the recorded resrefs (PlaySound is wrapped, still plays) are Hideous, Story, Easy, Balanced, Hard's sounds and exist as WAVs.

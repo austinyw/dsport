@@ -228,7 +228,7 @@ def extract(regions=None):
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
-    itms, nicons = items.convert(g, recs, bino, strref)
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
@@ -241,9 +241,10 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
-    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
-    swap_dir(src, SRCDIR)
-    buildstamp.write_a(SOURCES)
+    with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
+        buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
+        swap_dir(src, SRCDIR)
+        buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
 
 
@@ -316,6 +317,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
+            tog = sorted(getattr(ctx, 'toggle_actors', ()))
+            print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
@@ -416,6 +420,12 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
+        _refresh_rules()
+
+
+def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
     tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
@@ -609,6 +619,12 @@ def compile_game(lay=paths.DS1):
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
+    # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
+    # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
+    # colors.2da's TA_LB_SPOKEN tint (gemrb/gemrb#2675; a GemRB without it ignores the bit).
+    assert '[Program Options]\n' in ini, 'gem-demo.ini has no [Program Options] section'
+    ini = ini.replace('[Program Options]\n', '[Program Options]\nGUIEnhancements = 191\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):

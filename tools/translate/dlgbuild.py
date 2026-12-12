@@ -1248,19 +1248,33 @@ class DialogBuilder:
         """GPL locals (lflag/lnum/lbignum) are per-call stack state, not save state: a talk handler starts
         with them at 0. They are GLOBALs here (core.var_name), so a handler run before (another object
         sharing the chunk, e.g. tied prisoner 318 -> freed 319) would leave stale values. Returns the static
-        environment (all the chunk's locals 0) and the actions that reset them at runtime."""
-        keys = set()
-        for ins in self.chunk(chunk).ins:
-            self._reads(ins.args, chunk, keys)
-        keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] == chunk)
+        environment (all the chunk's locals 0) and the actions that reset them at runtime.
+        The chunks the handler calls (CALL_GLOBAL, transitively) start a new GPL call too, so their locals
+        start at 0 as well (task ds2-talk-locals-persist: Alhena's G0560001 runs GPL 54's menu, whose exit
+        flag L054F10 = 1 from the first Goodbye ended every later talk at s0)."""
+        keys, chunks, work = set(), {chunk}, [chunk]
+        while work:
+            c = work.pop()
+            try:
+                ins_list = self.chunk(c).ins
+            except Exception:                              # a call into a chunk the game lacks
+                continue
+            for ins in ins_list:
+                self._reads(ins.args, c, keys)
+                if ins.name == 'CALL_GLOBAL':
+                    tc = C.static(ins.args[1], {}, c)
+                    if isinstance(tc, int) and tc not in chunks:
+                        chunks.add(tc); work.append(tc)
+        keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] in chunks)
         return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
 
     def keep_read_resets(self, chunk, resets):
         """Drop the entry resets (fresh_locals) of locals nothing reads at runtime: no trigger of this dialog
         and no script it calls. The resets lead the actions of the root states' transitions."""
-        used = set(re.findall(rf'"(L{chunk:03d}[FNB]\d\d)"', repr([self.roots] + [
-            [t['cond'] for t in s['trans']] for s in self.states])))
-        used |= {C.var_name(*k) for k in self.script_reads if len(k) == 3 and k[2] == chunk}
+        names = {_SETGLOBAL.match(a).group(1) for a in resets}
+        used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
+            [t['cond'] for t in s['trans']] for s in self.states]))) & names
+        used |= {C.var_name(*k) for k in self.script_reads if len(k) == 3} & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:

@@ -1,0 +1,38 @@
+{
+  "name": "psionics_power_ranks",
+  "about": "Power ranks in the power check (task psionics-power-ranks, darksun/DSPsionics.py; psionics.md 'Using a power' step 2: score = ability + modifier + rank - 1). A psionicist knows Biofeedback (DSPS150, Con - 2), Mental Barrier (DSPS167) and Psionic Blast (DSPS172), each at rank 1 when learned: Biofeedback's score is Con 15 - 2 = 13. With its next check's d20 forced to 14 (DSPsionics._roll, the roll kept until the power is used; DSPsiCheck 0 so the check is not forced) the check fails at rank 1: the fail variant DSPS150F is the ready copy. Through the level-up UI (record's Level Up, the Powers button, + on the known Biofeedback row shown 'Rank 1', the allocator's Done, the level-up Done) the pick raises it to rank 2 (score 14) and teaches nothing new; the same d20 14 now passes: DSPS150 is ready again and casting it pays the full cost 6. Its rank set to 3 (GLOBAL DSPR1_150 = 2) gives 15, two above the rank-1 score, and leaves the other powers' scores alone; a rank is at most 30.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS150", "DSPS167", "DSPS172"]}]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"log": "\\[DSLevelUp\\] installed", "label": "DSUIMix installed DSLevelUp"},
+    {"py": "import GemRB, DSPsionics as P\nassert [P.Rank(1, s) for s in ('DSPS150', 'DSPS167', 'DSPS172')] == [1, 1, 1]\nassert GemRB.GetGameVar('DSPR1_150') == 0\nassert P.Score(1, 'DSPS150') == 13, P.Score(1, 'DSPS150')\nimport DSHarness\nDSHarness.RK = {s: P.Score(1, s) for s in ('DSPS167', 'DSPS172')}", "label": "every learned power is rank 1: Biofeedback's score is Con 15 - 2 = 13"},
+    {"py": "import GemRB, DSPsionics as P\nGemRB.SetVar('DSPsiCheck', 0)\nP.SetPSP(1, 20)\nP._roll[(1, 'DSPS150')] = 14", "label": "the check is rolled, not forced; Biofeedback's next d20 is 14"},
+    {"py": "import DSPsionics as P\nassert P._roll.get((1, 'DSPS150')) == 14, P._roll\nassert P._state(1, 'DSPS150F') == (1, 0), P._state(1, 'DSPS150F')\nassert P._state(1, 'DSPS150') == (0, 1), P._state(1, 'DSPS150')", "retry": 5000, "label": "rank 1: d20 14 against score 13 fails, the fail variant DSPS150F is the ready copy"},
+    {"py": "import GemRB, DSLevelUp as L, DSRecord, GUICommonWindows, DSHarness\nfrom GUIDefines import *\nfrom ie_stats import IE_XP\nX = GemRB.LoadTable('xplevel')\nGemRB.SetPlayerStat(1, IE_XP, X.GetValue('CLASS13', '4', GTV_INT))\nplan = L.Plan(1)\nassert plan and plan['powers'] == 1, plan\nDSHarness.KN = [p['spl'] for p in L.Powers(1) if p['known']]\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nif not GemRB.GetView('WIN_REC'):\n    GUICommonWindows.OpenRecordsWindow()\nelse:\n    DSRecord.Open(1)\nassert GemRB.GetView('WIN_REC').GetControl(DSRecord.LEVELUP_ID).IsVisible(), 'no Level Up button'", "time": 600, "label": "XP for level 4 (one power pick); the record window shows Level Up"},
+    {"press": ["WIN_REC", 23], "time": 600},
+    {"log": "\\[DSLevelUp\\] opened on PC 1", "label": "the record's Level Up opened the level-up window"},
+    {"press": ["WIN_LVLUP", 24], "time": 600},
+    {"py": "import GemRB, DSCharGenScreens as Scr\nassert GemRB.GetView('WIN_CG_ALLOC'), 'allocator not open'\nassert Scr.A['mode'] == 'powers', Scr.A['mode']\nassert Scr.A['pool'] == 1, Scr.A['pool']\nkeys = [i['key'] for i in Scr.A['items']]\nidx = keys.index('DSPS150')\nit = Scr.A['items'][idx]\nassert (it['min'], it['max'], it['val'], it['val_text']) == (1, 2, 1, 'Rank 1'), it\nassert all(i['val_text'] in ('', 'Rank 1') for i in Scr.A['items']), [i['val_text'] for i in Scr.A['items']]\nassert idx <= len(keys) - Scr.ALLOC_ROWS, (idx, len(keys))\nGemRB.SetVar(Scr.ALLOC_SCROLL_VAR, idx)\nScr._SyncAllocScroll()\nScr.RedrawAllocRows()\nassert (GemRB.GetVar(Scr.ALLOC_SCROLL_VAR) or 0) == idx\nassert GemRB.GetView('WIN_CG_ALLOC').GetControl(30).IsVisible()\nimport DSHarness\nDSHarness.BI = idx", "label": "the Powers button opened the allocator: the known Biofeedback's row shows 'Rank 1' (1..2), one pick to give; scrolled (as the scrollbar does) to the top row"},
+    {"press": ["WIN_CG_ALLOC", 30], "time": 600},
+    {"py": "import DSCharGenScreens as Scr, DSHarness\nit = Scr.A['items'][DSHarness.BI]\nassert (it['val'], it['val_text']) == (2, 'Rank 2'), it\nassert Scr.A['pool'] == 0, Scr.A['pool']", "label": "+ on the Biofeedback row: 'Rank 2', no pick left"},
+    {"press": ["WIN_CG_ALLOC", 1], "time": 600},
+    {"press": ["WIN_LVLUP", 22], "time": 600},
+    {"py": "import GemRB, DSPsionics as P, DSLevelUp as L, DSHarness\nfrom GUIDefines import *\nfrom ie_stats import IE_LEVEL\nassert not GemRB.GetView('WIN_LVLUP'), 'level-up window still open'\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 4, GemRB.GetPlayerStat(1, IE_LEVEL)\nassert P.Rank(1, 'DSPS150') == 2, P.Rank(1, 'DSPS150')\nassert GemRB.GetGameVar('DSPR1_150') == 1\nassert P.Score(1, 'DSPS150') == 14, P.Score(1, 'DSPS150')\nkn = [p['spl'] for p in L.Powers(1) if p['known']]\nassert kn == DSHarness.KN, ('a rank pick taught a power', kn, DSHarness.KN)", "retry": 3000, "label": "the allocator's Done and the level-up Done: level 4, Biofeedback rank 2 (score 14), no new power"},
+    {"log": "\\[DSPsionics\\] PC 1 DSPS150 rank 2", "label": "the rank raise was logged"},
+    {"py": "import DSPsionics as P\nP.SetPSP(1, 20)\nassert P._roll.get((1, 'DSPS150')) == 14, P._roll\nassert P._state(1, 'DSPS150') == (1, 1), P._state(1, 'DSPS150')\nassert P._state(1, 'DSPS150F') == (0, 0), P._state(1, 'DSPS150F')", "retry": 5000, "label": "rank 2: the same d20 14 against score 14 passes, DSPS150 is the ready copy again"},
+    {"do": "SpellRES(\"DSPS150\",Myself)", "who": 1, "time": 500},
+    {"log": "\\[DSPsionics\\] Player1 cast DSPS150: -6 PSP, 14/", "label": "the passed check paid the full cost (6), not the failed half"},
+    {"py": "import DSPsionics as P\nassert P._up(1, 'DSPS150'), 'Biofeedback has no effect on the caster'", "retry": 8000, "label": "Biofeedback is up on the caster"},
+    {"py": "import GemRB, DSPsionics as P, DSHarness\nP.SetRank(1, 'DSPS150', 3)\nassert GemRB.GetGameVar('DSPR1_150') == 2, GemRB.GetGameVar('DSPR1_150')\nassert P.Rank(1, 'DSPS150') == 3\nassert P.Score(1, 'DSPS150') == 15, P.Score(1, 'DSPS150')\nassert {s: P.Score(1, s) for s in ('DSPS167', 'DSPS172')} == DSHarness.RK", "label": "rank 3: Biofeedback's score is 15, two above its rank-1 score; the other powers' scores did not move"},
+    {"py": "import GemRB, DSPsionics as P\nP.SetRank(1, 'DSPS172', 99)\nassert P.Rank(1, 'DSPS172') == 30, P.Rank(1, 'DSPS172')\nP.SetRank(1, 'DSPS172', 1)\nassert GemRB.GetGameVar('DSPR1_172') == 0", "label": "a rank is at most 30"},
+    {"no_log": "Traceback", "label": "nothing raised"}
+  ]
+}

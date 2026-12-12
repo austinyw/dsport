@@ -2,7 +2,7 @@
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
-                   [--gear sword,axe,...|all|weapons|none]
+                   [--gear sword,axe,...|all|weapons|none] [--grime G]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
 insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
@@ -98,6 +98,85 @@ ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
 ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
 
 
+# --grime G (sprite3d-grime-pass; 0 = off, the default, so the game's figures are unchanged until the user picks a
+# level): Athas wear on every lit material. sprite3d.clown keeps only each role's luminance (hue comes from the CRE
+# palette) and stretches it over the role's 1-99th percentile, so the wear is drawn as light and dark: dust that
+# lifts dark colours and dulls bright ones (sun-bleached, low contrast), mottled patches and scuffs (two noise
+# scales), and dirt that darkens the feet and hands (the 'grime' mesh attribute, grime_attrs). Noise runs on the
+# 'rest' attribute (rest-pose position), so the pattern sticks to the skin when the rig moves.
+GRIME = opt('--grime', 0.0)
+DUST = (0.50, 0.42, 0.31)
+DIRT = (0.09, 0.065, 0.045)
+
+# --paint DIR (sprite3d-sd-textures; off by default): painted views of the figure (tools/blender/paint_views.py
+# renders the depth / normal / role views, tools/sprite3d_paint.py paints them in ComfyUI and turns each into a
+# greyscale detail map, detail_<view>.png, 0.5 = unchanged). Every lit material multiplies its base colour by the
+# detail of the views that see the point: projected from the rest-pose position ('rest'), weighted by how squarely
+# the rest-pose normal ('rest_n') faces each view, and dropped where that view's depth map shows something in
+# front (an arm before the chest). Rest-pose coordinates keep the paint stuck to the skin while the rig moves, so
+# nothing is baked per frame (no flicker). Only brightness changes, never hue: sprite3d.clown keeps a role's
+# luminance and takes its hue from the CRE palette.
+PAINT = opt('--paint', '', str)
+PAINT_VIEWS = json.load(open(os.path.join(PAINT, 'views.json'), encoding='utf-8')) if PAINT else None
+
+
+def _mix(nodes, links, blend, fac, a, b):
+    """An RGBA Mix node (blend MIX / MULTIPLY): fac and a, b are a value or an output socket."""
+    n = nodes.new('ShaderNodeMix')
+    n.data_type, n.blend_type = 'RGBA', blend
+    ins = [s for s in n.inputs if s.enabled]          # Factor, A, B of the RGBA variant
+    for sock, v in zip(ins, (fac, a, b)):
+        if isinstance(v, bpy.types.NodeSocket):
+            links.new(v, sock)
+        else:
+            sock.default_value = v if isinstance(v, float) else (*v, 1)
+    return next(s for s in n.outputs if s.enabled)
+
+
+def grime_nodes(m, bsdf, rgb, role, rough):
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    rest = nodes.new('ShaderNodeAttribute')
+    rest.attribute_name = 'rest'
+    dirt = nodes.new('ShaderNodeAttribute')
+    dirt.attribute_name = 'grime'
+    noise = []
+    for scale, detail in ((4.0, 3.0), (20.0, 2.0)):  # patches a forearm wide, scuffs a few cm (2-4 px in game)
+        t = nodes.new('ShaderNodeTexNoise')
+        t.inputs['Scale'].default_value, t.inputs['Detail'].default_value = scale, detail
+        links.new(rest.outputs['Vector'], t.inputs['Vector'])
+        ramp = nodes.new('ShaderNodeMapRange')       # noise 0.35..0.65 -> 0..1, clamped: crisp patches
+        ramp.inputs['From Min'].default_value, ramp.inputs['From Max'].default_value = 0.35, 0.65
+        links.new(t.outputs['Fac'], ramp.inputs['Value'])
+        noise.append(ramp.outputs['Result'])
+    g = min(GRIME, 1.0)
+    base = (*rgb,) if role != 'metal' else tuple(c * 0.8 for c in rgb)   # duller metal (Athas has little)
+    c = _mix(nodes, links, 'MIX', 0.25 * g, base, DUST)                  # an even film of dust
+
+    def scaled(sock, k):
+        n = nodes.new('ShaderNodeMath')
+        n.operation, n.inputs[1].default_value = 'MULTIPLY', k
+        links.new(sock, n.inputs[0])
+        return n.outputs[0]
+
+    # sun bleach: faces turned up (shoulders, crown, thighs' tops) fade towards pale dust
+    geo = nodes.new('ShaderNodeNewGeometry')
+    sep = nodes.new('ShaderNodeSeparateXYZ')
+    links.new(geo.outputs['Normal'], sep.inputs[0])
+    up = nodes.new('ShaderNodeMath')
+    up.operation, up.use_clamp = 'MAXIMUM', True
+    links.new(sep.outputs['Z'], up.inputs[0])
+    up.inputs[1].default_value = 0.0
+    c = _mix(nodes, links, 'MIX', scaled(up.outputs[0], 0.45 * g), c, (0.80, 0.72, 0.58))
+    c = _mix(nodes, links, 'MIX', scaled(noise[0], 0.55 * g), c, DUST)                 # dust patches
+    c = _mix(nodes, links, 'MULTIPLY', scaled(noise[1], 0.6 * g), c, (0.45, 0.4, 0.36))   # scuffs
+    feet = nodes.new('ShaderNodeMath')                                    # dirt at the feet and hands
+    feet.operation, feet.inputs[1].default_value = 'MULTIPLY', 1.0 * g
+    links.new(dirt.outputs['Fac'], feet.inputs[0])
+    c = _mix(nodes, links, 'MIX', feet.outputs[0], c, DIRT)
+    links.new(c, bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = min(1.0, rough + 0.2 * g)
+
+
 def material(name, rgb, role, rough=0.8):
     """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
     Workbench role pass draws."""
@@ -108,7 +187,108 @@ def material(name, rgb, role, rough=0.8):
     if bsdf:
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
         bsdf.inputs['Roughness'].default_value = rough
+        if GRIME > 0:
+            grime_nodes(m, bsdf, rgb, role, rough)
+        if PAINT:
+            paint_nodes(m, bsdf)
     return m
+
+
+def paint_nodes(m, bsdf):
+    """--paint: base colour x 2 * (the views' detail maps, weighted, see PAINT)."""
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+
+    def op(kind, a, b=None, clamp=False):
+        n = nodes.new('ShaderNodeMath')
+        n.operation, n.use_clamp = kind, clamp
+        for sock, v in zip(n.inputs, (a, b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                links.new(v, sock)
+            elif v is not None:
+                sock.default_value = v
+        return n.outputs[0]
+
+    def vmath(op, a, b):
+        n = nodes.new('ShaderNodeVectorMath')
+        n.operation = op
+        links.new(a, n.inputs[0])
+        n.inputs[1].default_value = b
+        return n.outputs['Value' if op == 'DOT_PRODUCT' else 'Vector']
+
+    def image(path, interp):
+        t = nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(path, check_existing=True)
+        t.image.colorspace_settings.name = 'Non-Color'
+        t.interpolation, t.extension = interp, 'EXTEND'
+        return t
+
+    attr = {}
+    for a in ('rest', 'rest_n'):
+        attr[a] = nodes.new('ShaderNodeAttribute')
+        attr[a].attribute_name = a
+    q = vmath('SUBTRACT', attr['rest'].outputs['Vector'], PAINT_VIEWS['centre'])
+    acc = wsum = None
+    half = PAINT_VIEWS['depth_range'] / 2
+    for v in PAINT_VIEWS['views']:
+        s = PAINT_VIEWS['scale']
+        uv = nodes.new('ShaderNodeCombineXYZ')
+        for i, axis in enumerate(('right', 'up')):
+            links.new(op('ADD', op('DIVIDE', vmath('DOT_PRODUCT', q, v[axis]), s), 0.5), uv.inputs[i])
+        depth = image(os.path.join(PAINT, f"depth_{v['name']}.png"), 'Closest')
+        detail = image(os.path.join(PAINT, f"detail_{v['name']}.png"), 'Linear')
+        for t in (depth, detail):
+            links.new(uv.outputs[0], t.inputs['Vector'])
+        # this point's depth along the view, 0 (nearest) .. 1, as paint_views.py writes it; seen when the depth
+        # map holds nothing nearer than it by more than 3 cm
+        dn = op('DIVIDE', op('ADD', vmath('DOT_PRODUCT', q, v['forward']), half), 2 * half)
+        seen = op('LESS_THAN', op('SUBTRACT', dn, depth.outputs['Color']), 0.03 / (2 * half))
+        facing = op('MAXIMUM', op('MULTIPLY', vmath('DOT_PRODUCT', attr['rest_n'].outputs['Vector'],
+                                                        v['forward']), -1.0), 0.0)
+        w = op('MULTIPLY', op('MULTIPLY', facing, facing), seen)
+        g = op('MULTIPLY', w, detail.outputs['Color'])
+        acc = g if acc is None else op('ADD', acc, g)
+        wsum = w if wsum is None else op('ADD', wsum, w)
+    # unseen points (wsum 0) keep their colour: 0.5 * 1e-4 / 1e-4 = 0.5
+    k = op('MULTIPLY', op('DIVIDE', op('ADD', acc, 0.5e-4), op('ADD', wsum, 1e-4)), 2.0)
+    base = bsdf.inputs['Base Color']
+    src = base.links[0].from_socket if base.is_linked else base.default_value[:3]
+    links.new(_mix(nodes, links, 'MULTIPLY', 1.0, src, (1, 1, 1)), base)
+    mul = base.links[0].from_node
+    links.new(k, [s for s in mul.inputs if s.enabled][2])
+
+
+def grime_attrs(body, gear, rig):
+    """Per-vertex mesh attributes for --grime: 'rest' (rest-pose world position, the noise's coordinates) on
+    every mesh, 'grime' (0..1 dirt) on the body: up from the ground to 0.4 m (feet, boots, shins), and round each
+    hand (MPFB: its wrist bones; mannequin and thri-kreen: each forearm's tail, the fist)."""
+    bones = rig.data.bones
+    hands = ([(rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local) for b in bones
+              if b.name.startswith('wrist')] or
+             [(rig.matrix_world @ b.tail_local,) * 2 for b in bones if b.name.startswith('forearm')])
+
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+        return (p - (a + t * ab)).length
+
+    for o in [*body, *gear.values()]:
+        me, mw = o.data, o.matrix_world
+        pos = [mw @ v.co for v in me.vertices]
+        rest = me.attributes.get('rest') or me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
+        rest.data.foreach_set('vector', [x for p in pos for x in p])
+        if PAINT and o in body:   # rest-pose world normals for paint_nodes (inverse transpose: the parts are
+            # scaled); gear has none, so its facing weight is 0 and the body's views never paint it
+            nm = mw.to_3x3().inverted().transposed()
+            rn = me.attributes.get('rest_n') or me.attributes.new('rest_n', 'FLOAT_VECTOR', 'POINT')
+            rn.data.foreach_set('vector', [x for v in me.vertices for x in (nm @ v.normal).normalized()])
+        if o in body:
+            val = []
+            for p in pos:
+                foot = max(0.0, min(1.0, (0.40 - p.z) / 0.30))
+                hand = max([0.0, *(0.8 * (1 - seg_dist(p, a, b) / 0.12) for a, b in hands)])
+                val.append(max(foot, hand))
+            gr = me.attributes.get('grime') or me.attributes.new('grime', 'FLOAT', 'POINT')
+            gr.data.foreach_set('value', val)
 
 
 def mannequin_parts():
@@ -528,12 +708,10 @@ MPFB_GEAR_BONES = {'forearm.R': (('lowerarm01.R', 'lowerarm02.R'), 'metacarpal2.
 
 def build_gear(man, rig, bone_map, names):
     """The listed GEAR items, parented to rig's bones -> {name: object}. man: the mannequin armature (rest axes)."""
-    import bmesh
     bpy.context.view_layer.update()
     out = {}
     for name in GEAR_SETS[names[0]]() if names[:1] and names[0] in GEAR_SETS else names:
-        (mbone, frac), pieces, item_mat = GEAR[name]
-        mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
+        (mbone, frac), _, _ = GEAR[name]
         mb = man.data.bones[mbone]
         m_head, m_tail = man.matrix_world @ mb.head_local, man.matrix_world @ mb.tail_local
         (first, last), grip = bone_map.get(mbone, ((mbone, mbone), None))
@@ -545,38 +723,7 @@ def build_gear(man, rig, bone_map, names):
         if grip and frac == 1.0:
             tb = rig.data.bones[grip]
             anchor = rig.matrix_world @ tb.tail_local
-        bm = bmesh.new()
-        for kind, size, off, rot, *pmat in pieces:
-            local = (Matrix.Translation(Vector(off) * scale)
-                     @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
-                        @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
-                     @ Matrix.Diagonal((*(s * scale for s in size), 1)))
-            piece = bmesh.new()
-            if kind == 'cube':
-                bmesh.ops.create_cube(piece, size=1)
-            elif kind in ('cyl', 'cone'):
-                bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1,
-                                      radius2=1 if kind == 'cyl' else 0, depth=1)
-            elif kind == 'sphere':
-                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
-            else:                                   # dome: the upper half of a sphere, open at the bottom
-                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
-                bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
-            bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
-            for f in piece.faces:
-                f.material_index = mats.index(pmat[0] if pmat else item_mat)
-            tmp = bpy.data.meshes.new('tmp')
-            piece.to_mesh(tmp)
-            piece.free()
-            bm.from_mesh(tmp)
-            bpy.data.meshes.remove(tmp)
-        mesh = bpy.data.meshes.new(name)
-        bm.to_mesh(mesh)
-        bm.free()
-        for mname, rgb, role in mats:
-            mesh.materials.append(material(mname, rgb, role))
-        o = bpy.data.objects.new(name, mesh)
-        bpy.context.scene.collection.objects.link(o)
+        o = gear_object(name, scale)
         o.matrix_world = Matrix.Translation(anchor) @ q.to_matrix().to_4x4()
         bpy.context.view_layer.update()
         world = o.matrix_world.copy()
@@ -587,6 +734,47 @@ def build_gear(man, rig, bone_map, names):
         o.matrix_world = world
         out[name] = o
     return out
+
+
+def gear_object(name, scale=1.0, recolour=None):
+    """GEAR item `name` as one mesh object in its own (mannequin rest) axes, the hand point at the origin, linked to
+    the scene. recolour: {material name: rgb} overrides (render_items.py's bone and wood variants)."""
+    import bmesh
+    _, pieces, item_mat = GEAR[name]
+    mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
+    bm = bmesh.new()
+    for kind, size, off, rot, *pmat in pieces:
+        local = (Matrix.Translation(Vector(off) * scale)
+                 @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
+                    @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
+                 @ Matrix.Diagonal((*(s * scale for s in size), 1)))
+        piece = bmesh.new()
+        if kind == 'cube':
+            bmesh.ops.create_cube(piece, size=1)
+        elif kind in ('cyl', 'cone'):
+            bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1,
+                                  radius2=1 if kind == 'cyl' else 0, depth=1)
+        elif kind == 'sphere':
+            bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
+        else:                                   # dome: the upper half of a sphere, open at the bottom
+            bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
+            bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
+        bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
+        for f in piece.faces:
+            f.material_index = mats.index(pmat[0] if pmat else item_mat)
+        tmp = bpy.data.meshes.new('tmp')
+        piece.to_mesh(tmp)
+        piece.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    for mname, rgb, role in mats:
+        mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role))
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(o)
+    return o
 
 
 class Retarget:
@@ -1183,6 +1371,8 @@ def main():
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
         GRIP = grip_points(arm)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
+    if GRIME > 0 or PAINT:
+        grime_attrs(body, gear, rig if BODY == 'mpfb' else arm)
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
