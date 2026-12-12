@@ -326,10 +326,11 @@ class InitBuilder:
             self.joins = kept | {p}
             units = self.walk_units(key, addr, first)
             est = sum(bcs_estimate(ps) for _, ps in units)
-            # and no dialog copy the plain walk did not start: a resumed unit starts a dialog with fewer seed
-            # values (driver.script_dialog), a new copy that may have lost a known TELEPORT destination
+            # and the same dialog copies as the plain walk: a resumed unit starts a dialog with fewer seed values
+            # (driver.script_dialog), a new copy that may have lost a known TELEPORT destination, or another
+            # existing copy instead of the plain walk's (DS1 D1RG2A lost S002DEFB / S00283F9, verifier fail 1)
             new_todo = len(set(self.todo[ntodo:])) - n_todo
-            new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) - dialogs)
+            new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) ^ dialogs)
             if os.environ.get('DS_JOIN_LOG'):
                 print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
                       f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
