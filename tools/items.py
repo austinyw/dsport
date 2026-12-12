@@ -447,9 +447,11 @@ def break_odds(bt):
 def _material_penalty(table, bt, rec):
     """DS1's non-metal weapon penalties (6868:0411 to-hit, 6868:0489 damage; both return 0 when the IT1R material
     byte has 0x80 (clubs and staves carry 128) or the item record's bonus (+0x14) is not 0, else look up
-    material & 0x0F, 4 and up none: material 64 (Broken Weapon, Quicksilver Glove) counts as wooden). DS2's
-    material byte is another table: no penalty there."""
-    if isinstance(bt, DS2BaseType) or bt.material & 0x80 or rec.get('bonus', 0):
+    material & 0x0F, 4 and up none: material 64 (Broken Weapon, Quicksilver Glove) counts as wooden). DS2 has
+    the same two functions with the same tables (resident file 0x1D401 to-hit, 0x1D47B damage; called as
+    0x98:0x3B1 / 0x98:0x42B): base-type row +4 material, and the guard reads the item record's enchantment byte
+    (+0x16, our DS2 `bonus`), task ds2-weapon-to-hit-rule."""
+    if bt.material & 0x80 or rec.get('bonus', 0):
         return 0
     return table.get(bt.material & 0x0F, 0)
 
@@ -468,9 +470,9 @@ def material_to_hit(bt, rec):
 
 def weapon_to_hit(bt, rec):
     """An ITM header's to-hit. DS1 (612E:1359): the item bonus + the material penalty; the IT1R damage bonus
-    (+0x0E, `bt.mod`) is not in it. DS2 keeps damage bonus + enchantment (its rule was not traced)."""
-    if isinstance(bt, DS2BaseType):
-        return bt.mod + rec['bonus']
+    (+0x0E, `bt.mod`) is not in it. DS2 the same (ovr4 file 0x5C758-0x5C77A: enchantment +0x16 + material
+    to-hit, taken off THAC0 at 0x5C9F8); its base-type bonus (+10, `bt.mod`) is damage only (0x5CF23, the hit
+    roll's damage part, with the enchantment and 0x98:0x42B)."""
     return rec['bonus'] + material_to_hit(bt, rec)
 
 
