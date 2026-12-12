@@ -131,6 +131,8 @@ No obsidian, bone-sword, sling, chitin or hide-shield models found. **Verdict:**
 
 **User picks (2026-12-12):** sword quat_b (bone), axe quat_b (double obsidian), spear quat_a (obsidian), shield quat_b (obsidian); bow quat_a (wooden recurve). No KayKit pick ([art-free-gear-adopt](/tasks/art-free-gear-adopt.md)).
 
+**Adopted (2026-12-12):** the five picked GLBs are committed in `art/gear3d/` (CC0, credits in `art/gear3d/CREDITS.md`), so a render needs no download. `render_sprites.py` `FREE_GEAR` names them; `gear_object` builds the primitive placeholder, fits the mesh into its frame and re-materials it (`tools/blender/free_gear.py`, shared with `gear_trial.py`): obsidian in the `metal` role, bone `minor`, wood `leather` (`FREE_MATS`), with a bone/wood grain when there is no grime or paint pass. The item's hard-class material keeps the item's material name, so `render_items.py`'s recolours still reach it. The other GEAR items (shortsword, dagger, mace, halberd, staff, crossbow, sling, chatkcha, helmet) stay primitives.
+
 ## Materials
 - [Poly Haven](https://polyhaven.com/license) ("all licensed as CC0"): `aerial_sand`, `coast_sand_02`/`_04`, `brown_mud_dry`, `aerial_rocks_01`/`_02`, `bark_willow_02`, `bark_brown_02`, `beam_wall_01`, `brown_leather`, `clay_plaster`, `clay_block_wall`.
 - [ambientCG](https://docs.ambientcg.com/license/) ("CC0 1.0 Universal"): sand grounds (`Ground054`, `Ground080`, `Ground093C`...), `Leather026`-`Leather039`, `Clay005`-`Clay009`, `Wood092`-`Wood099`, sandstone bricks (`Bricks083`, `Bricks084`).

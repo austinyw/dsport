@@ -696,6 +696,21 @@ GEAR = {
     'helmet': (('head', 0.0), [('dome', (0.150, 0.155, 0.16), (0, 0.005, 0.135), (0, 0, 0))],
                ('metal', (0.5, 0.5, 0.52), 'metal')),
 }
+# Free CC0 meshes in place of the primitives (art-free-gear-adopt, user picks 2026-12-12; art/gear3d/CREDITS.md):
+# item -> (file under art/gear3d, fit mode, {face class: Athasian material}). gear_object builds the primitive
+# placeholder, fits the mesh into its frame (free_gear.fit) and gives each face class one of FREE_MATS. The item's
+# hard-class material keeps the item's material name (render_items.py recolours by it) and the source colours go.
+GEAR3D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'art', 'gear3d')
+FREE_GEAR = {
+    'sword': ('Sword_b.glb', 'grip', {'hard': 'bone', 'soft': 'wood', 'accent': 'obsidian'}),
+    'axe': ('Axe_Double.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+    'spear': ('Spear.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+    'bow': ('Wooden_Bow.glb', 'center', {'hard': 'bone', 'soft': 'wood', 'accent': 'wood'}),
+    'shield': ('Shield_b.glb', 'center', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+}
+# Athasian material -> (rgb, clown-colour role, roughness): obsidian the metal role, bone minor, wood leather
+FREE_MATS = {'obsidian': ((0.025, 0.022, 0.03), 'metal', 0.12), 'bone': ((0.78, 0.66, 0.46), 'minor', 0.55),
+             'wood': ((0.35, 0.22, 0.1), 'leather', 0.75)}
 # --gear all: every item; --gear weapons: no shield or helmet (thri-kreen wear neither, sprite3d-thrikreen-gear)
 GEAR_SETS = {'all': lambda: list(GEAR), 'weapons': lambda: [g for g in GEAR if g not in ('shield', 'helmet')]}
 # mannequin bone -> ((first, last bone of the target rig's span: its head-to-tail is compared with the mannequin
@@ -770,11 +785,56 @@ def gear_object(name, scale=1.0, recolour=None):
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
-    for mname, rgb, role in mats:
-        mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role))
+    if name in FREE_GEAR:
+        mesh = free_mesh(name, mesh, item_mat[0], recolour)
+    else:
+        for mname, rgb, role in mats:
+            mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role))
     o = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(o)
     return o
+
+
+def free_mesh(name, ph, hard_name, recolour):
+    """FREE_GEAR item `name`'s mesh fitted into the placeholder mesh ph (which is removed) -> the new mesh. The
+    hard-class material is named hard_name, so recolour {name: rgb} reaches it as it reached the placeholder's."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import free_gear
+    fname, mode, matmap = FREE_GEAR[name]
+    ph_verts = [v.co.copy() for v in ph.vertices]
+    bpy.data.meshes.remove(ph)
+    verts, faces, cls = free_gear.import_model(os.path.normpath(os.path.join(GEAR3D, fname)))
+    verts, _ = free_gear.fit(name, mode, ph_verts, verts)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    order = list(dict.fromkeys(matmap[c] for c in ('hard', 'soft', 'accent')))
+    for kind in order:
+        rgb, role, rough = FREE_MATS[kind]
+        mname = hard_name if kind == matmap['hard'] else kind
+        rgb = (recolour or {}).get(mname, rgb)
+        m = material(mname, rgb, role, rough)
+        if kind != 'obsidian' and GRIME <= 0 and not PAINT and (recolour or {}).get(mname) is None:
+            grain(m, kind, rgb)
+        mesh.materials.append(m)
+    for p, c in zip(mesh.polygons, cls):
+        p.material_index = order.index(matmap[c])
+    mesh.update()
+    return mesh
+
+
+def grain(m, kind, rgb):
+    """Bone's mottling (noise) or wood's rings (wave) on m's base colour, between 0.7x and 1.1x rgb."""
+    nt = m.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    tex = nt.nodes.new('ShaderNodeTexNoise' if kind == 'bone' else 'ShaderNodeTexWave')
+    tex.inputs['Scale'].default_value = 6.0 if kind == 'bone' else 3.0
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].color = (*(0.7 * c for c in rgb), 1)
+    ramp.color_ramp.elements[1].color = (*(min(1.0, 1.1 * c) for c in rgb), 1)
+    nt.links.new(tex.outputs['Fac'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
 
 
 class Retarget:
