@@ -9,7 +9,7 @@ priority: 4
 size: S
 touches: [tools/spells.py, tools/dscombat.py]
 tags: [rules, spells, ds2, ai]
-verify: [ds2_haste_any_side, ds2_spell_conditions]
+verify: [ds2_haste_any_side, ds2_haste_ai_never, ds2_spell_conditions]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T00:00:00Z
@@ -37,8 +37,12 @@ A DS2 scenario shows Haste hasting a hostile standing in the area, and the AI ca
 - Scenario `ds2_haste_any_side` (new): a hostile Draxan near Player1 is hasted by Player1's DSSP030 at Player2, with Player1 and Player2. `ds2_spell_conditions` text names DSPO160 now.
 - 2026-12-12: the scenario flaked (2 of 5): the hostile Draxan's own script (set 7 holds Dispel Magic 151) stripped the party's Haste; the scenario now clears its scripts (6 of 6 pass). `--prove`: main FAIL (Draxan not hasted), this build PASS. Pitfall added.
 
+- 2026-12-12, after verifier fail 1: the `buff_reach` aim rule could never fire. Its roll needs `!Range(NearestEnemyOf(Myself),30)`, but the pick only starts on `Detect(NearestEnemyOf(Myself))`, and a creature's sight is `VISUAL_RANGE` 28 Range units (448 px), inside the 480 px circle (Range 30). So every enemy the caster can see stands in its Haste circle, and no aim can haste only its own side. Also, DSUN.EXE's DS2 SpellWeight for Haste is 0 (`ds2_exe_weights()[30]`, read 2026-12-12; the exe AI never casts it). Decided here (exe-faithful, the cost the Approach asked about): the AI never casts an any-side buff. `dscombat.any_side_buff` replaces `buff_reach`, and `castable()` drops 'O' spells even if they get a port weight (the selftest checks this). The DS2 BAF is still byte-identical to main (`dscombat.py --check`).
+- Scenarios: `ds2_haste_any_side` now casts through the player path (Player1 memorises DSSP030; `GemRB.SpellCast`, the action bar's call; a click on the hostile Draxan). New `ds2_haste_ai_never`: a hostile Draxan whose set-7 DSCOMBAT is running, with a ready Haste in its book, rolls its set spells over three rounds but never casts Haste, and nobody gets hasted (`covers_existing`: main never cast it either).
+- Done when, AI half: "hastes only its own side" is now met as "never casts Haste" (see above). A real any-side aim rule (for example, cast at an ally far from every enemy) is proposed as `ds2-ai-any-side-buff-aim`.
+
 ## Result
-Done 2026-12-12: DS2 Haste uses the any-side circle DSPO160 (caster included); the AI casts an any-side buff only on itself with no enemy within 30 Range units. Scenario `ds2_haste_any_side` proven; `ds2_spell_conditions` passes.
+Done 2026-12-12: DS2 Haste uses the any-side circle DSPO160 (caster included); the AI never casts an any-side buff (DSUN.EXE weight 0, and its circle is wider than a creature's sight). Scenario `ds2_haste_any_side` (player cast) is proven; `ds2_haste_ai_never` (real DSCOMBAT) and `ds2_spell_conditions` pass.
 
 ## Finish
 
