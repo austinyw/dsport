@@ -59,6 +59,32 @@ STATUS = ((STATE_DEAD, "Dead"), (STATE_PETRIFIED, "Stone"), (STATE_HELPLESS, "He
           (STATE_PANIC, "Panic"), (STATE_POISONED, "Poisoned"))
 
 
+LINE_W = COL_W - DSUIMix.RIM - 4   # the HP line's width (x 4 to the right rim)
+# DSFONT's glyph widths (Dark Sun FONT 100 at 2x, tools/fonts.py; the only font): 12 px unless listed. GemRB's
+# Python cannot measure text, and a single-line label cuts what does not fit at a word (task
+# ui-portrait-column-hp-line-width: "165/165 Okay" is 138 px and showed as "165/165").
+GLYPH_W, GLYPH_W_DEFAULT = {' ': 8, '!': 8, '$': 14, '*': 8, '+': 8, ',': 8, '.': 8, ':': 8, ';': 8, '?': 10,
+                            'I': 8, '^': 14, 'f': 10, 'h': 10, 'i': 4, 'j': 8, 'k': 10, 'l': 4, 'n': 10,
+                            'r': 10, 's': 10, 't': 10, 'u': 10, '|': 14}, 12
+SHORT = {"Poisoned": "Poison"}   # a status word's short form, for a line that does not fit
+
+
+def TextWidth(text):
+	"""-> text's width in px in the HP line's font (DSFONT)."""
+	return sum(GLYPH_W.get(c, GLYPH_W_DEFAULT) for c in text)
+
+
+def HPLine(hp, hp_max, status, width=LINE_W):
+	"""-> the first of "hp/max Status", "hp/max" (Okay only: the yellow colour says it), "hp Status",
+	"hp Short" (SHORT), "Status" that fits width px."""
+	word = SHORT.get(status, status)
+	lines = ["%d/%d %s" % (hp, hp_max, status)]
+	if status == "Okay":
+		lines.append("%d/%d" % (hp, hp_max))
+	lines += ["%d %s" % (hp, status), "%d %s" % (hp, word), word]
+	return next((s for s in lines if TextWidth(s) <= width), word)
+
+
 def Slots():
 	"""-> how many portrait slots the column has (the game's party size limit)."""
 	from GameCheck import MAX_PARTY_SIZE
@@ -130,7 +156,7 @@ def _Slot(win, i, pitch):
 	rim.SetBackground(DSUIMix.PORTRAIT_FRAME)
 	for k in SEL_RIMS:   # a 2 px gold rim on the frame's edge
 		rim.SetBorder(k, GOLD, 0, 0, rim.GetInsetFrame(k, k, k, k))
-	label = win.CreateLabel(LABEL_BASE + pc, 4, y + FRAME_H, COL_W - DSUIMix.RIM - 4, LINE_H, "NORMAL", "",
+	label = win.CreateLabel(LABEL_BASE + pc, 4, y + FRAME_H, LINE_W, LINE_H, "NORMAL", "",
 	                        IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 	label.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
 	# the level-up mark, in the free strip left of the frame's top: a label over the face or the frame is
@@ -259,7 +285,7 @@ def Update():
 		else:
 			ratio = max(0.0, min(1.0, hp / float(hp_max))) if hp_max > 0 else 0.0
 			btn.SetOverlay(ratio, BLOOD_DARK, BLOOD)
-		line = "%d/%d %s" % (hp, hp_max, status)
+		line = HPLine(hp, hp_max, status)
 		label.SetText(line)
 		label.SetColor(YELLOW if status == "Okay" else GREY)
 		can_level = status != "Dead" and DSLevelUp.CanLevelUp(pc)
