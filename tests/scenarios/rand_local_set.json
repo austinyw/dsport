@@ -1,0 +1,19 @@
+{
+  "name": "rand_local_set",
+  "about": "A local set from a wide RAND and tested later tests the roll itself (task gap-cond-get-status). GPL 56@0x04ca (the caged animal, dialog S0564604): `lnum[0] = RAND(7) + 1` (damage), then `lnum[0] > 1` picks 'points of damage!' or 'point of damage!'. Before, the test was 'lnum[0] holds a value the engine computed' (assumed true: always plural); now s1's replies are RandomNumGT(8,1) / its negation beside SetGlobalRandom(\"L056N00\",1,8). With the roll pinned to the first outcome (random 1: roll 0, damage 1) the singular line s5 shows (its end sets DTS0564604 5001).",
+  "start": {
+    "area": "D1RG27",
+    "pos": [2400, 600],
+    "party": 1
+  },
+  "random": 1,
+  "timeout": 60,
+  "steps": [
+    {"do": "StartDialogOverride(\"S0564604\",Player1)", "who": 1, "time": 500},
+    {"dialog": "S0564604"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTS0564604\",\"GLOBAL\",5001)", "label": "random 1 (damage 1): s1's !RandomNumGT(8,1) reply led to s5 'point of damage!'"}
+  ]
+}
