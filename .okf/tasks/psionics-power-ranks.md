@@ -8,8 +8,9 @@ parent: psionics-power-check-maintenance
 priority: 6
 size: M
 depends_on: [/tasks/psionics-power-check-maintenance.md]
-touches: [gemrb/GUIScripts/darksun/DSPsionics.py]
+touches: [gemrb/GUIScripts/darksun/DSPsionics.py, gemrb/GUIScripts/darksun/DSLevelUp.py, gemrb/GUIScripts/darksun/DSCharGenScreens.py]
 tags: [psionics, rules]
+verify: [psionics_power_ranks, psionics_power_check, psionics_psp_pool, levelup_party1, levelup_party2, levelup_party3, levelup_party6, levelup_cleric_ranger, ds2_levelup_party]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T21:30:00Z
