@@ -665,12 +665,29 @@ def psi_subs():
     return out
 
 
+# Animal Affinity / Body Weaponry's natural attack (task psionics-pm-exact-amounts): a fist item with the DS
+# dice (pregens.py writes it, items.FIST type) in the fist slot (opcode 143, slot 0 = slottype row 0) for the
+# hour. Timing 0 with a duration turns the 143 into a delayed 112 (FXOpcodes MaybeTransformTo) that destroys
+# the item at the end; the slot is then empty (Actor::SetupFist only runs at load and on a level change), so a
+# second 143 delayed by the same hour puts the default FIST back. DSPsionics.py puts FIST back when it drops
+# the power early (RemoveEffects ends both effects). Creatures fight with their natural weapon in a weapon
+# slot, which GemRB uses before the fist: their own attack stays ("at least").
+DEFAULT_FIST = 'FIST'
+PSI_FISTS = {145: ('DSFIST45', 1, 10), 151: ('DSFIST51', 2, 4)}    # power -> (ITM, dice, sides)
+
+
+def natural_fist(sid):
+    res = PSI_FISTS[sid][0]
+    return [dict(op=143, p1=0, p2=0, timing=0, dur=HOUR, save=None, res=res),
+            dict(op=143, p1=0, p2=0, timing=4, dur=HOUR, save=None, res=DEFAULT_FIST)]
+
+
 # Psychometabolism (145-158). The conditions as yuan-ti CombatRules.cs / Battle.Effects.cs (80F5 handlers,
 # .okf/gameplay/psionics.md "Port effects"); Extra Hit Points (69) last 600 rounds as Aid's (80F5:3142).
 PSIONICS.update({
     # Animal Affinity (61) / Body Weaponry (62): the natural attack's damage at least 1d10 / 2d4
-    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2
-    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=4)]),
+    # (Battle.Attacks.cs): the fist item PSI_FISTS for the hour (natural_fist)
+    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: natural_fist(145)),
     # Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each
     146: ('Energy Containment', INNATE, 1, -1, False,
           lambda L: [buff(op, HOUR, p1=100) for op in (28, 29, 30, 31)]),
@@ -687,7 +704,7 @@ PSIONICS.update({
     # Adrenalin Control (66): Strength + 1d6 (opcode 44 is not diced: rolled)
     149: ('Adrenalin Control', INNATE, 1, -1, False, lambda L: rolled(6, lambda k: buff(44, HOUR, p1=k))),
     150: ('Biofeedback', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=1)]),            # AC -1
-    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=3)]),
+    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: natural_fist(151)),
     152: ('Cell Adjustment', INNATE, 1, -2, False,     # heal 2, ends Diseased
           lambda L: [hp(0, 0, 2), *cure_disease()]),
     153: ('Displacement', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=2)]),           # AC -2
