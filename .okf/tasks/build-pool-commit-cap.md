@@ -49,6 +49,7 @@ With `workers.py -n 6` busy, no event 2004 is logged for a day, or a test run sh
   1. Merge as is (`session.py finish build-pool-commit-cap`), then check `Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004}` after a day of `workers.py -n 6`.
   2. Reword "Done when" to "pools shrink when free commit is low" (shown: 12.4 GB free gave 1 worker) and promote build-pool-machine-semaphore for the reserve guarantee.
   3. Drop this task in favour of build-pool-machine-semaphore, if the 48 min single-worker builds cost too much.
+- More evidence (finish gate after merging main, same day): this branch's DS2 rebuild opened its pools with 1 worker (15.5 GB, later 5.4 GB free), and still died with `MemoryError` in `dsrc.compile_dir`, in the parent process. When other builds have used the commit, shrinking the pool is not enough. Only a limit on concurrent builds (the semaphore follow-up) protects the reserve. A rerun at 23 GB free passed the gate for ds1 and ds2.
 
 ## Verifier
 
