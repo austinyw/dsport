@@ -196,7 +196,7 @@
     },
     {
       "shot": "levelup_party3_powers_pc3",
-      "label": "the Psionic Powers allocator: every power a row, the known ones 'Known', the picks 'New', 'Picks left: 0', Done enabled"
+      "label": "the Psionic Powers allocator: every power a row, the known ones 'Rank N' (a known one picked: its rank + 1), the new picks 'New', 'Picks left: 0', Done enabled"
     },
     {
       "press": [
