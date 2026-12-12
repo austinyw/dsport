@@ -351,6 +351,12 @@ def _clobber_walk(x, env):
         if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
             b = unwrap(args[REG_SETTING_CALLS[n]])
             oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
+            if b[0] == 'call' and b[1].name == 'NUMTONAME' and b[1].args:
+                # RANGE(gname[5], NUMTONAME(gnum[59])) (GPL 74@0x05ff): a global set from NAMETONUM(name(-n))
+                u = unwrap(b[1].args[0])
+                v = static(u, env, None) if u[0] == 'var' and u[1][:1] == 'g' and u[1] != 'gname' else None
+                v = name_value(v) if isinstance(v, tuple) else v
+                oid = v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
@@ -419,6 +425,27 @@ def usewith_pair(a, b):
     """CREATE_USEWITH_TRIGGER(a, b, ..) means 'use a with b' either way round (Key <- Door, Door <- Slavepen
     key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item."""
     return (b, a) if a in ITEMS and b not in ITEMS else (a, b)
+
+
+USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
+
+
+def scan_use_hosts(gpldata, field_types):
+    """Fill USE_HOSTS from every CREATE_USE_TRIGGER(addr, chunk, name(-oid)) (MAS 41 puts GPL 138@0x0300 on
+    both leaves 2141/2142 of one door): a USE handler's gname[7] is one of them (bitsnoop_formula)."""
+    import gplir
+    USE_HOSTS.clear()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'CREATE_USE_TRIGGER' and len(ins.args) >= 3:
+                    a, c, o = (unwrap(x) for x in ins.args[:3])
+                    if a[0] == 'num' and c[0] == 'num' and o[0] == 'name':
+                        USE_HOSTS.setdefault((c[1], a[1]), set()).add(abs(o[1]))
 
 
 def scan_usewith(gpldata, field_types):
@@ -1064,6 +1091,8 @@ def in_boxes(obj, dnf, geom):
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
 # current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
+DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
 DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
 CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
@@ -1604,8 +1633,24 @@ def bitsnoop_formula(ins, env, chunk):
             return party_class_formula(b)
         # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
         # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
+        # The object may be the handler's owner (gname[7] of a door's USE/talk handler, GPL 114@0x075d, 138@0x0461:
+        # ('id', oid)) or the RANGE result in gname[8] (GPL 74@0x0615 after RANGE(gname[5], NUMTONAME(gnum[59])),
+        # whose callers set gnum[59] to a door). In a dialog (no env['_door']) DIALOG_DOOR finds the door; OpenState
+        # is false for a door outside the area, where DS's RANGE guard before the test fails too.
         fo = field_obj(a[1], env) if a[0] == 'field' and fpath(a) == F_FLAGS else None
-        door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
+        ref = fo[1] if fo and fo[0] == 'ref' else (
+            f'"{obj_script_name(fo[1])}"' if fo and fo[0] == 'id' and isinstance(fo[1], int) else None)
+        door = door_of(ref, env)
+        k7 = a[0] == 'field' and a[1][:2] == ('special', 0x27)
+        if door is None and '_door' not in env and DIALOG_DOOR is not None and ref:
+            m = re.fullmatch(r'"DS(\d+)"', ref)
+            if m:
+                ds = [DIALOG_DOOR(int(m.group(1)))]
+            else:   # gname[7] = Myself of a USE handler's dialog, set on both leaves of one door (GPL 138@0x0300)
+                hosts = sorted(USE_HOSTS.get(DIALOG_ENTRY, ())) if ref == 'Myself' and k7 else []
+                ds = [DIALOG_DOOR(o) for o in hosts] or [None]
+            d = ds[0] if all(x is not None and x.name == ds[0].name for x in ds) else None
+            door = (d, True) if d else None
         if door is not None and door[1] and door[0].cells and b == 1:
             return ('lit', f'OpenState("{door[0].name}",FALSE)')
         # BITSNOOP(v, k) on a variable is `(v & k) == k` (all bits of k set; GPL 186's `BITSNOOP(gnum[72], 4)`,
