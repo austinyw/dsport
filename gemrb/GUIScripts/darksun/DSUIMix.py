@@ -43,6 +43,7 @@ WINDOW_IDS = {
 	"DSKEYS": 84,           # DSHotkeys' key list
 	"WIN_JRNL": 85,         # DSJournal
 	"WIN_LVLUP": 86,        # DSLevelUp
+	"WIN_NOTE": 87,         # DSNote
 }
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME = "DSUPFRM"
@@ -55,7 +56,7 @@ def PortraitFrameSize():
 	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
 UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
-              "DSLevelUp", "DSSpellbook", "DSHotkeys", "DSLoot")   # DSHotkeys after DSActionBar: it binds the bar's F keys
+              "DSLevelUp", "DSSpellbook", "DSHotkeys", "DSLoot", "DSNote")   # DSHotkeys after DSActionBar: it binds the bar's F keys
 
 
 def Background(w, h, kind="stone"):
