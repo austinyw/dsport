@@ -33,7 +33,7 @@ Find why `bafbuild.object_points` / `write_sensor_cre` skip 1307 (probably the r
 ## Done when
 DS208 spawns at the D1RG1A fire ring in a scenario through the real trigger, and `harness.py --all` passes.
 
-**Result (2026-12-12):** done. Object 1307 is a created creature in D1RG09/D1RG0A (`CreateCreature("D1C01307")`), so its region-1A INLOS handler was hosted on a `DS1307` actor that never exists in 1A. New `bafbuild.scenery_sight`: a sight/attack handler of an object that is no ARE actor anywhere but sits in its region's etab gets a sensor host there (and the CLONE redo pass keeps it). Generated output vs main: only D1RG1A06/07.baf, D1RG1A.yaml (Sensor1307 at [3636, 489]) and the gone DS1307.baf change. Scenario `fire_ring_refugees` (proved: main's game FAIL 2/6, this build PASS 6/6): DS208/DS209 spawn, TL1307 -> 0, GF164 = 1, dialog G0330001 opens. Doc: .okf/translation/object-triggers.md (sensor hosts).
+**Result (2026-12-12):** done. Object 1307 is a created creature in D1RG09/D1RG0A (`CreateCreature("D1C01307")`), so its region-1A INLOS handler was hosted on a `DS1307` actor that never exists in 1A. New `bafbuild.scenery_sight`: a sight/attack handler of an object that is no ARE actor anywhere but sits in its region's etab gets a sensor host there (and the CLONE redo pass keeps it). Generated output vs main: only D1RG1A06/07.baf, D1RG1A.yaml (Sensor1307 at [3636, 489]) and the gone DS1307.baf change. Scenario `fire_ring_refugees` (proved: main's game FAIL 2/6, this build PASS 6/6): DS208/DS209 spawn, TL1307 -> 0, GF164 = 1, dialog G0330001 opens. Doc: .okf/translation/object-triggers.md (sensor hosts). DS1 TODO sites (`todo_summary.py --main` vs this branch): 1219 → 1219, delta 0.
 
 ## Verifier
 
