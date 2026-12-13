@@ -196,6 +196,7 @@ def extract(regions=None):
     uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
+    decree = cinematics.ds1_decree(DS1_DATA, bino)         # DSDECRB/S.png + DSDECREE.2da: the new-game decree page
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
@@ -226,6 +227,8 @@ def extract(regions=None):
         conv.append((name, entry))
     to_area = rgn2area.to_area
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
+    if decree and START_REGION in areas:
+        new_game_decree(src, areas[START_REGION])
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
@@ -248,6 +251,22 @@ def extract(regions=None):
         swap_dir(src, SRCDIR)
         buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
+
+
+NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game decree has been shown
+
+
+def new_game_decree(src, area):
+    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE, cinematics.ds1_decree;
+    ds1-decree-scroll), once. The original shows it after START GAME, before the arena. TextScreen pauses the game,
+    so the block stops the script (no Continue); the rest of the script runs once the page has closed."""
+    path = os.path.join(src, 'baf', area.name + '.baf')
+    old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
+             f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{cinematics.DECREE_TABLE}")\nEND\n\n')
+    open(path, 'w', encoding='utf-8').write(block + old)
+    area.script = area.name
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
