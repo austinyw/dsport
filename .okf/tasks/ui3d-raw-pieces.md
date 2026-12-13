@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: render the UI pieces the tools cut pixel by pixel (slots, scroll bar, title bar, portrait frame)'
 description: 'The UI art ui3d-panels left as DS pixels because storeui/uimixui crop or recolour its raw pixels: slot and scroll-bar art 13007, title bar 10001, portrait frame, DS2 note sheet 12001; render them through tools/ui3d.py and teach those tools a 3x source.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 8
 size: S
 parent: ui3d-panels
