@@ -316,6 +316,36 @@ def bless(L):
     return [buff(54, 6 * ROUND, p1=1)] + [buff(op, 6 * ROUND, p1=1) for op in range(33, 38)]
 
 
+# DS1 conditions 24, 38, 72 (ds1-level1-priest-spell-effects; yuan-ti dsun-exe-reference "Conditions",
+# "Armour class", 80F5:119C saves, the effect handlers' 80/86/90 row).
+IE_ALIGN_EVIL = (0x13, 0x23, 0x33)   # alignmen.ids LE NE CE = DS alignment 3, 6, 9 (80F5:377E; actors.ds_alignment)
+IDS_ALIGNMENT, GEN_UNDEAD = 8, 4   # BonusAgainstCreature's ids 8; GENERAL UNDEAD (actors.cre_general, race 9)
+SHILLELAGH_ITM = 'DI30024'            # RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
+
+
+def protection_from_evil(L):
+    """Protection from Evil (38): AC 2 better (80F5:39B7) and +2 to saves (80F5:119C) against an evil attacker or
+    caster. Opcode 219 ACVsCreatureType, one per evil alignment (EffectQueue::BonusAgainstCreature matches IDS 8
+    ALIGNMENT exactly; parameter 3 = 0 is GemRB's default bonus 2), which both Actor::GetDefense and the save read."""
+    return [buff(219, 3 * L * ROUND, p1=a, p2=IDS_ALIGNMENT) for a in IE_ALIGN_EVIL]
+
+
+def invisible_to_undead(L):
+    """Invisibility to Undead (24): an undead (race 9, the port's GENERAL UNDEAD) cannot see the warded creature
+    (80F5:31AB). Opcode 100 Protection:Creature with GENERAL (pair 3) UNDEAD: GemRB's object matching skips it
+    for an undead's script objects (Matching.cpp), so undead do not pick it as a target. Not ported: DS ends it
+    when the creature attacks or casts (one charge, 80F5:0008), GemRB has no such break for opcode 100."""
+    return [buff(100, 6 * ROUND, p1=GEN_UNDEAD, p2=IDS_GENERAL)]
+
+
+def shillelagh(L):
+    """Shillelagh (72): the caster's hand holds the 2d4 club DI30024 while it lasts. Opcode 111 Item:CreateMagic
+    puts it in the magic weapon slot (slottype.2da row 34) and equips it; a timed one turns into Item:Remove when
+    it ends (fx_create_magic_item, MaybeTransformTo). DS refuses with a weapon in hand; GemRB's magic slot
+    simply takes over from it until the club goes."""
+    return [dict(buff(111, (4 + L) * ROUND, p1=1), res=SHILLELAGH_ITM)]
+
+
 def stuck(seconds, save='spells', sb=0):
     """DS2 condition 66 Cannot Move: movement rate 0% (opcode 176), the creature still fights and casts."""
     return [cond(176, seconds, save, p1=0, p2=2, sb=sb)]
@@ -610,13 +640,14 @@ SPELLS.update({
     8: ('Grease', WIZARD, 1, 120, False, DS2_SPELLS[8][5]),                          # cannot move a round
     10: ('Shield', WIZARD, 1, -1, True, lambda L: [buff(0, 5 * L * ROUND, p1=4, p2=16)]),   # AC 4, 5 rounds a level
     70: ('Bless', PRIEST, 1, 180, False, bless),                                      # allies in the area
-    71: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),       # Bless reversed, no save
+    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849); 80F5:119C gives it no save penalty, unlike DS2's
+    71: ('Curse', PRIEST, 1, 180, False, lambda L: [cond(54, 6 * ROUND, None, p1=-1)]),   # no save
     74: ('Entangle', PRIEST, 1, 200, False, DS2_SPELLS[120][5]),                      # cannot move a round
-    75: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),   # undead are not told apart yet: not ported
-    76: ('Magical Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4)]),
-    77: ('Protection from Evil', PRIEST, 1, -2, True, NONE),      # DS condition 38: not ported
-    78: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),   # ends panic (Cause Fear)
-    80: ('Shillelagh', PRIEST, 1, -1, True, NONE),                # a conjured weapon: not ported
+    75: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),        # 6 rounds (catalogue)
+    76: ('Magical Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),   # element bludgeoning
+    77: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),          # 3 rounds a level
+    78: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),   # Brave cancels Afraid
+    80: ('Shillelagh', PRIEST, 1, -1, True, shillelagh),                              # 4 rounds + 1 a level
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
              8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
@@ -1303,8 +1334,10 @@ def selftest_ds2():
     ch = [(e['op'], e['p1']) for h in parse(spl(3, 1, 2, 'ds2'))[2] for e in h[2] if e['op'] == 5]
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
-    # the party book's DS1 namesakes (ds2-default-party-priest-books): the same effects at every level
-    for d2, d1 in ((117, 71), (118, 72), (121, 75), (123, 77), (124, 78), (125, 79), (127, 80)):
+    # the party book's DS1 namesakes (ds2-default-party-priest-books): the same effects at every level. Not Curse,
+    # Invisibility to Undead, Protection from Evil, Shillelagh (DS1 conditions 12, 24, 38, 72 and the DS1 club
+    # RDFF 30024, an arrow in DS2: ds1-level1-priest-spell-effects; DS2's are ds2-level1-priest-spell-effects)
+    for d2, d1 in ((118, 72), (124, 78), (125, 79)):
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
@@ -1482,6 +1515,20 @@ def selftest():
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
+    pe = parse(spl(77, 1, 3))[2]
+    check('Protection from Evil: opcode 219 vs alignment LE NE CE (IDS 8), 3 rounds a level, no save',
+          len(pe) == MAX_LEVEL and all([(e['op'], e['p1'], e['p2'], e['dur'], e['save']) for e in h[2]] ==
+                                       [(219, a, 8, 18 * lv, 0) for a in (0x13, 0x23, 0x33)]
+                                       for lv, h in enumerate(pe, 1)))
+    iu = parse(spl(75, 1, 3))[2]
+    check('Invisibility to Undead: opcode 100 Protection:Creature GENERAL (3) UNDEAD (4), 6 rounds',
+          [(e['op'], e['p1'], e['p2'], e['dur']) for h in iu for e in h[2]] == [(100, 4, 3, 36)])
+    sh = parse(spl(80, 1, 3))[2]
+    check('Shillelagh: opcode 111 puts the club DI30024 in the hand for 4 rounds + 1 a level',
+          len(sh) == MAX_LEVEL and all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
+                                       [(111, SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh, 1)))
+    cu = parse(spl(71, 1, 3))[2][0][2]
+    check('DS1 Curse: -1 to hit only (opcode 54), no save penalty', [(e['op'], e['p1']) for e in cu] == [(54, -1)])
     hu = [e for e in parse(spl(32, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
     check('Hold Undead: opcode 185 (undead are immune to 175) matching GENERAL UNDEAD, save vs spells',
           [(e['op'], e['p1'], e['p2'], e['save']) for e in hu] == [(HOLD_UNDEAD_OP, 4, 3, 1)])
