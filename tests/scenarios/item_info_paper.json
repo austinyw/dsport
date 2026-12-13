@@ -1,6 +1,6 @@
 {
   "name": "item_info_paper",
-  "about": "Item info window on paper (task item-info-paper-frame). Player1 gets El's Ring (DI30012); its item info window (GUIINV window 5 through InventoryCommon.UpdateItemDisplay, as a right click in the inventory) is dressed by DSItemInfo: background DSITEMI (a 513x481 paper sheet from the DSPAP pieces, tools/dialogui.py), labels and description in DS2's ink, the description and its scroll bar moved inside the paper's rims. The shot shows it. Done (control 4) closes it.",
+  "about": "Item info window on paper (task item-info-paper-frame). Player1 gets El's Ring (DI30012). As a player does, the inventory is opened and the ring's backpack slot is right-clicked (a real right click, so InventoryCommon's OnRightPress runs OpenItemInfoWindow and DisplayItem, which loads GUIINV window 5 and calls UpdateItemDisplay through the DSItemInfo wrapper). The window that click opened is dressed: background DSITEMI (a 513x481 paper sheet from the DSPAP pieces, tools/dialogui.py), labels and description in DS2's ink, the description and its scroll bar moved inside the paper's rims. The shot shows it. A real press on Done (control 4) closes it.",
   "start": {
     "area": "D1RG0F",
     "pos": [
@@ -14,15 +14,25 @@
       "wait": 500
     },
     {
-      "py": "GemRB.CreateItem(1, 'DI30012')",
+      "py": "GemRB.CreateItem(1, 'DI30012')\nGemRB.GameSelectPCSingle(1)",
       "label": "Player1 gets DI30012"
     },
     {
-      "wait": 300
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
     },
     {
-      "py": "import InventoryCommon, DSItemInfo\nfrom ie_slots import SLOT_INVENTORY\ns = [s for s in GemRB.GetSlots(1, SLOT_INVENTORY) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30012']\nassert s, 'DI30012 not in the inventory'\nit = GemRB.GetSlotItem(1, s[0])\nit['Slot'] = s[0]\nw = GemRB.LoadWindow(5, 'GUIINV')\nw.AddAlias('WIN_ITEMINFO')\nInventoryCommon.UpdateItemDisplay(w, it, 1)\nf = w.GetFrame()\nassert (f['w'], f['h']) == (DSItemInfo.W, DSItemInfo.H), f\nassert w.GetControl(DSItemInfo.TEXT).GetFrame() == DSItemInfo.TEXT_FRAME, 'not dressed: %r' % w.GetControl(DSItemInfo.TEXT).GetFrame()\nassert w.GetControl(DSItemInfo.SCROLL).GetFrame()['x'] == DSItemInfo.SCROLL_X\nassert w.GetControl(0x10000000).QueryText(), 'no item name'\nprint('ITEMINFOPROBE', f)",
-      "label": "the item info window is on the paper sheet (DSITEMI), its description inside the rims"
+      "py": "from ie_slots import SLOT_INVENTORY\nassert GemRB.GetView('WIN_INV'), 'no inventory window'\ns = [s for s in GemRB.GetSlots(1, SLOT_INVENTORY) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30012']\nassert s, 'DI30012 not in the inventory'\ncid = GemRB.GetSlotType(s[0], 1)['ID']\nprint('ITEMSLOT', s[0], 'control', cid)\nassert cid == 30, 'the ring is in slot control %d, not the one the next step right-clicks' % cid\nassert not GemRB.GetView('GUIINV', 5), 'item info window already open'",
+      "label": "the ring sits in the backpack slot the next step right-clicks"
+    },
+    {
+      "press": ["WIN_INV", 30],
+      "right": true
+    },
+    {
+      "py": "import DSItemInfo\nw = GemRB.GetView('GUIINV', 5)\nassert w, 'the right click opened no item info window'\nw.AddAlias('WIN_ITEMINFO')\nf = w.GetFrame()\nassert (f['w'], f['h']) == (DSItemInfo.W, DSItemInfo.H), f\nassert w.GetControl(DSItemInfo.TEXT).GetFrame() == DSItemInfo.TEXT_FRAME, 'not dressed: %r' % w.GetControl(DSItemInfo.TEXT).GetFrame()\nassert w.GetControl(DSItemInfo.SCROLL).GetFrame()['x'] == DSItemInfo.SCROLL_X\nassert w.GetControl(0x10000000).QueryText(), 'no item name'\nprint('ITEMINFOPROBE', f, w.GetControl(0x10000000).QueryText())",
+      "retry": 3000,
+      "label": "the right click opened the item info window on the paper sheet (DSITEMI), its description inside the rims"
     },
     {
       "shot": "item_info_paper"
