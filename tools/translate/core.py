@@ -403,6 +403,10 @@ REG_REGION = 4                    # gname[4], the current region: static while t
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
+# (chunk, n) -> the one constant GPL chunk `chunk` ever copies into lstr[n] (scan_constants). Only a fallback
+# for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
+# nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
+LOCAL_STR_CONST = {}
 
 
 def scan_constants(gpldata, field_types):
@@ -418,11 +422,15 @@ def scan_constants(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
-                        and ins.args[0][1] == 'gstr':
+                        and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
-                    seen.setdefault(('gstr', ins.args[0][2]), set()).add(src[1] if src[0] == 'str' else object())
+                    key = ('gstr', ins.args[0][2]) if ins.args[0][1] == 'gstr' else (tag, num, ins.args[0][2])
+                    seen.setdefault(key, set()).add(src[1] if src[0] == 'str' else object())
+    one = {k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)}
     GLOBAL_CONST.clear()
-    GLOBAL_CONST.update({k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)})
+    GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
+    LOCAL_STR_CONST.clear()
+    LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
     return dict(GLOBAL_CONST)
 
 
@@ -2984,6 +2992,8 @@ def print_text(e, env, chunk):
     v = static(e, env, chunk)
     if isinstance(v, str):
         return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and e[1] == 'lstr' and (chunk, e[2]) in LOCAL_STR_CONST:
+        return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
