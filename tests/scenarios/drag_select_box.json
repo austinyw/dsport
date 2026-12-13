@@ -1,0 +1,107 @@
+{
+  "name": "drag_select_box",
+  "about": "Task drag-select-box-frozen: after an arrow-key scroll away and a MoveViewPoint back, a left-button drag over PCs 1 and 2 (PCs 3 and 4 jumped away) draws a box that follows the mouse and selects exactly those two, at 100 % zoom and after two wheel notches. Before the fix the always-open portrait column (focused, event proxy to GameControl) passed the arrow's key press on but dropped its release (Window::OnKeyRelease does not use the proxy), so GameControl kept key scrolling and OnGlobalMouseMove ignored the mouse: the view drifted and the box stayed where the button went down. Shots drag_select_*_mid/_end show the box mid-drag.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1416,
+      312
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "py": "import DSHarness as H\nfrom GUIDefines import *\nGemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)\nfor n, p in ((1, '1400.366'), (2, '1432.378'), (3, '1300.560'), (4, '1540.560')):\n\tGemRB.ExecuteString('JumpToPoint([%s])' % p, n)\nGemRB.ExecuteString('MoveViewPoint([1416.372],0)', 1)",
+      "time": 1500
+    },
+    {
+      "py": "import DSHarness as H\nH.QueueRaw([(0, 'move', [500, 300]), (100, 'kdown', 'left'), (500, 'kup', 'left'), (300, 'kdown', 'right'), (500, 'kup', 'right')])",
+      "time": 2200
+    },
+    {
+      "py": "GemRB.ExecuteString('MoveViewPoint([1416.372],0)', 1)",
+      "time": 1500
+    },
+    {
+      "py": "import DSHarness as H\nH.S['tag'] = '100'"
+    },
+    {
+      "py": "import DSHarness as H\nfrom GUIDefines import *\nfor n in range(1, 5):\n\tGemRB.GameSelectPC(n, False)\nH.QueueRaw([(0, 'move', [440, 300]), (80, 'move', [440, 300])])",
+      "time": 600
+    },
+    {
+      "py": "import DSHarness as H\ni = GemRB.GetAreaInfo()\nH.S['m0'] = (i['PositionX'], i['PositionY'])\nH.QueueRaw([(0, 'move', [640, 300]), (80, 'move', [640, 300])])",
+      "time": 600
+    },
+    {
+      "py": "import DSHarness as H\ni = GemRB.GetAreaInfo()\na0, a1 = H.S['m0'], (i['PositionX'], i['PositionY'])\nscale = (a1[0] - a0[0]) / 2.0\nH.Emit('note', msg='%s: mouse 440 -> %s, 640 -> %s: scale %s %%' % (H.S['tag'], a0, a1, scale))\nassert 40 <= scale <= 200 and a1[1] == a0[1], ('the area point under the mouse does not follow it', a0, a1)\nox, oy = a0[0] - 440 * scale / 100, a0[1] - 300 * scale / 100\ndef scr(x, y):\n\treturn [int(round((x - ox) * 100 / scale)), int(round((y - oy) * 100 / scale))]\ns0, s1 = scr(1320, 320), scr(1470, 405)\nmid = [(s0[0] + s1[0]) // 2, (s0[1] + s1[1]) // 2]\nH.S['drag'] = (s0, mid, s1, scale, (ox, oy))\nH.Emit('note', msg='%s: drag %s -> %s -> %s' % (H.S['tag'], s0, mid, s1))\nacts = [(0, 'move', s0), (100, 'move', s0), (100, 'down', s0 + [1])]\nfor k in range(1, 5):\n\tacts.append((60, 'move', [s0[0] + (mid[0] - s0[0]) * k // 4, s0[1] + (mid[1] - s0[1]) * k // 4]))\nacts.append((150, 'shot', 'drag_select_%s_mid' % H.S['tag']))\nacts.append((1500, 'move', [(mid[0] + s1[0]) // 2, (mid[1] + s1[1]) // 2]))\nacts.append((60, 'move', s1))\nacts.append((150, 'shot', 'drag_select_%s_end' % H.S['tag']))\nacts.append((1500, 'up', s1 + [1]))\nH.QueueRaw(acts)",
+      "time": 1000
+    },
+    {
+      "py": "import DSHarness as H\ns0, mid, s1, scale, o = H.S['drag']\np = mid\ni = GemRB.GetAreaInfo()\nwant = (o[0] + p[0] * scale / 100, o[1] + p[1] * scale / 100)\nH.Emit('note', msg='%s mid: mouse %s, area point %s, want %s' % (H.S['tag'], p, (i['PositionX'], i['PositionY']), want))\nassert abs(i['PositionX'] - want[0]) <= 3 and abs(i['PositionY'] - want[1]) <= 3, 'the box corner does not follow the mouse' ",
+      "label": "100: mid-drag, the box corner is at the mouse"
+    },
+    {
+      "wait": 1700
+    },
+    {
+      "py": "import DSHarness as H\ns0, mid, s1, scale, o = H.S['drag']\np = s1\ni = GemRB.GetAreaInfo()\nwant = (o[0] + p[0] * scale / 100, o[1] + p[1] * scale / 100)\nH.Emit('note', msg='%s s1: mouse %s, area point %s, want %s' % (H.S['tag'], p, (i['PositionX'], i['PositionY']), want))\nassert abs(i['PositionX'] - want[0]) <= 3 and abs(i['PositionY'] - want[1]) <= 3, 'the box corner does not follow the mouse' ",
+      "label": "100: at the end, the box corner is at the mouse"
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "py": "sel = [n for n in range(1, 5) if GemRB.GameIsPCSelected(n)]\nassert sel == [1, 2], 'selected %s, want PCs 1 and 2' % sel",
+      "label": "100: exactly PCs 1 and 2 selected"
+    },
+    {
+      "py": "import DSHarness as H\nH.S['tag'] = 'zoom'\nH.QueueRaw([(0, 'move', [500, 300]), (100, 'wheel', 1), (200, 'wheel', 1)])",
+      "time": 1200
+    },
+    {
+      "py": "GemRB.ExecuteString('MoveViewPoint([1416.372],0)', 1)",
+      "time": 1500
+    },
+    {
+      "py": "import DSHarness as H\nfrom GUIDefines import *\nfor n in range(1, 5):\n\tGemRB.GameSelectPC(n, False)\nH.QueueRaw([(0, 'move', [440, 300]), (80, 'move', [440, 300])])",
+      "time": 600
+    },
+    {
+      "py": "import DSHarness as H\ni = GemRB.GetAreaInfo()\nH.S['m0'] = (i['PositionX'], i['PositionY'])\nH.QueueRaw([(0, 'move', [640, 300]), (80, 'move', [640, 300])])",
+      "time": 600
+    },
+    {
+      "py": "import DSHarness as H\ni = GemRB.GetAreaInfo()\na0, a1 = H.S['m0'], (i['PositionX'], i['PositionY'])\nscale = (a1[0] - a0[0]) / 2.0\nH.Emit('note', msg='%s: mouse 440 -> %s, 640 -> %s: scale %s %%' % (H.S['tag'], a0, a1, scale))\nassert 40 <= scale <= 200 and a1[1] == a0[1], ('the area point under the mouse does not follow it', a0, a1)\nox, oy = a0[0] - 440 * scale / 100, a0[1] - 300 * scale / 100\ndef scr(x, y):\n\treturn [int(round((x - ox) * 100 / scale)), int(round((y - oy) * 100 / scale))]\ns0, s1 = scr(1320, 320), scr(1470, 405)\nmid = [(s0[0] + s1[0]) // 2, (s0[1] + s1[1]) // 2]\nH.S['drag'] = (s0, mid, s1, scale, (ox, oy))\nH.Emit('note', msg='%s: drag %s -> %s -> %s' % (H.S['tag'], s0, mid, s1))\nacts = [(0, 'move', s0), (100, 'move', s0), (100, 'down', s0 + [1])]\nfor k in range(1, 5):\n\tacts.append((60, 'move', [s0[0] + (mid[0] - s0[0]) * k // 4, s0[1] + (mid[1] - s0[1]) * k // 4]))\nacts.append((150, 'shot', 'drag_select_%s_mid' % H.S['tag']))\nacts.append((1500, 'move', [(mid[0] + s1[0]) // 2, (mid[1] + s1[1]) // 2]))\nacts.append((60, 'move', s1))\nacts.append((150, 'shot', 'drag_select_%s_end' % H.S['tag']))\nacts.append((1500, 'up', s1 + [1]))\nH.QueueRaw(acts)",
+      "time": 1000
+    },
+    {
+      "py": "import DSHarness as H\ns0, mid, s1, scale, o = H.S['drag']\np = mid\ni = GemRB.GetAreaInfo()\nwant = (o[0] + p[0] * scale / 100, o[1] + p[1] * scale / 100)\nH.Emit('note', msg='%s mid: mouse %s, area point %s, want %s' % (H.S['tag'], p, (i['PositionX'], i['PositionY']), want))\nassert abs(i['PositionX'] - want[0]) <= 3 and abs(i['PositionY'] - want[1]) <= 3, 'the box corner does not follow the mouse' ",
+      "label": "zoom: mid-drag, the box corner is at the mouse"
+    },
+    {
+      "wait": 1700
+    },
+    {
+      "py": "import DSHarness as H\ns0, mid, s1, scale, o = H.S['drag']\np = s1\ni = GemRB.GetAreaInfo()\nwant = (o[0] + p[0] * scale / 100, o[1] + p[1] * scale / 100)\nH.Emit('note', msg='%s s1: mouse %s, area point %s, want %s' % (H.S['tag'], p, (i['PositionX'], i['PositionY']), want))\nassert abs(i['PositionX'] - want[0]) <= 3 and abs(i['PositionY'] - want[1]) <= 3, 'the box corner does not follow the mouse' ",
+      "label": "zoom: at the end, the box corner is at the mouse"
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "py": "sel = [n for n in range(1, 5) if GemRB.GameIsPCSelected(n)]\nassert sel == [1, 2], 'selected %s, want PCs 1 and 2' % sel",
+      "label": "zoom: exactly PCs 1 and 2 selected"
+    },
+    {
+      "no_log": "Traceback",
+      "label": "no Python error"
+    }
+  ]
+}
