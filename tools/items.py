@@ -427,6 +427,12 @@ BROKEN_WEAPON = {False: 1210, True: 13999}         # ds2 -> the game's Broken We
 BREAK_TABLE = 'dsbreak'
 BREAK_MESSAGE = "<DSBRKPC>'s <DSBRKITEM> shatters!"
 
+# DS1 refuses an item move that would take the receiving PC's load above their STR max press (task ds-carry-refusal;
+# DSUN.EXE module 24, DGROUP 0x19b0). GemRB has no such check and GUIScript cannot read an item's weight, so
+# dscarry.2da gives DSCarry.py each item's ITM weight (the one IE_ENCUMBRANCE sums) and the message strref.
+CARRY_TABLE = 'dscarry'
+CARRY_MESSAGE = 'Too heavy a load to carry'
+
 
 def breakable(bt, rec, ds2):
     """True for a weapon the breakage rule covers (see BREAKABLE_MATERIALS)."""
@@ -534,6 +540,7 @@ def convert(game, records, out_dir, strref, report=None):
     ds2 = bool(getattr(game, 'ds2', False))
     renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    weights = {}                                             # item resref -> ITM weight (lb)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
         if bt is None or bt.scenery:
@@ -620,6 +627,7 @@ def convert(game, records, out_dir, strref, report=None):
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
+        weights[res] = int(round(weight10 / 10))
         rows.append((res, rec['item_index'], bt.legal_class, rec['special'], rec['value'], name))
     # sidecar for later class rules (DS legal-class mask, special class, original value)
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
@@ -627,6 +635,7 @@ def convert(game, records, out_dir, strref, report=None):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
@@ -642,3 +651,12 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
     open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+
+
+def write_carry_table(out_dir, weights, msg_ref):
+    """dscarry.2da for DSCarry.py: one row per item with a weight (WEIGHT in lb, as in its ITM), then the row
+    MESSAGE (the TLK string of DS1's refusal)."""
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
+    lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
+    lines.append(f'{"MESSAGE":<10}{msg_ref}')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
