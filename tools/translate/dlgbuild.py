@@ -854,6 +854,7 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc

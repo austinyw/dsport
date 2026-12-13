@@ -1057,6 +1057,27 @@ def nextto_formula(ins, env, chunk):
             return ('const', True)
     return range_formula(ins, '<=', 1, env, chunk)
 
+
+def get_los_formula(ins, env, chunk):
+    """GET_LOS(a, b, r): 1 when a match of b is in clear sight of a within r DS cells (yuan-ti
+    dsun-exe-reference "Queries", 1A0A:00B3; Bresenham over GMAP 0x80). The distance part is RANGE(a, b) <= r
+    (range_formula: the owner or talker must be one side); a Range(X, n) result gets See(X) beside it, as
+    the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
+    mirror global (neither side the owner) stays a distance test: GemRB has no sight test between two other
+    objects, and DS's sight lines are mostly open where those scripts run."""
+    r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
+    if not isinstance(r, int):
+        raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
+    f = range_formula(ins, '<=', r, env, chunk)
+    if '_owner' not in env and '_geom' not in env:
+        # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
+        # line, and it failed mid-talk where the greeting's had held (stat_roll_dagger, GPL 135@0x04a1)
+        return f
+    m = re.fullmatch(r'Range\((.+),\d+\)', f[1]) if f[0] == 'lit' else None
+    if m:
+        return ('and', [('lit', f'See({m.group(1)})'), f])
+    return f
+
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
@@ -2136,6 +2157,63 @@ def cases_formula(e, env, chunk):
     return ('or', hits) if hits else ('const', False)
 
 
+# Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
+# name(-10))`, then `(gflag[449] == 1) || (lnum[0] == 999)` (DS1 GPL 116@0x0163). The test is translated as
+# the same comparison on the call itself (its IE trigger, read when the condition runs). Only calls whose
+# arguments the handler cannot change in between: constants, names and the handler's own objects
+# (gname[5] party member, gname[6]/[7] the trigger's objects); not gname[8] (OTHER), which the call itself
+# rewrites, nor NUMTONAME(gnum[n]) (GPL 3, 74: may change before the test). Task gap-cond-engine-lnum.
+CALL_VARS = ('RANGE', 'READORDERS')
+_CALL_VAR_GNAMES = (5, 6, 7)
+
+
+def _stable_arg(a):
+    a = unwrap(a)
+    if a[0] in ('num', 'name', 'str'):
+        return True
+    if a[0] == 'var':
+        return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
+    return False
+
+
+def call_var_set(tgt, val, env, chunk):
+    """SET tgt = val: remember a CALL_VARS call (env['_callv<key>']) for call_var_formula; any other value
+    forgets it. Call it on every SET of a variable, before the value is stored."""
+    if tgt[0] != 'var':
+        return
+    key = var_key(tgt, chunk)
+    env.pop(f'_callv{key}', None)
+    u = unwrap(val)
+    if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
+        return
+    if all(_stable_arg(a) for a in u[1].args):
+        env[f'_callv{key}'] = u
+
+
+def call_var_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) and not
+    changed since (still OPAQUE) -> the formula of the same test on the call, else None."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        v, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+        if v[0] != 'var' and r[0] == 'var':
+            v, op, r = r, _FLIP[op], v
+        c = static(r, env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    if v[1] == 'gname':
+        return None
+    key = var_key(v, chunk)
+    call = env.get(f'_callv{key}')
+    if call is None or env.get(key) is not OPAQUE:
+        return None
+    return formula(('bin', (call, op, ('num', c))), env, chunk)
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -2147,6 +2225,9 @@ def formula(e, env, chunk):
         if f is not None:
             return f
     f = cases_formula(e, env, chunk)
+    if f is not None:
+        return f
+    f = call_var_formula(e, env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
@@ -2304,7 +2385,7 @@ def orders_formula(ins, op, c, env, chunk):
 DS2_CD_SPEECH = 1
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
-              'NEXTTO': nextto_formula}
+              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 

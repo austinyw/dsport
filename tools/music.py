@@ -661,12 +661,51 @@ def slice_smf(events, t0: int, t1: int, tail: int) -> bytes:
 
 def find_fluidsynth():
     """The fluidsynth executable: $DS_FLUIDSYNTH, then paths.FLUIDSYNTH (what fetch_fluidsynth.py
-    unpacks), then PATH. None if there is none. Only this system's binary name is looked for: under WSL
-    the shared ROOT/fluidsynth holds the Windows fluidsynth.exe, which a Linux build must not pick."""
+    unpacks), then PATH, then on macOS Homebrew's prefixes (a build started outside Terminal often has no
+    /opt/homebrew/bin on PATH and fell back to OPL2 silently; checked 2026-12-12). None if there is none.
+    Only this system's binary name is looked for: under WSL the shared ROOT/fluidsynth holds the Windows
+    fluidsynth.exe, which a Linux build must not pick."""
     import paths
     exe = 'fluidsynth.exe' if os.name == 'nt' else 'fluidsynth'
     cands = [os.environ.get('DS_FLUIDSYNTH'), os.path.join(paths.FLUIDSYNTH, 'bin', exe), shutil.which('fluidsynth')]
+    if sys.platform == 'darwin':
+        cands += HOMEBREW_FLUIDSYNTH
     return next((c for c in cands if c and os.path.isfile(c)), None)
+
+
+# Homebrew's fluidsynth on Apple Silicon, then on Intel Macs: tried after PATH (find_fluidsynth).
+HOMEBREW_FLUIDSYNTH = ['/opt/homebrew/bin/fluidsynth', '/usr/local/bin/fluidsynth']
+
+
+def _selftest_find_fluidsynth():
+    """find_fluidsynth with a faked platform, PATH and file system: the Homebrew prefixes are tried on
+    darwin only, after PATH, and Apple Silicon's before Intel's. Returns a list of failures."""
+    from unittest import mock
+    import paths
+    bad = []
+    cases = [   # (platform, which() result, files that exist, expected)
+        ('darwin', None, {'/opt/homebrew/bin/fluidsynth', '/usr/local/bin/fluidsynth'}, '/opt/homebrew/bin/fluidsynth'),
+        ('darwin', None, {'/usr/local/bin/fluidsynth'}, '/usr/local/bin/fluidsynth'),
+        ('darwin', '/x/bin/fluidsynth', {'/x/bin/fluidsynth', '/opt/homebrew/bin/fluidsynth'}, '/x/bin/fluidsynth'),
+        ('darwin', None, set(), None),
+        ('linux', None, {'/opt/homebrew/bin/fluidsynth', '/usr/local/bin/fluidsynth'}, None),
+    ]
+    env = {k: v for k, v in os.environ.items() if k != 'DS_FLUIDSYNTH'}
+    for plat, which, files, want in cases:
+        with mock.patch.object(sys, 'platform', plat), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(paths, 'FLUIDSYNTH', '/nonexistent-fs'), \
+                mock.patch.object(shutil, 'which', lambda name, w=which: w), \
+                mock.patch.object(os.path, 'isfile', lambda p, f=files: p in f):
+            got = find_fluidsynth()
+        if got != want:
+            bad.append(f'{plat} which={which} files={sorted(files)}: got {got}, want {want}')
+    return bad
+
+
+def selftest():
+    bad = _selftest_find_fluidsynth()
+    print('music selftest:', 'FAIL ' + '; '.join(bad) if bad else 'ok')
+    return 1 if bad else 0
 
 
 def find_soundfont():
@@ -862,6 +901,7 @@ def build_audio(ds1_data: str, bino: str, binm: str):
 
 def main(argv):
     """Render one whole GSEQ track to a WAV for listening: music.py [--opl] <track> [out.wav] [ds1_dir].
+    music.py --selftest checks find_fluidsynth's search order (no game data needed).
 
     Uses FluidSynth's GM set when find_fluidsynth / find_soundfont find one, the OPL2 model otherwise or with --opl.
     """
@@ -887,4 +927,6 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']:
+        sys.exit(selftest())
     main(sys.argv[1:])

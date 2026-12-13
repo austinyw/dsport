@@ -105,6 +105,11 @@ ROLL_MIN, ROLL_MAX = 8, 20
 # the cap; write() picks it from the exe (level_cap). LEVEL_CAP stays DS1's: save_value's DS1 rule ends there.
 LEVEL_CAP = 9
 DS2_LEVEL_CAP = 15
+# DS2 creation (ds2-chargen-levels): a new character starts at level 7 single-class, 6 in each class multi-class
+# (characters created in DS2's own chargen, and its shipped roster, CHARSAVE.GFF CHAR 34-43 +30..32). DS2's XP does
+# not follow an even split (Zontorra ranger/thief 6/6 at 36000), so the levels are a clskills.2da column (STARTLEV,
+# DSCharGenRules.GetStartingXPAndLevels); 0 (DS1) = derive them from STARTXP as before.
+DS2_START_LEVELS = (7, 6)
 
 # weapon proficiencies (BG2 model, user decision 2026-11-26): one per DS weapon item type (tools/items.py
 # PROF_STAT); weapprof.2da ID = the proficiency stat. Preservers keep the 2e wizard weapon list.
@@ -373,9 +378,19 @@ def _ids(pairs):
     return 'IDS V1.0\n' + ''.join(f'{v} {n}\n' for v, n in pairs)
 
 
-def start_xp(c):
+def start_xp(c, start_levels=None):
     """DS1 creation: a single class starts at level 3; a multi at 2 per class with the shared pool
-    max(level-2 XP) per class (classes that reach 3 on it get 3)."""
+    max(level-2 XP) per class (classes that reach 3 on it get 3).
+    DS2 (start_levels = (single, multi)): a single class gets its level-7 threshold; a multi the pool that puts
+    every share at its level-6 threshold, but below the cheapest member's level 7 (so no class can level up at
+    once; with preserver/thief the preserver share sits below its level-6 threshold, as DS2's roster XP does)."""
+    if start_levels:
+        single, multi = start_levels
+        if not c['multi']:
+            return c['xp'][single - 2]
+        n = len(c['members'])
+        return n * min(max(BASE[k]['xp'][multi - 2] for k in c['members']),
+                       min(BASE[k]['xp'][multi - 1] for k in c['members']) - 1)
     if not c['multi']:
         return c['xp'][1]
     return len(c['members']) * max(BASE[k]['xp'][0] for k in c['members'])
@@ -461,7 +476,7 @@ def spell_table(spec, levels):
     return _table([str(i) for i in range(1, levels + 1)], rows, '0')
 
 
-def tables(grid, strref, level_cap=LEVEL_CAP):
+def tables(grid, strref, level_cap=LEVEL_CAP, start_levels=None):
     classes, race_sets = build_model(grid)
     by_id = {c['id']: c for c in classes}
     out = {}
@@ -493,8 +508,8 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     # clskills.2da: row i = class ID i
     ccols = ['DRUIDSPELL', 'CLERICSPELL', 'MAGESPELL', 'STARTXP', 'BARDSKILL', 'THIEFSKILL', 'LAYHANDS',
              'TURNLEVEL', 'BOOKTYPE', 'HATERACE', 'ABILITIES', 'NO_PROF', 'STARTXP2', 'RANGERSKILL', 'SAVEBONUS',
-             'SPONCAST']
-    unused = ['*', '*', '*', 0, '*', '*', '*', 0, 0, '*', '*', '*', 0, '*', 0, '*']
+             'SPONCAST', 'STARTLEV']
+    unused = ['*', '*', '*', 0, '*', '*', '*', 0, 0, '*', '*', '*', 0, '*', 0, '*', 0]
     crows = [('UNUSED', unused)]
     names_by_id = {}
     for i in range(1, max(by_id) + 1):
@@ -504,13 +519,14 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
         m = set(c['members'])
         warrior = bool(m & {'fighter', 'ranger'})
         noprof = -2 if warrior else (-4 if m == {'preserver'} else -3)
-        sx = start_xp(c)
+        sx = start_xp(c, start_levels)
+        slev = start_levels[bool(c['multi'])] if start_levels else 0
         crows.append((c['row'], [
             'MXSPLDRU' if 'druid' in m else '*',
             'MXSPLPRS' if 'cleric' in m else ('MXSPLRAN' if 'ranger' in m else '*'),
             'MXSPLWIZ' if 'preserver' in m else '*', sx, '*',
             'SKILLS' if 'thief' in m else '*', '*', 1 if 'cleric' in m else 0,
-            1 if m & {'cleric', 'druid', 'preserver', 'ranger'} else 0, '*', '*', noprof, sx, '*', 0, '*']))
+            1 if m & {'cleric', 'druid', 'preserver', 'ranger'} else 0, '*', '*', noprof, sx, '*', 0, '*', slev]))
         names_by_id[i] = c['row']
     out['CLSKILLS.2DA'] = _table(ccols, crows, '*')
 
@@ -703,7 +719,8 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
 
 
 def write(ovr, strref, exe_path):
-    out = tables(read_grid(exe_path), strref, level_cap(exe_path))
+    out = tables(read_grid(exe_path), strref, level_cap(exe_path),
+                 DS2_START_LEVELS if _is_ds2(exe_path) else None)
     out.update(str_tables(exe_path))
     for name, text in out.items():
         if isinstance(text, bytes):
@@ -720,7 +737,8 @@ if __name__ == '__main__':
         return seen.setdefault(t, 100000 + len(seen))
     import paths
     exe = sys.argv[1] if len(sys.argv) > 1 else game_file(paths.DS1_DATA, 'DSUN.EXE')
-    for name, text in {**tables(read_grid(exe), fake, level_cap(exe)), **str_tables(exe)}.items():
+    for name, text in {**tables(read_grid(exe), fake, level_cap(exe), DS2_START_LEVELS if _is_ds2(exe) else None),
+                       **str_tables(exe)}.items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue
         print('==', name); print(text.hex(' ', 16) if isinstance(text, bytes) else text)
