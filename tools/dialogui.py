@@ -117,7 +117,7 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
 # The paper and bone window frames (task ui-ds2-frame-art, ds2-captures "Window frames"), RESOURCE.GFF
 # BMP ids, palette PAL 1000, index 0 transparent. Both games ship the same ids; DS1's paper is pinker.
 #   15000 111x87 paper with a rule and a button box (DS2 item pop-up, capture 019); 15001 110x67 plain
-#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (DS1 decree); 13008 137x85
+#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (unused by DS1's decree: CINE BMA 9); 13008 137x85
 #   lashed-bone frame round a 3 x 2 slot grid (DS2 loot window, capture 018); 12001 320x200 frame
 #   holding the full-width torn note sheet (capture 020), DS2 only.
 # Pieces for windows of any size, per game ('ds1' if the GFF has BMP 3007, else 'ds2'): rims (left,
