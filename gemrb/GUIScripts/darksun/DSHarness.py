@@ -88,7 +88,9 @@ def Emit(ev, **kw):
 DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
 _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
 	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "v": (118, 25), "j": (106, 13),
-	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
+	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224),
+	# arrow keys: GameControl's key scrolling (drag-select-box-frozen)
+	"right": (0x4000004F, 79), "left": (0x40000050, 80), "down": (0x40000051, 81), "up": (0x40000052, 82)}
 _SDL_KEYS.update({chr(c): (c, 4 + c - 97) for c in range(97, 123)})                  # a-z (task ui-hotkeys)
 _SDL_KEYS.update({"f%d" % n: (0x40000039 + n, 57 + n) for n in range(1, 11)})       # F1-F10
 KMOD_LCTRL = 0x40
@@ -128,6 +130,8 @@ def _Push(kind, a=None):
 		sym, scan = _SDL_KEYS[a]
 		raw = struct.pack("<IIIBBBBiiHI", 0x300 if kind == "kdown" else 0x301, 0, 0,
 		                  1 if kind == "kdown" else 0, 0, 0, 0, scan, sym, 0, 0)
+	elif kind == "wheel":   # a: notches, + away from the user (GameControl: zoom in, 5 % a step)
+		raw = struct.pack("<IIIIiiI", 0x403, 0, 0, 0, 0, a, 0)
 	elif kind == "mod":
 		lib.SDL_SetModState(a)
 		return
@@ -234,6 +238,21 @@ def _InputQueue(ev):
 	if not _in_timer:
 		_in_timer.append(1)
 		GemRB.SetTimer(_InputTick, 0, -1)
+
+
+def QueueRaw(acts):
+	"""For py steps (in-game input only): queue raw SDL pushes after the ones already queued. acts: a list of
+	(delay_ms after the previous act, kind, arg) with _Push's kinds (move (x, y), down/up (x, y, button),
+	kdown/kup key name, wheel notches) plus "shot" (name), in window pixels: a press, moves and a release make a mouse drag
+	(drag-select-box-frozen). Returns the seconds until the last act runs."""
+	t = max(time.time(), _inq[-1][0] if _inq else 0)
+	for d, kind, a in acts:
+		t += d / 1000.0
+		_inq.append((t, kind, tuple(a) if isinstance(a, list) else a))
+	if not _in_timer:
+		_in_timer.append(1)
+		GemRB.SetTimer(_InputTick, 0, -1)
+	return t - time.time()
 
 
 def _InputTick():
