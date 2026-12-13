@@ -105,9 +105,11 @@ def art(game_dir, out_dir):
         _write_bam(os.path.join(out_dir, f'dsi{icon}.bam'), icon_frames(face))
         written.append(f'DSI{icon}')
     if PORT_FRAME in res.types['BMP ']:
+        import ui3d
         fr = chunk(res, pal, 'BMP ', PORT_FRAME)
         k = 2 if fr.width < 60 else 1                 # DS1's 48x47 at 2x (96x94); DS2's 73x73 as is (its 72x72 faces)
-        fr.resize((fr.width * k, fr.height * k), Image.NEAREST).save(os.path.join(out_dir, 'dsupfrm.png'))
+        # the 3D render if art/ui3d has one (ui3d-raw-pieces), Lanczos from its 3x; else DS's pixels, nearest
+        ui3d.resample(ui3d.swap(res, PORT_FRAME, fr), k).save(os.path.join(out_dir, 'dsupfrm.png'))
         written.append('DSUPFRM')
     return written
 
