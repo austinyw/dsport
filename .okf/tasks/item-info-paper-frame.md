@@ -3,7 +3,7 @@ type: task
 title: 'Item info window on the paper pop-up'
 description: 'Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games.'
 status: draft
-task_state: open
+task_state: done
 verify: [item_info_paper, ds2_item_info_paper]
 parent: note-window-paper-frame
 priority: 6
@@ -30,7 +30,7 @@ The user likes the paper frame for notes and the item pop-up (2026-12-04); the i
 
 ## Result
 **Result (agent, 2026-12-12):** done. `dialogui.frames` writes `DSITEMI` (513x481 paper from the DSPAP pieces, both games); `DSItemInfo.py` (DSUIMix module before DSNote, both wrap `InventoryCommon.UpdateItemDisplay`) sets it as the item info window's background, colours title, name and description in DS2's ink (113,12,0) and moves name, description and scroll bar inside the paper's 36 px rims (description still scrolls). Scenarios `item_info_paper` (DS1, El's Ring) and `ds2_item_info_paper` (DS2, DI03212) pass with a shot each. Kept GemRB's layout and buttons, not DS2's small DSPAPI pop-up: the description needs the room.
-**Verifier fail 1 fixed (agent, 2026-12-12):** both scenarios now open the window as a player does: `GUIINV.OpenInventoryWindow()`, then a real right click (`"right": true` press) on the item's backpack slot button (control 30: `GemRB.GetSlotType(slot, pc)["ID"]` for the 1-based slot `GetSlots` returns, as `InventoryCommon.UpdateSlot` maps it; asserted before the click). That runs the slot's `OnRightPress` -> `OpenItemInfoWindow` -> `DisplayItem` -> the DSItemInfo wrapper; the checks (size, text frame, scroll bar x, name) run on the window that click opened (`GemRB.GetView('GUIINV', 5)`, given the alias `WIN_ITEMINFO` only so the real Done press can target it), then the shot and Done. No `LoadWindow` / `UpdateItemDisplay` call is left in either scenario.
+**Verifier fail 1 fixed (agent, 2026-12-12):** both scenarios now open the window as a player does: `GUIINV.OpenInventoryWindow()`, then a real right click (`"right": true` press) on the item's backpack slot button (control 30: `GemRB.GetSlotType(slot, pc)["ID"]` for the 1-based slot `GetSlots` returns, as `InventoryCommon.UpdateSlot` maps it; asserted before the click). That runs the slot's `OnRightPress` -> `OpenItemInfoWindow` -> `DisplayItem` -> the DSItemInfo wrapper; the checks (size, text frame, scroll bar x, name) run on the window that click opened (`GemRB.GetView('GUIINV', 5)`, given the alias `WIN_ITEMINFO` only so the real Done press can target it), then the shot and Done. No `LoadWindow` / `UpdateItemDisplay` call is left in either scenario. Both pass (`harness.py item_info_paper`; `harness.py ds2_item_info_paper --ds2`, exit 0, shot: the flask's info window on the paper, ink text, Done inside the rims).
 
 ## Verifier
 
