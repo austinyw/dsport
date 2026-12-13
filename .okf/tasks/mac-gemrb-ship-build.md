@@ -21,6 +21,8 @@ generated:
 
 **Why:** until 0.9.6 ships macOS builds, a Mac test of the player path needs `ship` (upstream master + merged fixes) built on that Mac. The port never distributes it (never-ship-own-gemrb): it is a test tool for the user's Mac only.
 
+The user will update the Mac's macOS (2026-12-12), which may lift the "built for macOS 26" error; the build still targets ship, not 0.9.5, and the Homebrew `sdl2_mixer` / Python gaps of the release stay.
+
 ## Do
 - A script the user runs once on the Mac (e.g. `tools/release/mac_build_gemrb.sh`, pasteable one-liner to start it): `brew install cmake sdl2 sdl2_mixer python openal-soft libvorbis libpng freetype` (check ship's `INSTALL`/CI for the real list), get the `ship` tree (a source tarball made here with `git archive`, since the repo has no remote), configure and build, and print the `.app` path to pass to `install --gemrb`.
 - Check the built bundle loads Python and SDLAudio (its log has no `Cannot Load` / `Missing GUI Script Engine`) before the user retries the launcher.
