@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 59a29b0c: **1219** untranslated GPL sites (no change since b76f44c3); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1064 of 1266 tasks done (+97 done, +80 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1065 of 1267 tasks done (+98 done, +81 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -38,6 +38,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [DS2: ActionOverride on the second and third copy of a created creature (DS428_2) finds nobody](ds2-createcreature-copy-names.md) - D2RG43's init creates three D1C00428 and orders DS428 and DS428_2 to attack Player1; GemRB names every copy DS428, so the DS428_2 order fails ("ActionOverride failed ... Object: DS428_2") and only one copy attacks. (P5, S)
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
+* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [DS2: play the ending after the fourth relic](ds2-ending-sequence.md) - The fourth relic on the Temple of the Cosmos statues sets gnum[26] = 2048 and TN1318 (object 1318 NOORDERS, GPL 126@0x026a -> CALL_LOCAL 0x0432); check that this ending path is translated and runs (movie, end of game), and fix what is not. (P5, M)
 * [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md) - DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7). (P5, M)
 * [DS2: run the USE handlers of carried items](ds2-item-use-handlers.md) - DS2 registers about 60 USE handlers on carried items (MAS 99 and others: poison mushroom, gas vial, whistle, spray bottle, the dragon book behind a CALL_LOCAL); the port runs none of them, and only the plain BOOK notes are shown (DSNote). (P5, L)
@@ -119,7 +120,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: Anti Magic Shell and Disjunction (condition 4)](ds2-anti-magic-shell.md) - Port DS2 spells 69 Anti Magic Shell and 108 Mordenkainen's Disjunction (effect byte 4, condition 4), with DSUN's rule that a shelled attacker loses its weapon enchantment to-hit and either side shelled loses the damage enchantment. (P8, M)
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
-* [Find the source of stray magenta pixels in DS2 minimaps drawn from the tiles](ds2-tile-minimap-magenta.md) - Several DS2 minimaps made from the tile map (no automap picture) hold a few magenta pixels (D2RG36 115, D23A11 5, D2RG3A/38/39/3E, D23907 2-5); find whether the tiles really use magenta slots and fix or document it. (P8, S)
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
 * [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
@@ -145,7 +145,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
@@ -153,6 +152,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds](ds2-object-magenta-repaint.md) - Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them. (P9, S, from ds2-tile-minimap-magenta)
 
 ## Done
 
@@ -1176,6 +1182,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns](ds2-fli-flag-6298.md) - The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns. (P8, S)
 * [DS2 SPST: confirm the spellbook bit order with a save](ds2-spst-bit-order-check.md) - ds2-roster-spells-records reads SPST LSB first (bit n = DS2 SPIN n + 1) because that gives the roster a canonical book; confirm with a DS2 save made after a preserver learns one known spell. (P8, S)
 * [UI mix: hide the seam in DS2's stone panel](ds2-stone-seam.md) - DS2's stone (BMP 12003) shows horizontal seams every ~126 px where the nine-slice repeats its centre tile; make the tiles meet without a line. (P8, S)
+* [Find the source of stray magenta pixels in DS2 minimaps drawn from the tiles](ds2-tile-minimap-magenta.md) - Several DS2 minimaps made from the tile map (no automap picture) hold a few magenta pixels (D2RG36 115, D23A11 5, D2RG3A/38/39/3E, D23907 2-5); find whether the tiles really use magenta slots and fix or document it. (P8, S)
 * [DSO: name its per-region scenery objects by matching sprites to DS1/DS2](dso-scenery-object-names.md) - Most objects placed in DSO regions have no RDFF name (each region has its own id range); match their OJFF sprites to DS1/DS2 objects to name them, so the region catalogue can list notable scenery. (P8, S)
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S)
 * [Harness: check when a recorded click on an actor must replay as "click", not "talk"](harness-record-click-vs-talk.md) - play2scenario drafts a player's ordered dialog_open as "talk X", which replays as X's StartDialogNoSet(Player1); find dialogs whose triggers differ for a real click (NIDSpecial1, PC as Sender) and draft "click" for them, or show none exist. (P8, S)
