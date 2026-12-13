@@ -3,7 +3,7 @@ type: task
 title: 'DS2: music on the start menu'
 description: 'The DS2 start menu is silent: the darksun Start.py loads theme.mus, which only the DS1 build writes; DS2 has ds2title.mus (CD track 02) for it.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: installer-launchers-real-check
 priority: 2
 size: S
