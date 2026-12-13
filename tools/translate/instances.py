@@ -69,13 +69,22 @@ def repeated_allegiance(s, last):
     return False
 
 
+READ_VAR = re.compile(r'\b(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+READ_OBJ = re.compile(r'\b(Allegiance|Specifics)\(("?)(\w+)\2,')
+WRITE_KIND = {'SetGlobal': 'var', 'ChangeEnemyAlly': 'Allegiance', 'ChangeSpecifics': 'Specifics'}
+
+
 def _guard_reads(trig_lines, stem):
-    """Names a block's condition reads (variables, objects; `Myself` as the creature's own name)."""
+    """What a block's condition reads: ('var', name) for a variable, ('Allegiance'|'Specifics', name) for
+    an object's allegiance or specifics (`Myself` is the creature's own name), ('obj', name) for any other
+    quoted name (a door's state)."""
     reads = set()
+    me = stem.upper() if re.match(r'^DS\d+$', stem, re.I) else None
     for t in trig_lines:
-        reads.update(VAR_NAME.findall(t))
-        if re.search(r'\bMyself\b', t) and re.match(r'^DS\d+$', stem, re.I):
-            reads.add(stem.upper())
+        reads.update(('var', v) for v in READ_VAR.findall(t))
+        for kind, _, obj in READ_OBJ.findall(t):
+            reads.add((kind, me if obj == 'Myself' and me else obj))
+        reads.update(('obj', v) for v in VAR_NAME.findall(t))
     return reads
 
 
@@ -86,7 +95,7 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     # instances-atoms-queued-guard-writes).
     if reads and (DEFER_DIRECT.match(s) or DEFER_GLOBAL.match(s)):
         m = VAR_NAME.search(s)
-        if m and m.group(1) in reads:
+        if m and (WRITE_KIND.get(s.split('(')[0], 'obj'), m.group(1)) in reads:
             return False
     if DEFER_DIRECT.match(s):
         if has_dialog and s.startswith(('OpenDoor(', 'CloseDoor(')):
