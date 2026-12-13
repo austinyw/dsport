@@ -369,8 +369,12 @@ def no_attacks(seconds, save):
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 # The default party's cleric Terrannus's level-1 book, DS2 SPIN 116-127 (every level-1 priest spell): the USE capture
 # ds2-gog-2026-12-04/dsun_016 shows their 12 icons. CHARSAVE.GFF stores no priest book (his SPST is all 0; task
-# ds2-default-party-priest-books).
-DS2_PARTY_BOOK = set(range(116, 128))
+# ds2-default-party-priest-books). His levels 2-4 and druid Thy'rokh's levels 1-3: the USE pages ds2-gog-2026-12-12
+# dsun_023-026 and dsun_033-035 (task ds2-default-party-priest-books-higher; parties_ds2.txt holds each book).
+DS2_PARTY_BOOK = set(range(116, 128)) | {
+    128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142,
+    145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
+    170, 174, 187, 189}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -430,6 +434,44 @@ DS2_SPELLS = {
     125: ('Cause Fear', PRIEST, 1, 30, True, same(79)),                # Afraid L rounds
     126: ('Sanctuary', PRIEST, 1, -2, True, lambda L: [buff(153, (2 + L) * ROUND)]),   # 2d1+L rounds; DS2 only
     127: ('Shillelagh', PRIEST, 1, -1, True, NONE),                    # a conjured weapon: not ported
+    # the default party's level 2-4 priest books (DS2_PARTY_BOOK, ds2-default-party-priest-books-higher): DS1's
+    # spell of the name where DS1 has one, a plain opcode where the catalogue's condition maps to one, else NONE
+    # (a summon, conjured weapon, terrain or DS-only condition: not ported, follow-up
+    # ds2-level2-4-priest-spell-effects)
+    128: ('Aid', PRIEST, 2, -2, True, NONE),                           # condition 9 (Bless's) + HP: not ported
+    129: ('Altruism', PRIEST, 2, -2, False, NONE),
+    130: ('Barkskin', PRIEST, 2, -2, True, lambda L: [buff(0, (4 + L) * ROUND, p1=6, p2=16)]),   # AC 6 (2e)
+    132: ('Charm Mammal', PRIEST, 2, 200, False, lambda L: [cond(5, FIGHT)]),          # as Charm Monster
+    133: ('Dustdevil', PRIEST, 2, 90, True, NONE),                     # a summoned dust devil: not ported
+    134: ('Find Traps', PRIEST, 2, -1, False, NONE),
+    135: ('Flame Blade', PRIEST, 2, -1, True, NONE),                   # a conjured weapon: not ported
+    136: ('Hesitation', PRIEST, 2, 90, True, NONE),                    # DS condition 112: not ported
+    137: ('Hold Person', PRIEST, 2, 200, True, same(87)),
+    138: ('Music of the Spheres', PRIEST, 2, 150, True, NONE),         # DS condition 33: not ported
+    139: ('Resist Fire', PRIEST, 2, -2, True, lambda L: [buff(30, L * ROUND, p1=50)]),    # fire halved
+    140: ('Resist Cold', PRIEST, 2, -2, True, lambda L: [buff(28, L * ROUND, p1=50)]),    # cold halved
+    142: ('Spiritual Hammer', PRIEST, 2, -1, True, NONE),              # a conjured weapon: not ported
+    145: ('Bramblestaff', PRIEST, 3, 0, True, NONE),                   # a conjured weapon: not ported
+    146: ('Create Smoke', PRIEST, 3, 120, False, lambda L: [cond(74, 4 * ROUND, 'poison')]),   # Blind 4 rounds
+    147: ('Cure Blindness', PRIEST, 3, -2, False, same(95)),
+    148: ('Cause Blindness', PRIEST, 3, -2, False, same(96)),
+    149: ('Cure Disease', PRIEST, 3, -2, False, same(97)),
+    150: ('Cause Disease', PRIEST, 3, -2, False, same(98)),
+    153: ('Magic Vestment', PRIEST, 3, -1, True, NONE),                # DS condition 104: not ported
+    154: ('Negative Plane Protection', PRIEST, 3, -2, False, NONE),    # DS condition 79: not ported
+    155: ('Plant Growth', PRIEST, 3, 160, False, NONE),                # terrain: not ported
+    156: ('Prayer', PRIEST, 3, 20, True, NONE),                        # DS condition 72: not ported
+    157: ('Protection from Fire', PRIEST, 3, -2, True, lambda L: [buff(30, L * TURN, p1=50)]),   # as Resist Fire
+    158: ('Remove Curse', PRIEST, 3, -2, False, NONE),
+    160: ('Remove Paralysis', PRIEST, 3, 0, False, NONE),
+    161: ('Sand Spray', PRIEST, 3, -2, False, NONE),                   # 0d10 and Blind: not traced
+    162: ('Spike Growth', PRIEST, 3, 720, True, NONE),                 # terrain: not ported
+    163: ('Stone Shape', PRIEST, 3, -2, False, NONE),                  # terrain: not ported
+    164: ('Strength of One', PRIEST, 3, 120, False, NONE),             # DS condition 99: not ported
+    165: ('Summon Insects', PRIEST, 3, 90, True, NONE),                # a summon: not ported
+    170: ('Condense', PRIEST, 4, 200, False, lambda L: [dmg(3, 6)]),   # 3d6, no save
+    174: ('Dust Cloud', PRIEST, 4, 180, False, NONE),                  # a cloud: not ported
+    187: ('Return to Earth', PRIEST, 4, 0, True, NONE),                # DS condition 86: not ported
     131: ('Channel Stench', PRIEST, 2, 0, False, lambda L: no_attacks(MIN_ROUND, 'poison')),   # cone
     141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
     143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
@@ -460,7 +502,11 @@ DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 4
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
            # the party book: Cursed, Invisible to Undead, Protected vs Evil (121 and 123 not ported), Afraid removed
            # (-35) and set, Sanctuary
-           117: 22, 121: 54, 123: 75, 124: -35, 125: 35, 126: 87}
+           117: 22, 121: 54, 123: 75, 124: -35, 125: 35, 126: 87,
+           # the level 2-4 party books (ported or not, as 121 and 123)
+           128: 9, 130: 6, 132: 20, 134: 26, 136: 112, 137: 69, 138: 33, 139: 77, 140: 73, 146: 10, 147: -10,
+           148: 10, 149: -27, 150: 27, 153: 104, 154: 79, 155: 83, 156: 72, 157: 77, 161: 10, 162: 83, 164: 99,
+           165: 68, 187: 86}
 DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
 
 
@@ -549,10 +595,10 @@ TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
 DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L}
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 74, 127}
+DS2_SELF = {13, 14, 43, 74, 127, 134, 135, 142, 145, 153, 163, 164}
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
-                       64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120}
+                       64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120, 146: 120, 160: 120}
 DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power records (opends extract-catalogue)
 
 
