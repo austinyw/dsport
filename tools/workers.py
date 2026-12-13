@@ -503,6 +503,18 @@ def fields_of(text, keys):
     return out
 
 
+def is_no_task(text, fields):
+    """Whether a session's closing text says it claimed nothing: `outcome: NO TASK`, `slug: none`, or (no summary
+    fields) a bare `NO TASK` line. Never the words anywhere in the text: a task about NO-TASK sessions says them in
+    its own result (workers-claim-race, 2026-12-12: its DONE was logged NO-TASK and never verified or merged)."""
+    outcome = fields.get('outcome', '').strip('` ').upper().replace('-', ' ')
+    if outcome == 'NO TASK':
+        return True
+    if 'slug' in fields:
+        return fields['slug'].strip('` ').lower() in ('', 'none', 'n/a', '-')
+    return any(line.strip().strip('`*').upper().startswith('NO TASK') for line in text)
+
+
 def run_session(wid, claude, task, model, budget, verifier=False):
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
@@ -511,7 +523,7 @@ def run_session(wid, claude, task, model, budget, verifier=False):
     t0 = time.time()
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED)
     mins = (time.time() - t0) / 60
-    text, label, fields = [], 'ERROR', {}
+    text, label, fields, none = [], 'ERROR', {}, False
     limited = note_limit(out)
     try:
         res = final_result(out)
@@ -525,8 +537,8 @@ def run_session(wid, claude, task, model, budget, verifier=False):
             label, ok = 'PARKED', True              # saved WIP on the stop request: not a failure
         elif not ok:
             label = 'ERROR'
-        elif 'NO TASK' in ' '.join(text):
-            label = 'NO-TASK'                       # the session claimed nothing: not a finished task
+        elif is_no_task(text, fields):
+            label, none = 'NO-TASK', True           # the session claimed nothing: not a finished task
             if 'outcome' in fields:
                 fields['outcome'] = 'NO TASK'       # its own summary may say failed: it is not a failure
         else:
@@ -542,7 +554,7 @@ def run_session(wid, claude, task, model, budget, verifier=False):
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
     if verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
         ok = verify(wid, claude, fields['slug'].strip('` '), model, budget, verifier) and ok
-    return ok, ok and 'NO TASK' in ' '.join(text), limited
+    return ok, ok and none, limited
 
 
 def claim_of(slug):
@@ -1075,6 +1087,18 @@ def selftest():
     th.join()
     assert run_when_free(lambda: (False, ['idle'], None), session, claims.get) == (False, ['idle'])
     assert not _launch_lock.locked()
+    # is_no_task on the closing texts of 2026-12-12 (summary.log): w3's DONE named NO TASK in its why
+    cases = [
+        (['slug: workers-claim-race', 'outcome: done', 'why: ... NO-TASK says outcome NO TASK, never failed'], False),
+        (['slug: none', 'outcome: failed', 'why: No free ready task was available to claim'], True),
+        (['slug: none', 'outcome: NO TASK', 'why: session.py start reported no free ready task'], True),
+        (['NO TASK', 'why: every ready task is held'], True),
+        (['slug: x', 'outcome: NO-TASK'], True),
+        (['slug: `ds2-start-menu-music`', 'outcome: done'], False),
+        (['I fixed the NO TASK label.'], False),
+    ]
+    for text, want in cases:
+        assert is_no_task(text, fields_of(text, SUMMARY)) is want, (text, want)
     print('workers.py selftest: ok')
 
 
