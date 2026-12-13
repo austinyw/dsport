@@ -3,13 +3,14 @@ type: task
 title: 'Art 3D: render the UI pieces the tools cut pixel by pixel (slots, scroll bar, title bar, portrait frame)'
 description: 'The UI art ui3d-panels left as DS pixels because storeui/uimixui crop or recolour its raw pixels: slot and scroll-bar art 13007, title bar 10001, portrait frame, DS2 note sheet 12001; render them through tools/ui3d.py and teach those tools a 3x source.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 parent: ui3d-panels
 depends_on: [/tasks/ui3d-panels.md]
 touches: [tools/ui3d.py, tools/storeui.py, tools/uimixui.py, tools/dialogui.py, art/ui3d/]
 tags: [art, ui, blender]
+verify: [store_window, ui_mix_art, ui_portrait_column, ds2_ui_portrait_column, ds2_note_paper_frame]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T08:00:00Z
@@ -26,3 +27,9 @@ generated:
 
 ## Done when
 No UI piece in either build mixes DS pixels with renders, and both gates pass.
+
+## Result (2026-12-12)
+**Result:** done. `ui3d.ITEMS` gains 13007 (store slot, stone, whole), 10001 (title bar, stone, new crop form `('box', 0, 10, 188, 28)`, the cut storeui makes), 12000 (portrait frame, stone, whole) and 12001 (DS2's note sheet, paper, bbox); rendered in both games (`art/ui3d/ds1`: 13007 54x54, 10001 564x54, 12000 144x141; `ds2`: the same plus 12000 219x219, 12001 876x525). The already-approved renders were re-rendered by `ui3d.py all` with different bytes and restored from git, so only the new ids change.
+- Consumers: `storeui` takes 13007 and 10001 through `ui3d.swap`; `stretch_bar` brings a 3x bar to its DS width with Lanczos, `scroll_frames` cuts the trough from rows 6-12 times prescale (Lanczos to w x 6), and its arrows/slider now take the rendered button too (they took raw 5016/19003 before); `slot_frames` goes through `nine_slice`, which already resamples. `uimixui` writes DSUPFRM through `ui3d.swap` + `ui3d.resample(k)` (DS1 2x, DS2 1x). DSNOTE needed no code: `dialogui.bmp_art` already swaps and `frames` resamples.
+- Shots: tool outputs before/after in `work/review/ui3d-raw-pieces/` (`small_ds1.png`, `small_ds2.png`: slot + scroll frames, store title, portrait frame; `note_ds2.png`; `pieces_ds1/2.png` the full sheet); in game `work/review/ui3d-raw-pieces/game/` (store window, inventory with the portrait column). Before = this branch's tools with no render for the new ids (DS pixels), after = with them.
+- No BMP left raw: a grep of startui, optionsui, loadui, dialogui, storeui, uimixui finds every UI BMP behind `ui3d.swap` (loadui's is a load-screen picture, not UI). Left: uimixui's ICON pieces (slot box ICON 11100, framed ICONs 10000 up) -> proposed [ui3d-icon-frames](/tasks/ui3d-icon-frames.md).
