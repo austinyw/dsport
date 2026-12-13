@@ -3,11 +3,12 @@ type: task
 title: 'Refuse an item move above the DS1 max press ("Too heavy a load to carry")'
 description: 'DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/ds-encumbrance-rule.md]
-touches: [gemrb/GUIScripts/darksun/GUIINV.py]
+touches: [gemrb/GUIScripts/darksun/DSCarry.py, gemrb/GUIScripts/darksun/Game.py, tools/items.py, tests/scenarios/carry_refusal.json]
+verify: [carry_refusal, encumbrance]
 tags: [rules, inventory]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,6 @@ Decode the sum function enough to know which weight DS1 compares. Then add the c
 
 ## Done when
 A scenario loads a STR 10 PC to near 115 lb and checks that a further heavy item is refused with the message while a light one is accepted.
+
+## Result
+Done (2026-12-13). GemRB has no native overweight refusal (GemRB_DropDraggedItem checks distance, exclusion, curse, ID, usability; weight only feeds Actor::GetEncumbranceFactor), and GUIScript cannot read an ITM weight. `tools/items.py` now writes `dscarry.2da` (WEIGHT per converted item, the ITM weight IE_ENCUMBRANCE sums, plus a MESSAGE row with the TLK strref of `Too heavy a load to carry`). `DSCarry.py` (installed from `Game.EnterGame`) wraps `GemRB.DragItem` to record the source (PC or ground/container) and `GemRB.DropDraggedItem`: a drop onto another PC, or from the ground, that would take the PC's load above `GetMaxEncumbrance` is refused (item stays on the cursor, message shown, `DSCarry.Refused` logs it). Drops to the ground and moves within one PC's own inventory are never refused. Scenario `carry_refusal`: STR 10 PC at 95/115 lb refuses a 75 lb item from Player2 (`load 95 + 75 lb > 115`), then accepts a 20 lb one (load 95 -> 115); `harness.py --prove carry_refusal`: main FAIL, this build PASS. The DS1 sum function and the char record's +0x0e word were not decoded: the port compares target load + item weight, as the Goal states (follow-up ds1-carry-sum-decode).

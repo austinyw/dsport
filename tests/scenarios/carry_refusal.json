@@ -1,0 +1,35 @@
+{
+  "name": "carry_refusal",
+  "about": "DS1 refuses an item move that would take the receiving PC's load above their STR max press, with 'Too heavy a load to carry' (DSUN.EXE module 24, DGROUP 0x19b0; task ds-carry-refusal). DSCarry.py wraps GemRB.DragItem/DropDraggedItem with that check (weights from dscarry.2da). Player1 (STR 10, max press 115 lb) gets a 95 lb load (DI01022 75 lb + DI01036 20 lb). Player2 then gives Player1 a heavy item (DI01022, 75 lb) with GemRB.DragItem + GemRB.DropDraggedItem(1, -3), the calls InventoryCommon.OnDropItemToPC makes: refused, the message is shown, the item stays on the cursor and goes back to Player2. A light item (DI01036, 20 lb: 95 + 20 = 115, at the limit) is accepted.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1464,
+      456
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 30,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "py": "from ie_stats import *\nassert GemRB.GetPartySize() >= 2, 'need Player2'\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nw0 = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nassert w0 == 0, ('Player1 starts loaded', w0)\nGemRB.SetVar('CarryW0', w0)\nimport DSCarry\nassert DSCarry.ItemWeight({'ItemResRef': 'DI01022', 'Usages0': 1}) == 75, 'dscarry.2da weight of DI01022'\nassert DSCarry.ItemWeight({'ItemResRef': 'DI01036', 'Usages0': 1}) == 20, 'dscarry.2da weight of DI01036'\nassert DSCarry._message >= 0 and GemRB.GetString(DSCarry._message) == 'Too heavy a load to carry', ('message strref', DSCarry._message)\nGemRB.CreateItem(1, 'DI01022')\nGemRB.CreateItem(1, 'DI01036')\nGemRB.CreateItem(2, 'DI01022')\nGemRB.CreateItem(2, 'DI01036')",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nw0, w = GemRB.GetVar('CarryW0'), GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nprint('Player1 load', w, 'limit', GemRB.GetMaxEncumbrance(1))\nassert GemRB.GetMaxEncumbrance(1) == 115 and w == w0 + 95, ('load', w0, w)\nslots = lambda pc, res: [s for s in range(1, 40) if (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper() == res]\nheavy = slots(2, 'DI01022')\nassert heavy, 'Player2 has no DI01022'\nimport DSCarry\nn = len(DSCarry.Refused)\nGemRB.DragItem(2, heavy[0], GemRB.GetItem('DI01022')['ItemIcon'], 0, 0)\nassert GemRB.IsDraggingItem(), 'drag failed'\nGemRB.DropDraggedItem(1, -3)\nassert GemRB.IsDraggingItem(), 'heavy item was not refused'\nassert len(DSCarry.Refused) == n + 1 and DSCarry.Refused[-1][:2] == (1, 'DI01022'), DSCarry.Refused\nassert GemRB.GetPlayerStat(1, IE_ENCUMBRANCE) == w, 'Player1 load changed'\nGemRB.DropDraggedItem(2, -3)\nassert not GemRB.IsDraggingItem(), 'the giver could not take the item back'\nprint('heavy refused', DSCarry.Refused[-1])",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nslots = lambda pc, res: [s for s in range(1, 40) if (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper() == res]\nassert slots(2, 'DI01022'), 'heavy item lost'\nw = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nlight = slots(2, 'DI01036')\nassert light, 'Player2 has no DI01036'\nimport DSCarry\nn = len(DSCarry.Refused)\nGemRB.DragItem(2, light[0], GemRB.GetItem('DI01036')['ItemIcon'], 0, 0)\nassert GemRB.IsDraggingItem(), 'drag failed'\nGemRB.DropDraggedItem(1, -3)\nassert not GemRB.IsDraggingItem(), 'light item was refused'\nassert len(DSCarry.Refused) == n, DSCarry.Refused\nassert len(slots(1, 'DI01036')) == 2, 'Player1 did not get the light item'\nprint('light accepted, load', w, '->', GemRB.GetPlayerStat(1, IE_ENCUMBRANCE))",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nw = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nassert w == GemRB.GetVar('CarryW0') + 115, ('load after the light item', w)\nprint('carry refusal ok')"
+    }
+  ]
+}
