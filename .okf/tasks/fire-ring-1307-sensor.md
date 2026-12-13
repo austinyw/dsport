@@ -3,7 +3,7 @@ type: task
 title: 'D1RG1A fire ring (object 1307): its sight trigger has no sensor host, so the refugees never appear'
 description: 'GPL 28@0x051c arms a CREATE_INLOS_TRIGGER on the fire ring (object 1307) that spawns Ylakez and Ketzia (DS208/DS209, dialog G0330001) or DS212; DS1307.baf is built, but D1RG1A has no sensor actor carrying it, so the spawn never runs.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: money-computed-real-paths
 priority: 4
 size: S
@@ -46,3 +46,15 @@ Reasons: The task changes `tools/translate/bafbuild.py`, so its Result line must
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/fire_ring_refugees.json`; no existing expect, wait or timeout changed.
 - check-todo-delta: fail - the task touches `tools/translate/bafbuild.py`, but its Result line records no TODO-site totals; `todo_summary.py` gives 1219 on this branch and 1219 on main's build, so the delta is 0 but not recorded.
 - check-followups: pass - the only `.okf/tasks/` file the branch changes is `fire-ring-1307-sensor.md` itself; it files no new tasks.
+
+### Verifier fail 2 (2026-12-12)
+
+Reasons: The "harness.py --all passes" part of Done when is unproven: my full run ended EXIT 1 with no summary after 219 passes and one failure, `healer_party_hurt` (druid dialog G0120064 did not offer reply L012S00, build/harness/runs/20261212-195334-healer_party_hurt/report.txt), and my rerun was blocked because `work/workers.stop` exists; once workers may run again, rerun `harness.py --prove healer_party_hurt` and `harness.py --all` on this branch: if `healer_party_hurt` also fails on main or passes on rerun, nothing in the task needs to change, but if it fails only on this branch, the `bafbuild.py` change (`scenery_sight` / host selection in `translate_inits`) has to be checked for an effect on DS2 output.
+
+- check-done-when: fail - my build passed and `harness.py --prove fire_ring_refugees` gave "main's game FAIL 2/6, this build PASS 6/6", but my `harness.py --all` (build/v2_all.log) ended `EXIT 1` with no summary after 219 passes and one FAIL (`healer_party_hurt`, step 10 "reply not available", want L012S00), and the `workers.stop` hook blocked my rerun.
+- check-scenarios: pass - `fire_ring_refugees` moves the party next to the ring and waits for the translated sensor script D1RG1A06 (built from GPL 28@0x051c, `TL1307` guard) to fire by itself, then checks DS208/DS209, TL1307 1→0 and GF164 0→1, which only that script changes (the scenario sets TL1307 = 1 and GF164 = 0), and opens dialog G0330001.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/fire_ring_refugees.json`; no existing expect, wait or timeout changed.
+- check-todo-delta: pass - `todo_summary.py --main` gives "ds1: 1219 untranslated GPL sites" and so does this branch, delta 0, and the Result line now records "1219 → 1219, delta 0".
+- check-followups: pass - the only `.okf/tasks/` file the branch changes is `fire-ring-1307-sensor.md` itself, so it files no new tasks.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
