@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 3aebd822: **1209** untranslated GPL sites (-10 since 59a29b0c); 401 conditions assumed true, 237 bodies skipped. Biggest: condition: comparison (...) 286, assignment not expressible 285, condition: lnum[N] holds a value the engine computed 100.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1071 of 1273 tasks done (+104 done, +87 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1072 of 1274 tasks done (+105 done, +88 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -60,7 +60,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Monster psionic attacks: pass the kept check roll to the psionic defence](creature-psionic-defence-roll.md) - A monster's psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check. (P6, S)
-* [Party death: check the Load game button, DS2, and what the originals show](ds-party-death-followup.md) - ds-party-death-screen left three things unchecked: its Load game button (scenarios had no saves), the screen in DS2, and what DS1/DS2 actually show (and whether an all-unconscious party ends the game) when the party dies. (P6, S)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2: body armours typed LEGS](ds2-armour-legs-type.md) - Seven DS2 armours (Armor, Chain/Ring/Brigandine/Scale Armor, +3 Chain Armor) get item type 39 (LEGS) from their placement; check whether DS2 placement 10 means body armour and map it to ARMOR if so. (P6, S)
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
@@ -152,6 +151,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### ds1
+* [Party death: what DS1/DS2 show when every PC dies (user play)](ds-party-death-originals-check.md) - A user play of DS1 and DS2 (DOSBox) to see the originals' game-over screen and text, and whether an all-unconscious party ends the game; the port's rule and text are its own choice until then. (P8, S, from ds-party-death-followup)
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M, from area3d-pilot)
 
 ### ds2
@@ -973,6 +973,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
 * [Difficulty: play the original game's sound on each level change](difficulty-voice-cues-apply.md) - Once difficulty-voice-cues has traced which sounds DS1 and DS2 play per difficulty level, convert them in each game's build and play the level's sound from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S)
 * [Prune dialog states nothing reaches](dlg-prune-orphan-states.md) - When merge_alts drops a contradictory alternative, the state it pointed to is still emitted: a trigger-less state no transition targets (DS1 G055014B s5). (P6, S)
+* [Party death: check the Load game button, DS2, and what the originals show](ds-party-death-followup.md) - ds-party-death-screen left three things unchecked: its Load game button (scenarios had no saves), the screen in DS2, and what DS1/DS2 actually show (and whether an all-unconscious party ends the game) when the party dies. (P6, S)
 * [DS1 default party: AC 8 0 6 4 as the captures show](ds1-default-party-ac.md) - The port gives DS1's default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K'Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen's natural AC 5 and Cilla's worn piece. (P6, S)
 * [DS1 Start game: offer the default party first, as DS1 does](ds1-default-party-new-game-pick.md) - DS1 gives a game started with an empty party its default party (Gerakis, K'Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker's first or only choice. (P6, S)
 * [DS1 default party: identify and teach Cilla's spells and K'Ratchek's psionic powers](ds1-default-party-powers-spells.md) - The DS1 USE captures show Cilla 4 mage and 11 cleric level-1 spells and K'Ratchek 1 metabolic power, as icons only; the SEGOBJEX records hold none. Identify them and give them to party 6. (P6, M)
