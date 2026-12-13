@@ -69,7 +69,25 @@ def repeated_allegiance(s, last):
     return False
 
 
-def _is_deferrable(s, multi_vars, has_dialog=False):
+def _guard_reads(trig_lines, stem):
+    """Names a block's condition reads (variables, objects; `Myself` as the creature's own name)."""
+    reads = set()
+    for t in trig_lines:
+        reads.update(VAR_NAME.findall(t))
+        if re.search(r'\bMyself\b', t) and re.match(r'^DS\d+$', stem, re.I):
+            reads.add(stem.upper())
+    return reads
+
+
+def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
+    # A write to something the block's own condition reads stays inline: deferred to an atom it can
+    # be queued behind an earlier atom's non-instant action (DestroySelf, Attack) and land a pass
+    # late, so the block matches again and repeats its inline actions (task
+    # instances-atoms-queued-guard-writes).
+    if reads and (DEFER_DIRECT.match(s) or DEFER_GLOBAL.match(s)):
+        m = VAR_NAME.search(s)
+        if m and m.group(1) in reads:
+            return False
     if DEFER_DIRECT.match(s):
         if has_dialog and s.startswith(('OpenDoor(', 'CloseDoor(')):
             return False
@@ -154,11 +172,12 @@ def _factor_baf(text, counts, stem):
                 if m:
                     var_counts[m.group(1)] += 1
         multi_vars = {v for v, c in var_counts.items() if c > 1}
-        block_info[idx] = (safe, deduped, multi_vars, has_dialog)
+        reads = _guard_reads(btrig, stem)
+        block_info[idx] = (safe, deduped, multi_vars, has_dialog, reads)
         if safe:
             seen_in_block = set()
             for a in real:
-                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog):
+                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog, reads):
                     seen_in_block.add(a)
                     occ[a].add(idx)
 
@@ -182,7 +201,7 @@ def _factor_baf(text, counts, stem):
                 out.extend(part[1])
             else:
                 _, btrig, rhdr, _, end_line = part
-                _, deduped, _, _ = block_info[idx]
+                deduped = block_info[idx][1]
                 out.extend(btrig)
                 out.append(rhdr)
                 for line in deduped:
@@ -234,7 +253,7 @@ def _factor_baf(text, counts, stem):
             out.extend(helpers)
             inserted = True
         _, btrig, rhdr, _, end_line = part
-        safe, deduped, multi_vars, has_dialog = block_info[idx]
+        safe, deduped, multi_vars, has_dialog, reads = block_info[idx]
         out.extend(btrig)
         out.append(rhdr)
         if not safe:
@@ -252,7 +271,7 @@ def _factor_baf(text, counts, stem):
                     out.append(line)
                     continue
                 ps = factored_map.get(s)
-                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog):
+                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog, reads):
                     vi, bit = atom_slot[ps]
                     masks[vi] |= bit
                     continue
