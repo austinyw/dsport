@@ -3,7 +3,7 @@ type: task
 title: 'instances.py atoms: a write that shuts its source block lands a pass late when the atom is queued, so the block fires twice'
 description: 'An instances.py atom whose instant actions sit behind a non-instant one (ActionOverride, DestroySelf, CreateCreature) is queued, so on the pass after its source block the blocks below still see the old values. 37 DS1 and 135 DS2 source blocks read such a variable in their own guard (resume var, trigger var, GF flag), have no inline or instant write that shuts the guard, and repeat CreateCreature/IncrementGlobal/PlaySound.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: baf-continue-atoms-instant-writes
 priority: 2
 size: M
