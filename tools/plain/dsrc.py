@@ -273,6 +273,7 @@ def trace_var(name):
 
 RAND_PIN = 'DSRAND'
 _RANDOMNUM = re.compile(r'\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
+_RANDOMNUM_CMP = re.compile(r'\s*(!?)\s*RandomNum(LT|GT)\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
 
 
 def pin_random(lines):
@@ -296,6 +297,16 @@ def pin_random(lines):
             if m:
                 pin = f'Global("{RAND_PIN}","GLOBAL",{m.group(2)})'
                 out += ['OR(2)', pin, f'Global("{RAND_PIN}","GLOBAL",0)', 'OR(2)', pin, s]
+                continue
+            m = _RANDOMNUM_CMP.fullmatch(ln)
+            if m:
+                # RandomNumLT/GT(n,j) is `roll % n < / > j - 1`; pinned, roll % n = DSRAND - 1, so the test is
+                # DSRAND < / > j (DSRAND > 0), or DSRAND = 0 and the real roll. Negated: the opposite pin test.
+                neg, op, j = m.group(1), m.group(2).upper(), int(m.group(3))
+                pin_op = op if not neg else ('GT' if op == 'LT' else 'LT')
+                pin_j = j if not neg else (j - 1 if op == 'LT' else j + 1)   # !(D < j) = D > j-1; !(D > j) = D < j+1
+                out += ['OR(2)', f'Global{pin_op}("{RAND_PIN}","GLOBAL",{pin_j})', f'Global("{RAND_PIN}","GLOBAL",0)',
+                        'OR(2)', f'!Global("{RAND_PIN}","GLOBAL",0)', s]
                 continue
         out.append(ln)
     return out

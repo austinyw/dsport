@@ -3,7 +3,7 @@ type: task
 title: 'GET_LOS / INLOS sight beyond a creature''s GemRB visual range, and the 7 non-owner GET_LOS sites'
 description: 'GemRB''s See() caps the distance at the sender''s visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-get-los
 priority: 5
 size: S

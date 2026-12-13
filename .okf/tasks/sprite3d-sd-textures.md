@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: SDXL-painted textures for the worn Athas look'
 description: 'Paint worn, dusty textures onto the 3D figures with SDXL guided by depth renders from Blender, baked onto the models so every frame and direction stays consistent, without breaking the recolourable clown-colour regions.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: M
 depends_on: [/tasks/art-painted-comfyui-install.md, /tasks/art-style-spec.md]
@@ -44,3 +44,6 @@ Built and checked the whole chain with a stand-in paint; the SDXL paint itself w
 ## Open questions (user)
 1. Start ComfyUI (`run_nvidia_gpu.bat`), then either run the three commands in [sprite3d-sd-textures-run](/tasks/sprite3d-sd-textures-run.md) yourself or promote it for a worker while the server is up.
 2. Then judge the look in [sprite3d-sd-textures-judge](/tasks/sprite3d-sd-textures-judge.md).
+
+## User answer (2026-12-12)
+ComfyUI is up (`art_style.py --check` passes); the renders go to [sprite3d-sd-textures-run](/tasks/sprite3d-sd-textures-run.md), the look to [sprite3d-sd-textures-judge](/tasks/sprite3d-sd-textures-judge.md).

@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book"
 description: "Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need."
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds2-default-party-priest-books
 priority: 5
 size: M
@@ -33,3 +33,9 @@ The first DS2 party's priests should know the spells DS2 gives them. Today the p
 Blocked on captures only the user can take. Checked `ref/captures/`: the DS2 set `ds2-gog-2026-12-04` has dsun_000-022, and only dsun_016 is a USE page (Terrannus, level 1); dsun_017 onward are later game screens (dsun_017: the 10000 XP award). No level 2-4 or druid page exists, and the port cannot derive them (DS2 stores no priest book; the rule DS2 uses to fill it is what the captures must show).
 
 What to capture (DOSBox, GOG DS2, the same way as dsun_016): start a new game with the default party, open USE for Terrannus, and screenshot "SELECT SPELL LEVEL" 2, 3 and 4 (one capture each, plus a second page per level if the list scrolls). Then the same for Thy'rokh at every level the screen offers (druid 6: expect 1-3). Drop them in a new folder `ref/captures/ds2-gog-<date>/`, set this task back to `open`, and the next session matches the icons to ICON `21000 + id - 1`.
+
+## Captures so far (user, 2026-12-12)
+`ref/captures/ds2-gog-2026-12-12/` (copied from `E:\Games\Dark Sun 2\capture\`): Terrannus, USE, "CLERIC LEVEL n" with the default party at the start: dsun_023 level 1 (12 icons, as dsun_016), dsun_024 level 2, dsun_025 level 3, dsun_026 level 4; each fits on one page (no scroll arrow). Still missing: Thy'rokh's druid book (every level offered). Set `open` once those are in the same folder.
+- Thy'rokh (user, 2026-12-12, taken after the opening battle): dsun_027 level 1 (the same 12 icons as Terrannus), dsun_028 level 2, dsun_029 level 3, dsun_030 level 4. The screen labels her book "CLERIC", but she is a (fire) druid (user, 2026-12-12): DS2 shows "CLERIC" for every priest book, a label oversight in the game; do not copy that label, treat her book as a druid's.
+- **She levelled up in that battle**: max HP 72 in the new-game capture dsun_016 (`ds2-gog-2026-12-04`, portrait 3 = 47/72; CHARSAVE combat block HP 72) and 77 in dsun_027-030 (42/77); no other party member's max changed (48, 64, 165), so Terrannus's pages are his starting book. Her level-4 page may come only from that level-up (2e priests get 4th-level spells at level 7): give the new-game book levels 1-3 unless DS2's rule (book = every spell of each level the priest can cast) explains level 4 at her starting level; if the port's level-up refills the book by the same rule, the level-4 spells arrive with the level.
+- **Start of game, before the opening battle** (user timed it, 2026-12-12; max HP 72/72): dsun_031/032 VIEW CHARACTER (fighter/druid, levels 6/6, EXP 32000, next 35000), dsun_033 level 1, dsun_034 level 2, dsun_035 level 3; **no level-4 page at the start** (user). Pages 1-3 look the same as the post-battle dsun_027-029. So the new-game book is levels 1-3; the level-4 page (dsun_030) comes with the druid level she gains at 35000 XP in that battle (druid 7).

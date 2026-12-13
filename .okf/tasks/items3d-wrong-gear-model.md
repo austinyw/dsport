@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)'
 description: 'Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items3d-icon-variety
 priority: 6
 size: S

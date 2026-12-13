@@ -3,11 +3,11 @@ type: task
 title: 'Installer: check the Flatpak GemRB launcher on a real Flatpak'
 description: 'Start the game from the .desktop launcher install.py --shortcut writes for a Flatpak GemRB, on a Linux box with Flatpak.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-gemrb-flatpak-shortcut
 priority: 8
 size: S
-depends_on: [installer-gemrb-flatpak]
+depends_on: [/tasks/installer-gemrb-flatpak.md]
 touches: []
 tags: [installer, gemrb, linux]
 generated:
