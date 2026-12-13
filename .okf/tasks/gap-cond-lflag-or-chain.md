@@ -3,12 +3,13 @@ type: task
 title: 'DS1 translation gap: comparison conditions (337 sites), lflag OR-chains first'
 description: 'The biggest DS1 todo group: `condition: comparison (...)`. About 120 of its sites are one pattern, `IF((lflag[a] || lflag[b] || ...) == N)`, assumed true today.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/translate/core.py, tests/scenarios]
 tags: [translation, ds1, todo-gap]
+verify: [guard_flag_or_chain]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T07:30:00Z
@@ -31,3 +32,7 @@ generated:
 
 ## Done when
 `todo_summary.py ds1` shows the OR-chain variants gone (record the before/after group count in the result line), the scenario passes, and `harness.py --all` passes.
+
+## Result
+
+**Result (claude-code, 2026-12-12):** `core.formula` turns a `&&`/`||` flag chain compared with a constant into the chain, its negation or a constant, and `(flag + flag ...) == 0` into "none set". `todo_summary.py ds1`: 1,219 → 989 sites; group `condition: comparison` 321 → 61; lflag/gflag chain lines in todo/ 489 → 0 (`assignment not expressible` 270 → 285 and `field comparison` 34 → 43 are code that was folded away before, now counted). Scenario `guard_flag_or_chain` (DS123's 'Go on through' at GPL 131@0x002d) proven: main's game FAIL, this build PASS. Step 2 (`gname[N] == N`): the left sites are GETXY cell / region registers (gname[1] 32, gname[2] 8, gname[4] 4), already the subject of the gap-cond-event-cell-* tasks, so not done here.
