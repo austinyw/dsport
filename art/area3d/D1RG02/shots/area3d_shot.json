@@ -1,0 +1,13 @@
+{
+ "name": "area3d_shot",
+ "about": "Shot only (area3d-cliff-geometry): the party at D1RG02's Entry, area explored, view held on Player1, 1280x720.",
+ "start": {"area": "D1RG02", "pos": [3016, 2502]},
+ "timeout": 60,
+ "steps": [
+  {"wait": 800},
+  {"do": "Explore()", "who": 0},
+  {"py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)"},
+  {"wait": 1200},
+  {"shot": "entry"}
+ ]
+}

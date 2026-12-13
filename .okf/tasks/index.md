@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 59a29b0c: **1219** untranslated GPL sites (no change since b76f44c3); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
+* **DS1** at 3aebd822: **1209** untranslated GPL sites (-10 since 59a29b0c); 401 conditions assumed true, 237 bodies skipped. Biggest: condition: comparison (...) 286, assignment not expressible 285, condition: lnum[N] holds a value the engine computed 100.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1067 of 1268 tasks done (+100 done, +82 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1067 of 1269 tasks done (+100 done, +83 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -125,7 +125,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
 * [Art 3D: render the UI pieces the tools cut pixel by pixel (slots, scroll bar, title bar, portrait frame)](ui3d-raw-pieces.md) - The UI art ui3d-panels left as DS pixels because storeui/uimixui crop or recolour its raw pixels: slot and scroll-bar art 13007, title bar 10001, portrait frame, DS2 note sheet 12001; render them through tools/ui3d.py and teach those tools a 3x source. (P8, S)
-* [Art 3D: real cliff geometry and terrain texture scale for the area renders](area3d-cliff-geometry.md) - The pilot's cliffs are one-quad-tall heightfield walls with a bump texture and the sand ripples read as fine stripes at 3x; give the cliffs strata, ledges and rock in geometry and tune texture scale and contrast. (P9, M)
 * [DS2: two-weapon to-hit bonus for DEX 1-5 non-rangers](ds2-two-weapon-low-dex-bonus.md) - DSUN gives a non-ranger who wields two melee weapons +max(0, -DEX reaction adj) to hit (+1..+6 at DEX 5..1); the port applies no two-weapon change. Only a custom half-giant with DEX 3-5 can meet it. (P9, S)
 * [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
@@ -149,6 +148,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
+* [Art 3D: real cliff geometry and terrain texture scale for the area renders](area3d-cliff-geometry.md) - The pilot's cliffs are one-quad-tall heightfield walls with a bump texture and the sand ripples read as fine stripes at 3x; give the cliffs strata, ledges and rock in geometry and tune texture scale and contrast. (P9, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -160,6 +160,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Art: soften the thri-kreen ControlNet so the blockout mannequin look fades](art-concept-thrikreen-softer-control.md) - Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs. (P8, S, from art-concept-thrikreen-four-arms-run)
+* [Art 3D: read each mesa's face height from the DS area instead of a fixed 64 px](area3d-mesa-face-height.md) - tools/area3d_layout.py lifts every mesa by DS's 64 px face; measure each footprint's south face in the area png and lift it by its own height. (P9, S, from area3d-cliff-geometry)
 
 ## Done
 
