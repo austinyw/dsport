@@ -1,0 +1,30 @@
+{
+  "name": "party_death_load_game",
+  "about": "The death screen's Load game (task ds-party-death-followup): the game saves (DSHarness.SaveAs, DS_LOADTEST=7), sets DS_LOADTEST=3 and kills every PC; the death screen (DSDEATH) lists Load game because a save exists; pressing it quits to the start menu, where Start.OnLoad opens its load view at once (DSOpenLoad) with the save first; pressing Load (control 6) restores DS_LOADTEST=7 and a living party, with no death screen. Shots: death_load_screen, death_load_view.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 150,
+  "steps": [
+    {"wait": 800},
+    {"py": "import DSHarness\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 7)\nDSHarness.SaveAs('harness death load')\nprint('saved')", "time": 1500},
+    {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)\nn = GemRB.GetPartySize()\nassert n >= 2, 'party of %d' % n\nfor pc in range(1, n + 1):\n\tGemRB.ExecuteString('Kill(Player%d)' % pc)", "time": 200},
+    {"until": "StateCheck(Player1,2048)", "timeout": 3000},
+    {"wait": 1500},
+    {"py": "import DSDeathScreen, DSHarness\nassert DSDeathScreen.IsOpen(), 'no death screen'\nw = GemRB.GetView('DSDEATH')\nnames = [DSHarness._ButtonText(w.GetControl(i)) for i in range(40) if w.GetControl(i)]\nassert 'LOAD GAME' in [n.upper() for n in names], names\nprint('death buttons', names)", "time": 200},
+    {"shot": "death_load_screen"},
+    {"press": ["DSDEATH", "Load game"], "time": 1000},
+    {"wait": 500},
+    {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",7)", "label": "the loaded save restored DS_LOADTEST=7"},
+    {"expect": "!StateCheck(Player1,2048)", "label": "Player1 alive again after the load"},
+    {"py": "import DSDeathScreen\nassert not DSDeathScreen.IsOpen(), 'death screen still open after the load'\nassert not DSDeathScreen.PartyDead(), 'party still dead'", "time": 200}
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"py": "import Start\nw = Start._win['w']\nassert not w.GetControl(Start.START_ID).IsVisible(), 'start menu shown, not the load view'\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == 'harness death load', name\nb = w.GetControl(Start.BEGIN_ID).QueryText()\nassert b.lower() == 'load', b\nassert not GemRB.GetVar('DSOpenLoad'), 'DSOpenLoad not cleared'\nprint('load view ok')", "time": 200},
+    {"shot": "death_load_view"},
+    {"press": ["WIN_START", 6]}
+  ]
+}

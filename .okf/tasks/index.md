@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 59a29b0c: **1219** untranslated GPL sites (no change since b76f44c3); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
+* **DS1** at 3aebd822: **1209** untranslated GPL sites (-10 since 59a29b0c); 401 conditions assumed true, 237 bodies skipped. Biggest: condition: comparison (...) 286, assignment not expressible 285, condition: lnum[N] holds a value the engine computed 100.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1064 of 1266 tasks done (+97 done, +80 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1065 of 1267 tasks done (+98 done, +81 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -38,6 +38,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [DS2: ActionOverride on the second and third copy of a created creature (DS428_2) finds nobody](ds2-createcreature-copy-names.md) - D2RG43's init creates three D1C00428 and orders DS428 and DS428_2 to attack Player1; GemRB names every copy DS428, so the DS428_2 order fails ("ActionOverride failed ... Object: DS428_2") and only one copy attacks. (P5, S)
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
+* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [DS2: play the ending after the fourth relic](ds2-ending-sequence.md) - The fourth relic on the Temple of the Cosmos statues sets gnum[26] = 2048 and TN1318 (object 1318 NOORDERS, GPL 126@0x026a -> CALL_LOCAL 0x0432); check that this ending path is translated and runs (movie, end of game), and fix what is not. (P5, M)
 * [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md) - DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7). (P5, M)
 * [DS2: run the USE handlers of carried items](ds2-item-use-handlers.md) - DS2 registers about 60 USE handlers on carried items (MAS 99 and others: poison mushroom, gas vial, whistle, spray bottle, the dragon book behind a CALL_LOCAL); the port runs none of them, and only the plain BOOK notes are shown (DSNote). (P5, L)
@@ -60,7 +61,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Monster psionic attacks: pass the kept check roll to the psionic defence](creature-psionic-defence-roll.md) - A monster's psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check. (P6, S)
-* [Party death: check the Load game button, DS2, and what the originals show](ds-party-death-followup.md) - ds-party-death-screen left three things unchecked: its Load game button (scenarios had no saves), the screen in DS2, and what DS1/DS2 actually show (and whether an all-unconscious party ends the game) when the party dies. (P6, S)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2: body armours typed LEGS](ds2-armour-legs-type.md) - Seven DS2 armours (Armor, Chain/Ring/Brigandine/Scale Armor, +3 Chain Armor) get item type 39 (LEGS) from their placement; check whether DS2 placement 10 means body armour and map it to ARMOR if so. (P6, S)
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
@@ -145,7 +145,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book](ds2-default-party-priest-books-higher.md) - Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need. (P5, M)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
@@ -153,6 +152,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Party death: what DS1/DS2 show when every PC dies (user play)](ds-party-death-originals-check.md) - A user play of DS1 and DS2 (DOSBox) to see the originals' game-over screen and text, and whether an all-unconscious party ends the game; the port's rule and text are its own choice until then. (P8, S, from ds-party-death-followup)
 
 ## Done
 
@@ -962,6 +968,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
 * [Difficulty: play the original game's sound on each level change](difficulty-voice-cues-apply.md) - Once difficulty-voice-cues has traced which sounds DS1 and DS2 play per difficulty level, convert them in each game's build and play the level's sound from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S)
 * [Prune dialog states nothing reaches](dlg-prune-orphan-states.md) - When merge_alts drops a contradictory alternative, the state it pointed to is still emitted: a trigger-less state no transition targets (DS1 G055014B s5). (P6, S)
+* [Party death: check the Load game button, DS2, and what the originals show](ds-party-death-followup.md) - ds-party-death-screen left three things unchecked: its Load game button (scenarios had no saves), the screen in DS2, and what DS1/DS2 actually show (and whether an all-unconscious party ends the game) when the party dies. (P6, S)
 * [DS1 default party: AC 8 0 6 4 as the captures show](ds1-default-party-ac.md) - The port gives DS1's default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K'Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen's natural AC 5 and Cilla's worn piece. (P6, S)
 * [DS1 Start game: offer the default party first, as DS1 does](ds1-default-party-new-game-pick.md) - DS1 gives a game started with an empty party its default party (Gerakis, K'Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker's first or only choice. (P6, S)
 * [DS1 default party: identify and teach Cilla's spells and K'Ratchek's psionic powers](ds1-default-party-powers-spells.md) - The DS1 USE captures show Cilla 4 mage and 11 cleric level-1 spells and K'Ratchek 1 metabolic power, as icons only; the SEGOBJEX records hold none. Identify them and give them to party 6. (P6, M)
