@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 59a29b0c: **1219** untranslated GPL sites (no change since b76f44c3); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1067 of 1268 tasks done (+100 done, +82 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1068 of 1270 tasks done (+101 done, +84 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -89,7 +89,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [Refuse an item move above the DS1 max press ("Too heavy a load to carry")](ds-carry-refusal.md) - DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it. (P7, M)
 * [DS1: the king decree on the rolled scroll](ds1-decree-scroll.md) - Show the arena announcer decree (dialog S002F611, "Citizens of Draj! ... Let the games begin!") on DS1 rolled scroll art DSSCROL, as DS1 capture 005. (P7, M)
-* [DS2 spells: trace DS2.EXE area templates (walls, Chain Lightning cone)](ds2-area-template-trace.md) - The DS2 walls and Chain Lightning use DS1 template guesses: wall across the facing, one cell thick, the area as length; cone 103 degrees. (P7, M)
 * [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
 * [DS2 REQUEST 46: fly the scripted missile](ds2-missile-projectile.md) - REQUEST 46 shows its missile sprite at the target only; make it fly from the source to the target as a GemRB projectile. (P7, M)
@@ -157,6 +156,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M, from area3d-pilot)
+
+### ds2
+* [DS2 spells: square and box areas from DS2.EXE templates (Haste, Slow, Bless, Curse, Dispel Magic, Web)](ds2-area-template-boxes.md) - Six DS2 area spells are circles in the port, but their DS2.EXE templates are boxes (2:2 squares, Web 160 x 80). (P7, M, from ds2-area-template-trace)
+* [DS2 spells: Channel Stench is a fixed narrow cone (DS2.EXE template 67)](ds2-channel-stench-cone.md) - The port makes Channel Stench 131 a 103-degree cone growing 40 a level; DS2.EXE gives a fixed 40 cone of about 23 degrees that leaves a 3-round cloud. (P7, S, from ds2-area-template-trace)
 
 ### other
 * [Art: soften the thri-kreen ControlNet so the blockout mannequin look fades](art-concept-thrikreen-softer-control.md) - Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs. (P8, S, from art-concept-thrikreen-four-arms-run)
@@ -1109,6 +1112,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 weapon material: does the non-metal penalty also lower to-hit?](ds1-material-to-hit.md) - DSUN.EXE 6868:0489 lowers a non-metal weapon's damage (wood -2, bone/stone/obsidian -1); the port applies it to damage only. Check whether DS1 also takes it off the attack roll and match the ITMs. (P7, S)
 * [DS1 record AC vs DEX: why Cermak's record 6 shows 6](ds1-pc-record-ac-dex.md) - DSUN.EXE uses the record base AC (+0x27) plus equipment; with DEX added, Gerakis 9 -> 8 and K'Ratchek 5 -> 0 fit the captures, but Cermak's record 6 with DEX 18 would show 2, not 6. Find the rule in DSUN.EXE. (P7, S)
 * [DS1: why the default party's PSP maxima differ from the formula](ds1-psp-max-vs-formula.md) - Trace in DSUN.EXE why K'Ratchek, Cermak and Cilla start at 52 31 37 PSP when the PC formula gives 47 43 43, and replace the stored offsets with the rule if one exists. (P7, M)
+* [DS2 spells: trace DS2.EXE area templates (walls, Chain Lightning cone)](ds2-area-template-trace.md) - The DS2 walls and Chain Lightning use DS1 template guesses: wall across the facing, one cell thick, the area as length; cone 103 degrees. (P7, M)
 * [DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40](ds2-area-transition-cinematics.md) - Play DS2's mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics). (P7, M)
 * [Compare the DS2 sub-area maps with a DS2 automap capture](ds2-automap-capture-check.md) - Check against a DOSBox capture of DS2's automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame. (P7, S)
 * [Place DS2 automap pictures so the party markers sit as in DS2](ds2-automap-marker-stretch.md) - DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted. (P7, S)
