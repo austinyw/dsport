@@ -3,13 +3,14 @@ type: task
 title: 'instances.py atoms: a write that shuts its source block lands a pass late when the atom is queued, so the block fires twice'
 description: 'An instances.py atom whose instant actions sit behind a non-instant one (ActionOverride, DestroySelf, CreateCreature) is queued, so on the pass after its source block the blocks below still see the old values. 37 DS1 and 135 DS2 source blocks read such a variable in their own guard (resume var, trigger var, GF flag), have no inline or instant write that shuts the guard, and repeat CreateCreature/IncrementGlobal/PlaySound.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: baf-continue-atoms-instant-writes
 priority: 2
 size: M
 depends_on: []
 touches: [tools/translate/instances.py]
 tags: [translator, instances]
+verify: [atom_guard_write_once]
 ---
 
 # instances.py atoms whose writes are queued
@@ -98,3 +99,6 @@ for game in sys.argv[1:]:
 
 ## Done when
 - A scenario fails before the fix and passes after; the check flags 0 blocks; the suite passes.
+
+## Result
+- Result: `instances.py` keeps inline a SetGlobal / ChangeEnemyAlly / ChangeSpecifics / OpenDoor / CloseDoor whose target the block's own condition reads (typed reads, `_guard_reads`). Check: DS1 3220 atom source blocks, flagged 0 (main 56); DS2 5980, flagged 0 (main 135). BCS: DS1 22,637,405 vs main 22,346,346 (+1.3%); DS2 33,103,417 vs main 32,903,299 (+0.6%). Scenario `atom_guard_write_once` (D1RG1A01 resume spawns one DS211): main FAIL (two DS211), this build PASS (`harness.py --prove`).
