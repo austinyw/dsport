@@ -212,7 +212,18 @@ def frames(game_dir, out_dir, scale=SCALE):
     if scale == SCALE and 'DSBONE' in whole and 'DSBON' in scaled:
         loot_window(whole['DSBONE'], scaled['DSBON'], game).save(os.path.join(out_dir, LOOT_REF.lower() + '.png'))
         written.append(LOOT_REF)
+    if scale == SCALE and 'DSPAP' in scaled:
+        assemble(scaled['DSPAP'], *ITEM_INFO_SIZE).save(os.path.join(out_dir, ITEM_INFO_REF.lower() + '.png'))
+        written.append(ITEM_INFO_REF)
     return written
+
+
+# The item info window (task item-info-paper-frame): DS2 shows an item's name and buttons on a small paper
+# pop-up (capture 019); the port's pop-up is GemRB's item info window (demo GUIINV.chu window 5, 513x481, shown by
+# InventoryCommon.UpdateItemDisplay). DSITEMI, its background, is a paper sheet assembled from the DSPAP pieces at
+# that size. gemrb/GUIScripts/darksun/DSItemInfo.py sets it.
+ITEM_INFO_REF = 'DSITEMI'
+ITEM_INFO_SIZE = (513, 481)
 
 
 # The loot window (task loot-window-bone-frame): GemRB's container window (Container.py, GUIW window 8) shows the
