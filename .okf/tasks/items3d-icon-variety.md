@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: tell apart items that share a gear model'
 description: 'Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: items3d-icons
 priority: 9
 size: M
@@ -44,3 +44,8 @@ Recommendation: 1 + 2 now (automatic, about 30 renders), 3 only for the items yo
 - Which tiers (1, 2, 3)? For tier 2, one glow colour or one per enchantment level?
 - For tier 3, which named items, and are the DS colours above right for them?
 - Should the wrong-model items (gloves, picks, Soulcrusher, Wyvern Hook, Striker) keep their DS sprite until they get a model? Proposed as items3d-wrong-gear-model.
+
+## User answer (2026-12-12)
+- Tier 3 only: an own look for the named items listed in the proposal (Dark Flame, El's Drinker, Terror Blade, Flame Blade, Shillelagh, Spiritual Hammer, El's Shield, Drake Shield, Helm of Contemplation, Parting Staff, Dragonsbane, Draketooth), colours from the survey. No tier 1 (sprite base colour) and no tier 2 (enchantment glow).
+- The wrong-model items (Chameleon Gloves, Quicksilver Glove, the two picks DI01381/2, +1 Soulcrusher, Wyvern Hook, Striker, Broken Weapon) keep their DS sprite until they get a proper model ([items3d-wrong-gear-model](/tasks/items3d-wrong-gear-model.md)); make `items.py` fall back to the DS sprite for them in this task.
+- Back to `open` for the work; done when those render and show in the inventory and the gate passes.

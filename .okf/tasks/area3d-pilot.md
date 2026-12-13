@@ -42,3 +42,6 @@ The user approves the shot, the build uses the rendered area, and the gate passe
 ## Open questions (user)
 1. Do you approve the after shot as the route's direction (the task's "Done when")? If not, what reads worst: the flat panel cliffs, the striped sand, the dark cacti, or the missing landmarks?
 2. Is an 18.5 MB committed png per area acceptable (32 DS1 areas would be about 0.5 GB of history per full re-render)? The other way is to commit only the layout and keep renders out of git, which needs Blender at build time (the task rules that out for players, not for us).
+
+## User answer (2026-12-12)
+Question 2: do not commit the full-area renders (as with other large files) for now; only the layout, props and the two small shots are in git. Question 1 still open: the user reviews `art/area3d/D1RG02/shots/entry_before.png` vs `entry_after.png`.

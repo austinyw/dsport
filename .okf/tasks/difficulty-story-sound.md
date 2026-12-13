@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: which sound the Story level plays'
 description: 'The originals have no Story level; the port plays Easy''s difficulty sound for it until the user picks another.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: difficulty-voice-cues
 priority: 7
 size: S
@@ -35,3 +35,6 @@ Which should the Story level play?
 3. Another clip: name a BVOC number per game (listen in `extract/ds1/sound`, `extract/ds2/sound`).
 
 After the answer: with 1, set the task to done. With 2 or 3, make the change and update both scenarios.
+
+## User answer (2026-12-12)
+1: keep Easy's sound for Story (DS1 `D1S079`, DS2 `D2S205`), already in place; nothing to change.

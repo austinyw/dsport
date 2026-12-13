@@ -3,7 +3,7 @@ type: task
 title: 'Art: four-armed thri-kreen concept sheet through a pose ControlNet'
 description: 'SDXL base draws the thri-kreen with two arms whatever the prompt says; condition it on a four-armed A-pose blockout (Blender, headless) through the union ControlNet to get a usable front/side/back sheet.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: M
 parent: art-concept-sheets
@@ -38,3 +38,6 @@ A sheet with four arms in all three views exists, or the record says which stren
 1. Start ComfyUI (`run_nvidia_gpu.bat`) and either run the two commands below yourself (about 7 s a sheet, 18 sheets) or promote [art-concept-thrikreen-four-arms-run](/tasks/art-concept-thrikreen-four-arms-run.md) for a worker while it is up:
    - `.venv/Scripts/python.exe art/concept/make_sheets.py work/review/art-concept-sheets thrikreen --control work/review/art-concept-sheets/control/kreen_blockout_depth.png --cn-type depth --strengths 0.6,0.7,0.8`
    - `.venv/Scripts/python.exe art/concept/make_sheets.py work/review/art-concept-sheets thrikreen --control work/review/art-concept-sheets/control/kreen_blockout_shade.png --cn-type canny --strengths 0.6,0.7,0.8`
+
+## User answer (2026-12-12)
+ComfyUI is up (`art_style.py --check` passes); the 18 sheets go to [art-concept-thrikreen-four-arms-run](/tasks/art-concept-thrikreen-four-arms-run.md).
