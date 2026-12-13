@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e9a33c96: **1219** untranslated GPL sites (no change since b167acba); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at b167acba: **3967** untranslated GPL sites (no change since 7f7fcaae); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1051 of 1260 tasks done (+84 done, +74 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1051 of 1261 tasks done (+84 done, +75 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -108,7 +108,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
 * [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
-* [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
 * [Before release: refactor the translated scripts to be smaller](translated-scripts-shrink.md) - Go through the BAF/BCS and dialogs the translator emits for DS1 and DS2 and make them smaller (fewer repeated blocks, shared helpers, tighter conditions) without changing behaviour. One of the last optimisations before release. (P9, L)
 
@@ -144,6 +143,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: SDXL-painted textures for the worn Athas look](sprite3d-sd-textures.md) - Paint worn, dusty textures onto the 3D figures with SDXL guided by depth renders from Blender, baked onto the models so every frame and direction stays consistent, without breaking the recolourable clown-colour regions. (P8, M)
 * [Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone](ui3d-panels.md) - Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS's layouts and sizes, so the UI matches the 3D areas; both games. (P8, M)
+* [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -170,6 +170,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [instances.py atoms: a write that shuts its source block lands a pass late when the atom is queued, so the block fires twice](instances-atoms-queued-guard-writes.md) - An instances.py atom whose instant actions sit behind a non-instant one (ActionOverride, DestroySelf, CreateCreature) is queued, so on the pass after its source block the blocks below still see the old values. 37 DS1 and 135 DS2 source blocks read such a variable in their own guard (resume var, trigger var, GF flag), have no inline or instant write that shuts the guard, and repeat CreateCreature/IncrementGlobal/PlaySound. (P2, M, from baf-continue-atoms-instant-writes)
+* [Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)](items3d-wrong-gear-model.md) - Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace. (P6, S, from items3d-icon-variety)
 * [Installer: check the Flatpak GemRB launcher on a real Flatpak](installer-gemrb-flatpak-shortcut-real-check.md) - Start the game from the .desktop launcher install.py --shortcut writes for a Flatpak GemRB, on a Linux box with Flatpak. (P8, S, from installer-gemrb-flatpak-shortcut)
 * [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S, from stage-a-seed-share-check)
 
