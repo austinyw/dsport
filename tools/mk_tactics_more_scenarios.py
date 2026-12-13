@@ -34,6 +34,9 @@ def _phase(level):
         GemRB.ExecuteString('ActionOverride("%s",JumpToObject(Player1))' % GemRB.GetPlayerName(pc, 2))
     GemRB.SetVar('Difficulty Level', level)
     for pc in range(1, GemRB.GetPartySize() + 1):
+        # a Hold/Fear/Blind cast in an earlier phase: a held Player1 never runs the creation queued on it
+        for r in ('DSSP064', 'DSSP087', 'DSSP137', 'DSSP079', 'DSSP096'):
+            GemRB.RemoveEffects(pc, r)
         for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):
             GemRB.SetPlayerStat(pc, st, v)
     for v in COUNTERS:
@@ -125,9 +128,17 @@ def scenario(game):
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
                   # the caster (not named like the melee one) casts twice at Player1 with its script off (SetInterrupt): a long cast stance
+                  # its scripts off first: a script block that fires before the queue runs clears it (SetInterrupt
+                  # in the queue came too late in DS2: the caster cast its own picks and the guard window was ~0.5 s)
+                  f"c = [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0]\n"
+                  "for i in range(8):\n    GemRB.SetPlayerScript(c, '', i)\n"
+                  # ExecuteString queues in front, so the last runs first: ChangeEnemyAlly before the casts (_new's
+                  # own ChangeEnemyAlly now runs after them: the caster would cast as a neutral, not the guard's ally)
+                  f"for a in ('SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n"
+                  "    GemRB.ExecuteString(a, c)" if ds2 else
+                  # DS1 keeps the queue-only form that passed (scripts off left the DS1 caster idle; cause not found)
                   f"for a in ('SetInterrupt(TRUE)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)',"
-                  "          'SetInterrupt(FALSE)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n    GemRB.ExecuteString(a, [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0])"
-                  "  # each in front: runs bottom up",
+                  "          'SetInterrupt(FALSE)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n    GemRB.ExecuteString(a, [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0])",
                   'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
     # guard and wasted last: their caster's Hold leaves PCs held (tactic 10 would then fire in later phases)
     steps += pair('wasted', 3, [(holder, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)", 'DSTWST', 8000,
