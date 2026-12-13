@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: render the UI pieces the tools cut pixel by pixel (slots, scroll bar, title bar, portrait frame)'
 description: 'The UI art ui3d-panels left as DS pixels because storeui/uimixui crop or recolour its raw pixels: slot and scroll-bar art 13007, title bar 10001, portrait frame, DS2 note sheet 12001; render them through tools/ui3d.py and teach those tools a 3x source.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 parent: ui3d-panels
@@ -33,3 +33,15 @@ No UI piece in either build mixes DS pixels with renders, and both gates pass.
 - Consumers: `storeui` takes 13007 and 10001 through `ui3d.swap`; `stretch_bar` brings a 3x bar to its DS width with Lanczos, `scroll_frames` cuts the trough from rows 6-12 times prescale (Lanczos to w x 6), and its arrows/slider now take the rendered button too (they took raw 5016/19003 before); `slot_frames` goes through `nine_slice`, which already resamples. `uimixui` writes DSUPFRM through `ui3d.swap` + `ui3d.resample(k)` (DS1 2x, DS2 1x). DSNOTE needed no code: `dialogui.bmp_art` already swaps and `frames` resamples.
 - Shots: tool outputs before/after in `work/review/ui3d-raw-pieces/` (`small_ds1.png`, `small_ds2.png`: slot + scroll frames, store title, portrait frame; `note_ds2.png`; `pieces_ds1/2.png` the full sheet); in game `work/review/ui3d-raw-pieces/game/` (store window, inventory with the portrait column). Before = this branch's tools with no render for the new ids (DS pixels), after = with them.
 - No BMP left raw: a grep of startui, optionsui, loadui, dialogui, storeui, uimixui finds every UI BMP behind `ui3d.swap` (loadui's is a load-screen picture, not UI). Left: uimixui's ICON pieces (slot box ICON 11100, framed ICONs 10000 up) -> proposed [ui3d-icon-frames](/tasks/ui3d-icon-frames.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-13)
+
+Reasons: The "Done when" says no UI piece in either build mixes DS pixels with renders, but `uimixui` still builds every DSI<id>.bam from raw ICON pixels: the slot box ICON 11100 is enlarged with nearest-neighbour (`uimixui.py:98`) and the ICONs from 10000 up keep their DS stone frames, beside the rendered DSUSRR/DSUSRB rims. Either do the `ui3d-icon-frames` work in this branch (render ICON 11100 and the framed ICONs through `ui3d.swap`/`resample`) or narrow this task's "Done when" to the BMP pieces it lists, with the user's agreement, and then keep `ui3d-icon-frames` as the follow-up.
+
+- check-done-when: fail - Both gates pass in my runs and the built `dsupfrm.png` equals the resampled render in both games (max difference 0), but the UI-mix icon buttons still take the ICON 11100 slot box as raw DS pixels next to rendered stone (`uimixui.py:98`, no `ui3d.swap`), so the "No UI piece in either build mixes DS pixels with renders" line is not met.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty: the branch adds or changes no scenario.
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout was loosened or removed.
+- check-todo-delta: n/a - The branch changes UI art tools (`ui3d`, `storeui`, `uimixui`) and touches no ds1/ds2 translator or script patch.
+- check-followups: fail - The proposed `.okf/tasks/ui3d-icon-frames.md` covers the UI-mix ICON slot box and framed ICONs, which its own "Why" says sit next to the rendered stone rim, so it moves part of this task's "Done when" into a new task rather than adding new scope.
