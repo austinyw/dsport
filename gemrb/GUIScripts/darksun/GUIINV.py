@@ -359,9 +359,9 @@ def _ConsumeItem (item, pc):
 	GemRB.RemoveItem (pc, item["Slot"], 1)
 	name = GemRB.GetString (GemRB.GetSpell (spl)["SpellName"])
 	if learned:
-		GemRB.DisplayString ("Learned %s." % name, 0xd7d7be, pc)
+		_OpenErrorWindow ("Psionic power learned: %s." % name)
 	else:
-		GemRB.DisplayString ("%s is now rank %d." % (name, rank), 0xd7d7be, pc)
+		_OpenErrorWindow ("%s is now rank %d." % (name, rank))
 	import DSSpellbook
 	DSSpellbook.SetupSlots (pc)
 
