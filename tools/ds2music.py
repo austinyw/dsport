@@ -184,7 +184,11 @@ def selftest(ds2_dir: str) -> int:
         write(ds2_dir, td, copy=False)
         txt = open(os.path.join(td, 'ds2r01.mus'), encoding='ascii').read()
         checks.append((txt == 'DS2\n3\nT19\nT35\nT36\n', 'ds2r01.mus text'))
-        checks.append((len([f for f in os.listdir(td) if f.endswith('.mus')]) == len(p), 'one .mus per playlist'))
+        checks.append((len([f for f in os.listdir(td) if f.endswith('.mus')]) == len(p) + 1,
+                       'one .mus per playlist, plus the theme alias'))
+        alias = open(os.path.join(td, TITLE_ALIAS + '.mus'), encoding='ascii').read()
+        checks.append((alias == open(os.path.join(td, 'ds2title.mus'), encoding='ascii').read(),
+                       'theme.mus is ds2title.mus'))
     bad = [msg for ok, msg in checks if not ok]
     for name, ts in p.items():
         print(f'{name:9s} ' + ' '.join(f'{t:02d}' for t in ts))
