@@ -5,7 +5,7 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
   DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
-  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSP (the member's `psp`: its PSP maximum, which
+  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), ORDER (class_order), PSP (the member's `psp`: its PSP maximum, which
                    SetupGame.py gives DSPsionics.SetMaxPSP; 0: DS1's formula), PSI1..PSIn (SPLs SetupGame.py
                    teaches; n = 3, or the most powers a DS2 roster member knows)
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
@@ -310,6 +310,19 @@ def pc_general(race):
     return GEN_MONSTER if race == THRI_KREEN else GEN_HUMANOID
 
 
+def class_order(m, row):
+    """A multi-class's DS1 class order (dspregen.2da ORDER) as digits: the level-stat index (0-2: IE_LEVEL, IE_LEVEL2,
+    IE_LEVEL3, the row's member order) of each class in the order `class` lists it, which is DS1's stored order: DS1's
+    record screen lists a character's class slots as stored (records +0x21: SEGOBJEX 32003 Cilla preserver, druid,
+    thief; captures 014/015), and creation stores them as picked (DS1 CHARSAVE.GFF: cleric/fighter beside
+    fighter/psionicist/cleric). '*': a single class or a dual (DSRecord lists a dual's old class last)."""
+    keys = [rules._engine_key(k) for k in m['class']]
+    if len(keys) < 2 or m.get('dual'):
+        return '*'
+    members = [ROW_KEY[t] for t in Rules._split(row)]
+    return ''.join(str(members.index(k)) for k in keys)
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     clear_slots(b)
@@ -486,7 +499,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
-    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ORDER  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     have = {n.upper() for n in os.listdir(ovr)}
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
@@ -500,7 +513,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
                 sprite3d.set_pc_figure(b, figures)
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(bytes(b))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
-            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0):<5}' +
+            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{class_order(m, f["row"]):<7}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))

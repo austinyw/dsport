@@ -432,7 +432,9 @@ def _cell_shift(env, v, chunk, d):
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
-        env.pop(f'_callv{C.var_key(v, chunk)}', None)   # no longer the call's result (core.call_var_set)
+        vk = C.var_key(v, chunk)
+        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))

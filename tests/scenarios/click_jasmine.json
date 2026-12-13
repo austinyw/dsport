@@ -17,6 +17,6 @@
     {"say": "No"},
     {"continue": true},
     {"wait": 300},
-    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",29001)", "label": "the click opened G0760063 and 'No' led to s29"}
+    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",30001)", "label": "the click opened G0760063 and 'No' led to s30"}
   ]
 }
