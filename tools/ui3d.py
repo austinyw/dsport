@@ -40,6 +40,11 @@ ITEMS = {
     10001: ('stone', ('box', 0, 10, 188, 28)),   # the store's title bar (storeui.stretch_bar)
     12000: ('stone', None),               # portrait frame (uimixui DSUPFRM; DS1 48x47, DS2 73x73)
     12001: ('paper', 'bbox'),             # DS2's torn note sheet (DSNOTE)
+    # ICON chunks (key 'ICON<id>'; ui3d-raw-pieces verifier round): uimixui's slot box, and a framed 16x16 ICON
+    # rendered whole (a 2 px ring alone is too thin for relief's bevel) whose outer ring uimixui lays over every
+    # framed ICON's own picture
+    'ICON11100': ('stone', None),         # the 34x34 slot box behind the plain icons (uimixui SLOT)
+    'ICON10100': ('stone', None),         # the frame of the ICONs from 10000 (uimixui FRAMED, RING_ICON)
 }
 # Panels that also get a stone field: <id>F.jpg, FIELD px (3x) of the same material in the panel's mean centre colour,
 # no relief, so nine_slice fills a wide window's centre from one piece instead of repeating the 912 px centre.
@@ -82,9 +87,15 @@ def resample(im, scale):
     return out
 
 
+def chunk_ref(key):
+    """ITEMS key -> (GFF chunk kind, id): an int is a BMP, 'ICON<n>' an ICON."""
+    return ('ICON', int(key[4:])) if isinstance(key, str) and key.startswith('ICON') else ('BMP ', key)
+
+
 def ds_piece(res, pal, bmp, crop):
     import dsimg
-    im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
+    kind, n = chunk_ref(bmp)
+    im = dsimg.decode_upright(res.get(kind, n), 0, kind).to_image(pal).convert('RGBA')
     if crop == 'bbox':
         return im.crop(im.split()[3].getbbox())
     if crop and crop[0] == 'box':
@@ -131,7 +142,8 @@ def prepare(game_dir, work):
     os.makedirs(work, exist_ok=True)
     spec = {'game': game_key(res), 'scale': P, 'items': []}
     for bmp, (kind, crop) in ITEMS.items():
-        if bmp not in res.types['BMP ']:
+        kind_, n = chunk_ref(bmp)
+        if n not in res.types.get(kind_, {}):
             continue
         im = ds_piece(res, pal, bmp, crop)
         src, height = relief(im)
