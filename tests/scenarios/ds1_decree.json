@@ -1,0 +1,25 @@
+{
+  "name": "ds1_decree",
+  "about": "DS1 new-game decree (task ds1-decree-scroll): the original shows King Tectuktitlay's decree after START GAME, before the arena (DS1 capture 005). build_game.extract writes it from CINE.GFF BMA 9 frame 0 (CINE PAL 10, seal colours 161-192 from capture 005; tools/cinematics.ds1_decree) as DSDECRB/DSDECRS PNGs and the one-row DSDECREE sequence 2DA; the start area's script (build_game.new_game_decree) runs TextScreen(\"DSDECREE\") once, and TextScreen.py shows it. DSSHOWINTRO=1 plays it under the test cfg's SkipIntroVideos. Enter closes it and the game continues.",
+  "start": {
+    "pre_globals": {
+      "DSSHOWINTRO": 1
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "Global(\"DS1DECREE\",\"GLOBAL\",1)", "label": "the start area's script ran the decree block once"},
+    {"log": "\\[TextScreen\\] show DSDECREE \\(DSDECRB 960x600\\)", "label": "the decree page opens (3x at 1280x720)"},
+    {"shot": "ds1_decree"},
+    {"py": "import TextScreen\nassert TextScreen.IsOpen() and len(TextScreen._state['frames']) == 1"},
+    {"key": "enter"},
+    {"wait": 800},
+    {"log": "\\[TextScreen\\] close DSDECREE", "label": "Enter closes the decree"},
+    {"py": "import TextScreen\nassert not TextScreen.IsOpen()"},
+    {"no_log": "DSDECR.*not found|Cannot find.*DSDECR|Unable to (load|find).*DSDECREE", "label": "the page and the table are installed"},
+    {"do": "SetGlobal(\"DSDECREE_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSDECREE_OK\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"DSDECREE_OK\",\"GLOBAL\",1)", "label": "the game is unpaused and runs actions after the decree"}
+  ]
+}
