@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: comparison conditions (337 sites), lflag OR-chains first'
 description: 'The biggest DS1 todo group: `condition: comparison (...)`. About 120 of its sites are one pattern, `IF((lflag[a] || lflag[b] || ...) == N)`, assumed true today.'
 status: draft
-task_state: done
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
