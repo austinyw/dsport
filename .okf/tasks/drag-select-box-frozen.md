@@ -3,13 +3,14 @@ type: task
 title: 'Drag-select draws a frozen box in the wrong place after scrolling'
 description: 'After the view is scrolled away and back, a click-and-drag on the map draws the whole selection rectangle at once, somewhere other than under the mouse, and it does not follow the mouse; zooming changes how it misbehaves. Diagnose and fix (no Zoom Lock).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios]
 tags: [ui, input, selection]
 reads: [.okf/engine/gemrb-facts.md]
+verify: [drag_select_box, ui_portrait_column, ui_menu_buttons, ui_hotkeys, ui_window_ids, ds2_ui_portrait_column, ds2_portrait_column_hide]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T23:30:00Z
@@ -34,3 +35,6 @@ Click-and-drag on the area map draws the selection rectangle from the press poin
 
 ## Done when
 A harness scenario scrolls away and back, drags a box over two PCs at 100% and at another zoom level, and passes: the box follows the mouse (mid-drag shots) and exactly those PCs end up selected. It fails on today's main.
+
+## Result
+Result: fixed in our scripts, not the engine. Cause: the always-open portrait column (and the DS menu column once clicked) is the front window, so it gets every key; its `SetEventProxy(GameControl)` passes key presses on (`Window::OnKeyPress`) but `Window::OnKeyRelease` drops releases. After an arrow-key scroll GameControl kept `scrollKeysActive`: the view kept scrolling and `OnGlobalMouseMove` ignored the mouse, so `screenMousePos` froze and the drag box was drawn from the press point to a stale mouse point, static (probe: a 200 px mouse move read 288 px with the view drifting; on main's game the scenario reads the same area point at x 440 and 640). Fix: `DSUIMix.KeySink` puts a 0x0 button with the proxy in PORTWIN, PORTTAB and DSMENU and keeps it focused (re-focused after clicks), so presses and releases both reach GameControl (`View::KeyPress/KeyRelease`). New scenario `drag_select_box` (arrow scroll away, MoveViewPoint back, drag over PCs 1-2 at 100 % and at 90 % after two wheel notches; mid-drag and end readings of the mouse's area point plus shots; exactly PCs 1 and 2 selected): `--prove` main FAIL, branch PASS. Harness: `DSHarness.QueueRaw` (raw SDL pushes for py steps), arrow keys, `wheel`. The engine gap (proxy drops key releases; stock Container.py has the same pattern) is noted in gemrb-facts; the port no longer needs an upstream change.
