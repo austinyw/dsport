@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: real cliff geometry and terrain texture scale for the area renders'
 description: 'The pilot''s cliffs are one-quad-tall heightfield walls with a bump texture and the sand ripples read as fine stripes at 3x; give the cliffs strata, ledges and rock in geometry and tune texture scale and contrast.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: area3d-pilot
 priority: 9
 size: M
@@ -38,3 +38,6 @@ The user prefers the new shot to the pilot's.
 
 ## Open questions (user)
 1. Do you prefer `cliff_after.png` to `cliff_before.png` (the task's "Done when")? If not, what reads worst: the strata bands (too regular, too many), the cliff's colour, the ripples (still too striped, or now too soft), or the colour patches (too faint)?
+
+## User answer (2026-12-12)
+Question 1: `cliff_after.png` looks better than `cliff_before.png`; approved. Further terrain quality work goes through the painted reference ([IE area art](/reference/ie-area-art.md)) in the other area3d tasks.
