@@ -8,7 +8,7 @@ parent: gap-cond-get-status
 priority: 4
 size: M
 depends_on: []
-touches: [tools/translate, tests/scenarios]
+touches: [tools/translate/bafbuild.py, tools/translate/core.py, tests/scenarios]
 tags: [translation, ds1, gameplay]
 generated:
   by: claude-code/claude-opus-5-5

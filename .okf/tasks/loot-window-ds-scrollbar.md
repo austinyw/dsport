@@ -7,7 +7,7 @@ task_state: open
 parent: loot-window-overflow-scroll
 priority: 7
 size: S
-touches: [gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [gemrb/GUIScripts/darksun/DSLoot.py, gemrb/GUIScripts/darksun/DSUIMix.py, tests/scenarios]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5

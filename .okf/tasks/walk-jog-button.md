@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/walk-jog-toggle.md]
-touches: [gemrb/GUIScripts/darksun/]
+touches: [gemrb/GUIScripts/darksun/DSHotkeys.py, gemrb/GUIScripts/darksun/DSActionBar.py]
 tags: [ui, movement]
 generated:
   by: claude-code/claude-opus-5-5

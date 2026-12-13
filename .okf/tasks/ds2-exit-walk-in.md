@@ -7,7 +7,7 @@ task_state: open
 priority: 4
 size: S
 depends_on: [/tasks/ds2-d2rg01-exit-encounter.md]
-touches: [tools/translate, tests/scenarios]
+touches: [tools/translate/dlgbuild.py, gemrb/GUIScripts/darksun/DSHotkeys.py, tests/scenarios]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5

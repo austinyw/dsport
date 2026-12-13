@@ -8,7 +8,7 @@ parent: area3d-cliff-geometry
 priority: 9
 size: S
 depends_on: [/tasks/area3d-cliff-geometry.md]
-touches: [tools/area3d_layout.py, tools/blender/]
+touches: [tools/area3d_layout.py, tools/blender/area_scene.py]
 tags: [art, areas, blender]
 generated:
   by: claude-code/claude-opus-5-5
