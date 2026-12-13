@@ -1,0 +1,52 @@
+{
+  "name": "ds2_launcher_ammo_shot",
+  "about": "DS2 bows fire arrows (task launcher-ammo-qualifier): the Bow's launcher header (type 4) carries the arrow qualifier word (ITM ext header 0x32; with none GemRB 0.9.5 ITMImporter makes a bow header a crossbow, so Inventory::FindRangedProjectile never matched the quiver's arrows) and the Arrow's header (type 2) needs a bow (0x10 = 1) and is an arrow. A shot's damage is the launcher's (DSUN ovr4 file 0x5CE80 reads sides/dice/bonus from the attack item, the hand item for a missile attack, 0x5D73B): GemRB rolls the ammo header's dice and adds the launcher header's damage bonus, so the Arrow carries the Bow's 1d8 and no bonus, and the wooden Bow's -2 damage comes in as LauncherDmgBon. With the wooden Bow (DI00700) in the weapon slot and Arrows (DI00701) in the quiver, GetEquippedAmmunition is a quiver slot, the shot is to-hit -3 once (Generic +3 over the metal +1 Longsword DI00633, THAC0-wise; moved here from ranged-material-to-hit-once), and attacking a hostile Draxan (D1C00208, DS208) uses up arrows.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n = struct.unpack_from('<IH', b, 0x64)\n    h = ext\n    return dict(kind=b[h], launcher=b[h + 0x10], sides=b[h + 0x16], dice=b[h + 0x18], dmg=struct.unpack_from('<h', b, h + 0x1A)[0], qual=struct.unpack_from('<HHH', b, h + 0x32))\nbow, arrow = hdr('DI00700'), hdr('DI00701')\nprint('[ds2_launcher_ammo_shot] bow %s arrow %s' % (bow, arrow))\nassert bow['kind'] == 4 and bow['qual'] == (1, 0, 0), 'Bow: launcher header with the arrow qualifier %s' % (bow,)\nassert arrow['kind'] == 2 and arrow['launcher'] == 1 and arrow['qual'] == (1, 0, 0), 'Arrow: needs a bow, is an arrow %s' % (arrow,)\nassert (arrow['dice'], arrow['sides'], arrow['dmg']) == (1, 8, 0), 'Arrow: the Bow 1d8, no bonus (DSUN: the launcher damage) %s' % (arrow,)\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00633', weapon)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "Bow header carries the arrow qualifier, Arrow header the Bow's 1d8; equip the +1 Longsword"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import builtins\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nquiver = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 512)\nbuiltins.shot_sword = dict(GemRB.GetCombatDetails(1, 0)['ToHitStats'])\nbuiltins.shot_quiver = quiver\nGemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00700', weapon)\nif GemRB.GetSlotItem(1, quiver):\n    GemRB.RemoveItem(1, quiver)\nGemRB.CreateItem(1, 'DI00701', quiver, 20)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "read the longsword to-hit; Bow in the weapon slot, 20 Arrows in the quiver"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import builtins\nfrom ie_stats import *\nammo = GemRB.GetEquippedAmmunition(1)\nc = GemRB.GetCombatDetails(1, 0)\ns, b = builtins.shot_sword, dict(c['ToHitStats'])\nprint('[ds2_launcher_ammo_shot] ammo %s details %s' % (ammo, {k: c[k] for k in ('Slot', 'HitHeaderNumDice', 'HitHeaderDiceSides', 'HitHeaderDiceBonus', 'LauncherDmgBon')}), 'sword', s, 'bow', b)\nassert ammo >= 0, 'the Bow equips the quivered Arrows (GetEquippedAmmunition %s)' % ammo\nassert (c['HitHeaderNumDice'], c['HitHeaderDiceSides'], c['HitHeaderDiceBonus'], c['LauncherDmgBon']) == (1, 8, 0, -2), 'shot: 1d8 from the arrow header, the wooden Bow -2 damage %s' % (c,)\nassert (b['Weapon'], b['Generic'] - s['Generic']) == (0, 3), 'Bow + Arrows shot: the wooden Bow -3 to-hit once %s %s' % (s, b)\nbuiltins.shot_arrows = GemRB.GetSlotItem(1, builtins.shot_quiver)['Usages0']\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00208\",Player1,[120.0])')",
+      "time": 800,
+      "label": "Bow + Arrows: ammo equipped, 1d8 -2 damage, -3 to-hit once; spawn a hostile Draxan; party 999 HP"
+    },
+    {
+      "do": "Attack(\"DS208\")",
+      "who": 1
+    },
+    {
+      "wait": 9000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.shot_quiver)\nleft = it['Usages0'] if it else 0\nprint('[ds2_launcher_ammo_shot] arrows %d -> %d' % (builtins.shot_arrows, left))\nassert left < builtins.shot_arrows, 'shooting used up arrows (%d -> %d)' % (builtins.shot_arrows, left)",
+      "label": "the shots used up arrows"
+    },
+    {
+      "combat": {
+        "target": "Draxan",
+        "min_count": 1
+      },
+      "label": "Player1 shot at the Draxan"
+    }
+  ]
+}
