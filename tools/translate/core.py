@@ -403,6 +403,10 @@ REG_REGION = 4                    # gname[4], the current region: static while t
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
+# (chunk, n) -> the one constant GPL chunk `chunk` ever copies into lstr[n] (scan_constants). Only a fallback
+# for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
+# nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
+LOCAL_STR_CONST = {}
 
 
 def scan_constants(gpldata, field_types):
@@ -418,11 +422,15 @@ def scan_constants(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
-                        and ins.args[0][1] == 'gstr':
+                        and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
-                    seen.setdefault(('gstr', ins.args[0][2]), set()).add(src[1] if src[0] == 'str' else object())
+                    key = ('gstr', ins.args[0][2]) if ins.args[0][1] == 'gstr' else (tag, num, ins.args[0][2])
+                    seen.setdefault(key, set()).add(src[1] if src[0] == 'str' else object())
+    one = {k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)}
     GLOBAL_CONST.clear()
-    GLOBAL_CONST.update({k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)})
+    GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
+    LOCAL_STR_CONST.clear()
+    LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
     return dict(GLOBAL_CONST)
 
 
@@ -2318,6 +2326,23 @@ def formula(e, env, chunk):
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
                 raise Untranslatable(f'comparison {gpl_text(e)}')
+            if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
+                    and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
+                # `(a || b || c) == 0`: a && / || chain is 0 or 1 (static's ops), so the comparison is the
+                # chain itself, its negation or a constant (rgn05 GPL 88@0x034b, task gap-cond-lflag-or-chain)
+                at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+                if at0 == at1:
+                    return ('const', at0)
+                f = formula(s, env, chunk)
+                return f if at1 else simplify(('not', f))
+            if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
+                    and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
+                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
+                # (GPL 134@0x0270)
+                f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
+                            env, chunk)
+                return simplify(('not', f)) if op == '==' else f
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
@@ -2967,6 +2992,8 @@ def print_text(e, env, chunk):
     v = static(e, env, chunk)
     if isinstance(v, str):
         return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and e[1] == 'lstr' and (chunk, e[2]) in LOCAL_STR_CONST:
+        return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
