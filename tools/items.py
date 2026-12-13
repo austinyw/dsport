@@ -97,6 +97,12 @@ LORE_PER_PLUS = 25
 # (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
 # preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
 WIZARD_SCROLL = 96
+# DS1 psionic power items (task psionics-power-items; psionics.md "Items", 91F7:03D0): IT1R row 99, special 6, the
+# quantity is the power's SPIN id (11 records 1419-1430). Read, one teaches its power at rank 1 or raises a known one
+# a rank, and is used up. The port types them as potions (POTION, so the inventory offers Use) and lists them in
+# DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
+POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
+PSI_IDS = range(139, 173)
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -252,6 +258,22 @@ def scroll_spell(game, rec):
         return None
     sid = rec['quantity']
     return sid if sid in spells.SPELLS and spells.SPELLS[sid][1] == spells.WIZARD else None
+
+
+def power_item(game, rec):
+    """The DS1 psionic power id a power item teaches, or None."""
+    if getattr(game, 'ds2', False) or rec['item_index'] != POWER_ITEM or rec['quantity'] not in PSI_IDS:
+        return None
+    return rec['quantity']
+
+
+def power_header(pid, icon):
+    """The Use header of a power item: on the user (GUIINV.py handles the inventory's Use itself; a raw use gives
+    the power, opcode 171) once, then the item vanishes."""
+    use = bytearray(ext_header(3, 3, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    use[0x0C] = 5                                            # the user
+    struct.pack_into('<HH', use, 0x22, 1, 1)                 # 1 charge, the item vanishes when used
+    return bytes(use), [effect(171, 0, 0, timing=1, target=1, res=f'DSPS{pid}')]
 
 
 def scroll_headers(sid, icon):
@@ -534,6 +556,7 @@ def convert(game, records, out_dir, strref, report=None):
     ds2 = bool(getattr(game, 'ds2', False))
     renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
         if bt is None or bt.scenery:
@@ -561,6 +584,9 @@ def convert(game, records, out_dir, strref, report=None):
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
+        pid = power_item(game, rec)
+        if pid is not None:
+            itype = POTION
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
         priceless = rec['value'] in PRICELESS
@@ -603,9 +629,15 @@ def convert(game, records, out_dir, strref, report=None):
             name = f'Scroll: {spells.SPELLS[sid][0]}'
             usability = rules.PRESERVER_ONLY_USE
             exts += scroll_headers(sid, F.resref(icon))
+        if pid is not None:
+            exts.append(power_header(pid, F.resref(icon)))
+            powers[itm_name(rdff)] = f'DSPS{pid}'
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + (hit_fx if bt.is_weapon else [])
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
+        if pid is not None:
+            text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
+                    + text)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
         unid, lore = None, 0
@@ -627,6 +659,9 @@ def convert(game, records, out_dir, strref, report=None):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    if powers:
+        lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
