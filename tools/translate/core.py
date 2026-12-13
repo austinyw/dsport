@@ -2334,6 +2334,9 @@ def formula(e, env, chunk):
                 if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed
                     return ('const', True)
                 return ('lit', f'RandomNum({rnd},{rv + 1})')
+            rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
+            if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
+                return rand_test(rl[0], '==', rv - rl[1])
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
