@@ -7,7 +7,7 @@ task_state: proposed
 parent: area3d-pilot
 priority: 8
 size: M
-depends_on: [/tasks/area3d-pilot.md]
+depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
 touches: [tools/blender/, tools/area3d_layout.py, art/]
 tags: [art, areas, blender, ds1]
 generated:

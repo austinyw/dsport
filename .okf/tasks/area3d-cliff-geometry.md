@@ -7,7 +7,7 @@ task_state: needs-user
 parent: area3d-pilot
 priority: 9
 size: M
-depends_on: [/tasks/area3d-pilot.md]
+depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
 touches: [tools/blender/]
 tags: [art, areas, blender]
 verify_none: 'art only (D1RG02 render and the scene script); judged by the user from the before/after shots, no behaviour to test'

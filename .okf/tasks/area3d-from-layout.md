@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 8
 size: M
-depends_on: [/tasks/area3d-pilot.md]
+depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
 touches: [tools/blender/, art/]
 tags: [art, areas, blender]
 generated:
