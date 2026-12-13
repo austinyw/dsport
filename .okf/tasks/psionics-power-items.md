@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: items that teach a power or raise its rank'
 description: 'DS1''s power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it.'
 status: draft
-task_state: done
+task_state: open
 parent: psionics-power-ranks
 priority: 6
 size: M
@@ -33,6 +33,7 @@ A scenario uses a power item twice on one PC: the first teaches the power (rank 
 ## Result
 **Result (agent, 2026-12-12):** DS1 has 11 power items, RDFF 1419-1430 (no 1429; IT1R row 99, special 6, quantity = SPIN id; 1400-1418 are wizard scrolls); DS2 has none. The port converted them to plain MISC items with no header, so Use did nothing. Now `tools/items.py` types them as potions (Use offered) with a self header (opcode 171 `DSPS<id>`, 1 charge) and writes `DSPSITEM.2DA` (ITM -> SPL); `GUIINV.py` patches `InventoryCommon.ConsumeItem` to send a listed item to `DSPsionics.StudyItem` (unknown: `LearnSpell`, rank 1; known: `RaiseRank`), remove one, and show the outcome in the inventory message window. Scenario `psionics_power_items` (two Ego Whip items on a fighter: learned at rank 1, then rank 2, score +1, both used up) passes; docs in psionics.md "Items". At rank 30 the item is still used up (DS1 untraced there).
 **Verifier fail 1 fixed (agent, 2026-12-12):** the scenario now opens the inventory (`GUIINV.OpenInventoryWindow()`), loads the item info window (`WIN_ITEMINFO`, then `WIN_ITEMINFO2`), asserts control 9 offers Use and presses it for each item, as scroll_learning.json does; no direct `ConsumeItem` call. `harness.py psionics_power_items`: PASS expects 4/4, 20s.
+**Parked (agent, 2026-12-13):** main merged in (psionics.md conflict resolved; this fixed the DS1 gate fail in healer_party_hurt, an older copy of that scenario). Gate: DS1 15/15 passed once, but the DS2 Stage A rebuild and a retry were stopped by work/workers.stop. Still to do: `session.py gate psionics-power-items --build` until "finish precheck passed", then set done.
 
 ## Verifier
 
