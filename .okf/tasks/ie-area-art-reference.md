@@ -3,7 +3,7 @@ type: task
 title: 'Reference: export every classic IE game''s area backgrounds as PNGs (the painted look the area renders aim for)'
 description: 'Read-only export of the full area background (WED + TIS stitched) of BG1, BG2, PST, IWD and IWD2 (GOG, E:\games) into extract/ie/<game>/areas/, with a contact sheet per game and a reference page, so sessions working on area3d see the painting quality the user wants.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -36,3 +36,6 @@ The area3d renders (see [area3d-pilot](/tasks/area3d-pilot.md): "a lot of missin
 
 ## Done when
 Every classic game's area backgrounds are exported (counts in the result match the WED counts, minus any WED without a TIS, listed), the contact sheets exist, and the reference page is linked from the area3d tasks.
+
+## Result (2026-12-12)
+Result: all five classic games exported by `tools/ie_area_export.py` into `extract/ie/<game>/` (5.1 GB, ~100 s for all five in parallel): BG1 308/310 day + 9/9 night (AR1010: dangling key entry, AR7200: no TIS), BG2 336/349 + 14/14 (13 `XR*` WEDs live in `progtest.bif`/`ProgTes2.bif`, not shipped by GOG), PST 123/123, IWD 173/173, IWD2 116/116; plus minimap MOS and LM/HT/SR PNGs, contact sheets (5/6/2/3/2) and `index.json` per game. Water/lava overlays are composited under the green colour key (0 key-green pixels left in any image). Reference page `.okf/reference/ie-area-art.md` (counts, regeneration, curated areas with what to notice), linked as `reads:` from area3d-pilot-plants, area3d-cliff-geometry, area3d-from-layout and area3d-pilot-landmarks. Not done: a side-by-side with NearInfinity (user-run GUI); checked instead by size = tiles x 64, a full-res seam crop of BG2 AR1700 and the AR0602/AR0700 thumbnails.

@@ -10,6 +10,7 @@ size: M
 depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
 touches: [tools/blender/]
 tags: [art, areas, blender]
+reads: [.okf/reference/ie-area-art.md]
 verify_none: 'art only (D1RG02 render and the scene script); judged by the user from the before/after shots, no behaviour to test'
 generated:
   by: claude-code/claude-opus-5-5
