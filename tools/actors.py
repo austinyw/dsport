@@ -353,7 +353,8 @@ def on_hit_effects(m):
     return '0123456789ABCDEFGHIJK'[code], names, fx
 
 
-GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
+GEN_HUMANOID, GEN_UNDEAD, GEN_MONSTER = 1, 4, 255   # GemRB general.ids HUMANOID / UNDEAD / MONSTER (CRE 0x271,
+# effect match type 3)
 # a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
 # "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
 # (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
@@ -378,14 +379,16 @@ NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shama
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
-    (rabbit.cre: 0)."""
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
+    template's (rabbit.cre: 0). Any other monster is MONSTER, not 0: GemRB's opcode 100 Protection:Creature takes a source
+    stat of 0 as matching any value (EffectQueue::HasOpcodeWithParamPair), so with GENERAL 0 every animal and monster
+    would lose sight of a creature under Invisibility to Undead (GENERAL 4; ds1-level1-priest-spell-effects)."""
     race = m.get('race') if m else None
     if race == UNDEAD_RACE:
         return GEN_UNDEAD
     oid = m.get('rdff_id') if m and not ds2 else None
     person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
-    return GEN_HUMANOID if person else None
+    return GEN_HUMANOID if person else GEN_MONSTER if m else None
 
 
 def ds_ac(ac):
