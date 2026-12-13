@@ -574,7 +574,9 @@ def convert(game, records, out_dir, strref, report=None):
         dmg_type = IE_DAMAGE.get(bt.dmg_bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
         exts = []
         if bt.is_weapon:
-            hit = weapon_to_hit(bt, rec)
+            # a shot's to-hit is the launcher's only (DS1 612E:1359, DS2 ovr4 0x5C6FA: the attack item is the
+            # hand slot's; the ammo, found by 612E:1FCF / ovr4 0x5D3BA, sets only the magic level): ammo gets none
+            hit = 0 if bt.placement == 11 else weapon_to_hit(bt, rec)
             bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
             hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
             dmg = bt.mod + rec['bonus'] + material_damage(bt, rec)
