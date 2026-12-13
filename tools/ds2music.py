@@ -15,7 +15,8 @@ Playlists written (ds2*.mus; GemRB has one day/night slot and one battle slot pe
             class-2 songs (region-matched records, else the 0xFF ones; user decision 2026-12-02 to
             keep tracks 22-36), then back to the theme.
   ds2b<c>   combat, bucket C = 1 low, 2 mid, 3 high: that bucket's class-3 songs in turn.
-  ds2title  track 02 (song 1, after the startup cinematic).
+  ds2title  track 02 (song 1, after the startup cinematic); also written as theme.mus, the
+            start-menu playlist the shared darksun Start.py loads (not a songlist.2da row).
   ds2fli<n> the cinematic n.FLI: track n + 36.
 
 `python tools/ds2music.py <DS2 dir> <music dir>` writes them; `--selftest` checks the table and
@@ -95,6 +96,9 @@ def mus_text(tracks: list) -> str:
     return '\n'.join(lines) + '\n'
 
 
+TITLE_ALIAS = 'theme'                      # start-menu playlist name Start.py loads (ds2-start-menu-music)
+
+
 def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
     """Write every ds2*.mus into music_dir and copy the tracks they use to music_dir/DS2/."""
     recs = parse_dj(open(os.path.join(ds2_dir, 'DJ.DAT'), 'rb').read())
@@ -113,6 +117,10 @@ def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
     for name, ts in pls.items():
         with open(os.path.join(music_dir, name + '.mus'), 'w', encoding='ascii', newline='\n') as f:
             f.write(mus_text(ts))
+    # the shared darksun Start.py plays theme.mus on the start menu (DS1 ships one): DS2's is ds2title.
+    # Not a playlist of plan(), so songlist.2da rows stay as they are.
+    with open(os.path.join(music_dir, TITLE_ALIAS + '.mus'), 'w', encoding='ascii', newline='\n') as f:
+        f.write(mus_text(pls['ds2title']))
     return pls
 
 
