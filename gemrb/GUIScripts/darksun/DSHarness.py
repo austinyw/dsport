@@ -906,7 +906,7 @@ def DoOnArea(cur, now):
 # ---------------------------------------------------------------- triggers
 
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
-_RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
+_RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum(LT|GT)?\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
 _RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
 _LOCALS = re.compile(r'(!?)\s*Global(GT|LT)?\(\s*"([^"]+)"\s*,\s*"LOCALS"\s*,\s*(-?\d+)\s*\)', re.I)
 _actor_ids = {}  # script name (lower case) -> global ID, found by SpeakerID
@@ -1015,7 +1015,9 @@ def Eval(lines):
 		# read the speaker's and put in the result.
 		lines = [_LOCALS.sub(_speaker_locals, ln) for ln in lines]
 	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
-		lines = [_RANDOMNUM.sub(r'\1Global("%s","GLOBAL",\2)' % RAND_PIN, ln) for ln in lines]
+		# RandomNumLT/GT(n,j) is `roll % n < / > j - 1`; pinned, roll % n is DSRAND - 1 (dsrc.pin_random)
+		lines = [_RANDOMNUM.sub(lambda m: '%sGlobal%s("%s","GLOBAL",%s)' % (m.group(1), (m.group(2) or "").upper(),
+		         RAND_PIN, m.group(3)), ln) for ln in lines]
 	i = 0
 	while i < len(lines):
 		ln = lines[i].strip()
