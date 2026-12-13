@@ -3,7 +3,7 @@ type: task
 title: 'Refuse an item move above the DS1 max press ("Too heavy a load to carry")'
 description: 'DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it.'
 status: draft
-task_state: done
+task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/ds-encumbrance-rule.md]
@@ -47,3 +47,9 @@ Reasons: The carry_refusal scenario drives the refusal by calling the wrapped `G
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/carry_refusal.json`; no existing scenario changed.
 - check-todo-delta: n/a - This is a GUIScripts and items-table task, not a ds1_/ds2_ translator change.
 - check-followups: pass - The only new task file, `.okf/tasks/ds1-carry-sum-decode.md`, covers decoding the DSUN.EXE sum and the +0x0e word, which the task's Approach mentions but its "Done when" does not require.
+
+## Finish
+
+### Finish refusal 1 (2026-12-13)
+
+Reason: REFUSED conflict tools/items.py ds-carry-refusal: merge conflict in tools/items.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging tools/items.py CONFLICT (content): Merge conflict in tools/items.py Automatic merge failed; fix conflicts and then commit the result.
