@@ -1,6 +1,7 @@
 {
   "name": "party_death_load_game",
   "about": "The death screen's Load game (task ds-party-death-followup): the game saves (DSHarness.SaveAs, DS_LOADTEST=7), sets DS_LOADTEST=3 and kills every PC; the death screen (DSDEATH) lists Load game because a save exists; pressing it quits to the start menu, where Start.OnLoad opens its load view at once (DSOpenLoad) with the save first; pressing Load (control 6) restores DS_LOADTEST=7 and a living party, with no death screen. Shots: death_load_screen, death_load_view.",
+  "covers_existing": "ds-party-death-followup added coverage only: the Load game button and Start's DSOpenLoad view were already in main (ds-party-death-screen) but never ran in a scenario",
   "start": {
     "area": "D1RG26",
     "pos": [4504, 4280],
