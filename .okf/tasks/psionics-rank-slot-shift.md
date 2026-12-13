@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: keep power ranks with their PC when party slots shift'
 description: 'DSPsionics stores ranks as GLOBAL DSPR<party slot>_<power>; GemRB''s opcode 134 petrification (the port''s Prismatic Spray / Wall) runs LeaveParty and shifts the later members down a slot, so their ranks (and DSDeathBand''s DSKO_N<slot>) then belong to another PC.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-pregen-ranks
 priority: 7
 size: S

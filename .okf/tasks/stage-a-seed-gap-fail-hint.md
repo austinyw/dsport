@@ -3,7 +3,7 @@ type: task
 title: 'Flag gate fails that come from a seeded Stage A older than the fork'
 description: 'When a seeded worktree''s gate fails a scenario that a merge between the seed''s Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression.'
 status: draft
-task_state: proposed
+task_state: open
 parent: stage-a-seed-share-check
 priority: 3
 size: S

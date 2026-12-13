@@ -3,11 +3,11 @@ type: task
 title: 'DS2: give Invisibility to Undead, Protection from Evil and Shillelagh their effects'
 description: 'DS2 121, 123, 127 are still castable stubs (spells.NONE); DS1 now has them, but DS2 needs its own conditions (54, 75) traced in DS2.EXE and its own club (DS2 RDFF 30024 is an arrow).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-level1-priest-spell-effects
 priority: 6
 size: M
-depends_on: [ds1-level1-priest-spell-effects]
+depends_on: [/tasks/ds1-level1-priest-spell-effects.md]
 touches: [tools/spells.py]
 tags: [ds2, spells, fidelity]
 generated:

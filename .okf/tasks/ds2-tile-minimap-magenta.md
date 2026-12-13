@@ -3,7 +3,7 @@ type: task
 title: 'Find the source of stray magenta pixels in DS2 minimaps drawn from the tiles'
 description: 'Several DS2 minimaps made from the tile map (no automap picture) hold a few magenta pixels (D2RG36 115, D23A11 5, D2RG3A/38/39/3E, D23907 2-5); find whether the tiles really use magenta slots and fix or document it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-automap-magenta-repaint
 priority: 8
 size: S

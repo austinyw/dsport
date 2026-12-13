@@ -7,7 +7,7 @@ task_state: open
 parent: ds-party-death-screen
 priority: 6
 size: S
-depends_on: [ds-party-death-screen]
+depends_on: [/tasks/ds-party-death-screen.md]
 touches: [gemrb/GUIScripts/darksun/DSDeathScreen.py, gemrb/GUIScripts/darksun/Start.py, tests/scenarios]
 tags: [ds1, ds2, gui]
 generated:

@@ -3,7 +3,7 @@ type: task
 title: 'DS2: two-weapon to-hit bonus for DEX 1-5 non-rangers'
 description: 'DSUN gives a non-ranger who wields two melee weapons +max(0, -DEX reaction adj) to hit (+1..+6 at DEX 5..1); the port applies no two-weapon change. Only a custom half-giant with DEX 3-5 can meet it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-attack-routine-conditions
 priority: 9
 size: S

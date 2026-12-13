@@ -3,7 +3,7 @@ type: task
 title: 'Launchers never find their ammo: set the bow/sling header''s arrow/bullet qualifier'
 description: 'items.ext_header writes the arrow/bolt/bullet words (ext header 0x2A-0x2F) only for ammo headers (kind 2); a launcher header (kind 4) gets all zero, and GemRB 0.9.5 then makes it a crossbow (ITMImporter: no qualifier + ITEM_AT_BOW -> PROJ_BOLT). So a Bow or Sling never equips Arrows or Bullets; the shot uses the launcher header alone and consumes no ammo.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ranged-material-to-hit-once
 priority: 2
 size: S

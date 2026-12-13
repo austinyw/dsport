@@ -3,7 +3,7 @@ type: task
 title: 'D1RG08: a dialog opened at the rope spot never ends and runs no transition actions'
 description: 'The rope climb (S21083F0) cannot complete: after any reply the dialog stays in GS_DIALOG and its actions (GF093, LeaveAreaLUA to D1RG2D) never run.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: S
 parent: gap-area-object-triggers

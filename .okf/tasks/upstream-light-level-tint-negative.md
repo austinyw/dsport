@@ -3,7 +3,7 @@ type: task
 title: 'GemRB: Map::GetLightLevel goes negative (as unsigned) under a night, dusk or dream tint'
 description: 'GetLightLevel subtracts the global tint from the lightmap colour without clamping, so dark spots at night, dusk or in dream areas return a negative sum as a huge unsigned. Its only caller, Actor::TryToHide, then gives up to about 2 x skill (after upstream-hide-light-unsigned-wrap) and, in IWD2, a certain first hide.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-hide-light-unsigned-wrap
 priority: 7
 size: S

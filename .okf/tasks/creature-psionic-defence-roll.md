@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionic attacks: pass the kept check roll to the psionic defence'
 description: 'A monster''s psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-psionic-defence
 priority: 6
 size: S

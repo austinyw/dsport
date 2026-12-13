@@ -3,7 +3,7 @@ type: task
 title: 'Loot window: DS stone scroll bars instead of the demo gold ones'
 description: 'The loot window scroll bars (controls 52/53) use the demo pack gold scroll bar art. The store uses the DS stone one (DSSCRL). Give the loot window the same.'
 status: draft
-task_state: proposed
+task_state: open
 parent: loot-window-overflow-scroll
 priority: 7
 size: S

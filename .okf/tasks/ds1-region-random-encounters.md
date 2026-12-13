@@ -3,7 +3,7 @@ type: task
 title: 'DS1: check the region-entry random encounters (GPL 98) now that they run'
 description: 'GPL 98 (called by region MAS inits, `RAND(99) < gnum[77]`) was skipped until gap-cond-get-status; check what its translated blocks spawn and that they behave, and why each region BAF grew ~200-290 KB.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-get-status
 priority: 4
 size: M
