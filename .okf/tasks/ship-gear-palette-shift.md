@@ -3,7 +3,7 @@ type: task
 title: 'ship: cherry-pick GemRB #2649 (gear parts colour from their own stat bytes)'
 description: 'The merged upstream gear-palette fix (#2649, 282f8c040) is not on the ship branch yet; sprite3d-gear-steel-flag-drop dropped the port workaround, so ship-install shows rendered gear pale until it is cherry-picked.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 6
 size: S
 parent: sprite3d-gear-steel-flag-drop
@@ -48,5 +48,5 @@ and no workers running:
    `2b85ebaa2`.
 2. `harness.py --all` and `harness.py --all --ds2` on main's game.
 3. Add `2b85ebaa2` (#2649) to "The ship build" in [Building GemRB from source](/reference/gemrb-source-build.md).
-Question for the user: set this task back to `open` (as for ship-dim-spoken-choices) so an interactive session takes
-steps 1-3?
+User answer (2026-12-12): yes, set back to `open`; an interactive session (no workers, no GemRB running) takes
+steps 1-3.
