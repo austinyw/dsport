@@ -1810,7 +1810,11 @@ def dispatch_guard(letter, kind, rng, host):
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
             return calm + ['See(Player1)', f'Range(Player1,{r})']
-        return calm + ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+        # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
+        # running the old area while a party member is still in it, so a PC that just travelled away "left
+        # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
+        # D1RG2D, which then never ended (task d1rg08-rope-spot-dialog-stuck)
+        return calm + ['InMyArea(Player1)', 'OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet

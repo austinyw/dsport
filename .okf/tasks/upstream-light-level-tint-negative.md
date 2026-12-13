@@ -3,11 +3,12 @@ type: task
 title: 'GemRB: Map::GetLightLevel goes negative (as unsigned) under a night, dusk or dream tint'
 description: 'GetLightLevel subtracts the global tint from the lightmap colour without clamping, so dark spots at night, dusk or in dream areas return a negative sum as a huge unsigned. Its only caller, Actor::TryToHide, then gives up to about 2 x skill (after upstream-hide-light-unsigned-wrap) and, in IWD2, a certain first hide.'
 status: draft
-task_state: proposed
+task_state: done
 parent: upstream-hide-light-unsigned-wrap
 priority: 7
 size: S
 touches: []
+verify_none: decision only (no PR); no game file, tool or scenario changes
 tags: [upstream, thief, rules]
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,3 +29,9 @@ generated:
 
 ## Done when
 An upstream PR (work task + `-submit` task) or a recorded decision not to.
+
+## Result (2026-12-12): decision, no upstream PR
+Out of port scope (memory "Upstream: port scope only"): no Dark Sun area ever has a global tint, so `GetLightLevel` never subtracts one in the port.
+- Engine (ship tree `core/Game.cpp:2220-2237` `Game::GetGlobalTint`): DreamTint only with `AF_DREAM` (8) in the area flags; Night/DuskTint only with `AT_OUTDOOR|AT_DAYNIGHT` (1|2) and no `AT_EXTENDED_NIGHT`, or `AT_PST_DAYNIGHT` (0x400) with PST state flags; weather tint also needs `AT_OUTDOOR`.
+- Port areas: `tools/ie/formats.py:172` defaults `area_type` to `AT_CITY|AT_CAN_REST_INDOORS` (0x88) and `flags` to 0; `build_game.py:223` only clears 0x80. All 173 area sources (`grep -hE '^(area_type|flags):' work/ds{1,2}/src/areas/*.yaml | sort | uniq -c`): 141 x `area_type: 136`, 32 x `area_type: 8`, 173 x `flags: 0`. No port tool or translated script sets area flags or type at runtime (grep of `tools/` for SetAreaFlags/SetAreaType/ChangeAreaFlags/AreaType: only the upstream test `gemrb_rest_dream_test.py`).
+- So `GetGlobalTint` returns nullptr in every port area and `GetLightLevel` returns the plain lightmap value (0-100). Reconsider only if a port area ever gets `AT_OUTDOOR|AT_DAYNIGHT` or `AF_DREAM`.

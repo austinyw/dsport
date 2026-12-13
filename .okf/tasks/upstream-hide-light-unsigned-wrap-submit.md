@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GemRB: hiding on a dark spot always succeeds (unsigned wrap in TryToHide)'
 description: 'The user pushes pr-hide-light-unsigned-wrap and opens the issue and PR prepared by upstream-hide-light-unsigned-wrap; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-hide-light-unsigned-wrap
 priority: 6
 size: XS
@@ -25,3 +25,6 @@ The PR for `pr-hide-light-unsigned-wrap` is open on github.com/gemrb/gemrb, with
 ## Steps
 1. Rebase `pr-hide-light-unsigned-wrap` (D:\Downloads\gemrb\gemrb-wt\pr-hide-light-unsigned-wrap, one commit) onto current `upstream/master`, push it to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\pr-hide-light-unsigned-wrap.md` ("Issue" part), then the PR from its "PR" part with `Fixes #<issue>`.
 2. A short session checks both against the draft and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+## Result (2026-12-12)
+Rebased onto upstream/master `79e5d0085` (head `a8370210f`, lint 0 findings), submitted by the user: issue https://github.com/gemrb/gemrb/issues/2682, PR https://github.com/gemrb/gemrb/pull/2683; links recorded in [GemRB reference](/reference/gemrb-reference.md).

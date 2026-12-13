@@ -8,7 +8,7 @@ priority: 8
 size: M
 parent: sprite3d-image-to-mesh
 depends_on: [/tasks/sprite3d-image-to-mesh.md, /tasks/art-concept-sheets-pick.md]
-touches: [tools/blender/]
+touches: [tools/blender/mesh_to_figure.py]
 tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5

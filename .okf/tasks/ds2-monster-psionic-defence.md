@@ -3,7 +3,7 @@ type: task
 title: 'DS2 monster psionic powers: the psionic defence'
 description: 'The DS2 monster powers with a psionic secondary type (spells.MONS_PSI, e.g. 300 Psionic Blast) skip the psionic defence the party powers now meet; trace whether DS2.EXE rolls it for them and port it if so.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-psionic-defence
 priority: 6
 size: S

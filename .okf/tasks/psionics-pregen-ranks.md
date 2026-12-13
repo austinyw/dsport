@@ -10,7 +10,7 @@ size: M
 depends_on: [/tasks/psionics-power-ranks.md]
 touches: [tools/pregens.py, gemrb/GUIScripts/darksun/SetupGame.py]
 tags: [psionics, pregens]
-verify_none: findings only (docs); no game file, tool or scenario changes: every pregen is rank 1, so parties.txt, dspregen.2da and SetupGame.py stay as they are
+verify_none: 'findings only (docs); no game file, tool or scenario changes: every pregen is rank 1, so parties.txt, dspregen.2da and SetupGame.py stay as they are'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T12:00:00Z

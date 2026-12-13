@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Anti Magic Shell and Disjunction (condition 4)'
 description: 'Port DS2 spells 69 Anti Magic Shell and 108 Mordenkainen''s Disjunction (effect byte 4, condition 4), with DSUN''s rule that a shelled attacker loses its weapon enchantment to-hit and either side shelled loses the damage enchantment.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-attack-routine-conditions
 priority: 8
 size: M

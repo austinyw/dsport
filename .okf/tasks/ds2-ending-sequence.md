@@ -7,7 +7,7 @@ task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/ds2-temple-statues.md]
-touches: [tools/translate/, tests/scenarios/]
+touches: [tools/translate/core.py, tools/translate/actions.py, tests/scenarios/]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5

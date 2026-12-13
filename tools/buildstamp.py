@@ -279,6 +279,46 @@ def seeded_own(a, cur, da, lay=paths.DS1):
     return seed['fork'], [p for p in da if cur.get(p) != fork.get(p)]
 
 
+def seed_gap(lay=paths.DS1):
+    """For a worktree whose Stage A is still the one seeded from main: (the seeded stamp's commit, {scenario name:
+    (commit, Stage A input)}) for each scenario that a first-parent commit of main between that Stage A and the
+    branch's fork changed together with a tools/ file that Stage A read (its stamp's `files`). Such a scenario can
+    fail only because the seeded Stage A predates that tools/ change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
+    still trusts the seed, since judging it against the fork would undo most seeds. None when not seeded, rebuilt
+    since, or git cannot tell."""
+    a = _read(lay.stamp_a)
+    seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
+    if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
+        return None
+    inputs = {p for p in a.get('files', {}) if p.startswith('tools/')}
+    try:   # merges diffed against their first parent: what the merge brought into main
+        log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
+                   f'{seed["from"]}..{seed["fork"]}')
+    except RuntimeError:
+        return None
+    gap = {}
+    for chunk in reversed(log.split('\x00')[1:]):          # oldest first: the first commit that changed it is named
+        lines = [l for l in chunk.splitlines() if l]
+        commit, names = lines[0], lines[1:]
+        tools = [p for p in names if p in inputs]
+        if not tools:
+            continue
+        for p in names:
+            if p.startswith('tests/scenarios/') and p.endswith('.json'):
+                gap.setdefault(posixpath.splitext(posixpath.basename(p))[0], (commit, tools[0]))
+    return seed['from'], gap
+
+
+def seed_gap_lines(failed, lay=paths.DS1):
+    """`stale seed: ...` lines for the scenarios of `failed` in seed_gap(lay), and their names."""
+    sg = seed_gap(lay)
+    if not sg:
+        return [], []
+    frm, gap = sg
+    hit = [n for n in failed if n in gap]
+    return [f'stale seed: {n} changed in {gap[n][0]} with {gap[n][1]}; Stage A is from {frm}' for n in hit], hit
+
+
 def _write(p, data):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w', encoding='utf-8', newline='\n') as f:

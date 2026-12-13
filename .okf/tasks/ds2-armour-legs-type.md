@@ -3,7 +3,7 @@ type: task
 title: 'DS2: body armours typed LEGS'
 description: 'Seven DS2 armours (Armor, Chain/Ring/Brigandine/Scale Armor, +3 Chain Armor) get item type 39 (LEGS) from their placement; check whether DS2 placement 10 means body armour and map it to ARMOR if so.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items3d-icons-ds2
 priority: 6
 size: S

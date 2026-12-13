@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/ds-encumbrance-rule.md]
-touches: [gemrb/GUIScripts/darksun/]
+touches: [gemrb/GUIScripts/darksun/GUIINV.py]
 tags: [rules, inventory]
 generated:
   by: claude-code/claude-opus-5-5

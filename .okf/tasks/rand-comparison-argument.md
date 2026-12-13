@@ -3,7 +3,7 @@ type: task
 title: 'DS1: RAND with a comparison as its argument (5 sites)'
 description: 'Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND".'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-get-status
 priority: 6
 size: S

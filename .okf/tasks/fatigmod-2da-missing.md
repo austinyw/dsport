@@ -7,7 +7,7 @@ task_state: open
 parent: ds1-scroll-spell-scenarios
 priority: 4
 size: S
-touches: [tools]
+touches: [gemrb/override/fatigmod.2da, tools/spells.py]
 tags: [logs, rules]
 generated:
   by: claude-code/claude-opus-5-5

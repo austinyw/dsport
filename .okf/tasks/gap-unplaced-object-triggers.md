@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: ATTACK/INLOS/LOOK/USE triggers on objects placed in no region (16 sites)'
 description: 'What is left of the "no GemRB event for this trigger on a area" group after item USE got the inventory [Use] button.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: gap-area-object-triggers

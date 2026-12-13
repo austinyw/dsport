@@ -7,7 +7,7 @@ task_state: open
 parent: note-window-paper-frame
 priority: 7
 size: M
-touches: [gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [gemrb/GUIScripts/darksun/DSNote.py, gemrb/GUIScripts/darksun/DSDialogUI.py, tests/scenarios]
 tags: [ui, art, ds1]
 generated:
   by: claude-code/claude-opus-5-5
