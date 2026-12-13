@@ -3,7 +3,7 @@ type: task
 title: 'DS1: King Tectuktitlay''s decree page after START GAME'
 description: 'Show the decree page of DS1 capture 005 (CINE.GFF BMA 9 frame 0, a baked image) once after START GAME, before the arena, as a TextScreen.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: note-window-paper-frame
 priority: 7
 size: M
@@ -30,6 +30,8 @@ Show King Tectuktitlay's decree (DS1 capture 005: parchment, "By order of the Mi
 - TextScreen.py skips every 2DA sequence (not only multi-row ones) under SkipIntroVideos unless DSSHOWINTRO is set, so suite scenarios never stop at the page.
 - Scenario `ds1_decree`.
 - Follow-up: the rest of DS1's intro, [ds1-intro-cinematic](/tasks/ds1-intro-cinematic.md).
+
+**Result (agent, 2026-12-13):** done. A new DS1 game opens on the decree page (3x, 960x600 at 1280x720; the harness shot matches capture 005), Enter/click/Esc or 15 s closes it and the start area's script goes on. `ds1_decree` and `cinematic_screen` pass.
 
 ## Justification
 The user likes the paper/scroll frames for text (2026-12-04); this is DS1's one decree-style text, and the original shows it on every new game.
