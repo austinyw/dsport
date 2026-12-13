@@ -32,10 +32,12 @@ from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots
 
-DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
+# 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
+# dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
+DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'rabb', 'riddler', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
 DS2_START_GOLD = 5000                                   # DS2's new-game party gold: DSUN.EXE file 0x812FF (ds2-start-hp-gold-source)
@@ -299,6 +301,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
             missing = []
             # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
@@ -698,6 +701,11 @@ def compile_game(lay=paths.DS1):
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
+    p = os.path.join(lay.ovr, 'itemdial.2da')
+    if os.path.isfile(p):
+        text = open(p).read().replace(bafbuild.ITEM_USE_LABEL, str(strref('Use')))
+        open(p, 'w', newline='\n').write(text)
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string text as an
     # entry header ("Invalid seek position" errors). A TLK short of it (DS1) is padded with empty entries.
     strref.pad_reserved(9400)
@@ -802,9 +810,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB_DATA}\n'
+            f'GemRBPath={paths.GEMRB_CFG_DATA}\n'      # GEMRB_DATA, or its /app path for a Flatpak GemRB
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={GEMRB_PLUGINS}\n'
+            f'PluginsPath={paths.GEMRB_CFG_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'

@@ -57,6 +57,7 @@ def write_cfg(lay=paths.DS1, debugmode=0):
         f.write('\n'.join([
             'GameType=darksun', f'GamePath={lay.game}', f'GemRBPath={paths.GEMRB}',
             f'PluginsPath={os.path.join(paths.GEMRB, "plugins")}',
+            f'GUIScriptsPath={lay.gui}',   # read only by the runner's PY command (the core gets a stub engine)
             f'CachePath={os.path.join(OUT, f"cache-{lay.name}")}',
             f'SavePath={os.path.join(OUT, f"saves-{lay.name}")}',
             'UseAsLibrary=1', 'AudioDriver=none', 'MaxPartySize=4', *screen_size(lay),

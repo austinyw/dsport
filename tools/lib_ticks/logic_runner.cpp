@@ -26,6 +26,9 @@
 //                ACTOR name               one actor in full: stats, scripts, dialog, action queue, locals
 //                GLOBALS [prefix]         the game's globals (names starting with prefix, case ignored)
 //                EVAL who trigger         a trigger in the context of who (0 / area, PlayerN, n, a script name)
+//                PY code                  Python in the real GUIScript engine (started on first use): an
+//                                         expression prints "RUN py <repr>", statements "RUN py ok"
+//                PYHEX hex                the same, the code as hex-encoded UTF-8 (multi-line code)
 //                DOAS who action          an action on who, as DO but who may be a script name
 //                AREAINFO                 the current area: name, game time, dialog/fade state, actor count
 // Prints "RUN ..." lines: scn, area, travel (a later area's actors given their map), expect ok/FAIL,
@@ -49,6 +52,8 @@
 #include "Logging/Logging.h"
 #include "Inventory.h"
 #include "Map.h"
+#include "PluginMgr.h"
+#include "SClassID.h"
 #include "ScriptEngine.h"
 #include "Scriptable/Actor.h"
 #include "Strings/StringConversion.h"
@@ -777,6 +782,67 @@ struct Runner {
 		std::fflush(stdout);
 	}
 
+	// PY: the real GUIScript plugin (CPython with the GemRB module and the build's GUIScripts on sys.path),
+	// started on first use as a side engine. The core keeps calling the stub, so a PY session ticks exactly
+	// as the batch runner does; only the PY command reaches Python. Prints "RUN py <repr>" for an
+	// expression, "RUN py ok" for statements, "RUN py error <traceback>" (lines joined by " | ").
+	PluginHolder<ScriptEngine> python;
+	bool pythonFailed = false;
+	void Py(const std::string& src)
+	{
+		if (!python && !pythonFailed) {
+			python = MakePluginHolder<ScriptEngine>(IE_GUI_SCRIPT_CLASS_ID);
+			if (!python || !python->Init()) {
+				python = nullptr;
+				pythonFailed = true;
+			} else {
+				// no windows (LoadWindow crashed the runner with 0xc0000005), and the
+				// game-flow calls act through Interface::GameLoop, which the runner never runs
+				python->ExecString("import GemRB as _g\n"
+						   "def _headless(name):\n"
+						   "    def f(*a, **k):\n"
+						   "        raise RuntimeError('GemRB.' + name + ': not in the headless runner')\n"
+						   "    return f\n"
+						   "for _n in ('LoadWindow', 'EnterGame', 'QuitGame', 'LoadGame', 'SaveGame', 'SetNextScript'):\n"
+						   "    setattr(_g, _n, _headless(_n))\n"
+						   // CreateView of a window (type 255) crashes the same way; other views load
+						   "_cv = _g.CreateView\n"
+						   "def _create_view(vid, vtype, *a, **k):\n"
+						   "    if vtype == 255:\n"
+						   "        raise RuntimeError('GemRB.CreateView of a window: not in the headless runner')\n"
+						   "    return _cv(vid, vtype, *a, **k)\n"
+						   "_g.CreateView = _create_view\n", false);
+			}
+			DrainLogs();
+		}
+		if (!python) {
+			Error("no GUIScript engine (the GUIScript plugin did not load or Main.py Init failed; see the log)");
+			return;
+		}
+		static const char hex[] = "0123456789abcdef";
+		std::string enc;
+		for (unsigned char c : src) {
+			enc += hex[c >> 4];
+			enc += hex[c & 15];
+		}
+		// Main.py sends sys.stdout to the GemRB log, so the reply goes straight to fd 1
+		// as the REPL: a trailing expression statement gives the value
+		std::string code = "import os as _o, traceback as _t, ast as _a\n"
+				   "_src = bytes.fromhex('" + enc + "').decode('utf-8')\n"
+				   "try:\n"
+				   "    _m = _a.parse(_src, '<py>', 'exec')\n"
+				   "    _last = _m.body.pop() if _m.body and isinstance(_m.body[-1], _a.Expr) else None\n"
+				   "    exec(compile(_m, '<py>', 'exec'))\n"
+				   "    _r = 'RUN py ' + (repr(eval(compile(_a.Expression(_last.value), '<py>', 'eval'))) if _last else 'ok')\n"
+				   "except BaseException:\n"
+				   "    _r = 'RUN py error ' + _t.format_exc().strip().replace('\\n', ' | ')\n"
+				   "_o.write(1, (_r.replace('\\n', ' ') + '\\n').encode('utf-8', 'replace'))\n";
+		DrainLogs();
+		if (!python->ExecString(code, false)) {
+			Error("PY: the wrapper itself failed (see the log)");
+		}
+	}
+
 	void Line(const std::string& line)
 	{
 		auto cmd = Split(line, 2);
@@ -838,6 +904,15 @@ struct Runner {
 			Globals(cmd.size() > 1 ? cmd[1] : "");
 		} else if (op == "AREAINFO") {
 			AreaInfo();
+		} else if (op == "PY") {
+			Py(cmd.size() > 1 ? cmd[1] : "");
+		} else if (op == "PYHEX") { // the same, the code hex-encoded UTF-8 (multi-line code on one command line)
+			std::string src;
+			const std::string& h = cmd.size() > 1 ? cmd[1] : "";
+			for (size_t i = 0; i + 1 < h.size(); i += 2) {
+				src += static_cast<char>(std::stoi(h.substr(i, 2), nullptr, 16));
+			}
+			Py(src);
 		} else if (op == "EVAL") {
 			auto a = Split(cmd[1], 2);
 			Scriptable* who = Named(a[0]);

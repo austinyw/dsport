@@ -1,0 +1,17 @@
+{
+  "name": "harness_click_unseen",
+  "about": "Harness self-test (harness-click-unseen-target): a click step on a creature the party cannot see fails with 'target not in sight' instead of the old 'dialog did not start'. From D2RG32's start (216, 1368) the Warrior DS123 (495, 1752) stands in the next corridor south, behind NO_SEE walls; stock GemRB drops a hovered non-party actor whose point is in the fog of war (GameControl.cpp, area->IsVisible), so the click would be a ground click. ds2_click_warrior_talk is the same click after a move into his corridor, and it opens his dialog.",
+  "game": "ds2",
+  "expect_fail": "^click: target not in sight",
+  "start": {
+    "area": "D2RG32",
+    "pos": [216, 1368],
+    "globals": {"GN029": 7}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"click": "DS123"},
+    {"wait": 500}
+  ]
+}

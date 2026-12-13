@@ -9,7 +9,7 @@ Icon: the item's world sprite (OJFF bmp_id, frame 0, default palette, index 0 tr
 the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>), used as
 inventory, ground and description icon.
 
-DS1 items with a gear model (items3d-icons) take its renders instead (art/items3d, tools/blender/render_items.py):
+Items with a gear model (items3d-icons; DS2 too, items3d-icons-ds2) take its renders instead (art/items3d, tools/blender/render_items.py):
 the 32x32 three-quarter icon as inventory and description icon (DIX<code><look>), the item lying at the area
 camera as ground icon (DIY<code><look>), in the metal-role colour gear_colours gives its overlay. Items without a
 model keep the DS icon; build_game lists them (<src>/todo/item_icons.json).
@@ -530,7 +530,7 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
 
 def convert(game, records, out_dir, strref, report=None):
     """Write the ITMs and icon BAMs. Returns ({rdff: resref} for the converted records, icon BAMs written).
-    report: a json path listing the DS1 items whose type has no gear model, so they keep the DS icon."""
+    report: a json path listing the items whose type has no gear model, so they keep the DS icon."""
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
@@ -548,15 +548,14 @@ def convert(game, records, out_dir, strref, report=None):
             bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
             icon = bam_name(bmp)
         itype = item_type(bt, name)
-        look = None if ds2 else gear_look(itype, name)
+        look = gear_look(itype, name)
         ground = None
         if look:
             if look not in renders:
                 renders[look] = write_render_bams(out_dir, *look)
             icon, ground = renders[look]
         else:
-            if not ds2:
-                kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
+            kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
             if bmp is not None and bmp not in icons:
                 frame = icon_frame(o.get('BMP ', bmp))
                 open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],

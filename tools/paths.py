@@ -124,10 +124,40 @@ def user_data_dir():
     return os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(home, '.local', 'share'), 'dsport')
 
 
+def flatpak_app(root):
+    """The app-id when root is the files/ folder of an installed Flatpak deployment (its sibling metadata file
+    names it: [Application] name=org.gemrb.gemrb), else ''. Inside the sandbox that folder is /app."""
+    meta = os.path.join(os.path.dirname(os.path.abspath(root)), 'metadata')
+    if os.path.basename(os.path.normpath(root)) != 'files' or not os.path.isfile(meta):
+        return ''
+    import configparser
+    kf = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        kf.read(meta, encoding='utf-8')
+    except (OSError, configparser.Error):
+        return ''
+    return kf.get('Application', 'name', fallback='').strip()
+
+
+def sandbox_path(p, root):
+    """p as a Flatpak whose files/ folder is root sees it: /app/<p relative to root>; p itself if outside root."""
+    rel = os.path.relpath(os.path.abspath(p), os.path.abspath(root))
+    if rel == os.curdir:
+        return '/app'
+    if rel.startswith(os.pardir) or os.path.isabs(rel):
+        return p
+    return '/app/' + rel.replace(os.sep, '/')
+
+
 _bin, _plugins, _data = gemrb_layout(GEMRB)
 GEMRB_BIN = os.path.abspath(os.environ.get('DS_GEMRB_BIN') or _bin)          # the gemrb executable
 GEMRB_PLUGINS = os.path.abspath(os.environ.get('DS_GEMRB_PLUGINS') or _plugins)   # cfg PluginsPath
 GEMRB_DATA = os.path.abspath(os.environ.get('DS_GEMRB_DATA') or _data)       # cfg GemRBPath: GUIScripts, demo, ...
+# a Flatpak GemRB (installer-gemrb-flatpak): the build reads its files on the host, the cfg names them as the
+# sandbox sees them, and the game runs through `flatpak run` (install.launch_command)
+GEMRB_FLATPAK = flatpak_app(GEMRB)
+GEMRB_CFG_DATA = sandbox_path(GEMRB_DATA, GEMRB) if GEMRB_FLATPAK else GEMRB_DATA
+GEMRB_CFG_PLUGINS = sandbox_path(GEMRB_PLUGINS, GEMRB) if GEMRB_FLATPAK else GEMRB_PLUGINS
 # the same GemRB source built without OpenGL (-DOPENGL_BACKEND=None): harness.py runs window-free scenarios on it
 # with SDL's dummy video driver, no window and no GPU (harness-dummy-video). Used only while its SOURCE.txt names
 # the same commit as GEMRB's (gemrb_build.source_commit). Override: DS_GEMRB_NOGL ("" turns the mode off)
