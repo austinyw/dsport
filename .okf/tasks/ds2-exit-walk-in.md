@@ -3,7 +3,7 @@ type: task
 title: 'DS2 travel: walking into an exit drops its dialog actions'
 description: 'Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15''s actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508''s encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: [/tasks/ds2-d2rg01-exit-encounter.md]
