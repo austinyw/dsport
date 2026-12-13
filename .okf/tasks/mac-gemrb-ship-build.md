@@ -21,7 +21,7 @@ generated:
 
 **Why:** until 0.9.6 ships macOS builds, a Mac test of the player path needs `ship` (upstream master + merged fixes) built on that Mac. The port never distributes it (never-ship-own-gemrb): it is a test tool for the user's Mac only.
 
-The user will update the Mac's macOS (2026-12-12), which may lift the "built for macOS 26" error; the build still targets ship, not 0.9.5, and the Homebrew `sdl2_mixer` / Python gaps of the release stay.
+The user will update the Mac's macOS (2026-12-12), which lifts the "built for macOS 26" error. The missing libraries are not a 0.9.5 defect: official macOS builds (and a ship build made with Homebrew) link Homebrew formulas by path, so the installer installs them ([installer-gemrb-macos-brew-deps](/tasks/installer-gemrb-macos-brew-deps.md)). This task is only about running ship instead of 0.9.5 until 0.9.6 is released.
 
 ## Do
 - A script the user runs once on the Mac (e.g. `tools/release/mac_build_gemrb.sh`, pasteable one-liner to start it): `brew install cmake sdl2 sdl2_mixer python openal-soft libvorbis libpng freetype` (check ship's `INSTALL`/CI for the real list), get the `ship` tree (a source tarball made here with `git archive`, since the repo has no remote), configure and build, and print the `.app` path to pass to `install --gemrb`.
