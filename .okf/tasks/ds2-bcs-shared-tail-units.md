@@ -4,7 +4,7 @@ title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, D
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
 task_state: done
-verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
+verify_none: 'size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section'
 priority: 4
 size: M
 parent: ds2-bcs-size-remaining

@@ -8,7 +8,7 @@ parent: art-trial-free-gear
 priority: 7
 size: M
 depends_on: []
-verify_none: proven by pilot scenarios sprite3d_gear, sprite3d_gear_all, sprite3d_gear_ds2 (--ds2) and sprite3d_thrikreen_gear, all passing on the re-rendered D3HM/D3TK BAMs (pilot, not in --gate: they need rendered BAMs)
+verify_none: 'proven by pilot scenarios sprite3d_gear, sprite3d_gear_all, sprite3d_gear_ds2 (--ds2) and sprite3d_thrikreen_gear, all passing on the re-rendered D3HM/D3TK BAMs (pilot, not in --gate: they need rendered BAMs)'
 touches: [tools/blender/render_sprites.py, tools/blender/free_gear.py, tools/blender/gear_trial.py, tools/blender/render_items.py, art/gear3d, art/items3d, .okf/reference/free-art-assets.md]
 tags: [art, sprites, blender, gear]
 generated:
