@@ -18,4 +18,4 @@ tags: [ds1, ds2, items, combat, fidelity]
 - DS1 ammo has no weapon header at all (its IT1R equip bits are 8 only, so `BaseType.is_weapon` is false) and `FindRangedProjectile` reads the ammo's header 0: DS1 Arrows/Bullets need a type-2 header too. DS2's Arrow (DI00701) has one.
 - Check which item's damage DSUN uses for a shot (DS1 612E:1359 / DS2 ovr4 0x5C6FA: the hand item `[bp-2]`, so probably the launcher's dice), and whether the ammo header should carry it. Ammo to-hit is already 0 ([ranged-material-to-hit-once](/tasks/ranged-material-to-hit-once.md)).
 ## Done when
-A Bow fires Arrows and a Sling fires Bullets in both games, using up the ammo, with damage matching DSUN; scenario check.
+A Bow fires Arrows and a Sling fires Bullets in both games, using up the ammo, with damage matching DSUN; scenario check. In each game the scenario also checks that a Bow-plus-Arrows shot (`GetEquippedAmmunition` >= 0) reads the launcher's material to-hit penalty exactly once (DS2: wooden Bow DI00700 + Arrow DI00701 gives -3, not -6 or 0), the shot check moved here from [ranged-material-to-hit-once](/tasks/ranged-material-to-hit-once.md).
