@@ -3,12 +3,12 @@ type: task
 title: 'DS1 translation gap: GET_STATUS and RAND conditions (68 sites, including locals set from RAND)'
 description: 'Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command), plus 24 sites where lnum[n] = RAND(k) is tested later (GPL 137@0x0aaf lnum[1] = RAND(30)); was gap-cond-lnum-rand.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/translate/core.py, tools/translate/bafbuild.py, tools/translate/dlgbuild.py, tools/translate/actions.py, tools/plain/dsrc.py, gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios]
-verify: [rand_compare_lt, rand_local_set, get_status_dead, click_jasmine, reply_random_outcome, rand_arithmetic]
+verify: [rand_compare_lt, rand_local_set, get_status_dead, click_jasmine, reply_random_outcome, rand_arithmetic, ability_roll_chains, give_items, healer_party_hurt]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -35,7 +35,7 @@ From [gap-cond-engine-lnum](/tasks/gap-cond-engine-lnum.md), whose tally (`lnum[
 Both groups shrink (before/after counts from `tools/todo_summary.py ds1` in the result line: the GET_STATUS/RAND comparisons and the `lnum` set from RAND), a scenario for the most common form of each passes (a RAND comparison and a local set from RAND), and `harness.py --all` passes.
 
 ## Result
-**Result (agent, 2026-12-12):** done. `tools/todo_summary.py ds1`: 1,299 -> 1,219 sites (lnum group 125 -> 99). RAND/GET_STATUS comparisons 41 -> 5 sites and locals tested after `lnum = RAND` 24 -> 0 (`build/rand_lnum_count.py`-style tally: last `lnum[N] =` before the site is a RAND; main's todo vs the branch's). Left: 5 `RAND(a op b)` argument sites -> [rand-comparison-argument](/tasks/rand-comparison-argument.md). `RAND(m)[+k] op c` -> RandomNumLT/GT, `RAND(99) < gnum[77]` over the global's values, bare `RAND(m)`; `v = RAND(m)+c` -> SetGlobalRandom(v,c,c+m) and later tests on v test the roll (not the global, which a same-block trigger reads before the action runs: S0564604); GET_STATUS > 2 -> Dead (alive 0, dead 3), also through a local (CALL_VARS). Dialog RandomNumLT/GT are pinned by `"random"` like RandomNum (dsrc.pin_random, DSHarness.Eval). Side effects: GPL 98 (region-entry random encounter, `RAND(99) < gnum[77]`) is now translated instead of skipped (DS1 BAF 6.7 -> 10.2 MB; the encounter rolls now run); G0760063 gained s5/s6 (click_jasmine now expects s30). Scenarios: rand_compare_lt, rand_local_set, get_status_dead (all pass). Docs: gpl-script-translation.md, Mechanics.
+**Result (agent, 2026-12-12):** done. `tools/todo_summary.py ds1`: 1,299 -> 1,218 sites (lnum group 125 -> 99). RAND/GET_STATUS comparisons 41 -> 5 sites (after verifier fail 1: `RAND(m) + k == c` is translated too, so GPL 20@0x0182 `(RAND(18) + 1) == 1` is gone) and locals tested after `lnum = RAND` 24 -> 0 (`build/rand_lnum_count.py`-style tally: last `lnum[N] =` before the site is a RAND; main's todo vs the branch's). Left: 5 `RAND(a op b)` argument sites -> [rand-comparison-argument](/tasks/rand-comparison-argument.md). `RAND(m)[+k] op c` -> RandomNumLT/GT, `RAND(99) < gnum[77]` over the global's values, bare `RAND(m)`; `v = RAND(m)+c` -> SetGlobalRandom(v,c,c+m) and later tests on v test the roll (not the global, which a same-block trigger reads before the action runs: S0564604); GET_STATUS > 2 -> Dead (alive 0, dead 3), also through a local (CALL_VARS). Dialog RandomNumLT/GT are pinned by `"random"` like RandomNum (dsrc.pin_random, DSHarness.Eval). Side effects: GPL 98 (region-entry random encounter, `RAND(99) < gnum[77]`) is now translated instead of skipped (DS1 BAF 6.7 -> 10.2 MB; the encounter rolls now run); G0760063 gained s5/s6 (click_jasmine now expects s30, ability_roll_chains s24/s25); give_items starts with `SPRITE_IS_DEADDS14` = 1 (Tanelyv's reward root now tests GET_STATUS of DS14 -> Dead); healer_party_hurt sets GF083 in `pre_globals` (DS6.baf's hurt-party greeting could fire before `globals` landed and cut into the talk). Scenarios: rand_compare_lt, rand_local_set, get_status_dead (all pass). Docs: gpl-script-translation.md, Mechanics. After verifier fail 1: `harness.py --all -j4` 250/250 passed (DS1, 1316 s).
 
 ## Verifier
 
