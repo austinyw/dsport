@@ -10,6 +10,7 @@ size: M
 depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
 touches: [tools/blender/, art/, patches/ds1/areas/]
 tags: [art, areas, blender, ds1]
+reads: [.okf/reference/ie-area-art.md]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T20:00:00Z
