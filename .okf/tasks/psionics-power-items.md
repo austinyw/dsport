@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: items that teach a power or raise its rank'
 description: 'DS1''s power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: psionics-power-ranks
 priority: 6
 size: M

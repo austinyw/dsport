@@ -54,7 +54,7 @@
 import GemRB
 import CommonTables
 import GUICommon
-from GUIDefines import IE_SPELL_TYPE_INNATE
+from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
@@ -222,6 +222,28 @@ def RaiseRank(pc, spl):
 	rank = Rank(pc, spl)
 	print("[DSPsionics] PC %d %s rank %d" % (pc, spl, rank))
 	return rank
+
+
+def ItemPower(itm):
+	"""The power SPL the item `itm` teaches (DSPSITEM.2DA, tools/items.py: DS1 RDFF 1419-1430), or None."""
+	T = GemRB.LoadTable("dspsitem", False, True)   # DS2 has no power items and no table
+	itm = itm.upper()
+	for r in range(T.GetRowCount() if T else 0):
+		if T.GetRowName(r).upper() == itm:
+			return T.GetValue(r, 0, GTV_STR).upper()
+	return None
+
+
+def StudyItem(pc, spl):
+	"""DS1's power item read (psionics.md "Items", 91F7:03D0): an unknown power is learned at rank 1, a known one
+	rises a rank (at most MAX_RANK); no class, discipline or count check. -> (rank, learned)."""
+	spl = spl.upper()
+	if spl in _known_powers(pc):
+		return RaiseRank(pc, spl), False
+	SetRank(pc, spl, 1)
+	GemRB.LearnSpell(pc, spl, 0)                     # the timer gives the sentinel and the ready copy
+	print("[DSPsionics] PC %d learned power %s from an item" % (pc, spl))
+	return 1, True
 
 
 def Score(pc, spl):
