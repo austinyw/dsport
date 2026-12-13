@@ -2,6 +2,7 @@
   "name": "ds2_party_death_screen",
   "about": "Party death on DS2 (task ds-party-death-followup; DS1: party_death_screen): on a fresh DS2 new game, killing every PC opens the port's death screen (DSDeathScreen, DSDEATH) over the paused game through GemRB's GUIWORLD.DeathWindow (protagonist mode 2), not the stock window 17 ('win cannot be null'). Rest and Esc do nothing over the dead party. Shot: ds2_party_death_screen.",
   "game": "ds2",
+  "covers_existing": "ds-party-death-followup added coverage only: DSDeathScreen and mode 2 (ds-party-death-screen) were already in main's shared darksun GUIScripts; this proves them on DS2",
   "timeout": 60,
   "steps": [
     {"wait": 500},
