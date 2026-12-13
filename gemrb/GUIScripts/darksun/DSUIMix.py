@@ -131,6 +131,30 @@ def LabelledBox(win, cid, box_cid, x, y, w, h, label):
 	return btn
 
 
+def KeySink(win, cid):
+	"""For an always-open window in front that passes keys on to GameControl (SetEventProxy): a 0x0 button `cid`
+	that holds the window's key focus and passes every key, down and up, to GameControl. The window's own event
+	proxy forwards only key presses (Window::OnKeyPress); a release goes to the focused view, then to
+	Window::OnKeyRelease, which drops it. So an arrow key scrolled the view for good: GameControl kept
+	scrollKeysActive, and while it is set OnGlobalMouseMove ignores the mouse (screenMousePos frozen), so a
+	drag-select box stayed where the button went down (drag-select-box-frozen). A view with a proxy hands
+	both on (View::KeyPress / KeyRelease). A click focuses the clicked button: call KeyFocus after one."""
+	import GUICommon
+	sink = win.CreateButton(cid, 0, 0, 0, 0)
+	sink.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
+	sink.SetEventProxy(GUICommon.GameControl)
+	sink.Focus()
+	return sink
+
+
+def KeyFocus(alias, cid):
+	"""Give window `alias`'s key focus back to its KeySink `cid`."""
+	win = GemRB.GetView(alias)
+	sink = win and win.GetControl(cid)
+	if sink:
+		sink.Focus()
+
+
 SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # storeui's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
 SCROLLBAR_ID = 9100  # its id in the generic 'control' group (Main.py's SBGLOB took -1: a second -1 is a null ref)
 
