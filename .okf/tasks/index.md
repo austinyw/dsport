@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b167acba: **1219** untranslated GPL sites (no change since 7f7fcaae); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at b167acba: **3967** untranslated GPL sites (no change since 7f7fcaae); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1049 of 1258 tasks done (+82 done, +72 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1049 of 1259 tasks done (+82 done, +73 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -73,6 +73,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
+* [Workers: one freed task should start one session, not five](workers-claim-race.md) - workers.py checks for a free task with session.py start --dry-run, which reserves nothing; when one task frees up, every idle worker passes the check at once and launches a Claude session, and all but one end NO-TASK. (P6, S)
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [Difficulty: which sound the Story level plays](difficulty-story-sound.md) - The originals have no Story level; the port plays Easy's difficulty sound for it until the user picks another. (P7, S)
 * [Refuse an item move above the DS1 max press ("Too heavy a load to carry")](ds-carry-refusal.md) - DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it. (P7, M)
