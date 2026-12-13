@@ -2318,6 +2318,23 @@ def formula(e, env, chunk):
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
                 raise Untranslatable(f'comparison {gpl_text(e)}')
+            if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
+                    and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
+                # `(a || b || c) == 0`: a && / || chain is 0 or 1 (static's ops), so the comparison is the
+                # chain itself, its negation or a constant (rgn05 GPL 88@0x034b, task gap-cond-lflag-or-chain)
+                at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+                if at0 == at1:
+                    return ('const', at0)
+                f = formula(s, env, chunk)
+                return f if at1 else simplify(('not', f))
+            if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
+                    and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
+                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
+                # (GPL 134@0x0270)
+                f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
+                            env, chunk)
+                return simplify(('not', f)) if op == '==' else f
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
