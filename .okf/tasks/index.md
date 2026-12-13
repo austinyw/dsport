@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e9a33c96: **1219** untranslated GPL sites (no change since b167acba); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at b167acba: **3967** untranslated GPL sites (no change since 7f7fcaae); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1051 of 1261 tasks done (+84 done, +75 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1052 of 1261 tasks done (+85 done, +75 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -66,7 +66,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 gap: GPL 210 ranger-level experience roll (class-slot BITSNOOPs)](gap-ranger-tracking-award.md) - GPL 210@0x05fd-0x0742 tests obj_special(0x26).17 and the class slots .71.35-37 with mask 512 (ranger), then awards (level bonus + Wis) x 75 XP on a d20; 4 BITSNOOP sites still assumed true. (P6, S)
 * [DS1 translation gap: SETRECORD of field 67 (2 sites)](gap-setrecord-field67.md) - SETRECORD (obj 89).67 = 1 after CLONE (GPL 147@0x0137) and (obj 1234).67 = 0 on a lock (GPL 137@0x0acc): HP on a creature, unknown on an item record. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
-* [Item info window on the paper pop-up](item-info-paper-frame.md) - Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games. (P6, M)
 * [Loot window: scroll bars when a pile overflows the bone slots](loot-window-overflow-scroll.md) - Check the bone-framed loot window with a pile of 7+ items and a full backpack: the scroll bars DSLoot places must show, sit inside the frames and scroll. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [Psionics: items that teach a power or raise its rank](psionics-power-items.md) - DS1's power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it. (P6, M)
@@ -1033,6 +1032,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: find a Linux GemRB beyond PATH (distro package, AppImage, Flatpak)](installer-gemrb-linux-detect.md) - gemrb_fetch only finds a Linux GemRB through PATH and /usr; detect the distro package layout, a Flatpak and an AppImage, and read their version. (P6, M)
 * [Installer: fetch GemRB's Linux AppImage when none is found](installer-gemrb-linux-fetch.md) - Pin gemrb-linux-v0.9.5.AppImage in gemrb_fetch.ASSETS and fetch + unpack it like the Windows/macOS releases, so a Linux player needs no manual step. (P6, S)
 * [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
+* [Item info window on the paper pop-up](item-info-paper-frame.md) - Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games. (P6, M)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
 * [Trim kb.py --section output](kb-section-output-size.md) - kb.py --section calls average 1645 tokens (max 6.9 k) and carried 8.8% of worker output since 2026-12-07; check whether the 80-line cap or section choice overshoots. (P6, S)
