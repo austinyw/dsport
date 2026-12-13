@@ -3,12 +3,12 @@ type: task
 title: 'Flag gate fails that come from a seeded Stage A older than the fork'
 description: 'When a seeded worktree''s gate fails a scenario that a merge between the seed''s Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: stage-a-seed-share-check
 priority: 3
 size: S
 depends_on: []
-touches: [tools/session.py, tools/buildstamp.py, .okf/project/pitfalls.md, .okf/project/task-workflow.md]
+touches: [tools/session.py, tools/buildstamp.py, tools/harness.py, .okf/project/pitfalls.md]
 verify: [ds1_default_party, ds2_allegiance]
 tags: [build, workers]
 generated:
