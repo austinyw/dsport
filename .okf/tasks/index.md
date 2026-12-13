@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 59a29b0c: **1219** untranslated GPL sites (no change since b76f44c3); 434 conditions assumed true, 254 bodies skipped. Biggest: condition: comparison (...) 321, assignment not expressible 270, condition: lnum[N] holds a value the engine computed 126.
 * **DS2** at 59a29b0c: **3967** untranslated GPL sites (no change since b76f44c3); 1021 conditions assumed true, 750 bodies skipped. Biggest: assignment not expressible 979, condition: comparison (...) 757, condition: lnum[N] holds a value the engine computed 466.
-* **Progress**: 1064 of 1266 tasks done (+97 done, +80 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1065 of 1267 tasks done (+98 done, +81 filed since 2026-12-11); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -21,7 +21,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [D1RG08: a dialog opened at the rope spot never ends and runs no transition actions](d1rg08-rope-spot-dialog-stuck.md) - The rope climb (S21083F0) cannot complete: after any reply the dialog stays in GS_DIALOG and its actions (GF093, LeaveAreaLUA to D1RG2D) never run. (P3, S)
 * [Dialogs: a test right after AddGlobals / GlobalSubGlobal reads the old value](dlg-addglobals-stale.md) - actions._addsub pops the target from the dialog env (a runtime value), but dlgbuild only treats SetGlobal/BitGlobal as writes, so the next state's trigger reads the global before the queued AddGlobals has run. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
-* [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS1: check the region-entry random encounters (GPL 98) now that they run](ds1-region-random-encounters.md) - GPL 98 (called by region MAS inits, `RAND(99) < gnum[77]`) was skipped until gap-cond-get-status; check what its translated blocks spawn and that they behave, and why each region BAF grew ~200-290 KB. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -153,6 +152,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [seed_gap: count only modules Stage A runs, not Stage B compilers](seed-gap-stage-a-only-modules.md) - buildstamp.seed_gap treats every tools/ file in the Stage A stamp as a Stage A input, including Stage B-only compilers such as tools/plain/dsrc.py, so a gate fail can trigger an ab rebuild that Stage B alone would have fixed. (P4, S, from stage-a-seed-gap-fail-hint)
 
 ## Done
 
@@ -502,6 +508,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Develop against our own GemRB build; delete the downloaded binary](ship-own-gemrb-build.md) - dsport development runs our own GemRB build (a ship branch: the shipped commit plus our pending fixes); end users get a released GemRB. Delete the downloaded win32 binary. (P3, S)
 * [Skill-check scenarios: negative class tests and accurate setup](skill-check-scenario-gaps.md) - No scenario proves that a non-thief with a high skill stat fails a REQUEST 3 check (the reason for the LevelInClassGT pairing), STAT_ROLL and rolled ability checks are untested, and skill_lockpick's about text disagrees with its steps. (P3, S)
 * [Skill checks: source the REQUEST 3 DC and fix class-bit equality](skill-check-semantics.md) - The REQUEST 3 DC formula (35 - 2 * situation) and the STAT_ROLL/BITSNOOP register-keeping claims in core.py have no cited source, and `.71.17 == mask` (pure single class) is translated as "any member has that class". (P3, M)
+* [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S)
 * [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S)
 * [Show the start menu in the play cfg](start-menu-skipintro.md) - The build cfg sets SkipIntroVideos=1, and Start.py then skips the start menu and starts a new game; players never see the menu or LOAD SAVED GAME. (P3, S)
 * [session.py start: while every build-pool slot is held, prefer a ready task that needs no build](start-prefer-no-build-when-slots-busy.md) - A worker that claims a build task while both build-pool slots are held queues behind them; with a no-build task (docs, tools outside the build, art) it works at once. P1-P2 tasks are never skipped. (P3, S)
