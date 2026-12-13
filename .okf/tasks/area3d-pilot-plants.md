@@ -8,7 +8,7 @@ parent: area3d-pilot
 priority: 8
 size: M
 depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
-touches: [tools/blender/, tools/area3d_layout.py, art/]
+touches: [tools/blender/area_scene.py, tools/blender/area_kit.py, tools/area3d_layout.py, art/area3d/]
 tags: [art, areas, blender, ds1]
 reads: [.okf/reference/ie-area-art.md]
 generated:

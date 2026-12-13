@@ -8,7 +8,7 @@ parent: items3d-icons
 priority: 9
 size: M
 depends_on: [/tasks/items3d-icons.md]
-touches: [tools/blender/, art/items3d/, tools/items.py]
+touches: [tools/blender/render_items.py, art/items3d/, tools/items.py]
 tags: [art, items, blender]
 generated:
   by: claude-code/claude-opus-5-5
