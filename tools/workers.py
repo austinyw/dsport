@@ -226,9 +226,50 @@ def proposed_count():
 
 
 def task_free():
+    """(free, last output line, slug the dry run would claim or resume, or None)."""
     r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
-    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
+    m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
+    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
+
+
+CLAIM_WAIT_S = 120          # longest a launched session may hold the launch lock before its claim shows
+_launch_lock = threading.Lock()
+
+
+def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
+    """Check for a free task and launch a session for it, one worker at a time (workers-claim-race).
+
+    The lock is held from CHECK until the launched session's claim on the slug shows (CLAIM(slug) differs from
+    before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
+    every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
+    NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
+    _launch_lock.acquire()
+    try:
+        free, why, slug = check()
+        before = claim(slug) if free and slug else None
+    except BaseException:
+        _launch_lock.release()
+        raise
+    if not free:
+        _launch_lock.release()
+        return False, why
+    ended = threading.Event()
+
+    def hold():
+        end = time.time() + wait_s
+        try:
+            while not ended.is_set() and time.time() < end and (not slug or claim(slug) == before):
+                ended.wait(poll_s)
+        finally:
+            _launch_lock.release()
+    t = threading.Thread(target=hold, daemon=True)
+    t.start()
+    try:
+        return True, run(slug)
+    finally:
+        ended.set()
+        t.join()
 
 
 def child_env(role='worker'):
@@ -486,6 +527,8 @@ def run_session(wid, claude, task, model, budget, verifier=False):
             label = 'ERROR'
         elif 'NO TASK' in ' '.join(text):
             label = 'NO-TASK'                       # the session claimed nothing: not a finished task
+            if 'outcome' in fields:
+                fields['outcome'] = 'NO TASK'       # its own summary may say failed: it is not a failure
         else:
             label = outcome or 'NO-SUMMARY'
         if label in ('ERROR', 'FAILED', 'NO-SUMMARY') and os.path.exists(STOP):
@@ -808,15 +851,18 @@ def worker(wid, claude, idle, once, task, model, budget, verifier):
                 return
             nap(hold)
             continue
-        if not task:
-            free, why = task_free()
-            if not free:
-                log(f'w{wid} idle: {why[0]}')
+        if task:
+            ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+        else:
+            ran, res = run_when_free(task_free, lambda _slug: run_session(wid, claude, None, model, budget, verifier),
+                                     claim_of)
+            if not ran:
+                log(f'w{wid} idle: {res[0]}')
                 if once:
                     return
                 nap(idle * 60)
                 continue
-        ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+            ok, none, limited = res
         if once or task:
             return
         if limited:
@@ -995,6 +1041,40 @@ def selftest():
     assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
     run, calls = fake([R(1, '1 failed')])
     assert _default_run_gate('wt', 's', 'ds1', run=run) == (1, '1 failed') and calls == ['harness.py --gate s'], calls
+    # workers-claim-race: one freed task launches one session among several waiting workers
+    claims, launched = {}, []
+
+    def check():                        # the dry run: the task is free until a session has claimed it
+        return ('t' not in claims, ['no free task'] if 't' in claims else ['WOULD CLAIM t'],
+                None if 't' in claims else 't')
+
+    def session(slug):                  # the child: claims a few polls after launch, then works a while
+        launched.append(slug)
+        time.sleep(0.15)
+        claims.setdefault(slug, {'worktree': 'wt'})
+        time.sleep(0.3)
+        return 'ran'
+    results = []
+    ths = [threading.Thread(target=lambda: results.append(run_when_free(check, session, claims.get, 5, 0.02)))
+           for _ in range(5)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    assert launched == ['t'] and sorted(r[0] for r in results) == [False] * 4 + [True], (launched, results)
+    assert (True, 'ran') in results and not _launch_lock.locked()
+    # a session that never claims holds the lock only WAIT_S; one that ends at once releases it at once
+    launched.clear()
+    claims.clear()
+    t0 = time.time()
+    th = threading.Thread(target=run_when_free, args=(check, lambda s: time.sleep(0.6), lambda s: None, 0.2, 0.02))
+    th.start()
+    time.sleep(0.05)
+    assert run_when_free(check, lambda s: 'second', lambda s: None, 0.2, 0.02) == (True, 'second')
+    assert time.time() - t0 < 0.5, 'lock held past WAIT_S'
+    th.join()
+    assert run_when_free(lambda: (False, ['idle'], None), session, claims.get) == (False, ['idle'])
+    assert not _launch_lock.locked()
     print('workers.py selftest: ok')
 
 

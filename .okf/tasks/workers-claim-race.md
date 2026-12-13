@@ -3,12 +3,13 @@ type: task
 title: 'Workers: one freed task should start one session, not five'
 description: 'workers.py checks for a free task with session.py start --dry-run, which reserves nothing; when one task frees up, every idle worker passes the check at once and launches a Claude session, and all but one end NO-TASK.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
 touches: [tools/workers.py]
 tags: [workers]
+verify_none: workers.py only (no game, build or scenario input); proof is tools/workers.py --selftest
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T21:30:00Z
@@ -26,3 +27,6 @@ generated:
 
 ## Done when
 A selftest with fake `task_free`/`run_session` shows that one free task launches one session among several waiting workers; `workers.py --selftest` passes.
+
+## Result
+Done 2026-12-12: `workers.run_when_free` holds one lock from `task_free()` (now also returning the slug from `WOULD CLAIM/RESUME`) until `claim_of(slug)` changes, the session ends, or `CLAIM_WAIT_S` (120 s). A NO-TASK summary line now says `outcome: NO TASK`. `workers.py --selftest` passes; with the lock replaced by a no-op the new check fails with 5 launches of one task (vs 1 with it).
