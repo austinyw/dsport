@@ -1,0 +1,20 @@
+{
+  "name": "ds2_party_death_screen",
+  "about": "Party death on DS2 (task ds-party-death-followup; DS1: party_death_screen): on a fresh DS2 new game, killing every PC opens the port's death screen (DSDeathScreen, DSDEATH) over the paused game through GemRB's GUIWORLD.DeathWindow (protagonist mode 2), not the stock window 17 ('win cannot be null'). Rest and Esc do nothing over the dead party. Shot: ds2_party_death_screen.",
+  "game": "ds2",
+  "covers_existing": "ds-party-death-followup added coverage only: DSDeathScreen and mode 2 (ds-party-death-screen) were already in main's shared darksun GUIScripts; this proves them on DS2",
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"py": "n = GemRB.GetPartySize()\nassert n >= 2, 'party of %d' % n\nfor pc in range(1, n + 1):\n\tGemRB.ExecuteString('Kill(Player%d)' % pc)", "time": 200},
+    {"until": "StateCheck(Player1,2048)", "timeout": 3000},
+    {"wait": 1500},
+    {"py": "import DSDeathScreen\nassert DSDeathScreen.PartyDead(), 'party not dead'\nassert DSDeathScreen.IsOpen(), 'no death screen'", "time": 200},
+    {"log": "\\[DSDeathScreen\\] open", "label": "the death screen opened"},
+    {"no_log": "win cannot be null", "label": "not the stock window 17 (missing from the port's GUI)"},
+    {"shot": "ds2_party_death_screen"},
+    {"py": "import DSMenuButtons\nDSMenuButtons.Rest()", "time": 300},
+    {"py": "import DSEscGuard\nDSEscGuard._OnEsc()\nimport DSPauseMenu, DSDeathScreen\nassert not DSPauseMenu.IsOpen(), 'pause menu over the dead party'\nassert DSDeathScreen.IsOpen(), 'death screen closed'", "time": 300},
+    {"log": "\\[DSEscGuard\\] Esc caught: party dead", "label": "Esc over the death screen opens no pause menu"}
+  ]
+}

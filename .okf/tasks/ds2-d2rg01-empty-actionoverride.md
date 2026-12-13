@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 5
 size: S
-touches: [tools/translate]
+touches: [tools/translate/actions.py, tools/translate/bafbuild.py]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5

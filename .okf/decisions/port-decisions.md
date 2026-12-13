@@ -50,6 +50,7 @@ Decisions made by the user. Change them only when the user does.
 | DS bugs | Clear DS1 bugs in rules data or scripts are fixed and noted in their concept | 2026-11-27 |
 | Click distance | A click on a far object walks the PC there, then the handler runs (GemRB way) | 2026-11-27 |
 | Dialog history | DS1/DS2 show only the current dialog page; the port keeps GemRB's scroll-back history in the dialog panel (user, 2026-11-27) ([Dialog continue window](/engine/dialog-continue-window.md)) | 2026-11-27 |
+| Game over | **The port's choice, not yet checked against the originals** (agent, 2026-12-12; the user may overrule): the game ends only when every PC is dead (GemRB protagonist mode 2; a dead Player1 alone or an all-unconscious party goes on), and the death screen (DSDeathScreen) reads "Your party has perished." with Load game (when saves exist) / Main menu / Exit game. The DS1/DS2 manuals state no game-over rule and show no death screen; a user play in DOSBox is filed as [ds-party-death-originals-check](/tasks/ds-party-death-originals-check.md) ([ds-party-death-followup](/tasks/ds-party-death-followup.md)) | 2026-12-12 |
 | Dialog portraits | Every dialog speaker gets a portrait: DS's own where its dialog sets one, else a new one or a reused one the user picks ([Dialog portrait gaps](/tasks/dialog-portrait-gaps.md)) | 2026-11-27 |
 
 ## Licensing

@@ -7,7 +7,7 @@ task_state: open
 priority: 5
 size: S
 depends_on: []
-touches: [tools/translate, tests/scenarios]
+touches: [tools/translate/dlgbuild.py, tools/translate/driver.py, tests/scenarios]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5

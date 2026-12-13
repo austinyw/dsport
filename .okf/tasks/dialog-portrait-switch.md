@@ -7,7 +7,7 @@ task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/dialog-speaker-portraits.md]
-touches: [tools/translate/, tools/actors.py]
+touches: [tools/translate/dlgbuild.py, tools/actors.py]
 tags: [dialog, portraits]
 generated:
   by: claude-code/claude-opus-5-5

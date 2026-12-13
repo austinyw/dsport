@@ -7,7 +7,7 @@ task_state: open
 parent: tavern-rumours-quest-state-more
 priority: 8
 size: S
-touches: [tools/translate]
+touches: [tools/translate/actions.py, tests/scenarios]
 tags: [content, translation]
 generated:
   by: claude-code/claude-opus-5-5

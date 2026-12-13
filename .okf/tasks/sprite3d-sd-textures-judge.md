@@ -26,7 +26,11 @@ One decision on the figures' worn look (user, 2026-12-12: the grime choice, spri
 
 What `render_sprites.py --grime G` does: an even film of dust, sun bleach on faces turned up (crown, shoulders), dust patches and scuffs (two noise scales), dirt up to 0.4 m and round the hands, duller and rougher metal. In game only each role's light and dark survives: the CRE palette sets the hue, and `sprite3d.clown` stretches each role over its own range, which erases the even dust film. At G 1: mottled tunic and trousers, darker boots and shins, a dustier crown. At 0.5 it is hard to see. Today the default is 0, so nothing in the game has changed.
 
-**Painted sheets** (after the run) in `D:\Downloads\gemrb\dsport\work\review\sprite3d-sd-textures\`: each figure clean (row 1) and painted (row 2), same scale and clowning.
+**Painted sheets** (ready, 2026-12-12, from [sprite3d-sd-textures-run](/tasks/sprite3d-sd-textures-run.md)) in `D:\Downloads\gemrb\dsport\work\review\sprite3d-sd-textures\`, same place, scale and clowning as the grime sheets (`<body>` = `human` or `thrikreen`):
+- `<body>_clean_standin_sdxl.png`: rows clean, stand-in paint (noise), SDXL paint; columns stand S, SW, E and walk SE.
+- `<body>_sdxl_stances.png`: rows clean and SDXL; one frame each of stand, walk, attack, cast, hit and die.
+- `<body>_views_sdxl.png`: what SDXL painted, per view (front, back, left, right): depth hint, paint, detail map. Props SDXL adds outside the figure (a plant, wings) are dropped. The views disagree on clothing (SDXL paints each one on its own); only the brightness per role region is kept.
+- Measured: SDXL paint changes 15.7% (human) and 23.2% (thri-kreen) of the figure's lit pixels by more than 8 levels; the role regions are unchanged.
 
 Questions:
 1. Grime: is G 1 right, too weak, or too strong? If too weak, the next step is more contrast in the patches; past that, painted textures or darker CRE colours, since the clown stretch caps what shading alone can do.

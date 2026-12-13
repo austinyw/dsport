@@ -1478,6 +1478,15 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
         lines = text.splitlines()
         bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
         print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
+    if still_non_q:   # a fail from a seeded Stage A older than the fork is no main regression
+        try:
+            import buildstamp
+            stale_lines = buildstamp.seed_gap_lines([r[0] for _, r in still_non_q], lay=LAY)[0]
+        except Exception as e:   # noqa: BLE001 - only a hint
+            stale_lines = [f'(seed gap check failed: {e})']
+        if stale_lines:
+            print('\n' + '\n'.join(stale_lines) + f'\n  rebuild Stage A ({"build_ds2.py" if LAY is paths.DS2 else "build_game.py"} '
+                  'ab) and rerun before calling it a regression (session.py gate does this itself)')
     return 1 if still_non_q else 0
 
 

@@ -7,7 +7,7 @@ task_state: open
 parent: note-window-paper-frame
 priority: 5
 size: L
-touches: [tools/translate, tools/notes.py, gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [tools/translate/bafbuild.py, tools/translate/actions.py, tools/notes.py, gemrb/GUIScripts/darksun/DSItemInfo.py, gemrb/GUIScripts/darksun/DSNote.py, tests/scenarios]
 tags: [translation, ds2]
 generated:
   by: claude-code/claude-opus-5-5

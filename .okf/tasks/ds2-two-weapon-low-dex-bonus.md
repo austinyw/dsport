@@ -3,7 +3,7 @@ type: task
 title: 'DS2: two-weapon to-hit bonus for DEX 1-5 non-rangers'
 description: 'DSUN gives a non-ranger who wields two melee weapons +max(0, -DEX reaction adj) to hit (+1..+6 at DEX 5..1); the port applies no two-weapon change. Only a custom half-giant with DEX 3-5 can meet it.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: ds2-attack-routine-conditions
 priority: 9
 size: S
@@ -24,6 +24,13 @@ generated:
 ## Do
 - Decide with the user: copy DSUN's bonus, or keep the port's "no two-weapon change" (record it in `ds-vs-gemrb.md` either way).
 - If copying: a darksun `stylbonu.2da` cannot key on DEX, so a GUIScript/effect on equip or DEX change (opcode 278/284 melee to-hit) for non-rangers with an off-hand melee weapon; a DS2 scenario with a DEX 4 half-giant.
+
+## Open questions (worker, 2026-12-12)
+The first step is a decision that only the user can make, so the worker made no code changes:
+1. Should the port copy DSUN's two-weapon to-hit **bonus** (+1/+2/+3 at DEX 5/4/3, for non-rangers who wield two melee weapons), even though it is probably a DS2 sign bug (2e uses the reaction adjustment to change a *penalty*)? Or should it keep the current behaviour, with no two-weapon change?
+2. Whichever answer, a worker records it in `ds-vs-gemrb.md`. If the answer is "copy", a worker builds it as described under Do (GUIScript/effect with opcode 278/284 and a DS2 scenario using a DEX 4 half-giant and a ranger).
+
+Reply with "copy" or "keep" and set `task_state: open`.
 
 ## Done when
 The decision is recorded, and if ported a DS2 scenario shows the +2 at DEX 4 and none for a ranger.

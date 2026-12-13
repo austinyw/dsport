@@ -7,7 +7,7 @@ task_state: open
 priority: 8
 size: M
 depends_on: []
-touches: [tools/blender/, art/, tools/actors.py]
+touches: [tools/blender/portrait_render.py, art/portraits3d/, tools/actors.py]
 tags: [art, portraits, blender]
 generated:
   by: claude-code/claude-opus-5-5
