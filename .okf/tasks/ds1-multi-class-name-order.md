@@ -3,12 +3,13 @@ type: task
 title: 'The record screen lists a multi-class in DS1''s order (Cilla: Preserver/Druid/Thief)'
 description: 'DS1 capture 015 names Cilla "Preserver/Druid/Thief"; the port''s row DRUID_MAGE_THIEF (rules.NAME_ORDER) makes DSRecord show "Druid 2 / Preserver 2 / Thief 3".'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds1-dual-class-name-order
 priority: 8
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSRecord.py, tools/pregens.py, tests/scenarios/ds1_default_party.json, tests/scenarios/ui_record_window_ds2.json, .okf/gameplay/character-rules.md]
+verify: [ds1_default_party, ui_record_window_ds2]
 tags: [ds1, ui, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
