@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: Terrannus's level 2-4 priest books and Thy'rokh's druid book"
 description: "Only Terrannus's level-1 priest page is captured (dsun_016). Capture DS2's USE screen at his spell levels 2-4 and Thy'rokh's druid pages, then give both the books DS2 shows, adding the DS2 SPLs they need."
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds2-default-party-priest-books
 priority: 5
 size: M
@@ -36,3 +36,5 @@ What to capture (DOSBox, GOG DS2, the same way as dsun_016): start a new game wi
 
 ## Captures so far (user, 2026-12-12)
 `ref/captures/ds2-gog-2026-12-12/` (copied from `E:\Games\Dark Sun 2\capture\`): Terrannus, USE, "CLERIC LEVEL n" with the default party at the start: dsun_023 level 1 (12 icons, as dsun_016), dsun_024 level 2, dsun_025 level 3, dsun_026 level 4; each fits on one page (no scroll arrow). Still missing: Thy'rokh's druid book (every level offered). Set `open` once those are in the same folder.
+- Thy'rokh (user, 2026-12-12, taken after the opening battle): dsun_027 level 1 (the same 12 icons as Terrannus), dsun_028 level 2, dsun_029 level 3, dsun_030 level 4. The screen labels her book "CLERIC", not druid: check her class in the CHARSAVE record before assuming druid spheres (the record holds two level bytes, 6 and 6; XP 32000).
+- **She levelled up in that battle**: max HP 72 in the new-game capture dsun_016 (`ds2-gog-2026-12-04`, portrait 3 = 47/72; CHARSAVE combat block HP 72) and 77 in dsun_027-030 (42/77); no other party member's max changed (48, 64, 165), so Terrannus's pages are his starting book. Her level-4 page may come only from that level-up (2e priests get 4th-level spells at level 7): give the new-game book levels 1-3 unless DS2's rule (book = every spell of each level the priest can cast) explains level 4 at her starting level; if the port's level-up refills the book by the same rule, the level-4 spells arrive with the level.
