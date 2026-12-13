@@ -20,7 +20,6 @@
     {"continue": true},
     {"continue": true},
     {"continue": true},
-    {"continue": true},
     {"wait": 500},
     {"py": "GemRB.GameSetPartyGold(20000)", "label": "the party has 20,000"},
     {"talk": "DS84"},
