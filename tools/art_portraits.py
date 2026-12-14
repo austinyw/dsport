@@ -52,17 +52,40 @@ def portrait_style_refs(cli_refs=None):
     return [p for p in FALLBACK_OIL_REFS if os.path.exists(p)]
 
 
-def preprocess(src_path, dst_path, width=1024, height=1024, blur=3.5):
-    """Convert a tiny 72x72 / 73x72 pixel-art portrait into a soft tonal 1024x1024 base for img2img.
-    Mild Gaussian blur after Lanczos upscaling removes pixel-grid and dither edges so SDXL paints
-    broad impressionistic planes instead of blocky dither artifacts."""
+def prepare_style_ref(ref_path, tmp_dir, idx):
+    """If a style reference is a wide turnaround sheet (aspect > 1.3), take a close-up 512x512 square
+    brushwork crop so IP-Adapter ViT-H (224x224) reads crisp oil strokes instead of squashed tiny figures."""
+    im = Image.open(ref_path).convert('RGB')
+    w, h = im.size
+    if max(w, h) / max(1, min(w, h)) > 1.3:
+        side = int(min(w, h) * 0.65)
+        left = w // 6 if w > h else (w - side) // 2
+        top = h // 8 if w > h else (h - side) // 2
+        im = im.crop((left, top, min(w, left + side), min(h, top + side)))
+        out = os.path.join(tmp_dir, f'style_ref_{idx}.png')
+        im.resize((512, 512), Image.Resampling.LANCZOS).save(out, 'PNG')
+        return out
+    return ref_path
+
+
+def preprocess(src_path, dst_path, width=1024, height=1024, blur=0.0, border=0, pre_upscale='esrgan', spec=None):
+    """Crop built-in stone UI border (8px on DSO 72x72 portraits), pre-upscale with Real-ESRGAN x4plus
+    (so SDXL starts from crisp painted shapes instead of blurry Lanczos mush), and resize to 1024x1024."""
     im = Image.open(src_path).convert('RGB')
+    if border > 0 and im.width > 2 * border and im.height > 2 * border:
+        im = im.crop((border, border, im.width - border, im.height - border))
     w, h = im.size
     if w != h:
         side = min(w, h)
         left = (w - side) // 2
         top = (h - side) // 2
         im = im.crop((left, top, left + side, top + side))
+    if pre_upscale == 'esrgan':
+        raw_in = dst_path + '.raw.png'
+        esr_out = dst_path + '.esr.png'
+        im.save(raw_in, 'PNG')
+        art_style.upscale('RealESRGAN_x4plus.pth', raw_in, esr_out, spec)
+        im = Image.open(esr_out).convert('RGB')
     im = im.resize((width, height), Image.Resampling.LANCZOS)
     if blur > 0:
         im = im.filter(ImageFilter.GaussianBlur(radius=blur))
@@ -150,14 +173,18 @@ def main():
     ap.add_argument('--force', action='store_true', help='Overwrite existing outputs in art/portraits/<game>/')
     ap.add_argument('--out-dir', help='Output directory (default: art/portraits/<game>/)')
     ap.add_argument('--style-ref', action='append', help='Override IP-Adapter style reference image(s)')
-    ap.add_argument('--denoise', type=float, help='Override img2img denoise (default from art/style.json: 0.58)')
-    ap.add_argument('--cfg', type=float, help='Override CFG scale (default: 5.0)')
+    ap.add_argument('--denoise', type=float, help='Override img2img denoise (default from art/style.json: 0.68)')
+    ap.add_argument('--cfg', type=float, help='Override CFG scale (default: 5.5)')
     ap.add_argument('--steps', type=int, help='Override sampler steps (default: 30)')
-    ap.add_argument('--cn-strength', type=float, help='Override ControlNet Canny structure lock (default: 0.45)')
+    ap.add_argument('--cn-strength', type=float, help='Override ControlNet Canny structure lock (default: 0.35)')
+    ap.add_argument('--cn-end', type=float, help='Stop ControlNet at this fraction of steps so final steps paint freely (default: 0.55)')
     ap.add_argument('--ipa-weight', type=float, help='Override IP-Adapter style transfer weight (default: 0.55)')
     ap.add_argument('--lora', help='Optional SDXL oil/impressionist LoRA filename in ComfyUI/models/loras/')
     ap.add_argument('--lora-strength', type=float, help='LoRA strength (default: 0.85)')
-    ap.add_argument('--blur', type=float, default=3.5, help='Gaussian blur radius on 1024px base (default: 3.5)')
+    ap.add_argument('--border', type=int, help='Crop N px built-in border frame before upscaling (default: 8 for dso, 0 for ds1)')
+    ap.add_argument('--pre-upscale', choices=('esrgan', 'lanczos'), default='esrgan',
+                    help='Pre-upscaler before SDXL img2img (default: esrgan via RealESRGAN_x4plus.pth)')
+    ap.add_argument('--blur', type=float, default=0.0, help='Optional Gaussian blur radius on 1024px base (default: 0.0)')
     ap.add_argument('--seed', type=int, help='Override base seed')
     ap.add_argument('--quality', type=int, default=94, help='Output JPEG quality (default: 94)')
     args = ap.parse_args()
@@ -172,6 +199,8 @@ def main():
         j['steps'] = args.steps
     if args.cn_strength is not None:
         j['controlnet_strength'] = args.cn_strength
+    if args.cn_end is not None:
+        j['controlnet_end'] = args.cn_end
     if args.ipa_weight is not None:
         j['ipadapter_weight'] = args.ipa_weight
     if args.lora is not None:
@@ -220,14 +249,16 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     url = spec['comfyui']['url']
 
-    uploaded_refs = [art_style._upload(url, r) for r in refs] if j['ipadapter_weight'] > 0 else []
+    border = args.border if args.border is not None else (8 if args.game == 'dso' else 0)
     print(f"Running {len(ids)} {args.game.upper()} portrait(s) -> {out_dir}")
-    print(f"  denoise={j['denoise']} cfg={j['cfg']} cn={j['controlnet_strength']} "
+    print(f"  denoise={j['denoise']} cfg={j['cfg']} cn={j['controlnet_strength']} (end={j.get('controlnet_end', 1.0)}) "
           f"ipa={j['ipadapter_weight']} ({j.get('ipadapter_weight_type')}) "
-          f"lora={j['models'].get('lora') or 'none'} blur={args.blur}")
+          f"lora={j['models'].get('lora') or 'none'} pre={args.pre_upscale} border={border}px")
 
     done, skipped, t0 = 0, 0, time.time()
     with tempfile.TemporaryDirectory(prefix='dsport_port_') as tmp:
+        uploaded_refs = ([art_style._upload(url, prepare_style_ref(r, tmp, i)) for i, r in enumerate(refs)]
+                         if j['ipadapter_weight'] > 0 else [])
         for idx, pid in enumerate(ids, 1):
             out_jpg = os.path.join(out_dir, f'{pid}.jpg')
             if os.path.exists(out_jpg) and not args.force:
@@ -236,7 +267,8 @@ def main():
             src_png = os.path.join(src_dir, f'{pid}.png')
             prep_png = os.path.join(tmp, f'{pid}_prep.png')
             out_png = os.path.join(tmp, f'{pid}_out.png')
-            preprocess(src_png, prep_png, j['width'], j['height'], blur=args.blur)
+            preprocess(src_png, prep_png, j['width'], j['height'],
+                       blur=args.blur, border=border, pre_upscale=args.pre_upscale, spec=spec)
             up_img = art_style._upload(url, prep_png)
             dt = art_style.run_graph(url, art_style.graph(j, up_img, uploaded_refs), out_png)
             Image.open(out_png).convert('RGB').save(out_jpg, 'JPEG', quality=args.quality, subsampling=0)

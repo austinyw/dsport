@@ -122,7 +122,8 @@ def graph(j, image=None, refs=(), control=None):
                                                                         'type': j.get('controlnet_type', 'tile')}}
         g['cn'] = {'class_type': 'ControlNetApplyAdvanced', 'inputs': {
             'positive': pos, 'negative': neg, 'control_net': ['cn_t', 0], 'image': hint, 'vae': ['ckpt', 2],
-            'strength': j['controlnet_strength'], 'start_percent': 0.0, 'end_percent': 1.0}}
+            'strength': j['controlnet_strength'], 'start_percent': 0.0,
+            'end_percent': float(j.get('controlnet_end', 1.0))}}
         pos, neg = ['cn', 0], ['cn', 1]
     g['ks'] = {'class_type': 'KSampler', 'inputs': {
         'model': model, 'positive': pos, 'negative': neg, 'latent_image': ['lat', 0], 'seed': j['seed'],
