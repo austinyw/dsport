@@ -3004,6 +3004,20 @@ def print_text(e, env, chunk):
     return '...'
 
 
+def print_number(e, env, chunk):
+    """A PRINT_NUMBER argument -> (text piece, token_var_or_None), or (None, None) when untranslatable.
+    Static ints inline directly; mirrored variables become <VARNAME> backed by SetTokenGlobal."""
+    e = unwrap(e)
+    v = static(e, env, chunk)
+    if isinstance(v, int) and not isinstance(v, bool):
+        return str(v), None
+    if e[0] == 'var':
+        name = var_name(e[1], e[2], chunk)
+        if name:
+            return '<' + name + '>', name
+    return None, None
+
+
 def join_text(pieces):
     """DS text-window buffer: pieces appended as is (PRINT_NEWLINE pieces are '\\n'); trailing spaces of a
     line dropped."""
