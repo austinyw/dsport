@@ -6,7 +6,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at aa923986: **976** untranslated GPL sites (no change since 19e8bf2c); 197 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at a49b00fc: **974** untranslated GPL sites (-2 since aa923986); 195 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 788d6aec: **3565** untranslated GPL sites (no change since 0a0a493d); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 949, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
 * **Progress**: 1110 of 1736 tasks done (+27 done, +452 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
@@ -532,7 +532,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
-* [Art 3D: render portraits from the NPCs' MPFB heads](portraits3d.md) - Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait's look, so portraits fit the rendered figures. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
 * [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
@@ -1702,4 +1701,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-68 rejected proposals (`task_state: rejected`).
+69 rejected proposals (`task_state: rejected`).

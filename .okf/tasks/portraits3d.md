@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: render portraits from the NPCs'' MPFB heads'
 description: 'Render dialog and party portraits from MakeHuman (MPFB) heads at a portrait camera, matched to each DS portrait''s look, so portraits fit the rendered figures.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 8
 size: M
 depends_on: []
@@ -26,3 +26,5 @@ generated:
 
 ## Done when
 The user approves the first six, all portraits are rendered, the build uses them, and the gate passes.
+
+**Rejected (user, 2026-12-14):** Removed at user request alongside [art-portraits-dark-fantasy-oil](/tasks/art-portraits-dark-fantasy-oil.md).
