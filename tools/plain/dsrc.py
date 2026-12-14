@@ -17,14 +17,15 @@ import os
 import re
 
 DELIMS = ('~', '"', '%')
-_INSTANT = re.compile(r'SetGlobal\("[^"]+","\w+",-?\d+\)')
+_INSTANT = re.compile(r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\))')
 
 
 def immediate(actions):
-    """True for a transition whose actions are all SetGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
-    then skips the BreakInstants() it queues in front of transition actions, so the SetGlobals run at once, before
-    the next state's triggers are evaluated (DialogHandler::DialogChooseTransition, Scriptable::AddAction). The
-    dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions keep the delayed default."""
+    """True for a transition whose actions are all SetGlobal / SetTokenGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
+    then skips the BreakInstants() it queues in front of transition actions, so they run at once, before
+    the next state's triggers are evaluated and text tokens are expanded (DialogHandler::DialogChooseTransition,
+    Scriptable::AddAction). The dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions
+    keep the delayed default."""
     return bool(actions) and all(_INSTANT.fullmatch(a.strip()) for a in actions)
 
 

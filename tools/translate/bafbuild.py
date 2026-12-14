@@ -55,7 +55,7 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
-             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
+             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
 # GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
@@ -271,6 +271,22 @@ class InitBuilder:
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+        ch, a = self.chunk(key), addr
+        seen_tok = set()
+        while (k2 := ch.index(a)) is not None:
+            i2 = ch.ins[k2]; n2 = i2.name
+            if n2 == 'PRINT_STRING':
+                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                    break
+            elif n2 == 'PRINT_NUMBER':
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                if tok and tok not in seen_tok:
+                    seen_tok.add(tok)
+                    actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+            elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
+                break
+            a += i2.size
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -822,7 +838,7 @@ class InitBuilder:
             if i is None:
                 return False
             ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
-            if n in ('PRINT_STRING', 'MENU'):
+            if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU'):
                 return False
             reads, writes = set(), set()
             tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
@@ -1070,6 +1086,15 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 env['text'] = env.get('text', '') + '\n'; addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, cid)
+                if t is not None:
+                    if self.start_dialog(key, addr, stack, env, actions):
+                        break
+                    if tok:
+                        actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+                    env['text'] = env.get('text', '') + t
+                    addr = nxt; continue
             if n == 'MENU':
                 if self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -1420,7 +1445,7 @@ MIN_ARMS = 4            # trigger arms a path must set before they move into a s
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
             'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
 
