@@ -3,12 +3,13 @@ type: task
 title: 'DS1 translation gap: creature fields of non-creature objects (6 sites)'
 description: 'Status (.73), .86 and sex (.71.21) tests of a handler owner that is an item or info-point object: find what DSUN.EXE reads for a non-creature and fold the test.'
 status: draft
-task_state: open
+task_state: done
 parent: gap-cond-register-leftovers
 priority: 5
 size: S
 depends_on: []
-touches: [tools/translate/core.py, tests/scenarios]
+touches: [tools/translate/core.py, tests/scenarios/noncreature_field_status.json]
+verify: [noncreature_field_status]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -33,3 +34,5 @@ generated:
 
 ## Done when
 The group shrinks (before/after from `tools/todo_summary.py ds1`), a scenario covers one site, and the suite passes.
+
+**Result (2026-12-14):** Folded `CREATURE_ONLY_FIELDS` (`F_STATUS`, `F_ALLEGIANCE`, `F_SEX`, `F_CLASS_BITS`, `F_RACE`, `F_MIND`, `ABILITY_STAT`, `F_DS2_ALLEGIANCE`, DS2 `('ds2', 25)`) on non-creature objects to `0` (`('const', _CMP[op](0, c))`) in `tools/translate/core.py` (per `ref/opends/docs/reference/gplx-field-map.md`, fields with item offset `-1` read `0` in DSUN.EXE); reclassified non-creature item fields (DS1 `.86`, `item +0x0E` charges, which scripts read and write as scratch state) to `field comparison` and filed follow-up [gap-ds1-item-charges-field86](/tasks/gap-ds1-item-charges-field86.md). `todo_summary.py ds1`: 976 → 974 sites (197 → 195 assumed true, 3319 → 3313 lines; `creature field of non-creature` 6 → 0); `todo_summary.py ds2`: 3565 → 3565 sites (11999 → 11998 lines; `creature field of non-creature` 1 → 0, unfolding `GPL 311@0x020e` revealed 1 inner assignment). Proved with `noncreature_field_status` (D1RG28 `S124E127`: `GN085` stays 5 after "I do as I wish!").
