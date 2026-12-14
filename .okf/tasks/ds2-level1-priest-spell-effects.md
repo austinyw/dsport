@@ -3,13 +3,14 @@ type: task
 title: 'DS2: give Invisibility to Undead, Protection from Evil and Shillelagh their effects'
 description: 'DS2 121, 123, 127 are still castable stubs (spells.NONE); DS1 now has them, but DS2 needs its own conditions (54, 75) traced in DS2.EXE and its own club (DS2 RDFF 30024 is an arrow).'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-level1-priest-spell-effects
 priority: 6
 size: M
 depends_on: [/tasks/ds1-level1-priest-spell-effects.md]
-touches: [tools/spells.py]
+touches: [tools/spells.py, tests/scenarios/ds2_level1_priest_effects.json]
 tags: [ds2, spells, fidelity]
+verify: [ds2_level1_priest_effects]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T00:00:00Z
@@ -26,3 +27,6 @@ generated:
 
 ## Done when
 Each of the three has its DS2 effect (or a documented reason it cannot), checked in a DS2 scenario.
+
+## Result
+Done 2026-12-14. Verified DS2 condition names (`0x41B0B + 31*(code-5)`): cond 54 = `'Invisible to Undead'`, cond 75 = `'Protected vs Evil'`, with DS2 catalogue entries matching DS1 75/77/80; found DS2's conjured club at `RDFF 6975` (`DI06975`, `+1 Shillelagh`, `bt=90`, 2d4 mace, already built in override). Updated `tools/spells.py`: DS2 121 -> `invisible_to_undead` (opcode 100 GENERAL UNDEAD, 6 rounds), DS2 123 -> `protection_from_evil` (opcode 219 vs LE/NE/CE, 3*L rounds), DS2 127 -> `shillelagh(L, DS2_SHILLELAGH_ITM)` (opcode 111 `DI06975`, 4+L rounds); restored `(121, 75)` and `(123, 77)` in `selftest_ds2` and added DS2 Shillelagh 127 check (`selftest: ok (52 DS1, 99 DS2 spells)`). DS2 117 Curse stays DS2 Cursed 22. Added `tests/scenarios/ds2_level1_priest_effects.json`; `harness.py --prove ds2_level1_priest_effects`: main's game FAIL 6/7, this build PASS 7/7.

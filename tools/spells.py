@@ -321,7 +321,8 @@ def bless(L):
 # "Armour class", 80F5:119C saves, the effect handlers' 80/86/90 row).
 IE_ALIGN_EVIL = (0x13, 0x23, 0x33)   # alignmen.ids LE NE CE = DS alignment 3, 6, 9 (80F5:377E; actors.ds_alignment)
 IDS_ALIGNMENT, GEN_UNDEAD = 8, 4   # BonusAgainstCreature's ids 8; GENERAL UNDEAD (actors.cre_general, race 9)
-SHILLELAGH_ITM = 'DI30024'            # RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
+SHILLELAGH_ITM = 'DI30024'            # DS1 RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
+DS2_SHILLELAGH_ITM = 'DI06975'        # DS2 RDFF 6975 (+1 Shillelagh, 2d4 club; RDFF 30024 is Arrow of harm in DS2)
 
 
 def protection_from_evil(L):
@@ -339,12 +340,12 @@ def invisible_to_undead(L):
     return [buff(100, 6 * ROUND, p1=GEN_UNDEAD, p2=IDS_GENERAL)]
 
 
-def shillelagh(L):
-    """Shillelagh (72): the caster's hand holds the 2d4 club DI30024 while it lasts. Opcode 111 Item:CreateMagic
-    puts it in the magic weapon slot (slottype.2da row 34) and equips it; a timed one turns into Item:Remove when
-    it ends (fx_create_magic_item, MaybeTransformTo). DS refuses with a weapon in hand; GemRB's magic slot
-    simply takes over from it until the club goes."""
-    return [dict(buff(111, (4 + L) * ROUND, p1=1), res=SHILLELAGH_ITM)]
+def shillelagh(L, itm=SHILLELAGH_ITM):
+    """Shillelagh (DS1 cond 72, DS2 SPIN 127): the caster's hand holds the 2d4 club (DS1 DI30024, DS2 DI06975)
+    while it lasts. Opcode 111 Item:CreateMagic puts it in the magic weapon slot (slottype.2da row 34) and equips
+    it; a timed one turns into Item:Remove when it ends (fx_create_magic_item, MaybeTransformTo). DS refuses with
+    a weapon in hand; GemRB's magic slot simply takes over from it until the club goes."""
+    return [dict(buff(111, (4 + L) * ROUND, p1=1), res=itm)]
 
 
 def stuck(seconds, save='spells', sb=0):
@@ -428,12 +429,12 @@ DS2_SPELLS = {
     # (SPELLS 71-80; 71, 75, 77, 78, 80 are added below, so written out here; selftest checks they match)
     117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),        # enemies in the area, no save
     118: ('Cure Light Wounds', PRIEST, 1, -2, False, same(72)),
-    121: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),       # undead not told apart yet: not ported
-    123: ('Protection from Evil', PRIEST, 1, -2, True, NONE),          # DS condition: not ported
+    121: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),   # DS2 cond 54, 6 rounds
+    123: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),     # DS2 cond 75, 3 rounds a level
     124: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),     # ends Afraid (Cause Fear)
     125: ('Cause Fear', PRIEST, 1, 30, True, same(79)),                # Afraid L rounds
     126: ('Sanctuary', PRIEST, 1, -2, True, lambda L: [buff(153, (2 + L) * ROUND)]),   # 2d1+L rounds; DS2 only
-    127: ('Shillelagh', PRIEST, 1, -1, True, NONE),                    # a conjured weapon: not ported
+    127: ('Shillelagh', PRIEST, 1, -1, True, lambda L: shillelagh(L, DS2_SHILLELAGH_ITM)),   # 4 + L rounds, DI06975
     # the default party's level 2-4 priest books (DS2_PARTY_BOOK, ds2-default-party-priest-books-higher): DS1's
     # spell of the name where DS1 has one, a plain opcode where the catalogue's condition maps to one, else NONE
     # (a summon, conjured weapon, terrain or DS-only condition: not ported, follow-up
@@ -1438,12 +1439,16 @@ def selftest_ds2():
     ch = [(e['op'], e['p1']) for h in parse(spl(3, 1, 2, 'ds2'))[2] for e in h[2] if e['op'] == 5]
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
-    # the party book's DS1 namesakes (ds2-default-party-priest-books): the same effects at every level. Not Curse,
-    # Invisibility to Undead, Protection from Evil, Shillelagh (DS1 conditions 12, 24, 38, 72 and the DS1 club
-    # RDFF 30024, an arrow in DS2: ds1-level1-priest-spell-effects; DS2's are ds2-level1-priest-spell-effects)
-    for d2, d1 in ((118, 72), (124, 78), (125, 79)):
+    # the party book's DS1 namesakes (ds2-default-party-priest-books, ds2-level1-priest-spell-effects): the same
+    # effects at every level. Curse 117 stays DS2 Cursed 22 (to hit + saves) unlike DS1's to-hit-only Cursed 12;
+    # Shillelagh 127 uses DS2's DI06975 instead of DS1's DI30024 (checked below).
+    for d2, d1 in ((118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
+    sh2 = parse(spl(127, 1, 2, 'ds2'))[2]
+    if len(sh2) != MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
+                                        [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
+        bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
