@@ -180,6 +180,46 @@ def kontext_graph(j, image, style_ref=None):
     return g
 
 
+def qwen_edit_graph(j, image, style_ref=None):
+    """ComfyUI API prompt for Qwen-Image-Edit-2509 (with Qwen2.5-VL-7B + optional Lightning LoRA).
+    IMAGE: uploaded source image name; STYLE_REF: optional uploaded style-reference image as image2."""
+    qm = j['qwen_models']
+    g = {
+        'unet': {'class_type': 'UNETLoader', 'inputs': {
+            'unet_name': qm['unet'], 'weight_dtype': 'default'}},
+        'clip': {'class_type': 'CLIPLoader', 'inputs': {
+            'clip_name': qm['clip'], 'type': 'qwen_image'}},
+        'vae': {'class_type': 'VAELoader', 'inputs': {'vae_name': qm['vae']}},
+    }
+    model = ['unet', 0]
+    if j['models'].get('lora'):
+        ls = float(j.get('lora_strength', 1.0))
+        g['lora'] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
+            'model': model, 'lora_name': j['models']['lora'], 'strength_model': ls}}
+        model = ['lora', 0]
+    g['aura'] = {'class_type': 'ModelSamplingAuraFlow', 'inputs': {
+        'model': model, 'shift': float(j.get('shift', 3.0))}}
+    g['cfgn'] = {'class_type': 'CFGNorm', 'inputs': {'model': ['aura', 0], 'strength': 1.0}}
+    g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
+    pos_in = {'clip': ['clip', 0], 'prompt': j['prompt'], 'vae': ['vae', 0], 'image1': ['img', 0]}
+    neg_in = {'clip': ['clip', 0], 'prompt': j.get('negative', ''), 'vae': ['vae', 0], 'image1': ['img', 0]}
+    if style_ref:
+        g['sref_img'] = {'class_type': 'LoadImage', 'inputs': {'image': style_ref}}
+        pos_in['image2'] = ['sref_img', 0]
+        neg_in['image2'] = ['sref_img', 0]
+    g['pos'] = {'class_type': 'TextEncodeQwenImageEditPlus', 'inputs': pos_in}
+    g['neg'] = {'class_type': 'TextEncodeQwenImageEditPlus', 'inputs': neg_in}
+    g['lat'] = {'class_type': 'EmptySD3LatentImage', 'inputs': {
+        'width': int(j['width']), 'height': int(j['height']), 'batch_size': 1}}
+    g['ks'] = {'class_type': 'KSampler', 'inputs': {
+        'model': ['cfgn', 0], 'positive': ['pos', 0], 'negative': ['neg', 0], 'latent_image': ['lat', 0],
+        'seed': j['seed'], 'steps': int(j['steps']), 'cfg': float(j.get('cfg', 1.0)),
+        'sampler_name': j['sampler'], 'scheduler': j['scheduler'], 'denoise': float(j.get('denoise', 1.0))}}
+    g['dec'] = {'class_type': 'VAEDecode', 'inputs': {'samples': ['ks', 0], 'vae': ['vae', 0]}}
+    g['save'] = {'class_type': 'SaveImage', 'inputs': {'images': ['dec', 0], 'filename_prefix': 'dsport_' + j['kind']}}
+    return g
+
+
 def _upload(url, path):
     """Upload PATH to ComfyUI's input folder; return the name the graph uses."""
     b = 'dsport' + uuid.uuid4().hex

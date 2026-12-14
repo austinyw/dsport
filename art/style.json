@@ -126,6 +126,26 @@
       "lora_strength": 0.85,
       "width": 1024,
       "height": 1024
+    },
+    "portrait_qwen": {
+      "about": "art-portraits-qwen: local Qwen-Image-Edit-2509 FP8 + Qwen2.5-VL-7B + Lightning 8-step LoRA via tools/art_portraits.py --engine qwen. Uses a real 7B vision-language encoder to read 56x56 portraits semantically and follow full natural-language brushwork instructions verbatim.",
+      "prompt": "Repaint this portrait as an expressive, loose impressionistic oil painting on fine-to-medium woven canvas using broad, sweeping, continuous flat-bristle impasto brush strokes that follow the natural planes and contours of the face, hair, clothing, and background. Completely ignore the underlying low-resolution pixel grid with zero tiny pixel-sized dabs or aliasing. Use clear harmonious color planes, soft-to-medium value transitions, and economy of detail—do NOT add extra jowls, eye bags, harsh creases, over-defined philtrum shadows, inflated lips, or modern shirts/collars. Strictly preserve the exact character identity, gender, skin hue (including fantasy colors like cyan/teal), hair color, desert fantasy clothing, squinted eye shape with clear eye whites, eyebrow shape, and mouth expression unchanged.",
+      "negative": "",
+      "qwen_models": {
+        "unet": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+        "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+        "vae": "qwen_image_vae.safetensors"
+      },
+      "lora": "Qwen-Image-Edit-2509-Lightning-8steps-V1.0-bf16.safetensors",
+      "lora_strength": 1.0,
+      "shift": 3.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 8,
+      "cfg": 1.0,
+      "denoise": 1.0,
+      "width": 1024,
+      "height": 1024
     }
   }
 }
