@@ -1783,6 +1783,10 @@ def field_obj(base, env):
 # "DSMIND" on Myself (each actor of a shared dialog keeps its own: GPL 42's two villagers), GLOBAL "MD<oid>"
 # on a named object. 0 = never written: the read then falls back to the record's mind (MINDS).
 F_MIND = ((75,), (72, 75))
+# Combat/character-only fields (item offset -1 in GPLX 1 / DS2 FNFO): DSUN.EXE returns 0 when read on a
+# non-creature (item/info-point) object (ref/opends gplx-field-map.md; DS2 25 = combat flags byte).
+CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F_MIND, *ABILITY_STAT,
+                        *F_DS2_ALLEGIANCE, ('ds2', 25)}
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 
@@ -1941,7 +1945,12 @@ def field_formula(l, op, r, env, chunk):
             raise Untranslatable(f'object identity {text}')
         return simplify(('not', f) if neg else f)
     if o[0] == 'id' and not o[2]:
-        raise Untranslatable(f'creature field of non-creature {o[1]}: {text}')
+        if path in CREATURE_ONLY_FIELDS:
+            c = static(r, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+                return ('const', _CMP[op](0, c))
+        # Non-creature item fields (e.g. DS1 .86 charges at item +0x0E) are not creature fields.
+        raise Untranslatable(f'field comparison {text}')
     c = static(r, env, chunk)
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
