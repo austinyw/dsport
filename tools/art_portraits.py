@@ -86,7 +86,8 @@ def preprocess(src_path, dst_path, width=1024, height=1024, blur=0.0, border=0, 
         im.save(raw_in, 'PNG')
         art_style.upscale('RealESRGAN_x4plus.pth', raw_in, esr_out, spec)
         im = Image.open(esr_out).convert('RGB')
-    im = im.resize((width, height), Image.Resampling.LANCZOS)
+    resample = Image.Resampling.NEAREST if pre_upscale == 'nearest' else Image.Resampling.LANCZOS
+    im = im.resize((width, height), resample)
     if blur > 0:
         im = im.filter(ImageFilter.GaussianBlur(radius=blur))
     im.save(dst_path, 'PNG')
@@ -110,13 +111,20 @@ def write_contact_sheet(src_dir, out_dir, ids, job_info):
             f'<img class="paint" src="{html.escape(rel_out)}" alt="{html.escape(pid)} painted">'
             f'</div></div>'
         )
-    meta = (
-        f"denoise={job_info['denoise']} | cfg={job_info['cfg']} | "
-        f"cn={job_info['controlnet_strength']} | ipa={job_info['ipadapter_weight']} "
-        f"({job_info.get('ipadapter_weight_type', 'linear')}) | "
-        f"lora={job_info['models'].get('lora') or 'none'} | "
-        f"sampler={job_info['sampler']} {job_info['scheduler']} ({job_info['steps']} steps)"
-    )
+    if 'kontext_models' in job_info:
+        meta = (
+            f"engine=kontext | guidance={job_info.get('guidance', 2.5)} | "
+            f"lora={job_info['models'].get('lora') or 'none'} | "
+            f"sampler={job_info['sampler']} {job_info['scheduler']} ({job_info['steps']} steps)"
+        )
+    else:
+        meta = (
+            f"engine=sdxl | denoise={job_info['denoise']} | cfg={job_info['cfg']} | "
+            f"cn={job_info['controlnet_strength']} | ipa={job_info['ipadapter_weight']} "
+            f"({job_info.get('ipadapter_weight_type', 'linear')}) | "
+            f"lora={job_info['models'].get('lora') or 'none'} | "
+            f"sampler={job_info['sampler']} {job_info['scheduler']} ({job_info['steps']} steps)"
+        )
     page = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>Portrait Contact Sheet</title>
 <style>
@@ -141,20 +149,30 @@ def write_contact_sheet(src_dir, out_dir, ids, job_info):
     return sheet
 
 
-def check_ready(spec, j, refs):
-    """Verify required SDXL / ControlNet / IP-Adapter / optional LoRA files and ComfyUI reachability."""
+def check_ready(spec, j, refs, engine='kontext'):
+    """Verify required model files and ComfyUI reachability for the chosen engine ('kontext' or 'sdxl')."""
     models = os.path.join(spec['comfyui']['root'], 'ComfyUI', 'models')
     probs = []
-    for key, sub in (('checkpoint', 'checkpoints'), ('controlnet', 'controlnet'),
-                     ('ipadapter', 'ipadapter'), ('clip_vision', 'clip_vision'), ('lora', 'loras')):
-        name = j['models'].get(key)
-        if name and not os.path.exists(os.path.join(models, sub, name)):
-            probs.append(f'model missing: {sub}/{name}')
-    if j['ipadapter_weight'] > 0 and not refs:
-        probs.append('no style references found (add images to art/portraits/style_refs/ or pass --style-ref)')
-    for r in refs:
-        if not os.path.exists(r):
-            probs.append(f'style reference missing: {r}')
+    if engine == 'kontext':
+        km = j['kontext_models']
+        for name, sub in ((km['unet'], 'diffusion_models'), (km['clip_l'], 'text_encoders'),
+                          (km['t5xxl'], 'text_encoders'), (km['vae'], 'vae')):
+            if not os.path.exists(os.path.join(models, sub, name)):
+                probs.append(f'model missing: {sub}/{name}')
+        lora = j['models'].get('lora')
+        if lora and not os.path.exists(os.path.join(models, 'loras', lora)):
+            probs.append(f'model missing: loras/{lora}')
+    else:
+        for key, sub in (('checkpoint', 'checkpoints'), ('controlnet', 'controlnet'),
+                         ('ipadapter', 'ipadapter'), ('clip_vision', 'clip_vision'), ('lora', 'loras')):
+            name = j['models'].get(key)
+            if name and not os.path.exists(os.path.join(models, sub, name)):
+                probs.append(f'model missing: {sub}/{name}')
+        if j['ipadapter_weight'] > 0 and not refs:
+            probs.append('no style references found (add images to art/portraits/style_refs/ or pass --style-ref)')
+        for r in refs:
+            if not os.path.exists(r):
+                probs.append(f'style reference missing: {r}')
     try:
         import urllib.request
         urllib.request.urlopen(spec['comfyui']['url'] + '/system_stats', timeout=3).read()
@@ -166,31 +184,39 @@ def check_ready(spec, j, refs):
 def main():
     ap = argparse.ArgumentParser(description='Batch-convert DS1/DSO portraits via local ComfyUI SDXL pipeline.')
     ap.add_argument('--game', choices=('dso', 'ds1'), default='dso', help='Portrait set (default: dso, 183 portraits)')
+    ap.add_argument('--engine', choices=('kontext', 'sdxl'), default='kontext',
+                    help='Model backend (default: kontext = FLUX.1-Kontext-dev FP8; or sdxl)')
     ap.add_argument('--check', action='store_true', help='Verify models, style refs, and ComfyUI server')
     ap.add_argument('--trial', nargs='*', metavar='ID',
                     help=f'Run a small test batch (default IDs: {" ".join(DEFAULT_TRIAL_IDS)})')
     ap.add_argument('--all', action='store_true', help='Convert every portrait in extract/<game>/img/gpldata/port/')
     ap.add_argument('--force', action='store_true', help='Overwrite existing outputs in art/portraits/<game>/')
     ap.add_argument('--out-dir', help='Output directory (default: art/portraits/<game>/)')
-    ap.add_argument('--style-ref', action='append', help='Override IP-Adapter style reference image(s)')
-    ap.add_argument('--denoise', type=float, help='Override img2img denoise (default from art/style.json: 0.68)')
-    ap.add_argument('--cfg', type=float, help='Override CFG scale (default: 5.5)')
-    ap.add_argument('--steps', type=int, help='Override sampler steps (default: 30)')
-    ap.add_argument('--cn-strength', type=float, help='Override ControlNet Canny structure lock (default: 0.35)')
-    ap.add_argument('--cn-end', type=float, help='Stop ControlNet at this fraction of steps so final steps paint freely (default: 0.55)')
-    ap.add_argument('--ipa-weight', type=float, help='Override IP-Adapter style transfer weight (default: 0.55)')
-    ap.add_argument('--lora', help='Optional SDXL oil/impressionist LoRA filename in ComfyUI/models/loras/')
+    ap.add_argument('--style-ref', action='append', help='Override style reference image(s)')
+    ap.add_argument('--prompt', help='Override prompt text')
+    ap.add_argument('--guidance', type=float, help='FluxGuidance scale for kontext (default: 2.5)')
+    ap.add_argument('--denoise', type=float, help='Override img2img denoise (sdxl default: 0.62; kontext: 1.0)')
+    ap.add_argument('--cfg', type=float, help='Override CFG scale (sdxl: 4.5, kontext: 1.0)')
+    ap.add_argument('--steps', type=int, help='Override sampler steps (kontext: 20, sdxl: 30)')
+    ap.add_argument('--cn-strength', type=float, help='Override ControlNet Canny structure lock (sdxl only)')
+    ap.add_argument('--cn-end', type=float, help='Stop ControlNet at this fraction of steps (sdxl only)')
+    ap.add_argument('--ipa-weight', type=float, help='Override IP-Adapter style transfer weight (sdxl only)')
+    ap.add_argument('--lora', help='Optional oil/impressionist LoRA filename in ComfyUI/models/loras/')
     ap.add_argument('--lora-strength', type=float, help='LoRA strength (default: 0.85)')
     ap.add_argument('--border', type=int, help='Crop N px built-in border frame before upscaling (default: 8 for dso, 0 for ds1)')
-    ap.add_argument('--pre-upscale', choices=('esrgan', 'lanczos'), default='esrgan',
-                    help='Pre-upscaler before SDXL img2img (default: esrgan via RealESRGAN_x4plus.pth)')
+    ap.add_argument('--pre-upscale', choices=('esrgan', 'lanczos', 'nearest'),
+                    help='Pre-upscaler before diffusion (default: lanczos for kontext, esrgan for sdxl)')
     ap.add_argument('--blur', type=float, default=0.0, help='Optional Gaussian blur radius on 1024px base (default: 0.0)')
     ap.add_argument('--seed', type=int, help='Override base seed')
     ap.add_argument('--quality', type=int, default=94, help='Output JPEG quality (default: 94)')
     args = ap.parse_args()
 
     spec = art_style.load()
-    j = art_style.job('portrait', spec=spec)
+    j = art_style.job('portrait_kontext' if args.engine == 'kontext' else 'portrait', spec=spec)
+    if args.prompt is not None:
+        j['prompt'] = args.prompt
+    if args.guidance is not None:
+        j['guidance'] = args.guidance
     if args.denoise is not None:
         j['denoise'] = args.denoise
     if args.cfg is not None:
@@ -210,21 +236,29 @@ def main():
     if args.seed is not None:
         j['seed'] = args.seed
 
-    refs = portrait_style_refs(args.style_ref)
+    refs = portrait_style_refs(args.style_ref) if (args.engine == 'sdxl' or args.style_ref) else []
     j['style_refs'] = refs
+    pre_upscale = args.pre_upscale or ('lanczos' if args.engine == 'kontext' else 'esrgan')
 
     if args.check:
-        probs = check_ready(spec, j, refs)
-        print(f"Checkpoint : {j['models']['checkpoint']}")
-        print(f"ControlNet : {j['models']['controlnet']} (strength={j['controlnet_strength']}, canny)")
-        print(f"IP-Adapter : {j['models']['ipadapter']} (weight={j['ipadapter_weight']}, mode={j.get('ipadapter_weight_type')})")
+        probs = check_ready(spec, j, refs, engine=args.engine)
+        print(f"Engine     : {args.engine}")
+        if args.engine == 'kontext':
+            km = j['kontext_models']
+            print(f"UNET       : {km['unet']} (guidance={j.get('guidance', 2.5)}, steps={j['steps']})")
+            print(f"Encoders   : {km['clip_l']} + {km['t5xxl']} | VAE: {km['vae']}")
+        else:
+            print(f"Checkpoint : {j['models']['checkpoint']}")
+            print(f"ControlNet : {j['models']['controlnet']} (strength={j['controlnet_strength']}, canny)")
+            print(f"IP-Adapter : {j['models']['ipadapter']} (weight={j['ipadapter_weight']}, mode={j.get('ipadapter_weight_type')})")
         print(f"LoRA       : {j['models'].get('lora') or 'none (optional: drop into ComfyUI/models/loras/)'}")
-        print(f"Style refs : {len(refs)} ({', '.join(os.path.basename(r) for r in refs) or 'none'})")
+        if refs:
+            print(f"Style refs : {len(refs)} ({', '.join(os.path.basename(r) for r in refs)})")
         if probs:
             for p in probs:
                 print('PROBLEM:', p)
             sys.exit(1)
-        print('OK: ComfyUI portrait pipeline ready.')
+        print(f'OK: ComfyUI portrait pipeline ({args.engine}) ready.')
         return
 
     src_dir = os.path.join(ROOT, 'extract', args.game, 'img', 'gpldata', 'port')
@@ -239,7 +273,7 @@ def main():
     else:
         ap.error('specify --check, --trial [ID ...], or --all')
 
-    probs = check_ready(spec, j, refs)
+    probs = check_ready(spec, j, refs, engine=args.engine)
     if probs:
         for p in probs:
             print('PROBLEM:', p)
@@ -250,15 +284,18 @@ def main():
     url = spec['comfyui']['url']
 
     border = args.border if args.border is not None else (8 if args.game == 'dso' else 0)
-    print(f"Running {len(ids)} {args.game.upper()} portrait(s) -> {out_dir}")
-    print(f"  denoise={j['denoise']} cfg={j['cfg']} cn={j['controlnet_strength']} (end={j.get('controlnet_end', 1.0)}) "
-          f"ipa={j['ipadapter_weight']} ({j.get('ipadapter_weight_type')}) "
-          f"lora={j['models'].get('lora') or 'none'} pre={args.pre_upscale} border={border}px")
+    print(f"Running {len(ids)} {args.game.upper()} portrait(s) [{args.engine}] -> {out_dir}")
+    if args.engine == 'kontext':
+        print(f"  guidance={j.get('guidance', 2.5)} steps={j['steps']} lora={j['models'].get('lora') or 'none'} pre={pre_upscale} border={border}px")
+    else:
+        print(f"  denoise={j['denoise']} cfg={j['cfg']} cn={j['controlnet_strength']} (end={j.get('controlnet_end', 1.0)}) "
+              f"ipa={j['ipadapter_weight']} ({j.get('ipadapter_weight_type')}) "
+              f"lora={j['models'].get('lora') or 'none'} pre={pre_upscale} border={border}px")
 
     done, skipped, t0 = 0, 0, time.time()
     with tempfile.TemporaryDirectory(prefix='dsport_port_') as tmp:
         uploaded_refs = ([art_style._upload(url, prepare_style_ref(r, tmp, i)) for i, r in enumerate(refs)]
-                         if j['ipadapter_weight'] > 0 else [])
+                         if refs and (args.engine == 'kontext' or j['ipadapter_weight'] > 0) else [])
         for idx, pid in enumerate(ids, 1):
             out_jpg = os.path.join(out_dir, f'{pid}.jpg')
             if os.path.exists(out_jpg) and not args.force:
@@ -268,9 +305,13 @@ def main():
             prep_png = os.path.join(tmp, f'{pid}_prep.png')
             out_png = os.path.join(tmp, f'{pid}_out.png')
             preprocess(src_png, prep_png, j['width'], j['height'],
-                       blur=args.blur, border=border, pre_upscale=args.pre_upscale, spec=spec)
+                       blur=args.blur, border=border, pre_upscale=pre_upscale, spec=spec)
             up_img = art_style._upload(url, prep_png)
-            dt = art_style.run_graph(url, art_style.graph(j, up_img, uploaded_refs), out_png)
+            if args.engine == 'kontext':
+                g = art_style.kontext_graph(j, up_img, uploaded_refs[0] if uploaded_refs else None)
+            else:
+                g = art_style.graph(j, up_img, uploaded_refs)
+            dt = art_style.run_graph(url, g, out_png)
             Image.open(out_png).convert('RGB').save(out_jpg, 'JPEG', quality=args.quality, subsampling=0)
             done += 1
             elapsed = time.time() - t0

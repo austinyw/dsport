@@ -134,6 +134,52 @@ def graph(j, image=None, refs=(), control=None):
     return g
 
 
+def kontext_graph(j, image, style_ref=None):
+    """ComfyUI API prompt for FLUX.1-Kontext-dev instruction editing.
+    IMAGE: uploaded source image name; STYLE_REF: optional uploaded style-reference image chained via ReferenceLatent."""
+    km = j['kontext_models']
+    g = {
+        'unet': {'class_type': 'UNETLoader', 'inputs': {
+            'unet_name': km['unet'], 'weight_dtype': 'default'}},
+        'clip': {'class_type': 'DualCLIPLoader', 'inputs': {
+            'clip_name1': km['clip_l'], 'clip_name2': km['t5xxl'], 'type': 'flux'}},
+        'vae': {'class_type': 'VAELoader', 'inputs': {'vae_name': km['vae']}},
+    }
+    model, clip = ['unet', 0], ['clip', 0]
+    if j['models'].get('lora'):
+        ls = float(j.get('lora_strength', 0.85))
+        g['lora'] = {'class_type': 'LoraLoader', 'inputs': {
+            'model': model, 'clip': clip, 'lora_name': j['models']['lora'],
+            'strength_model': ls, 'strength_clip': ls}}
+        model, clip = ['lora', 0], ['lora', 1]
+    g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
+    g['scale'] = {'class_type': 'FluxKontextImageScale', 'inputs': {'image': ['img', 0]}}
+    g['ref_lat'] = {'class_type': 'VAEEncode', 'inputs': {'pixels': ['scale', 0], 'vae': ['vae', 0]}}
+    g['pos'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['prompt']}}
+    g['ref'] = {'class_type': 'ReferenceLatent', 'inputs': {
+        'conditioning': ['pos', 0], 'latent': ['ref_lat', 0]}}
+    cond = ['ref', 0]
+    if style_ref:
+        g['sref_img'] = {'class_type': 'LoadImage', 'inputs': {'image': style_ref}}
+        g['sref_scale'] = {'class_type': 'FluxKontextImageScale', 'inputs': {'image': ['sref_img', 0]}}
+        g['sref_lat'] = {'class_type': 'VAEEncode', 'inputs': {'pixels': ['sref_scale', 0], 'vae': ['vae', 0]}}
+        g['sref'] = {'class_type': 'ReferenceLatent', 'inputs': {
+            'conditioning': cond, 'latent': ['sref_lat', 0]}}
+        cond = ['sref', 0]
+    g['guid'] = {'class_type': 'FluxGuidance', 'inputs': {
+        'conditioning': cond, 'guidance': float(j.get('guidance', 2.5))}}
+    g['neg'] = {'class_type': 'ConditioningZeroOut', 'inputs': {'conditioning': ['pos', 0]}}
+    g['lat'] = {'class_type': 'EmptySD3LatentImage', 'inputs': {
+        'width': int(j['width']), 'height': int(j['height']), 'batch_size': 1}}
+    g['ks'] = {'class_type': 'KSampler', 'inputs': {
+        'model': model, 'positive': ['guid', 0], 'negative': ['neg', 0], 'latent_image': ['lat', 0],
+        'seed': j['seed'], 'steps': int(j['steps']), 'cfg': float(j.get('cfg', 1.0)),
+        'sampler_name': j['sampler'], 'scheduler': j['scheduler'], 'denoise': float(j.get('denoise', 1.0))}}
+    g['dec'] = {'class_type': 'VAEDecode', 'inputs': {'samples': ['ks', 0], 'vae': ['vae', 0]}}
+    g['save'] = {'class_type': 'SaveImage', 'inputs': {'images': ['dec', 0], 'filename_prefix': 'dsport_' + j['kind']}}
+    return g
+
+
 def _upload(url, path):
     """Upload PATH to ComfyUI's input folder; return the name the graph uses."""
     b = 'dsport' + uuid.uuid4().hex
