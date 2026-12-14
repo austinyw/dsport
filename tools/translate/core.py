@@ -403,6 +403,10 @@ REG_REGION = 4                    # gname[4], the current region: static while t
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
+# (chunk, n) -> the one constant GPL chunk `chunk` ever copies into lstr[n] (scan_constants). Only a fallback
+# for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
+# nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
+LOCAL_STR_CONST = {}
 
 
 def scan_constants(gpldata, field_types):
@@ -418,11 +422,15 @@ def scan_constants(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
-                        and ins.args[0][1] == 'gstr':
+                        and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
-                    seen.setdefault(('gstr', ins.args[0][2]), set()).add(src[1] if src[0] == 'str' else object())
+                    key = ('gstr', ins.args[0][2]) if ins.args[0][1] == 'gstr' else (tag, num, ins.args[0][2])
+                    seen.setdefault(key, set()).add(src[1] if src[0] == 'str' else object())
+    one = {k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)}
     GLOBAL_CONST.clear()
-    GLOBAL_CONST.update({k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)})
+    GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
+    LOCAL_STR_CONST.clear()
+    LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
     return dict(GLOBAL_CONST)
 
 
@@ -640,6 +648,7 @@ def name_value(v):
 
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
+RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
 
@@ -2265,7 +2274,7 @@ def formula(e, env, chunk):
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
-            if v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
+            if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
                 return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
             if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
                 raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
@@ -2318,6 +2327,23 @@ def formula(e, env, chunk):
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
                 raise Untranslatable(f'comparison {gpl_text(e)}')
+            if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
+                    and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
+                # `(a || b || c) == 0`: a && / || chain is 0 or 1 (static's ops), so the comparison is the
+                # chain itself, its negation or a constant (rgn05 GPL 88@0x034b, task gap-cond-lflag-or-chain)
+                at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+                if at0 == at1:
+                    return ('const', at0)
+                f = formula(s, env, chunk)
+                return f if at1 else simplify(('not', f))
+            if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
+                    and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
+                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
+                # (GPL 134@0x0270)
+                f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
+                            env, chunk)
+                return simplify(('not', f)) if op == '==' else f
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
@@ -2367,7 +2393,7 @@ def formula(e, env, chunk):
     if t == 'call':
         if e[1].name in BOOL_CALLS:
             return BOOL_CALLS[e[1].name](e[1], env, chunk)
-        rnd = _rand(e)
+        rnd = _rand(e) if RAND_CMP else None
         if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
             return rand_test(rnd, '>', 0)
         raise Untranslatable(f'condition on command {e[1].name}')
@@ -2540,6 +2566,8 @@ def rand_cmp_formula(l, op, r, env, chunk):
     """`RAND(m) [+/- k] op x` (either side) with x a static number, or a variable whose every value is known
     (VAR_VALUES: DS1 GPL 98@0x000b `RAND(99) < gnum[77]`, the encounter chance each MAS sets) -> formula,
     else None. `==` stays with the switch logic in formula()."""
+    if not RAND_CMP:
+        return None
     rl = rand_linear(l, env, chunk)
     if rl is None:
         rl = rand_linear(r, env, chunk)
@@ -2967,6 +2995,8 @@ def print_text(e, env, chunk):
     v = static(e, env, chunk)
     if isinstance(v, str):
         return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and e[1] == 'lstr' and (chunk, e[2]) in LOCAL_STR_CONST:
+        return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
