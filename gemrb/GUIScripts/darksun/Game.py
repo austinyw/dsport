@@ -93,6 +93,10 @@ def EnterGame():
 	import DSWeaponBreak
 	DSWeaponBreak.Install()
 
+	# DS1 carry limit: a move that would take a PC's load above their STR max press is refused (ds-carry-refusal)
+	import DSCarry
+	DSCarry.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()
