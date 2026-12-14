@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00516 cabinet (closed and open)'
 description: 'Generate matching 16:9 4-view @dark_fantasy_oil turnaround sheets from extract/ds1/img/segobjex/bmp/00516_0.png and 00516_1.png (cabinet, closed and open) into art/turnaround_sheets/ds1_00516_cabinet_closed.jpg and ds1_00516_cabinet_open.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - Both `art/turnaround_sheets/ds1_00516_cabinet_closed.jpg` and `art/turnaround_sheets/ds1_00516_cabinet_open.jpg` exist, match each other consistently, and pass visual inspection against `00516_0..1.png` and `@dark_fantasy_oil`.
+
+## Result
+Generated and visually verified matching closed/open 16:9 4-view `@dark_fantasy_oil` turnaround sheets (`art/turnaround_sheets/ds1_00516_cabinet_closed.jpg` and `art/turnaround_sheets/ds1_00516_cabinet_open.jpg`) faithful to `00516_0.png` and `00516_1.png`.
