@@ -83,6 +83,27 @@
       "prompt": "hand-painted texture of {subject}, flat lighting, seamless, {palette}",
       "denoise": 0.55,
       "ipadapter_weight": 0.3
+    },
+    "portrait": {
+      "about": "art-portraits-comfyui: batch-convert 72x72 DSO/DS1 portraits into impressionistic 90s dark-fantasy oil paintings via tools/art_portraits.py. Uses IP-Adapter in 'style transfer' mode (brushwork/palette only, never layout) + soft Canny structure lock + low CFG + SDE sampler to avoid glossy 'AI-pretty' faces. Drop an SDXL oil/impressionist LoRA into ComfyUI/models/loras/ and set 'lora' (or pass --lora) to push the brushwork even further.",
+      "prompt": "impressionistic 1990s dark fantasy oil painting portrait on coarse raw-weave canvas, broad simplified color planes, long sweeping directional brushwork, visible bristle marks, unblended impasto highlights, heavy chiaroscuro lighting, deep crushed raw umber shadows, burnt sienna, weathered ochre, dusty crimson accents, lost-and-found edges, economy of detail, traditional hand-painted RPG character portrait",
+      "negative": "airbrushed, smooth skin, glossy, digital art, digital painting, 3d render, cgi, photography, photorealistic, beauty portrait, fashion model, symmetrical face, hyperdetailed, skin pores, fine hair strands, anime, clean lineart, vector outline, pixel art, mosaic, dither, stippled, text, watermark, signature, modern, studio rim lighting",
+      "sampler": "dpmpp_2m_sde",
+      "scheduler": "karras",
+      "steps": 30,
+      "cfg": 5.0,
+      "denoise": 0.58,
+      "controlnet_strength": 0.45,
+      "controlnet_type": "canny/lineart/anime_lineart/mlsd",
+      "controlnet_preprocess": "canny",
+      "canny_low": 0.15,
+      "canny_high": 0.40,
+      "ipadapter_weight": 0.55,
+      "ipadapter_weight_type": "style transfer",
+      "lora": null,
+      "lora_strength": 0.85,
+      "width": 1024,
+      "height": 1024
     }
   }
 }
