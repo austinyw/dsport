@@ -8,7 +8,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 0a0a493d: **976** untranslated GPL sites (-13 since 68ec6fb7); 197 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 0a0a493d: **3565** untranslated GPL sites (-30 since 68ec6fb7); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 949, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1093 of 1729 tasks done (+10 done, +445 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -107,7 +106,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Turnaround sheet: DS1 00219 market stall](turnaround-ds1-00219-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00219.png (market stall) into art/turnaround_sheets/ds1_00219_market_stall.jpg. (P7, S)
 * [Turnaround sheet: DS1 00223 stone golem](turnaround-ds1-00223-stone-golem.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00223_0.png through 00223_8.png (stone golem) into art/turnaround_sheets/ds1_00223_stone_golem.jpg. (P7, S)
 * [Turnaround sheet: DS1 00224 market stall](turnaround-ds1-00224-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00224.png (market stall) into art/turnaround_sheets/ds1_00224_market_stall.jpg. (P7, S)
-* [Turnaround sheet: DS1 00226 bed](turnaround-ds1-00226-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00226.png (bed) into art/turnaround_sheets/ds1_00226_bed.jpg. (P7, S)
 * [Turnaround sheet: DS1 00229 broken yuan-ti statue](turnaround-ds1-00229-broken-statue.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00229.png (broken statue missing pieces, looks like a yuan-ti) into art/turnaround_sheets/ds1_00229_broken_statue.jpg. (P7, S)
 * [Turnaround sheet: DS1 00230 stone bed](turnaround-ds1-00230-stone-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00230.png (stone bed) into art/turnaround_sheets/ds1_00230_stone_bed.jpg. (P7, S)
 * [Turnaround sheet: DS1 00235 market stall](turnaround-ds1-00235-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00235.png (market stall) into art/turnaround_sheets/ds1_00235_market_stall.jpg. (P7, S)
@@ -1605,6 +1603,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
 * [Teaquetzl and Draj rumours follow the quest state](tavern-rumours-quest-state-more.md) - Give the Teaquetzl (DSRUMTEA) and Draj fields (DSRUMDRJ) rumours that describe the world before the party acts quest-flag triggers and after-the-fact variants, as Gedron has. (P7, S)
+* [Turnaround sheet: DS1 00226 bed](turnaround-ds1-00226-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00226.png (bed) into art/turnaround_sheets/ds1_00226_bed.jpg. (P7, S)
 * [Art: file 12 gemini-only turnaround-sheet tasks for DS1 segobjex sprites](turnaround-sheets-ds1-batch-1.md) - File 12 atomic gemini-only tasks to generate @dark_fantasy_oil turnaround sheets from DS1 segobjex sprites (00195, 00209, 00215, 00217/218/220/221, 00219, 00223, 00224, 00226, 00229, 00230, 00235, 00236). (P7, S)
 * [Art: file 23 gemini-only turnaround-sheet tasks for DS1 segobjex sprites (batch 2)](turnaround-sheets-ds1-batch-2.md) - File 23 atomic gemini-only tasks to generate @dark_fantasy_oil turnaround sheets from DS1 segobjex sprites (00239 through 00356). (P7, S)
 * [Art: file 18 gemini-only turnaround-sheet tasks for DS1 segobjex sprites (batch 3)](turnaround-sheets-ds1-batch-3.md) - File 18 atomic gemini-only tasks to generate @dark_fantasy_oil turnaround sheets from DS1 segobjex sprites (00372 through 00630). (P7, S)

@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00226 bed'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00226.png (bed) into art/turnaround_sheets/ds1_00226_bed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00226_bed.jpg` exists and passes visual inspection against `00226.png` and `@dark_fantasy_oil`.
+
+## Result
+Generated and visually verified `art/turnaround_sheets/ds1_00226_bed.jpg` (16:9 4-view `@dark_fantasy_oil` turnaround matching `00226.png` and `ds1_00156_bed.jpg`).
