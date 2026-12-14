@@ -35,8 +35,10 @@ def job(kind, subject='', spec=None):
     j['prompt'] = j['prompt'].format(**fill)
     j['negative'] = j['negative'].format(**fill)
     j['kind'] = kind
-    j['models'] = s['models']
-    j['style_refs'] = [os.path.join(s['style_ref_dir'], r['file']) for r in s['style_refs']]
+    j['models'] = dict(s['models'])
+    if 'lora' in j:
+        j['models']['lora'] = j['lora']
+    j['style_refs'] = j.get('style_refs') or [os.path.join(s['style_ref_dir'], r['file']) for r in s['style_refs']]
     return j
 
 
@@ -79,8 +81,9 @@ def graph(j, image=None, refs=(), control=None):
     g = {'ckpt': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': m['checkpoint']}}}
     model, clip = ['ckpt', 0], ['ckpt', 1]
     if m.get('lora'):
+        ls = float(j.get('lora_strength', 1.0))
         g['lora'] = {'class_type': 'LoraLoader', 'inputs': {'model': model, 'clip': clip, 'lora_name': m['lora'],
-                                                             'strength_model': 1.0, 'strength_clip': 1.0}}
+                                                             'strength_model': ls, 'strength_clip': ls}}
         model, clip = ['lora', 0], ['lora', 1]
     g['pos'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['prompt']}}
     g['neg'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['negative']}}
@@ -96,8 +99,8 @@ def graph(j, image=None, refs=(), control=None):
         g['clipv'] = {'class_type': 'CLIPVisionLoader', 'inputs': {'clip_name': m['clip_vision']}}
         g['ipa'] = {'class_type': 'IPAdapterAdvanced', 'inputs': {
             'model': model, 'ipadapter': ['ipa_m', 0], 'image': cur, 'clip_vision': ['clipv', 0],
-            'weight': j['ipadapter_weight'], 'weight_type': 'linear', 'combine_embeds': 'average',
-            'start_at': 0.0, 'end_at': 1.0, 'embeds_scaling': 'V only'}}
+            'weight': j['ipadapter_weight'], 'weight_type': j.get('ipadapter_weight_type', 'linear'),
+            'combine_embeds': 'average', 'start_at': 0.0, 'end_at': 1.0, 'embeds_scaling': 'V only'}}
         model = ['ipa', 0]
     if image is not None:
         g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
@@ -110,8 +113,9 @@ def graph(j, image=None, refs=(), control=None):
     if (image is not None or control is not None) and j['controlnet_strength'] > 0:
         hint = ['ctl', 0] if control is not None else ['img', 0]
         if j.get('controlnet_preprocess') == 'canny':
-            g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint, 'low_threshold': 0.2,
-                                                           'high_threshold': 0.5}}
+            g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint,
+                                                           'low_threshold': j.get('canny_low', 0.2),
+                                                           'high_threshold': j.get('canny_high', 0.5)}}
             hint = ['hint', 0]
         g['cn_m'] = {'class_type': 'ControlNetLoader', 'inputs': {'control_net_name': m['controlnet']}}
         g['cn_t'] = {'class_type': 'SetUnionControlNetType', 'inputs': {'control_net': ['cn_m', 0],
