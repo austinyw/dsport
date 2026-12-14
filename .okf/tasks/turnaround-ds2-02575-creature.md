@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Turnaround sheet: DS2 02575 creature 02575'
-description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02575_*.png (creature 02575) into art/turnaround_sheets/ds2_02575_creature.jpg.'
+title: 'Turnaround sheet: DS2 02575 mysterious person'
+description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02575_*.png (mysterious person) into art/turnaround_sheets/ds2_02575_creature.jpg.'
 status: draft
 task_state: open
 priority: 7
@@ -15,9 +15,10 @@ generated:
   at: 2026-12-14T02:07:00Z
 ---
 
-# Turnaround sheet: DS2 02575 creature 02575
+# Turnaround sheet: DS2 02575 mysterious person
 
 ## Source sprites
+- Also check `extract/ds2/img/objex/bmp/02575*.png` (mysterious person)
 - `extract/ds2/img/objex/cbmp/02575_0.png, 02575_1.png, 02575_2.png (10 frames total in 02575_*.png)`
 
 ## Approach
