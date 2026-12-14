@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00648 table with food'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00648.png (table with food) into art/turnaround_sheets/ds1_00648_food_table.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,5 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00648_food_table.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+**Result (2026-12-14):** Generated 16:9 4-view `@dark_fantasy_oil` turnaround sheet `art/turnaround_sheets/ds1_00648_food_table.jpg` from `extract/ds1/img/segobjex/bmp/00648.png` (roasted fowl, ham joint, bread loaves, and pewter fruit platter on dark rustic wood table); verified all four views are geometrically consistent and match the style spec.
