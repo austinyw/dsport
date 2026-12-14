@@ -75,7 +75,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
 * [ship: cherry-pick GemRB #2649 (gear parts colour from their own stat bytes)](ship-gear-palette-shift.md) - The merged upstream gear-palette fix (#2649, 282f8c040) is not on the ship branch yet; sprite3d-gear-steel-flag-drop dropped the port workaround, so ship-install shows rendered gear pale until it is cherry-picked. (P6, S)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
-* [Art: convert DS1 and DSO portraits to @dark_fantasy_oil_portrait style](art-portraits-dark-fantasy-oil.md) - Convert all 295 extracted portraits from extract/ds1/img/gpldata/port/ (112) and extract/dso/img/gpldata/port/ (183) into painted portraits under art/portraits/ using art/portraits/dark_fantasy_oil_portrait.md; DS2 is skipped because it is a subset of DSO. (P7, L)
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
@@ -1702,4 +1701,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-67 rejected proposals (`task_state: rejected`).
+68 rejected proposals (`task_state: rejected`).

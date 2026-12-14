@@ -3,7 +3,7 @@ type: task
 title: 'Art: convert DS1 and DSO portraits to @dark_fantasy_oil_portrait style'
 description: 'Convert all 295 extracted portraits from extract/ds1/img/gpldata/port/ (112) and extract/dso/img/gpldata/port/ (183) into painted portraits under art/portraits/ using art/portraits/dark_fantasy_oil_portrait.md; DS2 is skipped because it is a subset of DSO.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 7
 size: L
 depends_on: []
@@ -35,3 +35,5 @@ generated:
 
 ## Done when
 - All 112 DS1 portraits (`extract/ds1/img/gpldata/port/`) and all 183 DSO portraits (`extract/dso/img/gpldata/port/`) have converted painted portraits under `art/portraits/ds1/` and `art/portraits/dso/` that pass visual inspection against their sources and `art/portraits/dark_fantasy_oil_portrait.md`.
+
+**Rejected (user, 2026-12-14):** Removed at user request (drop portrait conversion tasks for `extract/dso/img/gpldata/port` and DS1 portraits; keep turnaround-sheet tasks).
