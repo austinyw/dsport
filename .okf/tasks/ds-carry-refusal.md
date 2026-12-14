@@ -3,7 +3,7 @@ type: task
 title: 'Refuse an item move above the DS1 max press ("Too heavy a load to carry")'
 description: 'DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/ds-encumbrance-rule.md]
