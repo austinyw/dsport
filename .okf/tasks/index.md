@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at e10f50ca: **952** untranslated GPL sites (-22 since a49b00fc); 195 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at 14c81e57: **3565** untranslated GPL sites (no change since 788d6aec); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1113 of 1737 tasks done (+30 done, +453 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at e10f50ca: **3528** untranslated GPL sites (-37 since 14c81e57); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1114 of 1737 tasks done (+31 done, +453 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -104,7 +104,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Let bursts and lines hit their own caster, as in DS1](spell-area-hits-caster.md) - DS1 spares only a cone caster; the port sets PSF_IGNORE_CENTER on every area PRO. Drop it on bursts and lines once the creature AI stops aiming area spells at its own feet. (P7, S)
 * [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M)
 * [Turnaround sheet: DS1 00195 human male](turnaround-ds1-00195-human-male.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00195_0.png, 00195_1.png, and 00195_2.png (human male warrior) into art/turnaround_sheets/ds1_00195_human_male.jpg. (P7, S)
-* [Turnaround sheet: DS1 00215 market stall](turnaround-ds1-00215-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00215.png (market stall) into art/turnaround_sheets/ds1_00215_market_stall.jpg. (P7, S)
 * [Turnaround sheet: DS1 00217/218/220/221 well](turnaround-ds1-00217-well.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00217.png, 00218.png, 00220.png, and 00221.png (4-piece well) into art/turnaround_sheets/ds1_00217_well.jpg. (P7, S)
 * [Turnaround sheet: DS1 00219 market stall](turnaround-ds1-00219-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00219.png (market stall) into art/turnaround_sheets/ds1_00219_market_stall.jpg. (P7, S)
 * [Turnaround sheet: DS1 00223 stone golem](turnaround-ds1-00223-stone-golem.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00223_0.png through 00223_8.png (stone golem) into art/turnaround_sheets/ds1_00223_stone_golem.jpg. (P7, S)
@@ -1593,6 +1592,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
 * [Teaquetzl and Draj rumours follow the quest state](tavern-rumours-quest-state-more.md) - Give the Teaquetzl (DSRUMTEA) and Draj fields (DSRUMDRJ) rumours that describe the world before the party acts quest-flag triggers and after-the-fact variants, as Gedron has. (P7, S)
 * [Turnaround sheet: DS1 00209 orange-wood table](turnaround-ds1-00209-orange-table.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00209.png (orange-wood table) into art/turnaround_sheets/ds1_00209_orange_table.jpg. (P7, S)
+* [Turnaround sheet: DS1 00215 market stall](turnaround-ds1-00215-market-stall.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00215.png (market stall) into art/turnaround_sheets/ds1_00215_market_stall.jpg. (P7, S)
 * [Turnaround sheet: DS1 00226 bed](turnaround-ds1-00226-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00226.png (bed) into art/turnaround_sheets/ds1_00226_bed.jpg. (P7, S)
 * [Turnaround sheet: DS1 00230 stone bed](turnaround-ds1-00230-stone-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00230.png (stone bed) into art/turnaround_sheets/ds1_00230_stone_bed.jpg. (P7, S)
 * [Turnaround sheet: DS1 00513 bed](turnaround-ds1-00513-bed.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00513.png (normal bed) into art/turnaround_sheets/ds1_00513_bed.jpg. (P7, S)

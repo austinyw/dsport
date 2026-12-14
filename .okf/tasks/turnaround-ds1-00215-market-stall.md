@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00215 market stall'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00215.png (market stall) into art/turnaround_sheets/ds1_00215_market_stall.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00215_market_stall.jpg` exists and passes visual inspection against `00215.png` and `@dark_fantasy_oil`.
+
+## Result
+Generated 16:9 4-view `@dark_fantasy_oil` turnaround sheet `art/turnaround_sheets/ds1_00215_market_stall.jpg` from `extract/ds1/img/segobjex/bmp/00215.png` (46x57, no magenta); verified all 4 views (Front | 3/4 | Side Profile | Back), sage-green canopy, tied-back emerald curtain, red pepper garland, counter, amber jar, and fruit basket.
