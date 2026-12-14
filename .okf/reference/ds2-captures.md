@@ -68,7 +68,7 @@ DS2 draws its windows in three materials:
 | 15000 | 111x87 | paper with a rule and a button box: the item pop-up (019) | yes | yes |
 | 15001 | 110x67 | plain paper sheet (the source of the paper pieces) | yes | yes |
 | 15002 | 145x87 | wider plain paper sheet | yes | yes |
-| 17000 | 189x117 | rolled scroll with knobs (DS1's decree scroll, DS1 capture 005) | yes | yes |
+| 17000 | 189x117 | rolled scroll with knobs (not the decree of DS1 capture 005: that is CINE.GFF BMA 9, ds1-decree-scroll) | yes | yes |
 | 12001 | 320x200 | full-width torn note sheet (020), opaque box 292x175 at (14,12) | no | yes |
 | 13008 | 137x85 | lashed bones round grey with a 3 x 2 slot grid: the loot window (018) | yes | yes |
 
