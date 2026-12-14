@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: read each mesa''s face height from the DS area instead of a fixed 64 px'
 description: 'tools/area3d_layout.py lifts every mesa by DS''s 64 px face; measure each footprint''s south face in the area png and lift it by its own height.'
 status: draft
-task_state: proposed
+task_state: open
 parent: area3d-cliff-geometry
 priority: 9
 size: S

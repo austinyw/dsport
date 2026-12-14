@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: Channel Stench is a fixed narrow cone (DS2.EXE template 67)'
 description: 'The port makes Channel Stench 131 a 103-degree cone growing 40 a level; DS2.EXE gives a fixed 40 cone of about 23 degrees that leaves a 3-round cloud.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-area-template-trace
 priority: 7
 size: S

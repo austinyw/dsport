@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: travel when the party walks in, as in the original'
 description: 'GemRB travel regions only fire for an actor ordered to use the exit (a click), so walking onto a DS exit does nothing. Decide whether to match the original (walk-in starts the exit handler), e.g. a party-only proximity trigger over each exit polygon that runs the same handler, and build it with a walk-in scenario.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-exit-walk-in
 priority: 4
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: the plants D1RG02''s render leaves out'
 description: 'The pilot render places only cacti (138, found by colour) and boulders; D1RG02''s other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout.'
 status: draft
-task_state: proposed
+task_state: open
 parent: area3d-pilot
 priority: 8
 size: M

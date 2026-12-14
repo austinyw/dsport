@@ -3,7 +3,7 @@ type: task
 title: 'DS1: the intro cinematic from CINE.GFF'
 description: 'The port plays none of DS1''s intro (CINE.GFF BMA 2-12 animations, ACF 1-13 sequences, BMP 1-12 stills and text cards, CSEQ 1000 music). Decode the ACF sequences and play the intro on the start menu / a new game, as cinematics.ds2 does for DS2.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-decree-scroll
 priority: 6
 size: L

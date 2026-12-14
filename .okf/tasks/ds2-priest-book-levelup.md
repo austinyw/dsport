@@ -3,7 +3,7 @@ type: task
 title: 'DS2: a priest gains the next spell level''s book at a level-up'
 description: 'DS2 fills a priest''s book by rule (no SPST). Thy''rokh''s level-4 page (dsun_030) appears with druid 7 after the opening battle; the port gives her no level-4 spells at that level-up.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-priest-books-higher
 priority: 6
 size: M

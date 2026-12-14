@@ -3,7 +3,7 @@ type: task
 title: 'Party death: what DS1/DS2 show when every PC dies (user play)'
 description: 'A user play of DS1 and DS2 (DOSBox) to see the originals'' game-over screen and text, and whether an all-unconscious party ends the game; the port''s rule and text are its own choice until then.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds-party-death-followup
 priority: 8
 size: S

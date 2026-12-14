@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: square and box areas from DS2.EXE templates (Haste, Slow, Bless, Curse, Dispel Magic, Web)'
 description: 'Six DS2 area spells are circles in the port, but their DS2.EXE templates are boxes (2:2 squares, Web 160 x 80).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-area-template-trace
 priority: 7
 size: M

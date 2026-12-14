@@ -3,7 +3,7 @@ type: task
 title: 'DS2 D2RG01: encounter NOORDERS dialog drops the exit dialog''s Yes actions'
 description: 'With object 3508''s NOORDERS loop (PN3508_1) on, S0304D5A''s Yes reply at D2RG01 Exit0 sometimes never travels: S045D078 opens and the queued LeaveAreaLUA/gflag actions are lost. Timing-dependent; no suite scenario covers it (both exit scenarios pin PN3508_1 = 9).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-exit-walk-in
 priority: 3
 size: M

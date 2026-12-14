@@ -3,7 +3,7 @@ type: task
 title: 'DS2: effects for the party books'' level 2-4 priest stubs'
 description: 'ds2-default-party-priest-books-higher gave Terrannus and Thy''rokh their captured level 2-4 priest books, but 22 of the new DS2 SPLs are castable stubs (spells.NONE): summons, conjured weapons, terrain and DS-only conditions.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-priest-books-higher
 priority: 6
 size: L

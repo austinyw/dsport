@@ -3,7 +3,7 @@ type: task
 title: 'Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds'
 description: 'Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-tile-minimap-magenta
 priority: 9
 size: S

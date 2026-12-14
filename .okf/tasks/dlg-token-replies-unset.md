@@ -3,7 +3,7 @@ type: task
 title: 'DS1 dialogs: menu replies shown as tokens that may be unset'
 description: 'After gap-cond-lflag-or-chain, DS1 has 11,226 menu replies whose text is an lstr token (main before it: 7,421). A token in a root state, or on a path where no SetToken ran, shows nothing.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-lflag-or-chain
 priority: 4
 size: M

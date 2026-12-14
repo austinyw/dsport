@@ -3,7 +3,7 @@ type: task
 title: 'Inventory window hides the end of message-window lines'
 description: 'With the inventory open, the message window at the bottom left shows only the start of a line ("Too heavy a load to"): the inventory panel covers the rest. Make inventory feedback readable while the inventory is open.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds-carry-refusal
 priority: 5
 size: S

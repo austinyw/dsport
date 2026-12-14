@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: make the four SDXL-painted views of a figure agree'
 description: 'SDXL paints each view on its own, so the human wears different clothes front, left and right; paint the front first and feed it to the other views (IP-Adapter reference or img2img), so the flanks blend views of one outfit.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: sprite3d-sd-textures-run

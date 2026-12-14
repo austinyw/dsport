@@ -3,7 +3,7 @@ type: task
 title: 'Check whether thrown weapons (darts, chatkcha) should be used up per throw'
 description: 'Self-contained missile weapons (DS1/DS2 Chatkcha, DS2 Darts, Javelin, Dagger with the thrown bit) get a type-2 header with 0 charges, so GemRB (Item::UseCharge) never depletes them: a stack of 24 Darts throws forever. Check what DSUN does per throw and match it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: launcher-ammo-qualifier
 priority: 3
 size: S

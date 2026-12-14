@@ -3,7 +3,7 @@ type: task
 title: 'Decode the DS1 carry-check sum and the +0x0e word'
 description: 'Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds-carry-refusal
 priority: 8
 size: S

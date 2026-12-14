@@ -3,7 +3,7 @@ type: task
 title: 'Art: soften the thri-kreen ControlNet so the blockout mannequin look fades'
 description: 'Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: art-concept-thrikreen-four-arms-run

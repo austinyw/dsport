@@ -3,7 +3,7 @@ type: task
 title: 'seed_gap: count only modules Stage A runs, not Stage B compilers'
 description: 'buildstamp.seed_gap treats every tools/ file in the Stage A stamp as a Stage A input, including Stage B-only compilers such as tools/plain/dsrc.py, so a gate fail can trigger an ab rebuild that Stage B alone would have fixed.'
 status: draft
-task_state: proposed
+task_state: open
 parent: stage-a-seed-gap-fail-hint
 priority: 4
 size: S
