@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Turnaround sheet: DS2 00651 creature 00651'
-description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00651_*.png (creature 00651) into art/turnaround_sheets/ds2_00651_creature.jpg.'
+title: 'Turnaround sheet: DS2 00651 male halfling (2)'
+description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00651_*.png (male halfling (2)) into art/turnaround_sheets/ds2_00651_creature.jpg.'
 status: draft
 task_state: open
 priority: 7
@@ -15,9 +15,10 @@ generated:
   at: 2026-12-14T02:07:00Z
 ---
 
-# Turnaround sheet: DS2 00651 creature 00651
+# Turnaround sheet: DS2 00651 male halfling (2)
 
 ## Source sprites
+- Also check `extract/ds2/img/objex/bmp/00651_*.png` (male halfling (2))
 - `extract/ds2/img/objex/cbmp/00651_0.png, 00651_1.png, 00651_2.png (15 frames total in 00651_*.png)`
 
 ## Approach

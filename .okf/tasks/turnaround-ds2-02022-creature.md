@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Turnaround sheet: DS2 02022 creature 02022'
-description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02022_*.png (creature 02022) into art/turnaround_sheets/ds2_02022_creature.jpg.'
+title: 'Turnaround sheet: DS2 02022 female giant'
+description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02022_*.png (female giant) into art/turnaround_sheets/ds2_02022_creature.jpg.'
 status: draft
 task_state: open
 priority: 7
@@ -15,9 +15,10 @@ generated:
   at: 2026-12-14T02:07:00Z
 ---
 
-# Turnaround sheet: DS2 02022 creature 02022
+# Turnaround sheet: DS2 02022 female giant
 
 ## Source sprites
+- Also check `extract/ds2/img/objex/bmp/02022_*.png` (female giant)
 - `extract/ds2/img/objex/cbmp/02022_0.png, 02022_1.png, 02022_2.png (15 frames total in 02022_*.png)`
 
 ## Approach

@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Turnaround sheet: DS2 00693 creature 00693'
-description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00693_*.png (creature 00693) into art/turnaround_sheets/ds2_00693_creature.jpg.'
+title: 'Turnaround sheet: DS2 00693 magma golem'
+description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00693_*.png (magma golem) into art/turnaround_sheets/ds2_00693_creature.jpg.'
 status: draft
 task_state: open
 priority: 7
@@ -15,9 +15,10 @@ generated:
   at: 2026-12-14T02:07:00Z
 ---
 
-# Turnaround sheet: DS2 00693 creature 00693
+# Turnaround sheet: DS2 00693 magma golem
 
 ## Source sprites
+- Also check `extract/ds2/img/objex/bmp/00693_*.png` (magma golem)
 - `extract/ds2/img/objex/cbmp/00693_0.png, 00693_1.png, 00693_2.png (9 frames total in 00693_*.png)`
 
 ## Approach

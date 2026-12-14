@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Turnaround sheet: DS2 00914 creature 00914'
-description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00914_*.png (creature 00914) into art/turnaround_sheets/ds2_00914_creature.jpg.'
+title: 'Turnaround sheet: DS2 00914 beasthead giant'
+description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00914_*.png (beasthead giant) into art/turnaround_sheets/ds2_00914_creature.jpg.'
 status: draft
 task_state: open
 priority: 7
@@ -15,9 +15,10 @@ generated:
   at: 2026-12-14T02:07:00Z
 ---
 
-# Turnaround sheet: DS2 00914 creature 00914
+# Turnaround sheet: DS2 00914 beasthead giant
 
 ## Source sprites
+- Also check `extract/ds2/img/objex/bmp/00914_*.png` (beasthead giant)
 - `extract/ds2/img/objex/cbmp/00914_0.png, 00914_1.png, 00914_2.png (11 frames total in 00914_*.png)`
 
 ## Approach
