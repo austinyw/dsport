@@ -3,11 +3,11 @@ type: task
 title: 'DS2 baseline regression: ds2_click_warrior_talk, ds2_tapestry now fail on main'
 description: 'main''s DS2 baseline lost 2 scenario(s) that passed before; merged since: sprite3d-sd-textures, ds2-talk-locals-persist, ds-dim-spoken-choices-enable, difficulty-voice-cues, ds2-bcs-shared-tail-units, difficulty-voice-cues-apply, gap-toggle-state-rest, psionics-power-ranks, gemrb-live-usage-review, bafbuild-side-if-instant-writes, ds2-start-hp-gold-source, psionics-share-strength-drop, ui3d-panels, ui-journal-tabs-polish, gap-cond-register-leftovers, instant-sets-unheld-blocks-audit, baseline-regression-2026-12-12-1, ds-party-death-screen, ds2-haste-any-side, ds1-joining-npc-weapon-cache, demo-creatures-drop, gap-cond-engine-lnum, loot-window-bone-frame, installer-gemrb-flatpak, note-window-paper-frame, psionics-use-ui, ds2-chargen-levels, stage-a-seed-share-check, ds2-request-game-over-decode, resume-task-brief, gap-cond-get-los, installer-gemrb-flatpak-shortcut, dso-new-art-door-renders, ds2-fli-flag-6298, ds2-attack-routine-conditions, gemrb-live-python-eval, harness-click-unseen-target, gap-area-object-triggers, baf-continue-atoms-instant-writes, items3d-icons-ds2, ds2-automap-marker-stretch, upstream-hide-light-unsigned-wrap, ds2-exit-d2rg01-flake, art-free-gear-adopt, psionics-pm-exact-amounts, ds2-default-party-priest-books-higher, music-gm-macos-apply, ds2-automap-magenta-repaint, psionics-psionic-defence, workers-claim-race, ranged-material-to-hit-once, items3d-icon-variety, item-info-paper-frame, loot-window-overflow-scroll, difficulty-story-sound, psionics-pregen-ranks, ds2-start-menu-music, ds1-multi-class-name-order, ds1-level1-priest-spell-effects, gap-cond-get-status, art-concept-thrikreen-four-arms-run, upstream-light-level-tint-negative, ds2-area-template-trace, ds2-tile-minimap-magenta, sprite3d-sd-textures-run, ds2-two-weapon-low-dex-bonus, stage-a-seed-gap-fail-hint, ds-party-death-followup, area3d-cliff-geometry, ie-area-art-reference, drag-select-box-frozen, d1rg08-rope-spot-dialog-stuck.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tools/translate/core.py, tools/translate/driver.py]
 tags: [testing, regression, baseline]
 verify: [ds2_click_warrior_talk, ds2_tapestry]
 generated:
@@ -60,3 +60,6 @@ merging; main's post-merge full suite caught the regression.
 - Bisect helper used: check out `tools` from a rev, `build_ds2.py a 32`, `git checkout HEAD -- tools`, count
   `EXIT  // Yes` in work/ds2/src/dlg/S163EA68.d. NB: `a 32` swaps work/ds2/src to region 32 only: rebuild with
   `build_ds2.py ab` before running other DS2 scenarios.
+
+## Result
+Added `core.RAND_CMP` and retried too-big dialogs with `rand_cmp=False` at `WIDEN, 1, 0` before `collapse=True` in `driver.py`, so `S163EA68` keeps its seeded `lnum[0..2]` (`D2RG3C` teleport) and `G1550001` stays at `s12` with no scenario edits; both DS1 and DS2 targeted gates pass (`ds2_click_warrior_talk`, `ds2_tapestry`). `todo_summary.py`: DS1 989 -> 976 sites (195 -> 197 conditions assumed true, 224 -> 224 bodies skipped); DS2 3595 -> 3565 sites (720 -> 724 conditions assumed true, 667 -> 667 bodies skipped; `lnum[N]` OPAQUE 422 -> 416).
