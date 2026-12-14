@@ -137,6 +137,16 @@ def OpenInventory(btn):
 	GUIINV.OpenInventoryWindow()
 
 
+def DropItem(btn):
+	"""A click with an item on the cursor: give it to that PC (InventoryCommon.OnDropItemToPC, as BG2's
+	PortraitWindow does through GUICommonWindows.ButtonDragDestHandler). Without this drop action a GemRB
+	button ignores clicks while an item is dragged, so no item could reach another PC (ds-carry-refusal)."""
+	import InventoryCommon
+	print("[DSPortraitColumn] drop on PC %d" % btn.Value)
+	InventoryCommon.OnDropItemToPC(btn.Value)
+	KeyFocus()
+
+
 def _KeySink(win):
 	DSUIMix.KeySink(win, KEY_SINK)
 
@@ -164,6 +174,7 @@ def _Slot(win, i, pitch):
 	btn.OnShiftPress(GUICommonWindows.PortraitButtonOnShiftPress)
 	btn.SetAction(GUICommonWindows.PortraitButtonOnShiftPress, IE_ACT_MOUSE_PRESS, GEM_MB_ACTION, GEM_MOD_CTRL, 1)
 	btn.OnDoublePress(OpenInventory)
+	btn.SetAction(DropItem, IE_ACT_DRAG_DROP_DST)
 	btn.SetAction(lambda b: GemRB.GameControlLocateActor(b.Value), IE_ACT_MOUSE_ENTER)
 	btn.SetAction(_Leave, IE_ACT_MOUSE_LEAVE)
 	btn.SetHotKey(chr(ord('0') + pc), 0, True)
