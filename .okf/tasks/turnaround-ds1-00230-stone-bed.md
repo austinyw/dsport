@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00230 stone bed'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00230.png (stone bed) into art/turnaround_sheets/ds1_00230_stone_bed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00230_stone_bed.jpg` exists and passes visual inspection against `00230.png` and `@dark_fantasy_oil`.
+
+## Result
+Generated 16:9 4-view `@dark_fantasy_oil` turnaround sheet `art/turnaround_sheets/ds1_00230_stone_bed.jpg` from `extract/ds1/img/segobjex/bmp/00230.png` (45x59, no magenta); verified all 4 views (Front | 3/4 | End Profile | Back), carved stone headboard/footboard motifs, finials, and bedding.
