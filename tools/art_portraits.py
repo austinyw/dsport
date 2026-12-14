@@ -80,7 +80,18 @@ def preprocess(src_path, dst_path, width=1024, height=1024, blur=0.0, border=0, 
         left = (w - side) // 2
         top = (h - side) // 2
         im = im.crop((left, top, left + side, top + side))
-    if pre_upscale == 'esrgan':
+    if pre_upscale == 'xbrz':
+        import xbrz
+        rgba = Image.open(src_path).convert('RGBA')
+        if border > 0 and rgba.width > 2 * border and rgba.height > 2 * border:
+            rgba = rgba.crop((border, border, rgba.width - border, rgba.height - border))
+        rw, rh = rgba.size
+        if rw != rh:
+            side = min(rw, rh)
+            rgba = rgba.crop(((rw - side) // 2, (rh - side) // 2, (rw + side) // 2, (rh + side) // 2))
+        bg = Image.new('RGBA', rgba.size, (32, 24, 18, 255))
+        im = xbrz.scale_pillow(Image.alpha_composite(bg, rgba), 4).convert('RGB')
+    elif pre_upscale == 'esrgan':
         raw_in = dst_path + '.raw.png'
         esr_out = dst_path + '.esr.png'
         im.save(raw_in, 'PNG')
@@ -103,7 +114,7 @@ def write_contact_sheet(src_dir, out_dir, ids, job_info):
         if not os.path.exists(out):
             continue
         rel_src = os.path.relpath(src, out_dir).replace('\\', '/')
-        rel_out = os.path.basename(out)
+        rel_out = f'{os.path.basename(out)}?v={int(os.path.getmtime(out))}'
         rows.append(
             f'<div class="card"><div class="id">{html.escape(pid)}</div>'
             f'<div class="pair">'
@@ -111,7 +122,13 @@ def write_contact_sheet(src_dir, out_dir, ids, job_info):
             f'<img class="paint" src="{html.escape(rel_out)}" alt="{html.escape(pid)} painted">'
             f'</div></div>'
         )
-    if 'kontext_models' in job_info:
+    if 'qwen_models' in job_info:
+        meta = (
+            f"engine=qwen | steps={job_info['steps']} | cfg={job_info['cfg']} | "
+            f"lora={job_info['models'].get('lora') or 'none'} | "
+            f"sampler={job_info['sampler']} {job_info['scheduler']}"
+        )
+    elif 'kontext_models' in job_info:
         meta = (
             f"engine=kontext | guidance={job_info.get('guidance', 2.5)} | "
             f"lora={job_info['models'].get('lora') or 'none'} | "
@@ -150,10 +167,18 @@ def write_contact_sheet(src_dir, out_dir, ids, job_info):
 
 
 def check_ready(spec, j, refs, engine='kontext'):
-    """Verify required model files and ComfyUI reachability for the chosen engine ('kontext' or 'sdxl')."""
+    """Verify required model files and ComfyUI reachability for the chosen engine ('qwen', 'kontext', 'sdxl')."""
     models = os.path.join(spec['comfyui']['root'], 'ComfyUI', 'models')
     probs = []
-    if engine == 'kontext':
+    if engine == 'qwen':
+        qm = j['qwen_models']
+        for name, sub in ((qm['unet'], 'diffusion_models'), (qm['clip'], 'text_encoders'), (qm['vae'], 'vae')):
+            if not os.path.exists(os.path.join(models, sub, name)):
+                probs.append(f'model missing: {sub}/{name}')
+        lora = j['models'].get('lora')
+        if lora and not os.path.exists(os.path.join(models, 'loras', lora)):
+            probs.append(f'model missing: loras/{lora}')
+    elif engine == 'kontext':
         km = j['kontext_models']
         for name, sub in ((km['unet'], 'diffusion_models'), (km['clip_l'], 'text_encoders'),
                           (km['t5xxl'], 'text_encoders'), (km['vae'], 'vae')):
@@ -184,8 +209,8 @@ def check_ready(spec, j, refs, engine='kontext'):
 def main():
     ap = argparse.ArgumentParser(description='Batch-convert DS1/DSO portraits via local ComfyUI SDXL pipeline.')
     ap.add_argument('--game', choices=('dso', 'ds1'), default='dso', help='Portrait set (default: dso, 183 portraits)')
-    ap.add_argument('--engine', choices=('kontext', 'sdxl'), default='kontext',
-                    help='Model backend (default: kontext = FLUX.1-Kontext-dev FP8; or sdxl)')
+    ap.add_argument('--engine', choices=('qwen', 'kontext', 'sdxl'), default='qwen',
+                    help='Model backend (default: qwen = Qwen-Image-Edit-2509 FP8; or kontext, sdxl)')
     ap.add_argument('--check', action='store_true', help='Verify models, style refs, and ComfyUI server')
     ap.add_argument('--trial', nargs='*', metavar='ID',
                     help=f'Run a small test batch (default IDs: {" ".join(DEFAULT_TRIAL_IDS)})')
@@ -204,15 +229,16 @@ def main():
     ap.add_argument('--lora', help='Optional oil/impressionist LoRA filename in ComfyUI/models/loras/')
     ap.add_argument('--lora-strength', type=float, help='LoRA strength (default: 0.85)')
     ap.add_argument('--border', type=int, help='Crop N px built-in border frame before upscaling (default: 8 for dso, 0 for ds1)')
-    ap.add_argument('--pre-upscale', choices=('esrgan', 'lanczos', 'nearest'),
-                    help='Pre-upscaler before diffusion (default: lanczos for kontext, esrgan for sdxl)')
+    ap.add_argument('--pre-upscale', choices=('xbrz', 'esrgan', 'lanczos', 'nearest'),
+                    help='Pre-upscaler before diffusion (default: xbrz for qwen, lanczos for kontext, esrgan for sdxl)')
     ap.add_argument('--blur', type=float, default=0.0, help='Optional Gaussian blur radius on 1024px base (default: 0.0)')
     ap.add_argument('--seed', type=int, help='Override base seed')
     ap.add_argument('--quality', type=int, default=94, help='Output JPEG quality (default: 94)')
     args = ap.parse_args()
 
     spec = art_style.load()
-    j = art_style.job('portrait_kontext' if args.engine == 'kontext' else 'portrait', spec=spec)
+    job_key = {'qwen': 'portrait_qwen', 'kontext': 'portrait_kontext', 'sdxl': 'portrait'}[args.engine]
+    j = art_style.job(job_key, spec=spec)
     if args.prompt is not None:
         j['prompt'] = args.prompt
     if args.guidance is not None:
@@ -238,12 +264,16 @@ def main():
 
     refs = portrait_style_refs(args.style_ref) if (args.engine == 'sdxl' or args.style_ref) else []
     j['style_refs'] = refs
-    pre_upscale = args.pre_upscale or ('lanczos' if args.engine == 'kontext' else 'esrgan')
+    pre_upscale = args.pre_upscale or {'qwen': 'xbrz', 'kontext': 'lanczos', 'sdxl': 'esrgan'}[args.engine]
 
     if args.check:
         probs = check_ready(spec, j, refs, engine=args.engine)
         print(f"Engine     : {args.engine}")
-        if args.engine == 'kontext':
+        if args.engine == 'qwen':
+            qm = j['qwen_models']
+            print(f"UNET       : {qm['unet']} (steps={j['steps']}, cfg={j['cfg']}, shift={j.get('shift', 3.0)})")
+            print(f"VL Encoder : {qm['clip']} | VAE: {qm['vae']}")
+        elif args.engine == 'kontext':
             km = j['kontext_models']
             print(f"UNET       : {km['unet']} (guidance={j.get('guidance', 2.5)}, steps={j['steps']})")
             print(f"Encoders   : {km['clip_l']} + {km['t5xxl']} | VAE: {km['vae']}")
@@ -285,7 +315,9 @@ def main():
 
     border = args.border if args.border is not None else (8 if args.game == 'dso' else 0)
     print(f"Running {len(ids)} {args.game.upper()} portrait(s) [{args.engine}] -> {out_dir}")
-    if args.engine == 'kontext':
+    if args.engine == 'qwen':
+        print(f"  steps={j['steps']} cfg={j['cfg']} shift={j.get('shift', 3.0)} lora={j['models'].get('lora') or 'none'} pre={pre_upscale} border={border}px")
+    elif args.engine == 'kontext':
         print(f"  guidance={j.get('guidance', 2.5)} steps={j['steps']} lora={j['models'].get('lora') or 'none'} pre={pre_upscale} border={border}px")
     else:
         print(f"  denoise={j['denoise']} cfg={j['cfg']} cn={j['controlnet_strength']} (end={j.get('controlnet_end', 1.0)}) "
@@ -295,7 +327,7 @@ def main():
     done, skipped, t0 = 0, 0, time.time()
     with tempfile.TemporaryDirectory(prefix='dsport_port_') as tmp:
         uploaded_refs = ([art_style._upload(url, prepare_style_ref(r, tmp, i)) for i, r in enumerate(refs)]
-                         if refs and (args.engine == 'kontext' or j['ipadapter_weight'] > 0) else [])
+                         if refs and (args.engine in ('qwen', 'kontext') or j['ipadapter_weight'] > 0) else [])
         for idx, pid in enumerate(ids, 1):
             out_jpg = os.path.join(out_dir, f'{pid}.jpg')
             if os.path.exists(out_jpg) and not args.force:
@@ -307,7 +339,9 @@ def main():
             preprocess(src_png, prep_png, j['width'], j['height'],
                        blur=args.blur, border=border, pre_upscale=pre_upscale, spec=spec)
             up_img = art_style._upload(url, prep_png)
-            if args.engine == 'kontext':
+            if args.engine == 'qwen':
+                g = art_style.qwen_edit_graph(j, up_img, uploaded_refs[0] if uploaded_refs else None)
+            elif args.engine == 'kontext':
                 g = art_style.kontext_graph(j, up_img, uploaded_refs[0] if uploaded_refs else None)
             else:
                 g = art_style.graph(j, up_img, uploaded_refs)
