@@ -105,6 +105,27 @@
       "lora_strength": 0.85,
       "width": 1024,
       "height": 1024
+    },
+    "portrait_kontext": {
+      "about": "art-portraits-kontext: local FLUX.1-Kontext-dev FP8 instruction-editing pipeline for DSO/DS1 portraits via tools/art_portraits.py --engine kontext. Reads full natural-language repaint instructions verbatim (local equivalent of Nano Banana, zero quota).",
+      "prompt": "Repaint this portrait as a painterly 1990s dark fantasy oil illustration on coarse-to-medium raw woven linen canvas with expressive flat-bristle impasto brushwork, rich deep umber shadow depth, and a muted earth-tone palette with a thin olive-ochre background wash. Use broad, sweeping, continuous impasto brush strokes that follow the natural planes and contours of the face, clothing, and background, completely ignoring the underlying low-resolution pixel grid with zero pixel-sized dabs or aliasing. Keep the exact character identity, facial proportions, expression, eye shape, nose, lip placement, colors, and soft natural philtrum shading unchanged without harsh creases, exaggerated highlights, or glossy modern CGI lighting.",
+      "negative": "",
+      "kontext_models": {
+        "unet": "flux1-dev-kontext_fp8_scaled.safetensors",
+        "clip_l": "clip_l.safetensors",
+        "t5xxl": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+        "vae": "ae.safetensors"
+      },
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 20,
+      "cfg": 1.0,
+      "guidance": 2.5,
+      "denoise": 1.0,
+      "lora": null,
+      "lora_strength": 0.85,
+      "width": 1024,
+      "height": 1024
     }
   }
 }
