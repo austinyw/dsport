@@ -7,8 +7,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 19e8bf2c: **976** untranslated GPL sites (no change since 0a0a493d); 197 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at 0a0a493d: **3565** untranslated GPL sites (-30 since 68ec6fb7); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 949, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1106 of 1732 tasks done (+23 done, +448 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 788d6aec: **3565** untranslated GPL sites (no change since 0a0a493d); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 949, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
 
 ## Ready (no open dependencies)
 
@@ -1391,6 +1390,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Kill XP: divide by every party member, pay only the living (DS1 rule)](xp-share-ds-divisor.md) - DS1 divides a hostile's XP by all occupied party slots (dead included) and pays only members with status <= 2, so a dead member's share is lost; GemRB divides among the living. Make the port match without shipping our own GemRB. (P5, M)
 * [action.ids has no SetAreaScript](action-ids-setareascript.md) - GemRB implements SetAreaScript, but the built override/action.ids does not list it, so a script or harness step using it fails to parse silently. (P6, S)
 * [Art: pick or reject the SDXL concept sheets](art-concept-sheets-pick.md) - The user looks at the 12 concept sheets of art-concept-sheets (thri-kreen, templar guard, bone shield, obsidian sword; 3 seeds each) and keeps or rejects each, so the 3D tasks know which references they may trace. (P6, S)
+* [Art: local ComfyUI SDXL impressionistic oil portrait batch pipeline](art-portraits-comfyui.md) - Add a portrait job to art/style.json (SDXL + IP-Adapter style transfer + ControlNet structure lock + optional oil LoRA) and a batch runner tools/art_portraits.py for mass-converting extract/dso/img/gpldata/port (and ds1) into art/portraits/ with a side-by-side HTML contact sheet. (P6, S)
 * [Art: pick the upscaler for portraits, icons, UI and area tiles](art-upscale-choice.md) - Look at the side-by-side sheets from art-upscale-trial and pick the scaling method per art group (or approve a download to try more), so the rescale tasks can run. (P6, S)
 * [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md) - Render the same sample (portraits, one areas tiles, item icons, a UI panel) with the current 3x nearest-neighbour and with better scalers, side by side, so the user can pick the method for the rest of the art. (P6, M)
 * [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
