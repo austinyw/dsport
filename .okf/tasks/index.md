@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at a49b00fc: **974** untranslated GPL sites (-2 since aa923986); 195 conditions assumed true, 224 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at 788d6aec: **3565** untranslated GPL sites (no change since 0a0a493d); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 949, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1111 of 1737 tasks done (+28 done, +453 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 14c81e57: **3565** untranslated GPL sites (no change since 788d6aec); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1112 of 1737 tasks done (+29 done, +453 filed since 2026-12-13); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -49,7 +49,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: item charges scratch field (.86) on objects](gap-ds1-item-charges-field86.md) - DS1 scripts read and write field .86 (item +0x0E, charges) as a per-object scratch flag/counter (GPL 86, 124, 164, 191, 198), just like DS2 uses field .7 (F_DS2_FIELD7 -> F7_<oid>). Map .86 reads and writes to per-object globals. (P5, S)
 * [DS1 translation gap: field 86 (an object's charges) as a per-object counter](gap-field86-object-charges.md) - Reads and writes of obj.86 (item-record charges) on ruins, levers and wells: ~50 TODO sites in GPL 86, 124, 164, 191, 198; map them to a per-object GLOBAL like DS2 field 7. (P5, M)
 * [DS1 translation gap: lnum = sum of lflags (GPL 70, 12) in dialogs](gap-local-flag-sum.md) - GPL 70@0x0310/0x0321 and 12@0x082e count set lflags into an lnum and test it in the same dialog; the sum is not expressible and the test is assumed true. (P5, S)
-* [DS1 translation gap: PRINT_NUMBER (23 sites)](gap-print-number.md) - Dialog text that prints a number from lnum/lbignum/gnum has no mapping. (P5, S)
 * [DS1 gap: COMPARE on the talker's id in a shared talk dialog (GPL 187)](gap-shared-dialog-speaker-compare.md) - G1870250 is set on several villagers; COMPARE(obj_special(0x27).72) picks the name, portrait and lnum[1] bit per speaker, so the later BITSNOOP(gnum[118|119|116], lnum[1]) tests (4 sites) stay assumed true. (P5, S)
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
@@ -1264,6 +1263,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: comparison conditions (337 sites), lflag OR-chains first](gap-cond-lflag-or-chain.md) - The biggest DS1 todo group: `condition: comparison (...)`. About 120 of its sites are one pattern, `IF((lflag[a] || lflag[b] || ...) == N)`, assumed true today. (P5, M)
 * [DS1 translation gap: creature fields of non-creature objects (6 sites)](gap-cond-noncreature-fields.md) - Status (.73), .86 and sex (.71.21) tests of a handler owner that is an item or info-point object: find what DSUN.EXE reads for a non-creature and fold the test. (P5, S)
 * [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
+* [DS1 translation gap: PRINT_NUMBER (23 sites)](gap-print-number.md) - Dialog text that prints a number from lnum/lbignum/gnum has no mapping. (P5, S)
 * [DS1: TELEPORT back from storage issued by another area's script cannot find the actor](gap-teleport-return-cross-area.md) - MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)

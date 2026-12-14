@@ -1,0 +1,33 @@
+{
+  "name": "print_number",
+  "about": "PRINT_NUMBER in DS1 dialogs (task gap-print-number): static values inline directly into the dialog text, and runtime mirrored variables emit <VARNAME> backed by SetTokenGlobal (instant.ids + IE_DLG_IMMEDIATE). Toonuu (DS193, D1RG22, G0650001) tests both: static inlining in s1 ('It'll cost you 2000 ceramic pieces!', GPL 65@0x0a28) and runtime SetTokenGlobal(\"L065B00\",\"GLOBAL\",\"L065B00\") on the transition into s74 ('Then we're agreed on a price of <L065B00> ceramic pieces.', GPL 65@0x0778), verified live while standing on s74.",
+  "start": {
+    "area": "D1RG22",
+    "pos": [3168, 1850],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF290": 0, "GF291": 0, "GF292": 0, "GF289": 0}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"talk": "DS193"},
+    {"say": "[Talk]"},
+    {"dialog": "G0650001"},
+    {"continue": true, "label": "s2 greeting"},
+    {"say": "I ask the questions. Who are you?"},
+    {"continue": true, "label": "s50"},
+    {"say": "You are very rude."},
+    {"continue": true, "label": "s52 sets L065F07=1"},
+    {"say": "How wealthy are you?"},
+    {"continue": true, "label": "s54 sets L065F08=1"},
+    {"say": "Salt is money near the Ringing Mountains?"},
+    {"continue": true, "label": "s55 sets L065F10=1"},
+    {"say": "How much will the salt cost me?"},
+    {"continue": true, "label": "s57 sets L065B00=2000"},
+    {"say": "I'd like to buy a bag of your salt."},
+    {"py": "import DSHarness\nd = DSHarness.Dlg('G0650001')\nst = DSHarness.S['state']\nassert st == 's74', ('expected s74, got', st)\ntok = GemRB.GetToken('L065B00')\nassert tok == '2000', ('SetTokenGlobal did not set L065B00=2000 immediately:', repr(tok))\ns74_raw = d['states']['s74']['text']\nassert '<L065B00>' in s74_raw, repr(s74_raw)\ns1_raw = d['states']['s1']['text']\nassert \"It'll cost you 2000 ceramic pieces!\" in s1_raw, repr(s1_raw)\nprint('PRINT_NUMBER ok: token L065B00=%s, s74=%r' % (tok, s74_raw))", "label": "SetTokenGlobal ran immediately before s74 (L065B00=2000) and s1 inlined 2000"},
+    {"continue": true, "label": "s74 agreed-price line"},
+    {"continue": true, "label": "not enough gold / close"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}
