@@ -1,0 +1,28 @@
+{
+  "name": "ds2_thrown_weapon_dart",
+  "covers_existing": "DS2 DSUN.EXE (ovr4 0x5D3BA) only consumes ammo when equip & 0x08 (bows), never thrown weapons (equip 0x12); items.py already keeps charges=0 on thrown headers",
+  "about": "DS2 thrown weapon (Darts DI00703, 'ALL ' 4 equip 0x12) stays unconsumed per throw (task thrown-weapons-never-used-up), matching DS2 DSUN.EXE ovr4 0x5D3BA: find_and_consume_ammo tests only equip & 0x08 (bows) and returns 999 without calling consume_item (0x5D4A8) for any other weapon. Equips a stack of 5 Darts on Player1, attacks a hostile Draxan (D1C00208, DS208), verifies at least one attack landed, and checks that all 5 Darts remain.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {
+      "py": "import builtins\nfrom ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nbuiltins.thrown_slot = weapon\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00703', weapon, 5)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)",
+      "label": "equip 5 Darts (DI00703) in Player1's weapon slot; party 999 HP"
+    },
+    {"wait": 300},
+    {
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nassert it and it['Usages0'] == 5, 'expected 5 Darts before attack, got %s' % (it,)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00208\",Player1,[120.0])')",
+      "time": 800,
+      "label": "confirm 5 Darts and spawn a hostile Draxan"
+    },
+    {"do": "Attack(\"DS208\")", "who": 1},
+    {"wait": 9000},
+    {"do": "ClearActions(Myself)", "who": 1},
+    {
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nleft = it['Usages0'] if it else 0\nprint('[ds2_thrown_weapon_dart] dart stack 5 -> %d' % left)\nassert left == 5, 'thrown Darts should stay unconsumed as in DSUN (5 -> %d)' % left",
+      "label": "all 5 Darts remain after throwing"
+    },
+    {"combat": {"target": "Draxan", "min_count": 1}, "label": "Player1 threw at the Draxan"}
+  ]
+}
