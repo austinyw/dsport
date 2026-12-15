@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00239 warrior (unarmed)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00239_0.png, 00239_1.png, and 00239_2.png (warrior, without the axe) into art/turnaround_sheets/ds1_00239_warrior.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00239_warrior.jpg` exists and passes visual inspection against `00239_0..2.png` (without the axe) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-14): generated and visually verified 16:9 4-view (`Front | 3/4 | Left Profile | Back`, unarmed A-pose, no axe) `@dark_fantasy_oil` turnaround sheet at `art/turnaround_sheets/ds1_00239_warrior.jpg` matching `00239_0..2.png` (copper-auburn hair, bare-chested criss-cross leather harness, oval-buckled belt, green wristbands, leather loincloth, brown boots).
