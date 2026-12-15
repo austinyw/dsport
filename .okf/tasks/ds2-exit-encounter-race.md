@@ -3,11 +3,12 @@ type: task
 title: 'DS2 D2RG01: encounter NOORDERS dialog drops the exit dialog''s Yes actions'
 description: 'With object 3508''s NOORDERS loop (PN3508_1) on, S0304D5A''s Yes reply at D2RG01 Exit0 sometimes never travels: S045D078 opens and the queued LeaveAreaLUA/gflag actions are lost. Timing-dependent; no suite scenario covers it (both exit scenarios pin PN3508_1 = 9).'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-exit-walk-in
 priority: 3
 size: M
-touches: [tools/translate/dlgbuild.py, tests/scenarios]
+touches: [tools/translate/bafbuild.py, tests/scenarios/ds2_exit_encounter_race.json]
+verify: [ds2_exit_encounter_race]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,3 +25,8 @@ generated:
 
 ## Done when
 A scenario with the NOORDERS loop on (no `PN3508_1` pin) says Yes at Exit0 and travels on 5 of 5 `-j4` runs, with a fix in the translator or a recorded reason GemRB cannot.
+
+## Result
+- Done (2026-12-15): Root cause was `bafbuild.py`'s `COMPARE`/`IFCOMPARE`/`ORELSE` handling. `S045D078` (`"Assigning talktocheck to peon failed."`) was an unreachable `ORELSE` debug assertion in GPL `45@0x0ce6` (the only dialog in `PN3508_1`), emitted unconditionally because all 4 preceding `IFCOMPARE` cases had untranslatable comparisons (`NUMTONAME(lnum[16]) == name(-134)`), leaving `matched=False` and falling straight into `ORELSE`. Updated `InitBuilder.run` in `tools/translate/bafbuild.py` to track `skipped` on `env[('cmp', len(stack))]` when any `IFCOMPARE` raises `C.Untranslatable` and skip `ORELSE` (with a TODO note) instead of running it unconditionally.
+- Translator TODO sites (`ORELSE skipped after untranslatable IFCOMPARE`): DS1 `952 -> 951` (bodies skipped `224 -> 222`); DS2 `3528 -> 3532` (4 explicit `ORELSE skipped` notes; DS2 dialogs `1996 -> 1995`, eliminating `S045D078`).
+- Added and proved `tests/scenarios/ds2_exit_encounter_race.json` (`--prove`: main FAIL, this build PASS; 6/6 passes across distinct seeds; DS1 gate 14/14, DS2 gate 13/13).
