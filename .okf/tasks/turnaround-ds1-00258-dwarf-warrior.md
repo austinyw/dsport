@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00258 dwarven warrior (unarmed)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00258_0.png, 00258_1.png, and 00258_2.png (dwarven warrior, without the axe) into art/turnaround_sheets/ds1_00258_dwarf_warrior.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00258_dwarf_warrior.jpg` exists and passes visual inspection against `00258_0..2.png` (without the axe) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-15): generated and visually verified 16:9 4-view (`Front | 3/4 | Left Profile | Back`, unarmed A-pose, no axe) `@dark_fantasy_oil` turnaround sheet at `art/turnaround_sheets/ds1_00258_dwarf_warrior.jpg` with true short, squat (~4.7 heads tall) completely hairless/beardless Athasian dwarf proportions matching `00258_0..2.png`.
