@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00217/218/220/221 well'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00217.png, 00218.png, 00220.png, and 00221.png (4-piece well) into art/turnaround_sheets/ds1_00217_well.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00217_well.jpg` exists and passes visual inspection against `00217/218/220/221.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-14): assembled the 4-piece well (`00217/218/220/221.png`) and generated/verified 16:9 4-view (`Front | 3/4 | Side | Back`) `@dark_fantasy_oil` prop turnaround at `art/turnaround_sheets/ds1_00217_well.jpg` (circular reddish-grey stone well, curved golden-ochre tripod poles lashed at apex, hanging blue-water bucket, compact desert sand base).
