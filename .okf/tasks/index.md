@@ -6,12 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 7da63fae: **951** untranslated GPL sites (-1 since c45cd589); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at cb0dbc74: **3532** untranslated GPL sites (+4 since b943bcb0); 724 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1140 of 1741 tasks done (+13 done, +2 filed since 2026-12-14); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 64100a99: **951** untranslated GPL sites (no change since 7da63fae); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS2** at 64100a99: **3522** untranslated GPL sites (-10 since cb0dbc74); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1140 of 1742 tasks done (+13 done, +3 filed since 2026-12-14); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: dialog_self_move now fails on main](baseline-regression-2026-12-15-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: dlg-token-replies-unset. (P1, S)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
