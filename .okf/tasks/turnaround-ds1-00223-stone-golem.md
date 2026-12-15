@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00223 stone golem'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00223_0.png through 00223_8.png (stone golem) into art/turnaround_sheets/ds1_00223_stone_golem.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00223_stone_golem.jpg` exists and passes visual inspection against `00223_0..8.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-14): generated and visually verified 16:9 4-view (`Front | 3/4 | Left Profile | Back`, A-pose) `@dark_fantasy_oil` turnaround sheet at `art/turnaround_sheets/ds1_00223_stone_golem.jpg` matching `00223_0..8.png` (weathered blue-grey granite stone golem with deep hollowed eye sockets, dark slate-teal waist/loin band, and moss-green wrist cuffs).
