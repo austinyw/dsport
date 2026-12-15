@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00241-00245 bone wall (and check 248-250, 252, 254)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet for the DS1 bone wall (00241-00245.png; also inspect 00248-00250, 00252, 00254.png to see if they belong to it) into art/turnaround_sheets/ds1_00241_bone_wall.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00241_bone_wall.jpg` exists and passes visual inspection against the bone wall sprites and `@dark_fantasy_oil`, and `00248..00254` are accounted for.
+
+## Result
+- Done (2026-12-14): inspected `00241..00245` and `00248, 00249, 00250, 00252, 00254` (confirmed all 10 are modular horizontal/vertical/corner segments of the same giant femur-and-rib bone palisade wall; no distinct props needing follow-up tasks), and generated/verified 16:9 4-view (`Front | 3/4 | Side Profile | Back`) `@dark_fantasy_oil` prop turnaround at `art/turnaround_sheets/ds1_00241_bone_wall.jpg`.
