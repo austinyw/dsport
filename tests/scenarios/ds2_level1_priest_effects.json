@@ -2,7 +2,7 @@
   "name": "ds2_level1_priest_effects",
   "about": "DS2 Invisibility to Undead 121 (cond 54), Protection from Evil 123 (cond 75) and Shillelagh 127 (DI06975) have their DS2 effects (task ds2-level1-priest-spell-effects). In D2RG32 with the default party (Terrannus is Player2, cleric 7), 999 HP, a Giant Skeleton (D1C00418, race 9: GENERAL UNDEAD 4) and an Air Drake (D1C00415: GENERAL MONSTER 255) are spawned next to Player1 with scripts cleared. Both find a PC when hostile; Terrannus wards all four PCs with DSSP121 (opcode 100 Protection:Creature GENERAL 4); made hostile again, the Giant Skeleton finds no PC and the Air Drake still does. DSSP123 on Player1 puts opcode 219 ACVsCreatureType for LE, NE, CE (IDS 8). DSSP127 puts the +1 Shillelagh 2d4 club DI06975 in Terrannus's magic weapon slot and equips it; after 4 + 7 rounds (66 s) it is gone.",
   "game": "ds2",
-  "timeout": 180,
+  "timeout": 240,
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
@@ -39,7 +39,7 @@
     {"do": "ForceSpellRES(\"DSSP127\",Myself)", "who": 2},
     {"wait": 2500},
     {"py": "slots = [s for s in range(0, 60) if GemRB.GetSlotItem(2, s) and GemRB.GetSlotItem(2, s)['ItemResRef'].upper() == 'DI06975']\nassert len(slots) == 1, 'club slots %s' % slots\nq = GemRB.GetEquippedQuickSlot(2)\nassert q == slots[0], 'equipped slot %s, club in %s' % (q, slots)\nprint('Shillelagh club in slot %d, equipped' % slots[0])", "label": "Shillelagh: the club DI06975 is in Terrannus's hand"},
-    {"wait": 70000},
+    {"until": "!HasItem(\"DI06975\",Player2)", "timeout": 120000, "label": "wait for Shillelagh (66 game s) to expire even under CPU load"},
     {"py": "slots = [s for s in range(0, 60) if GemRB.GetSlotItem(2, s) and GemRB.GetSlotItem(2, s)['ItemResRef'].upper() == 'DI06975']\nassert not slots, 'club still there %s' % slots", "label": "the club is gone when the spell ends"},
     {"shot": "after_ds2_priest_effects"}
   ]

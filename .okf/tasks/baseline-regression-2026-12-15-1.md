@@ -3,11 +3,11 @@ type: task
 title: 'DS2 baseline regression: ds2_level1_priest_effects now fails on main'
 description: 'main''s DS2 baseline lost 1 scenario(s) that passed before; merged since: turnaround-ds1-00235-market-stall, turnaround-ds1-00236-market-stall, turnaround-ds1-00260-bonfire, turnaround-ds1-00195-human-male, turnaround-ds1-00217-well, turnaround-ds1-00223-stone-golem, turnaround-ds1-00239-warrior, turnaround-ds1-00241-bone-wall, turnaround-ds1-00256-tent, turnaround-ds1-00258-dwarf-warrior, turnaround-ds1-00261-fire-cauldron, turnaround-ds1-00262-tent, turnaround-ds1-00263-stone-arch, turnaround-ds1-00272-skeleton, turnaround-ds1-00274-skeleton, turnaround-ds1-00275-skeleton, art-turnarounds-qwen, baseline-regression-2026-12-14-1.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/ds2_level1_priest_effects.json]
 tags: [testing, regression, baseline]
 verify: [ds2_level1_priest_effects]
 generated:
@@ -36,3 +36,6 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --ds2 --all` on main passes every scenario listed above.
+
+## Result
+- Done (2026-12-15): `ds2_level1_priest_effects` failed under `-j4` CPU load because Shillelagh (`DSSP127`) lasts 66 game seconds (`4+7` rounds) while the scenario waited a fixed wall-clock `{"wait": 70000}`, which fell short whenever GemRB's tick rate dipped below 1.0× real time. Replaced the fixed wait with `{"until": "!HasItem(\"DI06975\",Player2)", "timeout": 120000}` and raised scenario timeout to `240s`. DS2 finish gate passed 13/13 (`ds2_level1_priest_effects` passed in 113s under `-j4`).
