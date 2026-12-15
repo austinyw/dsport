@@ -1024,33 +1024,43 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
-                env[('cmp', len(stack))] = (ins.args[0], False); env['cmp_at'] = addr; addr = nxt; continue
+                env[('cmp', len(stack))] = (ins.args[0], False, False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
-                cexpr, matched = env.get(ck, (('num', 0), False))
+                cexpr, matched, skipped = env.get(ck, (('num', 0), False, False))
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
-                f = self.cond(test, env, key, ins, actions)
-                if f is None:
+                try:
+                    f = C.simplify(C.formula(test, env, self.cid(key)))
+                except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
+                except C.Untranslatable as ex:
+                    self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    env[ck] = (cexpr, False, True)
+                    addr = nxt_case; continue
                 if f[0] == 'const':
                     if f[1]:
-                        env[ck] = (cexpr, True); addr = nxt
+                        env[ck] = (cexpr, True, skipped); addr = nxt
                     else:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
-                t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
+                t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
-                addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', len(stack)), (None, False))[1] else nxt
-                continue
+                _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
+                if matched:
+                    addr = gplir.addr_of(ins.args[0]); continue
+                if skipped:
+                    self.note(key, ins, 'ORELSE skipped after untranslatable IFCOMPARE', actions)
+                    addr = gplir.addr_of(ins.args[0]); continue
+                addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
