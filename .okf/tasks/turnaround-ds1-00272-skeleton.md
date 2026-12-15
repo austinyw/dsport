@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00272 skeleton laying down'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00272.png (skeleton laying down) into art/turnaround_sheets/ds1_00272_skeleton.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00272_skeleton.jpg` exists and passes visual inspection against `00272.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-15): generated and visually verified 16:9 4-view (`Side/Front | Elevated 3/4 | End Profile | Opposite Side`) `@dark_fantasy_oil` prop turnaround at `art/turnaround_sheets/ds1_00272_skeleton.jpg` matching `00272.png` (sprawled sun-bleached skeleton lying flat in tattered forest-green and brown rags).
