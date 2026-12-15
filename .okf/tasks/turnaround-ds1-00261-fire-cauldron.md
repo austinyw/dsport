@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00261 fire and cauldron'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00261.png (fire + cauldron) into art/turnaround_sheets/ds1_00261_fire_cauldron.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00261_fire_cauldron.jpg` exists and passes visual inspection against `00261.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-15): generated and visually verified 16:9 4-view (`Front | 3/4 | Side Profile | Back`) `@dark_fantasy_oil` prop turnaround at `art/turnaround_sheets/ds1_00261_fire_cauldron.jpg` matching `00261.png` (squat cast-iron cauldron with simmering emerald-green brew and front drips over charred logs and painterly campfire flames).
