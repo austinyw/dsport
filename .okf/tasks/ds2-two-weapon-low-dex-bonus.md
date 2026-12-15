@@ -3,7 +3,7 @@ type: task
 title: 'DS2: two-weapon to-hit bonus for DEX 1-5 non-rangers'
 description: 'DSUN gives a non-ranger who wields two melee weapons +max(0, -DEX reaction adj) to hit (+1..+6 at DEX 5..1); the port applies no two-weapon change. Only a custom half-giant with DEX 3-5 can meet it.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-attack-routine-conditions
 priority: 9
 size: S
@@ -34,3 +34,6 @@ Reply with "copy" or "keep" and set `task_state: open`.
 
 ## Done when
 The decision is recorded, and if ported a DS2 scenario shows the +2 at DEX 4 and none for a ranger.
+
+## Result (user, 2026-12-15)
+Keep the port as it is: no two-weapon to-hit change. Recorded in [Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md); no code change.

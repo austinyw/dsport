@@ -49,6 +49,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Cinematics | CMAT pictures and the ending | None | To fix ([cinematic-requests](/tasks/cinematic-requests.md)) |
 | Line of sight cells | UNBLOCK_SIGHT changes sight only | Not translated | To fix ([block-sight-cells](/tasks/block-sight-cells.md)) |
 | Traps | Scripted traps | Not translated | To fix ([trap-requests](/tasks/trap-requests.md)) |
+| Two-weapon to-hit (DS2) | A non-ranger with two melee weapons gets +1/+2/+3 to hit at DEX 5/4/3 (DSUN.EXE 0x5DE34; probably a sign bug) | No two-weapon change | Deliberate (user, 2026-12-15), [ds2-two-weapon-low-dex-bonus](/tasks/ds2-two-weapon-low-dex-bonus.md) |
 | Esc | No pause menu | Esc pauses and opens a menu | Deliberate (GemRB way) |
 | Dialog randomness in tests | RandomNum | Pinned in traced builds | Test-only; DS_TRACE=0 builds roll normally |
 

@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: judge the worn look (grime pass and SDXL-painted figures) and pick what to ship'
 description: 'Look at the grime sheets (grime 0, 0.5, 1) and the clean vs SDXL-painted sheets (human, thri-kreen) on the 3D-rebuilt D1RG02, and say which worn look (grime level, painted, both or neither) the figures ship with; was also sprite3d-grime-choice.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 parent: sprite3d-sd-textures
@@ -39,3 +39,6 @@ Questions:
 
 ## Done when
 The user has answered; a follow-up task ships the choice (re-render the figures' BAMs with it, the sprite3d pilot scenarios).
+
+## Result (user, 2026-12-15)
+Grime 0.5 ships; the SDXL-painted look does not. Shipped by [sprite3d-grime-default](/tasks/sprite3d-grime-default.md); [sprite3d-sd-textures-consistent-views](/tasks/sprite3d-sd-textures-consistent-views.md), only worth doing for the painted look, is rejected.
