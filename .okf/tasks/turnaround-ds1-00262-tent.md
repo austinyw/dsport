@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00262/00264 tent'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00262.png and 00264.png (tent) into art/turnaround_sheets/ds1_00262_tent.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00262_tent.jpg` exists and passes visual inspection against `00262/00264.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-15): assembled `00264.png` (left) + `00262.png` (right) and generated/verified 16:9 4-view (`Front | 3/4 | Side Profile | Back`) `@dark_fantasy_oil` prop turnaround at `art/turnaround_sheets/ds1_00262_tent.jpg` (crimson/terracotta burgundy-striped woven A-frame desert tent with curved golden-ivory bone pole and stone/bone stakes).
