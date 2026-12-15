@@ -1,0 +1,25 @@
+{
+  "name": "ds2_exit_encounter_race",
+  "about": "DS2 D2RG01 exit vs NOORDERS encounter race (task ds2-exit-encounter-race): same Exit0 click and Yes reply as ds2_exit_d2rg01, but WITHOUT pinning PN3508_1 = 9 so object 3508's NOORDERS encounter loop (GPL 45@0x0a46, S045D078) is active. Verifies that clicking Exit0 and answering Yes travels to D2RG32 with gflag[83] and gnum[22]=256 instead of having S045D078 drop S0304D5A's Yes actions.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG01",
+    "pos": [5650, 4224]
+  },
+  "watch": ["GF083", "GN022", "PN3508_1"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG01\",Player1)", "label": "the party starts in D2RG01 west of the east exit"},
+    {"until": "Global(\"PN3508_1\",\"GLOBAL\",2)", "timeout": 15000, "label": "let object 3508's NOORDERS loop reach its final countdown state naturally"},
+    {"wait": 1000},
+    {"key": "v", "time": 600},
+    {"click": [6094, 4224]},
+    {"dialog": "S0304D5A"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "Exit0 takes the party to D2RG32 even with NOORDERS loop active"},
+    {"expect": "Global(\"GF083\",\"GLOBAL\",1)", "label": "side effect: gflag[83] set"},
+    {"expect": "Global(\"GN022\",\"GLOBAL\",256)", "label": "side effect: gnum[22] = 256"}
+  ]
+}
