@@ -2,12 +2,12 @@
 type: task
 title: 'DS1 baseline regression: dialog_self_move now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: dlg-token-replies-unset.'
-status: draft
-task_state: open
+status: active
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/dialog_self_move.json]
 tags: [testing, regression, baseline]
 verify: [dialog_self_move]
 generated:
@@ -36,3 +36,6 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result
+- `dlg-token-replies-unset` (`ab98d655`) made `SetToken` instant (`IE_DLG_IMMEDIATE`), so Notaku's `G1570001` transitions no longer needed stale-write clone states `s822`/`s114` and now jump directly to shared menu `s139` with the same replies (`[10] <L157S00>`, `[71] <L157S02>`). Updated `tests/scenarios/dialog_self_move.json` to match `<L157S00>` and `<L157S02>` by reply text instead of stale hardcoded indices `0` and `48`; DS1 finish gate passes (15/15).
