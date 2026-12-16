@@ -8,7 +8,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 64100a99: **951** untranslated GPL sites (no change since 7da63fae); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 64100a99: **3522** untranslated GPL sites (-10 since cb0dbc74); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1144 of 1745 tasks done (+2 done, +2 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -1107,6 +1106,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Female PC voice: add a free female voice set](pc-voice-female.md) - Women PCs have no voice set because neither DS game nor the GemRB demo has one. User decision: add a free female set (licence that fits the port) and map IE_SEX 2 to it in PC_VOICES. (P4, S)
 * [Female PC voice: convert the downloaded CC0 set into the build](pc-voice-female-import.md) - Once the user has downloaded a free female voice pack, map its clips to the IE sound slots that male001 uses, add the set to the build and add IE_SEX 2 to PC_VOICES. (P4, S)
 * [pickup_pile fails about one run in three: "No current container!"](pickup-pile-flaky.md) - On ship-install pickup_pile ends 3/7 with RuntimeError "No current container!" at step 5 in roughly a third of runs, with or without the 2026-12-02 table changes. (P4, S)
+* [Portraits: load optional local overrides from art/portraits/{ds1,ds2}](portraits-local-override.md) - Let tools/portraits.py read optional gitignored local painted portraits from art/portraits/{ds1,ds2} (or $DS_PORTRAITS) and fall back to GPLDATA.GFF for missing IDs. (P4, S)
 * [Progress page: tasks chart back to a linear axis, without the needs-user and proposed lines](progress-tasks-chart-linear.md) - User, 2026-12-12: the tasks chart of work/progress/index.html drops its needs-user and proposed series and goes back from the log axis (2026-12-10) to linear from 0. (P4, XS)
 * [Psionics: read the per-level range/area and save path of the DS1 power records](psionics-ds1-record-fields.md) - Find the DS1 spell records for SPIN 139-172 in our DSUN.EXE (yuan-ti 3CB4 address does not line up) and read range/area per level, and trace whether a psionic-element power also rolls the save after the psionic defence. (P4, S)
 * [Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)](psionics-ds1-rules.md) - Research and write down the DS1 psionic rules the port needs: PSP pool per PC and monster, cost per power, how PSPs come back, wild talent versus psionicist, saves. A concept page all psionic tasks build on. (P4, M)
