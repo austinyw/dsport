@@ -1,5 +1,7 @@
 # Codex on Windows
 
+Headless workers use `tools/workers.py --backend codex -n 1`. Each worker and fresh verifier stops at 220 model responses or USD 10 in estimated Standard API usage, checked after responses. Override with `--max-turns` and `--budget`. Adding `--once` limits each worker to one task. See the unattended workers section of .okf/project/task-workflow.md for pricing and stop behavior.
+
 Read AGENTS.md and the questions in .okf/project/resume.md. Work alone.
 
 - Run .venv/Scripts/python.exe tools/session.py start in main. CODEX_THREAD_ID identifies Codex. Use --agent codex if detection fails. Both other agents' exclusive tasks are reserved.
