@@ -21,8 +21,7 @@
     {"log": "Found 'DSDECRES\\.wav' in 'Override'", "label": "mvesnd.2da names its music (GSEQ 27)"},
     {"shot_pixels": "ds1_decree", "rgb": [252, 32, 12], "tol": 3, "min": 600, "label": "the decree with its red seal (colours from ACF 9)"},
     {"no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(dsdecree\\.mve|dsdecres|mvesnd)|MVEPlayer/(WARN|ERROR)", "label": "the MVE parses"},
-    {"do": "SetGlobal(\"DSDECREE_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
-    {"until": "Global(\"DSDECREE_OK\",\"GLOBAL\",1)", "timeout": 5000},
-    {"expect": "Global(\"DSDECREE_OK\",\"GLOBAL\",1)", "label": "the game is unpaused and runs actions after the decree"}
+    {"py": "import DSHarness\nassert DSHarness.InDialog(), 'no dialog'\nprint('[ds1_decree] opening dialog')", "retry": 8000},
+    {"log": "\\[ds1_decree\\] opening dialog", "label": "the game goes on after the decree: the arena's opening dialog starts"}
   ]
 }
