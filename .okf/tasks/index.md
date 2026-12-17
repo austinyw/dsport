@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 474cc336: **951** untranslated GPL sites (no change since ce4e651d); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at 748f6583: **951** untranslated GPL sites (no change since 474cc336); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 474cc336: **3522** untranslated GPL sites (no change since 582e18e9); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1197 of 1803 tasks done (+31 done, +12 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1197 of 1804 tasks done (+31 done, +13 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -28,7 +28,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Require verifier to assess whether scenarios exercise player-visible behavior.](verifier-behavior-coverage.md) - Require verifier to assess whether scenarios exercise player-visible behavior. (P3, M)
 * [Report task duration, retries, verification results, build time and model usage trends.](worker-performance-report.md) - Report task duration, retries, verification results, build time and model usage trends. (P3, M)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
-* [DS exits: travel when the party walks in, as in the original](ds-exit-walk-in-trigger.md) - GemRB travel regions only fire for an actor ordered to use the exit (a click), so walking onto a DS exit does nothing. Decide whether to match the original (walk-in starts the exit handler), e.g. a party-only proximity trigger over each exit polygon that runs the same handler, and build it with a walk-in scenario. (P4, M)
 * [DS1: check the region-entry random encounters (GPL 98) now that they run](ds1-region-random-encounters.md) - GPL 98 (called by region MAS inits, `RAND(99) < gnum[77]`) was skipped until gap-cond-get-status; check what its translated blocks spawn and that they behave, and why each region BAF grew ~200-290 KB. (P4, M)
 * [DS2: mark the race-0 and race-12 people as persons (GENERAL 1)](ds2-race12-persons.md) - DS2 records of race 0 (36) and 12 (63) include people (VA Member, Guard, Farmer, Aravinda, Danya, Scout, Speaker...) beside monsters (Umber Hulk, Tarrasque, drakes, golems); actors.cre_general gives them GENERAL 0, so Charm Person / Hold Person skip them. A DS2 PERSON_OIDS list, as DS1 got in ds1-race12-persons. (P4, S)
 * [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
@@ -534,6 +533,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS exits: travel when the party walks in, as in the original](ds-exit-walk-in-trigger.md) - GemRB travel regions only fire for an actor ordered to use the exit (a click), so walking onto a DS exit does nothing. Decide whether to match the original (walk-in starts the exit handler), e.g. a party-only proximity trigger over each exit polygon that runs the same handler, and build it with a walk-in scenario. (P4, M)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
@@ -545,6 +545,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M, from ds-exit-walk-in-trigger)
 
 ### ds2
 * [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S, from items3d-wrong-gear-model)
