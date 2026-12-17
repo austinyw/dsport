@@ -24,7 +24,7 @@ generated:
 The user will update the Mac's macOS (2026-12-12), which lifts the "built for macOS 26" error. The missing libraries are not a 0.9.5 defect: official macOS builds (and a ship build made with Homebrew) link Homebrew formulas by path, so the installer installs them ([installer-gemrb-macos-brew-deps](/tasks/installer-gemrb-macos-brew-deps.md)). This task is only about running ship instead of 0.9.5 until 0.9.6 is released.
 
 ## Do
-- A script the user runs once on the Mac (e.g. `tools/release/mac_build_gemrb.sh`, pasteable one-liner to start it): `brew install cmake sdl2 sdl2_mixer python openal-soft libvorbis libpng freetype` (check ship's `INSTALL`/CI for the real list), get the `ship` tree (a source tarball made here with `git archive`, since the repo has no remote), configure and build, and print the `.app` path to pass to `install --gemrb`.
+- A script the user runs once on the Mac (e.g. `tools/release/mac_build_gemrb.sh`, pasteable one-liner to start it): `brew install cmake sdl2 sdl2_mixer python openal-soft libvorbis libpng freetype` (check ship's `INSTALL`/CI for the real list), get the `ship` tree (a source tarball made here with `git archive`, since the repo has no remote), configure and build, and print the `.app` path to pass to `install --gemrb`. The installer refuses a plain 0.9.5: write the ship commit hash on the first line of `SOURCE.txt` in the folder passed as `--gemrb` (`gemrb_fetch.source_commit`; `gemrb_build.py` does this on Windows).
 - Check the built bundle loads Python and SDLAudio (its log has no `Cannot Load` / `Missing GUI Script Engine`) before the user retries the launcher.
 - Write the Mac build steps and the 0.9.5 release's defects into the platform-support concept.
 

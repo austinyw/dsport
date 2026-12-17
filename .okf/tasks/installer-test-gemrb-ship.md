@@ -8,6 +8,7 @@ parent: installer-launchers-real-check
 priority: 2
 size: M
 depends_on: []
+verify_none: 'installer and release packaging only, no game behaviour; checked by gemrb_fetch.py --selftest and a frozen Windows install with --gemrb'
 touches: [tools/gemrb_fetch.py, tools/install.py, tools/release/, README.md]
 tags: [installer, gemrb]
 generated:
