@@ -372,9 +372,10 @@ def changed_scenarios(base, rev, cwd=paths.MAIN):
 
 # scenario-assertion-diff: what a branch took away from the scenarios main already has, for the verifier.
 STEP_LISTS = ('menu_steps', 'steps', 'return_steps')
-# Step kinds that fail the scenario by themselves when the game does not reach the state they name.
+# Step kinds that fail the scenario by themselves when the game does not reach the state they name. The selftest
+# compares them with the kinds DSHarness.py emits an expectation for (_harness_expect_kinds).
 EXPECT_KINDS = {'expect', 'until', 'dialog', 'view', 'combat', 'log', 'no_log', 'journal', 'shot_pixels', 'no_reply',
-                'continue_shown'}
+                'continue_shown', 'store'}
 NEGATIVE_KEYS = ('expect_fail', 'expect_trace_mismatch')   # they turn a failing run into a pass
 # Step keys that give the game more time, with DSHarness.py's default per step kind (ms). Any other unset key counts
 # as 0: a wrong guess then flags a line too many, never one too few.
@@ -915,6 +916,49 @@ def _selftest_failures():
     return bad
 
 
+# DSHarness.py events that record a pass or a fail (by themselves, or once harness.py has answered them).
+EXPECT_EVENTS = {'expect', 'until', 'combat_expect', 'log_expect', 'shot_pixels', 'shots_differ', 'wait_dialog'}
+
+
+def _harness_expect_kinds(source):
+    """(kinds, strays): the step kinds whose branch in DSHarness.py's SOURCE (`k == "x"`, `"x" in cur`) emits one of
+    EXPECT_EVENTS, itself or through a function it calls, and the lines of such Emits no branch leads to."""
+    emits, calls = [], {}   # (kind or None, function, line); {function: kinds of the branches that call it}
+
+    def kind_of(test):
+        for n in ast.walk(test):
+            if isinstance(n, ast.Compare) and len(n.ops) == 1:
+                a, b = n.left, n.comparators[0]
+                if isinstance(n.ops[0], ast.Eq) and getattr(a, 'id', '') == 'k' and isinstance(b, ast.Constant):
+                    return b.value
+                if isinstance(n.ops[0], ast.In) and getattr(b, 'id', '') == 'cur' and isinstance(a, ast.Constant):
+                    return a.value
+
+    def walk(node, kind, func):
+        if isinstance(node, ast.FunctionDef):
+            kind, func = None, node.name
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            calls.setdefault(node.func.id, set()).add(kind)
+            if node.func.id == 'Emit' and node.args and getattr(node.args[0], 'value', None) in EXPECT_EVENTS:
+                emits.append((kind, func, node.lineno))
+        if isinstance(node, ast.If):
+            for n in node.body:
+                walk(n, kind_of(node.test) or kind, func)
+            for n in [node.test] + node.orelse:
+                walk(n, kind, func)
+            return
+        for n in ast.iter_child_nodes(node):
+            walk(n, kind, func)
+    walk(ast.parse(source), None, None)
+    kinds, strays = set(), []
+    for kind, func, line in emits:
+        found = {kind} if kind else calls.get(func, set()) - {None}
+        kinds |= found
+        if not found:
+            strays.append(line)
+    return kinds, strays
+
+
 def _loosened_selftest(cwd, base):
     """scenario_loosened on edited step lists, and loosened on throwaway commits (scenario-assertion-diff)."""
     bad = []
@@ -952,6 +996,19 @@ def _loosened_selftest(cwd, base):
     case('an assert message reworded', edit(4, py=py['py'].replace('3, x', '3, "x is %d" % x')))
     case('a raise narrowed', edit(4, py=py['py'].replace('x > 4', 'x > 40')), 'changed: steps[4] py if x > 4')
     case('the scenario timeout raised', steps, 'scenario timeout 120 (default) -> 300 s', timeout=300)
+    store = [{'store': 'DSARROW', 'label': 'sells arrows'}, {'buy': 'DSARROW'}]
+    case('a store step removed', store[1:], 'removed: steps[0] {"store": "DSARROW"', old={'steps': store})
+    case('a store step without its item', [{'store': True, 'label': 'sells arrows'}] + store[1:],
+         'changed: steps[0] {"store": "DSARROW"', old={'steps': store})
+    with open(os.path.join(paths.SRC, 'GUIScripts', 'darksun', 'DSHarness.py'), encoding='utf-8') as f:
+        source = f.read()
+    kinds, strays = _harness_expect_kinds(source)
+    if kinds != EXPECT_KINDS or strays:
+        bad.append(f'EXPECT_KINDS: DSHarness.py also has {sorted(kinds - EXPECT_KINDS)}, has no '
+                   f'{sorted(EXPECT_KINDS - kinds)}; expectation Emits of no known step kind at lines {strays}')
+    probe = 'def RunStep(k):\n    if k == "brand_new":\n        Emit("expect", ok=True)\n    Emit("expect", ok=True)\n'
+    if _harness_expect_kinds(probe) != ({'brand_new'}, [4]):
+        bad.append(f'_harness_expect_kinds: a new kind or a stray Emit is missed: {_harness_expect_kinds(probe)}')
     case('a negative test made of it', steps, 'changed: expect_fail null -> ', expect_fail='click')
     path = 'tests/scenarios/{}_loosened_selftest.json'.format
     text = json.dumps({'steps': steps}, indent=1)
