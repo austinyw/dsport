@@ -10,19 +10,21 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
   the same way by driver._can_commit. An entry file holds several variants, one per state seen.
 A build that touches a Ctx attribute not declared here (STATIC, or a method driver._RecordCtx logs) is not cached.
 
-DS_DIALOG_CACHE: 'on' (the default in a git checkout), 'off' (the default in an installed release, which builds
-once), or 'verify' (build every dialog anyway and stop if a reusable entry differs).
+DS_DIALOG_CACHE: 'off' (the default: gates, main's rebuild and releases take clean builds only, until task
+build-incremental-equivalence), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
 DS_DIALOG_CACHE_DIR: the folder (default: the main checkout's work/dialog-cache, shared by all worktrees).
 
 usage: dialogcache.py --selftest
 """
-import collections, hashlib, os, pickle, shutil, sys, tempfile, zlib
+import collections, hashlib, os, pickle, shutil, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import paths
 
 FORMAT = 1            # raise when the entry layout changes
 KEEP = 6              # fingerprint folders kept per game, the most recently used
 VARIANTS = 8          # entries kept per dialog, the newest first
+_STARTED = time.time() - 10      # a little before the modules loaded ahead of this one were read
+_CODE = None
 
 # Ctx attributes that are a function of the fingerprint: a build may read them without a record. The _reg_* ones are
 # memos of core.reads_reg_from.
@@ -142,9 +144,18 @@ def fingerprint(files, values, code=None):
     return h.hexdigest()[:20]
 
 
+def code_edited():
+    """True if a code file changed after this process began importing it: what runs is not what is on disk."""
+    global _CODE
+    _CODE = _CODE or [os.path.join(paths.CHECKOUT, f) for f in code_files()]
+    try:
+        return any(os.stat(f).st_mtime > _STARTED for f in _CODE)
+    except OSError:
+        return True
+
+
 def mode():
-    m = os.environ.get('DS_DIALOG_CACHE') or (
-        'on' if os.path.exists(os.path.join(paths.CHECKOUT, '.git')) else 'off')
+    m = os.environ.get('DS_DIALOG_CACHE') or 'off'
     if m not in ('on', 'off', 'verify'):
         raise SystemExit(f'DS_DIALOG_CACHE={m}: use on, off or verify')
     return m
@@ -189,7 +200,10 @@ class Cache:
         self._loaded.pop(self.path(item, region), None)
 
     def store(self, item, region, result):
-        """Keep `result`; a failed write only costs the next build time."""
+        """Keep `result`; a failed write only costs the next build time. Nothing is kept once the code was edited:
+        the fingerprint names the code as it was when the build began."""
+        if code_edited():
+            return
         p = self.path(item, region)
         self._loaded.pop(p, None)
         data = zlib.compress(pickle.dumps(([result] + self._variants(p))[:VARIANTS], 4), 1)
@@ -255,7 +269,12 @@ def selftest():
         assert one == fingerprint([data], (1,), code=[]) != fingerprint([data], (2,), code=[])
         open(data, 'w').write('y')
         assert one != fingerprint([data], (1,), code=[]) != fingerprint([data + '0'], (1,), code=[])
+        global _CODE
         c, item = Cache('t', 'a', root), (3, 0x10)
+        _CODE = [data]                                     # written just now, after this process started
+        c.store(item, 1, 'mixed')
+        assert code_edited() and c.find(item, 1, lambda r: True) is None
+        os.utime(data, (1, 1)); assert not code_edited()
         assert c.find(item, 1, lambda r: True) is None
         c.store(item, 1, 'old'); c.store(item, 1, 'new')
         c = Cache('t', 'a', root)

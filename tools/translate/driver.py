@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, stores
+from translate import actions, dialogcache, stores
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -676,11 +676,10 @@ def _worker_build_dialog(args, base=None):
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         seed, C.WALKER_FACING = _seed_facing(seed)
         rctx = _RecordCtx(base or _WCTX, snap, eff_region)
-        # the complements noted so far must not reach this dialog, nor its own a later one: the result may depend
-        # only on what the cache checks, not on what this process translated before
+        # The result may depend only on what the cache checks, not on what this process translated before: simplify
+        # reads the noted complements, and a remembered cnf_ok skips the CNF budget (MAX_CELL_CNF).
         complement = dict(C.COMPLEMENT)
-        if complement:
-            C.COMPLEMENT.clear(); C._FORMULA_CACHE.clear()
+        C.COMPLEMENT.clear(); C._FORMULA_CACHE.clear()
         saved,saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
@@ -763,10 +762,11 @@ def open_cache(ctx):
     """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
     _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
     mode = dialogcache.mode()
-    if mode == 'off':
+    if mode == 'off' or dialogcache.code_edited():
         return False
     gpl_path, item_types, records, areas, *rest = _worker_args(ctx)
-    files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json')]
+    files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json'),
+             actions.REQUESTS]                             # read at import, for TODO texts; git-ignored
     for name in ('OBJEX.GFF' if ctx.game == 'ds2' else 'SEGOBJEX.GFF', 'RESOURCE.GFF'):   # no_ojff, missile_fx
         files.append(gff.game_file(os.path.dirname(gpl_path), name))
     if isinstance(item_types, str):
@@ -1073,8 +1073,8 @@ def _drain(ctx, src_dir, stats, reasons):
                         raise RuntimeError(f'dialog cache: the stored {res[1]} differs from a fresh build '
                                            f'({cache.path(item, reg)}): an input is missing from dialogcache')
                     cache.counts['verified'] += 1
-                elif cache and res[13]:                    # the build read something dialogcache does not track
-                    cache.counts['uncached'] += 1
+                elif cache and (res[13] or res[0] == 'recursion'):   # it read something dialogcache does not track,
+                    cache.counts['uncached'] += 1          # or it failed on the stack depth it was called at
                 elif cache:
                     cache.store(item, reg, res)
             _commit(ctx, res, reg, src_dir, stats, reasons, todo_lines)
