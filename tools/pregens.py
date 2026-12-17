@@ -488,6 +488,21 @@ def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     return set_spl_icon(bytes(s), psi_icon(sid, game))
 
 
+FISTS = {'DSFIST1': (1, 10), 'DSFIST2': (2, 4)}    # fistweap.2da rows 1, 2: Animal Affinity, Body Weaponry
+
+
+def write_fists(ovr):
+    """The fist items gemrb/override/fistweap.2da names for the two natural-attack powers: FIST.ITM (the demo's,
+    already in ovr) with other dice."""
+    fist = open(os.path.join(ovr, 'fist.itm'), 'rb').read()
+    ext, n = struct.unpack_from('<IH', fist, 0x64)
+    assert n == 1, f'fist.itm: {n} abilities'
+    for res, (dice, sides) in FISTS.items():
+        b = bytearray(fist)
+        b[ext + 0x16], b[ext + 0x18] = sides, dice
+        open(os.path.join(ovr, res + '.ITM'), 'wb').write(bytes(b))
+
+
 def compile(src, ovr, template, strref, game='ds1', figures=None):
     """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr.
     figures: sprite3d.apply_pc_figures(), the rendered figures that replace a DS party figure in this build."""
@@ -524,6 +539,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     open(os.path.join(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))
     # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
     # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
+    write_fists(ovr)
     psi_rows = []
     costs = psi_costs(game)
     for sid, name, disc, desc in PSI_LIST:

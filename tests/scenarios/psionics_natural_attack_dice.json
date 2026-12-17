@@ -1,0 +1,32 @@
+{
+  "name": "psionics_natural_attack_dice",
+  "about": "Animal Affinity (DSPS145) / Body Weaponry (DSPS151) make the unarmed attack 1d10 / 2d4, as DS does (task psionics-fist-stat-route; .okf/gameplay/psionics.md 'Port effects'), and leave weapon attacks alone. gemrb.ini's FistStat names SCRIPTINGSTATE9 (164); DSPsionics.py writes the fistweap.2da row of the power that is up in its base value, so GemRB's own SetupFist picks the fist item and no later SetPlayerStat (the PSP pool's writes) undoes it. Player1 puts the weapon away and casts each power with ForceSpellRES; the checks read the fist slot's item and the cached weapon's dice, which attacks roll (GetCombatDetails). Both up: Body Weaponry's 2d4. Ended powers give FIST and its dice back. Then with the weapon in hand, Animal Affinity changes neither its dice nor its damage bonus, and putting it away gives 1d10. The game starts at the arena opening (S002E051), clicked through first.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"py": "import GemRB, DSHarness\ndef fist():\n    d = GemRB.GetCombatDetails(1, 0)\n    return GemRB.GetSlotItem(1, 0)['ItemResRef'].upper(), d['Slot'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'], d['DamageBonus']\nDSHarness._fist = fist\nDSHarness._armed = fist()\nGemRB.SetEquippedQuickSlot(1, 1000)\nDSHarness._bare = fist()\nprint('armed', DSHarness._armed, 'unarmed', DSHarness._bare)\nassert DSHarness._armed[1] != 10, 'Player1 starts without a weapon'\nassert DSHarness._bare[:2] == ('FIST', 10), DSHarness._bare", "time": 200, "label": "Player1 puts the weapon away and fights with FIST"},
+    {"do": "ForceSpellRES(\"DSPS145\",Player1)", "who": 1},
+    {"py": "import DSHarness\nf = DSHarness._fist()\nprint('Animal Affinity', f)\nassert f == ('DSFIST1', 10, 1, 10, DSHarness._bare[4]), f", "retry": 6000, "label": "Animal Affinity: the unarmed attack is 1d10, without a flat bonus"},
+    {"py": "import DSHarness, DSPsionics\nDSPsionics.SetPSP(1, DSPsionics.GetPSP(1)[0])\nf = DSHarness._fist()\nprint('after a pool write', f)\nassert f[:4] == ('DSFIST1', 10, 1, 10), f", "time": 200, "label": "the 1d10 fist survives a PSP pool write (SetPlayerStat)"},
+    {"do": "ForceSpellRES(\"DSPS151\",Player1)", "who": 1},
+    {"py": "import DSHarness\nf = DSHarness._fist()\nprint('Body Weaponry', f)\nassert f == ('DSFIST2', 10, 2, 4, DSHarness._bare[4]), f", "retry": 6000, "label": "Body Weaponry on top: the unarmed attack is 2d4"},
+    {"py": "import GemRB\nGemRB.RemoveEffects(1, 'DSPS151')", "time": 200},
+    {"py": "import DSHarness\nf = DSHarness._fist()\nassert f[:4] == ('DSFIST1', 10, 1, 10), f", "retry": 3000, "label": "Body Weaponry ended: Animal Affinity's 1d10 again"},
+    {"py": "import GemRB\nGemRB.RemoveEffects(1, 'DSPS145')", "time": 200},
+    {"py": "import DSHarness\nf = DSHarness._fist()\nprint('both ended', f)\nassert f == DSHarness._bare, f", "retry": 3000, "label": "both ended: FIST and its dice again"},
+    {"py": "import GemRB, DSHarness\nGemRB.SetEquippedQuickSlot(1, 0)\nf = DSHarness._fist()\nassert f == DSHarness._armed, f", "time": 200, "label": "Player1 draws the weapon again"},
+    {"do": "ForceSpellRES(\"DSPS145\",Player1)", "who": 1},
+    {"py": "import GemRB\nassert GemRB.CountEffects(1, '', -1, -1, '', 'DSPS145') > 0", "retry": 6000, "label": "Animal Affinity is up with the weapon in hand"},
+    {"wait": 1000},
+    {"py": "import DSHarness\nf = DSHarness._fist()\nprint('armed under Animal Affinity', f)\nassert f[1:] == DSHarness._armed[1:], (f, DSHarness._armed)", "time": 200, "label": "the weapon's dice and damage bonus are unchanged"},
+    {"py": "import GemRB, DSHarness\nGemRB.SetEquippedQuickSlot(1, 1000)\nf = DSHarness._fist()\nprint('weapon put away', f)\nassert f == ('DSFIST1', 10, 1, 10, DSHarness._bare[4]), f", "time": 200, "label": "putting the weapon away gives the 1d10 fist"}
+  ]
+}
