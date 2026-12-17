@@ -7,7 +7,7 @@ task_state: needs-user
 parent: installer-launchers-real-check
 priority: 2
 size: M
-depends_on: [mac-gemrb-ship-build]
+depends_on: [/tasks/mac-gemrb-ship-build.md]
 touches: [tools/shortcut.py, tools/install.py, .okf/project/platform-support.md]
 tags: [installer, macos]
 generated:
