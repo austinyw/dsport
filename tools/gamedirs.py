@@ -9,7 +9,7 @@ vary in case: GOG MUSIC\\Track02.ogg, Steam MUSIC\\TRACK02.OGG), which matters o
 detect() finds an install without a folder: GOG (registry GOG.com\\Games\\<id>, GOG's default folders), then Steam
 (every library in libraryfolders.vdf, steamapps/common/Dungeons & Dragons Dark Sun Series).
 
-usage: gamedirs.py ds1|ds2 [<folder>]  prints the data folder, the CD image and track 2 it finds (no folder: detect)
+usage: gamedirs.py ds1|ds2 [<folder>]  prints the data folder, icon, CD image and track 2 it finds (no folder: detect)
 """
 import os, sys
 
@@ -62,6 +62,16 @@ def cd_image(data):
             p = find(d, n)
             if p and os.path.isfile(p):
                 return p
+    return None
+
+
+def icon(game, data):
+    """The store's .ico of game (a Dark Sun picture, the same file in both stores): GOG goggame-<id>.ico, Steam
+    game.ico; None if missing (an original CD copy)."""
+    for n in (f'goggame-{GOG_IDS[game]}.ico', 'game.ico'):
+        p = cd_file(data, n)
+        if p and os.path.isfile(p):
+            return p
     return None
 
 
@@ -169,6 +179,18 @@ def selftest():
             open(os.path.join(d, 'dsun.exe'), 'wb').close()       # lower case: the lookup is case-insensitive
             hits = [data_dir(game, c) for c in steam_candidates(roots=[root]) if os.path.isdir(c)]
             assert hits == [d], (game, hits)
+            assert icon(game, d) is None, icon(game, d)           # no .ico: an original CD copy
+            ico = os.path.join(_up(d, 2), 'game.ico')             # Steam: in the game's folder, above GAME/<data>
+            open(ico, 'wb').close()
+            assert icon(game, d) == ico, (game, icon(game, d))
+            gog = os.path.join(tmp, 'GOG Games', GOG_NAMES[game])
+            os.makedirs(gog)
+            for n in ('DSUN.EXE', 'gog.ico', 'support.ico'):      # GOG's own pictures are not used
+                open(os.path.join(gog, n), 'wb').close()
+            assert icon(game, data_dir(game, gog)) is None, game
+            ico = os.path.join(gog, f'goggame-{GOG_IDS[game]}.ico')
+            open(ico, 'wb').close()
+            assert icon(game, data_dir(game, gog)) == ico, (game, icon(game, gog))
         assert all(os.path.basename(c) == GOG_NAMES['ds2'] for c in gog_candidates('ds2', tmp)[-3:])
     print('gamedirs selftest: ok')
 
@@ -183,6 +205,8 @@ if __name__ == '__main__':
         sys.exit(__doc__.rsplit('usage: ', 1)[1])
     data = data_dir(sys.argv[1], sys.argv[2]) if sys.argv[2] else None
     print('data    ', data)
+    if data:
+        print('icon    ', icon(sys.argv[1], data))
     if data and sys.argv[1] == 'ds2':
         print('cd image', cd_image(data))
         print('track 2 ', cd_file(data, 'MUSIC/Track02.ogg'))
