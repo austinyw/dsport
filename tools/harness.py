@@ -1569,14 +1569,14 @@ def prove(arg, argv):
     scenario's "base_fails" names (receipt.check_base_fails). A scenario with "covers_existing": "<reason>" skips the
     first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
     test files, harness.py and DSHarness.py; with "proves_driver" (a scenario of a DSHarness change) that run's
-    DSHarness has the change taken out (prove_driver)."""
+    DSHarness has the change taken out (prove_driver). The entry names the scenario, game, test driver, test files,
+    sources and build it ran (receipt.prove_stale)."""
     import receipt
     sc = load_scenario(arg)
     path = arg if os.path.exists(arg) else os.path.join(DSPORT, 'tests', 'scenarios', sc['name'] + '.json')
     game = sc.get('game', 'ds2' if '--ds2' in argv else 'ds1')
     lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
     extra =['--ds2'] if game == 'ds2' else []
-    blob = subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True, text=True).stdout.strip()
 
     def half(label, env, flags):
         r = subprocess.run([sys.executable, os.path.abspath(__file__), path, *flags, *extra], env=env,
@@ -1597,11 +1597,18 @@ def prove(arg, argv):
             print(f'             {l}')
         return res, failures
     failures, problems = [], []
+    # prove-build-identity: what the entry is bound to, read before the runs and again after them
+    def identity():
+        return {'blob': subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True,
+                                       text=True).stdout.strip(),
+                'ids': receipt.prove_ids(receipt.worktree_tree()), 'build': receipt.build_id(game)}
+    before, main_build = identity(), None
     if sc.get('covers_existing'):
         base = 'SKIP'
         print(f'main\'s game  SKIP  covers_existing: {sc["covers_existing"]}')
     else:
         out = mirror_main_game(lay)
+        main_build = receipt.build_id(game, out)
         env = dict(os.environ, DS_OUT=out, DS_WORK=os.path.join(paths.MAIN, 'work'),
                    DS_PROVE_GUISRC=os.path.join(paths.MAIN, 'gemrb', 'GUIScripts', 'darksun'))
         if sc.get('proves_driver'):   # the scenario tests a test-driver change: take it out of the base run
@@ -1611,14 +1618,24 @@ def prove(arg, argv):
         base, failures = half('main\'s game', env, ['--stale-ok'])
         if base == 'FAIL':
             problems = receipt.check_base_fails(sc, failures)
+        # the copy links main's big folders, so a rebuild of main during the run swaps them under it
+        if receipt.build_id(game, os.path.join(paths.MAIN, 'build')) != main_build:
+            print(f'prove: main\'s {game} game was rebuilt during the run (no entry written): run it again')
+            return 2
     head, _ = half('this build', None, [])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
         print('prove: a run did not complete (no entry written)')
         return 2
-    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head,
-                                     'failures': failures})
+    after = identity()
+    if after != before:
+        changed = [k for k in before if before[k] != after[k]]
+        print(f'prove: the scenario, sources, test files or build changed during the runs ({", ".join(changed)}; '
+              f'no entry written): run it again')
+        return 2
+    receipt.write_prove(sc['name'], dict(before, game=game, base=base, head=head, main=main_head,
+                                         main_build=main_build, failures=failures))
     for p in problems:
         print(f'prove: {p}')
     ok = base in ('FAIL', 'SKIP') and head == 'PASS' and not problems
