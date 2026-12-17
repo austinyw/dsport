@@ -6,6 +6,7 @@ Usage (from the main checkout, in a plain PowerShell window, not inside a Claude
   Codex uses the priced model in codex_limits.py and workspace-write sandbox.
   --max-turns N  response limit per Claude or Codex session (default 220)
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
+  .venv/Scripts/python.exe tools/worker_status.py [--watch]   what every worker is doing now
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
 `needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, run
@@ -60,6 +61,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import codex_limits  # noqa: E402
+import worker_status  # noqa: E402
 
 MAIN = paths.MAIN
 LOGS = os.path.join(MAIN, 'work', 'worker-logs')
@@ -194,6 +196,7 @@ NAP_S = 5               # waits poll the stop file this often
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
 DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
+_board = worker_status.Board()          # what tools/worker_status.py shows
 _accounting_failed = threading.Event()
 _permission_failed = threading.Event()
 PERMISSION_EXIT = 77
@@ -273,7 +276,10 @@ def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
     before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
     every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
     NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
-    _launch_lock.acquire()
+    if not _launch_lock.acquire(blocking=False):
+        _board.set('waiting', 'for another worker to claim its task')
+        _launch_lock.acquire()
+    _board.set('looking for a task')
     try:
         free, why, slug = check()
         before = claim(slug) if free and slug else None
@@ -485,13 +491,15 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
+        _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
         done = threading.Event()
         threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
         try:
             if backend == 'codex':
-                rc = codex_limits.supervise(p, prompt, out, MAX_TURNS, budget, role, log)
+                rc = codex_limits.supervise(p, prompt, out, MAX_TURNS, budget, role, log,
+                                             lambda n, usd: _board.update(responses=n, usd=usd))
                 if rc == codex_limits.ACCOUNTING_EXIT:
                     _accounting_failed.set()
                     log('Codex accounting unavailable. No further sessions will start in this supervisor.')
@@ -525,6 +533,7 @@ def launch_gemini(prompt, out, cwd):
     with open(out, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(['wsl.exe', '-e', 'bash', '-lc', cmd], cwd=cwd, stdin=subprocess.PIPE, stdout=f,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
         done = threading.Event()
@@ -618,6 +627,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     t0 = time.time()
     if backend == 'codex':
         prompt = codex_prompt(prompt)
+    _board.set('working', log=out, slug=task)
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
     if rc == PERMISSION_EXIT and _permission_failed.is_set():
         return False, False, False
@@ -938,6 +948,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     except OSError as e:
         log(f'w{wid} VERIFY-ERROR {slug}: {e}')
         return False
+    _board.set('verifying', log=out, slug=slug)
     if kind == 'gemini':
         rc = launch_gemini(prompt, out, wt)
     else:
@@ -976,10 +987,12 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         verdict = 'fail'
         reasons += f' [workers.py: the verifier left tracked files changed: {" ".join(dirty)[:200]}]'
     if verdict == 'pass':
+        _board.set('merging', 'for session.py finish', log=out, slug=slug)
         rc_f, out_f = _default_run_finish(slug)
         if rc_f == 0:
             log(f'w{wid} VERIFIED {slug} {cost}: merged  ({out})')
             return True
+        _board.set('gating again', 'for the checks finish asked for', log=out, slug=slug)
         _, ok = handle_finish_refusal(wid, slug, wt, cost, out, out_f)
         return ok
     try:
@@ -993,14 +1006,23 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
 
 
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
-    if _permission_failed.wait(20 * (wid - 1)):
-        return
+    _board.start_worker(wid)
+    _board.set('waiting', 'for its staggered start', until=time.time() + 20 * (wid - 1))
+    try:
+        if not _permission_failed.wait(20 * (wid - 1)):
+            work_loop(wid, claude, idle, once, task, model, budget, verifier, backend)
+    finally:
+        _board.set('stopped')
+
+
+def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
                 return
+            _board.set('waiting', 'for the 5-hour limit to reset', until=_limit_until)
             nap(hold)
             continue
         if task:
@@ -1013,6 +1035,7 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
                 log(f'w{wid} idle: {res[0]}')
                 if once:
                     return
+                _board.set('idle', res[0], until=time.time() + idle * 60)
                 nap(idle * 60)
                 continue
             ok, none, limited = res
@@ -1026,8 +1049,10 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
         if fails:
             wait = backoff_min(fails)
             log(f'w{wid} failed {fails}x in a row: waiting {wait} min')
+            _board.set('backing off', f'after {fails} failed run(s)', until=time.time() + wait * 60)
             nap(wait * 60)
         elif none:
+            _board.set('idle', 'the session found no task to claim', until=time.time() + idle * 60)
             nap(idle * 60)
     log(f'w{wid} stopped')
 
@@ -1379,19 +1404,25 @@ def main(args):
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
+    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget)
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]
     for t in threads:
         t.start()
     try:
+        beat = 0.0
         while any(t.is_alive() for t in threads):
+            if time.time() - beat >= worker_status.BEAT_S:
+                _board.beat()
+                beat = time.time()
             time.sleep(1)
     except KeyboardInterrupt:
         with _lock:
             for p in _procs:
                 p.kill()
         log('interrupted: running sessions killed (their claims are adopted later as orphans)')
+    _board.close()
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     if _permission_failed.is_set():
         sys.exit(PERMISSION_EXIT)
