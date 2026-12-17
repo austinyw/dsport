@@ -3,7 +3,7 @@ type: task
 title: 'Self-TRANSFORM of a multiply placed object still creates behind the response'
 description: 'instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender''s new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: transform-queue-order
 priority: 6
 size: M
