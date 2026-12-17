@@ -3,6 +3,14 @@
   "about": "A DS2 new game with the party of a DS1 save (task ds2-import-ds1-party; DS2's CHARTRAN.EXE, character-rules.md 'DS1 party import'). The save is tests/fixtures/ds1-saves (DS1's default party as tests/repro/ds1_import_fixture.json changed it: Gerakis level 8 at 20 of 90 HP with a power at rank 3 and items DS2 maps, lacks (a bottle, 10) and cannot build (the Wand of Missiles, 65,000); Cilla with a spell DS2 renumbers (46 Ice Storm) and one it lacks (66 Monster Summoning III)). The start menu's picker opens on DS2's own party; Next party shows the save's party, once more wraps to DS2's; Begin on the save's starts the game with it.",
   "game": "ds2",
   "timeout": 90,
+  "base_fails": {
+    "picker opens on '6. ', party 6": "main's picker opened DS2 on DS1's default party number 6, which DS2 does not have (no members, Begin made no party)",
+    "import title '1. Default Party'": "main's Next party only cycled the pregen parties",
+    "module 'Start' has no attribute 'ImportIdx'": "main has no import entries",
+    "AssertionError: members [": "main starts with DS2's default party",
+    "wizard book []": "no DS1 party, so no Cilla",
+    "gear [['DI00612'": "DS2's default party's gear, not the DS1 party's"
+  },
   "cfg": {"DS1SavePath": "{DSPORT}/tests/fixtures/ds1-saves", "DS1GamePath": "{DSPORT}/tests/fixtures/ds1-game"},
   "menu_steps": [
     {"wait": 1000},
