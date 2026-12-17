@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 61d6bc10: **951** untranslated GPL sites (no change since 39c31bc8); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1174 of 1792 tasks done (+8 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1175 of 1793 tasks done (+9 done, +2 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -836,6 +836,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Chargen scenarios press the real buttons](chargen-ui-press-coverage.md) - All chargen scenarios call DSCharGen/DSCharGenScreens functions directly (STEP_HANDLERS, SelectIndex, DonePressed), so a wrong GUICG.CHU control ID or OnPress binding goes unnoticed; menu_steps have no press step. (P3, M)
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
+* [A script that empties Claude Code's temp folder](clean-temp-script.md) - tools/clean_temp.py deletes every session folder in %TEMP%\claude; the user runs it by hand when no session or worker is active. (P3, S)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Handlers of creatures made by handlers](creature-handler-hosts.md) - translate_inits fixes its actor set before the handler loop, so a handler owned by a creature that a later handler CLONEs/TRANSFORMs may be hosted on the area instead of the creature: check and fix. (P3, S)
 * [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S)
