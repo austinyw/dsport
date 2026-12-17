@@ -1,6 +1,6 @@
 r"""Build the player release zip for this platform from the repo (one repo; a release is a zip built from it).
 
-usage: make_release.py <version> [--installer DIR] [--out DIR] [--allow-dirty]
+usage: make_release.py <version> [--installer DIR] [--out DIR] [--allow-dirty] [--test-gemrb DIR]
 
 Writes <OUT>/release/dsport-<version>-<platform>.zip (OUT from paths.py) holding one folder
 dsport-<version>-<platform>/ with:
@@ -14,6 +14,9 @@ dsport-<version>-<platform>/ with:
 Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, ref/, build/, the female voice pack
 (the user's decision, 2026-12-10: install.py fetches it from its source, task installer-voice-pack) and any Dark
 Sun data; check_contents() refuses the zip if one slips in.
+A test bundle (--test-gemrb DIR, version label such as 0.0.0-launchertest): its README opens with the install
+command that names DIR (our ship build, gemrb-build/ship-install, until GemRB 0.9.6 is out), and VERSION records
+DIR. The GemRB itself is never in the zip.
 PyInstaller does not cross-compile: run this on each platform for its zip (multi-platform-builds).
 """
 import argparse, ast, datetime, hashlib, os, re, shutil, subprocess, sys, tempfile, zipfile
@@ -24,6 +27,7 @@ sys.path.insert(0, TOOLS)
 sys.path.insert(0, HERE)
 import paths
 import freeze_installer
+import gemrb_fetch
 
 ENTRIES = ('install.py',)              # what install.exe runs; every other tool comes in by import or by name
 TOP_FILES = ('COPYING',)
@@ -126,9 +130,32 @@ def licence_section():
     return m.group(0).rstrip() + '\n'
 
 
-def player_readme(version):
+def check_test_gemrb(root):
+    """What --test-gemrb names, as VERSION records it; exits unless the installer would accept that GemRB."""
+    v = gemrb_fetch.version_of(root)
+    if not gemrb_fetch.new_enough(root, v):
+        sys.exit(f'--test-gemrb {root}: GemRB {gemrb_fetch.describe(root, v)}; the installer would refuse it')
+    return f'{root} (GemRB {gemrb_fetch.describe(root, v)})'
+
+
+def test_section(test_gemrb):
+    """The README's first section in a test bundle: how to install with the GemRB under test ('' in a release)."""
+    if not test_gemrb:
+        return ''
+    exe = r'.\install.exe' if os.name == 'nt' else './install'
+    return ('## Test build: install with this command\n'
+            'This is a test package, not a release. In a terminal opened in this folder, run:\n\n'
+            f'```\n{exe} --gemrb "{test_gemrb}"\n```\n\n'
+            'It must run on that GemRB build, so do not start the installer without `--gemrb`.\n\n')
+
+
+def player_readme(version, test_gemrb=None):
     body = open(os.path.join(HERE, 'README-player.md'), encoding='utf-8').read()
-    return body.replace('{version}', version).rstrip() + '\n\n' + licence_section()
+    first = '## What you need\n'
+    if body.count(first) != 1:
+        sys.exit(f'README-player.md must have one "{first.strip()}" heading')
+    body = body.replace('{version}', version).replace(first, test_section(test_gemrb) + first)
+    return body.rstrip() + '\n\n' + licence_section()
 
 
 def sha256(p):
@@ -162,7 +189,7 @@ def check_contents(files):
     return bad
 
 
-def stage(dest, installer, version):
+def stage(dest, installer, version, test_gemrb=None):
     """Fill dest from the frozen installer folder and git-tracked sources."""
     for name in os.listdir(installer):                       # install.exe, _internal/ (freeze's copies left out)
         if name in ('tools', 'gemrb', 'patches', 'art', 'COPYING', 'LICENSES', 'README.md'):
@@ -177,11 +204,12 @@ def stage(dest, installer, version):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copy2(os.path.join(paths.CHECKOUT, *p.split('/')), out)
     with open(os.path.join(dest, 'README.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(player_readme(version))
+        f.write(player_readme(version, test_gemrb))
     commit = git('rev-parse', 'HEAD').strip()
     with open(os.path.join(dest, 'VERSION'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'dsport {version}\ncommit {commit}\nplatform {freeze_installer.platform_tag()}\n'
-                f'built {datetime.date.today().isoformat()}\n')
+                f'built {datetime.date.today().isoformat()}\n'
+                + (f'test build for {check_test_gemrb(test_gemrb)}\n' if test_gemrb else ''))
     lines = [f'{sha256(os.path.join(dest, p))}  {os.path.getsize(os.path.join(dest, p))}  {p}'
              for p in all_files(dest)]
     with open(os.path.join(dest, 'MANIFEST.txt'), 'w', encoding='utf-8', newline='\n') as f:
@@ -197,7 +225,12 @@ def main(argv):
     ap.add_argument('--allow-dirty', action='store_true',
                     help='build even if tracked files have uncommitted changes (VERSION then names a commit '
                          'that does not match the contents)')
+    ap.add_argument('--test-gemrb', metavar='DIR',
+                    help='make a test bundle: its README tells the tester to install with --gemrb DIR')
     a = ap.parse_args(argv)
+    if a.test_gemrb:
+        a.test_gemrb = os.path.abspath(a.test_gemrb)
+        check_test_gemrb(a.test_gemrb)
     if not re.fullmatch(r'[0-9A-Za-z][0-9A-Za-z.+-]*', a.version):
         sys.exit(f'bad version {a.version!r}: letters, digits, . + - only')
     if git('status', '--porcelain', '--untracked-files=no').strip() and not a.allow_dirty:
@@ -216,7 +249,7 @@ def main(argv):
     try:
         dest = os.path.join(tmp, name)
         os.makedirs(dest)
-        kept = stage(dest, installer, a.version)
+        kept = stage(dest, installer, a.version, a.test_gemrb)
         files = all_files(dest)
         bad = check_contents(files)
         if bad:
