@@ -1,0 +1,31 @@
+{
+  "name": "ds2_inventory_paper_sheet",
+  "game": "ds2",
+  "about": "Inventory paper sheet (task inventory-paper-sheet), DS2. DS2 draws the inventory figure on a cream paper sheet (captures 011-015). The inventory is opened as a player does (GUIINV.OpenInventoryWindow); the paper doll button (control 50) has the background DSINVPAP, a paper sheet its size assembled from the DSPAP pieces (tools/dialogui.py), grown from 126x160 to the dark square round it (188x199) and drawn under the doll animation. The shot shows it.",
+  "start": {
+    "area": "D2RG01",
+    "pos": [
+      1450,
+      620
+    ]
+  },
+  "timeout": 60,
+  "base_fails": {"module 'GUIINV' has no attribute 'PAPER_BG'": "main has no paper sheet behind the paper doll (GUIINV.PAPER_BG, DSINVPAP)"},
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "GemRB.GameSelectPCSingle(1)\nimport GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "py": "from ie_restype import RES_PNG\nimport GUIINV\nw = GemRB.GetView('WIN_INV')\nassert w, 'no inventory window'\nd = w.GetControl(50).GetFrame()\nprint('DOLLPROBE', w.GetFrame(), d)\nassert GemRB.HasResource(GUIINV.PAPER_BG, RES_PNG), 'no paper sheet art'\nassert GUIINV.PaperSheet == GUIINV.PAPER_BG, 'paper doll has no paper sheet: %r' % GUIINV.PaperSheet\nassert d == GUIINV.PAPER_FRAME, 'paper doll not grown to the sheet: %r' % d",
+      "retry": 3000,
+      "label": "the paper doll stands on the paper sheet DSINVPAP"
+    },
+    {
+      "shot": "ds2_inventory_paper_sheet"
+    }
+  ]
+}
