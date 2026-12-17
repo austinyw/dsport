@@ -1,6 +1,13 @@
 {
   "name": "fire_ring_refugees",
   "about": "INLOS of the D1RG1A fire ring (object 1307, GPL 28@0x051c; .okf/tasks/fire-ring-1307-sensor.md). 1307 is a created creature in D1RG09/D1RG0A but scenery in D1RG1A, so its region-1A sight handler needs a sensor host (Sensor1307) there. Starting at the area entry with TL1307 = 1 and GF138 = 0, the refugees stay away; standing by the ring fires the handler: it clears TL1307, creates DS208/DS209 and sets GF164.",
+  "base_fails": {
+    "UNTIL timeout: Exists(\"DS208\")": "main hosts the ring's INLOS on DS1307, a creature that never exists in D1RG1A, so nothing sees the party",
+    "the ring's sensor saw Player1: DS208 created": "the handler never runs, so it creates no refugee",
+    "DS209 created with it": "the same handler creates DS209",
+    "the handler cleared its trigger TL1307": "the handler never runs, so TL1307 stays 1",
+    "the GF138 = 0 path ran (GF164 = 1)": "the handler never runs, so GF164 stays 0"
+  },
   "start": {
     "area": "D1RG1A",
     "pos": [
