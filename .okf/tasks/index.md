@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1172 of 1792 tasks done (+6 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1173 of 1792 tasks done (+7 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -21,7 +21,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
 * [macOS launcher: feed GemRB the game settings through its defaults, not -c](mac-launcher-cocoa-defaults.md) - GemRB on macOS (Cocoa wrapper, every version) ignores argv, so the .command launcher must import the game settings into the org.gemrb.gemrb defaults and open the app on the game folder; also fix the "zsh: no such file or directory" the .command gives. (P2, M)
-* [Flag removed expectations and increased timeouts in changed scenarios for verifier review.](scenario-assertion-diff.md) - Flag removed expectations and increased timeouts in changed scenarios for verifier review. (P2, M)
 * [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
 * [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Cache individual dialog translations with dependency and side-effect tracking. (P2, L)
 * [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
@@ -754,6 +753,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Code and test audit of Gemini/Antigravity work (Claude/Opus only)](review-gemini-work-claude.md) - Claude Code/Opus only — do not take in Gemini/Antigravity. Audit code, commits, and harness scenarios written by Gemini/Antigravity for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P2, S)
+* [Flag removed expectations and increased timeouts in changed scenarios for verifier review.](scenario-assertion-diff.md) - Flag removed expectations and increased timeouts in changed scenarios for verifier review. (P2, M)
 * [New scenarios must fail on the build without the change](scenario-fails-without-fix.md) - Only about 4% of done runs showed their new scenario failing without the fix; let the harness prove it against main and the finish gate require it. (P2, M)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
