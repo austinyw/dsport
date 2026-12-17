@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'Upstream: a click on a small creature standing on its tile edge selects nobody'
-description: 'On GemRB master Selectable::IsOverCircle leaves out the left column and top row of a circle-size-1 actor\'s own search-map tile, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there.'
+description: 'On GemRB master Selectable::IsOverCircle leaves out the left column and top row of the search-map tile a circle-size-1 actor stands on, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there.'
 status: draft
 task_state: proposed
 parent: master-dialog-start

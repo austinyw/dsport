@@ -549,7 +549,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### upstream
-* [Upstream: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge.md) - On GemRB master Selectable::IsOverCircle leaves out the left column and top row of a circle-size-1 actor\'s own search-map tile, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there. (P5, S, from master-dialog-start)
+* [Upstream: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge.md) - On GemRB master Selectable::IsOverCircle leaves out the left column and top row of the search-map tile a circle-size-1 actor stands on, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there. (P5, S, from master-dialog-start)
 
 ### other
 * [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
