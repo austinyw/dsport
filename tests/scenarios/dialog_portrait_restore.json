@@ -1,0 +1,115 @@
+{
+  "name": "dialog_portrait_restore",
+  "about": "A speaker gets its own portrait back when a dialog ends on another face (task dialog-portrait-switch, dlgportraits.switch). The tied prisoner (DS95, D1RG08, GPL 209) calls for help with her own face (44, red hood), one of her captors answers (32), then a second one (83), and the dialog ends there: its last transition casts DSPIC044 in front of its delayed actions. Talking to her again shows 44. The colour counted is the red of her hood.",
+  "start": {
+    "area": "D1RG08",
+    "pos": [
+      1300,
+      1900
+    ],
+    "globals": {
+      "GF316": 0,
+      "GF011": 0
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "talk": "DS95"
+    },
+    {
+      "shot": "prisoner"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "captor"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "captor_2"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 300
+    },
+    {
+      "do": "SetGlobal(\"GF316\",\"GLOBAL\",0)"
+    },
+    {
+      "talk": "DS95"
+    },
+    {
+      "shot": "prisoner_again"
+    },
+    {
+      "shot_pixels": "prisoner",
+      "rgb": [
+        219,
+        61,
+        11
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "her own face on the first page"
+    },
+    {
+      "shot_pixels": "captor",
+      "rgb": [
+        219,
+        61,
+        11
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "max": 20,
+      "label": "her captor's face on his line"
+    },
+    {
+      "shot_pixels": "captor_2",
+      "rgb": [
+        219,
+        61,
+        11
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "max": 20,
+      "label": "the second captor's"
+    },
+    {
+      "shot_pixels": "prisoner_again",
+      "rgb": [
+        219,
+        61,
+        11
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "her own face again in the next dialog"
+    }
+  ]
+}
