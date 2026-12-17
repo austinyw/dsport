@@ -62,6 +62,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import codex_limits  # noqa: E402
+import receipt  # noqa: E402
 import worker_status  # noqa: E402
 
 MAIN = paths.MAIN
@@ -146,7 +147,10 @@ author's notes or receipts:
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
 - loosened: no expect, wait or timeout of an existing scenario was loosened or removed unless the task says
-  why and what covers it now (read `git diff main...HEAD -- tests/`).
+  why and what covers it now (read `git diff main...HEAD -- tests/`). Judge every line of the list
+  "Expectations removed or changed, times raised" below: a line may be harmless (a stricter expect), but one
+  that loosens without the task's reason is a `fail`. An empty list is no proof: it misses an expect that moved
+  or that a setup change made trivial.
 - todo-delta: a translator task (tools/ds1_*/ds2_* translation, patches of scripts) records its TODO-site
   delta (tasks/todo-burndown-metric.md) and it is not negative without a stated reason. `n/a` otherwise.
 - followups: tasks this branch files in .okf/tasks/ are new scope, not parts of this task's own "Done when".
@@ -157,6 +161,8 @@ The task file (.okf/tasks/{slug}.md):
 ----
 `git diff main...HEAD --stat`:
 {stat}
+Expectations removed or changed, times raised in existing scenarios (`tools/receipt.py --loosened`):
+{loosened}
 Suite receipts in build/ (the author's, for orientation only):
 {receipts}
 
@@ -172,6 +178,7 @@ reasons: <on fail, what the author must fix, as one paragraph; on pass `none`>""
 
 VERIFY_CHECKS = ('check-done-when', 'check-scenarios', 'check-loosened', 'check-todo-delta', 'check-followups')
 VERIFY_FAILS = 2        # this many verifier fails send the task to needs-user
+LOOSENED_MAX = 60       # lines of receipt.loosened in the verifier's prompt
 # The verifier only judges: no subagents and no file edits (workers.py writes its verdict into the task file).
 VERIFY_DISALLOWED = 'Agent,Task,Edit,Write,NotebookEdit'
 # --verifier gemini (task-verifier-gemini): the Antigravity CLI `agy` in WSL. On this Windows 10 machine the
@@ -686,8 +693,20 @@ def _git(wt, *args):
                           errors='replace')
 
 
+def loosened_text(wt):
+    """receipt.loosened of the branch in WT for the verifier's prompt. A failure is said there, so the verifier
+    reads the diff instead of taking an empty list for a clean one."""
+    try:
+        lines = receipt.loosened('main', 'HEAD', cwd=wt)
+    except Exception as e:
+        return f'(not computed, read the diff by hand: {type(e).__name__}: {e})'
+    if len(lines) > LOOSENED_MAX:
+        lines[LOOSENED_MAX:] = [f'({len(lines) - LOOSENED_MAX} more: run tools/receipt.py --loosened)']
+    return '\n'.join(lines) or '(none found)'
+
+
 def verify_prompt(wt, slug, budget, kind='claude'):
-    """The verifier's prompt: the checklist, the task file, the branch's diffstat and the author's receipts
+    """The verifier's prompt: the checklist, the task file, the branch's diffstat, its loosened_text and the author's receipts
     (KIND gemini: the VENV as a WSL path, agy's time limit instead of the turn and dollar caps, GEMINI_NOTE)."""
     with open(os.path.join(wt, '.okf', 'tasks', slug + '.md'), encoding='utf-8') as f:
         task = f.read().strip()
@@ -699,7 +718,7 @@ def verify_prompt(wt, slug, budget, kind='claude'):
             with open(p, encoding='utf-8') as f:
                 receipts.append(f'{game}: ' + f.read().strip()[:600])
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
-              'stat': stat, 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
+              'stat': stat, 'loosened': loosened_text(wt), 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
     prompt = VERIFY_PROMPT
     if kind == 'codex':
         prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}: ', '')
@@ -1151,6 +1170,12 @@ def selftest():
             assert _git(wt, *a).returncode == 0, a     # signed like any commit (the user's global config)
         prompt = verify_prompt(wt, 'smoke', 3)
         assert '# Smoke {stat}' in prompt and '(no changes)' in prompt and '{slug}' not in prompt, prompt[-400:]
+        assert '--loosened`):\n(none found)\n' in prompt and '{loosened}' not in prompt, prompt[-900:]
+        with patch.object(receipt, 'loosened', lambda *a, **k: ['f: removed: x'] * (LOOSENED_MAX + 2)):
+            text = verify_prompt(wt, 'smoke', 3)
+            assert text.count('f: removed: x') == LOOSENED_MAX and '(2 more: run' in text, text[-900:]
+        with patch.object(receipt, 'loosened', side_effect=RuntimeError('no main')):
+            assert '(not computed, read the diff by hand: RuntimeError: no main)' in verify_prompt(wt, 'smoke', 3)
         g = verify_prompt(wt, 'smoke', 3, 'gemini')
         assert GEMINI_NOTE.strip() in g and wsl_path(paths.VENV) in g and '{max_turns}' not in g \
             and 'capped at' not in g, g[:1200]
