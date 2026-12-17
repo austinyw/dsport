@@ -299,8 +299,8 @@ def self_create_first(text, counts, stem):
     """A TRANSFORM of the script's own object (actions.py: ActionOverride on the sender, which GemRB appends to
     the sender's own queue, behind the rest of the response) -> the plain CreateCreatureObjectOffset, so the new
     creature exists for the response's later actions on it (GPL 97 in DS280.baf: ChangeEnemyAlly/ChangeSpecifics
-    on DS224; task transform-queue-order). Only when the object is placed once (a multiply placed one keeps the
-    override, which this pass repeats for its other instances) and the new name is not itself replaced or removed
+    on DS224; task transform-queue-order). Only when the object is placed once (sender_copy_first does
+    a multiply placed one, after its overrides are repeated for the other instances) and the new name is not itself replaced or removed
     in that response (DS365 -> 366 while 366 -> 501: a later ActionOverride("DS366",DestroySelf()) must still find
     the old 366, not the new one) or the sender's own name (DS139 -> 139)."""
     m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
@@ -324,7 +324,60 @@ def self_create_first(text, counts, stem):
     return '\n'.join(lines)
 
 
+def sender_copy_first(text, counts, stem):
+    """self_create_first for an object placed more than once, run on the expanded text: every copy shares the
+    script, so the copy that runs the response is known only by its name. The creates leave the response for one
+    Continue() block per copy above it, guarded with the same condition + Name("DS<n>_<k>",Myself): that copy's own
+    create is the plain action (first in its queue, the response's actions follow behind it), the other copies get
+    their ActionOverride as before. Done only when the response acts on the new creature after the create (DS1
+    DS67/DS68 -> 138: ActionOverride("DS138",Attack(Player1)); task transform-queue-order-multi) and does not
+    name it before."""
+    m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
+    if not m or int(m.group(1)) not in counts or 'CreateCreatureObjectOffset("D1C' not in text:
+        return text
+    own = int(m.group(1))
+    names = [f'DS{own}'] + [f'DS{own}_{k}' for k in range(2, counts[own] + 1)]
+    lines, out, i = text.split('\n'), [], 0
+    while i < len(lines):
+        if lines[i].strip() != 'IF':
+            out.append(lines[i]); i += 1
+            continue
+        end = next(j for j in range(i, len(lines)) if lines[j].strip() == 'END')
+        block, i = lines[i:end + 1], end + 1
+        out += _sender_copy_blocks(block, own, names) or block
+    return '\n'.join(out)
+
+
+def _sender_copy_blocks(block, own, names):
+    """The blocks that replace one IF..END `block` (sender_copy_first), or None to keep it."""
+    resp = [j for j, line in enumerate(block) if line.strip().startswith('RESPONSE #')]
+    if len(resp) != 1:
+        return None
+    first = next((j for j in range(resp[0], len(block)) for c in [SELF_CREATE.match(block[j])]
+                  if c and int(c.group(2)) == own), None)
+    if first is None:
+        return None
+    c = SELF_CREATE.match(block[first])
+    new, create = f'"DS{int(c.group(4))}"', c.group(3)
+    moved = [f'{c.group(1)}ActionOverride("{n}",{create})' for n in names]
+    after = first + len(names)
+    touched = {int(o.group(1)) for line in block[resp[0]:] for o in [OVERRIDE_ON.match(line)] if o}
+    if block[first:after] != moved or int(c.group(4)) in touched | {own} or \
+            any(new in line for line in block[resp[0]:first]) or not any(new in line for line in block[after:]):
+        return None
+    out = []
+    for n, line in zip(names, moved):
+        out += block[:resp[0] - 1] + [f'  Name("{n}",Myself)'] + block[resp[0] - 1:resp[0] + 1]
+        out += [c.group(1) + create] + [x for x in moved if x != line] + [c.group(1) + 'Continue()', 'END', '']
+    return out + block[:first] + block[after:]
+
+
 def expand_text(text, counts, kind, stem=''):
+    text = _expand_text(text, counts, kind, stem)
+    return sender_copy_first(text, counts, stem) if kind == 'baf' else text
+
+
+def _expand_text(text, counts, kind, stem):
     if kind == 'baf':
         text = self_create_first(text, counts, stem)
         factored = _factor_baf(text, counts, stem)
