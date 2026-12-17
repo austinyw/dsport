@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)'
 description: 'DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: L
 depends_on: [/tasks/ds2-new-game-party.md]
