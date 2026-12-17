@@ -556,7 +556,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### workflow
 * [Refuse a build early when the drive has too little free space](build-disk-space-preflight.md) - Builds check free disk space before they start, and say which worktrees hold the space, instead of failing halfway on a full drive. (P2, S, from build-stage-timing-breakdown)
-* [Claude guard: a `|` inside a quoted regex must not read as a game launch](guard-quoted-pipe-false-launch.md) - claude_guard.py blocks a harmless command whose quoted search pattern contains "|" next to the word gemrb, because it splits commands on "|" without looking at quotes. (P5, S, from installer-test-gemrb-ship)
+* [Claude guard: a printed string ending in "gemrb" must not read as a game launch](guard-string-output-false-launch.md) - claude_guard.py blocks a harmless PowerShell status line such as "fetched: $(Test-Path build/userdir/gemrb)": launches_game takes a leading quoted string for the program being started. (P5, S, from installer-test-gemrb-ship)
 
 ### other
 * [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
