@@ -18,11 +18,12 @@ Writes, in the main checkout's work/progress/:
 Usage (from dsport/):
   .venv/Scripts/python.exe tools/progress.py            write the data and page, print the table
   .venv/Scripts/python.exe tools/progress.py --table    print the per-day markdown table (writes only the cache)
+  .venv/Scripts/python.exe tools/progress.py --selftest a board write (okf_tasks.py) gives the page its worker figures
 """
 import csv, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import paths, worker_report
+import paths
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(paths.MAIN, 'work', 'progress')
@@ -186,10 +187,17 @@ def add_workers(rows, trends):
     return sorted((m for m in usd if usd[m] >= 1), key=lambda m: -usd[m])
 
 
-def write(rows, models=()):
+def write(rows):
+    """Write the data file, with the worker figures added to `rows`, and the page."""
+    models = []
+    try:                                  # the page and the task board must not fail on the worker logs
+        import worker_report
+        models = add_workers(rows, worker_report.collect())
+    except Exception as e:
+        print(f'worker_report: {e}', file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
     data = {'generated': time.strftime('%Y-%m-%d %H:%M:%S'), 'states': list(STATES), 'games': list(GAMES),
-            'models': list(models), 'rows': rows}
+            'models': models, 'rows': rows}
     tmp = os.path.join(OUT, 'progress-data.js.tmp')
     open(tmp, 'w', encoding='utf-8', newline='\n').write('window.PROGRESS = ' + json.dumps(data, indent=0) + ';\n')
     os.replace(tmp, os.path.join(OUT, 'progress-data.js'))
@@ -201,7 +209,7 @@ def write(rows, models=()):
 def run():
     """Refresh the data file and page; return the rows."""
     rows = build_rows(task_rows(), todo_points())
-    write(rows, add_workers(rows, worker_report.collect()))
+    write(rows)
     return rows
 
 
@@ -291,8 +299,41 @@ function chart(id, lgid, series) {
 '''
 
 
+def selftest():
+    """The board write of the main checkout (okf_tasks.write_index), into a temporary folder with made-up worker
+    figures: the page's data has them, and without them the board and the other data are still written."""
+    import contextlib, io, tempfile
+    from unittest import mock
+    import okf_tasks, progress, worker_report      # `progress`: the module okf_tasks imports, not this __main__
+    today = time.strftime('%Y-%m-%d')
+    trend = {'period': today, 'work': 30, 'elapsed': 60, 'first_pass': 80, 'retried': 20,
+             'builds': {'ds1 A': {'median': 7}}, 'models': {'opus': {'usd': 5}, 'small': {'usd': .5}}}
+
+    def board_write(**collect):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(okf_tasks, 'TASKS', d), \
+                mock.patch.object(okf_tasks, 'REPO', progress.paths.MAIN), mock.patch.object(progress, 'OUT', d), \
+                mock.patch.object(progress, 'CACHE', os.path.join(d, 'cache.json')), \
+                mock.patch.object(worker_report, 'collect', **collect), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            okf_tasks.write_index({})
+            with open(os.path.join(d, 'progress-data.js'), encoding='utf-8') as f:
+                data = json.loads(f.read().removeprefix('window.PROGRESS = ').rstrip(';\n'))
+            with open(os.path.join(d, 'index.md'), encoding='utf-8') as f:
+                assert '* **Progress**: ' in f.read(), err.getvalue()
+        return data, data['rows'][-1], err.getvalue()
+
+    data, row, err = board_write(return_value=[trend])
+    assert data['models'] == ['opus'] and row['date'] == today, (data['models'], row, err)
+    assert (row['w_work'], row['w_first_pass'], row['w_ds1_build'], row['usd_opus']) == (30, 80, 7, 5), (row, err)
+    data, row, err = board_write(side_effect=ValueError('bad log'))
+    assert data['models'] == [] and row['total'] and 'w_work' not in row and 'worker_report: bad log' in err, (row, err)
+    print('progress selftest: ok')
+
+
 if __name__ == '__main__':
-    if '--table' in sys.argv[1:]:
+    if '--selftest' in sys.argv[1:]:
+        selftest()
+    elif '--table' in sys.argv[1:]:
         print('\n'.join(table(build_rows(task_rows(), todo_points()))))
     else:
         rows = run()
