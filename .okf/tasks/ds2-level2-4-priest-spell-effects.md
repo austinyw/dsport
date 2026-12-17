@@ -3,7 +3,7 @@ type: task
 title: 'DS2: effects for the party books'' level 2-4 priest stubs'
 description: 'ds2-default-party-priest-books-higher gave Terrannus and Thy''rokh their captured level 2-4 priest books, but 22 of the new DS2 SPLs are castable stubs (spells.NONE): summons, conjured weapons, terrain and DS-only conditions.'
 status: draft
-task_state: done
+task_state: open
 verify: [ds2_priest_level2_4_party, ds2_priest_level2_4_foes]
 parent: ds2-default-party-priest-books-higher
 priority: 6
@@ -37,3 +37,9 @@ Not ported: the +3 saves against fire and cold, Dust Cloud stopping missiles, Su
 Found on the way: GemRB fires melee hits with projectl.ids value 78, and the new areas pushed an area projectile onto it, so one hit hurt the whole party. `spells.pro_value` now skips 78 (selftest, pitfalls.md, the foes scenario's last check).
 
 Scenarios `ds2_priest_level2_4_party` and `ds2_priest_level2_4_foes`; details in "DS2 level 2-4 priest spells", `.okf/gameplay/creature-spell-sets.md`. Follow-up: [ds2-cursed-slowed-penalties](/tasks/ds2-cursed-slowed-penalties.md).
+
+## Finish
+
+### Finish refusal 1 (2026-12-17)
+
+Reason: REFUSED conflict .okf/project/pitfalls.md ds2-level2-4-priest-spell-effects: merge conflict in .okf/project/pitfalls.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging tools/build_game.py Automatic merge failed; fix conflicts and then commit the result.
