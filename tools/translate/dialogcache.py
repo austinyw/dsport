@@ -187,6 +187,7 @@ class Cache:
         self.verify = verify
         self.counts = collections.Counter()
         self._loaded = {}
+        self.damaged = set()                               # entry files that did not read back
         _OPENED.append(self)
         try:
             os.makedirs(self.dir, exist_ok=True)
@@ -211,7 +212,7 @@ class Cache:
                 self._loaded[p] = []
             except Exception:                              # cut short or altered: built again, then replaced
                 self._loaded[p] = []
-                self.counts['damaged'] += 1
+                self.damaged.add(p)
         return self._loaded[p]
 
     def find(self, item, region, holds):
@@ -249,7 +250,7 @@ class Cache:
         return (f'dialog cache: {c["reused"]} reused, {c["built"]} built'
                 + (f', {c["verified"]} verified' if self.verify else '')
                 + (f', {c["uncached"]} not cacheable' if c['uncached'] else '')
-                + (f', {c["damaged"]} damaged entries' if c['damaged'] else ''))
+                + (f', {len(self.damaged)} damaged entries' if self.damaged else ''))
 
 
 def selftest():
@@ -309,7 +310,7 @@ def selftest():
                                                              for i in range(len(good)))):
             open(c.path(item, 1), 'wb').write(bad)
             d = Cache('t', 'a', root)
-            assert d.find(item, 1, lambda r: True) is None and d.counts['damaged'] == 1
+            assert d.find(item, 1, lambda r: True) is None and len(d.damaged) == 1
         d.store(item, 1, 'again'); assert Cache('t', 'a', root).find(item, 1, lambda r: True) == 'again'
         _OPENED[:] = [c]; assert label() == {'kind': 'clean', 'reused': 0}
         c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2}
