@@ -127,8 +127,11 @@ def split_commands(text):
 ASSIGNMENT = re.compile(r'''[A-Za-z_]\w*=("[^"]*"|'[^']*'|\S*)\s*''')
 
 
-def launches_game(cmd, env=None):
-    """True for a command that starts gemrb.exe or a .lnk / gemrb launcher where the user can see it."""
+def launches_game(cmd, env=None, powershell=False):
+    """True for a command that starts gemrb.exe or a .lnk / gemrb launcher where the user can see it.
+
+    powershell: a quoted string at the start of a statement is printed, not run, unless & or . stands before it.
+    Bash runs it, so leave this False when the shell is not known."""
     env = os.environ if env is None else env
     if env.get('DSPORT_VISIBLE') == '1' or WINDOWLESS.search(cmd):
         return False
@@ -136,13 +139,19 @@ def launches_game(cmd, env=None):
     text = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n\1[ \t]*(\n|$)", '\n', cmd, flags=re.S)
     text = re.sub(r"@'.*?\n'@|@\".*?\n\"@", "''", text, flags=re.S)
     for seg in split_commands(text):
-        s = seg.strip().lstrip('&({ \t')
+        lead = re.match(r'(?:[&({\s]|\.\s)*', seg).group()   # & and . are the call operators
+        s = seg[len(lead):].strip()
         while m := ASSIGNMENT.match(s):
             s = s[m.end():]
         m = re.match(r'''"([^"]*)"|'([^']*)'|(\S+)''', s)
         if not m:
             continue
-        first = next(g for g in m.groups() if g is not None).rstrip(')}').lower()
+        if powershell and s[0] in '"\'' and not re.search(r'[&.]', lead):
+            # printed; only a $(...) inside a double-quoted string still runs
+            if s[0] == '"' and any(launches_game(sub, env, True) for sub in s.split('$(')[1:]):
+                return True
+            continue
+        first = next(g for g in m.groups() if g is not None).rstrip(')}"\'').lower()
         if GAME_EXE.search(first):
             return True
         if first in LAUNCHERS and GAME_TARGET.search(s):
@@ -154,13 +163,13 @@ def launches_game(cmd, env=None):
     return False
 
 
-def check_pre(cmd, stopping=False, env=None):
+def check_pre(cmd, stopping=False, env=None, powershell=False):
     """Return a block message, or None to allow."""
     if has_cd(cmd):
         return CD_MSG
     if UNSIGNED.search(strip_literals(cmd)):
         return SIGN_MSG
-    if launches_game(cmd, env):
+    if launches_game(cmd, env, powershell):
         return VISIBLE_MSG
     if stopping and LONG_JOB.search(cmd):
         return STOP_MSG
@@ -479,6 +488,15 @@ def selftest():
              'git commit -m "x: a\n\nb (\\"a\\\\|GemRB source\\") c\n" && git log -1']
     bad += [c for c in launch if check_pre(c, env={}) != VISIBLE_MSG]
     bad += [c for c in quiet if check_pre(c, env={})]
+    # PowerShell: a quoted string only prints without & or . before it (2026-12-17 false positive); Bash runs it
+    ps_launch = [c for c in launch if not c.startswith(('X=', 'A='))] + [
+        '& "D:/g/gemrb.exe" -c a.cfg', '. "D:/g/gemrb.exe"', "ls; (& 'D:/g/gemrb.exe')", '"out: $(& D:/g/gemrb.exe)"',
+        '"a"; D:/g/gemrb.exe -c a.cfg', '"$(Start-Process D:/g/gemrb.exe)"']
+    ps_quiet = quiet + ['"fetched: $(Test-Path build/userdir/gemrb)"', '"D:/g/gemrb.exe"', "ls x; 'build/gemrb'",
+                        '"fetched: $(Test-Path "build/userdir/gemrb")"', "'$(& D:/g/gemrb.exe)'"]
+    bad += ['ps: ' + c for c in ps_launch if check_pre(c, env={}, powershell=True) != VISIBLE_MSG]
+    bad += ['ps: ' + c for c in ps_quiet if check_pre(c, env={}, powershell=True)]
+    bad += [c for c in ['"D:/g/gemrb.exe" -c a.cfg', '. "D:/g/gemrb.exe"'] if check_pre(c, env={}) != VISIBLE_MSG]
     if check_pre(launch[0], env={'DSPORT_VISIBLE': '1'}):
         bad.append('DSPORT_VISIBLE')
     bad += [c for c in jobs if check_pre(c, True) != STOP_MSG or check_pre(c)]
@@ -504,7 +522,7 @@ def main():
     event = data.get('hook_event_name') or ('PreToolUse' if mode == 'pre' else 'PostToolUse')
     session = data.get('session_id')
     if mode == 'pre':
-        msg = check_pre(cmd, stop_requested())
+        msg = check_pre(cmd, stop_requested(), powershell=data.get('tool_name') == 'PowerShell')
         if msg:
             print(msg, file=sys.stderr)
             return 2
