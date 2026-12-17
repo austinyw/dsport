@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ce4e651d: **951** untranslated GPL sites (no change since 61d6bc10); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1192 of 1799 tasks done (+26 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1193 of 1799 tasks done (+27 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
@@ -616,6 +615,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [Replace the old root name gemrb-win32-b33f0e7 after the rename](root-rename-paths.md) - The workspace root was renamed to D:\Downloads\gemrb; docs still named D:\Downloads\gemrb-win32-b33f0e7. (P1, S)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
+* [Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume.](session-suspended-reservations.md) - Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume. (P1, L)
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
 * [ds2_exit_d2rg01 fails on main: exit click never takes the party to D2RG32](suite-fix-dummy-input-keys.md) - ds2_exit_d2rg01 fails every DS2 run on main under dummy video: after its click on Exit0 the party never reaches D2RG32 (UNTIL timeout). (P1, S)
 * [Quarantine repeat flakers: out of the gate and the baseline, one fix task each](suite-flaky-quarantine.md) - A scenario that keeps flaking in work/flaky.log stops counting in the finish gate and in main's baseline regression check, and gets one task to fix it. Ends the --force overrides and the per-occurrence baseline-regression tasks for the D2RG44 scenarios. (P1, M)
