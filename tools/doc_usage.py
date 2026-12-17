@@ -1,6 +1,6 @@
 r"""How often worker runs looked things up in the docs (worker-prompt-doc-lookups, 2026-12-04).
 
-Counts, over the worker runs that finished a task (closing `outcome:` line), how many runs touched each
+Counts, over the worker runs that finished a task (its report has an outcome), how many runs touched each
 doc source, matched by path in the tool calls' inputs (file_path, path, pattern, command):
 
   gemrb-bundle  D:/Downloads/gemrb/gemrb/.okf (or a gemrb-wt copy)
@@ -9,7 +9,7 @@ doc source, matched by path in the tool calls' inputs (file_path, path, pattern,
   pitfalls      .okf/project/pitfalls.md, or `kb.py` with pitfalls in its sources
   kb            any tools/kb.py call
   dsport-okf    dsport's own .okf concepts (not tasks/)
-  consulted     the run's closing `consulted:` line is present and not `none`
+  consulted     the `consulted` field of the run's report is present and not `none`
 
 and the two targets: of the runs that hit a failing run (a tool result with FAIL / failed / Traceback from
 harness.py, build_game.py or tests), how many used pitfalls or kb; of the runs that read GemRB source, how
@@ -23,6 +23,7 @@ import argparse, datetime, glob, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
+import worker_result  # noqa: E402
 
 GEMRB = r'downloads/gemrb/(?:gemrb|gemrb-wt/[^/\s"\']+)/'
 SOURCES = {
@@ -49,7 +50,7 @@ def text_of(content):
 
 def run(path):
     """dict for one log, or None when the run did not finish a task."""
-    uses, hit, failed, final = {}, set(), False, ''
+    uses, hit, failed, final, report = {}, set(), False, '', None
     for line in open(path, encoding='utf-8', errors='replace'):
         try:
             e = json.loads(line)
@@ -58,6 +59,7 @@ def run(path):
         t = e.get('type')
         if t == 'result':
             final = e.get('result') or final
+            report = e.get('structured_output') or report
             continue
         content = (e.get('message') or {}).get('content') if t in ('assistant', 'user') else None
         for c in content if isinstance(content, list) else []:
@@ -73,9 +75,8 @@ def run(path):
             elif c.get('type') == 'tool_result' and FAIL_TOOL.search(uses.get(c.get('tool_use_id'), '')):
                 if FAIL_TEXT.search(text_of(c.get('content'))):
                     failed = True
-    fields = dict(l.strip().split(':', 1) for l in final.splitlines() if ':' in l)
-    fields = {k.strip(): v.strip() for k, v in fields.items()}
-    if 'outcome' not in fields:
+    fields, _errors = worker_result.read({'result': final, 'structured_output': report})
+    if fields.get('outcome', 'no-task') == 'no-task':
         return None
     if fields.get('consulted', 'none').lower() not in ('', 'none'):
         hit.add('consulted')

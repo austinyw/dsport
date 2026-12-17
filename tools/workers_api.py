@@ -59,7 +59,7 @@ def _api_child_env(role='worker'):
     return env
 
 
-def _api_launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
+def _api_launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
     global _spent, _reserved
     with _budget_lock:
         avail = _total_budget - _spent - _reserved
@@ -74,7 +74,8 @@ def _api_launch(claude, prompt, out, cwd, model, budget, disallowed, role='worke
         _reserved += effective_budget
 
     try:
-        rc = _orig_launch(claude, prompt, out, cwd, model, effective_budget, disallowed, role=role)
+        rc = _orig_launch(claude, prompt, out, cwd, model, effective_budget, disallowed, role=role,
+                          backend=backend)
     finally:
         # Read actual spend; if the log has no result event, fail safe by charging effective_budget.
         cost = effective_budget
