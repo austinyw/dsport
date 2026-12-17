@@ -1,0 +1,67 @@
+{
+  "name": "items3d_wrong_gear",
+  "about": "Items whose name took the wrong weapon type or gear model (items3d-wrong-gear-model, tools/items.py item_type / NO_MODEL / NO_OVERLAY): Chameleon Gloves and Quicksilver Glove are hand-to-hand weapons (type 28, always proficient, no overlay) with their DS icon, not maces; +1 Soulcrusher (the Axe's base type) is an axe with the axe render; the picks (type axe), the Broken Weapons (no overlay), Wyvern Hook and Striker keep their DS icon. The Mace still has its render. Player1 then wields the Quicksilver Glove. The inventory shot comes before the checks, so the --prove run on main gives the before shot.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI30020",
+      "DI30021",
+      "DI01607",
+      "DI01381",
+      "DI01382",
+      "DI01210",
+      "DI13000",
+      "DI30039",
+      "DI30102",
+      "DI01187"
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "HasItem(\"DI30020\",Player1)",
+      "label": "Chameleon Gloves created"
+    },
+    {
+      "expect": "HasItem(\"DI01607\",Player1)",
+      "label": "Soulcrusher created"
+    },
+    {
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "shot": "inventory"
+    },
+    {
+      "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "time": 500
+    },
+    {
+      "py": "ids = ['DI30020', 'DI30021', 'DI01607', 'DI01381', 'DI01382', 'DI01210', 'DI13000', 'DI30039', 'DI30102']\nit = {r: GemRB.GetItem(r) for r in ids + ['DI01187']}\nicons = {r: i['ItemIcon'].upper() for r, i in it.items()}\nprint('ITEM3D icons', icons)\nassert icons['DI01607'] == 'DIXAXS', icons\nassert icons['DI01187'] == 'DIXMCS', icons\nbad = [r for r in ids if r != 'DI01607' and not icons[r].startswith('DIB')]\nassert not bad, (bad, icons)",
+      "label": "gloves, picks, broken weapons, hook and Striker show their DS icon, Soulcrusher the axe, the Mace the mace"
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    return struct.unpack_from('<H', b, 0x1C)[0], b[0x22:0x24].strip(b'\\0').decode(), b[0x31]\nwant = {'DI30020': (28, '', 254), 'DI30021': (28, '', 254), 'DI01607': (25, 'AX', 92), 'DI01381': (25, 'AX', 92), 'DI01210': (17, '', 101), 'DI13000': (17, '', 101), 'DI30039': (17, 'MC', 101), 'DI30102': (17, 'MC', 101)}\ngot = {r: hdr(r) for r in want}\nprint('ITEM type, overlay, proficiency', got)\nassert got == want, got",
+      "label": "item types, overlay codes and proficiencies"
+    },
+    {
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI30021', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI30021' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nc = GemRB.GetCombatDetails(1, 0)\nprint('glove combat', c)",
+      "time": 1000,
+      "label": "Player1 wields the Quicksilver Glove"
+    },
+    {
+      "shot": "glove_in_hand"
+    }
+  ]
+}
