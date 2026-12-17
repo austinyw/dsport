@@ -25,6 +25,9 @@
       "time": 300
     },
     {
+      "py": "GemRB.SetVar('CarryLogHeight', GemRB.GetView('MsgSys').GetFrame()['h'])"
+    },
+    {
       "press": [
         "PORTWIN",
         1
@@ -66,7 +69,10 @@
     },
     {
       "shot": "carry_refusal_message",
-      "label": "the inventory on Player2 after the refused drop: 'Too heavy a load to carry' in the message window at the bottom left, its end hidden under the inventory panel (follow-up ds1-inventory-covers-messages); a dummy run draws no cursor item"
+      "label": "The entire refusal line is visible below Player2's inventory."
+    },
+    {
+      "py": "inv = GemRB.GetView('WIN_INV').GetFrame()\nmsg = GemRB.GetView('MSGWIN').GetFrame()\nlog = GemRB.GetView('MsgSys').GetFrame()\nassert inv['y'] + inv['h'] <= msg['y'] + log['y'] and log['h'] >= 32, (inv, msg, log)"
     },
     {
       "press": [
@@ -97,6 +103,13 @@
     },
     {
       "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert not GemRB.IsDraggingItem(), 'light item was refused'\nassert len(DSCarry.Refused) == GemRB.GetVar('CarryRefused'), DSCarry.Refused\nassert not slot(2, 23), 'Player2 still has the light item'\nw = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nassert w == w0 + 115, ('load after the light item', w)\nprint('light accepted, load', w0 + 95, '->', w)\nprint('carry refusal ok')"
+    },
+    {
+      "press": ["WIN_INV", 200],
+      "time": 600
+    },
+    {
+      "py": "assert GemRB.GetView('MsgSys').GetFrame()['h'] == GemRB.GetVar('CarryLogHeight'), 'log height not restored'"
     },
     {
       "no_log": "Traceback",

@@ -3,11 +3,12 @@ type: task
 title: 'Inventory window hides the end of message-window lines'
 description: 'With the inventory open, the message window at the bottom left shows only the start of a line ("Too heavy a load to"): the inventory panel covers the rest. Make inventory feedback readable while the inventory is open.'
 status: draft
-task_state: open
+task_state: done
 parent: ds-carry-refusal
 priority: 5
 size: S
-touches: [gemrb/GUIScripts/darksun/GUIINV.py]
+touches: [gemrb/GUIScripts/darksun/GUIINV.py, tests/scenarios/carry_refusal.json]
+verify: [carry_refusal]
 tags: [ui, inventory]
 generated:
   by: claude-code/claude-opus-5-5
@@ -15,6 +16,8 @@ generated:
 ---
 
 ## Goal
+Result: GUIINV leaves the log visible below the inventory and restores it on close. The carry_refusal_message shot shows the full refusal at 1280x720.
+
 A message shown while the inventory is open (carry refusal, can't-equip, curse) can be read whole.
 
 ## Context
