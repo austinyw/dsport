@@ -91,7 +91,7 @@ def pair(tag, level, made, post, counter, wait, label, extra=''):
                f'Balanced: {tag}: {counter} stays 0'),
             py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), py(after, time=300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
-            py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, n{extra}", label)]
+            py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label)]
 
 
 def scenario(game):
@@ -145,6 +145,13 @@ def scenario(game):
                   'Hard: Hold is not rolled at the held nearest PC (tactic 13)')
     out = {'name': ('ds2_' if ds2 else '') + 'difficulty_tactics_more',
            'about': ABOUT[game]}
+    out['base_fails'] = {}
+    for st in steps:
+        if 'until' in st:       # one per pair(): main's DSCOMBAT never counts, so the wait and the check both fail
+            c = st['until'].split('"')[1]
+            why = f"main's DSCOMBAT has no block for this tactic ({TACTIC[c]}), so nothing sets {c}"
+            out['base_fails'][f"UNTIL timeout: {st['until']}"] = why
+            out['base_fails'][f"AssertionError: ('{c} is 0'"] = 'same cause: ' + why
     if ds2:
         out['game'] = 'ds2'
     else:
@@ -154,6 +161,9 @@ def scenario(game):
     return out
 
 
+TACTIC = {'DSTINT': '7, attack a casting PC', 'DSTHRD': '8, answer a shout', 'DSTHLP': '10, attack a held PC',
+          'DSTARC': '11, archers step back', 'DSTGRD': '12, guard a casting ally',
+          'DSTWST': '13, no Hold at a held PC', 'DSTSPR': '14, spread out'}
 ABOUT = {
     'ds1': ("Hard and Hideous enemy tactics (task difficulty-smarter-enemies-more-build, tools/dscombat.py 'More "
             "tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each tactic runs "

@@ -1,6 +1,22 @@
 {
  "name": "ds2_difficulty_tactics_more",
  "about": "DS2's DSCOMBAT has the same tactics (task difficulty-smarter-enemies-more-build): the steps of difficulty_tactics_more in DS2's start area with DS2 creatures (melee D1C00136, Hold Monster caster D1C00160), plus 11 DSTARC: the melee creature given a bow (DI00700) and arrows (DI00701) and EquipRanged.",
+ "base_fails": {
+  "UNTIL timeout: GlobalGT(\"DSTINT\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (7, attack a casting PC), so nothing sets DSTINT",
+  "AssertionError: ('DSTINT is 0'": "same cause: main's DSCOMBAT has no block for this tactic (7, attack a casting PC), so nothing sets DSTINT",
+  "UNTIL timeout: GlobalGT(\"DSTHRD\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (8, answer a shout), so nothing sets DSTHRD",
+  "AssertionError: ('DSTHRD is 0'": "same cause: main's DSCOMBAT has no block for this tactic (8, answer a shout), so nothing sets DSTHRD",
+  "UNTIL timeout: GlobalGT(\"DSTHLP\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (10, attack a held PC), so nothing sets DSTHLP",
+  "AssertionError: ('DSTHLP is 0'": "same cause: main's DSCOMBAT has no block for this tactic (10, attack a held PC), so nothing sets DSTHLP",
+  "UNTIL timeout: GlobalGT(\"DSTARC\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (11, archers step back), so nothing sets DSTARC",
+  "AssertionError: ('DSTARC is 0'": "same cause: main's DSCOMBAT has no block for this tactic (11, archers step back), so nothing sets DSTARC",
+  "UNTIL timeout: GlobalGT(\"DSTSPR\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (14, spread out), so nothing sets DSTSPR",
+  "AssertionError: ('DSTSPR is 0'": "same cause: main's DSCOMBAT has no block for this tactic (14, spread out), so nothing sets DSTSPR",
+  "UNTIL timeout: GlobalGT(\"DSTGRD\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (12, guard a casting ally), so nothing sets DSTGRD",
+  "AssertionError: ('DSTGRD is 0'": "same cause: main's DSCOMBAT has no block for this tactic (12, guard a casting ally), so nothing sets DSTGRD",
+  "UNTIL timeout: GlobalGT(\"DSTWST\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (13, no Hold at a held PC), so nothing sets DSTWST",
+  "AssertionError: ('DSTWST is 0'": "same cause: main's DSCOMBAT has no block for this tactic (13, no Hold at a held PC), so nothing sets DSTWST"
+ },
  "game": "ds2",
  "timeout": 300,
  "steps": [
@@ -45,7 +61,7 @@
    "timeout": 12000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard interrupt')\nassert n['DSTINT'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard interrupt')\nassert n['DSTINT'] > 0, ('DSTINT is 0', n)",
    "label": "Hard: the monster attacks a casting PC (tactic 7)"
   },
   {
@@ -81,7 +97,7 @@
    "timeout": 10000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard shout')\nassert n['DSTHRD'] > 0, n\nassert n['DSTSHT'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard shout')\nassert n['DSTHRD'] > 0, ('DSTHRD is 0', n)\nassert n['DSTSHT'] > 0, n",
    "label": "Hard: the first monster shouts, the far one hears it and comes (tactic 8)"
   },
   {
@@ -117,7 +133,7 @@
    "timeout": 10000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous helpless')\nassert n['DSTHLP'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous helpless')\nassert n['DSTHLP'] > 0, ('DSTHLP is 0', n)",
    "label": "Hideous: the monster attacks the held Player2 (tactic 10)"
   },
   {
@@ -153,7 +169,7 @@
    "timeout": 10000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard archer')\nassert n['DSTARC'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard archer')\nassert n['DSTARC'] > 0, ('DSTARC is 0', n)",
    "label": "Hard: the archer steps back from the enemy next to it (tactic 11)"
   },
   {
@@ -189,7 +205,7 @@
    "timeout": 10000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, ('DSTSPR is 0', n)",
    "label": "Hideous: the third monster goes for the second nearest PC (tactic 14)"
   },
   {
@@ -225,7 +241,7 @@
    "timeout": 19000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, ('DSTGRD is 0', n)",
    "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)"
   },
   {
@@ -261,7 +277,7 @@
    "timeout": 12000
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard wasted')\nassert n['DSTWST'] > 0, n",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hard wasted')\nassert n['DSTWST'] > 0, ('DSTWST is 0', n)",
    "label": "Hard: Hold is not rolled at the held nearest PC (tactic 13)"
   }
  ]
