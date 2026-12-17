@@ -7,8 +7,8 @@ usage: install.py [--game ds1|ds2 | --skip ds1|ds2] [--source "<game dir>"] [--g
 
 A player runs it with no path options: the games are found (gamedirs.detect: GOG registry and default folders, then
 every Steam library), GemRB is found (or fetched, once a release is new enough), the game goes to the per-user
-folder (paths.user_data_dir()) and a desktop / Start-menu shortcut is made (shortcut.py). Running it again updates the game in place; the saves
-(<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
+folder (paths.user_data_dir()) and a desktop / Start-menu shortcut is made (shortcut.py). Running it again updates
+the game in place; the saves (<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
 defaults and no shortcut is made unless --shortcut.
 
 (no --game) every game of GAMES that is found (gamedirs.detect, or given as --ds1 / --ds2) is built in turn, each
@@ -21,8 +21,8 @@ defaults and no shortcut is made unless --shortcut.
            games\Dark Sun 2 or the "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN / GAME\RAVAGER
            is used). Default: detected (gamedirs.detect); --ds2 / --ds1 too
 --gemrb    a GemRB install, at least gemrb_fetch.MIN_GEMRB or a newer source build (gemrb_fetch.new_enough); nothing
-           is written into it. The Windows zip folder (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
-           share/gemrb), an unpacked Linux AppImage (the squashfs-root folder: AppRun, usr/) or the macOS
+           is written into it. The Windows zip folder (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix
+           (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins, share/gemrb), an unpacked Linux AppImage (the squashfs-root folder: AppRun, usr/) or the macOS
            gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
            Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
            /Applications, a GemRB AppImage in ~/Applications or ~/Downloads, unpacked once), else the official release
