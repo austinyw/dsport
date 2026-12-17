@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1156 of 1755 tasks done (+14 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1157 of 1757 tasks done (+15 done, +14 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -76,7 +76,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
-* [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [DS2 spells: square and box areas from DS2.EXE templates (Haste, Slow, Bless, Curse, Dispel Magic, Web)](ds2-area-template-boxes.md) - Six DS2 area spells are circles in the port, but their DS2.EXE templates are boxes (2:2 squares, Web 160 x 80). (P7, M)
 * [DS2 spells: Channel Stench is a fixed narrow cone (DS2.EXE template 67)](ds2-channel-stench-cone.md) - The port makes Channel Stench 131 a 103-degree cone growing 40 a level; DS2.EXE gives a fixed 40 cone of about 23 degrees that leaves a 3-round cloud. (P7, S)
@@ -547,6 +546,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [TRANSFORM of another object races the response's later actions on the new creature](transform-other-queue-order.md) - A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender's later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))). (P6, M, from transform-queue-order)
+* [Self-TRANSFORM of a multiply placed object still creates behind the response](transform-queue-order-multi.md) - instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender's new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing. (P6, M, from transform-queue-order)
 
 ## Done
 
@@ -1485,6 +1492,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Check the TASK block cut own task-file reads](task-file-read-check.md) - After session.py start began printing the task brief, rerun token_report.py --task-files and see whether own first whole reads (22 M, 53% before) fell. (P6, S)
 * [Cut whole reads of task files](task-file-read-share.md) - Since 2026-12-06 reading .okf/tasks/*.md is 8.7 M tokens carried (6.8% of worker output, 270 calls), the largest doc-read item left after kb.py --section. (P6, S)
 * [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
+* [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
 * [UI mix: drop the demo pause/M/C/I buttons from the message log](ui-log-demo-buttons.md) - The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art. (P6, S)
 * [UI mix: area map window in a DS frame](ui-map-window.md) - The area map window (party position, notes) in a DS frame. (P6, M)
