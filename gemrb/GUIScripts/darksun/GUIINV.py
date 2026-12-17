@@ -30,7 +30,7 @@ from GUIDefines import *
 from ie_stats import *
 from ie_slots import *
 from ie_spells import *
-from ie_restype import RES_BAM
+from ie_restype import RES_BAM, RES_PNG
 
 InventoryWindow = None
 PaperDoll.StanceAnim = "WK"
@@ -139,6 +139,7 @@ def InitInventoryWindow (Window):
 	Window.RemoveSubview (Label, True)
 
 	CreateLegsSlot (Window)
+	SetPaperSheet (Window)
 
 	SlotCount = GemRB.GetSlotType (-1)["Count"]
 	for slot in range (SlotCount):
@@ -158,7 +159,29 @@ def InitInventoryWindow (Window):
 		Button.SetVarAssoc("Equipped", i // 2)
 		Button.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
 
-LEGS_SLOT_ID = 120  # slottype.2da row 14 (the unused 4th quiver slot), type bit 16 = LEGS (itemtype.2da)
+# DS2 draws the inventory figure on a cream paper sheet (captures 011-015, .okf/reference/ds2-captures.md).
+# The build writes DSINVPAP, a sheet the paper doll button's size assembled from the DSPAP pieces
+# The build writes DSINVPAP, a paper sheet assembled from the DSPAP pieces the size of the dark square the demo
+# window draws round the paper doll (tools/dialogui.py INV_PAPER_FRAME). The paper doll button (control 50,
+# 126x160 inside that square) is grown to the square and gets the sheet as its background, drawn under the
+# doll animation (still centred). Called after CreateLegsSlot, which places the legs slot by the stock frame.
+PAPER_BG = "DSINVPAP"
+PAPER_FRAME = {'x': 305, 'y': 71, 'w': 188, 'h': 199}   # dialogui.INV_PAPER_FRAME
+PaperSheet = None    # the background set, for the scenarios
+
+def SetPaperSheet (Window):
+	global PaperSheet
+	if not GemRB.HasResource (PAPER_BG, RES_PNG):
+		return
+	f = Window.GetFrame ()
+	if (f["w"], f["h"]) != (800, 600):     # the demo window the frame was measured on
+		return
+	Button = Window.GetControl (50)
+	Button.SetFrame (PAPER_FRAME)
+	Button.SetBackground (PAPER_BG)
+	PaperSheet = PAPER_BG
+
+LEGS_SLOT_ID = 120 # slottype.2da row 14 (the unused 4th quiver slot), type bit 16 = LEGS (itemtype.2da)
 
 def CreateLegsSlot (Window):
 	"""Dark Sun armour has leg pieces: add a slot button the demo window lacks, at the bottom centre of the
