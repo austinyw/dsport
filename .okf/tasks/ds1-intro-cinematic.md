@@ -3,11 +3,13 @@ type: task
 title: 'DS1: the intro cinematic from CINE.GFF'
 description: 'The port plays none of DS1''s intro (CINE.GFF BMA 2-12 animations, ACF 1-13 sequences, BMP 1-12 stills and text cards, CSEQ 1000 music). Decode the ACF sequences and play the intro on the start menu / a new game, as cinematics.ds2 does for DS2.'
 status: draft
-task_state: open
+task_state: needs-user
+depends_on: []
+verify_none: Original playback check and format notes only, no game changes.
 parent: ds1-decree-scroll
 priority: 6
 size: L
-touches: [tools/cinematics.py, tools/build_game.py, gemrb/GUIScripts/darksun/TextScreen.py, tests/scenarios]
+touches: [.okf/reference/ds1-captures.md]
 tags: [ds1, cinematics]
 generated:
   by: claude-code/claude-opus-5-5
@@ -15,6 +17,12 @@ generated:
 ---
 
 **Opened (agent, 2026-12-13):** follow-up of [ds1-decree-scroll](/tasks/ds1-decree-scroll.md).
+
+## Original playback check
+
+Can you record the GOG DOSBox run without skipping from launch through the first menu, leave it idle for one cycle, then choose START GAME and let it run to the arena? We need the order relative to the menu, whether credits appear on idle, and elapsed seconds for the story scroll and decree.
+
+Result so far — [bank layout, palette proof and wait operands](/reference/ds1-captures.md) decoded from CINE.GFF. Stills 001–006 establish the logo and decree positions but omit moving sequences and elapsed time. No AVI/MP4 in the capture folders. ACF records describe individual clips, CSEQ is music, and the DSUN.EXE string check found resource tags but no playlist. Playback and proof await this check in ds1-intro-playback.
 
 ## Goal
 DS1's intro lives in `E:\games\Dark Sun\CINE.GFF`: BMA 2-12 (animated pages; BMA 8 frame 0 is the "The once lush and beautiful world of Dark Sun ..." text on a red scroll, BMA 9 the decree), ACF 1-13 (sequence scripts; ACF 13 lays the credit BMPs 14-20 over the blank parchment BMP 13), BMP 1-12 (intro stills and text cards), PAL 1-10, CSEQ 1000 and GSEQ/LSEQ/PSEQ 26-29 (music). The port shows only the decree page (ds1-decree-scroll, `cinematics.ds1_decree`) and the title card (BMP 3).
