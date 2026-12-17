@@ -3,7 +3,7 @@ type: task
 title: 'Detect Codex and test task restrictions'
 description: 'Detect Codex and test task restrictions for dsport.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -15,4 +15,4 @@ generated:
   at: 2026-12-16T20:00:00Z
 ---
 
-Done when detect Codex and test task restrictions is covered by a documented check.
+**Result** Selftest passed. Dry runs detected Codex, selected an unrestricted task and refused one named task for each exclusive tag.
