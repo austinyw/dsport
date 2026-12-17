@@ -1,6 +1,14 @@
 {
   "name": "psionics_natural_attack_dice",
   "about": "Animal Affinity (DSPS145) / Body Weaponry (DSPS151) make the unarmed attack 1d10 / 2d4, as DS does (task psionics-fist-stat-route; .okf/gameplay/psionics.md 'Port effects'), and leave weapon attacks alone. gemrb.ini's FistStat names SCRIPTINGSTATE9 (164); DSPsionics.py writes the fistweap.2da row of the power that is up in its base value, so GemRB's own SetupFist picks the fist item and no later SetPlayerStat (the PSP pool's writes) undoes it. Player1 (Gerakis of party 6, with a club) puts it away and casts each power with ForceSpellRES; the checks read the fist slot's item and the cached weapon's dice, which attacks roll (GetCombatDetails). Both up: Body Weaponry's 2d4. Ended powers give FIST and its dice back. Then with the weapon in hand, Animal Affinity changes neither its dice nor its damage bonus, and putting it away gives 1d10. The game starts at the arena opening (S002E051), clicked through first.",
+  "base_fails": {
+    "\"step\": 6, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 4)": "main's Animal Affinity keeps FIST's 1d4 and adds a flat +4",
+    "\"step\": 7, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 4)": "same cause: there is no 1d10 fist to survive the pool write",
+    "\"step\": 9, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 7)": "main's Body Weaponry keeps 1d4 and adds another flat +3",
+    "\"step\": 11, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 4)": "same cause as step 6: the flat +4 is what is left when Body Weaponry ends",
+    "\"step\": 18, \"msg\": \"py: AssertionError: (('FIST', 35, 1, 6, 6), ('FIST', 35, 1, 6, 2))": "main's flat +4 also raises the club's damage bonus, 2 to 6",
+    "\"step\": 19, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 4)": "same cause as step 6, after the club is put away"
+  },
   "start": {
     "area": "D1RG2A",
     "pos": [2100, 1060],
