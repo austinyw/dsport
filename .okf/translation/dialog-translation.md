@@ -33,6 +33,8 @@ sources:
 
 # Dialog translation
 
+Queued arithmetic (dlg-addglobals-stale). GPL 159@0131 and @0182 add a sale to Notaku's running total, then immediately test it. A condition on the adding transition sees the old total, as does a condition on its destination. The builder splits a dependent branch out of the current run, then inserts an unconditional Continue before a destination that reads an AddGlobals or GlobalSubGlobal target. The extra pages let the action queue advance without reordering payments or inventory changes. Keep arithmetic targets in the run memo key even when other actions write the same variables.
+
 **GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/DialogHandler.cpp`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/DLGImporter/` ([map](/engine/index.md#gemrb-side-map)).
 
 - `tools/translate/dlgbuild.py` and `driver.py` build dialog states, triggers and TODOs from GPL talk handlers; stage A writes `.d` files and `strings.tra`, stage B compiles DLG ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)). A semantic diff checked 125 dialogs equivalent to the earlier direct output; a later commit mentions 129 dialogs: [UNCLEAR] which count is current.
