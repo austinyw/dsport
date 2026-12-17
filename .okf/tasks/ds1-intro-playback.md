@@ -3,7 +3,7 @@ type: task
 title: 'DS1: play the CINE.GFF sequences in the observed GOG order'
 description: 'Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro.'
 status: draft
-task_state: done
+task_state: needs-user
 parent: ds1-intro-cinematic
 depends_on: [/tasks/ds1-intro-cinematic.md]
 priority: 6
@@ -40,3 +40,15 @@ Reasons: The scenarios do not prove dismissal: with the DSINTRO or DSDECREE key 
 - check-loosened: fail - `ds1_decree` replaced its check that Enter closes the decree page with a log line that passes without the key (7/7 in 55 s with `--video hidden`), and nothing else covers dismissal; the other replaced checks follow from the page becoming a movie.
 - check-todo-delta: n/a - The diff touches no translator code or script patches, only the movie renderer, its build call, GUIScripts and the harness.
 - check-followups: pass - The only new task, `ds1-ending-cinematic`, covers ACF 11-13 (ending and credits), which lie outside this task's menu and new-game boundaries.
+
+### Verifier fail 2 (2026-12-17)
+
+Reasons: Esc does not end the decree movie, although the task result and the `TextScreen.py` header say any key does, and on main the decree page had an Esc button that closed it. To reproduce, change the DSDECREE key in `ds1_decree` or `ds1_intro` to "esc": the film runs its full 45 s and `run.log` shows "[DSEscGuard] Esc caught: pause menu" and "[DSPauseMenu] open" during it. The apparent cause is that the zero-size Esc button `DSEscGuard` puts on GAMEWIN takes the key before the movie window gets it, and the new MOVIES branch in `TextScreen.StartTextScreen` skips the `gamewin.SetDisabled(True)` used for pictures, on the incorrect comment that there is "nothing to disable". Make Esc end the film without opening the pause menu, for example by disabling GAMEWIN or its guard hotkey around `GemRB.PlayMovie` and restoring it afterwards, or by having the guard stand aside during a movie; check that the chosen way really lets Esc reach the movie window. Then cover it with a scenario that sends Esc during DSDECREE, requires under 25 s and has a `no_log` for "Esc caught: pause menu", correct the comment, and rerun `--prove ds1_intro` and the gate.
+
+- check-done-when: fail - Both movies play in the right order with one decree, the ACF 9 seal and SkipIntroVideos respected (`ds1_intro` 11/11, `ds1_decree` 7/7, `start_menu` and `cinematic_screen` pass), but Esc does not dismiss the decree: it ran 45 s in 4 of 4 runs while the pause menu opened behind it.
+- check-scenarios: pass - They use real menu presses, posted keys and the area script, and copies without the DSINTRO or DSDECREE key now fail on the elapsed-time check (100 s and 45 s), though neither scenario tries Esc on the decree.
+- check-loosened: pass - `ds1_decree` again proves that Enter closes the decree (under 25 s of 45 s, and it fails without the key), its timeout is still 60, and the other replaced checks follow from the page becoming a movie.
+- check-todo-delta: n/a - The diff touches no translator code or script patches.
+- check-followups: pass - The only new task, `ds1-ending-cinematic`, covers ACF 11-13 (ending and credits), which lie outside this task's menu and new-game boundaries.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
