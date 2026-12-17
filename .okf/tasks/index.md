@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 0e40bcef: **951** untranslated GPL sites (no change since c21e37d4); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at c21e37d4: **3522** untranslated GPL sites (no change since 474cc336); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1201 of 1807 tasks done (+35 done, +16 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1202 of 1807 tasks done (+36 done, +16 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -16,7 +16,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
 * [macOS launcher: feed GemRB the game settings through its defaults, not -c](mac-launcher-cocoa-defaults.md) - GemRB on macOS (Cocoa wrapper, every version) ignores argv, so the .command launcher must import the game settings into the org.gemrb.gemrb defaults and open the app on the game folder; also fix the "zsh: no such file or directory" the .command gives. (P2, M)
-* [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
 * [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
@@ -752,6 +751,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P2, M)
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
+* [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
 * [session.py finish/drop: survive a half-removed worktree](session-finish-half-removed.md) - When git unregisters a worktree but Windows cannot delete its folder (a shell still in it), finish exits after the merge and every retry fails, so the branch and claim stay behind. (P2, S)
 * [session.py start: skip other harnesses' tasks, reject unknown options](session-start-agent-filter.md) - session.py start claimed the Gemini-only review task for a Claude Code session, and "start --help" claimed a task instead of printing help. (P2, S)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)
