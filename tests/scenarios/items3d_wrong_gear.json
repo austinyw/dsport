@@ -1,6 +1,10 @@
 {
   "name": "items3d_wrong_gear",
   "about": "Items whose name took the wrong weapon type or gear model (items3d-wrong-gear-model, tools/items.py item_type / NO_MODEL / NO_OVERLAY): Chameleon Gloves and Quicksilver Glove are hand-to-hand weapons (type 28, always proficient, no overlay) with their DS icon, not maces; +1 Soulcrusher (the Axe's base type) is an axe with the axe render; the picks (type axe), the Broken Weapons (no overlay), Wyvern Hook and Striker keep their DS icon. The Mace still has its render. Player1 then wields the Quicksilver Glove. The inventory shot comes before the checks, so the --prove run on main gives the before shot.",
+  "base_fails": {
+    "'DI30020': 'DIXMCS', 'DI30021': 'DIXMCS', 'DI01607': 'DIXSSS'": "main gives the gloves the mace render and Soulcrusher the shortsword render",
+    "'DI30020': (17, 'MC', 101), 'DI30021': (17, 'MC', 101), 'DI01607': (19, 'SS', 91)": "main types the gloves as maces and Soulcrusher and the picks as shortswords, with those overlays"
+  },
   "start": {
     "area": "D1RG03",
     "pos": [
