@@ -753,10 +753,11 @@ def psi_subs():
 # .okf/gameplay/psionics.md "Port effects"); Extra Hit Points (69) last 600 rounds as Aid's (80F5:3142).
 PSIONICS.update({
     # Animal Affinity (61) / Body Weaponry (62): the natural attack's damage at least 1d10 / 2d4
-    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2. A fist item
-    # by opcode 143 does not hold: every GemRB.SetPlayerStat (DSPsionics.py's pool writes) puts FIST back
-    # (psionics.md "Port effects", scenario psionics_fist_slot_reset)
-    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=4)]),
+    # (Battle.Attacks.cs). The SPL only marks its user (opcode 282, SCRIPTINGSTATE23 = the fistweap.2da row); while
+    # it is up, DSPsionics.py sets the FistStat stat (gemrb.ini), so SetupFist itself picks the fist item with
+    # those dice (pregens.write_fists). A fist item by opcode 143 does not hold (psionics.md "Port effects",
+    # scenarios psionics_natural_attack_dice, psionics_fist_slot_reset)
+    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(282, HOUR, p1=1, p2=22)]),
     # Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each
     146: ('Energy Containment', INNATE, 1, -1, False,
           lambda L: [buff(op, HOUR, p1=100) for op in (28, 29, 30, 31)]),
@@ -773,7 +774,7 @@ PSIONICS.update({
     # Adrenalin Control (66): Strength + 1d6 (opcode 44 is not diced: rolled)
     149: ('Adrenalin Control', INNATE, 1, -1, False, lambda L: rolled(6, lambda k: buff(44, HOUR, p1=k))),
     150: ('Biofeedback', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=1)]),            # AC -1
-    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=3)]),
+    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(282, HOUR, p1=2, p2=22)]),
     152: ('Cell Adjustment', INNATE, 1, -2, False,     # heal 2, ends Diseased
           lambda L: [hp(0, 0, 2), *cure_disease()]),
     153: ('Displacement', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=2)]),           # AC -2
