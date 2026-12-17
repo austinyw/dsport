@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00333 broken pillar piece'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00333.png (separate broken pillar piece) into art/turnaround_sheets/ds1_00333_broken_pillar.jpg.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00333_broken_pillar.jpg` exists and passes visual inspection against `00333.png` and `@dark_fantasy_oil`.
+
+## Result
+- Rejected (2026-12-17) as a duplicate: 00333 has the same outline as 00283 and differs only in the colour of the sand, and it is a rock cluster, not a pillar. Use `ds1_00283_boulder.jpg`.
