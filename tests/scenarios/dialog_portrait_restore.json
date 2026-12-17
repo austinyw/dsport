@@ -1,6 +1,9 @@
 {
   "name": "dialog_portrait_restore",
   "about": "A speaker gets its own portrait back when a dialog ends on another face (task dialog-portrait-switch, dlgportraits.switch). The tied prisoner (DS95, D1RG08, GPL 209) calls for help with her own face (44, red hood), one of her captors answers (32), then a second one (83), and the dialog ends there: its last transition casts DSPIC044 in front of its delayed actions. Talking to her again shows 44. The colour counted is the red of her hood.",
+  "base_fails": {
+    "her captor's face on his line": "main's game draws the prisoner's own portrait (D1P044L) on every page, so her red hood is on her captors' lines too"
+  },
   "start": {
     "area": "D1RG08",
     "pos": [
