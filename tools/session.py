@@ -7,10 +7,15 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
                      the task's `reads:`, then concept, GemRB bundle and pitfalls matches). Copies main's Stage A
                      output into it when the sources match (seed_work), so its first build is build_game.py b.
-                     No option: resume a parked worktree (session.py park), else an orphaned one (idle > 2 h, its
-                     session stopped), else claim the first
+                     No option: resume a parked worktree (session.py park), else a suspended one the user answered,
+                     else an orphaned one (its worker's process is gone, see worker_run.py; any other
+                     session: idle > 2 h), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
-                     --task: that task (refused if held or overlapping); --new: a task the session will write itself.
+                     Suspended: a claim whose worktree committed task_state: needs-user and sat idle 15 min keeps its
+                     worktree and slug but releases its `touches`. Set task_state: open in the worktree's task file to
+                     answer it; the resume waits until no held task overlaps, then merges main into the branch first.
+                     --task: that task (refused if held or overlapping; resumes a parked, suspended or interrupted
+                     worker's claim, and an unanswered one only in an interactive session); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
                      Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
@@ -52,12 +57,15 @@ import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 import okf_tasks
+import worker_run
 
 GITDIR = os.path.join(paths.MAIN, '.git')
 CLAIMS = os.path.join(GITDIR, 'dsport-claims.json')
 LOCK = os.path.join(GITDIR, 'dsport-claims.lock')
 WT_ROOT = os.path.abspath(os.environ.get('DS_WORKTREES') or os.path.join(paths.MAIN, '.claude', 'worktrees'))
 ORPHAN_H = 2.0
+SUSPEND_H = 0.25        # a needs-user worktree idle this long is suspended (its session may still be finishing)
+GONE = 'its worker is gone'
 SKIP_DIRS = {'build', 'work', '__pycache__', '.git', '.venv'}
 
 
@@ -119,32 +127,7 @@ def _launched_from_wsl():
     if 'ANTIGRAVITY_AGENT' in os.environ:
         return True
     try:
-        import ctypes
-
-        class PE32(ctypes.Structure):
-            _fields_ = [
-                ('dwSize', ctypes.c_ulong), ('cntUsage', ctypes.c_ulong),
-                ('th32ProcessID', ctypes.c_ulong), ('th32DefaultHeapID', ctypes.c_void_p),
-                ('th32ModuleID', ctypes.c_ulong), ('cntThreads', ctypes.c_ulong),
-                ('th32ParentProcessID', ctypes.c_ulong), ('pcPriClassBase', ctypes.c_long),
-                ('dwFlags', ctypes.c_ulong), ('szExeFile', ctypes.c_char * 260),
-            ]
-
-        k = ctypes.windll.kernel32
-        snap = k.CreateToolhelp32Snapshot(2, 0)
-        if snap == ctypes.c_void_p(-1).value:
-            return False
-        try:
-            e = PE32()
-            e.dwSize = ctypes.sizeof(PE32)
-            procs = {}
-            if k.Process32First(snap, ctypes.byref(e)):
-                while True:
-                    procs[e.th32ProcessID] = (e.th32ParentProcessID, e.szExeFile.decode(errors='replace').lower())
-                    if not k.Process32Next(snap, ctypes.byref(e)):
-                        break
-        finally:
-            k.CloseHandle(snap)
+        procs = worker_run.processes()
         pid = os.getpid()
         for _ in range(12):
             if pid not in procs:
@@ -215,15 +198,75 @@ def last_activity(c):
     return t
 
 
-def waits_on_user(c, slug):
-    """The claim's worktree copy of its task says task_state: needs-user (workers.py's verifier sent it back
-    twice): not an orphan to resume, the user decides."""
+def wt_state(c, slug):
+    """task_state in the claim's worktree copy of its task file, or None (no file, no state)."""
     p = os.path.join(paths.local_path(c['worktree']), '.okf', 'tasks', slug + '.md')
     try:
         with open(p, encoding='utf-8') as f:
-            return bool(re.search(r'(?m)^task_state: needs-user\s*$', f.read()))
+            m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', f.read())
     except OSError:
+        return None
+    return okf_tasks._scalar(m.group(1)) if m else None
+
+
+def waits_on_user(c, slug):
+    """The claim's worktree copy of its task says task_state: needs-user (workers.py's verifier sent it back
+    twice): not an orphan to resume, the user decides."""
+    return wt_state(c, slug) == 'needs-user'
+
+
+def answered_unmarked(c, slug):
+    """The user answered (task_state: open) before any start saved the suspended mark: the last other state committed
+    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed."""
+    if wt_state(c, slug) != 'open':
         return False
+    wt, rel = paths.local_path(c['worktree']), f'.okf/tasks/{slug}.md'
+    skip = ['^' + git('rev-parse', 'HEAD').stdout.strip()] + (['^' + c['reconciled']] if c.get('reconciled') else [])
+    for rev in git('log', '--format=%H', 'HEAD', *skip, cwd=wt, check=False).stdout.split():
+        m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', git('show', f'{rev}:{rel}', cwd=wt, check=False).stdout)
+        state = okf_tasks._scalar(m.group(1)) if m else None
+        if state != 'open':
+            return state == 'needs-user'
+    return False
+
+
+def mark_suspended(claims, now):
+    """Mark `suspended` every claim that stopped for the user: needs-user in its worktree, nothing uncommitted and
+    idle > SUSPEND_H; or already answered (no idle wait). The mark stays until resume(), so an answered claim is
+    still reconciled. Returns new slugs."""
+    new = []
+    for s, c in claims.items():
+        if not c.get('suspended') and not c.get('creating') and answered_unmarked(c, s):
+            c['suspended'] = now
+            new.append(s)
+            continue
+        if (c.get('suspended') or c.get('creating') or not waits_on_user(c, s)
+                or now - last_activity(c) <= SUSPEND_H * 3600):
+            continue
+        # no optional locks: a plain status rewrites the index, which last_activity reads as work in the worktree
+        r = git('--no-optional-locks', 'status', '--porcelain', '--untracked-files=no',
+                cwd=paths.local_path(c['worktree']), check=False)
+        if not r.returncode and not r.stdout.strip():
+            c['suspended'] = now
+            new.append(s)
+    return new
+
+
+def answered(c, slug):
+    """A suspended claim the user handed back (task_state: open in its worktree): resumable without an idle wait."""
+    return bool(c.get('suspended')) and wt_state(c, slug) == 'open'
+
+
+def released(c, slug):
+    """A suspended claim reserves no files until it is resumed. Any other state (in-progress, done) means somebody
+    works in the worktree again: its files count as held."""
+    return bool(c.get('suspended')) and wt_state(c, slug) in ('needs-user', 'open')
+
+
+def blockers(claims, slug):
+    """Held tasks that overlap suspended claim SLUG, so it cannot take its files back yet."""
+    return sorted(s for s, c in claims.items()
+                  if s != slug and not released(c, s) and clash(claims[slug]['touches'], c['touches']))
 
 
 def clash(a, b):
@@ -231,7 +274,7 @@ def clash(a, b):
 
 
 def held_touches(claims):
-    return [p for c in claims.values() for p in c['touches']]
+    return [p for s, c in claims.items() if not released(c, s) for p in c['touches']]
 
 
 def need_main():
@@ -318,26 +361,56 @@ def start(args):
         quiet = lambda slug: worker and QUIET_TAG in tasks.get(slug, {}).get('tags', ())
         mine = lambda slug: (me is None or tasks.get(slug, {}).get('harness') in (None, me)) and not quiet(slug)
         live = lambda s, c: _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s)
-        if '--task' in opts and claims.get(opts['--task'], {}).get('parked') and live(opts['--task'],
-                                                                                      claims[opts['--task']]):
+        if mark_suspended(claims, now) and not dry:
+            save(claims)
+        named = claims.get(opts.get('--task'))
+        if named and named.get('suspended') and _norm(named['worktree']) in reg and mine(opts['--task']):
+            slug = opts['--task']
+            if waits_on_user(named, slug) and worker:
+                sys.exit(f'{slug} waits for the user (needs-user in {named["worktree"]})')
+            if released(named, slug):
+                if blockers(claims, slug):
+                    sys.exit(f'{slug} is suspended and held tasks now use its files: '
+                             f'{", ".join(blockers(claims, slug))}; resume it when they finish')
+                if dry:
+                    print(f'WOULD RESUME {slug} (suspended; agent {me or "unknown"})'); return
+                return resume(claims, slug, now, 'suspended')
+        if named and named.get('parked') and not named.get('suspended') and live(opts['--task'], named):
             slug = opts['--task']
             if dry:
                 print(f'WOULD RESUME {slug} (parked; agent {me or "unknown"})'); return
             return resume(claims, slug, now, 'parked')
+        if (named and live(opts['--task'], named) and not released(named, opts['--task'])
+                and not (named.get('suspended') and blockers(claims, opts['--task'])) and worker_run.interrupted(named)):
+            slug = opts['--task']
+            if dry:
+                print(f'WOULD RESUME {slug} ({GONE}; agent {me or "unknown"})'); return
+            return resume(claims, slug, now, GONE)
         if '--task' not in opts and '--new' not in opts:
-            parked = sorted((c['parked'], s) for s, c in claims.items() if c.get('parked') and live(s, c))
+            parked = sorted((c['parked'], s) for s, c in claims.items()
+                            if c.get('parked') and not c.get('suspended') and live(s, c))
             if parked:                              # parked on a stop request: resume at once, oldest first
                 slug = parked[0][1]
                 if dry:
                     print(f'WOULD RESUME {slug} (parked; agent {me or "unknown"})'); return
                 return resume(claims, slug, now, 'parked')
-            orphans = sorted((now - last_activity(c), s) for s, c in claims.items() if live(s, c))
-            orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
-            if orphans:
-                age, slug = orphans[-1]
+            back = sorted((c['suspended'], s) for s, c in claims.items()
+                          if answered(c, s) and live(s, c) and not blockers(claims, s))
+            if back:                                # the user answered: resume at once, oldest first
+                slug = back[0][1]
                 if dry:
-                    print(f'WOULD RESUME {slug} (idle {age / 3600:.1f} h; agent {me or "unknown"})'); return
-                return resume(claims, slug, now, f'idle {age / 3600:.1f} h')
+                    print(f'WOULD RESUME {slug} (suspended, answered; agent {me or "unknown"})'); return
+                return resume(claims, slug, now, 'suspended, answered')
+            orphans = sorted((worker_run.interrupted(c), now - last_activity(c), s) for s, c in claims.items()
+                             if live(s, c) and not released(c, s)
+                             and not (c.get('suspended') and blockers(claims, s)))
+            orphans = [o for o in orphans if o[0] or o[1] > ORPHAN_H * 3600]
+            if orphans:                             # a gone worker's claim first, then the longest idle
+                quick, age, slug = orphans[-1]
+                why = GONE if quick else f'idle {age / 3600:.1f} h'
+                if dry:
+                    print(f'WOULD RESUME {slug} ({why}; agent {me or "unknown"})'); return
+                return resume(claims, slug, now, why)
         if '--new' in opts:
             slug = opts['--new']
             if slug in tasks or slug in claims:
@@ -384,6 +457,7 @@ def start(args):
             'started': now,
             'creating': True,
         }
+        worker_run.take(claims[slug], os.environ.get(worker_run.ENV))
         save(claims)
 
     r = git('worktree', 'add', '-q', '-b', 'task/' + slug, wt, 'HEAD', check=False)
@@ -493,7 +567,7 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
     its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
     for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
-    tools/ file main's Stage A read, even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
+    file main's Stage A read (buildstamp.dependencies), even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
     2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
     `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
     Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
@@ -504,13 +578,15 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     import buildlock, buildstamp
     src, cmd = lay.src, _build_cmd(lay)
     fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
-    own = set(git('diff', '--name-only', fork, '--', 'tools', cwd=wt).stdout.split())
+    own = set(git('diff', '--name-only', '--no-renames', fork, '--', *buildstamp.INPUTS, cwd=wt).stdout.splitlines())
+    bmap = buildstamp.build_map() if own else None
     try:
         with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
             stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
                 return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            changed = sorted(p for p in own if p in stamp['files'])
+            changed = sorted(p for p in own if p in stamp['files'] and buildstamp.dependencies(
+                p, bmap, deleted=not os.path.exists(os.path.join(wt, p))).get(lay.name) == 'a')
             if changed:
                 return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
                         f"the first build is {cmd} ab")
@@ -594,7 +670,7 @@ def _refused_lines(problems):
 
 def gate_plan(base='main', rev='HEAD', cwd=None):
     """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
-    base...rev: a scenario file its own game, any other in-scope path every game main builds)."""
+    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds)."""
     import mainbuild
     import receipt
     games = [lay.name for lay in mainbuild.games()]
@@ -619,7 +695,8 @@ def gate(args):
         return
     print(f'GATE {slug}: receipts needed for {", ".join(games)}', flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
-    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g]) for g in games}
+    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], clean=True) for g in games}
+    os.environ['DS_DIALOG_CACHE'] = 'off'               # the builds below: a gate takes no reused dialogs
     if not opts.get('--build') and any(stale.values()):
         for g, s in stale.items():
             if s:
@@ -768,6 +845,211 @@ def task_state_gate(slug, c):
         sys.exit(f'{slug}: merge refused (nothing merged): {p}')
 
 
+def suspend_checks():
+    """Suspended reservations, on a throwaway repo with its own claims file: [(name, ok)], through start() itself."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        main, wts, cfg = (os.path.join(tmp, n) for n in ('main', 'wts', 'gitconfig'))
+        os.makedirs(os.path.join(main, '.okf', 'tasks'))
+        with open(cfg, 'w') as f:                   # throwaway commits: no user config, so no signing key needed
+            f.write('[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n')
+        real_git = git
+
+        def g(*a, cwd=main, check=True, wsl=False):
+            return real_git(*a, cwd=cwd, check=check)
+
+        def put(root, rel, text):
+            with open(os.path.join(root, *rel.split('/')), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+
+        task = lambda state, f: f'---\ntype: task\ntask_state: {state}\ntouches: [{f}]\n---\n'
+        claims = os.path.join(main, '.git', 'dsport-claims.json')
+
+        def tasks():
+            return {s: {'slug': s, 'touches': ['a.txt'], 'title': s, 'tags': (), 'harness': None} for s in ('s', 'n')}
+
+        def run(*a):
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    start(list(a))
+            except SystemExit as e:
+                return f'EXIT {e.code}'
+            return buf.getvalue()
+
+        env = {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1', 'CLAUDE_HEADLESS_WORKER': '',
+               worker_run.ENV: ''}
+        mod = {'git': g, 'GITDIR': os.path.join(main, '.git'), 'CLAIMS': claims, 'WT_ROOT': wts, 'need_main': lambda: None,
+               'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
+               'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+        with patch.dict(os.environ, env), patch.dict(globals(), mod), patch.object(okf_tasks, 'load', tasks), \
+                patch.object(okf_tasks, 'ready', lambda t: list(t.values())):
+            g('init', '-q', '-b', 'main')
+            put(main, 'a.txt', 'one\n'); put(main, 'b.txt', 'one\n')
+            for s in ('s', 'n'):
+                put(main, f'.okf/tasks/{s}.md', task('open', 'a.txt'))
+            g('add', '-A'); g('commit', '-q', '-m', 'base')
+            wt = os.path.join(wts, 's')
+            state = lambda st: put(wt, '.okf/tasks/s.md', task(st, 'a.txt'))
+
+            def age(h):
+                c, t = load(), time.time() - h * 3600
+                c['s'].update(started=t); c['s'].pop('adopted', None); save(c)
+                for p in (os.path.join(main, '.git', 'worktrees', 's', 'index'),
+                          *(os.path.join(r, f) for r, _, fs in os.walk(wt) for f in fs)):
+                    os.utime(p, (t, t))
+
+            out.append(('suspend: claim', 'CLAIMED s' in run('--task', 's')))
+            put(wt, 'b.txt', 'task\n'); state('needs-user')
+            age(1)
+            out.append(('suspend: uncommitted needs-user keeps its files', 'touches files' in run('--task', 'n', '--dry-run')))
+            g('commit', '-qam', 'ask', cwd=wt)
+            out.append(('suspend: a fresh needs-user keeps its files', 'touches files' in run('--task', 'n', '--dry-run')))
+            age(1)
+            before = open(claims).read()
+            out.append(('suspend: idle needs-user releases its files', 'WOULD CLAIM n' in run('--dry-run')))
+            out.append(('suspend: dry run saves no mark', open(claims).read() == before))
+            out.append(('suspend: a worker cannot resume it unanswered', 'waits for the user' in run('--task', 's', '--worker')))
+            out.append(('suspend: overlapping task claimed', 'CLAIMED n' in run()))
+            state('open')
+            out.append(('suspend: answered but blocked is not resumed', 'no free ready task' in run()
+                        and 'held tasks now use its files: n' in run('--task', 's')))
+            g('worktree', 'remove', '--force', os.path.join(wts, 'n')); g('branch', '-D', 'task/n')
+            c = load(); c.pop('n', None); save(c)
+            put(main, 'a.txt', 'two\n'); g('commit', '-qam', 'other task')
+            r = run()
+            out.append(('suspend: answered resumes with main merged', 'RESUME s' in r and 'main merged' in r
+                        and open(os.path.join(wt, 'a.txt')).read() == 'two\n'
+                        and open(os.path.join(wt, 'b.txt')).read() == 'task\n'))
+            out.append(('suspend: resumed claim holds its files', wt_state(load()['s'], 's') == 'in-progress'
+                        and 'suspended' not in load()['s'] and 'touches files' in run('--task', 'n')))
+            state('needs-user'); g('commit', '-qam', 'ask again', cwd=wt); age(1)
+            put(main, 'b.txt', 'main\n'); g('commit', '-qam', 'conflicting task')
+            r = run('--task', 's')
+            out.append(('suspend: interactive --task resumes; a conflict is reported and aborted',
+                        'RECONCILE FIRST' in r and 'b.txt' in r and open(os.path.join(wt, 'b.txt')).read() == 'task\n'
+                        and not g('diff', '--name-only', '--diff-filter=U', cwd=wt).stdout))
+            state('open')
+            out.append(('suspend: a resumed session handing back (open) is not taken for a new answer',
+                        not mark_suspended(load(), time.time())))
+
+            # answered before any start saved the mark: resumed at once, main merged (uncommitted, then committed)
+            put(wt, 'b.txt', 'main\n')
+            for n, commit in enumerate((False, True)):
+                state('needs-user'); g('commit', '-qam', f'ask {n}', cwd=wt)
+                g('commit', '-q', '--allow-empty', '-m', 'later work', cwd=wt)
+                state('open')
+                if commit:
+                    g('commit', '-qam', 'answer', cwd=wt)
+                put(main, 'a.txt', f'main {n}\n'); g('commit', '-qam', f'other task {n}')
+                unmarked, r = 'suspended' not in load()['s'], run()
+                out.append((f'suspend: answered before a mark was saved ({"" if commit else "un"}committed answer) '
+                            'resumes at once with main merged', unmarked and 'RESUME s (suspended, answered)' in r
+                            and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == f'main {n}\n'))
+
+            # a marked claim set to in-progress by hand: an orphan, but not while another task holds its files
+            state('needs-user'); g('commit', '-qam', 'ask last', cwd=wt); age(1)
+            out.append(('suspend: overlapping task claimed again', 'CLAIMED n' in run('--task', 'n')))
+            state('in-progress'); age(3)
+            out.append(('suspend: in-progress orphan is not resumed while blocked', 'suspended' in load()['s']
+                        and 'RESUME' not in run() and 'suspended' in load()['s']))
+            g('worktree', 'remove', '--force', os.path.join(wts, 'n')); g('branch', '-D', 'task/n')
+            c = load(); c.pop('n', None); save(c)
+            put(main, 'a.txt', 'last\n'); g('commit', '-qam', 'n done')
+            r = run()
+            out.append(('suspend: unblocked in-progress orphan resumes with main merged', 'RESUME s (idle' in r
+                        and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == 'last\n'))
+            out += interrupt_checks(run, g, wt, os.path.join(tmp, 'runs'))
+    return out
+
+
+def interrupt_checks(run, g, wt, runs):
+    """A worker's claim is resumed as soon as its worker is gone, with real processes (suspend_checks' repo)."""
+    if os.name != 'nt':
+        return []
+    out, body = [], 'half-done work\n'
+    sleeper = lambda: subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE)
+    read = lambda f: json.load(open(f, encoding='utf-8'))
+
+    def record(name, sup, ses):
+        f = os.path.join(runs, name)
+        worker_run.begin(f); worker_run.session(f, ses.pid)
+        worker_run._write(f, dict(read(f), supervisor=[sup.pid, worker_run.created(sup.pid)]))
+        return f
+
+    def stop(p):
+        p.kill(); p.wait()
+
+    def held_by(f):
+        c = load(); c['s']['run'] = f; save(c)
+
+    procs = [sleeper() for _ in range(4)]
+    try:
+        a, b = record('a', *procs[:2]), record('b', *procs[2:])
+        held_by(a)
+        with open(os.path.join(wt, 'b.txt'), 'w', newline='\n') as f:
+            f.write(body)
+        head = g('rev-parse', 'HEAD', cwd=wt).stdout
+        quiet = lambda: 'RESUME' not in run('--dry-run') and 'is held by' in run('--task', 's', '--dry-run')
+        out.append(('interrupt: a running worker keeps its claim', quiet()))
+        stop(procs[1])
+        out.append(('interrupt: session ended, supervisor at work (verifier, retry): kept', quiet()))
+        stop(procs[0])
+        out.append(('interrupt: both gone: offered at once', f'WOULD RESUME s ({GONE}' in run('--dry-run')
+                    and 'WOULD RESUME s' in run('--task', 's', '--dry-run') and load()['s']['run'] == a))
+        with patch_env(b):
+            r = run()
+        c = load()['s']
+        out.append(('interrupt: resumed by the next worker, work untouched', f'RESUME s ({GONE})' in r
+                    and 'KEPT 1 uncommitted file(s): b.txt' in r and open(os.path.join(wt, 'b.txt')).read() == body
+                    and g('rev-parse', 'HEAD', cwd=wt).stdout == head and c['run'] == b and c['interrupts'] == 1
+                    and not os.path.exists(a)))
+        stop(procs[2])
+        out.append(('interrupt: supervisor killed, session alive: kept', quiet()))
+        worker_run.end(b, held=True, limited=True)
+        out.append(('interrupt: a run its supervisor ended is resumed', f'RESUME s ({GONE})' in run()))
+        c = load()['s']
+        out.append(('interrupt: a usage limit is not counted; an interactive resume has no run',
+                    c['interrupts'] == 1 and 'run' not in c and quiet()))
+        b = record('b', procs[3], procs[3]); worker_run.end(b, held=True)
+        c = load(); c['s'].update(run=b, interrupts=worker_run.QUICK_RESUMES); save(c)
+        out.append(('interrupt: a task that keeps losing its workers waits for the idle rule', quiet()))
+        held_by(os.path.join(runs, 'missing'))
+        c = load(); c['s'].pop('interrupts'); save(c)
+        out.append(('interrupt: no record: the idle rule applies', quiet()))
+        # a dead session whose child (a build) still runs
+        parent = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys; p = subprocess.Popen([sys.executable,'
+                                   ' "-c", "import time; time.sleep(60)"]); print(p.pid, flush=True); input()'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        procs.append(parent)
+        child = int(parent.stdout.readline())
+        # a venv python.exe is a launcher: the process whose child is CHILD is the one to record
+        mid = worker_run.processes()[child][0]
+        f = os.path.join(runs, 'c'); worker_run.begin(f); worker_run.session(f, mid)
+        dead_pid = procs[0]
+        worker_run._write(f, dict(read(f), supervisor=[dead_pid.pid, 1]))
+        held_by(f)
+        subprocess.run(['taskkill', '/F', '/PID', str(mid)], capture_output=True); parent.wait()
+        out.append(('interrupt: a surviving child process keeps the claim', quiet()))
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(child)], capture_output=True)
+        for _ in range(50):
+            if worker_run.gone(f):
+                break
+            time.sleep(0.1)
+        out.append(('interrupt: freed when the child ends', f'WOULD RESUME s ({GONE}' in run('--dry-run')))
+    finally:
+        for p in procs:
+            stop(p)
+    return out
+
+
+def patch_env(run):
+    from unittest.mock import patch
+    return patch.dict(os.environ, {worker_run.ENV: run})
+
+
 def selftest():
     from unittest.mock import patch
     fails = []
@@ -796,6 +1078,10 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
+    for name, ok in suspend_checks():
+        if not ok:
+            fails.append(name)
+        print(('ok   ' if ok else 'FAIL ') + name)
     # the real read path (git show <rev>:<task file>, as task_state_gate does): a done task merges, a missing one too
     r = git('show', 'HEAD:.okf/tasks/board-stale-in-progress.md', cwd=paths.CHECKOUT, check=False)
     expect('git-read done task merges', r.stdout if not r.returncode else 'task_state: (not read)', True)
@@ -951,12 +1237,63 @@ def park(args):
     print(f'PARKED {slug}: {note}; {sm}; the next start resumes it')
 
 
+def reconcile(wt, slug, ref):
+    """Merge main (REF) into a suspended worktree's branch: its files were free for other tasks meanwhile. Commits an
+    uncommitted answer first. Returns (note, conflicting files); a conflict is aborted, for the session to resolve."""
+    if git('status', '--porcelain', cwd=wt).stdout.strip():
+        git('add', '-A', cwd=wt)
+        git('commit', '-q', '-m', f'wip({slug}): worktree state at resume', cwd=wt)
+    if not git('merge-base', '--is-ancestor', ref, 'HEAD', cwd=wt, check=False).returncode:
+        return 'already up to date with main', []
+    r = git('merge', '--no-edit', '-m', f'Merge main into task/{slug} (resumed after suspension)', ref, cwd=wt,
+            check=False)
+    if not r.returncode:
+        return 'main merged into the branch', []
+    bad = git('diff', '--name-only', '--diff-filter=U', cwd=wt, check=False).stdout.splitlines()
+    board = '.okf/tasks/index.md'
+    if bad == [board]:                              # generated: main's copy will do, finish regenerates it
+        git('checkout', '--theirs', '--', board, cwd=wt)
+        git('add', board, cwd=wt)
+        git('commit', '--no-edit', '-q', cwd=wt)
+        return 'main merged into the branch (board conflict: took main\'s copy)', []
+    git('merge', '--abort', cwd=wt, check=False)
+    return f'merging main failed: {(r.stdout + r.stderr).strip()}', bad or ['(no file: see the message)']
+
+
+def print_left_work(wt):
+    """What a worker that died mid-task left in WT: nothing is committed, reset or removed here."""
+    left = git('--no-optional-locks', 'status', '--porcelain', cwd=wt, check=False).stdout.splitlines()
+    print(f'KEPT {len(left)} uncommitted file(s)' + (': ' + ', '.join(l[3:] for l in left[:8]) if left else '')
+          + (', ...' if len(left) > 8 else ''))
+    lock = git('rev-parse', '--git-path', 'index.lock', cwd=wt, check=False).stdout.strip()
+    if lock and os.path.exists(os.path.join(wt, lock)):
+        print(f'LEFT LOCK {lock}: the dead session was inside a git command; delete it if no git runs there')
+
+
 def resume(claims, slug, now, why):
-    """Hand an existing claim (parked or orphaned) to this session; claims are saved by the caller's Lock."""
+    """Hand an existing claim (parked, suspended or orphaned) to this session; claims are saved by the caller's
+    Lock. A suspended one is reconciled with main first, and keeps its mark if that raises."""
+    note = None
+    by_user = claims[slug].get('suspended') or claims[slug].get('parked')
+    if claims[slug].get('suspended'):
+        wt = paths.local_path(claims[slug]['worktree'])
+        note, bad = reconcile(wt, slug, git('rev-parse', 'HEAD').stdout.strip())
+        set_in_progress(wt, slug)                   # no longer needs-user/open: the files are held again
+        claims[slug].pop('suspended')
+        claims[slug]['reconciled'] = git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
     claims[slug].pop('parked', None)
+    worker_run.take(claims[slug], os.environ.get(worker_run.ENV))
+    if by_user:                                     # the user stepped in: the count of died workers starts again
+        claims[slug].pop('interrupts', None)
     claims[slug]['adopted'] = now
     save(claims)
     print(f'RESUME {slug} ({why}): continue from its SESSION.md')
+    if why == GONE:
+        print_left_work(paths.local_path(claims[slug]['worktree']))
+    if note:
+        print(f'RECONCILE {note}')
+        if bad:
+            print(f'RECONCILE FIRST: in the worktree run `git merge main`, resolve {", ".join(bad)}, then go on')
     print(f'WORKTREE {claims[slug]["worktree"]}')
     print(f'VENV {paths.VENV}')
     print_build_need(claims[slug].get('touches', []), slug in okf_tasks.load())
@@ -970,16 +1307,26 @@ def status(args):
     claims = load()
     reg = registered_worktrees()
     now = time.time()
+    mark_suspended(claims, now)                     # in memory only: start saves the marks
     for s, c in sorted(claims.items()):
         age = (now - last_activity(c)) / 3600
         if c.get('creating'):
             note = '  (creating worktree...)'
         elif _norm(c['worktree']) not in reg:
             note = '  (unregistered worktree: run finish or drop)'
+        elif released(c, s):
+            held = blockers(claims, s)
+            note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
+                    if waits_on_user(c, s) else '  (suspended, answered: '
+                    + (f'waits for {", ".join(held)})' if held else 'next start merges main and resumes it)'))
         elif waits_on_user(c, s):
-            note = '  (needs-user in its worktree: the verifier sent it back; see its task file)'
+            note = '  (needs-user in its worktree: see its task file)'
         elif c.get('parked'):
             note = '  (parked on a workers stop: next start resumes it)'
+        elif c.get('suspended') and blockers(claims, s):
+            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while {", ".join(blockers(claims, s))} holds its files)'
+        elif worker_run.interrupted(c):
+            note = f'  ({GONE}: next start resumes it)'
         elif age > ORPHAN_H:
             note = '  (orphan: next start resumes it)'
         else:

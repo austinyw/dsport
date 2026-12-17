@@ -680,7 +680,7 @@ def _worker_build_dialog(args, base=None):
         # reads the noted complements, and a remembered cnf_ok skips the CNF budget (MAX_CELL_CNF).
         complement = dict(C.COMPLEMENT)
         C.COMPLEMENT.clear(); C._FORMULA_CACHE.clear()
-        saved,saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
+        saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
@@ -916,6 +916,20 @@ def _apply_log(ctx, log, tra_list, deltas):
 
 
 def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
+    """Build one dialog on `ctx` itself. As in a worker, nothing an earlier dialog left behind reaches it: not its
+    missile target (actions.py), nor the complements and formulas simplify remembers."""
+    complement, missile = dict(C.COMPLEMENT), getattr(ctx, 'missile_to', (None, None))
+    C.COMPLEMENT.clear(); C._FORMULA_CACHE.clear()
+    ctx.missile_to = (None, None)
+    try:
+        _build_on(ctx, item, src_dir, stats, reasons, todo_lines)
+    finally:
+        C.COMPLEMENT.clear(); C._FORMULA_CACHE.clear()
+        C.COMPLEMENT.update(complement)
+        ctx.missile_to = missile
+
+
+def _build_on(ctx, item, src_dir, stats, reasons, todo_lines):
     if len(item) == 2:
         (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
         what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
@@ -1017,10 +1031,10 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
 
 
 def _holds(ctx, res):
-    """True if building the dialog on the present `ctx` would give `res`: the state it read is unchanged and its
-    side effects return the same values."""
+    """True if building the dialog on the present `ctx` would give `res`: the state it read is unchanged, its side
+    effects return the same values and it read nothing dialogcache does not know (it is then built on `ctx`)."""
     log, reads = res[9], res[12]
-    return dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
+    return not res[13] and dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
 
 
 def _drain(ctx, src_dir, stats, reasons):
@@ -1065,6 +1079,8 @@ def _drain(ctx, src_dir, stats, reasons):
                     res = pool.submit(_worker_build_dialog, args).result() if pool else _worker_build_dialog(args, ctx)
                 if cache:
                     cache.counts['built'] += 1
+                if cache and res[13]:                      # it read something dialogcache does not track
+                    cache.counts['uncached'] += 1
                 if res is None or not holds(res):
                     _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
                     continue
@@ -1073,8 +1089,8 @@ def _drain(ctx, src_dir, stats, reasons):
                         raise RuntimeError(f'dialog cache: the stored {res[1]} differs from a fresh build '
                                            f'({cache.path(item, reg)}): an input is missing from dialogcache')
                     cache.counts['verified'] += 1
-                elif cache and (res[13] or res[0] == 'recursion'):   # it read something dialogcache does not track,
-                    cache.counts['uncached'] += 1          # or it failed on the stack depth it was called at
+                elif cache and res[0] == 'recursion':         # it failed on the stack depth it was called at
+                    cache.counts['uncached'] += 1
                 elif cache:
                     cache.store(item, reg, res)
             _commit(ctx, res, reg, src_dir, stats, reasons, todo_lines)

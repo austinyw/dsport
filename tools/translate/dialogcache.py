@@ -11,7 +11,7 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
 A build that touches a Ctx attribute not declared here (STATIC, or a method driver._RecordCtx logs) is not cached.
 
 DS_DIALOG_CACHE: 'off' (the default: gates, main's rebuild and releases take clean builds only, until task
-build-incremental-equivalence), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
+build-incremental-equivalence; a Stage A that reused a dialog is stamped `incremental`, label()), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
 DS_DIALOG_CACHE_DIR: the folder (default: the main checkout's work/dialog-cache, shared by all worktrees).
 
 usage: dialogcache.py --selftest
@@ -20,11 +20,12 @@ import collections, hashlib, os, pickle, shutil, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import paths
 
-FORMAT = 1            # raise when the entry layout changes
+FORMAT = 2            # raise when the entry layout changes
 KEEP = 6              # fingerprint folders kept per game, the most recently used
 VARIANTS = 8          # entries kept per dialog, the newest first
 _STARTED = time.time() - 10      # a little before the modules loaded ahead of this one were read
 _CODE = None
+_OPENED = []           # the caches this process opened (label)
 
 # Ctx attributes that are a function of the fingerprint: a build may read them without a record. The _reg_* ones are
 # memos of core.reads_reg_from.
@@ -154,6 +155,24 @@ def code_edited():
         return True
 
 
+def label():
+    """For the Stage A stamp (buildstamp.write_a): did this process take any dialog from the cache?"""
+    n = sum(c.counts['reused'] for c in _OPENED)
+    return {'kind': 'incremental' if n else 'clean', 'reused': n}
+
+
+def pack(variants):
+    """The bytes of an entry file: a SHA-256, then what it covers."""
+    data = zlib.compress(pickle.dumps(variants, 4), 1)
+    return hashlib.sha256(data).digest() + data
+
+
+def unpack(raw):
+    if hashlib.sha256(raw[32:]).digest() != raw[:32]:
+        raise ValueError('damaged entry')
+    return pickle.loads(zlib.decompress(raw[32:]))
+
+
 def mode():
     m = os.environ.get('DS_DIALOG_CACHE') or 'off'
     if m not in ('on', 'off', 'verify'):
@@ -168,6 +187,7 @@ class Cache:
         self.verify = verify
         self.counts = collections.Counter()
         self._loaded = {}
+        _OPENED.append(self)
         try:
             os.makedirs(self.dir, exist_ok=True)
             os.utime(self.dir)
@@ -186,9 +206,12 @@ class Cache:
         if p not in self._loaded:
             try:
                 with open(p, 'rb') as f:
-                    self._loaded[p] = pickle.loads(zlib.decompress(f.read()))
-            except Exception:                              # no entry, or a damaged one: built again
+                    self._loaded[p] = unpack(f.read())
+            except FileNotFoundError:
                 self._loaded[p] = []
+            except Exception:                              # cut short or altered: built again, then replaced
+                self._loaded[p] = []
+                self.counts['damaged'] += 1
         return self._loaded[p]
 
     def find(self, item, region, holds):
@@ -206,7 +229,7 @@ class Cache:
             return
         p = self.path(item, region)
         self._loaded.pop(p, None)
-        data = zlib.compress(pickle.dumps(([result] + self._variants(p))[:VARIANTS], 4), 1)
+        data = pack(([result] + self._variants(p))[:VARIANTS])
         tmp = None
         try:
             os.makedirs(self.dir, exist_ok=True)
@@ -225,7 +248,8 @@ class Cache:
         c = self.counts
         return (f'dialog cache: {c["reused"]} reused, {c["built"]} built'
                 + (f', {c["verified"]} verified' if self.verify else '')
-                + (f', {c["uncached"]} not cacheable' if c['uncached'] else ''))
+                + (f', {c["uncached"]} not cacheable' if c['uncached'] else '')
+                + (f', {c["damaged"]} damaged entries' if c['damaged'] else ''))
 
 
 def selftest():
@@ -280,13 +304,34 @@ def selftest():
         c = Cache('t', 'a', root)
         assert c.find(item, 1, lambda r: True) == 'new' and c.find(item, 1, lambda r: r == 'old') == 'old'
         assert c.find(item, 2, lambda r: True) is None and c.find(item, 1, lambda r: False) is None
-        open(c.path(item, 1), 'wb').write(b'damaged')
-        assert Cache('t', 'a', root).find(item, 1, lambda r: True) is None
+        good = open(c.path(item, 1), 'rb').read()
+        for bad in (b'damaged', b'', good[:-1], good[:40], *(good[:i] + bytes([good[i] ^ 1]) + good[i + 1:]
+                                                             for i in range(len(good)))):
+            open(c.path(item, 1), 'wb').write(bad)
+            d = Cache('t', 'a', root)
+            assert d.find(item, 1, lambda r: True) is None and d.counts['damaged'] == 1
+        d.store(item, 1, 'again'); assert Cache('t', 'a', root).find(item, 1, lambda r: True) == 'again'
+        _OPENED[:] = [c]; assert label() == {'kind': 'clean', 'reused': 0}
+        c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2}
         for i in range(KEEP + 3):
             os.utime(Cache('t', f'n{i}', root).dir, (i + 1, i + 1))
         Cache('t', 'last', root); Cache('other', 'a', root)
         left = [d for d in os.listdir(root) if d.startswith('t-')]
         assert len(left) == KEEP and 't-last' in left, left
+    from translate import driver                           # what reaches a result must be checked before it is used
+    ctx = types.SimpleNamespace(owner=None, creatures={5}, _pics=({5, 6}, set()))
+    ctx.toggle_sets = lambda: ctx._pics
+    snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores'),
+                        {}) | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
+    for oid, ok, change in ((5, True, set()), (6, False, {5, 6})):      # a hit and a miss of toggle_actor
+        rc = driver._RecordCtx(ctx, snap, 1)
+        assert rc.toggle_actor(oid) is ok
+        res = [None] * 9 + [rc._log, None, None, rc._reads.seen, rc._reads.opaque]
+        ctx.creatures = {5}; assert driver._holds(ctx, res)
+        ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
+        ctx.creatures = {5}
+    ctx.new_field = 1
+    assert rc.new_field == 1 and not driver._holds(ctx, res[:13] + [rc._reads.opaque]), 'an undeclared Ctx field'
     print('dialogcache selftest ok')
 
 

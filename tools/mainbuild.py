@@ -173,12 +173,12 @@ def _next_stamp(lay=paths.DS1):
 
 
 def next_ready(lay=paths.DS1):
-    """.next holds a finished game `lay` (its stamp is written last) built from the sources as they are now."""
+    """.next holds a finished game `lay` (its stamp is written last) built from the sources of that game as they are now."""
     import buildstamp
     st = _next_stamp(lay)
     if not st or not all(os.path.isdir(os.path.join(NEXT, d)) for d in swapped(lay)):
         return False
-    return st['files'] == buildstamp.current() and st.get('a') == buildstamp._read(lay.stamp_a)
+    return not buildstamp.changed(st['files'], buildstamp.current(), lay) and st.get('a') == buildstamp._read(lay.stamp_a)
 
 
 def build(s, lay=paths.DS1):
@@ -187,7 +187,8 @@ def build(s, lay=paths.DS1):
     head, script = buildstamp.head(), build_script(lay)
     set_state('running', game=lay.name, stage=s['stage'], why=s['why'], head=head, pid=os.getpid())
     log(f'building {lay.name} {head} ({script} {s["stage"]}): {s["why"]}')
-    env = dict(os.environ, DS_OUT=NEXT, DS_WORK=paths.WORK, PYTHONUNBUFFERED='1')   # a live log
+    env = dict(os.environ, DS_OUT=NEXT, DS_WORK=paths.WORK, PYTHONUNBUFFERED='1',   # a live log
+               DS_DIALOG_CACHE='off')         # main's build is the clean reference
     t = time.time()
     with open(BUILD_LOG, 'w', encoding='utf-8') as lf:
         r = subprocess.run([sys.executable, os.path.join(paths.HERE, script), s['stage']], cwd=paths.CHECKOUT,
@@ -326,7 +327,7 @@ def baseline_current(lay=paths.DS1):
     has now, else None."""
     import buildstamp
     bl = read_baseline(lay)
-    if not bl or bl.get('key') != baseline_key(lay) or buildstamp.stale(lay=lay):
+    if not bl or bl.get('key') != baseline_key(lay) or buildstamp.stale(lay=lay, clean=True):
         return None
     return bl
 
@@ -546,7 +547,7 @@ def _step(failed):
             continue
         if next_ready(lay):
             return 'again' if swap_when_free(lay) in ('swapped', 'pending') else 'stop'
-        s = buildstamp.stale(lay=lay)
+        s = buildstamp.stale(lay=lay, clean=True)
         if s:
             if not build(s, lay):
                 failed.add(lay.name)          # not retried until something new is merged
