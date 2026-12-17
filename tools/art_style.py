@@ -35,8 +35,10 @@ def job(kind, subject='', spec=None):
     j['prompt'] = j['prompt'].format(**fill)
     j['negative'] = j['negative'].format(**fill)
     j['kind'] = kind
-    j['models'] = s['models']
-    j['style_refs'] = [os.path.join(s['style_ref_dir'], r['file']) for r in s['style_refs']]
+    j['models'] = dict(s['models'])
+    if 'lora' in j:
+        j['models']['lora'] = j['lora']
+    j['style_refs'] = j.get('style_refs') or [os.path.join(s['style_ref_dir'], r['file']) for r in s['style_refs']]
     return j
 
 
@@ -79,8 +81,9 @@ def graph(j, image=None, refs=(), control=None):
     g = {'ckpt': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': m['checkpoint']}}}
     model, clip = ['ckpt', 0], ['ckpt', 1]
     if m.get('lora'):
+        ls = float(j.get('lora_strength', 1.0))
         g['lora'] = {'class_type': 'LoraLoader', 'inputs': {'model': model, 'clip': clip, 'lora_name': m['lora'],
-                                                             'strength_model': 1.0, 'strength_clip': 1.0}}
+                                                             'strength_model': ls, 'strength_clip': ls}}
         model, clip = ['lora', 0], ['lora', 1]
     g['pos'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['prompt']}}
     g['neg'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['negative']}}
@@ -96,8 +99,8 @@ def graph(j, image=None, refs=(), control=None):
         g['clipv'] = {'class_type': 'CLIPVisionLoader', 'inputs': {'clip_name': m['clip_vision']}}
         g['ipa'] = {'class_type': 'IPAdapterAdvanced', 'inputs': {
             'model': model, 'ipadapter': ['ipa_m', 0], 'image': cur, 'clip_vision': ['clipv', 0],
-            'weight': j['ipadapter_weight'], 'weight_type': 'linear', 'combine_embeds': 'average',
-            'start_at': 0.0, 'end_at': 1.0, 'embeds_scaling': 'V only'}}
+            'weight': j['ipadapter_weight'], 'weight_type': j.get('ipadapter_weight_type', 'linear'),
+            'combine_embeds': 'average', 'start_at': 0.0, 'end_at': 1.0, 'embeds_scaling': 'V only'}}
         model = ['ipa', 0]
     if image is not None:
         g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
@@ -110,21 +113,109 @@ def graph(j, image=None, refs=(), control=None):
     if (image is not None or control is not None) and j['controlnet_strength'] > 0:
         hint = ['ctl', 0] if control is not None else ['img', 0]
         if j.get('controlnet_preprocess') == 'canny':
-            g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint, 'low_threshold': 0.2,
-                                                           'high_threshold': 0.5}}
+            g['hint'] = {'class_type': 'Canny', 'inputs': {'image': hint,
+                                                           'low_threshold': j.get('canny_low', 0.2),
+                                                           'high_threshold': j.get('canny_high', 0.5)}}
             hint = ['hint', 0]
         g['cn_m'] = {'class_type': 'ControlNetLoader', 'inputs': {'control_net_name': m['controlnet']}}
         g['cn_t'] = {'class_type': 'SetUnionControlNetType', 'inputs': {'control_net': ['cn_m', 0],
                                                                         'type': j.get('controlnet_type', 'tile')}}
         g['cn'] = {'class_type': 'ControlNetApplyAdvanced', 'inputs': {
             'positive': pos, 'negative': neg, 'control_net': ['cn_t', 0], 'image': hint, 'vae': ['ckpt', 2],
-            'strength': j['controlnet_strength'], 'start_percent': 0.0, 'end_percent': 1.0}}
+            'strength': j['controlnet_strength'], 'start_percent': 0.0,
+            'end_percent': float(j.get('controlnet_end', 1.0))}}
         pos, neg = ['cn', 0], ['cn', 1]
     g['ks'] = {'class_type': 'KSampler', 'inputs': {
         'model': model, 'positive': pos, 'negative': neg, 'latent_image': ['lat', 0], 'seed': j['seed'],
         'steps': j['steps'], 'cfg': j['cfg'], 'sampler_name': j['sampler'], 'scheduler': j['scheduler'],
         'denoise': j['denoise'] if image is not None else 1.0}}
     g['dec'] = {'class_type': 'VAEDecode', 'inputs': {'samples': ['ks', 0], 'vae': ['ckpt', 2]}}
+    g['save'] = {'class_type': 'SaveImage', 'inputs': {'images': ['dec', 0], 'filename_prefix': 'dsport_' + j['kind']}}
+    return g
+
+
+def kontext_graph(j, image, style_ref=None):
+    """ComfyUI API prompt for FLUX.1-Kontext-dev instruction editing.
+    IMAGE: uploaded source image name; STYLE_REF: optional uploaded style-reference image chained via ReferenceLatent."""
+    km = j['kontext_models']
+    g = {
+        'unet': {'class_type': 'UNETLoader', 'inputs': {
+            'unet_name': km['unet'], 'weight_dtype': 'default'}},
+        'clip': {'class_type': 'DualCLIPLoader', 'inputs': {
+            'clip_name1': km['clip_l'], 'clip_name2': km['t5xxl'], 'type': 'flux'}},
+        'vae': {'class_type': 'VAELoader', 'inputs': {'vae_name': km['vae']}},
+    }
+    model, clip = ['unet', 0], ['clip', 0]
+    if j['models'].get('lora'):
+        ls = float(j.get('lora_strength', 0.85))
+        g['lora'] = {'class_type': 'LoraLoader', 'inputs': {
+            'model': model, 'clip': clip, 'lora_name': j['models']['lora'],
+            'strength_model': ls, 'strength_clip': ls}}
+        model, clip = ['lora', 0], ['lora', 1]
+    g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
+    g['scale'] = {'class_type': 'FluxKontextImageScale', 'inputs': {'image': ['img', 0]}}
+    g['ref_lat'] = {'class_type': 'VAEEncode', 'inputs': {'pixels': ['scale', 0], 'vae': ['vae', 0]}}
+    g['pos'] = {'class_type': 'CLIPTextEncode', 'inputs': {'clip': clip, 'text': j['prompt']}}
+    g['ref'] = {'class_type': 'ReferenceLatent', 'inputs': {
+        'conditioning': ['pos', 0], 'latent': ['ref_lat', 0]}}
+    cond = ['ref', 0]
+    if style_ref:
+        g['sref_img'] = {'class_type': 'LoadImage', 'inputs': {'image': style_ref}}
+        g['sref_scale'] = {'class_type': 'FluxKontextImageScale', 'inputs': {'image': ['sref_img', 0]}}
+        g['sref_lat'] = {'class_type': 'VAEEncode', 'inputs': {'pixels': ['sref_scale', 0], 'vae': ['vae', 0]}}
+        g['sref'] = {'class_type': 'ReferenceLatent', 'inputs': {
+            'conditioning': cond, 'latent': ['sref_lat', 0]}}
+        cond = ['sref', 0]
+    g['guid'] = {'class_type': 'FluxGuidance', 'inputs': {
+        'conditioning': cond, 'guidance': float(j.get('guidance', 2.5))}}
+    g['neg'] = {'class_type': 'ConditioningZeroOut', 'inputs': {'conditioning': ['pos', 0]}}
+    g['lat'] = {'class_type': 'EmptySD3LatentImage', 'inputs': {
+        'width': int(j['width']), 'height': int(j['height']), 'batch_size': 1}}
+    g['ks'] = {'class_type': 'KSampler', 'inputs': {
+        'model': model, 'positive': ['guid', 0], 'negative': ['neg', 0], 'latent_image': ['lat', 0],
+        'seed': j['seed'], 'steps': int(j['steps']), 'cfg': float(j.get('cfg', 1.0)),
+        'sampler_name': j['sampler'], 'scheduler': j['scheduler'], 'denoise': float(j.get('denoise', 1.0))}}
+    g['dec'] = {'class_type': 'VAEDecode', 'inputs': {'samples': ['ks', 0], 'vae': ['vae', 0]}}
+    g['save'] = {'class_type': 'SaveImage', 'inputs': {'images': ['dec', 0], 'filename_prefix': 'dsport_' + j['kind']}}
+    return g
+
+
+def qwen_edit_graph(j, image, style_ref=None):
+    """ComfyUI API prompt for Qwen-Image-Edit-2509 (with Qwen2.5-VL-7B + optional Lightning LoRA).
+    IMAGE: uploaded source image name; STYLE_REF: optional uploaded style-reference image as image2."""
+    qm = j['qwen_models']
+    g = {
+        'unet': {'class_type': 'UNETLoader', 'inputs': {
+            'unet_name': qm['unet'], 'weight_dtype': 'default'}},
+        'clip': {'class_type': 'CLIPLoader', 'inputs': {
+            'clip_name': qm['clip'], 'type': 'qwen_image'}},
+        'vae': {'class_type': 'VAELoader', 'inputs': {'vae_name': qm['vae']}},
+    }
+    model = ['unet', 0]
+    if j['models'].get('lora'):
+        ls = float(j.get('lora_strength', 1.0))
+        g['lora'] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {
+            'model': model, 'lora_name': j['models']['lora'], 'strength_model': ls}}
+        model = ['lora', 0]
+    g['aura'] = {'class_type': 'ModelSamplingAuraFlow', 'inputs': {
+        'model': model, 'shift': float(j.get('shift', 3.0))}}
+    g['cfgn'] = {'class_type': 'CFGNorm', 'inputs': {'model': ['aura', 0], 'strength': 1.0}}
+    g['img'] = {'class_type': 'LoadImage', 'inputs': {'image': image}}
+    pos_in = {'clip': ['clip', 0], 'prompt': j['prompt'], 'vae': ['vae', 0], 'image1': ['img', 0]}
+    neg_in = {'clip': ['clip', 0], 'prompt': j.get('negative', ''), 'vae': ['vae', 0], 'image1': ['img', 0]}
+    if style_ref:
+        g['sref_img'] = {'class_type': 'LoadImage', 'inputs': {'image': style_ref}}
+        pos_in['image2'] = ['sref_img', 0]
+        neg_in['image2'] = ['sref_img', 0]
+    g['pos'] = {'class_type': 'TextEncodeQwenImageEditPlus', 'inputs': pos_in}
+    g['neg'] = {'class_type': 'TextEncodeQwenImageEditPlus', 'inputs': neg_in}
+    g['lat'] = {'class_type': 'EmptySD3LatentImage', 'inputs': {
+        'width': int(j['width']), 'height': int(j['height']), 'batch_size': 1}}
+    g['ks'] = {'class_type': 'KSampler', 'inputs': {
+        'model': ['cfgn', 0], 'positive': ['pos', 0], 'negative': ['neg', 0], 'latent_image': ['lat', 0],
+        'seed': j['seed'], 'steps': int(j['steps']), 'cfg': float(j.get('cfg', 1.0)),
+        'sampler_name': j['sampler'], 'scheduler': j['scheduler'], 'denoise': float(j.get('denoise', 1.0))}}
+    g['dec'] = {'class_type': 'VAEDecode', 'inputs': {'samples': ['ks', 0], 'vae': ['vae', 0]}}
     g['save'] = {'class_type': 'SaveImage', 'inputs': {'images': ['dec', 0], 'filename_prefix': 'dsport_' + j['kind']}}
     return g
 

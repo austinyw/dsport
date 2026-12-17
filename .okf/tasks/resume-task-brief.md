@@ -3,11 +3,12 @@ type: task
 title: 'session.py start prints the TASK brief when it resumes a claim'
 description: 'resume() prints READ FIRST but no TASK block, so resumed workers read their own task file whole (the largest own whole reads after task-file-read-share).'
 status: draft
-task_state: proposed
+task_state: done
 priority: 6
 size: S
 parent: task-file-read-check
-touches: [tools/session.py]
+touches: [tools/session.py, .okf/project/task-workflow.md]
+verify_none: process tool only (session.py resume output); checked by calling resume() with save stubbed and by session.py --selftest
 tags: [process, tokens]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,6 @@ In the 79 runs after task-file-read-share, the three largest whole reads of a wo
 
 ## Done when
 A resumed `session.py start` prints the TASK block, and the guard and session tests still pass.
+
+## Result
+**Result (claude, 2026-12-12):** `resume()` (tools/session.py) now calls `print_task_brief` on the worktree's copy of the task file after READ FIRST. Check: calling `session.resume()` on this claim with `save` stubbed printed RESUME, WORKTREE, VENV, BUILD, BASELINE, READ FIRST and then the `TASK .okf/tasks/resume-task-brief.md (~398 tok whole ...)` block; `session.py --selftest` passes (exit 0). Guard unchanged, so no guard selftest.

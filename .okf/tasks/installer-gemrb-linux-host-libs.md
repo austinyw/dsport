@@ -3,7 +3,7 @@ type: task
 title: 'Installer: name the host libraries a Linux GemRB AppImage lacks'
 description: 'After fetching or finding the AppImage, run ldd on usr/bin/gemrb and tell the player which host libraries (libasound.so.2, libjack.so.0) to install, instead of the game failing at launch.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: installer-gemrb-linux-fetch
 priority: 6
 size: S
@@ -33,3 +33,7 @@ generated:
 
 ## Open question for the user
 Allow (or run yourself) the WSL check: in WSL, from `tools/`, `DS_USER_DIR=/tmp/dsu python3 gemrb_fetch.py --fetch`, then `DS_USER_DIR=/tmp/dsu python3 -c "import gemrb_fetch as g; print(g.host_libs_hint(g.missing_host_libs(g.fetched_root())))"`: it should name `libasound.so.2` and `libjack.so.0` with packages, and print nothing with both debs' libs (`apt download libjack-jackd2-0 libasound2t64` + `dpkg -x`) on `LD_LIBRARY_PATH`. If it passes, set `task_state: done`.
+
+## Result (user, WSL Ubuntu "resolute", 2026-12-12)
+- Real official AppImage fetched with `gemrb_fetch.py --fetch`; the hint named `libasound.so.2` and `libjack.so.0` with the Debian/Ubuntu, Fedora and Arch packages, plus the closing "install them, then launch" line.
+- `apt download libjack-jackd2-0 libasound2t64` (1.9.22~dfsg-5build1, 1.2.15.3-1ubuntu1.3), `dpkg -x` into `/tmp/hostlibs/root`, rerun with `LD_LIBRARY_PATH=/tmp/hostlibs/root/usr/lib/x86_64-linux-gnu`: empty output (no further missing libraries). Done.

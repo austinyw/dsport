@@ -3,7 +3,7 @@ type: task
 title: 'Cap parallel Stage A build workers by free commit memory'
 description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 3
 size: S
@@ -62,3 +62,6 @@ Reasons: The task is marked `task_state: done`, but neither "Done when" conditio
 - check-loosened: n/a - `git diff main...HEAD -- tests/` is empty.
 - check-todo-delta: n/a - this is a build-tooling change to `tools/build_game.py`, not a translator task.
 - check-followups: pass - `build-pool-machine-semaphore.md` is a proposed, separate task for pools that open at the same moment, and this task's "Done when" does not depend on it.
+
+## Result (user decision, 2026-12-12): done
+Marked done by the user. Evidence (agent, 2026-12-12): `pool_workers()` is on main (`tools/build_game.py`), and the machine-wide pool limit [build-pool-machine-semaphore](/tasks/build-pool-machine-semaphore.md) merged at 2026-12-11 22:22 (done). `Get-WinEvent System Id 2004` over two days: 20 events on 12-11, the last at 20:xx; none since the semaphore merge (about 17 h to the check, with workers running).

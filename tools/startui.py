@@ -132,7 +132,9 @@ def art(game_dir, out_dir):
     bg.alpha_composite(card.resize((card.width * 2, card.height * 2), Image.NEAREST), TITLE_POS)
     bg.convert('RGB').save(os.path.join(out_dir, 'dstitle.png'))
 
-    face = nine_slice(dsimg.decode_upright(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA'), MENU_W, MENU_H,
+    import ui3d                                     # the 3D-rendered button if art/ui3d has one (ui3d-panels)
+    btn = dsimg.decode_upright(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA')
+    face = nine_slice(ui3d.swap(res, button_bmp(res), btn), MENU_W, MENU_H,
                       scale=1, rim=8)
     sheet = Image.new('RGBA', (MENU_W, MENU_H * 3 * len(MENU)))
     for k, (_cid, icon) in enumerate(MENU):

@@ -3,7 +3,7 @@ type: task
 title: 'Art: adopt the chosen free animation clips on the MPFB figure'
 description: 'User picks clips per stance from the art-trial-free-animations sheets; then render_sprites.py --body mpfb plays them (clip_trial.py retarget) instead of the hand-keyed poses, with the credits added.'
 status: draft
-task_state: needs-user
+task_state: rejected
 parent: art-trial-free-animations
 priority: 6
 size: M
@@ -30,3 +30,6 @@ Claimed by an unattended worker after the bulk promotion (cec26bb1), but questio
 - Move the retarget from `tools/blender/clip_trial.py` into render_sprites.py as an optional per-stance clip source (`--clips`), keeping the hand-keyed sequences for the stances not adopted, and the derived ones (getup = die reversed or UAL2 LayToIdle, conjure, shoot, jab, the two-handed holds).
 - The clip files stay out of git (players never run Blender); record each adopted clip's file and window so the renders can be repeated.
 - Re-check gear grip (two-handed holds) and the walk speed (`WALK_PX_PER_TICK`) with the new walk's stride; rerender and check in game.
+
+## Rejected (user, 2026-12-12)
+"They are all very bad. We will not be using those." No free clip is adopted for any stance; the figures keep today's hand-keyed poses, and no clip credits are needed.

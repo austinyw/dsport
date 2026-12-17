@@ -226,9 +226,50 @@ def proposed_count():
 
 
 def task_free():
+    """(free, last output line, slug the dry run would claim or resume, or None)."""
     r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
-    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
+    m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
+    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
+
+
+CLAIM_WAIT_S = 120          # longest a launched session may hold the launch lock before its claim shows
+_launch_lock = threading.Lock()
+
+
+def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
+    """Check for a free task and launch a session for it, one worker at a time (workers-claim-race).
+
+    The lock is held from CHECK until the launched session's claim on the slug shows (CLAIM(slug) differs from
+    before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
+    every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
+    NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
+    _launch_lock.acquire()
+    try:
+        free, why, slug = check()
+        before = claim(slug) if free and slug else None
+    except BaseException:
+        _launch_lock.release()
+        raise
+    if not free:
+        _launch_lock.release()
+        return False, why
+    ended = threading.Event()
+
+    def hold():
+        end = time.time() + wait_s
+        try:
+            while not ended.is_set() and time.time() < end and (not slug or claim(slug) == before):
+                ended.wait(poll_s)
+        finally:
+            _launch_lock.release()
+    t = threading.Thread(target=hold, daemon=True)
+    t.start()
+    try:
+        return True, run(slug)
+    finally:
+        ended.set()
+        t.join()
 
 
 def child_env(role='worker'):
@@ -462,6 +503,18 @@ def fields_of(text, keys):
     return out
 
 
+def is_no_task(text, fields):
+    """Whether a session's closing text says it claimed nothing: `outcome: NO TASK`, `slug: none`, or (no summary
+    fields) a bare `NO TASK` line. Never the words anywhere in the text: a task about NO-TASK sessions says them in
+    its own result (workers-claim-race, 2026-12-12: its DONE was logged NO-TASK and never verified or merged)."""
+    outcome = fields.get('outcome', '').strip('` ').upper().replace('-', ' ')
+    if outcome == 'NO TASK':
+        return True
+    if 'slug' in fields:
+        return fields['slug'].strip('` ').lower() in ('', 'none', 'n/a', '-')
+    return any(line.strip().strip('`*').upper().startswith('NO TASK') for line in text)
+
+
 def run_session(wid, claude, task, model, budget, verifier=False):
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
@@ -470,7 +523,7 @@ def run_session(wid, claude, task, model, budget, verifier=False):
     t0 = time.time()
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED)
     mins = (time.time() - t0) / 60
-    text, label, fields = [], 'ERROR', {}
+    text, label, fields, none = [], 'ERROR', {}, False
     limited = note_limit(out)
     try:
         res = final_result(out)
@@ -484,8 +537,10 @@ def run_session(wid, claude, task, model, budget, verifier=False):
             label, ok = 'PARKED', True              # saved WIP on the stop request: not a failure
         elif not ok:
             label = 'ERROR'
-        elif 'NO TASK' in ' '.join(text):
-            label = 'NO-TASK'                       # the session claimed nothing: not a finished task
+        elif is_no_task(text, fields):
+            label, none = 'NO-TASK', True           # the session claimed nothing: not a finished task
+            if 'outcome' in fields:
+                fields['outcome'] = 'NO TASK'       # its own summary may say failed: it is not a failure
         else:
             label = outcome or 'NO-SUMMARY'
         if label in ('ERROR', 'FAILED', 'NO-SUMMARY') and os.path.exists(STOP):
@@ -499,7 +554,7 @@ def run_session(wid, claude, task, model, budget, verifier=False):
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
     if verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
         ok = verify(wid, claude, fields['slug'].strip('` '), model, budget, verifier) and ok
-    return ok, ok and 'NO TASK' in ' '.join(text), limited
+    return ok, ok and none, limited
 
 
 def claim_of(slug):
@@ -808,15 +863,18 @@ def worker(wid, claude, idle, once, task, model, budget, verifier):
                 return
             nap(hold)
             continue
-        if not task:
-            free, why = task_free()
-            if not free:
-                log(f'w{wid} idle: {why[0]}')
+        if task:
+            ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+        else:
+            ran, res = run_when_free(task_free, lambda _slug: run_session(wid, claude, None, model, budget, verifier),
+                                     claim_of)
+            if not ran:
+                log(f'w{wid} idle: {res[0]}')
                 if once:
                     return
                 nap(idle * 60)
                 continue
-        ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+            ok, none, limited = res
         if once or task:
             return
         if limited:
@@ -995,6 +1053,52 @@ def selftest():
     assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
     run, calls = fake([R(1, '1 failed')])
     assert _default_run_gate('wt', 's', 'ds1', run=run) == (1, '1 failed') and calls == ['harness.py --gate s'], calls
+    # workers-claim-race: one freed task launches one session among several waiting workers
+    claims, launched = {}, []
+
+    def check():                        # the dry run: the task is free until a session has claimed it
+        return ('t' not in claims, ['no free task'] if 't' in claims else ['WOULD CLAIM t'],
+                None if 't' in claims else 't')
+
+    def session(slug):                  # the child: claims a few polls after launch, then works a while
+        launched.append(slug)
+        time.sleep(0.15)
+        claims.setdefault(slug, {'worktree': 'wt'})
+        time.sleep(0.3)
+        return 'ran'
+    results = []
+    ths = [threading.Thread(target=lambda: results.append(run_when_free(check, session, claims.get, 5, 0.02)))
+           for _ in range(5)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    assert launched == ['t'] and sorted(r[0] for r in results) == [False] * 4 + [True], (launched, results)
+    assert (True, 'ran') in results and not _launch_lock.locked()
+    # a session that never claims holds the lock only WAIT_S; one that ends at once releases it at once
+    launched.clear()
+    claims.clear()
+    t0 = time.time()
+    th = threading.Thread(target=run_when_free, args=(check, lambda s: time.sleep(0.6), lambda s: None, 0.2, 0.02))
+    th.start()
+    time.sleep(0.05)
+    assert run_when_free(check, lambda s: 'second', lambda s: None, 0.2, 0.02) == (True, 'second')
+    assert time.time() - t0 < 0.5, 'lock held past WAIT_S'
+    th.join()
+    assert run_when_free(lambda: (False, ['idle'], None), session, claims.get) == (False, ['idle'])
+    assert not _launch_lock.locked()
+    # is_no_task on the closing texts of 2026-12-12 (summary.log): w3's DONE named NO TASK in its why
+    cases = [
+        (['slug: workers-claim-race', 'outcome: done', 'why: ... NO-TASK says outcome NO TASK, never failed'], False),
+        (['slug: none', 'outcome: failed', 'why: No free ready task was available to claim'], True),
+        (['slug: none', 'outcome: NO TASK', 'why: session.py start reported no free ready task'], True),
+        (['NO TASK', 'why: every ready task is held'], True),
+        (['slug: x', 'outcome: NO-TASK'], True),
+        (['slug: `ds2-start-menu-music`', 'outcome: done'], False),
+        (['I fixed the NO TASK label.'], False),
+    ]
+    for text, want in cases:
+        assert is_no_task(text, fields_of(text, SUMMARY)) is want, (text, want)
     print('workers.py selftest: ok')
 
 

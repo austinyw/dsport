@@ -42,6 +42,11 @@ def _OnEsc():
 		store.CloseStoreWindow()
 		return
 	# the modal menu does not disable GAMEWIN's hotkeys, so this guard also gets the Esc that closes it
+	import DSDeathScreen
+	if DSDeathScreen.IsOpen() or DSDeathScreen.PartyDead():
+		# no pause menu over a dead party: its Save reaches 0.9.5's CanSave, which crashes on GetPC(0, true)
+		print("[DSEscGuard] Esc caught: party dead, death screen stays")
+		return
 	import DSPauseMenu
 	if DSPauseMenu.IsNaming():
 		print("[DSEscGuard] Esc caught: close the save-name window")

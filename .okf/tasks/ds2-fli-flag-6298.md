@@ -3,7 +3,8 @@ type: task
 title: 'DS2 FLI player: decode the 2.FLI-only flag [ds:6298] and what happens to the CD after the player returns'
 description: 'The cinematic caller sets [ds:6298] = 1 for 2.FLI only and nothing reads it directly; find its reader and whether it changes how 2.FLI plays, and whether the CD track stops when the FLI player returns.'
 status: draft
-task_state: proposed
+task_state: done
+verify_none: reverse-engineering notes only (ds2-cd-audio.md); no game file, tool or scenario changed, since DSUN.EXE needs no port change
 parent: ds2-fli-frame-timing
 priority: 8
 size: S
@@ -30,3 +31,6 @@ Know whether 2.FLI plays differently from the others in DSUN.EXE and whether the
 
 ## Done when
 Both are documented, and the port follows any difference found.
+
+## Result (2026-12-12)
+Result: decoded; no port change. `[ds:6298]` is a dead store: the bytes `98 62` appear in DSUN.EXE's code only at the caller's two writes (file 0x72599, 0x725A0), and the FLI open, frame reader and chunk handlers (ovr27, file 0x9ACD0-0x9AE1C) never reach it, so 2.FLI plays like the others. The CD is stopped when the player returns: the player itself (file 0x8325F) calls `0x5d8:0xf7` (ovr18 file 0x7299C), which, with `[ds:13F7]` set (default 1), calls `0x278:0x185` -> CD callback `0x1660:0x447` (file 0x1BC47) = MSCDEX request 0x85 STOP AUDIO. So GemRB stopping the sound_override at the movie's end matches; `tools/fli2mve.py` and `mvesnd.2da` stay as they are. Details in [DS2 CD audio tracks](/engine/ds2-cd-audio.md), "FLI pacing".

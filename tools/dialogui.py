@@ -16,6 +16,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from gff import GFF, game_file
 import dsimg
+import ui3d
 
 BMP, TOP, ROWS = 3007, 0, 58        # the panel inside BMP 3007 (rows 0-57 upright; 142 was the upside-down row)
 # (BMP, top row) of the 320x58 panel per game: DS2's RESOURCE.GFF has no BMP 3007; its grey stone panel is
@@ -54,7 +55,7 @@ def panel_art(game_dir):
         im.info['centre_rows'] = CENTRE_ROWS[bmp]   # read by nine_slice
     if bmp in RIM_ROWS:
         im.info['rim_rows'] = RIM_ROWS[bmp]
-    return im
+    return ui3d.swap(res, bmp, im)         # the 3D render if art/ui3d has one (ui3d-panels)
 
 
 def button_bmp(res):
@@ -69,22 +70,40 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     from PIL import Image
     rows = art.info.get('centre_rows')
     rim_rows = art.info.get('rim_rows', rows)
-    a = art.resize((art.width * scale, art.height * scale), Image.NEAREST)
+    if art.info.get('prescale'):        # a render tiles mirrored (below): no shading step to avoid, so all rows
+        rows = rim_rows = None
+    a = ui3d.resample(art, scale)        # nearest; a 3D render (ui3d.swap) Lanczos from its 3x
     b = rim * scale
     aw, ah = a.size
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    # A 3D render's texture does not wrap: every other tile is mirrored, so tiles meet without a seam (ui3d-panels)
+    mirror = bool(art.info.get('prescale'))
 
     def tile(src, x0, y0, x1, y1):
-        """Fill out[x0:x1, y0:y1] with src repeated."""
+        """Fill out[x0:x1, y0:y1] with src repeated (mirrored every other tile if `mirror`)."""
         sw, sh = src.size
-        for y in range(y0, y1, sh):
-            for x in range(x0, x1, sw):
-                piece = src.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y)))
-                out.paste(piece, (x, y))
+        for j, y in enumerate(range(y0, y1, sh)):
+            for i, x in enumerate(range(x0, x1, sw)):
+                s = src
+                if mirror and i % 2:
+                    s = s.transpose(Image.FLIP_LEFT_RIGHT)
+                if mirror and j % 2:
+                    s = s.transpose(Image.FLIP_TOP_BOTTOM)
+                out.paste(s.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y))), (x, y))
 
     cx0, cy0, cx1, cy1 = b, b, aw - b, ah - b           # centre of the art
     ty0, ty1 = (rows[0] * scale, rows[1] * scale) if rows else (cy0, cy1)   # the rows tiled down
-    tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
+    field = art.info.get('field')       # a render's stone field (ui3d.FIELDS): the whole centre in one piece
+    if field:
+        fd = Image.open(field).convert('RGBA')
+        if scale != art.info['prescale']:
+            fd = fd.resize((fd.width * scale // art.info['prescale'], fd.height * scale // art.info['prescale']),
+                           Image.LANCZOS)
+        field = fd if fd.width >= w - 2 * b and fd.height >= h - 2 * b else None
+    if field:
+        out.paste(field.crop((0, 0, w - 2 * b, h - 2 * b)), (b, b))
+    else:
+        tile(a.crop((cx0, ty0, cx1, ty1)), b, b, w - b, h - b)
     tile(a.crop((cx0, 0, cx1, b)), b, 0, w - b, b)                 # top rim
     tile(a.crop((cx0, cy1, cx1, ah)), b, h - b, w - b, h)          # bottom rim
     ry0, ry1 = (rim_rows[0] * scale, rim_rows[1] * scale) if rim_rows else (cy0, cy1)
@@ -98,7 +117,7 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
 # The paper and bone window frames (task ui-ds2-frame-art, ds2-captures "Window frames"), RESOURCE.GFF
 # BMP ids, palette PAL 1000, index 0 transparent. Both games ship the same ids; DS1's paper is pinker.
 #   15000 111x87 paper with a rule and a button box (DS2 item pop-up, capture 019); 15001 110x67 plain
-#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (DS1 decree); 13008 137x85
+#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (unused by DS1's decree: CINE BMA 9); 13008 137x85
 #   lashed-bone frame round a 3 x 2 slot grid (DS2 loot window, capture 018); 12001 320x200 frame
 #   holding the full-width torn note sheet (capture 020), DS2 only.
 # Pieces for windows of any size, per game ('ds1' if the GFF has BMP 3007, else 'ds2'): rims (left,
@@ -121,19 +140,21 @@ PIECES = ('TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR')
 def bmp_art(res, pal, bmp):
     """-> RGBA image of BMP `bmp`, cropped to its opaque box (12001 is a sheet inside a 320x200 frame)."""
     im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
-    return im.crop(im.split()[3].getbbox())
+    return ui3d.swap(res, bmp, im.crop(im.split()[3].getbbox()))
 
 
-def frame_pieces(art, rims, boxes=None):
+def frame_pieces(art, rims, boxes=None, f=1):
     """-> {piece: image} for PIECES: corners, edges between them, fill; `boxes` {piece: box} replaces
-    the cut piece with another crop of the art (an edge or fill tile)."""
-    l, t, r, b = rims
+    the cut piece with another crop of the art (an edge or fill tile). `art` at f x its DS size (a 3D render):
+    rims and boxes (DS pixels) are multiplied by f."""
+    l, t, r, b = (v * f for v in rims)
     w, h = art.size
     xs, ys = (0, l, w - r, w), (0, t, h - b, h)
     out = {}
     for k, name in enumerate(PIECES):
         i, j = k % 3, k // 3
-        out[name] = art.crop((boxes or {}).get(name) or (xs[i], ys[j], xs[i + 1], ys[j + 1]))
+        box = (boxes or {}).get(name)
+        out[name] = art.crop(tuple(v * f for v in box) if box else (xs[i], ys[j], xs[i + 1], ys[j + 1]))
     return out
 
 
@@ -167,19 +188,75 @@ def frames(game_dir, out_dir, scale=SCALE):
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     have = res.types['BMP ']
-    up = lambda im: im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+    def up(im, k=1):                  # k: the piece is a 3D render at k x (ui3d.swap)
+        size = (im.width * scale // k, im.height * scale // k)
+        return im if size == im.size else im.resize(size, Image.NEAREST if k == 1 else Image.LANCZOS)
     game = 'ds1' if BMP in have else 'ds2'
     written = []
+    scaled = {}                       # prefix -> {piece: image at `scale`}, for loot_window
     for prefix, (bmp, per_game) in FRAMES.items():
         if bmp in have:
-            for name, im in frame_pieces(bmp_art(res, pal, bmp), *per_game[game]).items():
-                up(im).save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
+            art = bmp_art(res, pal, bmp)
+            k = art.info.get('prescale', 1)
+            for name, im in frame_pieces(art, *per_game[game], f=k).items():
+                scaled.setdefault(prefix, {})[name] = up(im, k)
+                scaled[prefix][name].save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
                 written.append(prefix + name)
+    whole = {}
     for ref, bmp in WHOLE.items():
         if bmp in have:
-            up(bmp_art(res, pal, bmp)).save(os.path.join(out_dir, ref.lower() + '.png'))
+            art = bmp_art(res, pal, bmp)
+            whole[ref] = up(art, art.info.get('prescale', 1))
+            whole[ref].save(os.path.join(out_dir, ref.lower() + '.png'))
             written.append(ref)
+    if scale == SCALE and 'DSBONE' in whole and 'DSBON' in scaled:
+        loot_window(whole['DSBONE'], scaled['DSBON'], game).save(os.path.join(out_dir, LOOT_REF.lower() + '.png'))
+        written.append(LOOT_REF)
+    if scale == SCALE and 'DSPAP' in scaled:
+        assemble(scaled['DSPAP'], *ITEM_INFO_SIZE).save(os.path.join(out_dir, ITEM_INFO_REF.lower() + '.png'))
+        written.append(ITEM_INFO_REF)
     return written
+
+
+# The item info window (task item-info-paper-frame): DS2 shows an item's name and buttons on a small paper
+# pop-up (capture 019); the port's pop-up is GemRB's item info window (demo GUIINV.chu window 5, 513x481, shown by
+# InventoryCommon.UpdateItemDisplay). DSITEMI, its background, is a paper sheet assembled from the DSPAP pieces at
+# that size. gemrb/GUIScripts/darksun/DSItemInfo.py sets it.
+ITEM_INFO_REF = 'DSITEMI'
+ITEM_INFO_SIZE = (513, 481)
+
+
+# The loot window (task loot-window-bone-frame): GemRB's container window (Container.py, GUIW window 8) shows the
+# pile in a 3 x 2 grid, the bone frame's own grid, and beside it the PC's backpack (2 x 2, scrolled), gold and
+# encumbrance; DS2's loot window (capture 018) shows the pile only. DSLOOT, the window's background, is the
+# bone frame (DSBONE) for the pile and, LOOT_GAP px to its right, a second copy for the backpack: its third
+# slot column is covered with the frame's grey fill, room for the backpack's scroll bar and the labels (a
+# wider frame tiled from the DSBON pieces showed steps and seams at every join, see ds2-captures).
+# At SCALE: slot columns' x and rows' y per game (measured on DSBONE; DS1's is the 3D render, art/ui3d),
+# LOOT_SLOT a slot's inner size. gemrb/GUIScripts/darksun/DSLoot.py places the buttons on the same numbers.
+LOOT_REF = 'DSLOOT'
+LOOT_SLOTS = {'ds1': ((108, 169, 239), (69, 135)), 'ds2': ((111, 177, 243), (72, 138))}
+LOOT_SLOT = (54, 51)
+LOOT_GAP = 12
+
+
+def loot_window(bone, pieces, game):
+    """-> the DSLOOT image: `bone` (DSBONE at SCALE) twice, LOOT_GAP px apart, the second one's third slot
+    column covered with the frame's fill (DSBON piece C) to leave room for a scroll bar and the labels."""
+    from PIL import Image
+    w, h = bone.size
+    right = bone.copy()
+    xs, ys = LOOT_SLOTS[game]
+    sw, sh = LOOT_SLOT
+    fill = pieces['C']
+    x0, y0, x1, y1 = xs[2] - 4, ys[0] - 4, xs[2] + sw + 4, ys[1] + sh + 4
+    for y in range(y0, y1, fill.height):
+        for x in range(x0, x1, fill.width):
+            right.paste(fill.crop((0, 0, min(fill.width, x1 - x), min(fill.height, y1 - y))), (x, y))
+    out = Image.new('RGBA', (2 * w + LOOT_GAP, h), (0, 0, 0, 0))
+    out.alpha_composite(bone, (0, 0))
+    out.alpha_composite(right, (w + LOOT_GAP, 0))
+    return out
 
 
 def main(game_dir, out_dir):
@@ -195,7 +272,8 @@ def continue_button(game_dir, out_dir):
     (GUIW window 9, placed by DSDialogUI): nine-sliced to CONT_BTN at scale 2; frames up, pressed, disabled."""
     import storeui
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
-    face = storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), button_bmp(res))
+    bmp = button_bmp(res)
+    face = ui3d.swap(res, bmp, storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), bmp))
     up = nine_slice(face, *CONT_BTN, scale=2)
     storeui._write_bam(os.path.join(out_dir, CONT_BAM.lower() + '.bam'),
                        [up, storeui._pressed(up), storeui._disabled(up)])

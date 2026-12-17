@@ -8,7 +8,7 @@ parent: follow-order-flaky-under-load
 priority: 3
 size: M
 depends_on: []
-touches: [tools/translate]
+touches: [tools/translate/core.py, tools/translate/bafbuild.py]
 tags: [ds1, translation]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,6 +22,7 @@ generated:
 ## Context
 - `extract/ds1/gpl/gpl056.gpl` 0x0605: exit when `RANGE(gname[5], gname[6]) < 7`, exit when `GET_LOS(gname[5], gname[6], 10) == 0`, then per x column of `GETXY(gname[6])` pick an object (`lnum[2] = NAMETONUM(name(-2097))` ...) and, if its special 0x2c bit 1 is set, act on it (the bodies are skipped).
 - In DS25.baf (Mow, D1RG27) the GET_LOS test and the bodies are `// TODO ... body skipped`, and one path is left out ("condition too big for CNF"). What is left is ~25 blocks that only set `L056N02` and match on every pass. They no longer block FOLLOW (follow_blocks now comes first), but they still keep every later DS25 block from running while he is out of sight, and they do nothing useful.
+- **Update (gap-cond-get-los, 2026-12-12):** `GET_LOS` now translates (`core.get_los_formula`: `See` + `Range`), so DS25.baf has no GET_LOS TODO left (22 before) and the exit is in the block guards. Still skipped: the 31 x-column bodies, `comparison (((special, 44).0 & 1) > 0)` (the object's special 0x2c bit 1).
 
 ## Approach
 1. Read what GPL 56's per-column bodies do (doors or teleports to help the follower catch up?), and which DS objects call it (`TL<oid> = 3` sites).

@@ -3,7 +3,7 @@ type: task
 title: 'Art: pick which CC0 materials (if any) replace the procedural leather, wood, sand and clay'
 description: 'User picks from the art-trial-free-materials sheet: keep flat/procedural, or adopt Poly Haven brown_leather / bark_brown_02 / aerial_sand / clay_plaster or ambientCG Leather026 / Wood092 for figure leather, gear wood, area sand and walls; then the picks go into render_sprites.py / area_kit.py with the texture files and licence noted.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: art-trial-free-materials
 priority: 7
 size: S
@@ -33,3 +33,6 @@ Claimed by an unattended worker after the 2026-12-11 bulk promotion, but questio
 ## Do (after the answers)
 - Copy the picked 1k textures into the repo (e.g. `art/materials/`, with a CC0 note per file) and wire them into `render_sprites.py` (`material()` / `WOOD`) or `area_kit.py`, box-projected as in `tools/blender/material_trial.py` `image_mat`.
 - Re-render the pilot and check the sprite3d contact sheet.
+
+## Decision (user, 2026-12-12)
+Keep all procedural: figure leather, gear wood, and area sand and walls stay on the procedural / flat materials. No textures are copied in, no code change.

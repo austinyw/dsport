@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: rebuild the D1RG02 canyon in Blender as the area pilot'
 description: 'Model one DS1 area (the D1RG02 canyon) in Blender, render it at the figures camera and light, and build it into the game as TIS/WED over the unchanged DS layout, as the proof of the 3D art route.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: L
 depends_on: [/tasks/area3d-kit.md]
@@ -42,3 +42,7 @@ The user approves the shot, the build uses the rendered area, and the gate passe
 ## Open questions (user)
 1. Do you approve the after shot as the route's direction (the task's "Done when")? If not, what reads worst: the flat panel cliffs, the striped sand, the dark cacti, or the missing landmarks?
 2. Is an 18.5 MB committed png per area acceptable (32 DS1 areas would be about 0.5 GB of history per full re-render)? The other way is to commit only the layout and keep renders out of git, which needs Blender at build time (the task rules that out for players, not for us).
+
+## User answer (2026-12-12)
+Question 2: do not commit the full-area renders (as with other large files) for now; only the layout, props and the two small shots are in git. Question 1 still open: the user reviews `art/area3d/D1RG02/shots/entry_before.png` vs `entry_after.png`.
+Question 1 (user, 2026-12-12): approved as a proof of concept ("fine for a pilot"); the lighting is better than DS's, but a lot of plants are missing and there is much to improve. Plants filed as [area3d-pilot-plants](/tasks/area3d-pilot-plants.md); landmarks and cliffs were already [area3d-pilot-landmarks](/tasks/area3d-pilot-landmarks.md) and [area3d-cliff-geometry](/tasks/area3d-cliff-geometry.md).

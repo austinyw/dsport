@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: lnum = sum of lflags (GPL 70, 12) in dialogs'
 description: 'GPL 70@0x0310/0x0321 and 12@0x082e count set lflags into an lnum and test it in the same dialog; the sum is not expressible and the test is assumed true.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-gnum-leftovers
 priority: 5
 size: S

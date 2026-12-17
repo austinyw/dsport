@@ -1,0 +1,25 @@
+{
+  "name": "ui3d_shots_ds2",
+  "game": "ds2",
+  "about": "Pilot shots for task ui3d-panels (not a suite test): the start menu (stone buttons), an inventory and a dialog (the stone message panel), DS2. Run before and after the 3D-rendered UI art (tools/ui3d.py) to compare.",
+  "covers_existing": "review shots of the UI art, not a test",
+  "start": {
+    "area": "D2RG3B",
+    "pos": [4200, 2319]
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 600},
+    {"shot": "ui3d_ds2_menu", "label": "the start menu: stone buttons under the title card"},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 500},
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 1500},
+    {"shot": "ui3d_ds2_inventory", "label": "the inventory window"},
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
+    {"talk": "DS8"},
+    {"shot": "ui3d_ds2_dialog", "label": "Alhena's dialog in the stone message panel"}
+  ]
+}

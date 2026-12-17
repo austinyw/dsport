@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender'
 description: 'The user pushes pr-see-myself-invisible and opens the issue and PR prepared by upstream-see-myself-invisible; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-see-myself-invisible
 priority: 7
 size: XS
@@ -36,4 +36,17 @@ The PR for `pr-see-myself-invisible` is open on github.com/gemrb/gemrb, with its
 - **User:** decide whether this goes upstream (the port doesn't need it; see Port reason). If yes: push the branch to `origin`, open the issue, then the PR. A short session then does step 2.
 
 ## Status (2026-12-12, user)
-Not ready: the user wants the fix tried in the real games first, even without a unit test, and does the play-test with `D:\Downloads\gemrb\gemrb-build\playtest-see-myself\play.ps1 <bg1|bg2|bgee|bg2ee> <before|fix>` (windowed, stock game folder read only, saves under that folder). Per game and build: a new game, then in the Ctrl+Space console `SetPlayerScript(1, "mage2")`, `ex('ApplySpellRES("SPWI206",Myself)', 1)`, then `cc("ORC01")` (BG2, BG2:EE) or `cc("GIBBER")` (BG1, BG:EE), both hostile (EA 255) in stock data. Expected: `before` leaves the invisible PC idle beside the enemy; `fix` makes it attack. Push only after the user reports the result.
+Not ready: the user wants the fix tried in the real games first, even without a unit test, and does the play-test with `D:\Downloads\gemrb\gemrb-build\playtest-see-myself\play.ps1 <bg1|bg2|bgee|bg2ee> <before|fix>` (windowed, stock game folder read only, saves under that folder). Push only after the user reports the result.
+
+Steps per game and build: Load Game "playtest" (one stock NPC mage alone: Xan in AR2600 for BG1/BG:EE, Edwin in AR0700 for BG2/BG2:EE; made by `make_ee_saves.py` there), select the mage, turn the AI button on, then in the Ctrl+Space console `SetPlayerScript(1, "mage2")`, `ex('ForceSpellRES("SPWI206",Myself)', 1)`, wait until the mage turns translucent, then `cc("GIBBER")` (BG1, BG:EE) or `cc("ORC01")` (BG2, BG2:EE). Expected: `before` leaves the invisible mage idle beside the enemy; `fix`: Xan runs away from the gibberling, Edwin casts spells (and turns visible).
+
+Checked hidden on 2026-12-12 (`check_saves.py`, the same console lines, GemRB `DebugMode=24` action log, actions by the mage after the spawn): before 0 actions in all four games; fix BG1 Xan `RunAwayFrom` x94, BG:EE Xan `RunAwayFromNoLeaveArea` x87, BG2 Edwin `Spell` x43, BG2:EE Edwin `Spell` x40. Two earlier setup faults explain the "mage does nothing in both builds" runs: `CreatePlayer` keeps an NPC CRE's EA 128 (neutral has no enemies, so `NearestEnemyOf(Myself)` is empty; the save maker now sets EA 2 as chargen does), and the user's classic saves had no lone mage with spells near the enemy. The "stall after 8 s" was only the check's Python timer; the game log runs on.
+
+## Status (2026-12-12, ready to send)
+- **User play-test:** BG:EE by hand, both builds: `before` Xan idle beside the gibberling, `fix` Xan runs away. The user's go: "prepare the invisible PR for push and open".
+- Branch `pr-see-myself-invisible` = `6ec14ad38` (signed G), 0 behind `upstream/master` after a fetch on 2026-12-12; not on `origin`; no matching issue or PR upstream (`gh` search).
+- Send-ready texts in `D:\Downloads\gemrb\pr-text\.submit-2026-12-12\` (issue and PR). Compared with the draft, they add the in-game repro steps to the issue and a second table to the PR (actions by the lone mage under `mage2`, master none / this PR `RunAwayFrom` 94, `RunAwayFromNoLeaveArea` 87, `Spell` 43, `Spell` 40 for BG1/BGEE/BG2/BG2EE, plus the hand play of BGEE). `mage2` gates 24 of its 36 blocks on the trigger (BG2, decompiled).
+- **User:** run `pwsh -File D:\Downloads\gemrb\pr-text\submit-2026-12-12.ps1` (pushes, opens the issue, then the PR with `Fixes #<issue>`, then puts the PR number into the issue; safe to rerun). Then step 2.
+
+## Result (2026-12-12)
+Done: submitted by the user with `submit-2026-12-12.ps1`. Issue https://github.com/gemrb/gemrb/issues/2680, PR https://github.com/gemrb/gemrb/pull/2681, both open. Checked: `origin` has `pr-see-myself-invisible` at `6ec14ad38`; the PR head is that commit (1 commit, base master); both bodies equal the send-ready texts with the numbers filled in. Links recorded in [GemRB reference](/reference/gemrb-reference.md).

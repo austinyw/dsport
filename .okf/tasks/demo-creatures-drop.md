@@ -3,7 +3,8 @@ type: task
 title: 'Stop shipping the demo creatures RIDDLER and RABBIT'
 description: 'The build copies the GemRB demo''s riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds1_default_party]
 priority: 8
 size: S
 depends_on: []
@@ -29,3 +30,6 @@ Add `rabbit`, `riddler` and the `rabb` BAM prefix to `DEMO_SKIP` in `tools/build
 
 ## Done when
 The build prints `anims: every creature animation has all its stance BAMs` and `harness.py --all` passes.
+
+## Result
+Result: `DEMO_SKIP` in `tools/build_game.py` also skips `rabb` (rabbit.cre, rabbG11/G17.bam) and `riddler` (.cre/.dlg). The DS1 build prints `anims: every creature animation has all its stance BAMs`; `build/ds1/override` holds no rabb*/riddler* file and keeps CHMB1G11.BAM. DS2 uses the same copy loop (`build_game.compile_game`).

@@ -3,7 +3,7 @@ type: task
 title: 'D1RG1A fire ring (object 1307): its sight trigger has no sensor host, so the refugees never appear'
 description: 'GPL 28@0x051c arms a CREATE_INLOS_TRIGGER on the fire ring (object 1307) that spawns Ylakez and Ketzia (DS208/DS209, dialog G0330001) or DS212; DS1307.baf is built, but D1RG1A has no sensor actor carrying it, so the spawn never runs.'
 status: draft
-task_state: proposed
+task_state: open
 parent: money-computed-real-paths
 priority: 4
 size: S

@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translation gap: PRINT_NUMBER (23 sites)'
 description: 'Dialog text that prints a number from lnum/lbignum/gnum has no mapping.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
-touches: [tools/translate, tests/scenarios]
+touches: [gemrb/override/instant.ids, tools/plain/dsrc.py, tools/translate/core.py, tools/translate/dlgbuild.py, tools/translate/bafbuild.py, tools/translate/instances.py, tests/scenarios/print_number.json]
+verify: [print_number]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,3 +29,6 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Result
+`todo_summary.py ds1`: 976 -> 954 sites (`no mapping for PRINT_NUMBER` 23 -> 1; only `gname[10]` party gold at `123@0x03f3` remains). Static ints inline directly via `core.print_number`; runtime mirrored variables (`lnum`/`lbignum`/`gnum`/`gbignum`/`lflag`/`gflag`) emit `<VARNAME>` backed by `SetTokenGlobal("VAR","GLOBAL","VAR")` on incoming dialog transitions (`dlgbuild.py`) and before `StartDialogNoSet` (`bafbuild.py`), with `335 SetTokenGlobal` added to `gemrb/override/instant.ids` and `plain/dsrc.immediate` (`IE_DLG_IMMEDIATE`) so tokens update before target state text expands. `dlint.py`: 0 issues; `harness.py --prove print_number`: main FAIL, worktree PASS.

@@ -3,7 +3,8 @@ type: task
 title: 'bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read'
 description: 'Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did.'
 status: draft
-task_state: open
+task_state: done
+verify_none: measurement only; no tool, game file or scenario changes (the counter was temporary and reverted)
 parent: baseline-regression-2026-12-11-1
 priority: 3
 size: S
@@ -31,3 +32,13 @@ changes which blocks match, the same failure mode as set_door. No scenario fails
 
 ## Done when
 - Either no side block hits (recorded here), or hits are walked inline and the suite passes.
+
+## Result (2026-12-12)
+No side block hits, in either game. Done with a temporary counter in `InitBuilder` (reverted, not committed): each block made by
+`side_body` (`run`, the `self.finish(('and', [path, f]), body, cont=True)` call) was tagged, and after `resolve_prefixes`
+it was checked with `instant_hits(conditions of every other path of the unit, its actions)`. Fresh Stage A on fork 8e6c34a6:
+- DS1 (`build_game.py a`): 561 side blocks, 0 hits.
+- DS2 (`build_ds2.py a`): 820 side blocks, 0 hits.
+So no side IF needs to go inline today. `blocks_baf`'s `queue_holds` still puts a `NoAction()` hold in front of a
+Continue() block whose instant SetGlobal a later block reads, but it does not cover `ChangeEnemyAlly`/`ChangeSpecifics`.
+None of these side blocks hit through allegiance either, so nothing needs that today.

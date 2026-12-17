@@ -3,7 +3,8 @@ type: task
 title: 'DSO: spot new-art doors by looking at the 2-3 frame sprites'
 description: 'Render frame 0 and the last frame of the 116 unnamed DSO placements whose BMP has 2-3 frames and mark which are doors by eye, so the scenery table can count doors in Altaruk, the ships and Rich Tyr.'
 status: draft
-task_state: proposed
+task_state: done
+verify_none: reference-only doc change (DSO is never ported); no game, tool or test input touched
 parent: dso-new-art-doors
 priority: 9
 size: S
@@ -32,3 +33,9 @@ DSO is reference only; do it only if the user wants that column complete.
 
 ## Done when
 The doors column counts the new-art doors found by eye, or the page says none of the 116 are doors.
+
+## Result
+Done (2026-12-12): none are doors. By the rule "no RDFF, not a creature, no sprite-match name, 2-3 frame BMP" there
+are 93 placements of 42 BMPs; a contact sheet of every frame (build/doorsheet.png, not kept) shows effects, NPC
+poses, tentacles, cobwebs, a tent, sails, a desk and two guild-hall cabinets (BMP 3507/3508, open frame shows a dark
+inside, standing in the room, not in a wall). The doors column stays; dark-sun-online.md "Notable scenery" says why.

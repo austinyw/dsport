@@ -3,12 +3,12 @@ type: task
 title: 'Rendered sprites: run TRELLIS on the approved thri-kreen sheet and compare routes'
 description: 'With TRELLIS installed in ComfyUI and a thri-kreen concept sheet approved, generate the mesh, fit it with tools/blender/mesh_to_figure.py, and put it next to the scripted and kiln figures on one sheet with the time and licence of each route.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: M
 parent: sprite3d-image-to-mesh
 depends_on: [/tasks/sprite3d-image-to-mesh.md, /tasks/art-concept-sheets-pick.md]
-touches: [tools/blender/]
+touches: [tools/blender/mesh_to_figure.py]
 tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5

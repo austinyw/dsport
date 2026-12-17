@@ -3,7 +3,9 @@ type: task
 title: 'Harness: say "target not in sight" when a click step aims at an unseen creature'
 description: 'A click step on a creature the party cannot see fails as "dialog did not start", like a missed aim. Detect the unseen target before the click and fail (or warn) with that reason.'
 status: draft
-task_state: open
+task_state: done
+result: 'Aimed creature click asks PCCanSeePoint (new DS trigger 0x40EA) at the target Pos and fails "click: target not in sight"; new scenario key expect_fail; harness_click_unseen proves it'
+verify: [harness_click_unseen, ds2_click_warrior_talk]
 parent: ds2-warrior-click-no-talk
 priority: 6
 size: S

@@ -21,7 +21,7 @@ Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
 | 000, 006 | Arena opening: herald and Gerakis lines, the gladiator pens |
 | 001, 002, 004 | SSI logo, start menu (Start game / Create characters / Load saved game / Exit to DOS) |
 | 003 | VIEW CHARACTER with an empty party (inactive character) |
-| 005 | King Tectuktitlay's decree scroll ("Let the games begin!") |
+| 005 | King Tectuktitlay's decree ("Let the games begin!"): CINE.GFF BMA 9 frame 0, shown after START GAME (tools/cinematics.ds1_decree) |
 | 007, 008, 022, 023 | Arena play: Gerakis, fight on the stone platform, bone fences |
 | 009-012 | Inventory screen of each starting PC: Gerakis, K'Ratchek, Cermak, Cilla (stats, AC, weapon damage, PSI) |
 | 013-016 | VIEW CHARACTER of each (013 Gerakis, 014 K'Ratchek, 015 Cilla, 016 Cermak; checked by scenario `ds1_default_party`): race, sex, alignment, classes, level, EXP, HP, PSI, AC, damage |

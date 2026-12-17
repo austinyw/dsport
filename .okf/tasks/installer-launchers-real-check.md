@@ -36,3 +36,11 @@ What an agent could check, and the gaps:
 2. Linux (a real desktop, with a GemRB package): after `install.py`, does "Dark Sun - Shattered Lands (GemRB)" show in the applications menu and start the game? Optional: `desktop-file-validate ~/.local/share/applications/dsport-ds1.desktop`.
 3. macOS, if available: does `~/Desktop/Dark Sun - Shattered Lands (GemRB).command` start the game from Finder (Gatekeeper may ask once)?
 Write each answer here; any failure becomes a fix task.
+
+## User answers (2026-12-12)
+Test bundle `gemrb-build\launcher-check\dsport-0.0.0-launchertest-windows.zip` (commit bb17d3ae).
+1. **Windows**: installed; the desktop shortcuts start both games. But the install ran the fetched official 0.9.5, not ship (upstream master + our fixes), which is the wrong GemRB to test with (0.9.6+ is assumed for release); the fullscreen switch moved the mouse (fixed on ship). DS2 start menu has no music (`theme.mus` missing). Fix tasks: [installer-test-gemrb-ship](/tasks/installer-test-gemrb-ship.md), [ds2-start-menu-music](/tasks/ds2-start-menu-music.md).
+2. **Linux**: not tried.
+3. **macOS** (15.6.1 arm64): install finished (`launcher-check\mac_install.log`), but the `.command` gives `zsh: no such file or directory`; its `exec` line by hand opens GemRB's Cocoa launcher window, which ignores `-c` (the wrapper ignores argv on every version), and Launch fails because the official 0.9.5 arm64 build cannot load SDLAudio (Homebrew sdl2_mixer, built for macOS 26) or Python ("Missing GUI Script Engine"). Fix tasks: [mac-launcher-cocoa-defaults](/tasks/mac-launcher-cocoa-defaults.md), [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md).
+
+Stays `needs-user` until the re-check on ship builds after those tasks land.

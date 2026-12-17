@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: SETRECORD of field 67 (2 sites)'
 description: 'SETRECORD (obj 89).67 = 1 after CLONE (GPL 147@0x0137) and (obj 1234).67 = 0 on a lock (GPL 137@0x0acc): HP on a creature, unknown on an item record.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-setrecord-rest
 priority: 6
 size: S

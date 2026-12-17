@@ -3,8 +3,8 @@
 Usage: gemrb_mcp.py             serve MCP on stdin/stdout (Claude Code starts it from .mcp.json)
        gemrb_mcp.py --selftest  start a server as a subprocess and drive it through the protocol
 Task gemrb-live-mcp. The runner is tools/lib_ticks/logic_runner.cpp in interactive mode (commands on stdin, each
-reply ended by "RUN ready"): GemRB's core as a library on game ticks, no window, no GUI scripts (see
-.okf/testing/gemrb-library-mode.md for what that leaves out: dialogs' windows, chargen, Python rules).
+reply ended by "RUN ready"): GemRB's core as a library on game ticks, no window; the core's own GUI script calls
+get a stub, while the py tool reaches the real GUIScript engine (see .okf/testing/gemrb-library-mode.md).
 The game is this checkout's build (paths.GAME / the DS2 layout), or DS_OUT's. A runner idle for IDLE_S is stopped,
 so it never holds a game build open while mainbuild swaps it in; the next call says the game must be loaded again.
 No dependency beyond the stdlib: the MCP subset used is initialize, tools/list, tools/call and ping.
@@ -182,6 +182,11 @@ def t_eval(game='ds1', trigger='', who='0'):
     return shape(need(game).send(tab('EVAL', who, trigger)))
 
 
+def t_py(game='ds1', code='', log_filter=None):
+    # the runner reads one command per line: send the code hex-encoded
+    return shape(need(game).send(tab('PYHEX', code.encode('utf-8').hex())), log_filter)
+
+
 def t_do(game='ds1', action='', who='Player1', ticks=0, log_filter=None):
     cmds = [tab('DOAS', who, action)] + ([tab('TICKS', int(ticks))] if ticks else [])
     return shape(need(game).send(*cmds), log_filter)
@@ -239,7 +244,12 @@ TOOLS = {
     'eval': (t_eval, 'Evaluate a trigger now in the context of who (a script name, PlayerN, or the area): '
                      'returns 1 or 0. Example: See(NearestEnemyOf(Myself)).',
              obj({'game': GAME, 'trigger': {'type': 'string'}, 'who': WHO}, ['trigger'])),
-    'do': (t_do, "Run an action on who (GameScript::ExecuteString, queued as the actor's own), then optionally step "
+    'py': (t_py, "Run Python in the game's real GUIScript engine (CPython, the GemRB module, the build's "
+                 'GUIScripts importable: GUICommon, CommonTables, DS rules modules); started on first use. An '
+                 'expression returns its repr, statements return ok, an exception its traceback. Window calls '
+                 'have no window manager. Example: GemRB.GetCombatDetails(1, 0).',
+           obj({'game': GAME, 'code': {'type': 'string'}, 'log_filter': LOGF}, ['code'])),
+    'do': (t_do,"Run an action on who (GameScript::ExecuteString, queued as the actor's own), then optionally step "
                  'ticks so it can play out.',
            obj({'game': GAME, 'action': {'type': 'string'}, 'who': WHO,
                 'ticks': {'type': 'integer', 'description': 'game ticks to step after (15 a second)', 'default': 0},
@@ -263,8 +273,9 @@ def handle(msg):
         result = {'protocolVersion': ver, 'capabilities': {'tools': {}},
                   'serverInfo': {'name': 'gemrb-live', 'version': '0.1'},
                   'instructions': 'A live headless DS1/DS2 game (GemRB core as a library): load first, then query '
-                                  'and step it. No windows, dialogs UI or Python rules; use harness.py scenarios for '
-                                  'proof, this for exploring.'}
+                                  'and step it. No windows or dialog UI; the core runs no Python rules, but the py '
+                                  'tool evaluates Python (GemRB module, DS GUIScripts) on demand. Use harness.py '
+                                  'scenarios for proof, this for exploring.'}
     elif method == 'ping':
         result = {}
     elif method == 'tools/list':
@@ -354,6 +365,15 @@ def selftest():
     text, err = tool('until', trigger='GlobalGT("LIVE_MCP_TEST","GLOBAL",6)', max_ticks=5)
     if err or 'until ok ticks=0' not in text:
         bad.append('until: ' + text)
+    text, err = tool('py', code='import DSRecord\nDSRecord.Classes(1)')
+    if err or not text.endswith("py [('Gladiator', 3)]"):
+        bad.append('py DSRecord.Classes: ' + text[-300:])
+    text, err = tool('py', code="GemRB.GetCombatDetails(1, 0)['ToHitStats']['Total']")
+    if err or not re.search(r'^py \d+$', text, re.M):
+        bad.append('py GetCombatDetails: ' + text[-300:])
+    text, err = tool('py', code="GemRB.CreateView(9999, 255, {'x': 0, 'y': 0, 'w': 9, 'h': 9})")
+    if err or 'not in the headless runner' not in text:
+        bad.append('py window guard: ' + text[-300:])
     p.stdin.close()
     p.wait(timeout=30)
     print('gemrb_mcp selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({time.time() - t0:.1f} s)')
