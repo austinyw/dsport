@@ -7,6 +7,7 @@
     "pos": [1600, 960],
     "globals": {"GF740": 1}
   },
+  "base_fails": {"138's first Attack comes before its own script's ChangeEnemyAlly (AL138 mirror): it is the attack handler's order, not DSCOMBAT's": "main creates 138 behind the response, so ActionOverride(\"DS138\",Attack(Player1)) finds nothing; 138 first runs its AL138 mirror, then DSCOMBAT"},
   "timeout": 90,
   "steps": [
     {"until": "Global(\"TA67\",\"GLOBAL\",1)", "timeout": 5000},
@@ -16,6 +17,8 @@
     {"until": "Exists(\"DS138\")", "timeout": 30000},
     {"wait": 3000},
     {"expect": "Exists(\"DS138\")", "label": "138 was created"},
+    {"log": "\\A(?:(?!changeenemyally\\([^\\n]*\\nSender: ds138\\n)[\\s\\S])*?attack\\([^\\n]*\\nSender: ds138\\n", "label": "138's first Attack comes before its own script's ChangeEnemyAlly (AL138 mirror): it is the attack handler's order, not DSCOMBAT's"},
+    {"log": "\\A(?:(?:(?!createcreatureobjectoffset\\()[\\s\\S])*createcreatureobjectoffset\\(){14}(?:(?!createcreatureobjectoffset\\()[\\s\\S])*\\Z", "label": "14 slaves 67/68 -> exactly 14 creates: the running copy does not create twice"},
     {"shot": "transform_multi_order"}
   ]
 }
