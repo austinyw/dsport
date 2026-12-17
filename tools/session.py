@@ -1,7 +1,7 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
-  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--worker] [--dry-run]
+  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini|codex] [--worker] [--dry-run]
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
@@ -13,13 +13,15 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
-                     Antigravity). Tasks tagged `needs-quiet` (no other GemRB may run) are never taken by an
+                     Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
   session.py gate [SLUG] [--build]   IN THE WORKTREE, before finish: run `harness.py --gate SLUG [--ds2]` for
                      every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
+                     A fail of a scenario main changed with a Stage A input after a seeded Stage A
+                     (buildstamp.seed_gap) rebuilds that game's Stage A (ab) once and gates it again.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
@@ -241,11 +243,13 @@ def need_main():
 
 
 def agent(opts):
-    """The calling harness: 'claude' (Claude Code), 'gemini' (Antigravity) or None (unknown: no task is skipped)."""
+    """Identify the caller. An explicit selection wins over inherited environment markers."""
     if opts.get('--agent'):
         return opts['--agent']
     if os.environ.get('CLAUDECODE'):
         return 'claude'
+    if os.environ.get('CODEX_THREAD_ID'):
+        return 'codex'
     if 'ANTIGRAVITY_AGENT' in os.environ or _launched_from_wsl():
         return 'gemini'
     return None
@@ -298,7 +302,7 @@ def set_in_progress(wt, slug):
 
 def start(args):
     opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
-                    choices={'--agent': ('claude', 'gemini')})
+                    choices={'--agent': ('claude', 'gemini', 'codex')})
     if '--task' in opts and '--new' in opts:
         usage('--task and --new exclude each other')
     dry = '--dry-run' in opts
@@ -634,11 +638,34 @@ def gate(args):
         cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--gate', slug] + ([] if g == 'ds1' else ['--' + g])
         print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
         if subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+            hit = _seed_gap_failed(lays[g])
+            if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
+                print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
+                      f'rebuilding Stage A ({_build_cmd(lays[g])} ab) and running the gate again', flush=True)
+                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab'],
+                                  cwd=paths.CHECKOUT).returncode:
+                    failed.append(f'{g} build')
+                    continue
+                print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
+                if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+                    continue
             failed.append(g)
     if failed:
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
     print(f'GATE {slug}: passed for {", ".join(games)}')
     finish_precheck(slug)
+
+
+def _seed_gap_failed(lay):
+    """The scenarios the last gate receipt of `lay` failed that buildstamp.seed_gap lists (main changed them with a
+    Stage A input after the seeded Stage A); [] when none, not seeded, or no receipt."""
+    import buildstamp
+    import receipt
+    try:
+        failed = json.load(open(receipt.receipt_file(lay.name), encoding='utf-8')).get('failed', [])
+    except (OSError, ValueError):
+        return []
+    return buildstamp.seed_gap_lines(failed, lay=lay)[1]
 
 
 def finish_precheck(slug):
@@ -742,7 +769,15 @@ def task_state_gate(slug, c):
 
 
 def selftest():
+    from unittest.mock import patch
     fails = []
+    with patch.dict(os.environ, {'CODEX_THREAD_ID': 'test'}, clear=True):
+        if agent({}) != 'codex' or agent({'--agent': 'gemini'}) != 'gemini':
+            fails.append('Codex detection and override')
+    for reserved in ('claude', 'gemini'):
+        with patch.dict(os.environ, {}, clear=True):
+            if agent({'--agent': 'codex'}) in (None, reserved):
+                fails.append('Codex exclusion for ' + reserved)
 
     def expect(name, text, ok, has=''):
         p = task_state_problem(text, 't')

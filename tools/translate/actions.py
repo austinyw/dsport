@@ -432,7 +432,9 @@ def _cell_shift(env, v, chunk, d):
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
-        env.pop(f'_callv{C.var_key(v, chunk)}', None)   # no longer the call's result (core.call_var_set)
+        vk = C.var_key(v, chunk)
+        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
@@ -951,7 +953,9 @@ def map_action(ins, env, chunk, ctx):
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
-                # back to Sender->Pos in GemRB's CreateCreatureCore
+                # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
+                # override behind the rest of the response: instances.self_create_first makes it plain when that is
+                # safe (transform-queue-order)
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
@@ -1220,7 +1224,8 @@ def ds2_set_allegiance(who, oid, a, ctx):
     """DS2 SET_ALLEGIANCE / SET_FIELD allegiance `a`: the EA, and the SPECIFIC faction mark DSCOMBAT's faction
     blocks test (core.ds2_specific; 0 clears an earlier faction). Like the EA, a template's mark is also mirrored in
     a GLOBAL (faction_var) that its CRE script applies (bafbuild.allegiance_blocks): it reaches every TRANSFORM/CLONE
-    copy, also one a TRANSFORM queues behind this action (GPL 97: ChangeSpecifics("DS224") runs before 224 exists)."""
+    copy, also one a TRANSFORM of another object queues behind this action (a self-TRANSFORM creates first:
+    instances.self_create_first)."""
     s = C.ds2_specific(a)
     acts = set_allegiance(who, oid, allegiance_ea(a, 'ds2'), ctx) + [f'ChangeSpecifics({who},{s})']
     if oid is not None and abs(oid) in ctx.templates:

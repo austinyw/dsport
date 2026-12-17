@@ -131,9 +131,10 @@ def area_reach(sid, game='ds1'):
         px = CONE_AIM
     elif shape == 'B':
         px = spells.explosion_radius(shape, size)
-    else:                               # a box: L long along the facing, W across it, one cell thick
+    else:                               # a box: L long along the facing, W across it, its thickness along
         width = spells.explosion_radius(shape, size)
-        other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
+        other = (width * spells.LINE_LENGTH if shape == 'L'
+                 else spells.DS2_WALL_THICKNESS[sid] * spells.PX_PER_SIXTEENTH)
         px = math.hypot(width, other) / 2
     return math.ceil(px / SEARCH_UNIT)
 

@@ -673,13 +673,16 @@ def _worker_build_dialog(args):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+            tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+                     (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+                     (0, True, True, True), (0, True, False, True))
             for cells in (True, False):    # as _build_one_serial
                 moot = None
                 try:
-                    for widen, collapse, forks in tries:
-                        if moot == (collapse, forks):
+                    for widen, collapse, forks, rand_cmp in tries:
+                        if moot == (collapse, forks, rand_cmp):
                             continue
+                        C.RAND_CMP = rand_cmp
                         b = DialogBuilder(rctx, name, widen, collapse)
                         b.fork_sets, b.cells = forks, cells
                         try:
@@ -687,7 +690,7 @@ def _worker_build_dialog(args):
                         except TooBig as ex:
                             if not forks or isinstance(ex, TooDeep):
                                 raise
-                            moot = (collapse, forks) if b.widen_moot else None
+                            moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                     break
                 except CellsTooBig:
                     continue
@@ -708,6 +711,7 @@ def _worker_build_dialog(args):
             status = 'recursion'
             msg = f'{name}: recursion limit'
         finally:
+            C.RAND_CMP = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
@@ -885,15 +889,19 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     C.WALKER_FACING = facing
     try:
-        # too big: retry with less path sensitivity, then without forking on text-free IFs, then
-        # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
-        tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+        # too big: retry with less path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50
+        # forked it into collapse=True), then without forking on text-free IFs, then without forking on
+        # SEARCH / RAND assignments (several independent flags fork 2^n variants)
+        tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+                 (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+                 (0, True, True, True), (0, True, False, True))
         for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-            moot = None              # (collapse, forks) of a too-big try the widen limit did not affect
+            moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
             try:
-                for widen, collapse, forks in tries:
-                    if moot == (collapse, forks):
+                for widen, collapse, forks, rand_cmp in tries:
+                    if moot == (collapse, forks, rand_cmp):
                         continue     # a lower widen limit would rebuild it identically and fail again
+                    C.RAND_CMP = rand_cmp
                     b = DialogBuilder(ctx, name, widen, collapse)
                     b.fork_sets, b.cells = forks, cells
                     try:
@@ -901,7 +909,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
                     except TooBig as ex:
                         if not forks or isinstance(ex, TooDeep):
                             raise
-                        moot = (collapse, forks) if b.widen_moot else None
+                        moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                 break
             except CellsTooBig:
                 continue
@@ -914,6 +922,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
+        C.RAND_CMP = True
         C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
