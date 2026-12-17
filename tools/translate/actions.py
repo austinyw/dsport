@@ -836,6 +836,16 @@ def map_action(ins, env, chunk, ctx):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
         return _addsub(ins, env, chunk, -1, ctx)
+    if factor := C.batch_factor(ins, chunk):
+        v = ins.args[0]
+        key = C.var_key(v, chunk)
+        name = C.var_name(v[1], v[2], chunk)
+        if isinstance(env.get(key), int):
+            env[key] *= factor
+            return [f'SetGlobal("{name}","GLOBAL",{env[key]})'], None
+        # Preserve the original unit price while adding four more copies.
+        return ([f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")']
+                + [f'AddGlobals("{name}","{MONEY_TMP}")'] * (factor - 1)), None
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)
