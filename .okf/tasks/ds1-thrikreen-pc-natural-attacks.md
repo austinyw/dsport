@@ -24,3 +24,6 @@ Agreed: an unarmed thri-kreen PC uses a per-race fist replacement carrying the c
 
 ## Done when
 A thri-kreen PC unarmed fights with 4 claw attacks of 1D4 (+STR) and the bite, as DS1 shows.
+
+## Note (agent, 2026-12-17)
+The fist item is now chosen by `fistweap.2da` (row = base value of stat 164, gemrb.ini `FistStat`; task [psionics-fist-stat-route](/tasks/psionics-fist-stat-route.md)). `DSPsionics._fist` writes that stat for every party member each pass (0 = `FIST`, 1 and 2 the psionic fists), so a per-race fist needs its own rows there and `_fist` has to pick them; a fist item put in the slot any other way is replaced by GemRB's `SetupFist`.

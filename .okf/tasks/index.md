@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at cb6c90db: **951** untranslated GPL sites (no change since bbf61781); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at 85653891: **951** untranslated GPL sites (no change since cb6c90db); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at c8f86679: **3520** untranslated GPL sites (-2 since 0e40bcef); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1240 of 1814 tasks done (+74 done, +23 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1241 of 1815 tasks done (+75 done, +24 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -71,7 +71,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
 * [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
-* [Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da](psionics-fist-stat-route.md) - The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power's 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power. (P6, M)
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
@@ -519,6 +518,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [A PC's plain fist does 1d2, as in DS, not the demo's 1d4](pc-fist-1d2.md) - The port's FIST.ITM is the GemRB demo's (1d4 crushing); DS's natural attack of an ordinary character is 1d2. Write FIST.ITM with DS's dice in both builds. (P6, S, from psionics-fist-stat-route)
 
 ### workflow
 * [Changing the disk space check should not ask for a full Stage A](diskspace-not-build-input.md) - tools/diskspace.py never shapes a build's output, but it counts as a Stage A input, so any edit to it costs a full rebuild of both games. (P4, S, from build-disk-space-preflight)
@@ -1484,6 +1486,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Chargen: let the player pick a PC voice set](pc-voice-choice-ui.md) - Women can have female1, female2 or female3 through a draft's voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"]. (P6, S)
 * [Promote both TRANSFORM follow-ups](promote-transform-followups.md) - Open both proposed TRANSFORM tasks at their current priority. (P6, S)
 * [Psionics: icon BAMs for the psionic power SPLs](psionic-power-icons.md) - The port's psionic SPLs carry no icon BAM (SetSpellIcon raises "BAM not found"), so the action bar's abilities chooser shows a slot box with the power's name instead of an icon. (P6, S)
+* [Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da](psionics-fist-stat-route.md) - The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power's 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power. (P6, M)
 * [Psionics: the power check (a fail pays half) and maintenance of kept-up powers](psionics-power-check-maintenance.md) - DSPsionics.py charges a power's full cost on every use; DS1 first rolls the power check (d20 against the power's score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out. (P6, M)
 * [Psionics: items that teach a power or raise its rank](psionics-power-items.md) - DS1's power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it. (P6, M)
 * [Psionics: power ranks in the power check](psionics-power-ranks.md) - DS1's power check adds the member's rank in the power (rank − 1; 1 when learned, +1 per extra learning from an item or level-up study, at most 30, saved as PSPP); the port counts every rank as 1. (P6, M)
