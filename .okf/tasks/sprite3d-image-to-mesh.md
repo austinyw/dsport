@@ -40,3 +40,7 @@ The comparison sheet exists, with the time and licence of each route, and a shor
 1. Install an image-to-3D node pack in ComfyUI? TRELLIS v1 (MIT) is the one that fits 16 GB VRAM; Hunyuan3D 2.x only if its licence terms allow your location. Report the node pack and model file names in [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md).
 2. Approve a thri-kreen concept sheet (A-pose, arms apart), so TRELLIS gets a clean input.
 3. Then promote [sprite3d-image-to-mesh-trellis-run](/tasks/sprite3d-image-to-mesh-trellis-run.md) and have ComfyUI running before a worker claims it.
+
+## Update (2026-12-17)
+- The ComfyUI concept sheets kept the mannequin look at every setting. Better input for question 2: `art/turnaround_sheets/ds1_00291_thrikreen_stocky.jpg` (hands on all four arms, like the sprite) or `ds1_00291_thrikreen_slim.jpg`. The user still has to pick one.
+- Question 1 is still open: `ComfyUI\custom_nodes` has no image-to-3D node pack (checked today).
