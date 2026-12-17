@@ -469,7 +469,7 @@ def task_brief(p, show=None):
     """Lines `session.py start` prints for the claimed task (task-file-read-share, 2026-12-11: the worker's own
     first whole read of its task file was 53% of task-file read tokens): the body without frontmatter and title,
     with reference sections (Context, Result, Findings, ...) and anything past BRIEF_CHARS cut to a one-line
-    `kb.py --section` pointer. Verifier sections are always printed in full."""
+    `kb.py --section` pointer. The sections workers.py sends a task back with (Verifier, Gate, Finish) are always printed in full."""
     lines = _read(p)
     if not lines:
         return []
@@ -487,12 +487,12 @@ def task_brief(p, show=None):
                 continue
         name = re.sub(r'\s*\(.*', '', lines[a].lstrip('#').strip()) if a in heads else ''
         size = sum(len(s) + 1 for s in body)
-        verifier = name.lower().startswith('verifier')
-        if a in heads and not verifier and (BRIEF_SKIP.match(name) or used + size > BRIEF_CHARS):
+        sent_back = name.lower() in ('verifier', 'gate', 'finish')
+        if a in heads and not sent_back and (BRIEF_SKIP.match(name) or used + size > BRIEF_CHARS):
             out.append(f'{lines[a].strip()}  [{b - a} lines cut: tools/kb.py --section {show}:{a + 1}]')
             continue
         res = next((k for k, s in enumerate(body) if RESULT.match(s)), None)   # an inline **Result ...** log
-        if res is not None and not verifier:
+        if res is not None and not sent_back:
             out += [s for s in body[:res] if s.strip()]
             out.append(f'{body[res][:60].strip()}...  [{len(body) - res} lines cut: '
                        f'tools/kb.py --section {show}:{a + res + 1}]')
@@ -601,11 +601,11 @@ def selftest():
         t = os.path.join(d, 't.md')
         with open(t, 'w', encoding='utf-8') as f:
             f.write('---\ntitle: T\n---\n# T\n**Opened:** x\n## Context\nc\n## Do\n- d\n## Done when\nw\n'
-                    '**Result (agent):** r\n- r2\n## Verifier\nv\n')
+                    '**Result (agent):** r\n- r2\n## Verifier\nv\n## Gate\n**Result** g\n')
         check(task_brief(t, 't.md')[1:], ['**Opened:** x', '## Context  [2 lines cut: tools/kb.py --section t.md:6]',
                                           '## Do', '- d', '## Done when', 'w',
                                           '**Result (agent):** r...  [2 lines cut: tools/kb.py --section t.md:12]',
-                                          '## Verifier', 'v'], 'task brief')
+                                          '## Verifier', 'v', '## Gate', '**Result** g'], 'task brief')
     facts = os.path.join(roots()['dsport'], 'engine', 'gemrb-facts.md')
     if os.path.isfile(facts):    # the PER_ENTRY gate on the real file (read-first-ui-mix-facts-misfire)
         # the misfire was the CaseSensitive line; since art-ui-panels (c491ee4a) the window-background /
