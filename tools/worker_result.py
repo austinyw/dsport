@@ -13,7 +13,8 @@ import re
 import sys
 
 OUTCOMES = ('done', 'needs-user', 'failed', 'parked', 'no-task', 'infra-error')
-VERIFY_CHECKS = ('check-done-when', 'check-scenarios', 'check-loosened', 'check-todo-delta', 'check-followups')
+VERIFY_CHECKS = ('check-done-when', 'check-scenarios', 'check-behavior', 'check-loosened', 'check-todo-delta',
+                 'check-followups')
 WORKER_KEYS = ('slug', 'outcome', 'why', 'proposed', 'consulted')
 VERIFIER_KEYS = VERIFY_CHECKS + ('verdict', 'reasons')
 SLUG = re.compile(r'[a-z0-9][a-z0-9._-]*', re.I)
