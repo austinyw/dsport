@@ -1,0 +1,19 @@
+---
+type: task
+title: 'Run builds, proofs and required gates from the supervisor using task metadata.'
+description: 'Run builds, proofs and required gates from the supervisor using task metadata.'
+status: draft
+task_state: open
+parent: workflow-improvement-plan
+priority: 2
+size: L
+depends_on: []
+touches: [tools/workers.py, tools/session.py]
+verify_none: Tooling and process changes only. Add focused automated checks when claimed.
+tags: [workflow, automation]
+generated:
+  by: codex
+  at: 2026-12-17T00:00:00Z
+---
+
+Run builds, proofs and required gates from the supervisor using task metadata.
