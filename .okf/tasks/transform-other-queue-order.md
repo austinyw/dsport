@@ -3,7 +3,7 @@ type: task
 title: 'TRANSFORM of another object races the response''s later actions on the new creature'
 description: 'A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender''s later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))).'
 status: draft
-task_state: proposed
+task_state: open
 parent: transform-queue-order
 priority: 6
 size: M
