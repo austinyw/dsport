@@ -315,11 +315,18 @@ def _norm_touch(x):
     return head.split('*')[0].rstrip('/')
 
 
-def touches_clash(a, b):
-    """True when two `touches` lists share a file or one contains the other as a directory."""
+def touches_overlap(a, b):
+    """The paths two `touches` lists share, sorted: the same entry, or the inner one when one contains the other as a
+    directory."""
     xs = [p for p in (_norm_touch(x) for x in a) if p]
     ys = [p for p in (_norm_touch(y) for y in b) if p]
-    return any(x == y or x.startswith(y + '/') or y.startswith(x + '/') for x in xs for y in ys)
+    return sorted({max(x, y, key=len) for x in xs for y in ys
+                   if x == y or x.startswith(y + '/') or y.startswith(x + '/')})
+
+
+def touches_clash(a, b):
+    """True when two `touches` lists share a file or one contains the other as a directory."""
+    return bool(touches_overlap(a, b))
 
 
 def plan(tasks, n):
