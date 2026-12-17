@@ -34,6 +34,7 @@ class Meter:
         self.seen = set()
         self.units = 0
         self.pending = time.monotonic()
+        self.calls_without_progress = 0
         self.total = 0
         self.completed = None
 
@@ -60,8 +61,12 @@ class Meter:
                 self.thread = event['thread_id']
                 if not re.fullmatch('[a-f0-9-]{36}', self.thread):
                     raise ValueError('invalid thread ID')
-            elif kind == 'item.started' and self.pending is None:
-                self.pending = now
+            elif kind == 'item.started' and event['item']['type'] == 'tool_call':
+                # The CLI can announce a call after its usage was already read.
+                # Allow that skew, but catch a frozen rollout if calls keep coming.
+                self.calls_without_progress += 1
+                if self.calls_without_progress > 1 and self.pending is None:
+                    self.pending = now
             elif kind == 'turn.completed':
                 self.completed = event.get('usage')
         if self.thread and not self.rollout:
@@ -69,6 +74,13 @@ class Meter:
             self.rollout = next(sessions.glob(f'*/*/*/rollout-*-{self.thread}.jsonl'), None)
         if self.rollout:
             for event in self.records(self.rollout):
+                # Model calls and their usage are ordered in the same file.
+                # Nested CLI events (command_execution, file_change, etc.) are
+                # tool work, possibly minutes after the model was charged.
+                if event.get('type') == 'response_item':
+                    item = event['payload']
+                    if item.get('type') in ('custom_tool_call', 'function_call') and self.pending is None:
+                        self.pending = now
                 if event.get('type') != 'token_usage_record':
                     continue
                 p = event['payload']
@@ -84,20 +96,24 @@ class Meter:
                     raise ValueError('missing response usage records')
                 self.seen.add(response)
                 self.pending = None
+                self.calls_without_progress = 0
         if self.cost >= self.budget:
             return 'USD limit'
         if len(self.seen) >= self.turns:
             return 'turn limit'
         if final and not self.seen:
             return 'no response usage'
+        if final and self.pending is not None:
+            return 'incomplete response usage'
         if final and self.completed and self.total < self.completed['input_tokens'] + self.completed['output_tokens']:
             return 'incomplete response usage'
         if self.pending is not None and now - self.pending > (30 if self.seen else 120):
             return 'missing live usage'
 
 
-def supervise(proc, prompt, out, turns, budget, role, log):
-    """Bound one exec process. Never accept a partial result as a verifier verdict."""
+def supervise(proc, prompt, out, turns, budget, role, log, progress=None):
+    """Bound one exec process. Never accept a partial result as a verifier verdict.
+    PROGRESS(responses, usd) gets each live sample."""
     meter = Meter(out, turns, budget)
     reason = None
     try:
@@ -108,6 +124,8 @@ def supervise(proc, prompt, out, turns, budget, role, log):
                 prompt = None
             final = proc.poll() is not None
             reason = meter.sample(final)
+            if progress:
+                progress(len(meter.seen), meter.cost)
             if reason or final:
                 break
     except Exception as exc:
@@ -152,6 +170,40 @@ def selftest():
         with rollout.open('a', encoding='utf-8') as f:
             f.write(record.replace('"one"', '"two"')[10:])
         assert meter.sample() == 'turn limit' and len(meter.seen) == 2
+        # w1-20261216-220314: a single model call edited a file, then ran
+        # the harness. A late command start used to restart the 30s timer.
+        with patch.object(time, 'monotonic', return_value=0) as clock:
+            rollout.write_text(record, encoding='utf-8')
+            meter = Meter(out, 220, 10)
+            assert meter.sample() is None
+            def emit(path, event):
+                with path.open('a', encoding='utf-8') as stream:
+                    print(json.dumps(event), file=stream)
+
+            call = dict(type='response_item', payload=dict(type='custom_tool_call'))
+            emit(rollout, call)
+            emit(rollout, json.loads(record.replace('"one"', '"two"')))
+            assert meter.sample() is None
+            for kind in ('tool_call', 'file_change', 'command_execution', 'mcp_tool_call'):
+                emit(out, dict(type='item.started', item=dict(type=kind)))
+                assert meter.sample() is None
+                clock.return_value += 3600
+                assert meter.sample() is None
+            assert len(meter.seen) == 2 and meter.units == 2 * price_units(usage)
+            # A new model request with no corresponding usage still times out.
+            emit(rollout, call)
+            assert meter.sample() is None
+            clock.return_value += 31
+            assert meter.sample() == 'missing live usage'
+            assert meter.sample(final=True) == 'incomplete response usage'
+            emit(rollout, json.loads(record.replace('"one"', '"three"')))
+            assert meter.sample() is None
+            for _ in range(2):
+                emit(out, dict(type='item.started', item=dict(type='tool_call')))
+            assert meter.sample() is None
+            clock.return_value += 31
+            assert meter.sample() == 'missing live usage'
+        out.write_text(start + '\n', encoding='utf-8')
         for role in ('worker', 'verifier'):
             for turns, budget, expected in ((1, 10, 'turn limit'), (220, .05, 'USD limit'),
                                             (220, 10, 'usage'), (220, 10, 'no response usage')):

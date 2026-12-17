@@ -71,12 +71,21 @@ GEAR_MATERIAL = [('bone', BONE), ('tooth', BONE), ('horn', BONE), ('staff', WOOD
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
 
 # hand weapons by (lower-case) name fragment, first match wins; DS1 names (IT1R survey, session 7)
-WEAPON_NAMES = [('dagger', DAGGER), ('blade', SMSWORD), ('pick', SMSWORD), ('glove', MACE),
+# A glove fights hand to hand (FIST: always proficient, no overlay). A pick is a hafted head, so the axe is its
+# nearest type. Soulcrusher is the Axe's IT1R row 22 with the Great Axe's sprite.
+FIST = 28                                          # itemtype.2da row FIST (weapon slot)
+WEAPON_NAMES = [('dagger', DAGGER), ('blade', SMSWORD), ('pick', AXE), ('glove', FIST), ('soulcrusher', AXE),
                 ('mace', MACE), ('club', MACE), ('hammer', MACE), ('shillelagh', MACE), ('broken', MACE),
                 ('great axe', AXE), ('axe', AXE), ('staff', STAFF), ('gythka', POLEARM), ('cahulak', POLEARM),
                 ('polearm', POLEARM), ('spear', SPEAR), ('sword', BGSWORD), ('draketooth', BGSWORD),
                 ('dragonsbane', BGSWORD), ('swiftbite', BGSWORD), ('dark flame', BGSWORD),
                 ('hornblade', BGSWORD), ('bloodwrath', BGSWORD)]
+
+# Weapon name fragments whose type has a gear model that is a different object (items3d-wrong-gear-model): they keep
+# the DS icon until they get a model. In hand, the hook and Striker (DS's Mace and Club rows) and the pick show their
+# type's overlay as a stand-in; a broken weapon shows none (a whole mace would look unbroken).
+NO_MODEL = ('broken', 'pick', 'hook', 'striker')
+NO_OVERLAY = ('broken',)
 
 # DS damage-type bits (+2) -> IE damage type (0x1C of the extended header)
 DS_BLUNT, DS_SLASH, DS_PIERCE = 0x08, 0x10, 0x20
@@ -317,10 +326,15 @@ def scroll_headers(sid, icon):
             (bytes(learn), [effect(147, 0, 0, timing=1, target=1, res=res)])]
 
 
+def overlay_code(itype, name):
+    """The ITM animation code: its type's, or '' for an item no overlay fits (NO_OVERLAY)."""
+    return '' if any(frag in name.lower() for frag in NO_OVERLAY) else ITM_CODE.get(itype, '')
+
+
 def gear_colours(itype, name):
     """Equip effects colouring the item's overlay part (GEAR_PART): its metal role by material, its leather role
     brown. [] for an item without an animation code."""
-    if itype not in ANIM_CODE:
+    if not overlay_code(itype, name) or itype not in ANIM_CODE:
         return []
     part = GEAR_PART.get(itype, 0x10)
     return [effect(7, metal_row(name), part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
@@ -340,8 +354,10 @@ _LOOKS = None
 
 
 def gear_look(itype, name):
-    """(gear model, look) whose renders draw this item, or None (no model: it keeps its DS icon)."""
+    """(gear model, look) whose renders draw this item, or None (no model, or NO_MODEL: it keeps its DS icon)."""
     global _LOOKS
+    if any(frag in name.lower() for frag in NO_MODEL):
+        return None
     if _LOOKS is None:
         idx = os.path.join(ITEM3D, 'index.json')
         _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
@@ -400,11 +416,11 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
 
 
 def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1,
-              unid=None, lore=0, usability=0, ground=None):
+              unid=None, lore=0, usability=0, ground=None, code=None):
     """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects].
     unid: (name_ref, desc_ref) shown while the item is unidentified (default: the identified ones); lore: the
     LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem). ground: the ground icon
-    (default: icon)."""
+    (default: icon). code: the animation code (default: the type's)."""
     hdr_len = 0x72
     ext_off = hdr_len
     fx_off = ext_off + 0x38 * len(exts)
@@ -412,7 +428,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
     struct.pack_into('<II8sIHI2s', hdr, 8, unid_name, name_ref, b'', flags, itype, usability,
-                     ITM_CODE.get(itype, '').encode())
+                     (ITM_CODE.get(itype, '') if code is None else code).encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
     struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(ground or icon), weight,
@@ -457,7 +473,6 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
     return '\n'.join(lines)
 
 
-FIST = 28                                          # itemtype.2da row FIST (weapon slot)
 WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
 
 METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
@@ -701,7 +716,8 @@ def convert(game, records, out_dir, strref, report=None):
             lore = min(100, LORE_PER_PLUS * rec['bonus'])
         itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
                         int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack,
-                        unid=unid, lore=lore, usability=usability, ground=ground)
+                        unid=unid, lore=lore, usability=usability, ground=ground,
+                        code=overlay_code(itype, name))
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
