@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1168 of 1794 tasks done (+2 done, +3 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1168 of 1793 tasks done (+2 done, +2 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -18,7 +18,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [.okf/project/task-workflow.md](verifier-require-all-checks.md) - .okf/project/task-workflow.md (P1, S)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Build a live status command showing task, phase, wait reason, usage, builds and tests for every work](worker-live-status.md) - Build a live status command showing task, phase, wait reason, usage, builds and tests for every worker. (P1, M)
-* [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L)
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
@@ -27,7 +26,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Bind proof receipts to game, test driver, scenario and build identities.](prove-build-identity.md) - Bind proof receipts to game, test driver, scenario and build identities. (P2, M)
 * [Flag removed expectations and increased timeouts in changed scenarios for verifier review.](scenario-assertion-diff.md) - Flag removed expectations and increased timeouts in changed scenarios for verifier review. (P2, M)
 * [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
-* [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Cache individual dialog translations with dependency and side-effect tracking. (P2, L)
 * [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M)
@@ -553,6 +551,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Blocked (waiting on another task or on worker runs)
 
+* [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L) - waits for [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md)
+* [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Implement the content-addressed dialog job cache (DS_TRANSLATE_CACHE=off|on|verify, default off) to the rules of the cache design. (P2, L) - waits for [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md)
 * [Difficulty: some enemies carry healing fruit on Hideous](difficulty-hideous-enemy-fruit.md) - On Hideous, give some enemies healing fruit (the DS potions) so tactic 9 of difficulty-smarter-enemies-more-build (eat or drink a heal item when hurt) has items to use. DS1 and DS2; other levels unchanged. (P5, M) - waits for [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md)
 * [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
 * [DS2 sub-areas: what stays in the whole region areas](ds2-submap-region-remainder.md) - Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0). (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
@@ -581,7 +581,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M, from translation-incremental-cache-design)
 * [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S, from translation-incremental-cache-design)
-* [Cache Stage A dialog job results](translation-result-cache.md) - Implement the content-addressed dialog job cache (DS_TRANSLATE_CACHE=off|on|verify, default off) to the rules of the cache design. (P2, L, from translation-incremental-cache-design)
 
 ## Done
 
