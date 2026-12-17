@@ -361,7 +361,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
             print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
-                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
+                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes or cycling ranges keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
             buildslots.phase('stores-journal')
             # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
