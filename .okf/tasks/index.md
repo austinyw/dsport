@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1159 of 1758 tasks done (+17 done, +15 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1160 of 1759 tasks done (+18 done, +16 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -634,6 +634,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Record the seven Codex integration tasks](codex-plan.md) - Record the seven Codex integration tasks for dsport. (P2, S)
 * [Detect Codex and test task restrictions](codex-session-support.md) - Detect Codex and test task restrictions for dsport. (P2, S)
 * [Report Codex token usage and available costs](codex-usage.md) - Report Codex token usage and available costs for dsport. (P2, S)
+* [Use automatic approval review for Codex and stop on permission failures](codex-worker-claims.md) - Headless Codex sessions cannot ask a human to approve Git claim lock creation. Repeated NO-TASK sessions waste usage. (P2, S)
 * [Bound Codex workers and verifiers by model responses and list-price spend](codex-worker-limits.md) - User request after the first headless run. Enforce both limits with and without --once. (P2, M)
 * [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
 * [Verify signed worktrees and hidden game gates for both games](codex-workflow-check.md) - Verify signed worktrees and hidden game gates for both games for dsport. (P2, S)
