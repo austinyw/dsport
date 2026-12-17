@@ -5,7 +5,8 @@
   "base_fails": {
     "'DI00702': 'DIXBWO'": "main shows the javelins and Chatchkas as bows, darts, nets and thrown daggers as chatkchas, the long swords, polearms and rock as shortswords",
     "'DI00702': (15, 'BW', 104)": "main types them so too, with those overlays and proficiencies",
-    "'DI00735': 137": "main takes the Net's effect id for its stack size"
+    "'DI00735': 137": "main takes the Net's effect id for its stack size",
+    "(104, 1, 4)": "main wields the Javelin with the bow proficiency"
   },
   "start": {
     "area": "D2RG32",
@@ -54,20 +55,14 @@
       "label": "stack sizes"
     },
     {
-      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00702', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI00702' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nprint('combat', GemRB.GetCombatDetails(1, 0))",
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00702', slot)\nGemRB.SetEquippedQuickSlot(1, 0)\nd = GemRB.GetCombatDetails(1, 0)\nprint('combat', d)\ngot = (d['Proficiency'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert got == (106, 1, 4), got",
       "time": 1000,
-      "label": "Player1 wields the Javelin"
+      "label": "Player1 wields the Javelin: thrown-weapon proficiency, 1d4"
     },
     {
-      "shot": "hold_di00702"
-    },
-    {
-      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00601', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI00601' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nprint('combat', GemRB.GetCombatDetails(1, 0))",
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00601', slot)\nGemRB.SetEquippedQuickSlot(1, 0)\nd = GemRB.GetCombatDetails(1, 0)\nprint('combat', d)\ngot = (d['Proficiency'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert got == (99, 1, 10), got",
       "time": 1000,
-      "label": "Player1 wields the Trikal"
-    },
-    {
-      "shot": "hold_di00601"
+      "label": "Player1 wields the Trikal: polearm proficiency, 1d10"
     }
   ]
 }
