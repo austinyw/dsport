@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ce4e651d: **951** untranslated GPL sites (no change since 61d6bc10); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1193 of 1799 tasks done (+27 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1194 of 1799 tasks done (+28 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
@@ -628,6 +627,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Require every verifier check before a pass is merged](verifier-require-all-checks.md) - workers.py merges a verifier pass only when all five check lines are answered and none failed. (P1, S)
 * [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
+* [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Build a live status command showing task, phase, wait reason, usage, builds and tests for every work](worker-live-status.md) - Build a live status command showing task, phase, wait reason, usage, builds and tests for every worker. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
