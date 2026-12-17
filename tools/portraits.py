@@ -5,7 +5,9 @@ the portrait id the dialog opcodes pass. DS1: 112 chunks, 32x32 RLE, rows stored
 upside-down, so flipped here). DS2: 178 chunks, 72x72 PLNR. Palettes: DS1 GPLDATA PAL 1, DS2 RGN001 PAL 1
 (the same choice as dump_assets.py).
 
-Output per portrait, nearest-neighbour upscaled per the art decision (3x):
+Output per portrait, nearest-neighbour upscaled per the art decision (3x) or Lanczos-resized from an
+optional local override image in art/portraits/{ds1,ds2}/ (gitignored; override root can also be set via
+$DS_PORTRAITS; falls back to the main checkout's art/portraits/ when building in a worktree):
   D1Pnnn{L,M,S}.bmp / D2Pnnn{L,M,S}.bmp   L = 3x, M = 2x, S = original size; nnn = PORT chunk id
   pictures.2da                          one row per portrait base name (native GemRB chargen table,
                                         bg2 GUICG12 reads it and appends L/M/S)
@@ -17,9 +19,60 @@ Usage: portraits.py <out override dir> [DS1 dir] [DS2 dir]; a missing install is
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from gff import GFF, game_file
-import dsimg
+import dsimg, paths
 
 SIZES = (('L', 3), ('M', 2), ('S', 1))
+OVERRIDE_EXTS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
+PREFIX_SUBDIR = {'D1P': 'ds1', 'D2P': 'ds2'}
+
+
+def _override_dir(prefix, override_root=None):
+    """Directory of optional local painted portraits for `prefix` (D1P -> ds1, D2P -> ds2), or None."""
+    sub = PREFIX_SUBDIR.get(prefix.upper())
+    if not sub:
+        return None
+    if override_root is not None:
+        return os.path.join(override_root, sub) if override_root else None
+    env = os.environ.get('DS_PORTRAITS')
+    if env is not None:
+        return os.path.join(os.path.abspath(env), sub) if env.strip() else None
+    for base in (paths.CHECKOUT, paths.MAIN):
+        cand = os.path.join(base, 'art', 'portraits', sub)
+        if os.path.isdir(cand):
+            return cand
+    return None
+
+
+def _override_index(ov_dir):
+    """Map portrait chunk id (int) -> path for `<id>.<ext>` files (00001.jpg, 001.png, 1.png), ignoring *_alt*."""
+    if not ov_dir or not os.path.isdir(ov_dir):
+        return {}
+    by_id = {}
+    ext_rank = {e: idx for idx, e in enumerate(OVERRIDE_EXTS)}
+    for fname in sorted(os.listdir(ov_dir)):
+        stem, ext = os.path.splitext(fname)
+        ext_l = ext.lower()
+        if ext_l not in ext_rank or not stem.isdigit():
+            continue
+        pid = int(stem)
+        path = os.path.join(ov_dir, fname)
+        prev = by_id.get(pid)
+        if prev is None or ext_rank[ext_l] < prev[0]:
+            by_id[pid] = (ext_rank[ext_l], path)
+    return {pid: p for pid, (_, p) in by_id.items()}
+
+
+def _load_override(path):
+    """Open an override image as RGB, center-cropping to square if non-square."""
+    from PIL import Image
+    with Image.open(path) as raw:
+        im = raw.convert('RGB')
+    if im.width != im.height:
+        side = min(im.width, im.height)
+        left = (im.width - side) // 2
+        top = (im.height - side) // 2
+        im = im.crop((left, top, left + side, top + side))
+    return im
 
 
 def _first_frame(chunk):
@@ -29,13 +82,16 @@ def _first_frame(chunk):
     return f
 
 
-def extract(game_dir, prefix, out):
+def extract(game_dir, prefix, out, override_root=None):
     """Write <prefix>nnn{L,M,S}.bmp for every PORT chunk; return the base names written."""
     from PIL import Image
     gpl = GFF(game_file(game_dir, 'GPLDATA.GFF'))
     ds2 = os.path.exists(game_file(game_dir, 'OBJEX.GFF'))
     pal_src = GFF(game_file(game_dir, 'RGN001.GFF')) if ds2 else gpl
     pal = dsimg.palette(pal_src.get('PAL ', 1))
+    ov_dir = _override_dir(prefix, override_root)
+    ov_index = _override_index(ov_dir)
+    overridden = 0
     names = []
     for i in sorted(gpl.types.get('PORT', {})):
         try:
@@ -43,11 +99,20 @@ def extract(game_dir, prefix, out):
         except Exception as e:
             print(f'  {prefix} PORT {i}: skipped ({e})')
             continue
-        im = f.to_image(pal, transparent=None).convert('RGB')
+        ov_path = ov_index.get(i)
+        if ov_path:
+            im = _load_override(ov_path)
+            resample = Image.Resampling.LANCZOS
+            overridden += 1
+        else:
+            im = f.to_image(pal, transparent=None).convert('RGB')
+            resample = Image.NEAREST
         base = f'{prefix}{i:03d}'
         for suffix, k in SIZES:
-            im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, base + suffix + '.bmp'))
+            im.resize((f.w * k, f.h * k), resample).save(os.path.join(out, base + suffix + '.bmp'))
         names.append(base)
+    if overridden:
+        print(f'portraits: {prefix} {overridden}/{len(names)} overridden from {ov_dir}')
     return names
 
 

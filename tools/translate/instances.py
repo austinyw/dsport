@@ -31,7 +31,7 @@ KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()
 ONE_TICK = {
     'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
     'AddGlobals', 'GlobalSubGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-    'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken',
+    'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal',
     'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
 }
 DEFER_DIRECT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|OpenDoor|CloseDoor)\(')
@@ -69,7 +69,34 @@ def repeated_allegiance(s, last):
     return False
 
 
-def _is_deferrable(s, multi_vars, has_dialog=False):
+READ_VAR = re.compile(r'\b(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+READ_OBJ = re.compile(r'\b(Allegiance|Specifics)\(("?)(\w+)\2,')
+WRITE_KIND = {'SetGlobal': 'var', 'ChangeEnemyAlly': 'Allegiance', 'ChangeSpecifics': 'Specifics'}
+
+
+def _guard_reads(trig_lines, stem):
+    """What a block's condition reads: ('var', name) for a variable, ('Allegiance'|'Specifics', name) for
+    an object's allegiance or specifics (`Myself` is the creature's own name), ('obj', name) for any other
+    quoted name (a door's state)."""
+    reads = set()
+    me = stem.upper() if re.match(r'^DS\d+$', stem, re.I) else None
+    for t in trig_lines:
+        reads.update(('var', v) for v in READ_VAR.findall(t))
+        for kind, _, obj in READ_OBJ.findall(t):
+            reads.add((kind, me if obj == 'Myself' and me else obj))
+        reads.update(('obj', v) for v in VAR_NAME.findall(t))
+    return reads
+
+
+def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
+    # A write to something the block's own condition reads stays inline: deferred to an atom it can
+    # be queued behind an earlier atom's non-instant action (DestroySelf, Attack) and land a pass
+    # late, so the block matches again and repeats its inline actions (task
+    # instances-atoms-queued-guard-writes).
+    if reads and (DEFER_DIRECT.match(s) or DEFER_GLOBAL.match(s)):
+        m = VAR_NAME.search(s)
+        if m and (WRITE_KIND.get(s.split('(')[0], 'obj'), m.group(1)) in reads:
+            return False
     if DEFER_DIRECT.match(s):
         if has_dialog and s.startswith(('OpenDoor(', 'CloseDoor(')):
             return False
@@ -154,11 +181,12 @@ def _factor_baf(text, counts, stem):
                 if m:
                     var_counts[m.group(1)] += 1
         multi_vars = {v for v, c in var_counts.items() if c > 1}
-        block_info[idx] = (safe, deduped, multi_vars, has_dialog)
+        reads = _guard_reads(btrig, stem)
+        block_info[idx] = (safe, deduped, multi_vars, has_dialog, reads)
         if safe:
             seen_in_block = set()
             for a in real:
-                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog):
+                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog, reads):
                     seen_in_block.add(a)
                     occ[a].add(idx)
 
@@ -182,7 +210,7 @@ def _factor_baf(text, counts, stem):
                 out.extend(part[1])
             else:
                 _, btrig, rhdr, _, end_line = part
-                _, deduped, _, _ = block_info[idx]
+                deduped = block_info[idx][1]
                 out.extend(btrig)
                 out.append(rhdr)
                 for line in deduped:
@@ -234,7 +262,7 @@ def _factor_baf(text, counts, stem):
             out.extend(helpers)
             inserted = True
         _, btrig, rhdr, _, end_line = part
-        safe, deduped, multi_vars, has_dialog = block_info[idx]
+        safe, deduped, multi_vars, has_dialog, reads = block_info[idx]
         out.extend(btrig)
         out.append(rhdr)
         if not safe:
@@ -252,7 +280,7 @@ def _factor_baf(text, counts, stem):
                     out.append(line)
                     continue
                 ps = factored_map.get(s)
-                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog):
+                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog, reads):
                     vi, bit = atom_slot[ps]
                     masks[vi] |= bit
                     continue
@@ -263,8 +291,42 @@ def _factor_baf(text, counts, stem):
     return '\n'.join(out)
 
 
+SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
+OVERRIDE_ON = re.compile(r'^\s*ActionOverride\("DS(\d+)",(?:CreateCreatureObjectOffset|DestroySelf)\(')
+
+
+def self_create_first(text, counts, stem):
+    """A TRANSFORM of the script's own object (actions.py: ActionOverride on the sender, which GemRB appends to
+    the sender's own queue, behind the rest of the response) -> the plain CreateCreatureObjectOffset, so the new
+    creature exists for the response's later actions on it (GPL 97 in DS280.baf: ChangeEnemyAlly/ChangeSpecifics
+    on DS224; task transform-queue-order). Only when the object is placed once (a multiply placed one keeps the
+    override, which this pass repeats for its other instances) and the new name is not itself replaced or removed
+    in that response (DS365 -> 366 while 366 -> 501: a later ActionOverride("DS366",DestroySelf()) must still find
+    the old 366, not the new one) or the sender's own name (DS139 -> 139)."""
+    m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
+    if not m or int(m.group(1)) in counts or 'CreateCreatureObjectOffset("D1C' not in text:
+        return text
+    own = int(m.group(1))
+    lines = text.split('\n')
+    start = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith('RESPONSE #'):
+            start = i + 1
+        elif s == 'END' and start is not None:
+            resp = range(start, i)
+            touched = {int(o.group(1)) for j in resp for o in [OVERRIDE_ON.match(lines[j])] if o}
+            for j in resp:
+                c = SELF_CREATE.match(lines[j])
+                if c and int(c.group(2)) == own and int(c.group(4)) not in touched | {own}:
+                    lines[j] = c.group(1) + c.group(3)
+            start = None
+    return '\n'.join(lines)
+
+
 def expand_text(text, counts, kind, stem=''):
     if kind == 'baf':
+        text = self_create_first(text, counts, stem)
         factored = _factor_baf(text, counts, stem)
         if factored is not None:
             return factored

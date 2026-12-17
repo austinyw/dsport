@@ -97,6 +97,12 @@ LORE_PER_PLUS = 25
 # (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
 # preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
 WIZARD_SCROLL = 96
+# DS1 psionic power items (task psionics-power-items; psionics.md "Items", 91F7:03D0): IT1R row 99, special 6, the
+# quantity is the power's SPIN id (11 records 1419-1430). Read, one teaches its power at rank 1 or raises a known one
+# a rank, and is used up. The port types them as potions (POTION, so the inventory offers Use) and lists them in
+# DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
+POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
+PSI_IDS = range(139, 173)
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -218,7 +224,32 @@ def item_type(bt, name):
 
 
 def launcher_of(t):
-    return {ARROW: 1, BOLT: 2, BULLET: 3}.get(t, 0)
+    """The ammo type number of an ammo or launcher item type: 1 arrow (bow), 2 bolt (crossbow), 3 bullet (sling).
+    Ammo headers store it as the launcher they need (0x10), and both store it as their arrow/bolt/bullet
+    qualifier word (0x32-0x36), which GemRB's FindRangedProjectile matches between launcher and quiver."""
+    return {ARROW: 1, BOLT: 2, BULLET: 3, BOW: 1, XBOW: 2, SLING: 3}.get(t, 0)
+
+
+def uses_ammo(bt):
+    """A launcher: a missile weapon with the ammo bit (IT1R / 'ALL ' 4 equip 0x08). Only the bows have it, in both
+    games; slings (equip 0x02) are self-contained and neither game has bullets or bolts."""
+    return bt.placement == 12 and bool(bt.equip & 0x08)
+
+
+def launcher_dice(types, records):
+    """{ammo number: (sides, dice, damage bits)} of the launchers that fire it. A shot's damage dice are the
+    launcher's: DSUN's damage routine (DS2 ovr4 file 0x5CE80) reads sides/dice/bonus from the one item type it is
+    given, the attack item, which for a missile attack is the hand item (0x5D73B; DS1 612E:234A), never the ammo.
+    GemRB rolls the ammo header's dice, so the ammo header carries the launcher's (every bow is 1d8)."""
+    out = {}
+    for r in records:
+        bt = types[r['item_index']] if 0 <= r['item_index'] < len(types) else None
+        if bt is None or bt.scenery or not uses_ammo(bt) or not bt.is_weapon:
+            continue
+        n = launcher_of(item_type(bt, r['name'] or r['base_name'] or ''))
+        out.setdefault(n, (bt.sides, bt.dice, bt.dmg_bits))
+        assert out[n][:2] == (bt.sides, bt.dice), f'launchers of ammo {n} differ in dice: {r["name"]}'
+    return out
 
 
 def icon_frame(chunk):
@@ -252,6 +283,22 @@ def scroll_spell(game, rec):
         return None
     sid = rec['quantity']
     return sid if sid in spells.SPELLS and spells.SPELLS[sid][1] == spells.WIZARD else None
+
+
+def power_item(game, rec):
+    """The DS1 psionic power id a power item teaches, or None."""
+    if getattr(game, 'ds2', False) or rec['item_index'] != POWER_ITEM or rec['quantity'] not in PSI_IDS:
+        return None
+    return rec['quantity']
+
+
+def power_header(pid, icon):
+    """The Use header of a power item: on the user (GUIINV.py handles the inventory's Use itself; a raw use gives
+    the power, opcode 171) once, then the item vanishes."""
+    use = bytearray(ext_header(3, 3, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    use[0x0C] = 5                                            # the user
+    struct.pack_into('<HH', use, 0x22, 1, 1)                 # 1 charge, the item vanishes when used
+    return bytes(use), [effect(171, 0, 0, timing=1, target=1, res=f'DSPS{pid}')]
 
 
 def scroll_headers(sid, icon):
@@ -334,19 +381,20 @@ def write_render_bams(out_dir, gear, look):
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
-               icon=b'', proj=None, qualifier=None):
-    """Extended header (0x38 bytes). `launcher` (0x0e) is the launcher an ammo header needs; the arrow/bolt/bullet
-    words (0x32) default to it, and a launcher's own header passes `qualifier` (the ammo it fires): GemRB matches
-    a launcher to its quiver by these words (ITMImporter ProjectileQualifier; a bow with none counts as a crossbow)."""
-    q = launcher if qualifier is None else qualifier
+               icon=b'', proj=None, qualifier=None, charges=0, depletion=0):
+    """Extended header (0x38 bytes). launcher: the launcher an ammo header needs (0x10); qualifier: the
+    arrow/bolt/bullet word set (1/2/3; default = launcher). A launcher (kind 4) needs its qualifier: GemRB 0.9.5
+    ITMImporter turns none on a bow header into bolts (PST's Nordom hack)."""
+    if qualifier is None:
+        qualifier = launcher
     if proj is None:
         # 1 = no projectile; a missile fires the port's weapon projectile (projectl.ids value + 1), not row 1
         proj = 1 if kind == 1 else spells.WEAPON_PRO[1] + 1
     h = struct.pack('<BBBB8sBBHBBBBhBBBBhHHHHHIH', kind, 0, location, 0, icon, 1 if kind != 4 else 1, 0,
                     max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
-                    0, 0, flags, proj)
+                    charges, depletion, flags, proj)
     h += struct.pack('<HHH', 34, 33, 33)                     # melee animation % overhand/backhand/thrust
-    h += struct.pack('<HHH', 1 if q == 1 else 0, 1 if q == 2 else 0, 1 if q == 3 else 0)
+    h += struct.pack('<HHH', 1 if qualifier == 1 else 0, 1 if qualifier == 2 else 0, 1 if qualifier == 3 else 0)
     assert len(h) == 0x38, len(h)
     return h
 
@@ -388,7 +436,10 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
         sname, _, slvl = spells.SPELLS[scroll_sid][:3]
         lines.append(f'Spell: {sname} (Level {slvl} Wizard)')
         lines.append('Usable only by: Preserver')
-    if bt.is_weapon:
+    if bt.placement == 11 and launcher_of(itype):          # ammo: a shot uses the launcher's damage (launcher_dice)
+        lines.append({ARROW: 'Ammunition for: Bow', BOLT: 'Ammunition for: Crossbow',
+                      BULLET: 'Ammunition for: Sling'}[itype] + " (the launcher's damage)")
+    elif bt.is_weapon:
         bonus = bt.mod + rec['bonus'] + material_damage(bt, rec)
         lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
                      + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
@@ -429,6 +480,12 @@ BREAK_ROLL = 20                                    # 1 on 1d20
 BROKEN_WEAPON = {False: 1210, True: 13999}         # ds2 -> the game's Broken Weapon record
 BREAK_TABLE = 'dsbreak'
 BREAK_MESSAGE = "<DSBRKPC>'s <DSBRKITEM> shatters!"
+
+# DS1 refuses an item move that would take the receiving PC's load above their STR max press (task ds-carry-refusal;
+# DSUN.EXE module 24, DGROUP 0x19b0). GemRB has no such check and GUIScript cannot read an item's weight, so
+# dscarry.2da gives DSCarry.py each item's ITM weight (the one IE_ENCUMBRANCE sums) and the message strref.
+CARRY_TABLE = 'dscarry'
+CARRY_MESSAGE = 'Too heavy a load to carry'
 
 
 def breakable(bt, rec, ds2):
@@ -537,6 +594,9 @@ def convert(game, records, out_dir, strref, report=None):
     ds2 = bool(getattr(game, 'ds2', False))
     renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    weights = {}                                             # item resref -> ITM weight (lb)
+    powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
+    shot = launcher_dice(types, records)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
         if bt is None or bt.scenery:
@@ -564,6 +624,9 @@ def convert(game, records, out_dir, strref, report=None):
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
+        pid = power_item(game, rec)
+        if pid is not None:
+            itype = POTION
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
         priceless = rec['value'] in PRICELESS
@@ -576,23 +639,37 @@ def convert(game, records, out_dir, strref, report=None):
             flags |= 0x40                                    # magical
         dmg_type = IE_DAMAGE.get(bt.dmg_bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
         exts = []
-        if bt.is_weapon:
-            hit = weapon_to_hit(bt, rec)
+        launcher = launcher_of(itype)
+        ammo = bt.placement == 11 and launcher in shot       # DS1 ammo has no weapon bits, DS2's has 0x02
+        hit_fx = []
+        if bt.is_weapon or ammo:
+            # a shot's to-hit and damage are the launcher's only (DS1 612E:1359, DS2 ovr4 0x5C6FA / 0x5CE80: the
+            # attack item is the hand slot's; the ammo, found by 612E:1FCF / ovr4 0x5D3BA, sets only the magic
+            # level): ammo gets no to-hit or damage bonus, and the launcher's dice (GemRB rolls the ammo header's
+            # and adds the launcher header's bonuses)
+            hit = 0 if ammo else weapon_to_hit(bt, rec)
             bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
             hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
-            dmg = bt.mod + rec['bonus'] + material_damage(bt, rec)
-            launcher = launcher_of(itype)
-            if bt.placement == 11:                           # ammo: fired from a launcher
-                kind, rng, eflags = 2, bt.range, 0
-            elif bt.placement == 12 and bt.equip & 0x08:     # launcher (uses ammo)
-                kind, rng, eflags = 4, bt.range, 0
+            dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
+            sides, dice = bt.sides, bt.dice
+            qualifier = 0
+            if ammo:                                         # fired from a launcher
+                sides, dice, bits = shot[launcher]
+                dmg_type = IE_DAMAGE.get(bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
+                kind, rng, eflags, qualifier = 2, bt.range, 0, launcher
+            elif uses_ammo(bt):                              # launcher: its qualifier finds the quivered ammo
+                kind, rng, eflags, qualifier = 4, bt.range, 0, launcher
+                launcher = 0
             elif bt.placement == 12:                         # thrown or self-contained missile weapon
                 kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
+                launcher = 0                                 # needs no launcher (a sling without the ammo bit)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
-            ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, dmg, dmg_type,
-                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon),
-                            qualifier={BOW: 1, XBOW: 2, SLING: 3}.get(itype, 0) if kind == 4 else None)
+            # ammo: 1 charge, removed silently when used up (CHG_NOSOUND); GemRB's Item::UseCharge never depletes a
+            # header with 0 charges, and on a stack it counts the stack (Usages[0]), so each shot uses one arrow
+            ex = ext_header(kind, 1, rng, sides, dice, bonus, dmg, dmg_type,
+                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon), qualifier=qualifier,
+                            charges=1 if ammo else 0, depletion=2 if ammo else 0)
             brk = kind == 1 and breakable(bt, rec, ds2)
             exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else []))
             if brk:
@@ -605,9 +682,15 @@ def convert(game, records, out_dir, strref, report=None):
             name = f'Scroll: {spells.SPELLS[sid][0]}'
             usability = rules.PRESERVER_ONLY_USE
             exts += scroll_headers(sid, F.resref(icon))
+        if pid is not None:
+            exts.append(power_header(pid, F.resref(icon)))
+            powers[itm_name(rdff)] = f'DSPS{pid}'
         ac = armour_ac(bt, rec)
-        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + (hit_fx if bt.is_weapon else [])
+        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
+        if pid is not None:
+            text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
+                    + text)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
         unid, lore = None, 0
@@ -622,6 +705,7 @@ def convert(game, records, out_dir, strref, report=None):
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
+        weights[res] = int(round(weight10 / 10))
         rows.append((res, rec['item_index'], bt.legal_class, rec['special'], rec['value'], name))
     # sidecar for later class rules (DS legal-class mask, special class, original value)
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
@@ -629,6 +713,10 @@ def convert(game, records, out_dir, strref, report=None):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
+    write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
+    if powers:
+        lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     if report:
         os.makedirs(os.path.dirname(report), exist_ok=True)
         with open(report, 'w', encoding='utf-8', newline='\n') as f:
@@ -644,3 +732,12 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
     open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+
+
+def write_carry_table(out_dir, weights, msg_ref):
+    """dscarry.2da for DSCarry.py: one row per item with a weight (WEIGHT in lb, as in its ITM), then the row
+    MESSAGE (the TLK string of DS1's refusal)."""
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
+    lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
+    lines.append(f'{"MESSAGE":<10}{msg_ref}')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')

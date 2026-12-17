@@ -22,6 +22,7 @@ SLOTS = {"ds1": ((108, 169, 239), (69, 135)),  # dialogui.LOOT_SLOTS: slot colum
 GOLD_H = 20                                    # the gold label over the backpack scroll bar
 DONE_H = 24                                    # the Done button under the backpack scroll bar
 GOLD, WEIGHT, LIMIT = 0x10000036, 0x10000045, 0x10000046
+BACKPACK = 54                                  # the demo's backpack icon (the encumbrance labels' parent)
 _orig = {}
 
 
@@ -65,9 +66,11 @@ def Dress(win):
 	lab = win.GetControl(GOLD)
 	if lab:
 		lab.SetFrame({"x": col, "y": top, "w": colw, "h": 16})   # the full column: 5000 needs it
-	# hidden: the container type icon (no room) and the encumbrance labels (Container.py gives them the
-	# NUMBER font, which draws nothing here); DS2's loot window shows neither
-	for cid in (50, WEIGHT, LIMIT):
+	# hidden: the container type icon (no room), the backpack icon (54: Container.py shades it when the
+	# backpack is full; left in place it lay over the pile frame's top bar, above the scroll bar) and the
+	# encumbrance labels (Container.py gives them the NUMBER font, which draws nothing here); DS2's loot
+	# window shows none of them
+	for cid in (50, BACKPACK, WEIGHT, LIMIT):
 		c = win.GetControl(cid)
 		if c:
 			c.SetVisible(False)
