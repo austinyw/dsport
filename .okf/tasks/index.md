@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 61d6bc10: **951** untranslated GPL sites (no change since 39c31bc8); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1190 of 1798 tasks done (+24 done, +7 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1191 of 1799 tasks done (+25 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
@@ -556,6 +555,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### upstream
 * [Upstream: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge.md) - On GemRB master Selectable::IsOverCircle leaves out the left column and top row of the search-map tile a circle-size-1 actor stands on, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there. (P5, S, from master-dialog-start)
 
+### workflow
+* [Refuse a build early when the drive has too little free space](build-disk-space-preflight.md) - Builds check free disk space before they start, and say which worktrees hold the space, instead of failing halfway on a full drive. (P2, S, from build-stage-timing-breakdown)
+
 ### other
 * [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M, from translation-incremental-cache-design)
@@ -589,6 +591,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 baseline regression: dialog_self_move now fails on main](baseline-regression-2026-12-15-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: dlg-token-replies-unset. (P1, S)
 * [DS2 baseline regression: ds2_level1_priest_effects now fails on main](baseline-regression-2026-12-16-1.md) - main's DS2 baseline lost 1 scenario(s) that passed before; merged since: ship-hide-light-unsigned-wrap, portraits-local-override. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
+* [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
