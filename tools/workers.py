@@ -52,6 +52,7 @@ Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, wri
 is the result), work/worker-logs/summary.log and phases-<start>-<pid>.log (each worker's phases, heartbeats and
 last progress, kept after the run: worker_status.py --history).
 """
+import contextlib
 import json
 import math
 import os
@@ -65,9 +66,11 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
+import buildlock  # noqa: E402
 import codex_limits  # noqa: E402
 import mainbuild  # noqa: E402
 import receipt  # noqa: E402
+import resources  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
 import worker_run  # noqa: E402
@@ -1291,6 +1294,26 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
         _board.set('stopped')
 
 
+@contextlib.contextmanager
+def session_slot(wid, picked=False):
+    """Hold one of the machine-wide session slots (tools/resources.py) for one task: its worker, its verifier and
+    their retries, so finished work never queues behind a new task. Then wait, for a while, until new work has
+    memory to run in (not for a --task the user PICKED). Yields False when the workers were stopped first."""
+    def stopped():
+        return os.path.exists(STOP) or supervisor_stopped()
+    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS) >= paths.SESSION_SLOTS:
+        _board.set('waiting', f'for one of {paths.SESSION_SLOTS} session slots (DS_SESSION_SLOTS)')
+    with buildlock.slot(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS, NAP_S, stop=stopped) as got:
+        if got is not None and not picked:
+            free = resources.available_gb()
+            if free is not None and free < resources.SESSION_FLOOR_GB:
+                log(f'w{wid} waiting for memory: {free:.1f} GB available, {resources.SESSION_FLOOR_GB} needed')
+                _board.set('waiting', 'for memory to start a task',
+                           until=time.time() + resources.SESSION_WAIT_MIN * 60)
+                resources.wait_memory(resources.SESSION_FLOOR_GB, resources.SESSION_WAIT_MIN * 60, stopped)
+        yield got is not None and not stopped()
+
+
 def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
@@ -1301,13 +1324,21 @@ def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
             _board.set('waiting', 'for the 5-hour limit to reset', until=_limit_until)
             nap(hold)
             continue
+        with session_slot(wid, bool(task)) as go:
+            if not go:
+                continue                        # stopped while waiting
+            if _limit_until > time.time() and not (once or task):
+                continue                        # the limit was reached while this worker waited
+            if task:
+                ran, res = True, run_session(wid, claude, task, model, budget, verifier, backend)
+            else:
+                ran, res = run_when_free(lambda: task_free(backend),
+                                         lambda slug: run_session(wid, claude, None, model, budget, verifier,
+                                                                  backend, slug),
+                                         claim_of)
         if task:
-            ok, none, limited = run_session(wid, claude, task, model, budget, verifier, backend)
+            ok, none, limited = res
         else:
-            ran, res = run_when_free(lambda: task_free(backend),
-                                     lambda slug: run_session(wid, claude, None, model, budget, verifier, backend,
-                                                              slug),
-                                     claim_of)
             if not ran:
                 log(f'w{wid} idle: {res[0]}')
                 if once:
@@ -1698,6 +1729,7 @@ def selftest():
             assert merged == ['fail'] * 3, merged
     selftest_retry(good)
     selftest_interrupted()
+    selftest_slots()
     print('workers.py selftest: ok')
 
 
@@ -1779,6 +1811,48 @@ def selftest_retry(report):
             assert adopt('t', dict(seen, adopted=5)) is None and claim_of('t') == seen      # taken over
     with patch.dict(globals(), adopt=lambda s, c: c and c - 1, nap=lambda s: False):
         assert hold_claim('t', 9, 0) and not hold_claim('t', 3, time.time() + 60)
+
+
+def selftest_slots():
+    """worker-resource-scheduler: two workers with one session slot never overlap, a verifier included (it runs
+    inside run_session); one waiting for a slot or for memory leaves at once when the workers are stopped."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        stop, seen, most, mem, logs = os.path.join(tmp, 'stop'), [], [], [99.0], []
+
+        def session_run(wid, *a):
+            seen.append(wid)
+            most.append(len(seen))
+            time.sleep(0.4)
+            seen.remove(wid)
+            return True, False, False
+
+        def loops(*wids, task=None):
+            ts = [threading.Thread(target=work_loop, args=(w, None, 1, True, task, MODEL, 10, 'claude', 'claude'),
+                                   daemon=True) for w in wids]
+            for t in ts:
+                t.start()
+            return ts
+
+        def ended(ts):
+            for t in ts:
+                t.join(15)
+            return not any(t.is_alive() for t in ts)
+        with patch.dict(globals(), STOP=stop, NAP_S=0.05, log=logs.append, run_session=session_run, _limit_until=0.0,
+                        task_free=lambda b: (True, ('free',), None), claim_of=lambda s: None), \
+                patch.multiple(paths, SESSION_SLOTS_DIR=os.path.join(tmp, 'slots'), SESSION_SLOTS=1), \
+                patch.multiple(resources, available_gb=lambda: mem[0], POLL_S=0.05):
+            assert ended(loops(1, 2)) and most == [1, 1], most
+            mem[0] = 1.0
+            assert ended(loops(1, task='t')) and len(most) == 3, logs       # a --task does not wait for memory
+            held = loops(1)                                                 # takes the slot, waits for memory
+            time.sleep(0.5)
+            queued = loops(2)                                               # waits for the slot
+            time.sleep(0.5)
+            assert held[0].is_alive() and queued[0].is_alive() and len(most) == 3, logs
+            open(stop, 'w').close()
+            assert ended(held + queued) and len(most) == 3 and 'waiting for memory' in ' '.join(logs), logs
 
 
 def selftest_interrupted():
