@@ -30,12 +30,12 @@ SHA-256 over a canonical encoding of every part below. Canonical: dicts and sets
 | Code | blob ids of `buildstamp.build_modules(('tools/translate/driver.py',))`, plus the cache module, Python's full version | any of the 30 files can change a result |
 | Game data | `game`; SHA-256 of GPLDATA.GFF, (SEG)OBJEX.GFF and DS2's RESOURCE.GFF | chunks, `scan_*` tables, `no_ojff`, `missile_fx` |
 | Records | SHA-256 of `item_records.json` and `monsters.json`; `item_types` when it is a list | `C.ITEMS`, `ITEM_NAMES`, `MINDS` |
-| Reference file | SHA-256 of `paths.REF/opends/.../requests.toml`, or "absent" | `actions._REQ` reads it at import for TODO texts; `ref/` is git-ignored, so **no build stamp sees it** |
 | Worker setup | the rest of `_init_worker`'s arguments: areas (name, crop), doors, scale, audio, sound prefix, toggle sets | computed from areas and art, so a change to `rgn2area.py` or `doors.py` output shows here |
 | Job | the whole queue item (chunk, offset, stack, gname, name, region, seed with `_facing`) and the effective region | the job itself |
 | Own state | `owner`; this dialog's `speakers` and `dialog_hosts`; `stores` | read while building, not logged |
 
-- The first six parts are the same for every job of a build: hash them once into a *build prefix*.
+- The first five parts are the same for every job of a build: hash them once into a *build prefix*.
+- Stage A reads nothing from the git-ignored `ref/`, which no build stamp sees: the REQUEST names (`actions._REQ`) are a table in the code since [stamp-requests-toml](/tasks/stamp-requests-toml.md). Keep it so.
 - Read the code hashes **before** importing the translator, as `buildstamp.snapshot()` does. A file edited mid-build must not be stored under its new hash.
 - Hash file contents, never mtimes or a commit id: worktrees and dirty trees are normal here.
 - Do not hash the whole `_snapshot(ctx)`. One new handler number would then miss every later dialog.
@@ -81,7 +81,7 @@ Required cases, DS1 and DS2, before `on` can be anyone's default:
 | warm, pool of 8 and `DS_JOBS=1` | same tree from both |
 | a change outside the closure (`bafbuild.py`) that renumbers handlers or strings | same tree as clean; failed validations rebuilt |
 | a change inside the closure (`core.py`) | zero hits |
-| one changed byte in each key part (data, records, `requests.toml`, an area crop, a seed) | zero hits for the jobs it covers |
+| one changed byte in each key part (data, records, an area crop, a seed) | zero hits for the jobs it covers |
 | a truncated and a bit-flipped entry | miss, same tree |
 | a build killed while writing; two worktrees writing at once | no bad entry, same trees |
 | a reverted change | hits again, same tree |

@@ -21,12 +21,14 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
-  session.py gate [SLUG] [--build]   IN THE WORKTREE, before finish: run `harness.py --gate SLUG [--ds2]` for
-                     every game finish will want a receipt for (a scenario file: its own game; any other build
+  session.py gate [SLUG] [--build] [--missing]   IN THE WORKTREE, before finish: run
+                     `harness.py --gate SLUG [--ds2]` for every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
                      A fail of a scenario main changed with a Stage A input after a seeded Stage A
                      (buildstamp.seed_gap) rebuilds that game's Stage A (ab) once and gates it again.
+                     --missing (workers.py runs it after a worker's `done`): build, gate and prove only what
+                     finish's check still lacks on the committed HEAD; nothing to do ends in seconds.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
@@ -47,6 +49,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                             next plain start, or start --task SLUG, resumes a parked claim first, with no idle wait.
   session.py rebuild [--wait]   queue a rebuild of main's game, as finish does (--wait: build in this process).
   session.py --selftest     check the finish task-state gate (task_state_problem) on sample task files.
+  session.py worktrees      every worktree with its size (largest first), claim and idle time, to pick one to drop.
+                            start refuses a new claim (nothing changed, the sizes printed) when the drive cannot hold
+                            another worktree (diskspace.py); a resume is not checked.
   session.py status         claims, their worktrees and idle time, and main's rebuild state (Windows)
                             (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
@@ -55,6 +60,7 @@ DS_WORKTREES to place new worktrees elsewhere (e.g. .worktrees).
 """
 import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import diskspace
 import paths
 import okf_tasks
 import worker_run
@@ -347,7 +353,18 @@ def set_in_progress(wt, slug):
             f.write(re.sub(r'(?m)^task_state: \S+', 'task_state: in-progress', b, count=1))
 
 
+class LowDisk(Exception):
+    """start: the drive cannot hold another worktree (the task's slug, what is free and needed)."""
+
+
 def start(args):
+    try:
+        _start(args)
+    except LowDisk as e:                            # nothing claimed; sized here, after the claims lock is released
+        diskspace.refuse(f'a worktree for {e.args[0]}', e.args[1])
+
+
+def _start(args):
     opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
                     choices={'--agent': ('claude', 'gemini', 'codex')})
     if '--task' in opts and '--new' in opts:
@@ -447,6 +464,9 @@ def start(args):
                              + more)
                 t = prefer_no_build(free); slug = t['slug']
             touches = t['touches']
+        needs = [(WT_ROOT, diskspace.WORKTREE)]
+        if short := diskspace.shortage(needs):
+            raise LowDisk(slug, short)
         if dry:
             print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
             print_read_first(slug); return
@@ -689,9 +709,11 @@ def gate_plan(base='main', rev='HEAD', cwd=None):
 def gate(args):
     """session.py gate [SLUG] [--build]: run `harness.py --gate SLUG [--ds2]` for every game the branch touches
     (gate_plan), in this checkout. A game whose build is missing or stale is built first with --build
-    (buildstamp.stale's stage), else the exact build command is printed and nothing runs (exit 2)."""
+    (buildstamp.stale's stage), else the exact build command is printed and nothing runs (exit 2).
+    --missing (worker-automated-gate; workers.py's own gate, implies --build): run only what finish's check still
+    lacks on the committed HEAD: the games without a good receipt, then the proofs of the branch's new scenarios."""
     import buildstamp
-    opts, pos = parse(args, flags=('--build',), positional=1 if any(not a.startswith('-') for a in args) else 0)
+    opts, pos = parse(args, flags=('--build', '--missing'), positional=1 if any(not a.startswith('-') for a in args) else 0)
     slug = pos[0] if pos else ''
     if not slug:
         br = git('rev-parse', '--abbrev-ref', 'HEAD', cwd=paths.CHECKOUT).stdout.strip()
@@ -702,10 +724,23 @@ def gate(args):
     if not games:
         print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
         return
-    print(f'GATE {slug}: receipts needed for {", ".join(games)}', flush=True)
+    missing, proofs = opts.get('--missing'), []
+    if missing:
+        if git('status', '--porcelain', '--untracked-files=no', cwd=paths.CHECKOUT).stdout.strip():
+            sys.exit(f'GATE {slug}: uncommitted changes to tracked files: commit them, finish merges the commit only')
+        problems = finish_problems(slug)[0]
+        bad = unrunnable(problems, games)
+        if bad:
+            sys.exit(f'GATE {slug}: nothing run, these need an edit, not a run:\n  ' + '\n  '.join(bad))
+        games = [g for g in games if any(p.startswith(g + ': ') for p in problems)]
+        proofs = missing_proofs(problems)
+    gated = list(games)
+    games += sorted({scenario_game(n) for n in proofs} - set(games))      # built for their proofs only
+    print(f'GATE {slug}: receipts needed for {", ".join(gated) or "no game"}'
+          + (f'; proofs: {", ".join(proofs)}' if proofs else ''), flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
     stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g]) for g in games}
-    if not opts.get('--build') and any(stale.values()):
+    if not (opts.get('--build') or missing) and any(stale.values()):
         for g, s in stale.items():
             if s:
                 print(f'GATE {g}: build missing or stale ({s["why"]})\n  build: & "{paths.VENV}" '
@@ -720,6 +755,8 @@ def gate(args):
             if r.returncode:
                 failed.append(f'{g} build')
                 continue
+        if g not in gated:
+            continue
         cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--gate', slug] + ([] if g == 'ds1' else ['--' + g])
         print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
         if subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
@@ -735,10 +772,22 @@ def gate(args):
                 if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
                     continue
             failed.append(g)
+    if missing and not failed:          # last, asked again: a build above makes an older proof stale
+        for n in missing_proofs(finish_problems(slug)[0]):
+            cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--prove', n]
+            print(f'GATE {slug}: {" ".join(cmd[1:])}', flush=True)
+            rc = subprocess.run(cmd, cwd=paths.CHECKOUT).returncode
+            if rc == 2:                 # no entry written: main's game was rebuilt meanwhile, or a run broke off
+                rc = subprocess.run(cmd, cwd=paths.CHECKOUT).returncode
+            if rc:
+                failed.append(f'proof of {n}')
     if failed:
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
-    print(f'GATE {slug}: passed for {", ".join(games)}')
+    print(f'GATE {slug}: passed for {", ".join(gated) or "no game (receipts were good)"}')
     finish_precheck(slug)
+    freed = diskspace.clear_prove(paths.OUT)
+    if freed:
+        print(f'GATE {slug}: deleted build/prove-base ({freed:.1f} GB)')
 
 
 def _seed_gap_failed(lay):
@@ -753,14 +802,42 @@ def _seed_gap_failed(lay):
     return buildstamp.seed_gap_lines(failed, lay=lay)[1]
 
 
+def finish_problems(slug):
+    """(problems, notes) of finish's own suite-gate check (receipt.check) on this checkout's committed HEAD."""
+    import mainbuild
+    import receipt
+    return receipt.check('main', 'HEAD', slug, paths.OUT, [lay.name for lay in mainbuild.games()], cwd=paths.CHECKOUT)
+
+
+def scenario_game(name):
+    """The game of suite scenario NAME at HEAD; None when there is no such file."""
+    import receipt
+    return receipt._scenario_game('HEAD', f'tests/scenarios/{name}.json', paths.CHECKOUT)
+
+
+def missing_proofs(problems):
+    """The new scenarios whose prove entry is missing or stale. One whose current entry shows a bad result is not
+    listed: the same run would say the same again."""
+    return [m.group(1) for p in problems if (m := re.match(r'new scenario ([^\s:,]+):? (?:has no|its) prove entry', p))]
+
+
+def unrunnable(problems, games):
+    """The problems no build, gate or proof mends: no `verify:` line, a `verify:` name that is no suite scenario of
+    GAMES (the gated ones), an unreadable new scenario."""
+    out = []
+    for p in problems:
+        m = re.match(r'verify: (\S+) is in no receipt ', p)
+        if m and scenario_game(m.group(1)) not in games or re.match(
+                r'task \S+ has no `verify:|verify: \S+ is .*does not run, so no|new scenario \S+: unreadable', p):
+            out.append(p)
+    return out
+
+
 def finish_precheck(slug):
     """gate-finish-precheck: run finish's own suite-gate check (receipt.check) on the committed HEAD, so a worker
     sees a missing `verify:` line, prove entry or receipt before it ends, not as a FINISH-REFUSED afterwards
     (six such refusals on 2026-12-10, each a verifier session spent for nothing)."""
-    import mainbuild
-    import receipt
-    problems, notes = receipt.check('main', 'HEAD', slug, paths.OUT, [lay.name for lay in mainbuild.games()],
-                                    cwd=paths.CHECKOUT)
+    problems, notes = finish_problems(slug)
     for n in notes:
         print(f'GATE {slug}: {n}')
     if problems:
@@ -927,7 +1004,8 @@ def suspend_checks():
                'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
                'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
         with patch.dict(os.environ, env), patch.dict(globals(), mod), patch.object(okf_tasks, 'load', tasks), \
-                patch.object(okf_tasks, 'ready', lambda t: list(t.values())):
+                patch.object(okf_tasks, 'ready', lambda t: list(t.values())), \
+                patch.object(diskspace, 'free', lambda p: 100), patch.object(diskspace, 'worktrees', lambda: [main]):
             g('init', '-q', '-b', 'main')
             put(main, 'a.txt', 'one\n'); put(main, 'b.txt', 'one\n')
             for s in ('s', 'n'):
@@ -943,7 +1021,19 @@ def suspend_checks():
                           *(os.path.join(r, f) for r, _, fs in os.walk(wt) for f in fs)):
                     os.utime(p, (t, t))
 
+            for a in ('--task', 's'), ('--new', 'z'):
+                with patch.object(diskspace, 'free', lambda p: 0.3):
+                    said = run(*a)
+                out.append((f'low disk: {a[0]} refused with the sizes, nothing claimed', 'EXIT a worktree for ' in said
+                            and '0.3 GB free, 7.0 GB needed' in said and f'GB  {main}' in said and not load()
+                            and not os.path.exists(os.path.join(wts, a[1])) and not os.path.exists(claims + '.lock')))
             out.append(('suspend: claim', 'CLAIMED s' in run('--task', 's')))
+            with patch.object(diskspace, 'free', lambda p: 0.3):
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    worktrees([])
+                out.append(('worktrees: size, claim and free space', f'GB  {os.path.join(wts, "s")}  s  idle 0.0 h'
+                            in said.getvalue() and '0.3 GB free' in said.getvalue()))
             put(wt, 'b.txt', 'task\n'); state('needs-user')
             age(1)
             out.append(('suspend: uncommitted needs-user keeps its files', 'touches files' in run('--task', 'n', '--dry-run')))
@@ -1087,6 +1177,57 @@ def interrupt_checks(run, g, wt, runs):
     return out
 
 
+def missing_checks():
+    """gate --missing with receipt.check, builds and runs replaced: what it runs, in which order, and when nothing."""
+    import contextlib
+    import io
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import buildstamp
+    none = lambda g: f'{g}: no suite receipt (x): run it'
+    proof = 'new scenario n1 has no prove entry (x): run it'
+    out = []
+
+    def case(name, checks, want, stale=(), rcs=(), dirty='', has='', plan=('ds1', 'ds2')):
+        checks, rcs, ran, freed = [list(c) for c in checks], list(rcs), [], []
+
+        def run(cmd, **_kw):
+            ran.append(' '.join(os.path.basename(c) for c in cmd[1:]))
+            return SimpleNamespace(returncode=rcs.pop(0) if rcs else 0)
+        code, text = '', io.StringIO()
+        with patch.dict(globals(), gate_plan=lambda: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
+                        finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
+                        git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: []), \
+                patch.object(buildstamp, 'stale', lambda ignore_gui, lay:
+                             {'why': 'old', 'stage': 'b'} if lay.name in stale else None), \
+                patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
+                patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):
+            try:
+                gate(['t', '--missing'])
+            except SystemExit as e:
+                code = str(e.code)
+        ok = ran == want and (has in code if has else not code) and freed == ([paths.OUT] if plan and not code else [])
+        out.append((f'gate --missing: {name}' + ('' if ok else f' (ran {ran}, said {code!r})'), ok))
+    g1, g2, pr = 'harness.py --gate t', 'harness.py --gate t --ds2', 'harness.py --prove n1'
+    case('all good runs nothing', [[]], [])
+    case('only the game without a receipt, built first', [[none('ds2')], []], ['build_ds2.py b', g2], stale=('ds2',))
+    case('gates, then the proof', [[none('ds1'), none('ds2'), proof], [proof], []], [g1, g2, pr])
+    case('a proof alone builds its game', [[proof], [proof], []], ['build_ds2.py b', pr], stale=('ds2',))
+    case('a proof gone stale by the build', [[none('ds2')], ['new scenario n1: its prove entry of x is stale (y): run'],
+                                             []], [g2, pr])
+    case('a proof without an entry runs twice', [[proof], [proof], []], [pr, pr], rcs=(2, 0))
+    case('a failed gate stops before the proof', [[none('ds2'), proof]], [g2], rcs=(1,), has='failed: ds2')
+    case('a failed build is not gated', [[none('ds2')]], ['build_ds2.py b'], stale=('ds2',), rcs=(1,), has='ds2 build')
+    case('a failed proof', [[proof]], [pr], rcs=(1,), has='proof of n1')
+    case('a bad proof result is not run again', [["new scenario n1 passes on main's game"]], [], has='would still refuse')
+    case('no verify line', [[none('ds1'), 'task t has no `verify: [scenario, ...]` (x)']], [], has='an edit, not a run')
+    case('misspelt verify', [[none('ds1'), 'verify: zz is in no receipt of ds1 (x)']], [], has='zz')
+    case('verify before its run', [[none('ds1'), 'verify: v1 is in no receipt of ds1 (x)'], []], [g1])
+    case('uncommitted work', [[none('ds1')]], [], dirty=' M x', has='uncommitted')
+    case('no game touched', [[]], [], plan=())
+    return out
+
+
 def patch_env(run):
     from unittest.mock import patch
     return patch.dict(os.environ, {worker_run.ENV: run})
@@ -1120,7 +1261,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in conflict_checks() + suspend_checks():
+    for name, ok in conflict_checks() + suspend_checks() + missing_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
@@ -1344,6 +1485,32 @@ def resume(claims, slug, now, why):
     print_task_brief(paths.local_path(claims[slug]['worktree']), slug)
 
 
+def claim_note(s, c, claims, reg, age):
+    """What status and worktrees say about claim c of task s (age: idle hours), '' for one in work."""
+    if c.get('creating'):
+        note = '  (creating worktree...)'
+    elif _norm(c['worktree']) not in reg:
+        note = '  (unregistered worktree: run finish or drop)'
+    elif released(c, s):
+        held = blockers(claims, s)
+        note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
+                if waits_on_user(c, s) else '  (suspended, answered: '
+                + (f'waits for {describe(held)})' if held else 'next start merges main and resumes it)'))
+    elif waits_on_user(c, s):
+        note = '  (needs-user in its worktree: see its task file)'
+    elif c.get('parked'):
+        note = '  (parked on a workers stop: next start resumes it)'
+    elif c.get('suspended') and blockers(claims, s):
+        note = f'  (was suspended, {wt_state(c, s)} now: not resumed while its files are held by {describe(blockers(claims, s))})'
+    elif worker_run.interrupted(c):
+        note = f'  ({GONE}: next start resumes it)'
+    elif age > ORPHAN_H:
+        note = '  (orphan: next start resumes it)'
+    else:
+        note = ''
+    return note
+
+
 def status(args):
     parse(args)
     claims = load()
@@ -1352,27 +1519,7 @@ def status(args):
     mark_suspended(claims, now)                     # in memory only: start saves the marks
     for s, c in sorted(claims.items()):
         age = (now - last_activity(c)) / 3600
-        if c.get('creating'):
-            note = '  (creating worktree...)'
-        elif _norm(c['worktree']) not in reg:
-            note = '  (unregistered worktree: run finish or drop)'
-        elif released(c, s):
-            held = blockers(claims, s)
-            note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
-                    if waits_on_user(c, s) else '  (suspended, answered: '
-                    + (f'waits for {describe(held)})' if held else 'next start merges main and resumes it)'))
-        elif waits_on_user(c, s):
-            note = '  (needs-user in its worktree: see its task file)'
-        elif c.get('parked'):
-            note = '  (parked on a workers stop: next start resumes it)'
-        elif c.get('suspended') and blockers(claims, s):
-            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while its files are held by {describe(blockers(claims, s))})'
-        elif worker_run.interrupted(c):
-            note = f'  ({GONE}: next start resumes it)'
-        elif age > ORPHAN_H:
-            note = '  (orphan: next start resumes it)'
-        else:
-            note = ''
+        note = claim_note(s, c, claims, reg, age)
         print(f'{s}: {c["worktree"]}  idle {age:.1f} h{note}')
     print(f'{len(claims)} claim(s)')
     if os.name == 'nt':
@@ -1383,10 +1530,34 @@ def status(args):
             print(f'baseline DS2: {mainbuild.describe_baseline(paths.DS2)}')
 
 
+def worktrees(args):
+    """Every worktree with its size, the largest first, its claim and idle time: the user decides which to drop."""
+    parse(args)
+    claims, reg, now = load(), registered_worktrees(), time.time()
+    mark_suspended(claims, now)                     # in memory only, as status
+    held = {_norm(c['worktree']): (s, c) for s, c in claims.items()}
+    found = {_norm(w): w for w in diskspace.worktrees()}
+    if os.path.isdir(WT_ROOT):                      # folders git no longer lists hold space too
+        for e in os.scandir(WT_ROOT):
+            if e.is_dir():
+                found.setdefault(_norm(e.path), e.path)
+    total = 0
+    for gb, key, wt in sorted(((diskspace.worktree_size(w), k, w) for k, w in found.items()), reverse=True):
+        total += gb
+        if key in held:
+            s, c = held[key]
+            age = (now - last_activity(c)) / 3600
+            note = f'{s}  idle {age:.1f} h{claim_note(s, c, claims, reg, age)}'
+        else:
+            note = 'no claim' + ('' if key in reg else ', not registered with git: a leftover folder')
+        print(f'{gb:5.1f} GB  {wt}  {note}')
+    print(f'{total:5.1f} GB in {len(found)} worktree(s); {diskspace.free(WT_ROOT):.1f} GB free')
+
+
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
     cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild,
-            'gate': gate,
+            'gate': gate, 'worktrees': worktrees,
             '--selftest': lambda _: selftest()}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')

@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da'
 description: 'The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power''s 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power.'
 status: draft
-task_state: open
+task_state: done
 verify: [psionics_natural_attack_dice, psionics_fist_slot_reset, psionics_psp_pool]
 parent: psionics-pm-exact-amounts
 priority: 6
@@ -58,4 +58,4 @@ Reasons: The game change works; only the scenario needs fixing. Make `psionics_n
 
 Reason: REFUSED conflict .okf/engine/gemrb-facts.md REFUSED conflict .okf/tasks/index.md psionics-fist-stat-route: merge conflict in .okf/engine/gemrb-facts.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md CONFLICT (content): Merge conflict in .okf/engine/gemrb-facts.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
 
-Resolved 2026-12-17: merged main at 328c489b; both sides kept. Still to do: rebuild if the stamp is stale, gate, finish.
+Resolved 2026-12-17: main merged (again at 87031388); both sides of gemrb-facts.md kept, board regenerated.

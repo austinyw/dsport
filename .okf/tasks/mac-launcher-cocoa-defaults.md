@@ -7,7 +7,7 @@ task_state: needs-user
 parent: installer-launchers-real-check
 priority: 2
 size: M
-depends_on: [/tasks/mac-gemrb-ship-build.md]
+depends_on: [/tasks/mac-gemrb-ship-build.md, /tasks/mac-launcher-app-bundle.md]
 touches: [tools/shortcut.py, tools/install.py, .okf/project/platform-support.md]
 tags: [installer, macos]
 generated:
@@ -36,6 +36,8 @@ Selftest passes; the user double-clicks each `.command` on the Mac and the game 
 - Not checked: anything on a real Mac. The cause of the `zsh: no such file or directory` was not found, and nothing here is known to fix it.
 
 ## Open for the user
+**Wait for [mac-launcher-app-bundle](/tasks/mac-launcher-app-bundle.md)** (user, 2026-12-17): it replaces the `.command` files with `.app` launchers and rewrites these steps.
+
 Needs a GemRB that starts on the Mac ([mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md)) and an install made with this change (run the installer again on the Mac).
 1. Double-click `Dark Sun - Shattered Lands (GemRB).command`, then the DS2 one, then DS1 again: does each open its own game at the start menu, with no GemRB launcher window to click through?
 2. If `zsh: no such file or directory` is still there: the full line (which path it names) and the rest of the Terminal window's text.

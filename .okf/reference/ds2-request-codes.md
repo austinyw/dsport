@@ -16,7 +16,7 @@ sources:
     title: "OpenDS: the dispatcher's location and arms 37-39 (its 'elevator' names are wrong: 37 is a fade, 39 the transition line)"
   - id: opends-requests
     resource: ref/opends/tools/gpl-disasm/syms/requests.toml
-    title: "DS1 REQUEST names (codes 1-20; translate/actions.py _REQ)"
+    title: "DS1 REQUEST names (codes 1-20; translate/actions.py _REQ is a committed copy)"
 ---
 
 # DS2 REQUEST codes
