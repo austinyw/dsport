@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1167 of 1791 tasks done (+1 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1168 of 1792 tasks done (+2 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [Require proof reports to fail for the intended assertion and reason on baseline.](prove-expected-failure.md) - Require proof reports to fail for the intended assertion and reason on baseline. (P1, M)
 * [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
 * [.okf/project/task-workflow.md](verifier-require-all-checks.md) - .okf/project/task-workflow.md (P1, S)
@@ -579,6 +578,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
 
+### workflow
+* [Refuse a build early when the drive has too little free space](build-disk-space-preflight.md) - Builds check free disk space before they start, and say which worktrees hold the space, instead of failing halfway on a full drive. (P2, S, from build-stage-timing-breakdown)
+
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
@@ -607,6 +609,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 baseline regression: dialog_self_move now fails on main](baseline-regression-2026-12-15-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: dlg-token-replies-unset. (P1, S)
 * [DS2 baseline regression: ds2_level1_priest_effects now fails on main](baseline-regression-2026-12-16-1.md) - main's DS2 baseline lost 1 scenario(s) that passed before; merged since: ship-hide-light-unsigned-wrap, portraits-local-override. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
+* [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
