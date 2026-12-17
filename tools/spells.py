@@ -1773,7 +1773,7 @@ def selftest():
           heads[0][3] == 5 and [(e['op'], e['p1'], e['p2']) for e in heads[0][2]] == [(282, 1, 4)])
     # DS2 monster powers (ds2-monster-attack-powers)
     kind, _l, heads = parse(spl(291, 1, 2, 'mons', 'ds2'))
-    names = [p[0] for p in projectiles('ds2')]
+    names = {pro_value(i) - 1: p[0] for i, p in enumerate(projectiles('ds2'))}
     check('Fire Drake breath: innate, 4d10 fire, save vs breath for half, a burst of 200 in DS2 projectl.ids',
           kind == INNATE and [(e['op'], e['n'], e['sides'], e['p2'], e['save'], e['half']) for e in heads[0][2]]
           == [(12, 4, 10, DMG['fire'], SAVE['breath'], 1)] and names[heads[0][4] - 2] == 'DSPB200')
