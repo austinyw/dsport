@@ -33,7 +33,8 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
-                stay and a later start resumes it as an orphan. Default claude (since 2026-12-05); off: the
+                stay and a later start resumes it as an orphan. No verdict (a crash, a limit, a malformed report):
+                the verifier alone runs again, up to VERIFY_TRIES runs per resume (verify). Default claude (since 2026-12-05); off: the
                 worker finishes its own task.
                 gemini: the same check by Antigravity (`agy -p` in WSL, its edit and subagent tools denied,
                 stopped after AGY_TIMEOUT_MIN; no dollar figure, summary.log shows its tokens).
@@ -210,6 +211,10 @@ MODEL = 'opus'          # pinned: without --model a worker follows the user's de
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
 LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
 BACKOFF_MIN = (1, 15)   # minutes after the 1st, then each further failed run in a row (user instruction, 2026-12-04)
+VERIFY_TRIES = 3        # verifier runs without a verdict before the worker moves on (a rejected 5-hour limit is not counted)
+ADOPT_S = 1800          # a claim waiting for its next verifier run is refreshed this often (session.ORPHAN_H is 2 h)
+# endings that say the session used up its own cap: another run would meet the same cap, so it is not retried
+CAP_SUBTYPES = ('error_max_turns', 'error_max_budget_usd', 'print_timeout')
 NAP_S = 5               # waits poll the stop file this often
 # Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
@@ -361,7 +366,7 @@ def final_result(path):
         if isinstance(r, dict):
             res.append({'type': 'result', 'result': r.get('response') or '', 'num_turns': r.get('num_turns'),
                         'is_error': r.get('status') != 'SUCCESS' or bool(r.get('finished_reason')),
-                        'total_cost_usd': None, 'usage': r.get('usage')})
+                        'subtype': r.get('finished_reason'), 'total_cost_usd': None, 'usage': r.get('usage')})
     if not res:
         message = None
         for event in events(path):
@@ -665,6 +670,9 @@ def stop_for_budget(wid, slug, used, cap, role):
 def run_session(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
     """One worker session (and its verifier). SLUG: the task the dry run named, when TASK does not fix one."""
     slug, full = task or slug, budget
+    if verifier and not task and slug and verify_pending(slug) and adopt(slug, claim_of(slug)):
+        log(f'w{wid} VERIFY-RESUME {slug}: done and unchanged, only its verdict is missing; no worker session')
+        return verify(wid, claude, slug, model, full, verifier), False, False
     budget, used, cap = session_budget(slug, full)
     if budget is None:
         return stop_for_budget(wid, slug, used, cap, 'worker'), False, False
@@ -724,7 +732,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
-    if ok and verifier and label == 'DONE' and not os.path.exists(STOP):
+    if ok and verifier and label == 'DONE':
         ok = verify(wid, claude, fields['slug'], model, full, verifier) and ok
     return ok, ok and none, limited
 
@@ -1019,27 +1027,18 @@ def require_checks(verdict, fields):
     return 'pass', ''
 
 
-def verify(wid, claude, slug, model, budget, kind='claude'):
-    """Run a fresh verifier session in SLUG's worktree. Pass (held to its checklist by require_checks):
+def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
+    """Run one fresh verifier session in SLUG's worktree WT. Pass (held to its checklist by require_checks):
     session.py finish merges it. Fail (or finish refusing): the reasons go into the task file (open, or needs-user
-    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return False only
-    when the verifier run itself failed (no accepted verdict), so the worker backs off as after any failed run."""
-    c = claim_of(slug)
-    if not c:
-        log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
-        return True
-    wt = paths.local_path(c['worktree'])
+    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return
+    True after a judgement, False when something failed that another run would not mend, 'retry' when the run
+    ended without an accepted verdict and 'limited' when the 5-hour limit rejected it."""
     full = budget
     if kind != 'gemini':                    # agy reports no dollars: not booked, not held back
         budget, used, cap = session_budget(slug, full)
         if budget is None:
             return stop_for_budget(wid, slug, used, cap, 'verifier')
     out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-verify.jsonl')
-    try:
-        if flip_done_state(wt, slug):
-            log(f'w{wid} STATE-FLIPPED {slug}: the worker said done but left task_state: in-progress; set done')
-    except (OSError, RuntimeError) as e:
-        log(f'w{wid} STATE-FLIP-ERROR {slug}: {e}')
     t0 = time.time()
     try:
         prompt = verify_prompt(wt, slug, budget, kind)
@@ -1059,7 +1058,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
             log(f'w{wid} VERIFY-ERROR {slug}: Codex stopped without an accepted verdict')
             return False
     mins = (time.time() - t0) / 60
-    note_limit(out)
+    again = 'limited' if note_limit(out) else 'retry'
     try:
         res = final_result(out)
     except (OSError, ValueError):
@@ -1073,15 +1072,14 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         f'gemini {(res.get("usage") or {}).get("total_tokens", "?")} tokens' if kind == 'gemini'
         else usage_text(res))
     if rc or res.get('is_error') or errors:
-        # a crash, a limit or a malformed report is no judgement: the task stays as it is; a later start resumes
-        # it as an orphan
+        # a crash, a limit or a malformed report is no judgement: the task stays as it is
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}; {"; ".join(errors)[:300] or "run failed"}); '
             f'task left as is  ({out})')
-        return False
+        return False if res.get('subtype') in CAP_SUBTYPES else again
     verdict, note = require_checks(verdict, f)
     if not verdict:
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: {note}; not merged, task left as is  ({out})')
-        return False
+        return again
     checks = {k: f[k] for k in VERIFY_CHECKS if k in f}
     reasons = f'[workers.py: {note}]' if note else f.get('reasons') or 'no reasons given'
     dirty = _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.split()
@@ -1105,6 +1103,108 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     log(f'w{wid} {"VERIFY-NEEDS-USER" if state == "needs-user" else "VERIFY-FAIL"} {slug} {cost}: '
         f'{reasons[:300]}  ({out})')
     return True                         # a judgement, not a failed run: no backoff
+
+
+def pending_path(slug):
+    return os.path.join(LOGS, f'verify-pending-{slug}.json')
+
+
+def branch_mark(wt):
+    """[HEAD, changed tracked files] of WT: a verifier may only run again on the very work its author ended with."""
+    return [_git(wt, 'rev-parse', 'HEAD').stdout.strip(),
+            _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.strip()]
+
+
+def clear_pending(slug):
+    if os.path.exists(pending_path(slug)):
+        os.remove(pending_path(slug))
+
+
+def verify_pending(slug):
+    """SLUG's worker ended `done`, no verifier judged it, and claim and worktree are as it left them."""
+    c = claim_of(slug)
+    try:
+        with open(pending_path(slug), encoding='utf-8') as f:
+            p = json.load(f)
+        return bool(c) and not c.get('parked') and p['started'] == c.get('started') and not p['mark'][1] \
+            and p['mark'] == branch_mark(paths.local_path(c['worktree']))
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return False
+
+
+def adopt(slug, seen):
+    """Refresh SLUG's claim, so no `session.py start` takes it for an orphan. The claim as saved, or None when it
+    is no longer the one last SEEN (finished, dropped or taken over) or the claims file cannot be written."""
+    import session
+    try:
+        with session.Lock():
+            claims = session.load(prune_missing=False)
+            if not seen or claims.get(slug) != seen:
+                return None
+            claims[slug]['adopted'] = time.time()
+            session.save(claims)
+            return claims[slug]
+    except (OSError, ValueError, SystemExit) as e:      # SystemExit: the lock stayed busy
+        log(f'ADOPT-ERROR {slug}: {e}')
+        return None
+
+
+def hold_claim(slug, c, until):
+    """Wait until UNTIL (or the stop file), keeping claim C on SLUG fresh. False when the claim was lost."""
+    while True:
+        c = adopt(slug, c)
+        left = until - time.time()
+        if not c or left <= 0 or nap(min(left, ADOPT_S)):
+            return bool(c)
+
+
+def verify(wid, claude, slug, model, budget, kind='claude'):
+    """Have SLUG's finished work judged (verify_once), running the verifier alone again when it ends without a
+    verdict (worker-verification-retry): up to VERIFY_TRIES runs, after the backoff of a failed run or, for
+    Claude, the 5-hour limit's reset. Until a judgement a marker in LOGS says the verdict is missing, so after
+    the last try, a stop or a killed supervisor the next resume runs the verifier, not the worker
+    (verify_pending). Return False only when no judgement was recorded, so the worker backs off."""
+    c = claim_of(slug)
+    if not c:
+        log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
+        return True
+    wt = paths.local_path(c['worktree'])
+    try:
+        if flip_done_state(wt, slug):
+            log(f'w{wid} STATE-FLIPPED {slug}: the worker said done but left task_state: in-progress; set done')
+    except (OSError, RuntimeError) as e:
+        log(f'w{wid} STATE-FLIP-ERROR {slug}: {e}')
+    mark, tries = branch_mark(wt), 0
+    with open(pending_path(slug), 'w', encoding='utf-8') as f:
+        json.dump({'started': c.get('started'), 'mark': mark}, f)
+    while not os.path.exists(STOP):
+        got = verify_once(wid, claude, slug, wt, model, budget, kind)
+        if supervisor_stopped():
+            return got is True              # a permission or accounting failure is no judgement: keep the marker
+        if got in (True, False):
+            clear_pending(slug)
+            return got
+        if branch_mark(wt) != mark:
+            clear_pending(slug)
+            log(f'w{wid} VERIFY-ERROR {slug}: the verifier changed the branch or tracked files; not run again')
+            return False
+        reset = _limit_until if kind == 'claude' else 0.0
+        if got != 'limited' or reset <= time.time():
+            tries += 1
+        if tries >= VERIFY_TRIES:
+            log(f'w{wid} VERIFY-GAVE-UP {slug}: no verdict in {tries} run(s); the next resume verifies again')
+            return False
+        until = max(reset, time.time() + backoff_min(max(tries, 1)) * 60)
+        log(f'w{wid} VERIFY-RETRY {slug}: {tries} of {VERIFY_TRIES} runs used, next at '
+            f'{time.strftime("%H:%M", time.localtime(until))}')
+        _board.set('backing off', 'before the verifier runs again', slug=slug, until=until)
+        if not hold_claim(slug, c, until):
+            clear_pending(slug)
+            log(f'w{wid} VERIFY-SKIPPED {slug}: its claim was released or taken over during the wait')
+            return True
+        c = claim_of(slug)
+    log(f'w{wid} VERIFY-PENDING {slug}: stop requested; the next resume runs the verifier')
+    return True
 
 
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
@@ -1234,7 +1334,8 @@ def selftest():
         answer = '\n'.join(lines + [f'verdict: {verdict}', 'reasons: none'])
         did, logs = [], []
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                globals(), LOGS=tmp, log=logs.append, claim_of=lambda s: {'worktree': tmp},
+                globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), VERIFY_TRIES=1, log=logs.append,
+                claim_of=lambda s: {'worktree': tmp},
                 flip_done_state=lambda *a: None, verify_prompt=lambda *a: '', launch=lambda *a, **k: 0,
                 note_limit=lambda o: None, final_result=lambda o: {'result': answer},
                 _git=lambda *a: subprocess.CompletedProcess(a, 0, '', ''),
@@ -1242,7 +1343,7 @@ def selftest():
                 record_fail=lambda wt, s, reasons, checks: did.append('recorded') or 'open'):
             ok = verify(1, None, 't', MODEL, BUDGET)
         assert (did, ok) == (([], False) if want == 'error' else ([want], True)), (change, verdict, did, logs)
-        assert want != 'error' or 'VERIFY-ERROR' in logs[-1] and 'unanswered' in logs[-1], logs
+        assert want != 'error' or 'VERIFY-ERROR' in logs[-2] and 'unanswered' in logs[-2], logs
         assert 'loosened' not in str(change) or want != 'recorded' or 'wait raised' in logs[-1], logs
     with tempfile.TemporaryDirectory() as wt:
         os.makedirs(os.path.join(wt, '.okf', 'tasks'))
@@ -1516,7 +1617,87 @@ def selftest():
             costs[:] = [1, 1]
             assert go() == (True, False, False) and caps[5:] == [('worker', 10), ('verifier', 10)], caps
             assert merged == ['fail'] * 3, merged
+    selftest_retry(good)
     print('workers.py selftest: ok')
+
+
+def selftest_retry(report):
+    """worker-verification-retry: a verifier without a verdict runs again alone, on an unchanged branch only, and a
+    later resume goes straight to the verifier. A throwaway repo and claims file; no agent is launched."""
+    import tempfile
+    from unittest.mock import patch
+    import session
+    passed = {**{k: {'status': 'pass', 'evidence': 'ran it'} for k in VERIFY_CHECKS}, 'verdict': 'pass', 'reasons': 'ok'}
+    limit = {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'rejected', 'resetsAt': time.time() + 7200}}
+    with tempfile.TemporaryDirectory() as tmp:
+        wt, stop = os.path.join(tmp, 'wt'), os.path.join(tmp, 'stop')
+        os.makedirs(os.path.join(wt, '.okf', 'tasks'))
+        os.makedirs(os.path.join(tmp, '.git'))
+        with open(os.path.join(wt, '.okf', 'tasks', 't.md'), 'w') as f:
+            f.write('---\ntask_state: done\n---\n')
+        for a in (('init', '-q', '-b', 'main'), ('add', '.'), ('commit', '-qm', 'base')):
+            assert _git(wt, *a).returncode == 0, a
+        claims = os.path.join(tmp, '.git', 'dsport-claims.json')
+        runs, roles, logs, waits, merged, clock = [], [], [], [], [], iter(range(1000))
+        real = time.strftime
+
+        def session_run(claude, prompt, out, cwd, *a, role='worker', **_kw):
+            roles.append(role)
+            how = 'ok' if role == 'worker' else runs.pop(0)
+            lines = {'crash': [], 'malformed': [dict(type='result', result='', structured_output={'verdict': 'maybe'})],
+                     'limit': [limit, dict(type='result', result='', is_error=True)],
+                     'turns': [dict(type='result', subtype='error_max_turns', is_error=True)]}.get(how)
+            if how == 'dirty':
+                with open(os.path.join(wt, '.okf', 'tasks', 't.md'), 'a') as f:
+                    f.write('x')
+                lines = []
+            if how == 'stop':
+                open(stop, 'w').close()
+                lines = []
+            if lines is None:
+                lines = [dict(type='result', result='', total_cost_usd=0.1,
+                              structured_output=report if role == 'worker' else passed)]
+            with open(out, 'w', encoding='utf-8') as f:
+                f.writelines(json.dumps(e) + '\n' for e in lines)
+            return 0 if how in ('ok', 'malformed') else 1
+
+        def waited(slug, c, until):
+            waits.append(round((until - time.time()) / 60))
+            return bool(adopt(slug, c))
+        with patch.dict(globals(), MAIN=tmp, LOGS=tmp, STOP=stop, log=logs.append, launch=session_run,
+                        hold_claim=waited, verify_prompt=lambda *a: '', _limit_until=0.0,
+                        _default_run_finish=lambda s: (merged.append(s) or 0, '')), \
+                patch.multiple(session, CLAIMS=claims, LOCK=claims + '.lock'), \
+                patch.object(time, 'strftime', lambda f, *a: f'{next(clock)}' if f == '%Y%m%d-%H%M%S' else real(f, *a)):
+            def go(*how):
+                global _limit_until
+                _limit_until = 0.0
+                runs[:] = how
+                for x in (roles, logs, waits, merged):
+                    x.clear()
+                ok = run_session(1, None, None, MODEL, 10, 'claude', slug='t')[0]
+                assert not runs, (how, runs, logs)
+                return ok, roles.count('worker'), roles.count('verifier'), list(waits), bool(merged)
+            session.save({'t': {'worktree': wt, 'started': 1}})
+            assert go('crash', 'malformed', 'ok') == (True, 1, 3, [1, 15], True), logs
+            assert not os.path.exists(pending_path('t'))
+            ok, workers, _, (first, second), done = go('limit', 'crash', 'ok')      # the limit costs no try
+            assert (ok, workers, done) == (True, 1, True) and 119 <= first <= 121, (waits, logs)
+            assert '0 of 3' in ' '.join(logs) and '1 of 3' in ' '.join(logs), logs
+            assert go('turns') == (False, 1, 1, [], False) and not verify_pending('t'), logs
+            assert go('crash', 'crash', 'crash') == (False, 1, 3, [1, 15], False) and verify_pending('t'), logs
+            assert go('ok') == (True, 0, 1, [], True) and 'VERIFY-RESUME' in logs[0], logs   # no worker session
+            assert 'adopted' in claim_of('t') and not verify_pending('t')
+            assert go('stop') == (True, 1, 1, [1], False) and verify_pending('t'), logs
+            os.remove(stop)
+            _git(wt, 'commit', '-q', '--allow-empty', '-m', 'someone went on')
+            assert not verify_pending('t')                                  # changed work goes to a worker
+            assert go('dirty') == (False, 1, 1, [], False) and not verify_pending('t'), logs
+            _git(wt, 'checkout', '-q', '--', '.')
+            seen = claim_of('t')
+            assert adopt('t', dict(seen, adopted=5)) is None and claim_of('t') == seen      # taken over
+    with patch.dict(globals(), adopt=lambda s, c: c and c - 1, nap=lambda s: False):
+        assert hold_claim('t', 9, 0) and not hold_claim('t', 3, time.time() + 60)
 
 
 def main(args):
