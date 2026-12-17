@@ -26,14 +26,14 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
-from translate import driver, bafbuild, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots
+import paths, buildlock, buildslots, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
@@ -53,64 +53,43 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
-# Free-commit cap (build-pool-commit-cap): each pool worker peaks at about WORKER_PEAK_GB of commit (DS2
-# workers measured 0.8 GB at start, 1.2-2.1 GB in the dialog drains, 2026-12-11), and COMMIT_RESERVE_GB
-# stays free for harness gemrb.exe runs (commit exhaustion kills them with 0xC0000409).
-WORKER_PEAK_GB = 2.0
-COMMIT_RESERVE_GB = 16
 
 
-def free_commit_gb():
-    """Free commit memory (GlobalMemoryStatusEx ullAvailPageFile) in GB, or None off Windows."""
-    if os.name != 'nt':
-        return None
-    import ctypes
-
-    class MEMORYSTATUSEX(ctypes.Structure):
-        _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + [
-            (n, ctypes.c_ulonglong) for n in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile',
-                                              'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
-                                              'ullAvailExtendedVirtual')]
-    st = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-        return None
-    return st.ullAvailPageFile / 2**30
-
-
-def pool_workers(free_gb=None):
-    """Workers for a Stage A pool, read when the pool opens: BUILD_WORKERS, lowered so that the workers'
-    peak commit plus COMMIT_RESERVE_GB fits in the free commit. DS_JOBS overrides (no memory cap)."""
-    if 'DS_JOBS' in os.environ:
-        return BUILD_WORKERS
-    if free_gb is None:
-        free_gb = free_commit_gb()
+def pool_workers(free_gb):
+    """Workers for a pool with free_gb of commit memory available (None: unknown): BUILD_WORKERS, lowered so that
+    the workers' peak commit plus the reserve for harness runs fits (build-pool-commit-cap, tools/resources.py)."""
     if free_gb is None:
         return BUILD_WORKERS
-    n = max(1, min(BUILD_WORKERS, int((free_gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
-    if n < BUILD_WORKERS:
-        print(f'build pool: {n} workers, not {BUILD_WORKERS} ({free_gb:.1f} GB commit free, '
-              f'{COMMIT_RESERVE_GB} GB reserved, {WORKER_PEAK_GB} GB per worker)', flush=True)
-    return n
+    return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
 
 
 @contextlib.contextmanager
 def build_pool(what, make):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
-    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) while the pool is open; a serial
-    run (one worker after the commit cap, or no slot in time) holds none. DS_JOBS skips the slots, as it skips
-    the commit cap."""
+    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
+    (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
+    commit cap, or no slot in time) holds neither. DS_JOBS skips both."""
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    t0 = time.perf_counter()
     hs, i = buildslots.take(what) if gated else ([], -1)
-    workers = pool_workers() if i is not None else 1
-    if workers <= 1 and i not in (None, -1):
-        buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
-        hs, i = [], -1
     try:
+        workers = (1 if i is None else resources.reserve_pool(what, pool_workers) if gated else BUILD_WORKERS)
+        if gated and i is not None and workers < BUILD_WORKERS:
+            print(f'build pool ({what}): {workers} workers, not {BUILD_WORKERS}: commit memory is short '
+                  '(tools/resources.py)', flush=True)
+        buildslots.pool_opened(workers, time.perf_counter() - t0)
+        if workers <= 1 and i not in (None, -1):
+            buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
+            hs, i = [], -1
         with (make(workers) if workers > 1 else contextlib.nullcontext()) as pool:
             yield pool
     finally:
+        resources.release_pool()
         if hs:
             buildslots.give(hs, i, what)
+
+
+
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
@@ -180,6 +159,7 @@ def read_kv(path):
 def extract(regions=None):
     """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
     build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
+    buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art')
     src = SRCDIR + '.next'
     if os.path.isdir(src):
         shutil.rmtree(src)
@@ -198,8 +178,10 @@ def extract(regions=None):
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
     decree = cinematics.ds1_decree(DS1_DATA, bino)         # DSDECRB/S.png + DSDECREE.2da: the new-game decree page
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
+    buildslots.phase('audio')
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
+    buildslots.phase('setup')
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
     avatars = []                                           # our avatars.2da rows; Stage B adds the demo's (AVATAR_ROWS)
@@ -212,16 +194,19 @@ def extract(regions=None):
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     for r in regions:
+        buildslots.phase('actors')
         reg = Region(g, r)
         ids = ab.candidates(reg)
         # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
+        buildslots.phase('region-art')
         name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
         area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
         # DS1 rests only at fire rings (bafbuild.rest_ring_block) and inns (DSStore rooms), so no area may be
         # rested in from the Rest button: GemRB's area check then says "You may not rest here" (rest-fire-rings-healing)
         area.area_type &= ~F.AT_CAN_REST_INDOORS
+        buildslots.phase('actors')
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
@@ -229,12 +214,15 @@ def extract(regions=None):
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
+    buildslots.phase('area-sources')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
+    buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
+    buildslots.phase('rules')
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
@@ -246,10 +234,12 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    buildslots.phase('swap')
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES)
+        buildstamp.write_a(SOURCES, translation=dialogcache.label())
+    buildslots.stage_done()
     print('extracted', SRCDIR)
 
 
@@ -277,6 +267,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
     -> (ctx, number of exits)"""
+    buildslots.phase('exits')
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
@@ -307,6 +298,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                               'dest_area': d.name, 'dest_entrance': ent,
                               'handler': handler})   # bafbuild scripts it (and pops this key)
             n_exits += 1
+    buildslots.phase('dialogs')
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
@@ -316,6 +308,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
             print(f'  dialogs: {dict(tstats)}')
+            buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
             if ctx.dialog_cache:
@@ -323,6 +316,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
+            buildslots.phase('script-creatures')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
             missing = []
             # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
@@ -345,8 +339,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
             print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
-                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
+                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes or cycling ranges keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
+            buildslots.phase('stores-journal')
             # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
             for a in areas.values():
                 for d in a.doors:
@@ -362,12 +357,14 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
+            buildslots.phase('instances')
             # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
             counts = actors.instance_counts(areas.values())
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
         finally:
             ctx._pool = None
+    buildslots.phase('portraits-narrators')
     for r, a in areas.items():
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
@@ -391,6 +388,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     for a in areas.values():
         if a.name.upper() in scripts:
             a.script = a.name
+    buildslots.phase('effects-doors')
     # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
     effects = sorted(getattr(ctx, 'effects', ()))
     no_art = [o for o in effects if o not in g.objex.types.get('OJFF', {})]   # DS2 3454, 6748, 8009 (ds2-missing-ojff)
@@ -452,16 +450,16 @@ def refresh_rules():
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
-    tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
+    Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
         sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
-    changed = buildstamp._diff(stamp['files'], SOURCES['files'], 'tools/')
+    changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'tools changed besides rules.py since Stage A: {", ".join(other)}: run build_game.py ab')
+        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
         sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
     bino = os.path.join(SRCDIR, 'bin', 'override')
@@ -484,7 +482,7 @@ def _refresh_rules():
     print(f"  {len(rules.write(bino, strref, exe))} rule tables")
     buildstamp.clear(buildstamp.STAMP_A)
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
-    buildstamp.write_a(SOURCES)
+    buildstamp.write_a(SOURCES, translation=stamp.get('translation'))
     print('refreshed rule tables in', SRCDIR)
 
 
@@ -615,8 +613,10 @@ def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    buildslots.stage_start(lay.name, 'B', 'merge')
     buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
+    buildslots.phase('assets')
     src = lay.merged
     if os.path.isdir(lay.game):
         for d in ('override', 'music', 'movies', 'sounds', 'data'):
@@ -678,11 +678,13 @@ def compile_game(lay=paths.DS1):
     # (G3300001 showed "Continue" and "End dialog"; found by tools/roundtrip.py, 2026-12-08).
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
+    buildslots.phase('dialogs')
     with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n)) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
                  if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
         print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
+        buildslots.phase('scripts')
         # BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
         tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
 
@@ -702,11 +704,14 @@ def compile_game(lay=paths.DS1):
         baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
         if sgame == 'ds2':
             baf.compile_dir(os.path.dirname(dscombat.OUT_DS2), lay.ovr)
+        buildslots.phase('areas')
         asrc = os.path.join(src, 'areas')
         anames = areasrc.compile_dir(asrc, lay.ovr, tra_ref, pool=pool)
         print(f'  compiled {len(anames)} areas from {asrc}')
         if BIFC:
+            buildslots.phase('area-art-pack')
             print(f'  packed area art into {pack_area_art(anames, lay, pool=pool)} BIFC archives')
+    buildslots.phase('stores-pregens-spells')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
     # pre-generated parties, checked against the rule tables now in lay.ovr: DS1's (gemrb/pregens/parties.txt) or
     # DS2's roster from its shipped CHARSAVE.GFF at DS2's levels (parties_ds2.txt)
@@ -732,6 +737,7 @@ def compile_game(lay=paths.DS1):
     strref.pad_reserved(9400)
     strref.write(os.path.join(lay.game, 'dialog.tlk'))         # after all strings were added
     print(f'  dialog.tlk: {len(strref.strings)} strings')
+    buildslots.phase('start-gui-cfg')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)
     game = read_kv(os.path.join(src, 'game.yaml'))
     start, (ex, ey) = game['start_area'], game['start_pos']
@@ -760,10 +766,12 @@ def compile_game(lay=paths.DS1):
     deploy_guiscripts(lay)
     # 6. launch configs
     write_cfgs(lay)
+    buildslots.phase('check-anims')
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
     if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
     buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
+    buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
 
