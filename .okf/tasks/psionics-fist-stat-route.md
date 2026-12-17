@@ -57,3 +57,5 @@ Reasons: The game change works; only the scenario needs fixing. Make `psionics_n
 ### Finish refusal 1 (2026-12-17)
 
 Reason: REFUSED conflict .okf/engine/gemrb-facts.md REFUSED conflict .okf/tasks/index.md psionics-fist-stat-route: merge conflict in .okf/engine/gemrb-facts.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md CONFLICT (content): Merge conflict in .okf/engine/gemrb-facts.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved 2026-12-17: merged main at 328c489b; both sides kept. Still to do: rebuild if the stamp is stale, gate, finish.

@@ -44,3 +44,15 @@ Test bundle `gemrb-build\launcher-check\dsport-0.0.0-launchertest-windows.zip` (
 3. **macOS** (15.6.1 arm64): install finished (`launcher-check\mac_install.log`), but the `.command` gives `zsh: no such file or directory`; its `exec` line by hand opens GemRB's Cocoa launcher window, which ignores `-c` (the wrapper ignores argv on every version), and Launch fails because the official 0.9.5 arm64 build cannot load SDLAudio (Homebrew sdl2_mixer, built for macOS 26) or Python ("Missing GUI Script Engine"). Fix tasks: [mac-launcher-cocoa-defaults](/tasks/mac-launcher-cocoa-defaults.md), [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md).
 
 Stays `needs-user` until the re-check on ship builds after those tasks land.
+
+## Re-check on Windows (2026-12-17, after installer-test-gemrb-ship)
+The stale `gemrb\0.9.5` in `%LOCALAPPDATA%\Dark Sun for GemRB` is deleted, so the shortcuts of the 2026-12-12 install do not start until the installer runs again. Build a test bundle, then run the command its README opens with:
+
+```powershell
+cd D:\Downloads\gemrb\dsport
+.\.venv\Scripts\python.exe tools\release\make_release.py 0.0.0-shiptest --test-gemrb D:\Downloads\gemrb\gemrb-build\ship-install
+Expand-Archive build\release\dsport-0.0.0-shiptest-windows.zip build\release\unpacked -Force
+& "build\release\unpacked\dsport-0.0.0-shiptest-windows\install.exe" --gemrb "D:\Downloads\gemrb\gemrb-build\ship-install"
+```
+
+Then start a game from its desktop shortcut: does switching fullscreen on and off keep the mouse where it was? Saves are kept.

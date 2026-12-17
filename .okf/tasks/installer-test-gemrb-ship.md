@@ -3,11 +3,12 @@ type: task
 title: 'Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5'
 description: 'A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5.'
 status: draft
-task_state: open
+task_state: done
 parent: installer-launchers-real-check
 priority: 2
 size: M
 depends_on: []
+verify_none: 'installer and release packaging only, no game behaviour; checked by gemrb_fetch.py --selftest and a frozen Windows install with --gemrb'
 touches: [tools/gemrb_fetch.py, tools/install.py, tools/release/, README.md]
 tags: [installer, gemrb]
 generated:
@@ -29,3 +30,12 @@ generated:
 
 ## Done when
 `install.py` with no GemRB found does not fetch 0.9.5 and names what to pass; a Windows test install with `--gemrb` = ship-install writes cfgs pointing at it (shown from the cfg); selftests pass. The user's re-check (desktop shortcut on ship: fullscreen switch keeps the mouse where it was) goes back to [installer-launchers-real-check](/tasks/installer-launchers-real-check.md).
+
+## Result (2026-12-17)
+The installer needs GemRB 0.9.6 or newer and no longer fetches 0.9.5. It also accepts source builds that still call themselves 0.9.5: upstream master (`0.9.5-git`) and our ship build.
+- **Ship is not a master checkout:** it is the v0.9.5 tag plus 27 commits of ours, and its version string is plain `0.9.5`. The `SOURCE.txt` commit stamp from `gemrb_build.py` is what tells it from the release (`gemrb_fetch.new_enough`).
+- **No GemRB given:** the frozen `install.exe` (bundle `0.0.0-shiptest`) exited 1 with "no GemRB release for the installer to fetch yet ... run the installer again with --gemrb" and wrote nothing, with the old 0.9.5 not counted as usable.
+- **`--gemrb` = ship-install:** the same bundle installed both games into a throwaway user folder; `darksun-ds1.cfg` and `darksun-ds2.cfg` have `GemRBPath=D:\Downloads\gemrb\gemrb-build\ship-install`. DS1 and DS2 came from two runs: the first hit a 40 minute limit during DS2 (the PC was shared with other workers), DS2 was then built with `--skip ds1`. The games were not started from these installs.
+- **Test bundles:** `make_release.py <label> --test-gemrb <folder>` opens the README with the install command and records the GemRB in `VERSION`; it refuses a folder the installer would refuse (checked with the 0.9.5 one). The zip holds no GemRB.
+- **Cleanup:** `%LOCALAPPDATA%\Dark Sun for GemRB\gemrb\0.9.5` is deleted. The cfgs of that install still name it, so its shortcuts do not start until the installer is run again: steps in [installer-launchers-real-check](/tasks/installer-launchers-real-check.md).
+- Also fixed: `gemrb_fetch.py --find` crashed when it had an unusable GemRB to list.

@@ -478,6 +478,39 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     return [], 'arithmetic assignment not expressible'
 
 
+# GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
+# question both locals are runtime values; without the copies the player pays and gets no potions. Only these
+# audited sites: copies in general are task gap-assign-search-and-copies.
+RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+
+
+def runtime_copy(ins, env, chunk):
+    """Actions for `v = u * k` of RUNTIME_COPIES, u's global holding its value; None: not such a step."""
+    k = RUNTIME_COPIES.get((chunk, ins.addr))
+    if k is None:
+        return None
+    v, u = ins.args[0], C.unwrap(ins.args[1])
+    if k > 1:
+        if u[0] != 'bin' or len(u[1]) != 3 or u[1][1] != '*' or C.unwrap(u[1][2]) != ('num', k):
+            return None
+        u = C.unwrap(u[1][0])
+    if v[0] != 'var' or u[0] != 'var':
+        return None
+    w = env.get(C.var_key(u, chunk))
+    if w is C.OPAQUE or w is C.STALE:                # its global may never have been written
+        return None
+    name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
+    acts = [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+    for bit in bin(k)[3:]:                           # times k by doubling: 24 takes five AddGlobals, not 24
+        acts.append(f'AddGlobals("{name}","{name}")')
+        if bit == '1':
+            acts.append(f'AddGlobals("{name}","{src}")')
+    key = C.var_key(v, chunk)
+    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+        env.pop(x, None)                             # later tests read the global
+    return acts
+
+
 def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
@@ -836,6 +869,16 @@ def map_action(ins, env, chunk, ctx):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
         return _addsub(ins, env, chunk, -1, ctx)
+    if factor := C.batch_factor(ins, chunk):
+        v = ins.args[0]
+        key = C.var_key(v, chunk)
+        name = C.var_name(v[1], v[2], chunk)
+        if isinstance(env.get(key), int):
+            env[key] *= factor
+            return [f'SetGlobal("{name}","GLOBAL",{env[key]})'], None
+        # Preserve the original unit price while adding four more copies.
+        return ([f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")']
+                + [f'AddGlobals("{name}","{MONEY_TMP}")'] * (factor - 1)), None
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)

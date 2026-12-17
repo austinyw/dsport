@@ -22,6 +22,10 @@ process frees its slot. Usage and the report note: [scenario format](/testing/sc
 `DS_GEMRB_SLOTS` overrides the number. `tools/gemrb_peak.py [seconds] [interval] --match TEXT` samples the
 process list and prints the peak `gemrb.exe` count (`--match` a worktree path to leave other sessions out).
 
+With its slot a run also waits, for at most 5 min, until 4 GB of commit memory is available
+(`resources.wait_memory`, [worker-resource-scheduler](/tasks/worker-resource-scheduler.md), 2026-12-17): under that
+GemRB dies with 0xC0000409. The wait is not part of the timeout; the report notes it.
+
 ## Cap check (2026-12-04)
 Two `harness.py --all -j 8` at once (two build folders of one worktree), `DS_GEMRB_SLOTS=6`, sampled every
 0.3 s: peak **6**, 913 of 1149 samples at exactly 6, never more. Both suites passed 131/131 (756 s and 790 s,
