@@ -1,0 +1,227 @@
+{
+  "name": "dialog_portrait_switch",
+  "about": "The dialog panel follows DS's SHOW_PIC page by page (task dialog-portrait-switch, translate/dlgportraits.py): the transition into a page casts DSPIC<id> on the owner through the instant action 414 ApplySpell. Tanelyv (DS13, D1RG2C, GPL 161) greets with his own face 120; with the healed Blind One (DS140) beside him the next page shows 85, on a transition that also has delayed actions (PlaySong, behind BreakInstants()), then 120 again. With the blind one (DS12) there, he answers with 84 between two pages of Tanelyv's. Each colour counted is in one of the three portraits only. The report's page labels of the first talk are those of the DS12 branch (s4, s89, s90): the harness evaluates Range() in the area's script context (scenario-format, Report); the shots show the engine's own pages (s5, s95, s96).",
+  "start": {
+    "area": "D1RG2C",
+    "pos": [
+      1256,
+      1866
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "GF046": 0,
+      "GF047": 1,
+      "GF038": 1,
+      "GF049": 0,
+      "TL13": 0
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00140\",\"DS13\",[60.40])"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "talk": "DS13"
+    },
+    {
+      "shot": "tanelyv_greets"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "healed"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv_answers"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00012\",\"DS13\",[60.40])"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "talk": "DS13"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "blind_one"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv_again"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot_pixels": "tanelyv_greets",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "the first page shows Tanelyv's own face"
+    },
+    {
+      "shot_pixels": "healed",
+      "rgb": [
+        109,
+        85,
+        88
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "the healed Blind One's face on his line"
+    },
+    {
+      "shot_pixels": "healed",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "max": 20,
+      "label": "not Tanelyv's"
+    },
+    {
+      "shot_pixels": "tanelyv_answers",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "Tanelyv's own face on his next line"
+    },
+    {
+      "shot_pixels": "tanelyv",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "his own face"
+    },
+    {
+      "shot_pixels": "blind_one",
+      "rgb": [
+        139,
+        113,
+        119
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "the Blind One's face on his line"
+    },
+    {
+      "shot_pixels": "blind_one",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "max": 20,
+      "label": "not Tanelyv's"
+    },
+    {
+      "shot_pixels": "tanelyv_again",
+      "rgb": [
+        34,
+        32,
+        50
+      ],
+      "rect": [
+        36,
+        444,
+        96,
+        96
+      ],
+      "min": 200,
+      "label": "Tanelyv's own face on the line after it"
+    }
+  ]
+}
