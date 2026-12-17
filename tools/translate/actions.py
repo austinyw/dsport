@@ -479,9 +479,10 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 
 
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
-# question both locals are runtime values; without the copies the player pays and gets no potions. Only these
+# question both locals are runtime values; without the copies the player pays and nothing is ordered. Also the
+# batch total it quotes, lbignum[1] = lbignum[0] * 5 (it read "The total would be 0$"). Only these
 # audited sites: copies in general are task gap-assign-search-and-copies.
-RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+RUNTIME_COPIES = {(229, 0x14e2): 5, (229, 0x1454): 24, (229, 0x145c): 1}
 
 
 def runtime_copy(ins, env, chunk):
