@@ -39,7 +39,7 @@ A batch of 5 potions costs up to 180,000; today the test is assumed true and the
 
 - **Before:** the money test was assumed true, so a batch always ended at "You cannot afford this" (the Justification above guessed the opposite).
 - **Order record:** with the test real, the batch path reached two dropped writes, so the player would have paid with nothing ordered. `actions.RUNTIME_COPIES` now maps exactly those: `gnum[113] = lnum[1] * 24` (0x1454) and `gnum[112] = lnum[0]` (0x145c).
-- **Todo sites** (`todo_summary.py ds2`): 3522 -> 3520, conditions assumed true 715 -> 714; 229@0x1511 and 229@0x13e0 are gone, none added. `G2290001.d` grows from 412 to 496 states.
+- **Todo sites** (`todo_summary.py ds2`): 3522 -> 3520, conditions assumed true 715 -> 714; 229@0x1511 and 229@0x13e0 are gone, none added. `G2290001.d` grows from 412 to 498 states.
 - **Scenario** `ds2_money_batch`: refused at 179,999 gold with nothing paid; in a new talk bought at 180,000, leaving 0 gold, GN112 = 1, GN113 = 192. `--prove`: main's game FAIL (1/5), this build PASS (5/5).
 - **Suite:** SUITE_LINE
-- **Not fixed:** the finished potions are created as creatures, not given ([ds2-item-clone-potion-delivery](/tasks/ds2-item-clone-potion-delivery.md), proposed), and Xarax has no dialog in play until [gap-talk-trigger-unplaced](/tasks/gap-talk-trigger-unplaced.md), so the scenario sets it.
+- **Not fixed:** the batch question quotes a total of 0$ when the price is a runtime value, though the right price is tested and charged ([ds2-batch-quoted-total](/tasks/ds2-batch-quoted-total.md), proposed); the finished potions are created as creatures, not given ([ds2-item-clone-potion-delivery](/tasks/ds2-item-clone-potion-delivery.md), proposed), and Xarax has no dialog in play until [gap-talk-trigger-unplaced](/tasks/gap-talk-trigger-unplaced.md), so the scenario sets it.

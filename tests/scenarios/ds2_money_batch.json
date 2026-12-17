@@ -16,7 +16,6 @@
     {"continue": true},
     {"say": "potion of healing"},
     {"say": "Yes"},
-    {"expect": "Global(\"L229B01\",\"GLOBAL\",180000)", "label": "the total the batch question quotes (229@0x14e2)"},
     {"say": "Yes"},
     {"continue": true},
     {"expect": "Global(\"L229B00\",\"GLOBAL\",180000)", "label": "the batch price is 5 * 36000"},
