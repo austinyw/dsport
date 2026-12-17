@@ -338,6 +338,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
+            else:              # DS2's Dustdevil 133
+                ab.build(spells.DS2_DUST_DEVIL)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
