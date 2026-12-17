@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 27f444fe: **951** untranslated GPL sites (no change since 85653891); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 27f444fe: **3520** untranslated GPL sites (no change since c8f86679); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1242 of 1817 tasks done (+76 done, +26 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1243 of 1819 tasks done (+77 done, +28 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -68,7 +68,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 gap: GPL 210 ranger-level experience roll (class-slot BITSNOOPs)](gap-ranger-tracking-award.md) - GPL 210@0x05fd-0x0742 tests obj_special(0x26).17 and the class slots .71.35-37 with mask 512 (ranger), then awards (level bonus + Wis) x 75 XP on a d20; 4 BITSNOOP sites still assumed true. (P6, S)
 * [DS1 translation gap: SETRECORD of field 67 (2 sites)](gap-setrecord-field67.md) - SETRECORD (obj 89).67 = 1 after CLONE (GPL 147@0x0137) and (obj 1234).67 = 0 on a lock (GPL 137@0x0acc): HP on a creature, unknown on an item record. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
-* [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
@@ -523,6 +522,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2: Cursed and Slowed to-hit penalties as the exe has them](ds2-cursed-slowed-penalties.md) - DS2.EXE's to-hit function gives a Cursed attacker -1 and a Slowed one -4; the port gives -2 (Heat Exhaustion) and -4 (Bestow Curse) for Cursed and only GemRB's slow for Slowed. (P7, S, from ds2-level2-4-priest-spell-effects)
+* [Art 3D: gear models for the javelin, darts, net, rock, Lotulis and the scourge Life Stealer (DS2)](items3d-missing-gear-models-ds2.md) - These DS2 weapons have no gear model, so they keep the small DS sprite and, in hand, show nothing or borrow a halberd or sword. (P9, M, from items-type-by-base-row)
+* [Items: the net and the magic thrown weapons have no special effect](missile-item-effect-ids.md) - The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown. (P8, M, from items-type-by-base-row)
 
 ### workflow
 * [Time script-started dialogs apart from scripts in build_times.py](build-times-script-dialog-phase.md) - The Stage A "scripts" phase includes the dialog drains that translate_inits runs; give them their own phase so the timing report shows where the time goes. (P3, S, from translation-script-cache)
@@ -1477,6 +1478,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: name the host libraries a Linux GemRB AppImage lacks](installer-gemrb-linux-host-libs.md) - After fetching or finding the AppImage, run ldd on usr/bin/gemrb and tell the player which host libraries (libasound.so.2, libjack.so.0) to install, instead of the game failing at launch. (P6, S)
 * [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Item info window on the paper pop-up](item-info-paper-frame.md) - Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games. (P6, M)
+* [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S)
 * [Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)](items3d-wrong-gear-model.md) - Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace. (P6, S)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
