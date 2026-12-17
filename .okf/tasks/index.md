@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1164 of 1763 tasks done (+22 done, +20 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1165 of 1790 tasks done (+23 done, +47 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -554,6 +554,34 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
 
+### workflow
+* [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L, from workflow-improvement-plan)
+* [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L, from workflow-improvement-plan)
+* [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S, from workflow-improvement-plan)
+* [Bind proof receipts to game, test driver, scenario and build identities.](prove-build-identity.md) - Bind proof receipts to game, test driver, scenario and build identities. (P2, M, from workflow-improvement-plan)
+* [Require proof reports to fail for the intended assertion and reason on baseline.](prove-expected-failure.md) - Require proof reports to fail for the intended assertion and reason on baseline. (P1, M, from workflow-improvement-plan)
+* [Flag removed expectations and increased timeouts in changed scenarios for verifier review.](scenario-assertion-diff.md) - Flag removed expectations and increased timeouts in changed scenarios for verifier review. (P2, M, from workflow-improvement-plan)
+* [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S, from workflow-improvement-plan)
+* [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L, from workflow-improvement-plan)
+* [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Cache individual dialog translations with dependency and side-effect tracking. (P2, L, from workflow-improvement-plan)
+* [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M, from workflow-improvement-plan)
+* [Cache individual script translations with dependency and side-effect tracking.](translation-script-cache.md) - Cache individual script translations with dependency and side-effect tracking. (P3, L, from workflow-improvement-plan)
+* [Require verifier to assess whether scenarios exercise player-visible behavior.](verifier-behavior-coverage.md) - Require verifier to assess whether scenarios exercise player-visible behavior. (P3, M, from workflow-improvement-plan)
+* [.okf/project/task-workflow.md](verifier-require-all-checks.md) - .okf/project/task-workflow.md (P1, S, from workflow-improvement-plan)
+* [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L, from workflow-improvement-plan)
+* [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M, from workflow-improvement-plan)
+* [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M, from workflow-improvement-plan)
+* [Build a live status command showing task, phase, wait reason, usage, builds and tests for every work](worker-live-status.md) - Build a live status command showing task, phase, wait reason, usage, builds and tests for every worker. (P1, M, from workflow-improvement-plan)
+* [Report task duration, retries, verification results, build time and model usage trends.](worker-performance-report.md) - Report task duration, retries, verification results, build time and model usage trends. (P3, M, from workflow-improvement-plan)
+* [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M, from workflow-improvement-plan)
+* [Coordinate workers, builds, harness slots and verifiers through shared resource limits.](worker-resource-scheduler.md) - Coordinate workers, builds, harness slots and verifiers through shared resource limits. (P2, L, from workflow-improvement-plan)
+* [Use structured worker result output and validate it before routing outcomes.](worker-structured-results.md) - Use structured worker result output and validate it before routing outcomes. (P2, M, from workflow-improvement-plan)
+* [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L, from workflow-improvement-plan)
+* [Track worker plus verifier spend across resumes against a task-level cap.](worker-task-cumulative-budget.md) - Track worker plus verifier spend across resumes against a task-level cap. (P2, M, from workflow-improvement-plan)
+* [Retry transient verifier failures without rerunning implementation.](worker-verification-retry.md) - Retry transient verifier failures without rerunning implementation. (P2, M, from workflow-improvement-plan)
+* [Give verifier machine-collected build identity, scenario reports, diffs and gate receipts.](worker-verifier-evidence-bundle.md) - Give verifier machine-collected build identity, scenario reports, diffs and gate receipts. (P2, M, from workflow-improvement-plan)
+* [Seed only the game and build stage a task needs, on first build request.](worktree-lazy-seeding.md) - Seed only the game and build stage a task needs, on first build request. (P2, M, from workflow-improvement-plan)
+
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
@@ -783,6 +811,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Workers: a PARKED outcome, and a backoff that sees the stop file at once](workers-parked-status.md) - A worker that saves and quits on work/workers.stop is logged FAILED or ERROR, and a failed run backs off 15-60 min with the stop file read only after the sleep. Add a parked outcome, back off 1 min then 15 min, and let every wait end as soon as the stop file appears. (P2, S)
 * [workers.py: run the verifier by default](workers-verifier-default.md) - User decision (2026-12-04): make --verifier claude the default once the smoke test shows it works. --verifier off stays; the startup line says "verifier OFF" when it is off. (P2, XS)
 * [Make the session and task workflow harness-agnostic](workflow-harness-agnostic.md) - Remove Claude Code-specific assumptions (worktree path, EnterWorktree/ExitWorktree/TaskStop, CLAUDE.md-only links, Git Bash idioms) from tools/session.py, agent instruction files, and OKF workflow docs so any agent harness can work on dsport. (P2, M)
+* [Plan and file prioritized workflow improvements](workflow-improvement-plan.md) - Turn the workflow review into prioritized, dependency-aware board tasks. (P2, S)
 * [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
 * [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S)
 * [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md) - Check by ear and eye the static findings: SPCHnn = region nn entry line in DS2, BMP 11004/PAL 1002 as the DS2 picture, and what DS1 shows. (P3, S)
