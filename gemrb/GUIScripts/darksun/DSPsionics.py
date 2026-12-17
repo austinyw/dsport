@@ -48,6 +48,10 @@
 # single kept roll; forced passes use GLOBAL DSPsiRoll, else 19). An attack that reaches a member marks it for a
 # round (ScriptingState HIT_STATE); a new mark while a defence mode gave D charges that mode's cost again.
 #
+# Animal Affinity (145) / Body Weaponry (151) (task psionics-fist-stat-route): DS makes the unarmed attack 1d10 / 2d4
+# (Body Weaponry's when both are up). gemrb.ini's FistStat names FIST_STAT, whose base value picks the fist item's
+# row in fistweap.2da; each pass writes the row of the power that is up, or 0 (FIST).
+#
 # Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour),
 # removing only the Borrowed half (RemoveEffects ends every DSPS158 effect on the target, its own Lent half too).
@@ -90,6 +94,10 @@ DEF_STAT, ROLL_STAT = 162, 163    # SCRIPTINGSTATE7 / 8 (spells.PSI_DEF / PSI_RO
 HIT_STATE = 21                    # opcode 282 param2 of the attack mark (SCRIPTINGSTATE22, spells.PSI_HIT)
 DEF_MAX = 40                      # spells.PSI_DMAX
 ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
+FIST_STAT = 164                   # SCRIPTINGSTATE9, gemrb.ini's FistStat: its base value is the fistweap.2da row
+FIST_POWERS = (("DSPS151", 2), ("DSPS145", 1))   # (SPL, row), the first one up wins
+FIST_SLOT = 10                    # the fist's internal inventory slot (GetCombatDetails "Slot")
+NO_WEAPON = 1000                  # GemRB's IW_NO_EQUIPPED
 
 _costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
 _msg = None                       # strref of "Insufficient PSPs" (DSPSPOOL.2DA)
@@ -298,6 +306,19 @@ def _defend(pc):
 			d, mode = Defence(pc)
 	_set_base(pc, DEF_STAT, d)
 	_set_base(pc, ROLL_STAT, _attack_roll(pc))
+
+
+def _fist(pc):
+	"""Give `pc` the fist item of the natural-attack power that is up, or the plain fist."""
+	row = next((r for spl, r in FIST_POWERS if _up(pc, spl)), 0)
+	if GemRB.GetPlayerStat(pc, FIST_STAT, 1) == row:
+		return
+	GemRB.SetPlayerStat(pc, FIST_STAT, row, 0)        # CreateDerivedStats -> SetupFist swaps the item
+	# SetupFist leaves the cached weapon (its dice) alone; equipping the fist again caches the new item. With a
+	# weapon in hand nothing is stale: putting it away caches the fist.
+	if GemRB.GetCombatDetails(pc, 0)["Slot"] == FIST_SLOT:
+		GemRB.SetEquippedQuickSlot(pc, NO_WEAPON)
+	print("[DSPsionics] Player%d's fist is now fistweap.2da row %d" % (pc, row))
 
 
 def _passes(pc, spl):
@@ -543,6 +564,7 @@ def Tick():
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
 		_defend(pc)
+		_fist(pc)
 	_track_shares()
 
 

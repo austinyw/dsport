@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da'
 description: 'The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power''s 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: psionics-pm-exact-amounts
 priority: 6
 size: M
