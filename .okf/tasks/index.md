@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ce4e651d: **951** untranslated GPL sites (no change since 61d6bc10); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1195 of 1799 tasks done (+29 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 474cc336: **951** untranslated GPL sites (no change since ce4e651d); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS2** at 474cc336: **3522** untranslated GPL sites (no change since 582e18e9); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1196 of 1800 tasks done (+30 done, +9 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -500,7 +500,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Turnaround sheet: DSO 20013 thri-kreen](turnaround-dso-20013-thrikreen.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20013.png (thri-kreen (DSO race pose series 20000-20013; four arms separated in A-pose, abdomen on back)) into art/turnaround_sheets/dso_20013_thrikreen.jpg. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
-* [Region palette cycles in static actor sprites](actor-sprite-region-cycles.md) - Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them. (P8, M)
 * [Art 3D: generate each area's Blender scene from the DS tile layout](area3d-from-layout.md) - Turn an area's DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot. (P8, M)
 * [Art 3D: model D1RG02's landmarks (tents, arch ruin, skeleton, bridge, cave mouth)](area3d-pilot-landmarks.md) - The pilot render keeps only terrain, cacti and boulders; model the area's one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS's art. (P8, M)
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M)
@@ -556,6 +555,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
+* [Palette cycles in DS1 creature sprites](creature-sprite-palette-cycles.md) - DS1 creature BAMs (TYPE 21) cycle no palette range; check which creature frames use cycling colours (224-239, 240-248, 1-15) and whether that explains the region 07 capture. (P8, M, from actor-sprite-region-cycles)
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M, from translation-incremental-cache-design)
 * [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S, from translation-incremental-cache-design)
 
@@ -1691,6 +1691,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender](upstream-see-myself-invisible.md) - GemRB's See() resolves its object with GA_NO_HIDDEN and the Myself filter applies it to the sender itself (ValidTarget, no checker), so an invisible creature loses Myself and See(NearestEnemyOf(Myself)) never fires. Check on stock BG2 and offer a fix if it reproduces. (P7, M)
 * [Push and open the PR: GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender](upstream-see-myself-invisible-submit.md) - The user pushes pr-see-myself-invisible and opens the issue and PR prepared by upstream-see-myself-invisible; a short session records the links. (P7, XS)
 * [Upstream: verify the remaining ParseText.cpp review findings (merged-string break, prototype end, signed tolower)](upstream-text-parser-review-leftovers.md) - Pre-existing findings of the /code-review medium of pr-text-param-blind-skips, unverified: merged-string delimiter mismatch drops the context silently, str++ past a prototype without ")", tolower on signed char. Verify each; file an upstream-<x> work task per real bug. (P7, S)
+* [Region palette cycles in static actor sprites](actor-sprite-region-cycles.md) - Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them. (P8, M)
 * [Art 3D: a kit of materials and props for DS terrain](area3d-kit.md) - A reusable Blender library of materials and props for each DS terrain and scenery class (sand, rock floor, cliff, obsidian, scrub, cactus, walls), so every 3D area shares one look. (P8, M)
 * [Art 3D: rebuild the D1RG02 canyon in Blender as the area pilot](area3d-pilot.md) - Model one DS1 area (the D1RG02 canyon) in Blender, render it at the figures camera and light, and build it into the game as TIS/WED over the unchanged DS layout, as the proof of the 3D art route. (P8, L)
 * [Art: our own concept sheets for figures and gear with SDXL](art-concept-sheets.md) - Generate front, side and back concept sheets in the shared art style for the thri-kreen, a few gear items and one DS1 NPC, so 3D modelling and image-to-3D have references we may use freely. (P8, M)
