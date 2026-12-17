@@ -1,10 +1,10 @@
 {
   "name": "psionics_natural_attack_dice",
-  "about": "Animal Affinity (DSPS145) / Body Weaponry (DSPS151) make the unarmed attack 1d10 / 2d4, as DS does (task psionics-fist-stat-route; .okf/gameplay/psionics.md 'Port effects'), and leave weapon attacks alone. gemrb.ini's FistStat names SCRIPTINGSTATE9 (164); DSPsionics.py writes the fistweap.2da row of the power that is up in its base value, so GemRB's own SetupFist picks the fist item and no later SetPlayerStat (the PSP pool's writes) undoes it. Player1 puts the weapon away and casts each power with ForceSpellRES; the checks read the fist slot's item and the cached weapon's dice, which attacks roll (GetCombatDetails). Both up: Body Weaponry's 2d4. Ended powers give FIST and its dice back. Then with the weapon in hand, Animal Affinity changes neither its dice nor its damage bonus, and putting it away gives 1d10. The game starts at the arena opening (S002E051), clicked through first.",
+  "about": "Animal Affinity (DSPS145) / Body Weaponry (DSPS151) make the unarmed attack 1d10 / 2d4, as DS does (task psionics-fist-stat-route; .okf/gameplay/psionics.md 'Port effects'), and leave weapon attacks alone. gemrb.ini's FistStat names SCRIPTINGSTATE9 (164); DSPsionics.py writes the fistweap.2da row of the power that is up in its base value, so GemRB's own SetupFist picks the fist item and no later SetPlayerStat (the PSP pool's writes) undoes it. Player1 (Gerakis of party 6, with a club) puts it away and casts each power with ForceSpellRES; the checks read the fist slot's item and the cached weapon's dice, which attacks roll (GetCombatDetails). Both up: Body Weaponry's 2d4. Ended powers give FIST and its dice back. Then with the weapon in hand, Animal Affinity changes neither its dice nor its damage bonus, and putting it away gives 1d10. The game starts at the arena opening (S002E051), clicked through first.",
   "start": {
     "area": "D1RG2A",
     "pos": [2100, 1060],
-    "party": 1
+    "party": 6
   },
   "timeout": 60,
   "steps": [

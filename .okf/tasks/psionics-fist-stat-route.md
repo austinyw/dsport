@@ -3,12 +3,13 @@ type: task
 title: 'Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da'
 description: 'The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power''s 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [psionics_natural_attack_dice, psionics_fist_slot_reset, psionics_psp_pool]
 parent: psionics-pm-exact-amounts
 priority: 6
 size: M
 depends_on: [/tasks/psionics-pm-exact-amounts.md]
-touches: [tools/pregens.py, gemrb/GUIScripts/darksun/DSPsionics.py, tests/scenarios]
+touches: [tools/pregens.py, tools/spells.py, gemrb/override/gemrb.ini, gemrb/override/fistweap.2da, gemrb/GUIScripts/darksun/DSPsionics.py, tests/scenarios]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
@@ -33,3 +34,8 @@ A scenario shows the unarmed attack's dice 1d10 / 2d4 during the power and FIST 
 
 ## Why
 DS's rule makes these powers an unarmed-only boost; the port's flat bonus also boosts weapon attacks.
+
+## Result
+**Result (2026-12-17):** done. The route holds on the released GemRB: the port already ships its own `gemrb.ini`, so `FistStat` is now 164 (SCRIPTINGSTATE9, unused by the port and by GemRB but for opcode 282), and `gemrb/override/fistweap.2da` maps its base value to `FIST` (0), `DSFIST1` 1d10 (1, Animal Affinity) and `DSFIST2` 2d4 (2, Body Weaponry, which wins when both are up, as `80F5:2ACC`). `DSPsionics._fist` writes the row each pass and equips the fist again when it is in hand, which refreshes the cached dice. The SPLs only mark their user; the flat +4 / +3 is gone.
+- `psionics_natural_attack_dice` (party 6's Gerakis, club 1d6 +2): unarmed FIST 1d4 → 1d10, still 1d10 after a PSP pool write, 2d4 with both up, 1d10 after Body Weaponry ends, FIST 1d4 after both; under Animal Affinity the club's dice and damage bonus stay 1d6 +2, and putting it away gives 1d10.
+- Found: the port's plain FIST is the demo's 1d4, DS's is 1d2: [pc-fist-1d2](/tasks/pc-fist-1d2.md) (proposed).

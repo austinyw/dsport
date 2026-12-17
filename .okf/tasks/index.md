@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1172 of 1792 tasks done (+6 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1173 of 1793 tasks done (+7 done, +2 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -90,7 +90,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
 * [Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)](items3d-wrong-gear-model.md) - Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
-* [Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da](psionics-fist-stat-route.md) - The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power's 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power. (P6, M)
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
@@ -573,6 +572,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
+* [A PC's plain fist does 1d2, as in DS, not the demo's 1d4](pc-fist-1d2.md) - The port's FIST.ITM is the GemRB demo's (1d4 crushing); DS's natural attack of an ordinary character is 1d2. Write FIST.ITM with DS's dice in both builds. (P6, S, from psionics-fist-stat-route)
 
 ### other
 * [Art: run the softer thri-kreen ControlNet sheets](art-concept-thrikreen-softer-control-run.md) - With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body. (P8, S, from art-concept-thrikreen-softer-control)
@@ -1506,6 +1506,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Chargen: let the player pick a PC voice set](pc-voice-choice-ui.md) - Women can have female1, female2 or female3 through a draft's voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"]. (P6, S)
 * [Promote both TRANSFORM follow-ups](promote-transform-followups.md) - Open both proposed TRANSFORM tasks at their current priority. (P6, S)
 * [Psionics: icon BAMs for the psionic power SPLs](psionic-power-icons.md) - The port's psionic SPLs carry no icon BAM (SetSpellIcon raises "BAM not found"), so the action bar's abilities chooser shows a slot box with the power's name instead of an icon. (P6, S)
+* [Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da](psionics-fist-stat-route.md) - The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power's 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power. (P6, M)
 * [Psionics: the power check (a fail pays half) and maintenance of kept-up powers](psionics-power-check-maintenance.md) - DSPsionics.py charges a power's full cost on every use; DS1 first rolls the power check (d20 against the power's score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out. (P6, M)
 * [Psionics: items that teach a power or raise its rank](psionics-power-items.md) - DS1's power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it. (P6, M)
 * [Psionics: power ranks in the power check](psionics-power-ranks.md) - DS1's power check adds the member's rank in the power (rank − 1; 1 when learned, +1 per extra learning from an item or level-up study, at most 30, saved as PSPP); the port counts every rank as 1. (P6, M)
