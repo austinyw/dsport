@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bbf61781: **951** untranslated GPL sites (no change since 0e40bcef); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at c8f86679: **3520** untranslated GPL sites (-2 since 0e40bcef); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1240 of 1813 tasks done (+74 done, +22 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 27f444fe: **951** untranslated GPL sites (no change since 85653891); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS2** at 27f444fe: **3520** untranslated GPL sites (no change since c8f86679); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1241 of 1814 tasks done (+75 done, +23 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -80,7 +80,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [DS2 spells: square and box areas from DS2.EXE templates (Haste, Slow, Bless, Curse, Dispel Magic, Web)](ds2-area-template-boxes.md) - Six DS2 area spells are circles in the port, but their DS2.EXE templates are boxes (2:2 squares, Web 160 x 80). (P7, M)
 * [DS2 spells: Channel Stench is a fixed narrow cone (DS2.EXE template 67)](ds2-channel-stench-cone.md) - The port makes Channel Stench 131 a 103-degree cone growing 40 a level; DS2.EXE gives a fixed 40 cone of about 23 degrees that leaves a 3-round cloud. (P7, S)
-* [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
 * [DS2 REQUEST 46: fly the scripted missile](ds2-missile-projectile.md) - REQUEST 46 shows its missile sprite at the target only; make it fly from the source to the target as a GemRB projectile. (P7, M)
 * [DS2 spells: does Petrified end with its timer (Prismatic Spray 0 rounds, Prismatic Wall L turns)?](ds2-petrified-duration.md) - DS2.EXE gives Prismatic Spray's Petrified a 0 duration and Prismatic Wall's L turns; the port petrifies for good. Trace condition 70's handler. (P7, M)
@@ -519,6 +518,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [DS2 build: the DS1 wizard spells DS2 shares but does not build yet](ds2-ds1-import-missing-spells.md) - An imported DS1 preserver loses known spells DS2 has (Color Spray, Enlarge, Shield, ...) because the DS2 build writes no SPL for them. (P6, M, from ds2-import-ds1-party)
 
 ### workflow
 * [Changing the disk space check should not ask for a full Stage A](diskspace-not-build-input.md) - tools/diskspace.py never shapes a build's output, but it counts as a Stage A input, so any edit to it costs a full rebuild of both games. (P4, S, from build-disk-space-preflight)
@@ -1566,6 +1568,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Compare the DS2 sub-area maps with a DS2 automap capture](ds2-automap-capture-check.md) - Check against a DOSBox capture of DS2's automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame. (P7, S)
 * [Place DS2 automap pictures so the party markers sit as in DS2](ds2-automap-marker-stretch.md) - DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted. (P7, S)
 * [DS2: play 5.FLI with CD track 41 as the final cinematic](ds2-ending-cinematic.md) - The original 1.10 has no in-game path to 5.FLI and its music (track 41). The user decided the DS2 port plays it as the ending cinematic, which is what its narration implies. (P7, M)
+* [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
 * [DS2 journal: side quests](ds2-journal-side-quests.md) - The DS2 journal follows the main quest only; add entries for the side quests (Asim's village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set. (P7, M)
 * [DS2 region areas get their init picture](ds2-region-area-pictures.md) - MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now. (P7, S)
 * [DS2 pregens: the roster's spellbooks (SPST) and the rest of its character record](ds2-roster-spells-records.md) - Decode SPST (15 bytes, a bitmask) and the character record's saves/THAC0/proficiency/thief-skill bytes for DS2's roster, and teach the preservers their stored spells once DS2 SPLs exist. (P7, M)
