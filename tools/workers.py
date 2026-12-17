@@ -66,6 +66,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import codex_limits  # noqa: E402
+import mainbuild  # noqa: E402
 import receipt  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
@@ -172,8 +173,12 @@ The task file (.okf/tasks/{slug}.md):
 {stat}
 Expectations removed or changed, times raised in existing scenarios (`tools/receipt.py --loosened`):
 {loosened}
-Suite receipts in build/ (the author's, for orientation only):
-{receipts}
+Evidence workers.py collected from this worktree just before you started (files: build/verify-evidence/, details in
+evidence.json). Trust it for what it identifies: the commit, whether the build and receipts belong to it, the diff; don't
+collect those again. Its runs are the author's: a PASS there does not answer a check, your own run does. Explain
+every STALE, UNCOMMITTED, NOT COLLECTED, "gate problem" or failure line, or fail the task for it; rebuild a stale
+game before you run on it:
+{evidence}
 
 {ending}"""
 VERIFY_STRUCTURED = """Your last act is the structured result, given once: each `check-*` with its `status` (pass, fail or n/a) and
@@ -763,20 +768,23 @@ def loosened_text(wt):
     return '\n'.join(lines) or '(none found)'
 
 
+def evidence_text(wt, slug):
+    """receipt.evidence of the branch in WT (build identity, receipts, scenario reports, diff) for the verifier's
+    prompt, collected by this checkout's code. A failure is said there, never passed off as clean."""
+    try:
+        return receipt.evidence(slug, [lay.name for lay in mainbuild.games()], cwd=wt)
+    except Exception as e:
+        return f'NOT COLLECTED, check the build, receipts and reports by hand: {type(e).__name__}: {e}'
+
+
 def verify_prompt(wt, slug, budget, kind='claude'):
-    """The verifier's prompt: the checklist, the task file, the branch's diffstat, its loosened_text and the author's receipts
+    """The verifier's prompt: the checklist, the task file, the branch's diffstat, its loosened_text and evidence_text
     (KIND gemini: the VENV as a WSL path, agy's time limit instead of the turn and dollar caps, GEMINI_NOTE)."""
     with open(os.path.join(wt, '.okf', 'tasks', slug + '.md'), encoding='utf-8') as f:
         task = f.read().strip()
     stat = _git(wt, 'diff', 'main...HEAD', '--stat').stdout.strip() or '(no changes)'
-    receipts = []
-    for game in ('ds1', 'ds2'):
-        p = os.path.join(wt, 'build', f'receipt-{game}.json')
-        if os.path.exists(p):
-            with open(p, encoding='utf-8') as f:
-                receipts.append(f'{game}: ' + f.read().strip()[:600])
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
-              'stat': stat, 'loosened': loosened_text(wt), 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
+              'stat': stat, 'loosened': loosened_text(wt), 'evidence': evidence_text(wt, slug), 'task': task}
     prompt = VERIFY_PROMPT.replace('{ending}', VERIFY_LINES if kind == 'gemini' else VERIFY_STRUCTURED)
     if kind == 'codex':
         prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}: ', '')
@@ -1355,6 +1363,11 @@ def selftest():
         prompt = verify_prompt(wt, 'smoke', 3)
         assert '# Smoke {stat}' in prompt and '(no changes)' in prompt and '{slug}' not in prompt, prompt[-400:]
         assert '--loosened`):\n(none found)\n' in prompt and '{loosened}' not in prompt, prompt[-900:]
+        head = _git(wt, 'rev-parse', 'HEAD').stdout.strip()
+        assert f'commit: {head}' in prompt and '{evidence}' not in prompt, prompt[-1800:]
+        assert os.path.exists(os.path.join(wt, 'build', 'verify-evidence', 'evidence.json'))
+        with patch.object(receipt, 'evidence', side_effect=OSError('locked')):
+            assert 'reports by hand: OSError: locked' in verify_prompt(wt, 'smoke', 3)
         with patch.object(receipt, 'loosened', lambda *a, **k: ['f: removed: x'] * (LOOSENED_MAX + 2)):
             text = verify_prompt(wt, 'smoke', 3)
             assert text.count('f: removed: x') == LOOSENED_MAX and '(2 more: run' in text, text[-900:]
