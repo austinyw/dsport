@@ -9,7 +9,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   --gate runs the targeted finish-gate set for this game (tests/smoke.json + the task's verify: scenarios +
   any scenario added or edited on the branch) and writes the gate receipt session.py finish checks. If slug is
   omitted, it is taken from the current task/<slug> branch.
-  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
+  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change,
+  and with exactly the failures "base_fails": {"<text of the failing line>": "<why main fails it>"} names)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half;
   "proves_driver": true | "<commit>" (a scenario of a DSHarness change) runs the first half without that change.
@@ -1564,7 +1565,8 @@ def prove_driver(rev, base):
 def prove(arg, argv):
     """--prove <scenario>: run it on main's built game (the state before this branch; must FAIL) and on this
     checkout's build (must PASS); record both in build/prove.json, which session.py finish checks for every
-    scenario the branch adds (receipt.check_proves). A scenario with "covers_existing": "<reason>" skips the
+    scenario the branch adds (receipt.check_proves). The failing lines on main's game must be the ones the
+    scenario's "base_fails" names (receipt.check_base_fails). A scenario with "covers_existing": "<reason>" skips the
     first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
     test files, harness.py and DSHarness.py; with "proves_driver" (a scenario of a DSHarness change) that run's
     DSHarness has the change taken out (prove_driver)."""
@@ -1581,11 +1583,20 @@ def prove(arg, argv):
                            capture_output=True, text=True, errors='replace')
         lines = r.stdout.splitlines()
         res = {0: 'PASS', 1: 'FAIL'}.get(r.returncode, f'ERROR (exit {r.returncode})')
+        failures = []
+        if res == 'FAIL':
+            failures, why = receipt.failure_lines(r.stdout, sc)
+            if failures is None:   # exit 1 without a run of the scenario: no proof either way
+                res, failures = f'ERROR ({why})', []
+        head = next((l for l in lines if l.startswith('scenario ')), lines[0] if lines else '')
         where = next((l for l in reversed(lines) if l.startswith('(run archived')), '')
-        print(f'{label:12} {res:5} {lines[0] if lines else ""}  {where}', flush=True)
+        print(f'{label:12} {res:5} {head}  {where}', flush=True)
         if res.startswith('ERROR'):
             print('\n'.join(lines[-15:]) + r.stderr[-2000:])
-        return res
+        for l in failures:
+            print(f'             {l}')
+        return res, failures
+    failures, problems = [], []
     if sc.get('covers_existing'):
         base = 'SKIP'
         print(f'main\'s game  SKIP  covers_existing: {sc["covers_existing"]}')
@@ -1597,15 +1608,20 @@ def prove(arg, argv):
             env['DS_PROVE_DRIVER'] = prove_driver(sc['proves_driver'], out)
             print(f'main\'s game  driver without {"this branch" if sc["proves_driver"] is True else sc["proves_driver"]}'
                   f'\'s DSHarness change ({env["DS_PROVE_DRIVER"]})', flush=True)
-        base = half('main\'s game', env, ['--stale-ok'])
-    head = half('this build', None, [])
+        base, failures = half('main\'s game', env, ['--stale-ok'])
+        if base == 'FAIL':
+            problems = receipt.check_base_fails(sc, failures)
+    head, _ = half('this build', None, [])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
         print('prove: a run did not complete (no entry written)')
         return 2
-    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head})
-    ok = base in ('FAIL', 'SKIP') and head == 'PASS'
+    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head,
+                                     'failures': failures})
+    for p in problems:
+        print(f'prove: {p}')
+    ok = base in ('FAIL', 'SKIP') and head == 'PASS' and not problems
     print(f'prove {sc["name"]}: ' + ('OK' if ok else 'NOT PROVEN') + f' (main\'s game {base}, this build {head}); '
           f'{receipt.prove_file()}')
     return 0 if ok else 1
