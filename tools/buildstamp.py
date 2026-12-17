@@ -8,14 +8,31 @@ taken when it starts (before its imports), so the stamp names what the build rea
 The DS2 game (build_ds2.py) has its own pair, WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json
 (paths.Layout.stamp_a / stamp_b); write_a, write_b and stale take the layout, DS1 by default.
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
+A worktree whose Stage A was seeded from main (session.seed_work writes WORK/<game>/seed.json: the seeded stamp's
+id and the branch's fork point) judges Stage A against its own branch: tools/ changes main made before the fork
+do not ask for `ab`, only those the branch made since (stage-a-last-good-seed, 2026-12-12).
 
 usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
 """
-import json, os, posixpath, shutil, subprocess, sys, tempfile
+import hashlib, json, os, posixpath, shutil, subprocess, sys, tempfile
 
 import paths
 
-INPUTS = ('tools', 'gemrb', 'patches')
+# art/items3d: the rendered item icons items.py reads (items3d-icons); art/ui3d: the rendered UI panels and buttons
+# the UI tools take through ui3d.swap (ui3d-panels); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d')
+# folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
+SUITE_ONLY = ('tests',)
+# Suite scope rules (gate-lib-runner-run-tools): INPUTS, SUITE_ONLY, NOT_BUILD and RUN_TOOLS. receipt.key() reads
+# these from the keyed tree's own copy of this file, so a branch that changes one still matches its receipt at finish.
+SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS')
+
+
+def in_top(path, inputs=None, suite_only=None):
+    """`path` lies in a non-tools INPUTS folder or a SUITE_ONLY folder (gemrb/, patches/, art/items3d/, art/ui3d/, tests/)."""
+    dirs = [d for d in (INPUTS if inputs is None else inputs) if d != 'tools']
+    dirs += list(SUITE_ONLY if suite_only is None else suite_only)
+    return any(path == d or path.startswith(d + '/') for d in dirs)
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
 # under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
@@ -69,21 +86,66 @@ def _tree_files(tree, cwd):
     return files
 
 
+def _is_non_runtime(node):
+    """True for `if __name__ == '__main__':` and `def selftest` blocks, which no build executes when importing."""
+    import ast
+    if isinstance(node, ast.FunctionDef) and node.name == 'selftest':
+        return True
+    return (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name) and node.test.left.id == '__name__')
+
+
+def _walk_runtime(node):
+    """ast.walk(node), skipping __main__ guards and selftest() helpers."""
+    import ast
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if _is_non_runtime(cur):
+            continue
+        yield cur
+        stack.extend(ast.iter_child_nodes(cur))
+
+
+def _import_files(node, base, exists):
+    """Repo paths under tools/ (including package __init__.py files) imported by an ast.Import / ast.ImportFrom."""
+    import ast
+    names = []
+    if isinstance(node, ast.Import):
+        names = [(a.name, base) for a in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        b = base
+        for _ in range(max(node.level - 1, 0)):
+            b = posixpath.dirname(b)
+        mod = node.module or ''
+        if mod:
+            names.append((mod, b))
+        names += [((mod + '.' if mod else '') + a.name, b) for a in node.names]   # from pkg import module
+    out = []
+    for name, b in names:
+        parts = name.split('.')
+        for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
+            f = _module_file('.'.join(parts[:i]), b, exists)
+            if f and f.startswith('tools/'):
+                out.append(f)
+    return out
+
+
+def _tree_reader(tree, cwd):
+    if tree is None:
+        return (lambda rel: os.path.isfile(os.path.join(paths.CHECKOUT, rel)),
+                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read())
+    files = _tree_files(tree, cwd or paths.CHECKOUT)
+    return files.__contains__, files.__getitem__
+
+
 def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     """Repo paths of the tools/*.py files the build entry points (build_game.py, build_ds2.py) import, transitively:
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
     import ast
-    if tree is None:
-        def exists(rel):
-            return os.path.isfile(os.path.join(paths.CHECKOUT, rel))
-
-        def read(rel):
-            return open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read()
-    else:
-        files = _tree_files(tree, cwd or paths.CHECKOUT)
-        exists, read = files.__contains__, files.__getitem__
+    exists, read = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
@@ -95,24 +157,82 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
             tree_ = ast.parse(read(rel), rel)
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
-        names = []
         for node in ast.walk(tree_):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                todo.extend(_import_files(node, base, exists))
+    return seen
+
+
+def stage_a_modules(lay=None, tree=None, cwd=None):
+    """Repo paths of the tools/*.py files Stage A (`extract()`) imports for `lay` (DS1, DS2, or both when None).
+    Walks only functions/classes reachable from `extract` in the entry script(s), skipping `__main__` guards and
+    `selftest()` helpers, so Stage B-only compilers (plain/baf.py, check_anims.py, resolution.py, pregens.py) and
+    the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules)."""
+    import ast
+    exists, read = _tree_reader(tree, cwd)
+    fn_queue = []
+    if lay is None or lay.name == 'ds1':
+        fn_queue.append(('tools/build_game.py', ('extract',)))
+    if lay is None or lay.name == 'ds2':
+        fn_queue.append(('tools/build_ds2.py', ('extract',)))
+    todo, seen, seen_entries = [], set(), set()
+    while fn_queue:
+        rel, start_fns = fn_queue.pop()
+        seen.add(rel)
+        base = posixpath.dirname(rel)
+        try:
+            tree_ = ast.parse(read(rel), rel)
+        except (OSError, KeyError, SyntaxError, ValueError):
+            continue
+        a2f, from_entry = {}, {}
+        for node in tree_.body:
             if isinstance(node, ast.Import):
-                names += [(a.name, base) for a in node.names]
+                for a in node.names:
+                    files = _import_files(ast.Import(names=[a]), base, exists)
+                    if files:
+                        a2f[a.asname or a.name.split('.')[0]] = files
             elif isinstance(node, ast.ImportFrom):
-                b = base
-                for _ in range(max(node.level - 1, 0)):
-                    b = posixpath.dirname(b)
                 mod = node.module or ''
-                if mod:
-                    names.append((mod, b))
-                names += [((mod + '.' if mod else '') + a.name, b) for a in node.names]   # from pkg import module
-        for name, b in names:
-            parts = name.split('.')
-            for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
-                f = _module_file('.'.join(parts[:i]), b, exists)
-                if f and f.startswith('tools/'):
-                    todo.append(f)
+                mod_files = _import_files(ast.ImportFrom(module=mod, names=[ast.alias(name='*')], level=node.level),
+                                          base, exists) if mod else []
+                for a in node.names:
+                    local = a.asname or a.name
+                    sub = _import_files(ast.ImportFrom(module=mod, names=[a], level=node.level), base, exists)
+                    if mod_files and mod_files[-1] in BUILD_ENTRIES and sub == mod_files:
+                        from_entry[local] = (mod_files[-1], a.name)
+                    elif sub:
+                        a2f[local] = sub
+        defs = {n.name: n for n in tree_.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+        q, done = list(start_fns), set()
+        while q:
+            fn = q.pop()
+            if fn in done or fn not in defs:
+                continue
+            done.add(fn)
+            for n in _walk_runtime(defs[fn]):
+                if isinstance(n, ast.Name):
+                    if n.id in defs and n.id not in done:
+                        q.append(n.id)
+                    if n.id in a2f:
+                        todo.extend(a2f[n.id])
+                    if n.id in from_entry and from_entry[n.id] not in seen_entries:
+                        seen_entries.add(from_entry[n.id])
+                        fn_queue.append((from_entry[n.id][0], (from_entry[n.id][1],)))
+                elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                    todo.extend(_import_files(n, base, exists))
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        base = posixpath.dirname(rel)
+        try:
+            tree_ = ast.parse(read(rel), rel)
+        except (OSError, KeyError, SyntaxError, ValueError):
+            continue
+        for node in _walk_runtime(tree_):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                todo.extend(_import_files(node, base, exists))
     return seen
 
 
@@ -126,20 +246,22 @@ def _is_input(path, modules):
 
 # tools that are no build input but are only checked by running GemRB (or rendering what it shows)
 RUN_TOOLS = ('tools/harness.py', 'tools/play2scenario.py', 'tools/gemrb_', 'tools/sdl_hidden_probe.py',
-             'tools/visible_watch.py', 'tools/blender/')
+             'tools/visible_watch.py', 'tools/blender/',
+             'tools/lib_ticks')     # lib_ticks.py and lib_ticks/: the logic runner of "runner": "lib" scenarios
 
 
-def touched_inputs(touches):
+def touched_inputs(touches, modules=None):
     """Which entries of a task's `touches` make the session build and run the game (scoped-baseline): build inputs
     (gemrb/, patches/, tools/ files the build reads, or a tools/ folder holding one), scenarios (tests/: a
     scenario only runs on a built game) and RUN_TOOLS. '.okf/', other dev tools, gemrb-wt/ and other paths do
-    not. Notes after a space ('tools/ (new test script)') and globs ('gemrb/override/*.2da') are cut off."""
-    modules, hits = None, []
+    not. Notes after a space ('tools/ (new test script)') and globs ('gemrb/override/*.2da') are cut off.
+    modules: build_modules() when the caller already has it (session.start checks many tasks)."""
+    hits = []
     for t in touches:
         p = t.split(' ')[0].split('*')[0].replace('\\', '/').lstrip('./').rstrip('/')
         if not p:
             continue
-        if p.split('/')[0] in ('gemrb', 'patches', 'tests'):
+        if in_top(p):
             hits.append(t)
         elif p == 'tools' or p.startswith('tools/'):
             if modules is None:
@@ -230,6 +352,78 @@ def _read(p):
         return None
 
 
+SEED = 'seed.json'      # beside the Stage A stamp in a seeded worktree's WORK/<game>
+
+
+def stamp_id(stamp):
+    """A short id of a Stage A stamp, so a seed record knows whether the stamp it seeded is still the one in place."""
+    return hashlib.sha1(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def tree_blobs(commit, prefix='tools'):
+    """{path: blob id} of the files under prefix at commit."""
+    out = {}
+    for line in _git('ls-tree', '-r', commit, '--', prefix).splitlines():
+        meta, p = line.split('\t', 1)
+        out[p] = meta.split()[2]
+    return out
+
+
+def seeded_own(a, cur, da, lay=paths.DS1):
+    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its fork point).
+    None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
+    seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
+    if not seed or seed.get('a') != stamp_id(a) or not seed.get('fork'):
+        return None
+    try:
+        fork = tree_blobs(seed['fork'])
+    except RuntimeError:                       # the fork commit is gone: judge strictly
+        return None
+    return seed['fork'], [p for p in da if cur.get(p) != fork.get(p)]
+
+
+def seed_gap(lay=paths.DS1):
+    """For a worktree whose Stage A is still the one seeded from main: (the seeded stamp's commit, {scenario name:
+    (commit, Stage A input)}) for each scenario that a first-parent commit of main between that Stage A and the
+    branch's fork changed together with a tools/ file that Stage A read (its stamp's `files`). Such a scenario can
+    fail only because the seeded Stage A predates that tools/ change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
+    still trusts the seed, since judging it against the fork would undo most seeds. None when not seeded, rebuilt
+    since, or git cannot tell."""
+    a = _read(lay.stamp_a)
+    seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
+    if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
+        return None
+    mods_a = stage_a_modules(lay)
+    inputs = {p for p in a.get('files', {})
+              if p.startswith('tools/') and (not p.endswith('.py') or p in mods_a)}
+    try:   # merges diffed against their first parent: what the merge brought into main
+        log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
+                   f'{seed["from"]}..{seed["fork"]}')
+    except RuntimeError:
+        return None
+    gap = {}
+    for chunk in reversed(log.split('\x00')[1:]):          # oldest first: the first commit that changed it is named
+        lines = [l for l in chunk.splitlines() if l]
+        commit, names = lines[0], lines[1:]
+        tools = sorted((p for p in names if p in inputs), key=lambda p: (p.startswith('tools/plain/'), p))
+        if not tools:
+            continue
+        for p in names:
+            if p.startswith('tests/scenarios/') and p.endswith('.json'):
+                gap.setdefault(posixpath.splitext(posixpath.basename(p))[0], (commit, tools[0]))
+    return seed['from'], gap
+
+
+def seed_gap_lines(failed, lay=paths.DS1):
+    """`stale seed: ...` lines for the scenarios of `failed` in seed_gap(lay), and their names."""
+    sg = seed_gap(lay)
+    if not sg:
+        return [], []
+    frm, gap = sg
+    hit = [n for n in failed if n in gap]
+    return [f'stale seed: {n} changed in {gap[n][0]} with {gap[n][1]}; Stage A is from {frm}' for n in hit], hit
+
+
 def _write(p, data):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -287,7 +481,11 @@ def stale(ignore_gui=False, lay=paths.DS1):
     if not a:
         return {'stage': 'ab', 'why': 'Stage A output has no stamp (built before buildstamp.py)'}
     da = _diff(a['files'], cur, 'tools/')
-    if da:
+    seeded = seeded_own(a, cur, da, lay) if da else None
+    if seeded and seeded[1]:
+        return {'stage': 'ab', 'why': f'the branch changed Stage A inputs since its fork ({seeded[0][:8]}; Stage A '
+                                      f'seeded from main\'s {a["commit"]}): {_few(seeded[1])}'}
+    if da and not seeded:
         return {'stage': 'ab', 'why': f'tools changed since Stage A ({a["commit"]}): {_few(da)}'}
     if a.get('demo') is not None and a['demo'] != demo_inputs():
         return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '

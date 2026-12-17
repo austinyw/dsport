@@ -15,6 +15,7 @@ from translate.core import ds2_specific        # DS2: the record's allegiance ->
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
 PC_SPEED = 9                # their moverate.2da speed (build_game.py; = the demo's 0xC800 walk frames)
+TOGGLE_ANIM_STEP = 0x8000   # a toggled actor's second animation: its id + this (build_toggled)
 ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 or 21 rows appended to avatars.2da)
 CREATURE_TYPE = 21          # avatars.2da TYPE of sprites.creature_bam's G1/G2 files (IE_ANI_TWO_FILES_5)
 
@@ -352,7 +353,8 @@ def on_hit_effects(m):
     return '0123456789ABCDEFGHIJK'[code], names, fx
 
 
-GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
+GEN_HUMANOID, GEN_UNDEAD, GEN_MONSTER = 1, 4, 255   # GemRB general.ids HUMANOID / UNDEAD / MONSTER (CRE 0x271,
+# effect match type 3)
 # a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
 # "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
 # (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
@@ -377,14 +379,16 @@ NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shama
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
-    (rabbit.cre: 0)."""
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
+    template's (rabbit.cre: 0). Any other monster is MONSTER, not 0: GemRB's opcode 100 Protection:Creature takes a source
+    stat of 0 as matching any value (EffectQueue::HasOpcodeWithParamPair), so with GENERAL 0 every animal and monster
+    would lose sight of a creature under Invisibility to Undead (GENERAL 4; ds1-level1-priest-spell-effects)."""
     race = m.get('race') if m else None
     if race == UNDEAD_RACE:
         return GEN_UNDEAD
     oid = m.get('rdff_id') if m and not ds2 else None
     person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
-    return GEN_HUMANOID if person else None
+    return GEN_HUMANOID if person else GEN_MONSTER if m else None
 
 
 def ds_ac(ac):
@@ -427,6 +431,7 @@ class ActorBuilder:
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
+        self.statics = {}                            # oid -> (animation id, anchor) of a static_bam actor
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.world_pal                    # PCs, script-created creatures: no region known
         self.done_pal = {}                           # oid -> (palette, cycle ranges) its BAM was written with
@@ -457,6 +462,28 @@ class ActorBuilder:
         for name, text in sorted(self.psi_scripts.items()):
             open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
         return len(self.psi_scripts)
+
+    def build_toggled(self, oid):
+        """The toggled picture of static actor `oid` (GPL REQUEST 5, translate.actions): an animation
+        TOGGLE_ANIM_STEP above its own, showing the resting frame of its SCMD toggle sequence
+        (doors.scenery_frames). GemRB masks the animation id to 16 bits, so the script's ChangeStat adds
+        -TOGGLE_ANIM_STEP to flip it and back (the stat goes negative, so it is never clamped). -> True when written (an actor built as a static sprite)."""
+        if oid not in self.statics:
+            return False
+        frames = doors.scenery_frames(self.g, oid)
+        if frames is None:
+            return False
+        anim_id, (xo, yo) = self.statics[oid]
+        bmp, (_rf, rhx, rhy), (tf, thx, thy) = frames
+        prefix = f'X{anim_id - ANIM_BASE:04X}'            # 5 chars like D<n>: files X0000G1 / X0000G1E
+        # the toggled frame keeps the rest frame's place: its SCMD hot spot moves the anchor as DS draws it
+        pal, cycles = self.done_pal[oid]                  # build() wrote the resting BAM with these
+        bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), pal,
+                                 anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=cycles)
+        for suf in ('G1', 'G1E'):
+            open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
+        self.avatars.append(f'0x{anim_id + TOGGLE_ANIM_STEP:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
+        return True
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -529,6 +556,8 @@ class ActorBuilder:
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
             bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
+            if oid not in self.invisible:
+                self.statics[oid] = (anim_id, (xo, yo))
         atype = 3
         if bam is None:
             atype = CREATURE_TYPE

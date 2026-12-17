@@ -15,8 +15,9 @@ host's libasound.so.2 and libjack.so.0, which a desktop has). find() looks at PA
 GemRB AppImage the player has (~/Applications, ~/Downloads, ...): that one is unpacked with its own
 --appimage-extract into paths.user_data_dir()/gemrb/<its name> (the AppImage itself mounts at a random
 /tmp/.mount_* path, so a cfg cannot point at its data). Debian and Ubuntu's gemrb package lacks the demo
-data the build reads (stripped for its license), and a Flatpak (org.gemrb.gemrb) runs sandboxed without
-access to the game folder and sees its own files as /app: both are reported, not used.
+data the build reads (stripped for its license): reported, not used. An installed Flatpak (org.gemrb.gemrb)
+comes last: the build reads its files/ tree on the host, the cfg names them as the sandbox sees them (/app/...),
+and install.py prints `flatpak run --filesystem=<out> --command=gemrb org.gemrb.gemrb -c <cfg>` to start it.
 """
 import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
     zipfile
@@ -203,10 +204,10 @@ def find(verbose=True):
             hit = d and _check(d, verbose, older)
             if hit:
                 return hit
-        for d in flatpaks():
-            v = version_of(d)
-            older.append((d, v, 'a Flatpak runs sandboxed: it cannot read the game folder and sees its own '
-                                'files as /app, so the installer cannot point a cfg at it'))
+        for d in flatpaks():     # last: the cfg names its files as /app/..., the game runs through `flatpak run`
+            hit = _check(d, verbose, older)
+            if hit:
+                return hit
     return None, older
 
 
@@ -225,6 +226,50 @@ def manual_hint(version=RELEASE):
                 f'(--appimage-extract) and pass --gemrb <the squashfs-root folder>')
     return (f'get GemRB {version_text(MIN_GEMRB)} or newer from {RELEASE_PAGE.format(ver=version)} (or your '
             f'system\'s gemrb package), unpack it and run the installer again with --gemrb <its folder>')
+
+
+# Host libraries the official Linux AppImage links but does not carry (seen 2026-12-11 in bare WSL Ubuntu:
+# AppRun died with "error while loading shared libraries: libjack.so.0"), with the package holding each per
+# distribution family. Any other missing library is named with no package.
+HOST_LIB_PACKAGES = {
+    'libasound.so.2': (('Debian/Ubuntu', 'libasound2t64 (before Ubuntu 24.04 / Debian 13: libasound2)'),
+                       ('Fedora', 'alsa-lib'), ('Arch', 'alsa-lib')),
+    'libjack.so.0': (('Debian/Ubuntu', 'libjack-jackd2-0 (or pipewire-jack)'),
+                     ('Fedora', 'jack-audio-connection-kit or pipewire-jack-audio-connection-kit-libs'),
+                     ('Arch', 'jack2 or pipewire-jack')),
+}
+
+
+def missing_host_libs(root):
+    """Linux only: the shared libraries GemRB's binary under root needs that the host lacks (`ldd`'s
+    `=> not found` lines, LD_LIBRARY_PATH honoured), sorted; [] elsewhere or when ldd cannot tell."""
+    if not sys.platform.startswith('linux'):
+        return []
+    binary = os.path.join(root, 'usr', 'bin', 'gemrb')     # an AppImage tree: AppRun is a shell script
+    if not os.path.isfile(binary):
+        binary = paths.gemrb_layout(root)[0]
+    try:
+        out = subprocess.run(['ldd', binary], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_ldd_missing(out)
+
+
+def parse_ldd_missing(text):
+    """The sonames ldd output marks `=> not found`, sorted and unique."""
+    return sorted({m[1] for m in re.finditer(r'^\s*(\S+)\s+=>\s+not found', text, re.M)})
+
+
+def host_libs_hint(missing):
+    """Lines telling the player which packages provide the missing host libraries ('' when none miss)."""
+    if not missing:
+        return ''
+    lines = [f'gemrb: GemRB will not start until these system libraries are installed: {", ".join(missing)}']
+    for lib in missing:
+        for family, pkg in HOST_LIB_PACKAGES.get(lib, ()):
+            lines.append(f'  {lib}: {family}: {pkg}')
+    lines.append('  (the build itself is fine; install them with your package manager, then launch the game)')
+    return '\n'.join(lines)
 
 
 def fetch(version=RELEASE, archive=None, dest=None):
@@ -382,6 +427,39 @@ def selftest():
             assert paths.gemrb_layout(deb)[0] == os.path.join(deb, 'games', 'gemrb')
             older = []
             assert _check(deb, False, older) is None and older[0][2] and 'demo' in older[0][2], older
+            # an installed Flatpak deployment (flathub org.gemrb.GemRB manifest, files as /app/bin/gemrb,
+            # /app/lib/gemrb/plugins, /app/share/gemrb): metadata beside files/, the cfg gets the /app paths
+            fp = os.path.join(tmp, 'flatpak', 'app', 'org.gemrb.gemrb', 'current', 'active')
+            files = os.path.join(fp, 'files')
+            for d in ('bin', 'lib/gemrb/plugins', 'share/gemrb/GUIScripts/demo', 'share/gemrb/demo'):
+                os.makedirs(os.path.join(files, *d.split('/')))
+            for f, body in (('metadata', b'[Application]\nname=org.gemrb.gemrb\nruntime=org.freedesktop.Platform/'
+                                         b'x86_64/24.08\ncommand=org.gemrb.gemrb.sh\n\n[Context]\nshared=ipc;\n'),
+                            ('files/bin/gemrb', b'ELF'), ('files/lib/gemrb/libgemrb_core.so', core),
+                            ('files/share/gemrb/demo/dialog.tlk', b'')):
+                with open(os.path.join(fp, *f.split('/')), 'wb') as fh:
+                    fh.write(body)
+            b, p, d = paths.gemrb_layout(files)
+            assert paths.flatpak_app(files) == 'org.gemrb.gemrb' and paths.flatpak_app(deb) == ''
+            assert (paths.sandbox_path(d, files), paths.sandbox_path(p, files), paths.sandbox_path(deb, files)) \
+                == ('/app/share/gemrb', '/app/lib/gemrb/plugins', deb), (d, p)
+            assert _check(files, False, []) == (files, version_of(files)) and version_of(files)[:3] == (0, 9, 5)
+            import install, types
+            out = os.path.join(tmp, 'out dir')
+            lay = types.SimpleNamespace(game=os.path.join(out, 'ds1'), gui=os.path.join(out, 'GUIScripts'),
+                                        cache=os.path.join(out, 'cache'), saves=os.path.join(tmp, 'saves'),
+                                        cfg=os.path.join(out, 'darksun-ds1.cfg'))
+            assert install.flatpak_shares(lay) == sorted([out, os.path.join(tmp, 'saves')]), install.flatpak_shares(lay)
+            cmd = install.launch_command(b, lay.cfg, 'org.gemrb.gemrb', [out])
+            assert cmd.startswith('flatpak run "--filesystem=' if os.name == 'nt' else "flatpak run '--filesystem=") \
+                and '--command=gemrb org.gemrb.gemrb -c ' in cmd, cmd
+            # ldd's output for the AppImage's usr/bin/gemrb in bare WSL Ubuntu (2026-12-11)
+            ldd = ('\tlinux-vdso.so.1 (0x00007ffd)\n\tlibjack.so.0 => not found\n'
+                   '\tlibasound.so.2 => not found\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f)\n')
+            assert parse_ldd_missing(ldd) == ['libasound.so.2', 'libjack.so.0']
+            hint = host_libs_hint(['libasound.so.2', 'libjack.so.0', 'libfoo.so.1'])
+            assert 'libjack-jackd2-0' in hint and 'jack2 or pipewire-jack' in hint and 'libfoo.so.1' in hint
+            assert host_libs_hint([]) == '' and parse_ldd_missing('\tnot a dynamic executable\n') == []
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')

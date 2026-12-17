@@ -19,7 +19,8 @@ import DSUIMix
 from GUIDefines import *
 from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_ARMORCLASS, IE_TOHIT, IE_XP, IE_RACE, IE_CLASS,
                       IE_ALIGNMENT, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_STREXTRA, IE_DEX, IE_CON, IE_INT,
-                      IE_WIS, IE_CHR, IE_SAVEVSDEATH, IE_SAVEVSWANDS, IE_SAVEVSPOLY, IE_SAVEVSBREATH, IE_SAVEVSSPELL)
+                      IE_WIS, IE_CHR, IE_SAVEVSDEATH, IE_SAVEVSWANDS, IE_SAVEVSPOLY, IE_SAVEVSBREATH, IE_SAVEVSSPELL,
+                      IE_MC_FLAGS, MC_WAS_ANY_CLASS)
 
 WIN_ID = DSUIMix.WINDOW_IDS["WIN_REC"]
 W, H = 960, 640          # the window; smaller screens get it clamped
@@ -68,21 +69,45 @@ def ClassRow(pc):
 
 def Classes(pc):
 	"""-> [(class name, level)], in the class row's order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3, as chargen sets
-	them); a kit (the gladiator) names its class, also as a dual's old class (Cermak: Fighter -> Gladiator)."""
+	them), except that a dual's old class (MC_WAS_* in IE_MC_FLAGS) comes last: DS1 lists the new class first
+	(capture 016, Cermak "Preserver/Gladiator 1/3"; task ds1-dual-class-name-order). A kit (the gladiator) names
+	its class, also as a dual's old class (Cermak: Fighter -> Gladiator). A pregen multi-class takes DS1's stored
+	order instead (PregenOrder; Cilla "Preserver/Druid/Thief", captures 014/015, task ds1-multi-class-name-order)."""
 	C = GemRB.LoadTable("classes")
 	row = ClassRow(pc)
 	levels = [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)]
 	members = row.split("_") if row and C.GetValue(row, "MULTI", GTV_INT) else [row]
+	was = GemRB.GetPlayerStat(pc, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
 	kit = GUICommon.GetKitIndex(pc)
 	K = GemRB.LoadTable("kitlist") if kit else None
 	krow = K.GetRowName(kit) if K else None
-	out = []
+	out, old = [], []
 	for k, m in enumerate(members):
 		ref = C.GetValue(m, "NAME_REF", GTV_INT) if m else 0
 		if K and m and C.GetValue(m, "ID", GTV_INT) == K.GetValue(krow, "CLASS", GTV_INT):
 			ref = K.GetValue(krow, "MIXED", GTV_INT)
-		out.append((GemRB.GetString(ref) if m else "?", levels[k] if k < 3 else 0))
-	return out
+		entry = (GemRB.GetString(ref) if m else "?", levels[k] if k < 3 else 0)
+		(old if was and m and C.GetValue(m, "MC_WAS_ID", GTV_INT) == was else out).append(entry)
+	order = PregenOrder(pc)
+	if not was and order and sorted(order) == list(range(len(out))):
+		out = [out[i] for i in order]
+	return out + old
+
+
+def PregenOrder(pc):
+	"""-> a pregen multi-class's level-stat indexes in DS1's class order (dspregen.2da ORDER, tools/pregens.py
+	class_order: DS1's record screen lists the class slots as stored, and the row order differs from it), or None.
+	A pregen's script name is its CRE (DSPGpm), which its save keeps."""
+	cre = GemRB.GetPlayerName(pc, 2).upper()
+	if not cre.startswith("DSPG"):
+		return None
+	T = GemRB.LoadTable("dspregen")
+	col = T.GetColumnIndex("ORDER")
+	for r in range(T.GetRowCount()):
+		if T.GetValue(r, 1, GTV_STR).upper() == cre:
+			v = T.GetValue(r, col, GTV_STR)
+			return [int(c) for c in v] if v.isdigit() else None
+	return None
 
 
 def Lines(pc):

@@ -9,14 +9,21 @@ Icon: the item's world sprite (OJFF bmp_id, frame 0, default palette, index 0 tr
 the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>), used as
 inventory, ground and description icon.
 
+Items with a gear model (items3d-icons; DS2 too, items3d-icons-ds2) take its renders instead (art/items3d, tools/blender/render_items.py):
+the 32x32 three-quarter icon as inventory and description icon (DIX<code><look>), the item lying at the area
+camera as ground icon (DIY<code><look>), in the metal-role colour gear_colours gives its overlay. Items without a
+model keep the DS icon; build_game lists them (<src>/todo/item_icons.json).
+
 Design and the item-type mapping: .okf/conversion/item-conversion.md.
 """
-import os, struct, sys
+import json, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import paths
 import rules
 import spells
+import sprite3d
 from ie import formats as F
 
 # IE item types (itemtype.2da rows)
@@ -90,6 +97,12 @@ LORE_PER_PLUS = 25
 # (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
 # preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
 WIZARD_SCROLL = 96
+# DS1 psionic power items (task psionics-power-items; psionics.md "Items", 91F7:03D0): IT1R row 99, special 6, the
+# quantity is the power's SPIN id (11 records 1419-1430). Read, one teaches its power at rank 1 or raises a known one
+# a rank, and is used up. The port types them as potions (POTION, so the inventory offers Use) and lists them in
+# DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
+POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
+PSI_IDS = range(139, 173)
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -211,7 +224,32 @@ def item_type(bt, name):
 
 
 def launcher_of(t):
-    return {ARROW: 1, BOLT: 2, BULLET: 3}.get(t, 0)
+    """The ammo type number of an ammo or launcher item type: 1 arrow (bow), 2 bolt (crossbow), 3 bullet (sling).
+    Ammo headers store it as the launcher they need (0x10), and both store it as their arrow/bolt/bullet
+    qualifier word (0x32-0x36), which GemRB's FindRangedProjectile matches between launcher and quiver."""
+    return {ARROW: 1, BOLT: 2, BULLET: 3, BOW: 1, XBOW: 2, SLING: 3}.get(t, 0)
+
+
+def uses_ammo(bt):
+    """A launcher: a missile weapon with the ammo bit (IT1R / 'ALL ' 4 equip 0x08). Only the bows have it, in both
+    games; slings (equip 0x02) are self-contained and neither game has bullets or bolts."""
+    return bt.placement == 12 and bool(bt.equip & 0x08)
+
+
+def launcher_dice(types, records):
+    """{ammo number: (sides, dice, damage bits)} of the launchers that fire it. A shot's damage dice are the
+    launcher's: DSUN's damage routine (DS2 ovr4 file 0x5CE80) reads sides/dice/bonus from the one item type it is
+    given, the attack item, which for a missile attack is the hand item (0x5D73B; DS1 612E:234A), never the ammo.
+    GemRB rolls the ammo header's dice, so the ammo header carries the launcher's (every bow is 1d8)."""
+    out = {}
+    for r in records:
+        bt = types[r['item_index']] if 0 <= r['item_index'] < len(types) else None
+        if bt is None or bt.scenery or not uses_ammo(bt) or not bt.is_weapon:
+            continue
+        n = launcher_of(item_type(bt, r['name'] or r['base_name'] or ''))
+        out.setdefault(n, (bt.sides, bt.dice, bt.dmg_bits))
+        assert out[n][:2] == (bt.sides, bt.dice), f'launchers of ammo {n} differ in dice: {r["name"]}'
+    return out
 
 
 def icon_frame(chunk):
@@ -247,6 +285,22 @@ def scroll_spell(game, rec):
     return sid if sid in spells.SPELLS and spells.SPELLS[sid][1] == spells.WIZARD else None
 
 
+def power_item(game, rec):
+    """The DS1 psionic power id a power item teaches, or None."""
+    if getattr(game, 'ds2', False) or rec['item_index'] != POWER_ITEM or rec['quantity'] not in PSI_IDS:
+        return None
+    return rec['quantity']
+
+
+def power_header(pid, icon):
+    """The Use header of a power item: on the user (GUIINV.py handles the inventory's Use itself; a raw use gives
+    the power, opcode 171) once, then the item vanishes."""
+    use = bytearray(ext_header(3, 3, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    use[0x0C] = 5                                            # the user
+    struct.pack_into('<HH', use, 0x22, 1, 1)                 # 1 charge, the item vanishes when used
+    return bytes(use), [effect(171, 0, 0, timing=1, target=1, res=f'DSPS{pid}')]
+
+
 def scroll_headers(sid, icon):
     """[cast, learn] extended headers of a wizard scroll. GemRB offers Read (InventoryCommon.ReadItemWindow)
     only when the 2nd header's first effect is opcode 147 (GemRB_GetItem CAN_READ); the 1st casts the spell
@@ -269,31 +323,88 @@ def gear_colours(itype, name):
     if itype not in ANIM_CODE:
         return []
     part = GEAR_PART.get(itype, 0x10)
+    return [effect(7, metal_row(name), part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+
+
+def metal_row(name):
     low = name.lower()
-    metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
-    return [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+    return next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
+
+
+# Rendered icons (items3d-icons): art/items3d/index.json {gear model: [looks]}; a look is the metal-role colour
+# (render_items.VARIANTS) or 'own' for a model without a metal-role material. A build input (buildstamp.INPUTS).
+ITEM3D = os.path.join(paths.CHECKOUT, 'art', 'items3d')
+CODE_GEAR = {code: gear for gear, code in sprite3d.GEAR.items()}
+ROW_LOOK = {STEEL: 'steel', BONE: 'bone', WOOD: 'wood'}
+_LOOKS = None
+
+
+def gear_look(itype, name):
+    """(gear model, look) whose renders draw this item, or None (no model: it keeps its DS icon)."""
+    global _LOOKS
+    if _LOOKS is None:
+        idx = os.path.join(ITEM3D, 'index.json')
+        _LOOKS = json.load(open(idx)) if os.path.isfile(idx) else {}
+    gear = CODE_GEAR.get(ANIM_CODE.get(itype))
+    looks = _LOOKS.get(gear)
+    if not looks:
+        return None
+    return gear, 'own' if looks == ['own'] else ROW_LOOK[metal_row(name)]
+
+
+def render_frame(png, centre):
+    """A rendered RGBA png -> (uint8 image, cx, cy), palette): its own 255 colours from 1, alpha < 50% -> index 0.
+    centre: the frame's centre is its anchor (a ground icon) instead of 0, 0 (an inventory icon)."""
+    from PIL import Image
+    im = Image.open(png).convert('RGBA')
+    a = np.asarray(im)
+    solid = a[..., 3] >= 128
+    rgb = a[..., :3].copy()
+    rgb[~solid] = rgb[solid][0] if solid.any() else 0          # transparent pixels take no palette entry
+    q = Image.fromarray(rgb).quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    img = np.where(solid, np.asarray(q, np.uint8) + 1, 0).astype(np.uint8)
+    flat = q.getpalette()[:255 * 3]
+    pal = [(0, 0, 0)] + [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
+    pal += [(0, 0, 0)] * (256 - len(pal))
+    h, w = img.shape
+    return (img, w // 2, h // 2) if centre else (img, 0, 0), pal
+
+
+def write_render_bams(out_dir, gear, look):
+    """DIX/DIY<code><look letter>.BAM from the gear model's renders -> (inventory resref, ground resref)."""
+    tag = sprite3d.GEAR[gear] + look[0].upper()
+    inv, ground = 'DIX' + tag, 'DIY' + tag
+    for res, png, centre in ((inv, f'{gear}_{look}.png', False), (ground, f'{gear}_{look}_ground.png', True)):
+        frame, pal = render_frame(os.path.join(ITEM3D, png), centre)
+        open(os.path.join(out_dir, res + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
+    return inv, ground
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
-               icon=b'', proj=None):
-    """Extended header (0x38 bytes)."""
+               icon=b'', proj=None, qualifier=None, charges=0, depletion=0):
+    """Extended header (0x38 bytes). launcher: the launcher an ammo header needs (0x10); qualifier: the
+    arrow/bolt/bullet word set (1/2/3; default = launcher). A launcher (kind 4) needs its qualifier: GemRB 0.9.5
+    ITMImporter turns none on a bow header into bolts (PST's Nordom hack)."""
+    if qualifier is None:
+        qualifier = launcher
     if proj is None:
         # 1 = no projectile; a missile fires the port's weapon projectile (projectl.ids value + 1), not row 1
         proj = 1 if kind == 1 else spells.WEAPON_PRO[1] + 1
     h = struct.pack('<BBBB8sBBHBBBBhBBBBhHHHHHIH', kind, 0, location, 0, icon, 1 if kind != 4 else 1, 0,
                     max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
-                    0, 0, flags, proj)
+                    charges, depletion, flags, proj)
     h += struct.pack('<HHH', 34, 33, 33)                     # melee animation % overhand/backhand/thrust
-    h += struct.pack('<HHH', 1 if launcher == 1 else 0, 1 if launcher == 2 else 0, 1 if launcher == 3 else 0)
+    h += struct.pack('<HHH', 1 if qualifier == 1 else 0, 1 if qualifier == 2 else 0, 1 if qualifier == 3 else 0)
     assert len(h) == 0x38, len(h)
     return h
 
 
 def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1,
-              unid=None, lore=0, usability=0):
+              unid=None, lore=0, usability=0, ground=None):
     """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects].
     unid: (name_ref, desc_ref) shown while the item is unidentified (default: the identified ones); lore: the
-    LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem)."""
+    LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem). ground: the ground icon
+    (default: icon)."""
     hdr_len = 0x72
     ext_off = hdr_len
     fx_off = ext_off + 0x38 * len(exts)
@@ -304,7 +415,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
                      ITM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
-    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(icon), weight,
+    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(ground or icon), weight,
                      unid_desc, desc_ref, F.resref(icon), enchant)
     struct.pack_into('<IHIHH', hdr, 0x64, ext_off, len(exts), fx_off, 0, len(equip_fx))
     fx = b''.join(equip_fx)
@@ -325,7 +436,10 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
         sname, _, slvl = spells.SPELLS[scroll_sid][:3]
         lines.append(f'Spell: {sname} (Level {slvl} Wizard)')
         lines.append('Usable only by: Preserver')
-    if bt.is_weapon:
+    if bt.placement == 11 and launcher_of(itype):          # ammo: a shot uses the launcher's damage (launcher_dice)
+        lines.append({ARROW: 'Ammunition for: Bow', BOLT: 'Ammunition for: Crossbow',
+                      BULLET: 'Ammunition for: Sling'}[itype] + " (the launcher's damage)")
+    elif bt.is_weapon:
         bonus = bt.mod + rec['bonus'] + material_damage(bt, rec)
         lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
                      + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
@@ -367,6 +481,12 @@ BROKEN_WEAPON = {False: 1210, True: 13999}         # ds2 -> the game's Broken We
 BREAK_TABLE = 'dsbreak'
 BREAK_MESSAGE = "<DSBRKPC>'s <DSBRKITEM> shatters!"
 
+# DS1 refuses an item move that would take the receiving PC's load above their STR max press (task ds-carry-refusal;
+# DSUN.EXE module 24, DGROUP 0x19b0). GemRB has no such check and GUIScript cannot read an item's weight, so
+# dscarry.2da gives DSCarry.py each item's ITM weight (the one IE_ENCUMBRANCE sums) and the message strref.
+CARRY_TABLE = 'dscarry'
+CARRY_MESSAGE = 'Too heavy a load to carry'
+
 
 def breakable(bt, rec, ds2):
     """True for a weapon the breakage rule covers (see BREAKABLE_MATERIALS)."""
@@ -387,9 +507,11 @@ def break_odds(bt):
 def _material_penalty(table, bt, rec):
     """DS1's non-metal weapon penalties (6868:0411 to-hit, 6868:0489 damage; both return 0 when the IT1R material
     byte has 0x80 (clubs and staves carry 128) or the item record's bonus (+0x14) is not 0, else look up
-    material & 0x0F, 4 and up none: material 64 (Broken Weapon, Quicksilver Glove) counts as wooden). DS2's
-    material byte is another table: no penalty there."""
-    if isinstance(bt, DS2BaseType) or bt.material & 0x80 or rec.get('bonus', 0):
+    material & 0x0F, 4 and up none: material 64 (Broken Weapon, Quicksilver Glove) counts as wooden). DS2 has
+    the same two functions with the same tables (resident file 0x1D401 to-hit, 0x1D47B damage; called as
+    0x98:0x3B1 / 0x98:0x42B): base-type row +4 material, and the guard reads the item record's enchantment byte
+    (+0x16, our DS2 `bonus`), task ds2-weapon-to-hit-rule."""
+    if bt.material & 0x80 or rec.get('bonus', 0):
         return 0
     return table.get(bt.material & 0x0F, 0)
 
@@ -408,9 +530,9 @@ def material_to_hit(bt, rec):
 
 def weapon_to_hit(bt, rec):
     """An ITM header's to-hit. DS1 (612E:1359): the item bonus + the material penalty; the IT1R damage bonus
-    (+0x0E, `bt.mod`) is not in it. DS2 keeps damage bonus + enchantment (its rule was not traced)."""
-    if isinstance(bt, DS2BaseType):
-        return bt.mod + rec['bonus']
+    (+0x0E, `bt.mod`) is not in it. DS2 the same (ovr4 file 0x5C758-0x5C77A: enchantment +0x16 + material
+    to-hit, taken off THAC0 at 0x5C9F8); its base-type bonus (+10, `bt.mod`) is damage only (0x5CF23, the hit
+    roll's damage part, with the enchantment and 0x98:0x42B)."""
     return rec['bonus'] + material_to_hit(bt, rec)
 
 
@@ -463,13 +585,18 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
     return res
 
 
-def convert(game, records, out_dir, strref):
-    """Write the ITMs and icon BAMs. Returns {rdff: resref} for the converted records."""
+def convert(game, records, out_dir, strref, report=None):
+    """Write the ITMs and icon BAMs. Returns ({rdff: resref} for the converted records, icon BAMs written).
+    report: a json path listing the items whose type has no gear model, so they keep the DS icon."""
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
     ds2 = bool(getattr(game, 'ds2', False))
+    renders, kept = {}, []                                   # (gear, look) -> (inventory, ground); DS icon kept
     breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
+    weights = {}                                             # item resref -> ITM weight (lb)
+    powers = {}                                              # power item resref -> DSPS<id> (DSPSITEM.2DA)
+    shot = launcher_dice(types, records)
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
         if bt is None or bt.scenery:
@@ -480,15 +607,26 @@ def convert(game, records, out_dir, strref):
         else:
             bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
             icon = bam_name(bmp)
-        if bmp is not None and bmp not in icons:
-            frame = icon_frame(o.get('BMP ', bmp))
-            open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
-                                                                                 game.default_pal))
-            icons.add(bmp)
         itype = item_type(bt, name)
+        look = gear_look(itype, name)
+        ground = None
+        if look:
+            if look not in renders:
+                renders[look] = write_render_bams(out_dir, *look)
+            icon, ground = renders[look]
+        else:
+            kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
+            if bmp is not None and bmp not in icons:
+                frame = icon_frame(o.get('BMP ', bmp))
+                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
+                                                                                     game.default_pal))
+                icons.add(bmp)
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
+        pid = power_item(game, rec)
+        if pid is not None:
+            itype = POTION
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
         priceless = rec['value'] in PRICELESS
@@ -501,22 +639,37 @@ def convert(game, records, out_dir, strref):
             flags |= 0x40                                    # magical
         dmg_type = IE_DAMAGE.get(bt.dmg_bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
         exts = []
-        if bt.is_weapon:
-            hit = weapon_to_hit(bt, rec)
+        launcher = launcher_of(itype)
+        ammo = bt.placement == 11 and launcher in shot       # DS1 ammo has no weapon bits, DS2's has 0x02
+        hit_fx = []
+        if bt.is_weapon or ammo:
+            # a shot's to-hit and damage are the launcher's only (DS1 612E:1359, DS2 ovr4 0x5C6FA / 0x5CE80: the
+            # attack item is the hand slot's; the ammo, found by 612E:1FCF / ovr4 0x5D3BA, sets only the magic
+            # level): ammo gets no to-hit or damage bonus, and the launcher's dice (GemRB rolls the ammo header's
+            # and adds the launcher header's bonuses)
+            hit = 0 if ammo else weapon_to_hit(bt, rec)
             bonus = max(0, hit)                              # 0.9.5 reads the header's THAC0 bonus unsigned
             hit_fx = [effect(54, hit, 0)] if hit < 0 else [] # a penalty: to-hit while wielded (AddSlotEffects)
-            dmg = bt.mod + rec['bonus'] + material_damage(bt, rec)
-            launcher = launcher_of(itype)
-            if bt.placement == 11:                           # ammo: fired from a launcher
-                kind, rng, eflags = 2, bt.range, 0
-            elif bt.placement == 12 and bt.equip & 0x08:     # launcher (uses ammo)
-                kind, rng, eflags = 4, bt.range, 0
+            dmg = 0 if ammo else bt.mod + rec['bonus'] + material_damage(bt, rec)
+            sides, dice = bt.sides, bt.dice
+            qualifier = 0
+            if ammo:                                         # fired from a launcher
+                sides, dice, bits = shot[launcher]
+                dmg_type = IE_DAMAGE.get(bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
+                kind, rng, eflags, qualifier = 2, bt.range, 0, launcher
+            elif uses_ammo(bt):                              # launcher: its qualifier finds the quivered ammo
+                kind, rng, eflags, qualifier = 4, bt.range, 0, launcher
+                launcher = 0
             elif bt.placement == 12:                         # thrown or self-contained missile weapon
                 kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
+                launcher = 0                                 # needs no launcher (a sling without the ammo bit)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
-            ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, dmg, dmg_type,
-                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon))
+            # ammo: 1 charge, removed silently when used up (CHG_NOSOUND); GemRB's Item::UseCharge never depletes a
+            # header with 0 charges, and on a stack it counts the stack (Usages[0]), so each shot uses one arrow
+            ex = ext_header(kind, 1, rng, sides, dice, bonus, dmg, dmg_type,
+                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon), qualifier=qualifier,
+                            charges=1 if ammo else 0, depletion=2 if ammo else 0)
             brk = kind == 1 and breakable(bt, rec, ds2)
             exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else []))
             if brk:
@@ -529,9 +682,15 @@ def convert(game, records, out_dir, strref):
             name = f'Scroll: {spells.SPELLS[sid][0]}'
             usability = rules.PRESERVER_ONLY_USE
             exts += scroll_headers(sid, F.resref(icon))
+        if pid is not None:
+            exts.append(power_header(pid, F.resref(icon)))
+            powers[itm_name(rdff)] = f'DSPS{pid}'
         ac = armour_ac(bt, rec)
-        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + (hit_fx if bt.is_weapon else [])
+        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
+        if pid is not None:
+            text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
+                    + text)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
         unid, lore = None, 0
@@ -542,10 +701,11 @@ def convert(game, records, out_dir, strref):
             lore = min(100, LORE_PER_PLUS * rec['bonus'])
         itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
                         int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack,
-                        unid=unid, lore=lore, usability=usability)
+                        unid=unid, lore=lore, usability=usability, ground=ground)
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
+        weights[res] = int(round(weight10 / 10))
         rows.append((res, rec['item_index'], bt.legal_class, rec['special'], rec['value'], name))
     # sidecar for later class rules (DS legal-class mask, special class, original value)
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
@@ -553,7 +713,15 @@ def convert(game, records, out_dir, strref):
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
-    return done, len(icons)
+    write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
+    if powers:
+        lines = ['2DA V1.0', '*', ' ' * 10 + 'SPL'] + [f'{res:<10}{spl}' for res, spl in sorted(powers.items())]
+        open(os.path.join(out_dir, POWER_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+    if report:
+        os.makedirs(os.path.dirname(report), exist_ok=True)
+        with open(report, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'rendered': sorted('/'.join(k) for k in renders), 'ds_icon': kept}, f, indent=1)
+    return done, len(icons) + 2 * len(renders)
 
 
 def write_break_table(out_dir, breaks, broken, msg_ref):
@@ -564,3 +732,12 @@ def write_break_table(out_dir, breaks, broken, msg_ref):
     lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
     lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
     open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+
+
+def write_carry_table(out_dir, weights, msg_ref):
+    """dscarry.2da for DSCarry.py: one row per item with a weight (WEIGHT in lb, as in its ITM), then the row
+    MESSAGE (the TLK string of DS1's refusal)."""
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'WEIGHT']
+    lines += [f'{res:<10}{w}' for res, w in sorted(weights.items()) if w > 0]
+    lines.append(f'{"MESSAGE":<10}{msg_ref}')
+    open(os.path.join(out_dir, CARRY_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')

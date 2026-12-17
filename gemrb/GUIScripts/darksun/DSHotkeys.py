@@ -5,7 +5,8 @@
 # proxies its keys to it, has the key focus: a keymap key never fires in a text field). BG2's keys where
 # they are free: I inventory, J journal, M map, W preserver (wizard) spells, P priest spells, O options,
 # Z rest. R is walk/jog in this port (task walk-jog-toggle), so the character record is C; psionics and
-# special abilities (no BG2 key) are S; K shows the list of keys; V hides the portrait column.
+# special abilities (no BG2 key) are S; K shows the list of keys; V hides the portrait column; H centres
+# the view on the party (the demo's "C" button, hidden in task ui-log-demo-buttons).
 # F1-F10 press the action bar's buttons in order (BG2's "Button 1-10"): KeyMap ignores F keys, so they
 # are global hotkeys of DSActionBar's buttons. Space (pause), Esc, Tab and 1-6 are the engine's own.
 # The list (KEY_LIST) is shown by K and by the options panel's "Keys" row.
@@ -37,6 +38,7 @@ KEYMAP = (
 	("Key_List", "K", "This list of keys"),
 	("Toggle_Always_Run", "R", "Walk / jog"),
 	("Toggle_Portrait_Column", "V", "Hide / show the portraits"),
+	("Center_Party", "H", "Centre on the party"),
 )
 ENGINE_KEYS = (("Space", "Pause"), ("1-6", "Select a character"), ("Esc", "Game menu, or cancel"))
 
@@ -72,6 +74,11 @@ def Journal():
 
 def Map():
 	_menu("map")
+
+
+def Center():
+	"""H: centre the view on the party (the demo's MSGWIN "C" button, MessageWindow.OnLoad)."""
+	GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
 
 
 def Abilities():
@@ -173,6 +180,26 @@ def BindBar():
 	return n
 
 
+def ProxyTopWindows():
+	"""Give every WIN_TOP window (GUIMA's map, GUIINV's inventory) GameControl as its event proxy, so the
+	keymap keys work while one is in front (task hotkeys-in-stock-windows). CreateTopWinLoader's closures
+	look SetTopWindow up in GUICommonWindows when they run, so wrapping it reaches the loaders built at
+	import too. The window's own hotkeys, Esc and a focused text field still take a key first
+	(Window::OnKeyPress passes only what is left to the proxy); a disabled GAMEWIN does not stop it."""
+	import GUICommon
+	import GUICommonWindows
+	orig = GUICommonWindows.SetTopWindow
+	if getattr(orig, "ds_proxy", False):
+		return   # EnterGame runs Install again on every load
+	def SetTopWindow(window, selectionHandler=None):
+		orig(window, selectionHandler)
+		if window and GUICommon.GameControl:
+			window.SetEventProxy(GUICommon.GameControl)
+	SetTopWindow.ds_proxy = True
+	GUICommonWindows.SetTopWindow = SetTopWindow
+
+
 def Install():
 	"""DSUIMix.Install (Game.EnterGame), after DSActionBar.Install: bind the bar's F keys."""
+	ProxyTopWindows()
 	print("[DSHotkeys] F1-F%d on the action bar; %d keymap keys" % (BindBar(), len(KEYMAP)))

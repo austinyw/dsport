@@ -8,7 +8,8 @@
 # GemRB's own commands, as the stock ActionsWindow does (target modes, quick slots, SpellCast):
 #
 #   row 1: talk (10111), melee = quick weapon 1 (6003), missile = quick weapon 2 (6005),
-#          guard (10112), special abilities and psionics (3047: a chooser of the PC's innates)
+#          guard (10112), special abilities and psionics (3047: a chooser of the PC's innates; a thief's
+#          first slot there is the stealth toggle, task thief-stealth-mode)
 #   row 2: quick spells 1-3 (3044-3046), stop (6001), pause (6010)
 #
 # Not the engine's ACTWIN, so ActionsWindow.UpdateActionsWindow never fills it. Quick slots follow the
@@ -119,24 +120,45 @@ def Abilities(btn=None):
 		return
 	import Spellbook
 	GemRB.SpellCast(pc, -1, 0)   # reinit the GUI spell list, as the stock action bar does
-	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)[:COLS * ROWS]
-	if not spells:
+	stealth = IsThief(pc)
+	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)
+	# known psionic powers without a ready copy (the pool cannot pay them, DSPsionics): shown disabled
+	psp, unpaid = _psionics(pc, spells)
+	spells = (spells + unpaid)[:COLS * ROWS - stealth]
+	if not spells and not stealth:
 		print("[DSActionBar] no special abilities")
 	f = msg.GetFrame()
-	n = max(1, len(spells))
+	n = max(1, len(spells) + stealth)
 	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
+	if psp:
+		cols = max(cols, 2)   # room for the "PSP cur/max" line
+	top = PSP_H if psp else 0
 	w = 2 * PAD + cols * ICON + (cols - 1) * GAP
-	h = 2 * PAD + rows * ICON + (rows - 1) * GAP
-	x = f['x'] + f['w'] - w
-	port = GemRB.GetView("PORTWIN")
-	if port and port.IsVisible():
-		# left of the portrait column: over it, the column hid all but the icons' bottom rows
-		x = min(x, port.GetFrame()['x'] - w)
-	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': x, 'y': f['y'] - h, 'w': w, 'h': h})
+	h = 2 * PAD + top + rows * ICON + (rows - 1) * GAP
+	right = f['x'] + f['w']
+	col = GemRB.GetView("PORTWIN")
+	if col and not (col.Flags & IE_GUI_VIEW_INVISIBLE):
+		c = col.GetFrame()
+		if c['x'] < right and c['y'] + c['h'] > f['y'] - h:
+			# left of the portrait column: over it, the column hid all but the icons' bottom rows (psionic-power-icons),
+			# and it is the front window (DSPortraitColumn._Place focuses it), so a click on a chooser button under it
+			# went to the column (task thief-stealth-mode, verifier fail 1)
+			right = c['x']
+	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': right - w, 'y': f['y'] - h, 'w': w, 'h': h})
 	win.AddAlias(ABIL_ALIAS)
 	DSUIMix.Frame(win)
+	if stealth:
+		# first slot: the stealth toggle (button id COLS * ROWS, past the innates' ids)
+		b = DSUIMix.LabelledBox(win, COLS * ROWS, BOX_BASE + COLS * ROWS, PAD, PAD, ICON, ICON, "STEALTH")
+		b.SetTooltip(STEALTH_TIP)
+		b.OnPress(lambda btn: Stealth())
+	if psp:
+		win.CreateLabel(PSP_ID, PAD, PAD - 4, w - 2 * PAD, PSP_H, "NORMAL", "PSP %d/%d" % psp,
+		                IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
+	Shown.clear()
 	for i, spell in enumerate(spells):
-		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + (i // COLS) * (ICON + GAP)
+		i += stealth
+		x, y = PAD + (i % COLS) * (ICON + GAP), PAD + top + (i // COLS) * (ICON + GAP)
 		name = GemRB.GetString(spell['SpellName'])
 		icon = spell.get('SpellbookIcon')
 		if icon and GemRB.HasResource(icon, RES_BAM):
@@ -146,8 +168,82 @@ def Abilities(btn=None):
 			# an innate without an icon BAM (the psionic powers have theirs, tools/pregens.py psi_icon):
 			# the slot box with its name
 			b = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, name[:8])
-		b.SetTooltip(name)
-		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
+		cost = spell.get('PSP')
+		tip = name
+		if cost is not None:
+			# the cost in the icon's bottom right corner and in the tooltip
+			b.SetText(str(cost))
+			b.SetFlags(IE_GUI_BUTTON_ALIGN_RIGHT | IE_GUI_BUTTON_ALIGN_BOTTOM, OP_OR)
+			tip = "%s: %d PSP" % (name, cost)
+			if spell.get('Unpaid'):
+				tip += " (Insufficient PSPs: %d left)" % psp[0]
+		b.SetTooltip(tip)
+		Shown[i] = (spell['SpellResRef'].upper(), cost, not spell.get('Unpaid'), tip)
+		if spell.get('Unpaid'):
+			for v in (b, win.GetControl(BOX_BASE + i)):
+				if v:
+					v.SetState(IE_GUI_BUTTON_DISABLED)
+		else:
+			b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
+
+
+PSP_ID = 40                   # the chooser's "PSP cur/max" label
+PSP_H = 30                    # its strip above the icons
+Shown = {}                    # chooser button id -> (resref, PSP cost or None, usable, tooltip) (scenario psionics_use_ui)
+
+
+def _psionics(pc, spells):
+	"""-> ((current, max) PSPs or None when the PC knows no psionic power, [the known powers without a ready copy as
+	spell dicts marked 'Unpaid']). Puts each psionic power's cost into its dict of `spells` as 'PSP'."""
+	import DSPsionics
+	costs = DSPsionics.Costs()
+	known = DSPsionics._known_powers(pc)
+	if not known:
+		return None, []
+	psp = DSPsionics.GetPSP(pc)
+	ready = set()
+	for s in spells:
+		ref = s['SpellResRef'].upper()
+		base = ref[:-1] if ref.endswith(DSPsionics.FAIL) and ref[:-1] in costs else ref   # the check's fail copy
+		if base in costs:
+			s['PSP'] = DSPsionics.Cost(pc, base)
+			ready.add(base)
+	unpaid = []
+	for ref in known:
+		if ref in ready:
+			continue
+		info = GemRB.GetSpell(ref, 1)
+		if info:
+			unpaid.append({'SpellResRef': ref, 'SpellName': info['SpellName'], 'SpellbookIcon': info['SpellbookIcon'],
+			               'SpellIndex': -1, 'PSP': DSPsionics.Cost(pc, ref), 'Unpaid': True})
+	return psp, unpaid
+
+
+LastStealth = None            # (PC, its modal state just after the last Stealth press) (scenario thief_stealth_backstab)
+STEALTH_TIP ="Stealth (Hide in Shadows and Move Silently): a hidden thief's attack from behind is a backstab"
+
+
+def IsThief(pc):
+	"""-> 1 when party member pc has thief levels (single, multi or dual class), else 0. The thief skill
+	stats alone don't tell: every actor gets the DEX and race bonuses (.okf/decisions/skill-checks.md)."""
+	return int(bool(GemRB.EvaluateString("LevelInClassGT(Player%d,0,4)" % pc)))
+
+
+def Stealth(pc=None):
+	"""Toggle the PC's stealth mode (task thief-stealth-mode), as the stock ActionStealthPressed: GemRB's
+	MS_STEALTH runs the Hide action every round (modal.2da, rules.py), and its hidden state is the
+	"unaware target" condition of a backstab (Actor::GetBackstabDamage)."""
+	from ie_modal import MS_NONE, MS_STEALTH
+	GemRB.SetTimer(_close_abilities, 1, 0)   # not inside the press, see Abilities
+	pc = pc or _pc()
+	if pc and IsThief(pc):
+		# the engine's SetModal does not toggle: a second press leaves stealth
+		GemRB.SetModalState(pc, MS_NONE if GemRB.GetModalState(pc) == MS_STEALTH else MS_STEALTH)
+	if pc:
+		global LastStealth
+		LastStealth = (pc, GemRB.GetModalState(pc))
+		print("[DSActionBar] stealth: PC %d modal state %d, state 0x%x, disabled buttons 0x%x" % (pc, LastStealth[1],
+		      GemRB.GetPlayerStat(pc, IE_STATE_ID), GemRB.GetPlayerStat(pc, IE_DISABLEDBUTTON)))
 
 
 def _cast(index):

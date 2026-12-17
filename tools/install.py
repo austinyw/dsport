@@ -136,12 +136,29 @@ def verify_gemrb(paths):
     print(f'gemrb: {paths.GEMRB_BIN}, plugins {paths.GEMRB_PLUGINS}, data {paths.GEMRB_DATA}')
 
 
-def launch_command(binary, cfg):
-    """The command that starts the game, quoted for this OS's shell."""
+def flatpak_shares(lay):
+    """The folders a sandboxed (Flatpak) GemRB must reach for lay: the game, GUIScripts, cache, saves and the
+    cfg's folder, minus any inside another (one --filesystem each; the default install has them all in OUT)."""
+    dirs = sorted({os.path.abspath(d) for d in (lay.game, lay.gui, lay.cache, lay.saves, os.path.dirname(lay.cfg))})
+    return [d for d in dirs if not any(o != d and d.startswith(o.rstrip(os.sep) + os.sep) for o in dirs)]
+
+
+def launch_argv(binary, cfg, flatpak='', shares=()):
+    """The argv that starts the game (also the launchers' command, shortcut.make). flatpak: the app-id of a Flatpak
+    GemRB, run as `flatpak run --filesystem=<each share> --command=gemrb <app-id> -c <cfg>` (its own wrapper script
+    would pass its own cfg, and the sandbox sees no host folder it is not given)."""
+    if flatpak:
+        return ['flatpak', 'run', *(f'--filesystem={d}' for d in shares), '--command=gemrb', flatpak, '-c', cfg]
+    return [binary, '-c', cfg]
+
+
+def launch_command(binary, cfg, flatpak='', shares=()):
+    """launch_argv quoted for this OS's shell."""
+    argv = launch_argv(binary, cfg, flatpak, shares)
     if os.name == 'nt':
-        return subprocess.list2cmdline([binary, '-c', cfg])
+        return subprocess.list2cmdline(argv)
     import shlex
-    return shlex.join([binary, '-c', cfg])
+    return shlex.join(argv)
 
 
 def get_music_synth():
@@ -343,10 +360,15 @@ def main(argv):
     if a.stage != 'a':
         get_voices(build_game.VOICE_ZIP, a.voices)
         build_game.compile_game(lay)
-        print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg)}')
+        print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
+        # Linux: warns, never fails. A Flatpak's libraries come from its runtime, not the host: no check
+        hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
+        if hint:
+            print(hint)
         if a.shortcut:
             import shortcut
-            for p in shortcut.make(a.game, paths.GEMRB_BIN, lay.cfg):
+            argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))
+            for p in shortcut.make(a.game, argv):
                 print(f'shortcut: {p}')
 
 
