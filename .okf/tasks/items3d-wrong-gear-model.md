@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)'
 description: 'Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace.'
 status: draft
-task_state: done
+task_state: open
 verify: [items3d_wrong_gear, items3d_icons, ds2_items3d_icons, weapon_break]
 parent: items3d-icon-variety
 priority: 6
@@ -39,3 +39,9 @@ None of the listed items shows a render of a different object, a scenario checks
 - The name rules also fix DS2's Pick, Gloves and Broken Weapon. The other weapons' types and looks are unchanged in both games (survey diff).
 - Proof: `items3d_wrong_gear` (fails on main's game, passes here), DS2 step in `ds2_items3d_icons`.
 - Follow-ups (proposed): [items3d-missing-gear-models](/tasks/items3d-missing-gear-models.md), [items-type-by-base-row](/tasks/items-type-by-base-row.md), [session-low-disk-check](/tasks/session-low-disk-check.md) (D: filled up during the DS2 build).
+
+## Finish
+
+### Finish refusal 1 (2026-12-17)
+
+Reason: REFUSED prove-missing items3d_wrong_gear items3d-wrong-gear-model: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario items3d_wrong_gear: its prove entry of 2026-12-17 03:46:01 does not say which build and test driver it ran (written by an older harness.py): run `tools/harness.py --prove items3d_wrong_gear` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it
