@@ -137,7 +137,8 @@ worktree root, send long output to a file under build/ and read its tail. On a f
 
 Answer each check with evidence you produced yourself (the command you ran and the tail of its output), not the
 author's notes or receipts:
-- done-when: every "Done when" line of the task is met, shown by a run you made.
+- done-when: every "Done when" line of the task is met, shown by a run you made. Never `n/a`: a task without
+  such lines is judged by its title, description and Result.
 - scenarios: each new or changed scenario (tests/scenarios/) exercises the changed path the way a player or
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
@@ -157,7 +158,7 @@ Suite receipts in build/ (the author's, for orientation only):
 {receipts}
 
 End with exactly these seven lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
-evidence), nothing after them:
+evidence), nothing after them. A pass is merged only with all five check lines present and none of them `fail`:
 check-done-when: ...
 check-scenarios: ...
 check-loosened: ...
@@ -894,11 +895,32 @@ def record_fail(wt, slug, reasons, checks):
     return state
 
 
+def require_checks(verdict, fields):
+    """(verdict, note) after holding a verifier's `pass` to its own checklist (verifier-require-all-checks). A
+    check that says fail makes it a `fail`. A check that is missing, has no pass/fail/n/a status, or is n/a for
+    done-when makes it '' (no verdict: the verifier's slip, not the author's). A `fail` verdict stands as it is."""
+    if verdict != 'pass':
+        return verdict, ''
+    failed, unanswered = [], []
+    for k in VERIFY_CHECKS:
+        m = re.match(r'[`*]*(pass|fail|n/a)(?!\w)', fields.get(k, ''), re.I)
+        status = m.group(1).lower() if m else ''
+        if status == 'fail':
+            failed.append(k)
+        elif not status or (status == 'n/a' and k == 'check-done-when'):
+            unanswered.append(k)
+    if failed:
+        return 'fail', 'verdict was pass, but failed: ' + '; '.join(f'{k}: {fields[k]}' for k in failed)
+    if unanswered:
+        return '', 'verdict was pass, but unanswered: ' + ', '.join(unanswered)
+    return 'pass', ''
+
+
 def verify(wid, claude, slug, model, budget, kind='claude'):
-    """Run a fresh verifier session in SLUG's worktree. Pass: session.py finish merges it. Fail (or finish
-    refusing): the reasons go into the task file (open, or needs-user after VERIFY_FAILS) and the worktree and
-    claim stay, so a later start resumes it as an orphan. Return False only when the verifier run itself failed (no
-    verdict), so the worker backs off as after any failed run."""
+    """Run a fresh verifier session in SLUG's worktree. Pass (held to its checklist by require_checks):
+    session.py finish merges it. Fail (or finish refusing): the reasons go into the task file (open, or needs-user
+    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return False only
+    when the verifier run itself failed (no accepted verdict), so the worker backs off as after any failed run."""
     c = claim_of(slug)
     if not c:
         log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
@@ -943,8 +965,12 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         # a crash or a limit is no judgement: the task stays as it is; a later start resumes it as an orphan
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}); task left as is  ({out})')
         return False
+    verdict, note = require_checks(verdict, f)
+    if not verdict:
+        log(f'w{wid} VERIFY-ERROR {slug} {cost}: {note}; not merged, task left as is  ({out})')
+        return False
     checks = {k: f[k] for k in VERIFY_CHECKS if k in f}
-    reasons = f.get('reasons') or 'no reasons given'
+    reasons = f'[workers.py: {note}]' if note else f.get('reasons') or 'no reasons given'
     dirty = _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.split()
     if dirty:
         verdict = 'fail'
@@ -1062,6 +1088,34 @@ def selftest():
             'reasons: the scenario sets X then expects X: {x}']
     f = fields_of(text, VERIFY_CHECKS + ('verdict', 'reasons'))
     assert f['verdict'] == 'FAIL' and f['check-done-when'].startswith('fail') and f['reasons'].endswith('{x}'), f
+    # verifier-require-all-checks: verify() merges a pass only with every check answered and none failed
+    good = {k: 'pass - ran it' for k in VERIFY_CHECKS}
+    good['check-scenarios'] = good['check-todo-delta'] = 'n/a - none'
+    for change, verdict, want in (
+            ({}, 'pass', 'merged'),
+            ({'check-loosened': '`PASS` - ok'}, 'pass', 'merged'),
+            ({'check-followups': None}, 'pass', 'error'),
+            ({k: None for k in VERIFY_CHECKS}, 'pass', 'error'),
+            ({'check-loosened': 'passable'}, 'pass', 'error'),
+            ({'check-loosened': ''}, 'pass', 'error'),
+            ({'check-done-when': 'n/a - no such line'}, 'pass', 'error'),
+            ({'check-loosened': 'fail - wait raised'}, 'pass', 'recorded'),
+            ({'check-loosened': 'fail - wait raised', 'check-followups': None}, 'pass', 'recorded'),
+            ({'check-followups': None}, 'fail', 'recorded')):
+        lines = [f'{k}: {v}' for k, v in {**good, **change}.items() if v is not None]
+        answer = '\n'.join(lines + [f'verdict: {verdict}', 'reasons: none'])
+        did, logs = [], []
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                globals(), LOGS=tmp, log=logs.append, claim_of=lambda s: {'worktree': tmp},
+                flip_done_state=lambda *a: None, verify_prompt=lambda *a: '', launch=lambda *a, **k: 0,
+                note_limit=lambda o: None, final_result=lambda o: {'result': answer},
+                _git=lambda *a: subprocess.CompletedProcess(a, 0, '', ''),
+                _default_run_finish=lambda s: (did.append('merged') or 0, ''),
+                record_fail=lambda wt, s, reasons, checks: did.append('recorded') or 'open'):
+            ok = verify(1, None, 't', MODEL, BUDGET)
+        assert (did, ok) == (([], False) if want == 'error' else ([want], True)), (change, verdict, did, logs)
+        assert want != 'error' or 'VERIFY-ERROR' in logs[-1] and 'unanswered' in logs[-1], logs
+        assert 'loosened' not in str(change) or want != 'recorded' or 'wait raised' in logs[-1], logs
     with tempfile.TemporaryDirectory() as wt:
         os.makedirs(os.path.join(wt, '.okf', 'tasks'))
         p = os.path.join(wt, '.okf', 'tasks', 'smoke.md')

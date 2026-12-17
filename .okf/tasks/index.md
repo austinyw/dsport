@@ -8,14 +8,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1167 of 1791 tasks done (+1 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1168 of 1791 tasks done (+2 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [Require proof reports to fail for the intended assertion and reason on baseline.](prove-expected-failure.md) - Require proof reports to fail for the intended assertion and reason on baseline. (P1, M)
 * [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
-* [.okf/project/task-workflow.md](verifier-require-all-checks.md) - .okf/project/task-workflow.md (P1, S)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Build a live status command showing task, phase, wait reason, usage, builds and tests for every work](worker-live-status.md) - Build a live status command showing task, phase, wait reason, usage, builds and tests for every worker. (P1, M)
 * [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L)
@@ -640,6 +639,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [Store never opens in manual play: End dialog button hidden under the dialog panel](ultrawide-store-missing.md) - User report from the ultrawide check: Jark answers "Please browse..." and then there is no button to end the page, so the store never opens. The dialog panel was drawn over the End dialog button at every screen size. (P1, S)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
+* [Require every verifier check before a pass is merged](verifier-require-all-checks.md) - workers.py merges a verifier pass only when all five check lines are answered and none failed. (P1, S)
 * [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
