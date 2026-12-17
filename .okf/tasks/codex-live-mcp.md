@@ -3,7 +3,7 @@ type: task
 title: 'Register the existing live GemRB server for Codex'
 description: 'Register the existing live GemRB server for Codex for dsport.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: [/tasks/codex-harness-notes.md]
@@ -15,4 +15,4 @@ generated:
   at: 2026-12-16T20:00:00Z
 ---
 
-Done when register the existing live GemRB server for Codex is covered by a documented check.
+**Result** codex mcp get showed the enabled main checkout stdio server. Its headless protocol and game selftest passed.

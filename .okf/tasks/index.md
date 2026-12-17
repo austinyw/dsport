@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1152 of 1755 tasks done (+10 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1153 of 1755 tasks done (+11 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Register the existing live GemRB server for Codex](codex-live-mcp.md) - Register the existing live GemRB server for Codex for dsport. (P2, S)
 * [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
 * [Verify signed worktrees and hidden game gates for both games](codex-workflow-check.md) - Verify signed worktrees and hidden game gates for both games for dsport. (P2, S)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
@@ -628,6 +627,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Claude Code hooks that enforce the worktree and signing rules](claude-guard-hooks.md) - Project hooks block cd / Set-Location and unsigned commits, and tell Claude to call EnterWorktree after session.py start prints WORKTREE. (P2, S)
 * [Enforce project command safeguards in Codex](codex-guard.md) - Enforce project command safeguards in Codex for dsport. (P2, S)
 * [Document native Codex workflow and editing rules](codex-harness-notes.md) - Document native Codex workflow and editing rules for dsport. (P2, S)
+* [Register the existing live GemRB server for Codex](codex-live-mcp.md) - Register the existing live GemRB server for Codex for dsport. (P2, S)
 * [Record the seven Codex integration tasks](codex-plan.md) - Record the seven Codex integration tasks for dsport. (P2, S)
 * [Detect Codex and test task restrictions](codex-session-support.md) - Detect Codex and test task restrictions for dsport. (P2, S)
 * [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
