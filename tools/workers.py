@@ -194,13 +194,32 @@ NAP_S = 5               # waits poll the stop file this often
 DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 _accounting_failed = threading.Event()
+_permission_failed = threading.Event()
+PERMISSION_EXIT = 77
+
+
+def supervisor_stopped():
+    return _accounting_failed.is_set() or _permission_failed.is_set()
+
+
+def permission_failure(message):
+    """Match a terminal failure report, never the transcript of a recovered retry."""
+    return bool(re.search(r'(?i)\b(?:infra-error|permission(?:s)? (?:denied|error)|permissionerror|'
+                          r'access (?:is )?denied|operation not permitted|read-only file system|'
+                          r'(?:escalation|approval)(?: request)? (?:was )?(?:failed|denied|rejected)|'
+                          r'winerror 5|errno 13)\b', message))
+
+
+def stop_for_permission(where, reason):
+    _permission_failed.set()
+    log(f'{where} INFRA-ERROR: no further launches in this supervisor. {reason[:400]}')
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 
 
 def nap(seconds):
     """Sleep up to `seconds`; return early (True) as soon as the stop file exists."""
     end = time.time() + seconds
-    while not os.path.exists(STOP) and not _accounting_failed.is_set():
+    while not os.path.exists(STOP) and not supervisor_stopped():
         left = end - time.time()
         if left <= 0:
             return False
@@ -232,8 +251,12 @@ def proposed_count():
 
 def task_free(backend='claude'):
     """(free, last output line, slug the dry run would claim or resume, or None)."""
+    if supervisor_stopped():  # another worker failed while this one waited for the launch lock
+        return False, ['supervisor stopping'], None
     r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
+    if backend == 'codex' and r.returncode and permission_failure(r.stderr or r.stdout):
+        stop_for_permission('Codex dry run', (r.stderr or r.stdout).strip()[-400:])
     m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
     return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
 
@@ -423,6 +446,9 @@ def watch(path=None):
 
 
 def codex_prompt(prompt):
+    prompt = prompt.replace('If it exits', 'If permission is denied, request automatic review for the '
+                            'same project operation. If still blocked, end with INFRA-ERROR and the '
+                            'permission failure instead of NO TASK. If it exits', 1)
     prompt = prompt.replace('session.py start', 'session.py start --agent codex --worker', 1)
     prompt = prompt.replace('call EnterWorktree with', 'set command workdir to')
     prompt = prompt.replace(' (TaskStop)', '').replace('ExitWorktree with keep', 'release worktree handles')
@@ -432,12 +458,14 @@ def codex_prompt(prompt):
 
 def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
     """Run one headless session with PROMPT on stdin and JSON events written live to OUT."""
+    if _permission_failed.is_set():
+        return PERMISSION_EXIT
     if backend == 'codex' and _accounting_failed.is_set():
         return codex_limits.ACCOUNTING_EXIT
     with open(out, 'w', encoding='utf-8') as f:
         if backend == 'codex':
             command = [shutil.which('codex'), 'exec', '--json', '--model', codex_limits.MODEL,
-                       '--sandbox', 'workspace-write', '-']
+                       '--approve-for-me', '-']  # includes workspace-write, conflicts with --sandbox
             prompt = (f'Session limits: {MAX_TURNS} model responses or USD {budget:g} Standard list price. '
                       'Keep SESSION.md current and finish early.\n' + prompt)
         else:
@@ -590,6 +618,8 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     if backend == 'codex':
         prompt = codex_prompt(prompt)
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
+    if rc == PERMISSION_EXIT and _permission_failed.is_set():
+        return False, False, False
     if backend == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
         return False, False, False
     mins = (time.time() - t0) / 60
@@ -601,6 +631,9 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
         ok = rc == 0 and not res.get('is_error')
         fields = fields_of(text, SUMMARY)
         outcome = fields.get('outcome', '').strip().upper()
+        if backend == 'codex' and outcome != 'DONE' and permission_failure(' '.join(text)):
+            stop_for_permission(f'w{wid}', ' '.join(text))
+            return False, False, False
         if limited:
             label = 'RATE-LIMIT'
         elif outcome == 'PARKED':
@@ -887,6 +920,8 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         rc = launch_gemini(prompt, out, wt)
     else:
         rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier', backend=kind)
+        if rc == PERMISSION_EXIT and _permission_failed.is_set():
+            return False
         if kind == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
             log(f'w{wid} VERIFY-ERROR {slug}: Codex stopped without an accepted verdict')
             return False
@@ -898,6 +933,9 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         res = {'is_error': True}
     f = fields_of((res.get('result') or '').strip().splitlines(), VERIFY_CHECKS + ('verdict', 'reasons'))
     verdict = f.get('verdict', '').lower()
+    if kind == 'codex' and verdict != 'pass' and permission_failure(res.get('result') or ''):
+        stop_for_permission(f'w{wid} verifier {slug}', f.get('reasons') or str(out))
+        return False
     cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
         f'gemini {(res.get("usage") or {}).get("total_tokens", "?")} tokens' if kind == 'gemini'
         else usage_text(res))
@@ -929,9 +967,10 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
 
 
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
-    time.sleep(20 * (wid - 1))
+    if _permission_failed.wait(20 * (wid - 1)):
+        return
     fails = 0
-    while not os.path.exists(STOP) and not _accounting_failed.is_set():
+    while not os.path.exists(STOP) and not supervisor_stopped():
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
@@ -951,7 +990,7 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
                 nap(idle * 60)
                 continue
             ok, none, limited = res
-        if once or task:
+        if once or task or supervisor_stopped():
             return
         if limited:
             continue                        # not a failure of the task: the hold above waits for the reset
@@ -972,7 +1011,36 @@ def selftest():
     needs-user, CRLF kept, one "## Verifier" heading), the finish refusal kinds and flip_done_state in throwaway
     git repos."""
     import tempfile
+    from unittest.mock import patch
     codex_limits.selftest()
+    # Replay a headless permission denial through the supervisor, including
+    # the next worker waiting on the launch lock. Never launch a real agent.
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(globals(), LOGS=tmp,
+            _permission_failed=threading.Event(), log=lambda line: None):
+        def replay(*args, **kwargs):
+            with open(args[2], 'w', encoding='utf-8') as stream:
+                print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text=answer))), file=stream)
+                print(json.dumps(dict(type='turn.completed')), file=stream)
+            return 0
+
+        with patch.dict(globals(), launch=replay):
+            answer = 'NO TASK\nwhy: another session claimed the task first'
+            assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (True, True, False)
+            assert not supervisor_stopped()
+            answer = 'NO TASK\nwhy: Permission denied creating .git/dsport-claims.lock'
+            assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (False, False, False)
+            assert _permission_failed.is_set()
+            assert not run_when_free(lambda: task_free('codex'), None, None)[0]
+        _permission_failed.clear()
+        with patch.object(subprocess, 'Popen') as popen, patch.object(threading, 'Thread'), \
+                patch.object(codex_limits, 'supervise', return_value=0):
+            for role in ('worker', 'verifier'):
+                launch(None, 'test', os.path.join(tmp, role), tmp, MODEL, BUDGET, '', role, 'codex')
+                cmd = popen.call_args.args[0]
+                assert '--approve-for-me' in cmd and '--sandbox' not in cmd
+                assert '--dangerously-bypass-approvals-and-sandbox' not in cmd
+    assert permission_failure('Git claim lock creation was denied and the escalation request failed.')
+    assert permission_failure('PermissionError: [WinError 5] Access is denied')
     prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
     assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
     assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
@@ -1271,6 +1339,8 @@ def main(args):
                 p.kill()
         log('interrupted: running sessions killed (their claims are adopted later as orphans)')
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
+    if _permission_failed.is_set():
+        sys.exit(PERMISSION_EXIT)
     if _accounting_failed.is_set():
         sys.exit(codex_limits.ACCOUNTING_EXIT)
 
