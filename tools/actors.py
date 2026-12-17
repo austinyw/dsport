@@ -95,6 +95,8 @@ def carried_items(builder, oid):
         rec = builder.item_recs.get(rid, {})
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
+        if bt is not None and not items.quantity_counts(bt):
+            n = rec.get('charges', 0)                        # an effect id, not a count (Net, +1 Chatkcha)
         entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
