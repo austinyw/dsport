@@ -25,17 +25,28 @@ from translate import stores
 from plain.dsrc import immediate
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:Set|Bit)Global\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
 
 
 @functools.lru_cache(maxsize=1 << 16)
 def _sets(a):
-    """The variables one action string SetGlobals (cached: run() scans every pending action per call)."""
+    """Global targets of one action (cached: run() scans every pending action per call)."""
     return tuple(_SETGLOBAL.findall(a))
 
 
 def written(actions):
     return frozenset(m for a in actions for m in _sets(a))
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def arithmetic_target(action):
+    match = _ARITH.match(action)
+    return match[1] if match else None
+
+
+def arithmetic_writes(actions):
+    return frozenset(name for a in actions if (name := arithmetic_target(a)))
 
 
 def stale_writes(actions):
@@ -275,7 +286,7 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), not stale_writes(actions), self.in_reply())
+                   written(actions), arithmetic_writes(actions), not stale_writes(actions), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -606,6 +617,22 @@ class DialogBuilder:
         f = self.cond_of(cond_e, env, chunk, ins, guard=guard)
         if f[0] == 'const':
             return None
+        # GPL 159@0131 and @0182 test the new total in the same run. A trigger
+        # on the adding transition would test the old total. Resume the IF
+        # after the write, keeping the queued action order intact.
+        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions)):
+            key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+            idx = self.memo.get(key)
+            if idx is None:
+                idx = self.new_state(key, '...')
+                self.depth += 1
+                try:
+                    alts = self.branch(chunk, then_addr, else_addr, stack, env, [], cond_e, ins,
+                                       else_env=else_env, guard=guard)
+                    self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
+                finally:
+                    self.depth -= 1
+            return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
         out = []
@@ -1304,6 +1331,31 @@ class DialogBuilder:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
 
+    def separate_arithmetic_reads(self):
+        """A runtime sum cannot be carried through widening as a known value.
+        Give the queued actions a choice boundary before a dependent menu (Notaku,
+        GPL 159). Share the continue state across edges entering the same menu."""
+        bridges = {}
+        reads = {}
+        for state in self.states[:]:
+            for t in state['trans']:
+                dst = t['next']
+                if not isinstance(dst, int):
+                    continue
+                targets = arithmetic_writes(t['actions'])
+                if not targets:
+                    continue
+                if dst not in reads:
+                    reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(
+                        C.formula_text(u['cond']) for u in self.states[dst]['trans'])))
+                if targets.isdisjoint(reads[dst]):
+                    continue
+                if dst not in bridges:
+                    idx = self.new_state(('arithmetic', 0, dst, ()), '...')
+                    self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), [], dst)])
+                    bridges[dst] = idx
+                t['next'] = bridges[dst]
+
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
@@ -1354,4 +1406,5 @@ class DialogBuilder:
         if resets:
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
+        self.separate_arithmetic_reads()
         return True

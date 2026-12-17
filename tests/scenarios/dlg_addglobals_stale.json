@@ -1,0 +1,30 @@
+{
+  "name": "dlg_addglobals_stale",
+  "about": "Notaku, GPL 159@0131. Inspect all sand howler sale edges, execute the addition in GemRB and follow the generated Continue choices with real triggers at and above the quota.",
+  "dialogs": [
+    "G1570001"
+  ],
+  "start": {
+    "area": "D1RG07",
+    "pos": [
+      2750,
+      3860
+    ],
+    "globals": {
+      "GN097": 12,
+      "GN060": 1
+    }
+  },
+  "steps": [
+    {
+      "py": "GemRB.ExecuteString('AddGlobals(\"GN097\",\"GN060\")', 1)"
+    },
+    {
+      "until": "Global(\"GN097\",\"GLOBAL\",13)",
+      "timeout": 6000
+    },
+    {
+      "py": "import DSHarness as h\nstates = h.Dlg('G1570001')['states']\nadds = [t for s in states.values() for t in s['trans'] if 'AddGlobals(\"GN097\",\"GN060\")' in t['actions']]\nassert adds, 'missing sand howler sales'\nfor t in adds:\n    assert not any('\"GN097\"' in line for line in t['trigger']), ('sale branches on old total', t['trigger'])\n    assert not any('\"GN097\"' in line for u in states[t['next']]['trans'] for line in u['trigger']), 'first Continue still reads queued total'\ndef follow(page):\n    _, i = h.Options('G1570001', page)\n    assert i is not None, page\n    return states[page]['trans'][i]\ncheck = follow(adds[0][\"next\"])['next']\nfinish = 'SetGlobal(\"GN097\",\"GLOBAL\",255)'\nassert finish in follow(check)['actions'], '13 eyes must complete the order'\nGemRB.SetGlobal('GN097','GLOBAL',12)\nassert finish not in follow(check)['actions'], '12 eyes must keep the order open'"
+    }
+  ]
+}
