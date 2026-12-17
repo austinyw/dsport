@@ -1,0 +1,36 @@
+{
+  "name": "ds2_import_party",
+  "about": "A DS2 new game with the party of a DS1 save (task ds2-import-ds1-party; DS2's CHARTRAN.EXE, character-rules.md 'DS1 party import'). The save is tests/fixtures/ds1-saves (DS1's default party as tests/repro/ds1_import_fixture.json changed it: Gerakis level 8 at 20 of 90 HP with a power at rank 3 and items DS2 maps, lacks (a bottle, 10) and cannot build (the Wand of Missiles, 65,000); Cilla with a spell DS2 renumbers (46 Ice Storm) and one it lacks (66 Monster Summoning III)). The start menu's picker opens on DS2's own party; Next party shows the save's party, once more wraps to DS2's; Begin on the save's starts the game with it.",
+  "game": "ds2",
+  "timeout": 90,
+  "cfg": {"DS1SavePath": "{DSPORT}/tests/fixtures/ds1-saves", "DS1GamePath": "{DSPORT}/tests/fixtures/ds1-game"},
+  "menu_steps": [
+    {"wait": 1000},
+    {"press": ["WIN_START", 0]},
+    {"py": "import Start\nw = Start._win['w']\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t.startswith('1. ') and Start.Party == 1, 'picker opens on %r, party %d' % (t, Start.Party)\nassert w.GetControl(Start.LINE_ID).QueryText(), 'no members shown'", "time": 200, "label": "the picker opens on DS2's own party"},
+    {"press": ["WIN_START", 4]},
+    {"py": "import Start\nw = Start._win['w']\nt = [w.GetControl(c).QueryText() for c in [Start.TITLE_ID] + [Start.LINE_ID + i for i in range(4)]]\nprint('[ds2_import_party] picker %s' % t)\nassert t[0] == 'Dark Sun 1: end of shattered lands', 'import title %r' % t[0]\nassert t[1] == 'Gerakis, Gladiator 8', t", "time": 200, "label": "Next party shows the DS1 save's party"},
+    {"shot": "import"},
+    {"press": ["WIN_START", 4]},
+    {"py": "import Start\nassert Start.ImportIdx is None and Start.Party == 1, 'no wrap'", "time": 200, "label": "Next party wraps to DS2's party"},
+    {"press": ["WIN_START", 4]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 1000},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "DS2's new game starts in D2RG32"},
+    {
+      "py": "from ie_stats import *\nn = [GemRB.GetPlayerName(pc) for pc in range(1, GemRB.GetPartySize() + 1)]\nassert n == ['Gerakis', \"K'Ratchek\", 'Cermak', 'Cilla'], 'members %s' % n\nx = [tuple(GemRB.GetPlayerStat(pc, s, 1) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_HITPOINTS, IE_MAXHITPOINTS)) for pc in range(1, 5)]\nassert x == [(8, 0, 0, 20, 90), (2, 2, 2, 19, 19), (3, 1, 0, 45, 45), (2, 2, 3, 15, 15)], 'levels and HP %s' % x\nassert GemRB.GetPlayerStat(1, IE_XP) == 250000 and GemRB.GetPlayerStat(1, IE_KIT) == 0x40000, 'XP, kit'\np = [GemRB.GetPlayerPortrait(pc, 0)['ResRef'] for pc in range(1, 5)]\nassert p == ['D2P006L', 'D1P095L', 'D1P020L', 'D2P054L'], 'faces %s' % p",
+      "label": "the DS1 party with its levels, XP, HP and faces"
+    },
+    {
+      "py": "def known(pc, t):\n    return sorted(GemRB.GetKnownSpell(pc, t, lv, i)['SpellResRef'].upper() for lv in range(9) for i in range(GemRB.GetKnownSpellsCount(pc, t, lv)))\nimport DSPsionics\nw, p, y = known(4, 1), known(4, 0), known(1, 2)\nprint('[ds2_import_party] spells %s %s %s' % (w, p, y))\nassert w == ['DSSP008', 'DSSP009', 'DSSP012', 'DSSP028', 'DSSP044'], 'wizard book %s' % w\nassert p == ['DSSP%d' % i for i in (*range(116, 126), 127)], 'priest book %s' % p\nassert y == ['DSPS139', 'DSPS142', 'DSPS143', 'DSPS144', 'DSPS169'], 'powers %s' % y\nassert DSPsionics.Rank(1, 'DSPS139') == 3 and DSPsionics.Rank(1, 'DSPS142') == 1, 'ranks'",
+      "label": "spells under DS2's ids, psionic powers with their ranks"
+    },
+    {
+      "py": "def gear(pc):\n    return sorted(it['ItemResRef'].upper() for s in range(40) for it in [GemRB.GetSlotItem(pc, s)] if it and it['ItemResRef'].upper() != 'FIST')\ng = [gear(pc) for pc in range(1, 5)]\nassert g == [['DI00609', 'DI00614', 'DI00700', 'DI00815'], ['DI00704', 'DI00761'], ['DI00605', 'DI00705'], ['DI00614', 'DI00705', 'DI00810']], 'gear %s' % g\nw = GemRB.GetSlotItem(1, GemRB.GetEquippedQuickSlot(1))['ItemResRef'].upper()\nassert w == 'DI00609', 'wielded %s' % w\nassert GemRB.GameGetPartyGold() == 5000 + 10 + 65000, 'party gold %d' % GemRB.GameGetPartyGold()",
+      "label": "items as ITEMS.BIN maps them, the rest as money on top of DS2's 5,000"
+    },
+    {"shot": "party"}
+  ]
+}
