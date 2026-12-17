@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1167 of 1791 tasks done (+1 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1168 of 1794 tasks done (+2 done, +3 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -28,7 +28,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Flag removed expectations and increased timeouts in changed scenarios for verifier review.](scenario-assertion-diff.md) - Flag removed expectations and increased timeouts in changed scenarios for verifier review. (P2, M)
 * [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
 * [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Cache individual dialog translations with dependency and side-effect tracking. (P2, L)
-* [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
 * [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M)
@@ -579,6 +578,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
 
+### other
+* [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M, from translation-incremental-cache-design)
+* [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S, from translation-incremental-cache-design)
+* [Cache Stage A dialog job results](translation-result-cache.md) - Implement the content-addressed dialog job cache (DS_TRANSLATE_CACHE=off|on|verify, default off) to the rules of the cache design. (P2, L, from translation-incremental-cache-design)
+
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
@@ -781,6 +785,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
+* [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)
