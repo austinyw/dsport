@@ -374,20 +374,31 @@ PERSON_OIDS = frozenset({12, 140,                                  # Blind One
 # ruins whose treasure the oasis druid places with "the tribe of ssurrans" in the painted badlands (@3724). DS1 draws
 # him with the ssurran figure (BMP 280) and gives him the ssurran creature type 19: a ssurran (MC2 p104), not a person.
 NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shaman
+# DS2 race-0 and race-12 records that are people by figure and dialogue (task ds2-race12-persons; table there). Not
+# people: every race-12 "Guard", "Farmer", "Speaker" and named NPC of the fire temple (creature type 15) is a verini,
+# "a race of intelligent amphibians" (strings @386), the race-0 villagers (Kiril, Davin, Gilad, Velden, Danya, Helmine)
+# and Melantha are silt giants (@7827, @8135), the race-0 guards, Alhena, Masina, Jerrid and Asim Drac are jann, Aravinda
+# is a pyreen (@8271), Ptar a beasthead giant, Garzak a psurlon, the Lord Warrior a kaisharga.
+DS2_PERSON_OIDS = frozenset({167, 170,                             # VA Member (Veiled Alliance; race-1 figures)
+                             309,                                  # Female Hlfgnt (half-giant)
+                             456})                                 # Scout (halfling, @2673)
 
 
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS; DS2's DS2_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
     template's (rabbit.cre: 0). Any other monster is MONSTER, not 0: GemRB's opcode 100 Protection:Creature takes a source
     stat of 0 as matching any value (EffectQueue::HasOpcodeWithParamPair), so with GENERAL 0 every animal and monster
     would lose sight of a creature under Invisibility to Undead (GENERAL 4; ds1-level1-priest-spell-effects)."""
     race = m.get('race') if m else None
     if race == UNDEAD_RACE:
         return GEN_UNDEAD
-    oid = m.get('rdff_id') if m and not ds2 else None
-    person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
+    oid = m.get('rdff_id') if m else None
+    if ds2:
+        person = race in PERSON_RACES or (race in (0, 12) and oid in DS2_PERSON_OIDS)
+    else:
+        person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
     return GEN_HUMANOID if person else GEN_MONSTER if m else None
 
 
