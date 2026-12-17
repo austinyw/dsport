@@ -19,8 +19,13 @@ def _names():
 PARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}
 def _clear():
     # a queued DestroySelf waits for a cast in progress; the area's ActionOverride clears the caster's actions first
-    left = {n for n in _names().values() if n not in PARTY}
-    for n in left:
+    # (by name it reaches only the first copy: pair() runs several passes); scripts off, or a script that picks its next attack
+    # drops the queued DestroySelf (statues of the spread phase lived on into the guard phase)
+    for gid, n in _names().items():
+        if n not in PARTY:
+            for i in range(8):
+                GemRB.SetPlayerScript(gid, '', i)
+    for n in {n for n in _names().values() if n not in PARTY}:
         GemRB.ExecuteString('ActionOverride("%s",DestroySelf())' % n)
     for gid, n in _names().items():
         if n not in PARTY:
@@ -42,6 +47,9 @@ def _phase(level):
     for v in COUNTERS:
         GemRB.SetGlobal(v, 'GLOBAL', 0)
 def _mk(*made):
+    left = [(g, n) for g, n in _names().items() if n in DSHarness._used]
+    assert not left, ('creatures of an earlier phase left', left)
+    DSHarness._used |= {'ds%d' % int(cre[3:]) for cre, _ in made}
     DSHarness._before = set(_names())
     DSHarness._made = made
     for cre, off in made:
@@ -66,6 +74,7 @@ def _show(tag):
     print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)
     return n
 DSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _phase, _mk, _new, _show
+DSHarness._clear, DSHarness._used = _clear, set()
 _clear()
 print('DSHARNESS party', sorted(PARTY))'''
 
@@ -95,10 +104,11 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None):
         return [py(after, time=100), {'until': cue[0], 'timeout': 8000},
                 py(f"GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', "
                    f"[g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() == '{cue[1]}'][0])", time=time)]
-    return [py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
+    clear = [py("DSHarness._clear()", time=250)] * 6      # each pass removes one of several copies in an attack (5 at most)
+    return [*clear, py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n",
                f'Balanced: {tag}: {counter} stays 0'),
-            py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), *run(300),
+            *clear, py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), *run(300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
             py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label)]
 
@@ -133,9 +143,10 @@ def scenario(game):
     # no casters in the party (IE_CLASS 232 = fighter; DS2's Player1 is class 53, a caster multiclass): Hideous tactic 5
     # would pick them first
     fighters = "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)"
-    steps += pair('spread', 4, [(melee, '30.0'), (melee, '-30.0'), (melee, '250.0')],
+    # four around the party: the PC nearest to the far one, not always Player1, needs two of them next to it
+    steps += pair('spread', 4, [(melee, o) for o in ('30.0', '-30.0', '0.30', '0.-30', '250.0')],
                   fighters,
-                  'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
+                  'DSTSPR', 6000, 'Hideous: the far monster goes for the second nearest PC (tactic 14)')
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
                   # the caster casts twice at its nearest enemy (the other PCs can block its way to Player1) with its own scripts off: a script block that
                   # fires before the queue runs clears it (a queued SetInterrupt came too late)
@@ -184,8 +195,8 @@ ABOUT = {
             "once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous "
             "4), where it counts. 7 DSTINT: every PC casts Magic Missile (SpellNoDecRES) with an Animated Statue "
             "(D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; one 400 px off with visual "
-            "range 0 sees no one, hears it and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: two "
-            "statues next to Player1, a third 250 px off; the other PCs made fighters (IE_CLASS) so Hideous tactic 5 "
+            "range 0 sees no one, hears it and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four "
+            "statues around Player1, a fifth 250 px off; the other PCs made fighters (IE_CLASS) so Hideous tactic 5 "
             "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue "
             "140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
             "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase: DS1 arrows convert with no "
