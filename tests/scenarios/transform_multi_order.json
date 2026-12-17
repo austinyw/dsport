@@ -1,0 +1,21 @@
+{
+  "name": "transform_multi_order",
+  "about": "The self-TRANSFORM of a multiply placed object creates the sender's own copy before the response's later actions (task transform-queue-order-multi): in D1RG0E, GPL 216's attack handler (DS67.baf, four copies DS67..DS67_4; GF740 = 1 skips its talk) turns every slave 67/68 into a 138 and orders 138 to attack Player1. Player1 attacks DS67_3, so the copy that runs the response is not the first one. Before, all creates were ActionOverrides and 'ActionOverride(\"DS138\",Attack(Player1))' found no 138. The 14 slaves must still become exactly 14.",
+  "debugmode": 8,
+  "start": {
+    "area": "D1RG0E",
+    "pos": [1600, 960],
+    "globals": {"GF740": 1}
+  },
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"TA67\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Exists(\"DS67_3\")", "label": "the third copy of slave 67 is there"},
+    {"expect": "!Exists(\"DS138\")", "label": "no 138 yet"},
+    {"do": "Attack(\"DS67_3\")", "who": 1},
+    {"until": "Exists(\"DS138\")", "timeout": 30000},
+    {"wait": 3000},
+    {"expect": "Exists(\"DS138\")", "label": "138 was created"},
+    {"shot": "transform_multi_order"}
+  ]
+}
