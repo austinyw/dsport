@@ -1,7 +1,7 @@
 r"""Machine-wide build-pool slots (build-pool-machine-semaphore, build-pool-wait-log; 2026-12-11).
 
-build_game.pool_workers() reads free commit once per pool, so builds that opened their pools together all saw the
-same free commit and still ran the machine out. A pool (Stage A or B, any WORK) first takes one of SLOTS named
+Pools that opened together once all counted the same free commit and ran the machine out (since 2026-12-17
+resources.reserve_pool also books each pool's memory). A pool (Stage A or B, any WORK) first takes one of SLOTS named
 mutexes `Local\dsport-build-pool-<i>` (build_game.build_pool). Mutexes, not one counted semaphore: a build killed
 mid-pool would leak a semaphore count, while its mutex goes to the next waiter (WAIT_ABANDONED). After WAIT_MIN a
 waiting build runs serial instead of blocking.
