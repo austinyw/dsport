@@ -3,7 +3,7 @@ type: task
 title: 'D1RG1A fire ring (object 1307): its sight trigger has no sensor host, so the refugees never appear'
 description: 'GPL 28@0x051c arms a CREATE_INLOS_TRIGGER on the fire ring (object 1307) that spawns Ylakez and Ketzia (DS208/DS209, dialog G0330001) or DS212; DS1307.baf is built, but D1RG1A has no sensor actor carrying it, so the spawn never runs.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: money-computed-real-paths
 priority: 4
 size: S
@@ -58,3 +58,5 @@ Reasons: The "harness.py --all passes" part of Done when is unproven: my full ru
 - check-followups: pass - the only `.okf/tasks/` file the branch changes is `fire-ring-1307-sensor.md` itself, so it files no new tasks.
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**Resolved (2026-12-17, the user asked for the checks to be rerun):** after merging main, `harness.py --prove fire_ring_refugees` OK (main FAIL, this build PASS 6/6), the DS1 and DS2 gates passed with the finish precheck, `healer_party_hurt` PASS, and `harness.py --all` ended "273/273 passed in 1430s" with `talker_look` flaky (passed on rerun). So verifier fail 2 does not recur. DS1 TODO sites on the merged base: 951 -> 951, delta 0.
