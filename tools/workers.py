@@ -29,7 +29,8 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
   --task SLUG   one worker runs exactly that task once (a test or a hand-picked task)
-  --verifier V  claude: a worker whose task ends `done` does not finish; a fresh verifier session (same
+  --verifier V  claude: a worker whose task ends `done` does not finish; workers.py gates its commit (gate_work:
+                builds, gates, proofs; a failure goes under "## Gate", task_state open), then a fresh verifier session (same
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
@@ -135,15 +136,17 @@ background job, say in one line that you are waiting and end the turn; the job's
 FINISH_RULE = """
    EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Set `task_state: done`
    (and a Result line) in the task file and commit it, commit everything,
-   pass the suite gate's receipt check yourself if the task touches the game or its tests: run
-   `session.py gate <slug> --build` in your worktree on the final commit. It gates EVERY game finish wants a
-   receipt for (a scenario file: its own game; any other changed tool or build input: DS1 and DS2, even for a
-   "DS2 task"), building a missing or stale game first, and ends with finish's own check on the committed HEAD
-   (the task's `verify: [...]` or `verify_none: <reason>` line, a `harness.py --prove <name>` entry for each new
-   scenario): until it prints "finish precheck passed", you are not done. Then stop background tasks,
-   ExitWorktree with keep, and end.
-   workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
-   file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
+   then stop background tasks, ExitWorktree with keep, and end. Don't run `session.py gate`: workers.py runs
+   `session.py gate <slug> --missing` on your last commit after you end (it builds missing or stale games, gates
+   EVERY game finish wants a receipt for, proves each new scenario) and stops at the first failure. Your part is what it
+   reads: the task's `verify: [scenario, ...]` or `verify_none: <reason>` line, and `base_fails` or `covers_existing`
+   in each new scenario (`harness.py --prove <name>` prints the failing lines `base_fails` must name). The verifier also
+   asks which expectation observes what the player notices of your change: have one (dialog, actor, HP, item, area,
+   window, ...; not just a global or a log line) and name it in the Result, or say why players notice nothing. Still build and
+   run the scenarios you wrote or touched yourself: a failed gate costs a whole new session.
+   After a passed gate workers.py starts a fresh verifier session in your worktree; it merges only on its pass. If the
+   task file has a "Gate", "Finish" or "Verifier" section, an earlier attempt was sent back: fix every reason it
+   lists first."""
 
 VERIFY_PROMPT = """You are the VERIFIER of a task another session says is done. Nobody reads this session while it
 runs. Your working directory is that task's git worktree (branch task/{slug}); main is the `main` branch. You
@@ -160,6 +163,14 @@ author's notes or receipts:
 - scenarios: each new or changed scenario (tests/scenarios/) exercises the changed path the way a player or
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
+- behavior: say what a player sees, hears or can do differently because of this change, then name the scenario
+  (new or existing) and the expectation in it that observes that: dialog text or choices, an actor that appears,
+  moves, fights or dies, HP, items, money, a spell effect, an area change, a window, a picture, a sound. Your own
+  run of it must pass. A global, a log line, a file's content or "the script ran" is not enough while the visible
+  result can be checked; if it cannot, say why and how the checked state leads to it. `fail` when a visible part
+  of the change is observed by nothing: no scenario, `verify_none:` on a change players notice, or a scenario that
+  would still pass with the visible result broken. `n/a` only when players notice nothing (tooling, docs, tests, a
+  refactor): the evidence says why. Judge from the diff, not from the task's word for it.
 - loosened: no expect, wait or timeout of an existing scenario was loosened or removed unless the task says
   why and what covers it now (read `git diff main...HEAD -- tests/`). Judge every line of the list
   "Expectations removed or changed, times raised" below: a line may be harmless (a stricter expect), but one
@@ -179,7 +190,7 @@ Expectations removed or changed, times raised in existing scenarios (`tools/rece
 {loosened}
 Evidence workers.py collected from this worktree just before you started (files: build/verify-evidence/, details in
 evidence.json). Trust it for what it identifies: the commit, whether the build and receipts belong to it, the diff; don't
-collect those again. Its runs are the author's: a PASS there does not answer a check, your own run does. Explain
+collect those again. Its runs are the author's or workers.py's gate: a PASS there does not answer a check, your own run does. Explain
 every STALE, UNCOMMITTED, NOT COLLECTED, "gate problem" or failure line, or fail the task for it; rebuild a stale
 game before you run on it:
 {evidence}
@@ -189,10 +200,11 @@ VERIFY_STRUCTURED = """Your last act is the structured result, given once: each 
 one sentence of `evidence`, the `verdict` (pass | fail) and `reasons` (on fail, what the author must fix, as one
 paragraph; on pass `none`). A pass is merged only with no check failed. If you are asked for the result while you
 wait for a background job, say in one line that you are waiting and end the turn; the job's notice wakes you."""
-VERIFY_LINES = """End with exactly these seven lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
-evidence), nothing after them. A pass is merged only with all five check lines present and none of them `fail`:
+VERIFY_LINES = """End with exactly these eight lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
+evidence), nothing after them. A pass is merged only with all six check lines present and none of them `fail`:
 check-done-when: ...
 check-scenarios: ...
+check-behavior: ...
 check-loosened: ...
 check-todo-delta: ...
 check-followups: ...
@@ -224,6 +236,8 @@ VERIFY_TRIES = 3        # verifier runs without a verdict before the worker move
 ADOPT_S = 1800          # a claim waiting for its next verifier run is refreshed this often (session.ORPHAN_H is 2 h)
 # endings that say the session used up its own cap: another run would meet the same cap, so it is not retried
 CAP_SUBTYPES = ('error_max_turns', 'error_max_budget_usd', 'print_timeout')
+GATE_MAX_MIN = 180      # gate_work gives up on a hung gate: two full builds, gates and proofs, with waits for slots, take far less
+GATE_TAIL = 1200        # characters of a failed gate's output that go into the task file
 NAP_S = 5               # waits poll the stop file this often
 # Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
@@ -875,23 +889,25 @@ def parse_refused(text):
     return out
 
 
-def record_finish_refusal(wt, slug, reason):
-    """Write a finish refusal into the task file under "## Finish" (NOT "## Verifier"), set task_state to open
-    (never escalated to needs-user by count), and commit it on the task branch."""
+def record_finish_refusal(wt, slug, reason, section='Finish', what='refusal', subject='finish refused'):
+    """Write a finish refusal (or a failed gate, SECTION 'Gate') into the task file under "## Finish" (NOT
+    "## Verifier"), set task_state to open (never escalated to needs-user by count: the task budget ends it), and
+    commit that file alone on the task branch."""
     p = os.path.join(wt, '.okf', 'tasks', slug + '.md')
     with open(p, encoding='utf-8', newline='') as f:
         body = f.read()
     nl = '\r\n' if '\r\n' in body else '\n'
-    n = len(re.findall(r'(?m)^### Finish refusal ', body)) + 1
+    n = len(re.findall(rf'(?m)^### {section} {what} ', body)) + 1
     body = re.sub(r'(?m)^task_state: \S+', 'task_state: open', body, count=1)
-    entry = [f'### Finish refusal {n} ({time.strftime("%Y-%m-%d")})', '', f'Reason: {reason}']
-    if not re.search(r'(?m)^## Finish\s*$', body):
-        body = body.rstrip() + nl + nl + '## Finish'
+    entry = [f'### {section} {what} {n} ({time.strftime("%Y-%m-%d")})', '', f'Reason: {reason}']
+    if not re.search(rf'(?m)^## {section}\s*$', body):
+        body = body.rstrip() + nl + nl + f'## {section}'
     body = body.rstrip() + nl + nl + nl.join(entry).rstrip() + nl
     with open(p, 'w', encoding='utf-8', newline='') as f:
         f.write(body)
     _git(wt, 'add', f'.okf/tasks/{slug}.md')
-    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: finish refused ({n}), task_state open')
+    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: {subject} ({n}), task_state open',
+             '--', f'.okf/tasks/{slug}.md')
     if c.returncode:
         raise RuntimeError(f'commit in {wt}: {(c.stderr or c.stdout).strip()}')
     return 'open'
@@ -1001,6 +1017,65 @@ def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
         return 'VERIFY-ERROR', False
     log_fn(f'w{wid} FINISH-REFUSED {slug} {cost}: {summary[:300]}  ({out})')
     return 'FINISH-REFUSED', True
+
+
+def gate_work(wid, slug, wt):
+    """worker-automated-gate: the builds, gates and proofs finish will ask for, run here on the worker's last commit
+    before a verifier is paid for (`session.py gate SLUG --missing` of the worktree; what is already good is not run
+    again). '' when passed, the reason when not, None when the stop file ended it."""
+    tool = os.path.join(wt, 'tools', 'session.py')
+    with open(tool, encoding='utf-8') as f:     # a worktree forked before --missing existed has only --build
+        flag = '--missing' if "'--missing'" in f.read() else '--build'
+    out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-gate.log')
+    _board.set('gating', 'builds, gates and proofs', slug=slug)
+    t0 = fresh = time.time()
+    why = None
+    with open(out, 'w', encoding='utf-8') as f:
+        p = subprocess.Popen([paths.VENV, tool, 'gate', slug, flag], cwd=wt, stdin=subprocess.DEVNULL, stdout=f,
+                             stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8'))
+        with _lock:
+            _procs.add(p)
+        try:
+            while p.poll() is None:
+                try:
+                    p.wait(NAP_S)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                late = time.time() - t0 > GATE_MAX_MIN * 60
+                if late or os.path.exists(STOP):
+                    why = f'no end after {GATE_MAX_MIN} min, killed. ' if late else None
+                    kill_tree(p)
+                    if not late:
+                        log(f'w{wid} GATE-STOPPED {slug}: stop requested  ({out})')
+                        return None
+                elif time.time() - fresh > ADOPT_S:
+                    fresh = time.time()
+                    adopt(slug, claim_of(slug))
+        finally:
+            if p.poll() is None:
+                kill_tree(p)
+            with _lock:
+                _procs.discard(p)
+    mins = (time.time() - t0) / 60
+    if p.returncode == 0 and not why:
+        log(f'w{wid} GATE-PASSED {slug} {mins:.1f} min  ({out})')
+        return ''
+    if os.path.exists(STOP) and not why:        # Ctrl+C or the stop file took its children first
+        log(f'w{wid} GATE-STOPPED {slug}: stop requested  ({out})')
+        return None
+    with open(out, encoding='utf-8', errors='replace') as f:
+        tail = ' '.join(f.read().split())[-GATE_TAIL:]
+    log(f'w{wid} GATE-FAILED {slug} {mins:.1f} min, exit {p.returncode}: {tail[-300:]}  ({out})')
+    return f'{why or ""}`session.py gate {slug} {flag}` exit {p.returncode}, output in {out}, its end: {tail}'
+
+
+def kill_tree(p):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+    else:
+        p.kill()
+    p.wait()
 
 
 def flip_done_state(wt, slug):
@@ -1236,7 +1311,8 @@ def hold_claim(slug, c, until):
 
 
 def verify(wid, claude, slug, model, budget, kind='claude'):
-    """Have SLUG's finished work judged (verify_once), running the verifier alone again when it ends without a
+    """Gate SLUG's finished work (gate_work; a failure sends it back without a verifier), then have it judged
+    (verify_once), running the verifier alone again when it ends without a
     verdict (worker-verification-retry): up to VERIFY_TRIES runs, after the backoff of a failed run or, for
     Claude, the 5-hour limit's reset. Until a judgement a marker in LOGS says the verdict is missing, so after
     the last try, a stop or a killed supervisor the next resume runs the verifier, not the worker
@@ -1254,6 +1330,21 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     mark, tries = branch_mark(wt), 0
     with open(pending_path(slug), 'w', encoding='utf-8') as f:
         json.dump({'started': c.get('started'), 'mark': mark}, f)
+    if not os.path.exists(STOP):
+        try:
+            why = gate_work(wid, slug, wt)
+            if why:
+                clear_pending(slug)
+                record_finish_refusal(wt, slug, why, 'Gate', 'failure', 'gate failed')
+                return True                 # back to a worker with the reason; no verifier was paid for
+        except (OSError, RuntimeError) as e:
+            log(f'w{wid} GATE-ERROR {slug}: {e}')
+            return False
+        c = claim_of(slug)                  # refreshed during a long gate
+        if not c:
+            clear_pending(slug)
+            log(f'w{wid} VERIFY-SKIPPED {slug}: its claim was released during the gate')
+            return True
     while not os.path.exists(STOP):
         got = verify_once(wid, claude, slug, wt, model, budget, kind)
         if supervisor_stopped():
@@ -1402,7 +1493,7 @@ def selftest():
     assert permission_failure('PermissionError: [WinError 5] Access is denied')
     prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
     assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
-    assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
+    assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and '--missing' in prompt
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, 'events.jsonl')
         with open(path, 'w', encoding='utf-8') as out:
@@ -1423,11 +1514,13 @@ def selftest():
     assert f['verdict'] == 'FAIL' and f['check-done-when'].startswith('fail') and f['reasons'].endswith('{x}'), f
     # verifier-require-all-checks: verify() merges a pass only with every check answered and none failed
     good = {k: 'pass - ran it' for k in VERIFY_CHECKS}
-    good['check-scenarios'] = good['check-todo-delta'] = 'n/a - none'
+    good['check-scenarios'] = good['check-behavior'] = good['check-todo-delta'] = 'n/a - none'
     for change, verdict, want in (
             ({}, 'pass', 'merged'),
             ({'check-loosened': '`PASS` - ok'}, 'pass', 'merged'),
             ({'check-followups': None}, 'pass', 'error'),
+            ({'check-behavior': None}, 'pass', 'error'),
+            ({'check-behavior': 'fail - only a global is read'}, 'pass', 'recorded'),
             ({k: None for k in VERIFY_CHECKS}, 'pass', 'error'),
             ({'check-loosened': 'passable'}, 'pass', 'error'),
             ({'check-loosened': ''}, 'pass', 'error'),
@@ -1441,6 +1534,7 @@ def selftest():
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), VERIFY_TRIES=1, log=logs.append,
                 claim_of=lambda s: {'worktree': tmp},
+                gate_work=lambda *a: '',
                 flip_done_state=lambda *a: None, verify_prompt=lambda *a: '', launch=lambda *a, **k: 0,
                 note_limit=lambda o: None, final_result=lambda o: {'result': answer},
                 _git=lambda *a: subprocess.CompletedProcess(a, 0, '', ''),
@@ -1471,6 +1565,8 @@ def selftest():
         with patch.object(receipt, 'loosened', side_effect=RuntimeError('no main')):
             assert '(not computed, read the diff by hand: RuntimeError: no main)' in verify_prompt(wt, 'smoke', 3)
         g = verify_prompt(wt, 'smoke', 3, 'gemini')
+        for k in VERIFY_CHECKS:         # each check is explained in the prompt, and asked for where no schema does it
+            assert f'\n- {k[len("check-"):]}: ' in prompt and f'\n{k}: ...' in g, k
         assert GEMINI_NOTE.strip() in g and wsl_path(paths.VENV) in g and '{max_turns}' not in g \
             and 'capped at' not in g, g[:1200]
         # agy's stream-json result (a fail, then a cut-off run) as final_result reads it
@@ -1702,7 +1798,7 @@ def selftest():
         tick = iter(range(100))
         real = time.strftime
         with patch.dict(globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=paid,
-                        TASK_BUDGET=None, claim_of=lambda s: {'worktree': wt, 'started': 1} if s == 't' else None,
+                        TASK_BUDGET=None, gate_work=lambda *a: '', claim_of=lambda s: {'worktree': wt, 'started': 1} if s == 't' else None,
                         verify_prompt=lambda *a: '', flip_done_state=lambda *a: None,
                         record_fail=lambda *a: merged.append('fail') or 'open',
                         _git=lambda w, *a: subprocess.CompletedProcess(a, 0, '', '') if a[0] == 'status'
@@ -1728,6 +1824,7 @@ def selftest():
             assert go() == (True, False, False) and caps[5:] == [('worker', 10), ('verifier', 10)], caps
             assert merged == ['fail'] * 3, merged
     selftest_retry(good)
+    selftest_gate()
     selftest_interrupted()
     selftest_slots()
     print('workers.py selftest: ok')
@@ -1751,7 +1848,7 @@ def selftest_retry(report):
             assert _git(wt, *a).returncode == 0, a
         claims = os.path.join(tmp, '.git', 'dsport-claims.json')
         runs, roles, logs, waits, merged, clock = [], [], [], [], [], iter(range(1000))
-        real = time.strftime
+        real, gates = time.strftime, []
 
         def session_run(claude, prompt, out, cwd, *a, role='worker', **_kw):
             roles.append(role)
@@ -1778,6 +1875,7 @@ def selftest_retry(report):
             return bool(adopt(slug, c))
         with patch.dict(globals(), MAIN=tmp, LOGS=tmp, STOP=stop, log=logs.append, launch=session_run,
                         hold_claim=waited, verify_prompt=lambda *a: '', _limit_until=0.0,
+                        gate_work=lambda *a: gates.pop(0) if gates else '',
                         _default_run_finish=lambda s: (merged.append(s) or 0, '')), \
                 patch.multiple(session, CLAIMS=claims, LOCK=claims + '.lock'), \
                 patch.object(time, 'strftime', lambda f, *a: f'{next(clock)}' if f == '%Y%m%d-%H%M%S' else real(f, *a)):
@@ -1807,6 +1905,17 @@ def selftest_retry(report):
             assert not verify_pending('t')                                  # changed work goes to a worker
             assert go('dirty') == (False, 1, 1, [], False) and not verify_pending('t'), logs
             _git(wt, 'checkout', '-q', '--', '.')
+            # worker-automated-gate: a stopped gate waits for the next resume, a failed one costs no verifier
+            gates[:] = [None]
+            open(stop, 'w').close()
+            assert verify(1, None, 't', MODEL, 10) and gates and verify_pending('t') and not roles[2:], logs
+            os.remove(stop)
+            gates[:] = ['ds1 failed']
+            assert go() == (True, 0, 0, [], False) and not verify_pending('t'), logs
+            with open(os.path.join(wt, '.okf', 'tasks', 't.md')) as f:
+                text = f.read()
+            assert 'task_state: open' in text and '## Gate\n\n### Gate failure 1 (' in text, text
+            assert 'Reason: ds1 failed' in text and not _git(wt, 'status', '--porcelain').stdout, text
             seen = claim_of('t')
             assert adopt('t', dict(seen, adopted=5)) is None and claim_of('t') == seen      # taken over
     with patch.dict(globals(), adopt=lambda s, c: c and c - 1, nap=lambda s: False):
@@ -1853,6 +1962,30 @@ def selftest_slots():
             assert held[0].is_alive() and queued[0].is_alive() and len(most) == 3, logs
             open(stop, 'w').close()
             assert ended(held + queued) and len(most) == 3 and 'waiting for memory' in ' '.join(logs), logs
+
+
+def selftest_gate():
+    """gate_work with a stand-in session.py: passed, failed with its output, an older worktree, hung and stopped."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        tool, stop, logs = os.path.join(tmp, 'tools', 'session.py'), os.path.join(tmp, 'stop'), []
+        os.makedirs(os.path.dirname(tool))
+
+        def go(body, **more):
+            with open(tool, 'w') as f:
+                f.write('import sys, time\n' + body)
+            with patch.dict(globals(), LOGS=tmp, STOP=stop, NAP_S=0.2, log=logs.append, **more):
+                return gate_work(1, 't', tmp)
+        assert go("assert sys.argv[1:] == ['gate', 't', '--missing']") == '' and 'GATE-PASSED t' in logs[-1], logs
+        assert go("assert sys.argv[1:] == ['gate', 't', '--build']") == '', logs     # forked before --missing
+        why = go("print('x' * 5000); sys.exit('GATE t: failed: ds1')")
+        assert 'exit 1' in why and why.endswith('GATE t: failed: ds1') and len(why) < GATE_TAIL + 400, why
+        t0 = time.time()
+        assert go('time.sleep(60)', GATE_MAX_MIN=0.01).startswith('no end after'), logs
+        open(stop, 'w').close()
+        assert go('time.sleep(60)') is None and 'GATE-STOPPED t' in logs[-1], logs
+        assert time.time() - t0 < 30 and not _procs, 'left running'
 
 
 def selftest_interrupted():
