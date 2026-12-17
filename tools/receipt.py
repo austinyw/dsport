@@ -200,8 +200,71 @@ def load_proves(out=paths.OUT):
         return {}
 
 
+# What a proof is bound to besides its scenario's blob and game (prove-build-identity): {part: what a change to it means}
+PROVE_PARTS = {'driver': 'the test driver (harness.py, DSHarness*.py or another run tool)',
+               'fixtures': 'a test file scenarios share (tests/ outside the scenarios)',
+               'sources': 'a source the game is built from'}
+
+
+def prove_part(path, rules):
+    """The PROVE_PARTS part an in-scope path belongs to, or None: another scenario and the gate's own lists
+    (smoke, quarantine) say nothing about this one's proof."""
+    if path.startswith('tests/'):
+        own = path.startswith(('tests/scenarios/', 'tests/repro/')) or path in (SMOKE_REL, QUARANTINE_REL)
+        return None if own else 'fixtures'
+    if path.startswith('gemrb/GUIScripts/darksun/DSHarness') or path.startswith(rules['RUN_TOOLS']):
+        return 'driver'
+    return 'sources'
+
+
+def prove_ids(tree, cwd=paths.CHECKOUT):
+    """{part: sha256 of its blobs} of `tree` for each PROVE_PARTS part, over the files and scope rules of key()."""
+    import buildstamp
+    modules, rules = buildstamp.build_modules(tree=tree, cwd=cwd), tree_rules(tree, cwd)
+    hs = {part: hashlib.sha256() for part in PROVE_PARTS}
+    for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
+        meta, path = line.split('\t', 1)
+        part = prove_part(path, rules) if in_scope(path, modules, rules) else None
+        if part:
+            mode, _, sha = meta.split()
+            hs[part].update(f'{mode} {sha} {path}\n'.encode())
+    return {part: h.hexdigest() for part, h in hs.items()}
+
+
+def build_id(game, out=paths.OUT):
+    """A short id of the built `game` in `out`, from its build stamp: the sources of both stages and the GemRB it
+    was built for. Not its commit, nor the GUIScripts (the harness syncs those before each run), so a rebuild from
+    the same sources keeps the id. None without a stamp (no finished build)."""
+    import buildstamp
+    lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
+    b = buildstamp._read(os.path.join(out, os.path.relpath(lay.stamp_b, paths.OUT)))
+    if not b:
+        return None
+    a = b.get('a') or {}
+
+    def files(stamp):
+        return {p: v for p, v in (stamp.get('files') or {}).items() if not p.startswith(buildstamp.GUI_PREFIX)}
+    return buildstamp.stamp_id([game, files(b), files(a), os.path.normcase(b.get('gemrb') or ''), a.get('demo')])
+
+
+def prove_stale(p, game, ids, built):
+    """Why prove entry `p` does not hold for a scenario of `game` on a tree with prove_ids `ids` and a built game
+    `built` (build_id); None when it does."""
+    if not all(p.get(k) for k in ('game', 'ids', 'build', 'main_build')):
+        return 'does not say which build and test driver it ran (written by an older harness.py)'
+    if p['game'] != game:
+        return f'is of the {p["game"]} game, the scenario is a {game} one'
+    changed = [what for part, what in PROVE_PARTS.items() if p['ids'].get(part) != ids[part]]
+    if changed:
+        return f'is stale ({"; ".join(changed)} changed since)'
+    if p['build'] != built:
+        return f'is stale (it ran build {p["build"]}, the {game} game here is {built or "not built"})'
+    return None
+
+
 def write_prove(name, entry, out=paths.OUT):
-    """harness.py --prove: record {blob, game, base, head, ...} for scenario `name` in build/prove.json."""
+    """harness.py --prove: record {blob, game, ids, build, main_build, base, head, ...} for scenario `name` in
+    build/prove.json."""
     data = load_proves(out)
     data[name] = dict(entry, at=time.strftime('%Y-%m-%d %H:%M:%S'))
     os.makedirs(out, exist_ok=True)
@@ -353,8 +416,10 @@ def gate_scenarios_worktree(slug, game, cwd=paths.CHECKOUT):
 def check_proves(base, rev, out, cwd=paths.MAIN):
     """scenario-fails-without-fix: every scenario the branch adds fails on main's game and passes on the branch's
     (`harness.py --prove <name>`), unless the scenario says `"covers_existing": "<reason>"`. prove-expected-failure:
-    the failures on main's game must be the ones its "base_fails" names (check_base_fails)."""
-    problems, notes, proves = [], [], load_proves(out)
+    the failures on main's game must be the ones its "base_fails" names (check_base_fails). prove-build-identity: the
+    entry must be of this scenario, game, test driver, test files, sources and built game (prove_stale). Main's
+    build is recorded but not compared: main moves on with every merge."""
+    problems, notes, proves, ids = [], [], load_proves(out), None
     for path in added_scenarios(base, rev, cwd):
         name = os.path.splitext(os.path.basename(path))[0]
         run = (f'run `tools/harness.py --prove {name}` in the worktree (after its build), or, for a scenario of '
@@ -368,11 +433,16 @@ def check_proves(base, rev, out, cwd=paths.MAIN):
             notes.append(f'new scenario {name} covers existing behaviour: {sc["covers_existing"]}')
             continue
         p = proves.get(name)
+        game = (sc.get('game') if isinstance(sc, dict) else None) or 'ds1'
+        if p and ids is None:
+            ids = prove_ids(rev, cwd)
         if not p:
             problems.append(f'new scenario {name} has no prove entry ({prove_file(out)}): {run}')
         elif p.get('blob') != _git('rev-parse', f'{rev}:{path}', cwd=cwd).strip():
             problems.append(f'new scenario {name}: its prove entry of {p.get("at")} is stale (the scenario '
                             f'changed since): {run}')
+        elif (why := prove_stale(p, game, ids, build_id(game, out))):
+            problems.append(f'new scenario {name}: its prove entry of {p.get("at")} {why}: {run}')
         elif p.get('base') != 'FAIL':
             problems.append(f'new scenario {name} passes on main\'s game (without this branch), so it proves '
                             f'nothing: make it test the change, or {run.split(", or, ")[1]}')
@@ -666,6 +736,12 @@ def _selftest_failures():
     return bad
 
 
+def existing_scenario(cwd):
+    """The first committed DS1 scenario of the suite (for the selftest)."""
+    return next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
+                if f.endswith('.json') and f.count('/') == 2 and _scenario_game('HEAD', f, cwd) == 'ds1')
+
+
 def selftest():
     import buildstamp
     cwd, modules = paths.CHECKOUT, buildstamp.build_modules()
@@ -750,7 +826,15 @@ def selftest():
     rc_added_missing = dict(good, key=key(added, cwd))
     rc_added = dict(good, key=key(added, cwd),
                     results=dict(good['results'], receipt_selftest_new='PASS'))
-    entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS', 'failures': ['expect FAIL the door opens']}
+    stamp = os.path.join(out, os.path.basename(paths.DS1.stamp_b))
+
+    def built(**kw):   # a build stamp in `out`; returns its build id
+        with open(stamp, 'w', encoding='utf-8') as f:
+            json.dump(dict({'commit': 'c1', 'gemrb': 'G', 'files': {'tools/x.py': '1', 'gemrb/GUIScripts/a.py': '1'},
+                            'a': {'files': {'tools/x.py': '1'}, 'demo': {}}}, **kw), f)
+        return build_id('ds1', out)
+    entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS', 'failures': ['expect FAIL the door opens'],
+             'ids': prove_ids(added, cwd), 'build': built(), 'main_build': 'm1'}
     expect('a new scenario missing from gate receipt is refused', added, False, rc_added_missing,
            proves={'receipt_selftest_new': entry}, has='missing scenario(s): receipt_selftest_new', main=sbase)
     expect('a new scenario without a prove entry is refused', added, False, rc_added, has='no prove entry', main=sbase)
@@ -767,12 +851,39 @@ def selftest():
     expect('a prove entry without the failures is refused', added, False, rc_added,
            proves={'receipt_selftest_new': {k: v for k, v in entry.items() if k != 'failures'}},
            has='does not say why', main=sbase)
+    # prove-build-identity: the entry holds only for its own game, driver, test files, sources and build
+    for k in ('game', 'ids', 'build', 'main_build'):
+        expect(f'a prove entry without its {k} is refused', added, False, rc_added,
+               proves={'receipt_selftest_new': {a: v for a, v in entry.items() if a != k}},
+               has='does not say which build', main=sbase)
+    expect('a prove entry of the other game is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, game='ds2')}, has='is of the ds2 game', main=sbase)
+    for path, part in (('tools/harness.py', 'driver'), ('gemrb/GUIScripts/darksun/DSHarness.py', 'driver'),
+                       ('tests/baf/receipt_selftest.baf', 'fixtures'), (translator, 'sources')):
+        later = _commit(added, {path: '# changed after the prove\n'}, cwd)
+        expect(f'a prove entry from before a change to {path} is refused', later, False,
+               dict(rc_added, key=key(later, cwd)), proves={'receipt_selftest_new': entry},
+               has=f'is stale ({PROVE_PARTS[part]} changed', main=sbase)
+    later = _commit(added, {existing_scenario(cwd): sc_text, '.okf/tasks/receipt-selftest-note.md': 'docs\n'}, cwd)
+    expect('another scenario or a doc changed after the prove keeps it', later, True, dict(rc_added, key=key(later, cwd),
+           results=dict(rc_added['results'], **{os.path.basename(existing_scenario(cwd))[:-5]: 'PASS'})),
+           proves={'receipt_selftest_new': entry}, main=sbase)
+    for name, kw, ok in (('the same sources at another commit', {'commit': 'c2'}, True),
+                         ('other GUIScripts (synced each run)', {'files': {'tools/x.py': '1'}}, True),
+                         ('other sources', {'files': {'tools/x.py': '2'}}, False),
+                         ('another Stage A', {'a': {'files': {'tools/x.py': '2'}, 'demo': {}}}, False),
+                         ('another GemRB', {'gemrb': 'H'}, False)):
+        built(**kw)
+        expect(f'a rebuild from {name} {"keeps" if ok else "outdates"} the prove entry', added, ok, rc_added,
+               proves={'receipt_selftest_new': entry}, has='' if ok else 'it ran build', main=sbase)
+    os.remove(stamp)
+    expect('a prove entry without a built game is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': entry}, has='not built', main=sbase)
     cov = _commit(vnone, {scp: '{"name": "receipt_selftest_new", "covers_existing": "coverage", "steps": []}\n'}, cwd)
     rc_cov = dict(good, key=key(cov, cwd), results=dict(good['results'], receipt_selftest_new='PASS'))
     expect('a covers_existing scenario merges without a prove entry', cov, True,
            rc_cov, has='covers existing', main=sbase)
-    existing = next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
-                    if f.endswith('.json') and f.count('/') == 2 and _scenario_game(sbase, f, cwd) == 'ds1')
+    existing = existing_scenario(cwd)
     ex_name = os.path.splitext(os.path.basename(existing))[0]
     edited = _commit(code, {existing: sc_text}, cwd)
     rc_edited = dict(good, key=key(edited, cwd), results=dict(good['results'], **{ex_name: 'PASS'}))
