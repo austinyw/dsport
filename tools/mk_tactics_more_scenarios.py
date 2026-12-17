@@ -67,8 +67,8 @@ def _new(neutral=''):     # neutral: a script name that stays neutral for now
     print('DSHARNESS made', [(g, names[g]) for g in new])
     DSHarness._G = new
     return new
-def _held(gid, res):     # how many of the item the creature carries
-    return sum(((GemRB.GetSlotItem(gid, s) or {}).get('ItemResRef', '').upper() == res) for s in GemRB.GetSlots(gid, 0x8000))
+def _held(gid, res):     # GetSlotItem crashes on a creature (no PCStats)
+    return GemRB.FindItem(gid, res) >= 0
 def _show(tag):
     n = {v: GemRB.GetGameVar(v) for v in COUNTERS}
     print('DSHARNESS equipped', [(g, GemRB.GetEquippedQuickSlot(g), GemRB.GetEquippedAmmunition(g)) for g in DSHarness._G])
@@ -94,11 +94,11 @@ def py(code, label=None, time=None):
     return s
 
 
-def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0):
+def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0, healed=''):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
     in creation order; the counter is 0 at Balanced and above 0 at `level`. cue (trigger, name): the made `name` stays
     neutral until the trigger holds, then turns hostile. extra / kept: more checks at `level` / at Balanced; settle: ms
-    between the counter and the checks at `level`."""
+    between the counter and the checks at `level`; healed: a trigger, false at Balanced and true at `level`."""
     if ONLY and tag not in ONLY:
         return []
     lv = {3: 'Hard', 4: 'Hideous'}[level]
@@ -115,10 +115,12 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
     return [*clear, py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n{kept}",
                f'Balanced: {tag}: {counter} stays 0'),
+            *([{'expect': '!' + healed}] if healed else []),
             *clear, py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), *run(300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
             *([{'wait': settle}] if settle else []),
-            py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label)]
+            py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label),
+            *([{'expect': healed}] if healed else [])]
 
 
 def scenario(game):
@@ -147,13 +149,15 @@ def scenario(game):
                   'DSTHLP', 6000, 'Hideous: the monster attacks the held Player2 (tactic 10)')
     # the carried item is the scenario's (which enemies carry one is difficulty-hideous-enemy-fruit's)
     steps += pair('heal item', 4, [(melee, '40.0')],
-                  f"GemRB.CreateItem(G[0], '{heal}')\nassert DSHarness._held(G[0], '{heal}') == 1\n"
+                  f"GemRB.CreateItem(G[0], '{heal}')\nassert DSHarness._held(G[0], '{heal}')\n"
                   f"GemRB.SetPlayerStat(G[0], 0, {LOW_HP})",
                   'DSTPOT', 6000, 'Hideous: the monster at 20 % HP uses its healing item and is healed (tactic 9)',
-                  f"\nG = DSHarness._G\nhp = GemRB.GetPlayerStat(G[0], 0, 1)\nprint('DSHARNESS healed to', hp)\n"
-                  f"assert n['DSTPOT'] == 1 and DSHarness._held(G[0], '{heal}') == 0 and hp > {LOW_HP}, (n, hp)",
-                  kept=f"\nG = DSHarness._G\nhp = GemRB.GetPlayerStat(G[0], 0, 1)\nprint('DSHARNESS kept, HP', hp)\n"
-                       f"assert DSHarness._held(G[0], '{heal}') == 1 and hp <= {LOW_HP}, hp", settle=500)
+                  f"\nG = DSHarness._G\n"
+                  f"assert n['DSTPOT'] == 1 and not DSHarness._held(G[0], '{heal}'), n",
+                  kept=f"\nG = DSHarness._G\n"
+                       f"assert DSHarness._held(G[0], '{heal}')", settle=500,
+                  # GetPlayerStat hides a creature's HP ("?"): a trigger reads it
+                  healed=f'HPGT("{mname}",{LOW_HP})')
     if ds2:     # the DS1 phase is difficulty-tactic-11-ds1-archer's
         steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
                       'Hard: the archer steps back from the enemy next to it (tactic 11)')
@@ -187,6 +191,8 @@ for i in range(8):
            'about': ABOUT[game]}
     out['base_fails'] = {}
     for st in steps:
+        if st.get('expect', '!')[0] != '!':         # tactic 9's healing
+            out['base_fails'][st['expect']] = "main's healing items have no ability and no block uses them"
         if 'AnimState' in st.get('until', ''):      # the guard phase's cue
             out['base_fails'][f"UNTIL timeout: {st['until']}"] = "main's trigger.ids has no AnimState (added for tactic 7)"
         elif 'until' in st:     # one per pair(): main's DSCOMBAT never counts, so the wait and the check both fail
