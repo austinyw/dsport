@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bbf61781: **951** untranslated GPL sites (no change since 0e40bcef); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at cb6c90db: **951** untranslated GPL sites (no change since bbf61781); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at c8f86679: **3520** untranslated GPL sites (-2 since 0e40bcef); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1240 of 1813 tasks done (+74 done, +22 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1240 of 1814 tasks done (+74 done, +23 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -18,7 +18,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
 * [Seed only the game and build stage a task needs, on first build request.](worktree-lazy-seeding.md) - Seed only the game and build stage a task needs, on first build request. (P2, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
-* [Installer: Dark Sun icons on the game shortcuts](installer-shortcut-icon.md) - The desktop and Start-menu shortcuts show the GemRB icon; give each game the Dark Sun icon from the player's own GOG or Steam install (both stores ship the same .ico). (P3, S)
 * [Cache individual script translations with dependency and side-effect tracking.](translation-script-cache.md) - Cache individual script translations with dependency and side-effect tracking. (P3, L)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
@@ -509,6 +508,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Installer: Dark Sun icons on the game shortcuts](installer-shortcut-icon.md) - The desktop and Start-menu shortcuts show the GemRB icon; give each game the Dark Sun icon from the player's own GOG or Steam install (both stores ship the same .ico). (P3, S)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Push and open the PR: GemRB: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge-submit.md) - The user pushes pr-isover-tile-edge and opens the issue and PR prepared by upstream-isover-tile-edge; a short session records the links. (P5, XS)
@@ -522,6 +522,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### workflow
 * [Changing the disk space check should not ask for a full Stage A](diskspace-not-build-input.md) - tools/diskspace.py never shapes a build's output, but it counts as a Stage A input, so any edit to it costs a full rebuild of both games. (P4, S, from build-disk-space-preflight)
+
+### other
+* [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S, from installer-shortcut-icon)
 
 ## Done
 
