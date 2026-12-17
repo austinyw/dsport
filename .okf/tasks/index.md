@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1168 of 1791 tasks done (+2 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1168 of 1792 tasks done (+2 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -535,7 +535,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art 3D: generate each area's Blender scene from the DS tile layout](area3d-from-layout.md) - Turn an area's DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot. (P8, M)
 * [Art 3D: model D1RG02's landmarks (tents, arch ruin, skeleton, bridge, cave mouth)](area3d-pilot-landmarks.md) - The pilot render keeps only terrain, cacti and boulders; model the area's one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS's art. (P8, M)
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M)
-* [Art: soften the thri-kreen ControlNet so the blockout mannequin look fades](art-concept-thrikreen-softer-control.md) - Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs. (P8, S)
 * [Dagolar killed by the Device of Tectuktitlay counts as dead](dagolar-device-death-var.md) - When the Device of Tectuktitlay dissolves Dagolar (DestroySelf), set his death var too, so the Draj rumours and any later check see him dead. (P8, S)
 * [Party death: what DS1/DS2 show when every PC dies (user play)](ds-party-death-originals-check.md) - A user play of DS1 and DS2 (DOSBox) to see the originals' game-over screen and text, and whether an all-unconscious party ends the game; the port's rule and text are its own choice until then. (P8, S)
 * [Decode the DS1 carry-check sum and the +0x0e word](ds1-carry-sum-decode.md) - Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight. (P8, S)
@@ -567,6 +566,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
+* [Art: soften the thri-kreen ControlNet so the blockout mannequin look fades](art-concept-thrikreen-softer-control.md) - Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs. (P8, S)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
@@ -577,6 +577,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
+
+### other
+* [Art: run the softer thri-kreen ControlNet sheets](art-concept-thrikreen-softer-control-run.md) - With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body. (P8, S, from art-concept-thrikreen-softer-control)
 
 ## Done
 
