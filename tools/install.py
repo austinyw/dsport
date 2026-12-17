@@ -362,7 +362,12 @@ def main(argv):
     if a.stage != 'a':
         get_voices(build_game.VOICE_ZIP, a.voices)
         build_game.compile_game(lay)
-        print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
+        if sys.platform == 'darwin':                      # GemRB ignores -c there (shortcut.mac_settings)
+            import shlex, shortcut
+            cmds = shortcut.mac_commands(paths.GEMRB_BIN, *shortcut.write_mac_plist(lay.cfg))
+            print('done: ' + ' && '.join(shlex.join(c) for c in cmds))
+        else:
+            print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
         # Linux: warns, never fails. A Flatpak's libraries come from its runtime, not the host: no check
         hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
         if hint:
