@@ -2,7 +2,8 @@
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
   .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
-                                [--verifier claude|gemini|off]
+                                [--backend claude|codex] [--verifier claude|gemini|codex|off]
+  Codex uses its configured model and workspace-write sandbox. Claude limits apply only to Claude.
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
@@ -225,9 +226,9 @@ def proposed_count():
         return f'? ({e})'
 
 
-def task_free():
+def task_free(backend='claude'):
     """(free, last output line, slug the dry run would claim or resume, or None)."""
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
     m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
     return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
@@ -307,7 +308,19 @@ def final_result(path):
                         'is_error': r.get('status') != 'SUCCESS' or bool(r.get('finished_reason')),
                         'total_cost_usd': None, 'usage': r.get('usage')})
     if not res:
-        raise ValueError(f'no result event in {path}')
+        message = None
+        for event in events(path):
+            kind = event.get('type')
+            item = event.get('item') or {}
+            if kind == 'turn.started':
+                message = None
+            elif kind == 'item.completed' and item.get('type') == 'agent_message':
+                message = item.get('text')
+            elif kind in ('turn.completed', 'turn.failed'):
+                res.append(dict(type='result', backend='codex', result=message or '', num_turns=1,
+                                is_error=kind == 'turn.failed' or not message, usage=event.get('usage')))
+        if not res:
+            raise ValueError(f'no result event in {path}')
     return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
 
 
@@ -377,12 +390,22 @@ def watch(path=None):
                 return
 
 
-def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
+def codex_prompt(prompt):
+    prompt = prompt.replace('session.py start', 'session.py start --agent codex --worker', 1)
+    prompt = prompt.replace('call EnterWorktree with', 'set command workdir to')
+    prompt = prompt.replace(' (TaskStop)', '').replace('ExitWorktree with keep', 'release worktree handles')
+    prompt = re.sub(r'(?ms)^6\. Don.*?^   keep each call small\.', '6. Work alone. Keep calls small.', prompt)
+    return 'Follow CODEX.md. Work unattended with no subagents.\n' + prompt
+
+
+def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
     """Run one `claude -p` session with PROMPT on stdin, its stream-json events written live to OUT; return the
     exit code."""
     with open(out, 'w', encoding='utf-8') as f:
-        p = subprocess.Popen(
-            [
+        if backend == 'codex':
+            command = [shutil.which('codex'), 'exec', '--json', '--sandbox', 'workspace-write', '-']
+        else:
+            command = [
                 claude, '-p',
                 '--permission-mode', 'auto',
                 '--model', model,
@@ -392,8 +415,9 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
                 '--effort', 'medium',
                 '--output-format', 'stream-json',
                 '--verbose',
-            ],
-            cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
+            ]
+        p = subprocess.Popen(
+            command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
         with _lock:
@@ -515,13 +539,15 @@ def is_no_task(text, fields):
     return any(line.strip().strip('`*').upper().startswith('NO TASK') for line in text)
 
 
-def run_session(wid, claude, task, model, budget, verifier=False):
+def run_session(wid, claude, task, model, budget, verifier=False, backend='claude'):
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
     prompt = (PROMPT.replace('{start_args}', f' --task {task}' if task else '').replace('{budget}', f'{budget:g}')
               .replace('{finish_rule}', FINISH_RULE if verifier else ''))
     t0 = time.time()
-    rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED)
+    if backend == 'codex':
+        prompt = codex_prompt(prompt)
+    rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
     mins = (time.time() - t0) / 60
     text, label, fields, none = [], 'ERROR', {}, False
     limited = note_limit(out)
@@ -586,6 +612,8 @@ def verify_prompt(wt, slug, budget, kind='claude'):
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
               'stat': stat, 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
     prompt = VERIFY_PROMPT
+    if kind == 'codex':
+        prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}: ', '')
     if kind == 'gemini':
         values['venv'] = wsl_path(paths.VENV)
         prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}',
@@ -814,7 +842,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     if kind == 'gemini':
         rc = launch_gemini(prompt, out, wt)
     else:
-        rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier')
+        rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier', backend=kind)
     mins = (time.time() - t0) / 60
     note_limit(out)
     try:
@@ -853,7 +881,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     return True                         # a judgement, not a failed run: no backoff
 
 
-def worker(wid, claude, idle, once, task, model, budget, verifier):
+def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
     time.sleep(20 * (wid - 1))
     fails = 0
     while not os.path.exists(STOP):
@@ -864,9 +892,10 @@ def worker(wid, claude, idle, once, task, model, budget, verifier):
             nap(hold)
             continue
         if task:
-            ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+            ok, none, limited = run_session(wid, claude, task, model, budget, verifier, backend)
         else:
-            ran, res = run_when_free(task_free, lambda _slug: run_session(wid, claude, None, model, budget, verifier),
+            ran, res = run_when_free(lambda: task_free(backend),
+                                     lambda _slug: run_session(wid, claude, None, model, budget, verifier, backend),
                                      claim_of)
             if not ran:
                 log(f'w{wid} idle: {res[0]}')
@@ -896,6 +925,18 @@ def selftest():
     needs-user, CRLF kept, one "## Verifier" heading), the finish refusal kinds and flip_done_state in throwaway
     git repos."""
     import tempfile
+    prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
+    assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
+    assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'events.jsonl')
+        with open(path, 'w', encoding='utf-8') as out:
+            print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text='verdict: pass'))), file=out)
+            print(json.dumps(dict(type='turn.completed')), file=out)
+        assert final_result(path)['result'] == 'verdict: pass'
+        with open(path, 'a', encoding='utf-8') as out:
+            print(json.dumps(dict(type='turn.failed')), file=out)
+        assert final_result(path)['is_error']
     text = ['Ran it.', 'check-done-when: fail - expect reads back its own SetGlobal', 'Verdict: FAIL',
             'reasons: the scenario sets X then expects X: {x}']
     f = fields_of(text, VERIFY_CHECKS + ('verdict', 'reasons'))
@@ -1108,6 +1149,7 @@ def main(args):
     if args[:1] == ['--watch']:
         return watch(args[1] if len(args) > 1 else None)
     n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, 'claude'
+    backend = 'claude'
     it = iter(args)
     for a in it:
         if a == '-n':
@@ -1120,23 +1162,35 @@ def main(args):
             idle = float(next(it))
         elif a == '--once':
             once = True
+        elif a == '--backend':
+            backend = next(it, '')
+            if backend not in ('claude', 'codex'):
+                sys.exit('--backend takes claude or codex')
         elif a == '--verifier':
             verifier = next(it, '')
-            if verifier not in ('claude', 'gemini', 'off'):
-                sys.exit('--verifier takes claude, gemini or off')
+            if verifier not in ('claude', 'gemini', 'codex', 'off'):
+                sys.exit('--verifier takes claude, gemini, codex or off')
             verifier = None if verifier == 'off' else verifier
         elif a == '--task':
             task, n = next(it), 1
         else:
             sys.exit(__doc__)
-    claude = shutil.which('claude') or sys.exit('claude is not on PATH')
+    if backend == 'codex' and '--verifier' not in args:
+        verifier = 'codex'
+    if backend == 'codex' and ('--model' in args or '--budget' in args):
+        sys.exit('--model and --budget apply to Claude workers only')
+    for tool in ('claude', 'codex'):
+        if tool in (backend, verifier) and not shutil.which(tool):
+            sys.exit(f'{tool} is not on PATH')
+    claude = shutil.which('claude')
     os.makedirs(LOGS, exist_ok=True)
     if os.path.exists(STOP):
         os.remove(STOP)
-    log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session'
+    settings = 'Codex CLI defaults, no USD cap' if backend == 'codex' else f'{model}, ${budget:g} per session'
+    log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
-    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier),
+    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]
     for t in threads:
