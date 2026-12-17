@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: DS2 potion price multiplied for a batch (LONG*= on a price variable, GPL 229)'
 description: 'GPL 229 sets the potion price lbignum[0] to a constant, then LONG*=(lbignum[0], 5) for a batch; LONG*= has no mapping, so the price global is never multiplied and the money test gname[10] < lbignum[0] (229@0x13e0) stays assumed true.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 parent: gap-cond-money-runtime-var
@@ -43,3 +43,9 @@ A batch of 5 potions costs up to 180,000; today the test is assumed true and the
 - **Scenario** `ds2_money_batch`: refused at 179,999 gold with nothing paid; in a new talk bought at 180,000, leaving 0 gold, GN112 = 1, GN113 = 192. `--prove`: main's game FAIL (1/5), this build PASS (5/5).
 - **Suite:** `harness.py --all --ds2` 84/84 passed (2 quarantined scenarios also passed).
 - **Not fixed:** the batch question quotes a total of 0$ when the price is a runtime value, though the right price is tested and charged ([ds2-batch-quoted-total](/tasks/ds2-batch-quoted-total.md), proposed); the finished potions are created as creatures, not given ([ds2-item-clone-potion-delivery](/tasks/ds2-item-clone-potion-delivery.md), proposed), and Xarax has no dialog in play until [gap-talk-trigger-unplaced](/tasks/gap-talk-trigger-unplaced.md), so the scenario sets it.
+
+## Finish
+
+### Finish refusal 1 (2026-12-17)
+
+Reason: REFUSED prove-missing ds2_money_batch gap-cond-money-batch-multiply: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario ds2_money_batch: its prove entry of 2026-12-17 05:55:06 does not say which build and test driver it ran (written by an older harness.py): run `tools/harness.py --prove ds2_money_batch` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it
