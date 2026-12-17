@@ -318,7 +318,8 @@ def final_result(path):
                 message = item.get('text')
             elif kind in ('turn.completed', 'turn.failed'):
                 res.append(dict(type='result', backend='codex', result=message or '', num_turns=1,
-                                is_error=kind == 'turn.failed' or not message, usage=event.get('usage')))
+                                is_error=kind == 'turn.failed' or not message, usage=event.get('usage'),
+                                total_cost_usd=event.get('total_cost_usd')))
         if not res:
             raise ValueError(f'no result event in {path}')
     return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
@@ -345,8 +346,26 @@ def note_limit(path):
     return rejected
 
 
+def usage_text(result):
+    cost = result.get('total_cost_usd')
+    price = f'${cost:.4f}' if isinstance(cost, (int, float)) else 'cost unavailable'
+    if result.get('backend') != 'codex':
+        return f'${cost:.2f}' if isinstance(cost, (int, float)) else price
+    usage = result.get('usage') or {}
+    counts = ', '.join(f'{usage.get(key + "_tokens", "?")} {label}' for key, label in (
+        ('input', 'input'), ('cached_input', 'cached'), ('output', 'output'),
+        ('reasoning_output', 'reasoning')))
+    return f'codex tokens ({counts}), {price}'
+
+
 def describe(e):
     """One readable line per assistant text or tool call in a stream-json event, for --watch."""
+    if e.get('type') == 'item.completed':
+        item = e.get('item') or {}
+        if item.get('type') == 'agent_message':
+            return ['TEXT  ' + ' '.join(item.get('text', '').split())[:300]]
+        if item.get('type') == 'command_execution':
+            return ['TOOL  ' + ' '.join(item.get('command', '').split())[:250]]
     if e.get('type') != 'assistant':
         return []
     lines = []
@@ -385,6 +404,9 @@ def watch(path=None):
                 continue
             for l in describe(e):
                 print(l, flush=True)
+            if e.get('type') in ('turn.completed', 'turn.failed'):
+                print('END   ' + e['type'] + ' ' + usage_text(dict(e, backend='codex')), flush=True)
+                return
             if e.get('type') == 'result':
                 print('END   ' + ' | '.join((e.get('result') or '').strip().splitlines()[-4:]), flush=True)
                 return
@@ -574,7 +596,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
         tail = ' | '.join(f'{k}: {fields[k].strip()}' for k in SUMMARY if k in fields) \
             or ' '.join(l.strip() for l in text)[-400:]
         log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
-            f'${res.get("total_cost_usd") or 0:.2f}: {tail}  ({out})')
+            f'{usage_text(res)}: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
@@ -853,7 +875,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     verdict = f.get('verdict', '').lower()
     cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
         f'gemini {(res.get("usage") or {}).get("total_tokens", "?")} tokens' if kind == 'gemini'
-        else f'${res.get("total_cost_usd") or 0:.2f}')
+        else usage_text(res))
     if rc or res.get('is_error') or verdict not in ('pass', 'fail'):
         # a crash or a limit is no judgement: the task stays as it is; a later start resumes it as an orphan
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}); task left as is  ({out})')
@@ -932,8 +954,13 @@ def selftest():
         path = os.path.join(tmp, 'events.jsonl')
         with open(path, 'w', encoding='utf-8') as out:
             print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text='verdict: pass'))), file=out)
-            print(json.dumps(dict(type='turn.completed')), file=out)
+            usage = dict(input_tokens=12, cached_input_tokens=8, output_tokens=6, reasoning_output_tokens=4)
+            print(json.dumps(dict(type='turn.completed', usage=usage)), file=out)
         assert final_result(path)['result'] == 'verdict: pass'
+        result = final_result(path)
+        assert usage_text(result) == 'codex tokens (12 input, 8 cached, 6 output, 4 reasoning), cost unavailable'
+        assert usage_text(dict(result, total_cost_usd=0.0123)).endswith('$0.0123')
+        assert usage_text(dict(total_cost_usd=1.5)) == '$1.50'
         with open(path, 'a', encoding='utf-8') as out:
             print(json.dumps(dict(type='turn.failed')), file=out)
         assert final_result(path)['is_error']
