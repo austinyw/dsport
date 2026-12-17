@@ -26,7 +26,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, buildslots, cdimage_intr, cinematics, items, notes
+import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
@@ -203,12 +203,11 @@ def new_game_line(src, area, line=True):
     area.script = area.name
 
 
+@diskspace.stage_a(paths.DS2)
 def extract(regions=None):
     """Write DS2_SRCDIR.next, then swap it in (as build_game.extract does for DS1)."""
     buildslots.stage_start('ds2', 'A' if regions is None else 'A-partial', 'ui-art')
-    src = DS2_SRCDIR + '.next'
-    if os.path.isdir(src):
-        shutil.rmtree(src)
+    src = DS2_SRCDIR + '.next'                             # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
     # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
@@ -310,6 +309,8 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
     with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
+        if stage == 'ab':
+            diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             extract([int(a, 16) for a in args] or None)
         elif args:
