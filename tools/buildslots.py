@@ -10,8 +10,12 @@ Every slot event is appended to LOG (main's work/build-pool.log, shared by all w
 ISO time, pid, pool name, event, slot, minutes waited. Events: wait (all slots in use), take, release, serial (no slot
 after WAIT_MIN), cap (slot handed back: the commit cap left one worker). tools/pool_waits.py summarises it.
 busy() lets session.py start see whether every slot is held without taking one.
+
+Stage timings (build-stage-timing-breakdown): stage_start / phase / stage_done time the subphases of one Stage A or B
+and append one JSON line per completed stage to TIMES (main's work/build-times.jsonl, also shared by all worktrees);
+tools/build_times.py reports them per game.
 """
-import ctypes, os, time
+import ctypes, json, os, time
 from ctypes import wintypes
 
 import paths
@@ -19,22 +23,28 @@ import paths
 SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '2')))
 WAIT_MIN = 30
 LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
+TIMES = os.path.join(paths.MAIN, 'work', 'build-times.jsonl')
 _WAIT_TIMEOUT, _ABANDONED = 0x102, 0x80
 
 
 def log(what, event, slot='', waited=''):
-    """Append one event line to LOG; a failed write never stops a build. On Windows through a FILE_APPEND_DATA-only
-    handle: each WriteFile lands whole at the end. Python's 'a' mode seeks then writes, so lines from builds
+    """Append one event line to LOG."""
+    append(LOG, f'{time.strftime("%Y-%m-%dT%H:%M:%S")}\t{os.getpid()}\t{what}\t{event}\t{slot}\t{waited}\n')
+
+
+def append(path, line):
+    """Append one line to path (a log every worktree shares); a failed write never stops a build. On Windows through
+    a FILE_APPEND_DATA-only handle: each WriteFile lands whole at the end. Python's 'a' mode seeks then writes, so lines from builds
     logging at the same moment overwrote each other (scratch test of 6 pools, 2026-12-11: 3 of 14 lines lost)."""
-    line = f'{time.strftime("%Y-%m-%dT%H:%M:%S")}\t{os.getpid()}\t{what}\t{event}\t{slot}\t{waited}\n'.encode()
+    line = line.encode()
     try:
-        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.name != 'nt':
-            with open(LOG, 'ab') as f:
+            with open(path, 'ab') as f:
                 f.write(line)
             return
         k32 = _k32()
-        h = k32.CreateFileW(LOG, 0x4, 0x7, None, 4, 0x80, None)   # FILE_APPEND_DATA, share all, OPEN_ALWAYS
+        h = k32.CreateFileW(path, 0x4, 0x7, None, 4, 0x80, None)   # FILE_APPEND_DATA, share all, OPEN_ALWAYS
         if h in (None, wintypes.HANDLE(-1).value):
             return
         try:
@@ -43,6 +53,68 @@ def log(what, event, slot='', waited=''):
             k32.CloseHandle(h)
     except OSError:
         pass
+
+
+class StageTimer:
+    """Wall time of one stage split into named phases: phase(name) ends the running phase and starts (or resumes)
+    name, so the phases add up to the total. Time waiting for a pool slot goes to `pool-wait`, not to the phase."""
+
+    def __init__(self, game, stage, clock=time.perf_counter):
+        self.game, self.stage, self.clock = game, stage, clock
+        self.phases, self.workers, self.name = {}, 1, None
+        self.t = clock()
+
+    def phase(self, name):
+        now = self.clock()
+        if self.name is not None:
+            self.phases[self.name] = self.phases.get(self.name, 0.0) + now - self.t
+        self.name, self.t = name, now
+
+    def waited(self, seconds):
+        """Book the last `seconds` of the running phase as pool-wait."""
+        self.phases['pool-wait'] = self.phases.get('pool-wait', 0.0) + seconds
+        self.t += seconds
+
+    def record(self):
+        self.phase(None)
+        return {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(),
+                'tree': os.path.basename(paths.CHECKOUT), 'game': self.game, 'stage': self.stage,
+                'workers': self.workers, 'total': round(sum(self.phases.values()), 2),
+                'phases': {k: round(v, 2) for k, v in self.phases.items()}}
+
+
+_timer = None            # the stage this process is building; None outside a build (phase() is then a no-op)
+
+
+def stage_start(game, stage, name):
+    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing."""
+    global _timer
+    _timer = StageTimer(game, stage)
+    _timer.phase(name)
+
+
+def phase(name):
+    if _timer:
+        _timer.phase(name)
+
+
+def pool_opened(workers, waited):
+    """build_game.build_pool: the pool's worker count (1 = serial) and the seconds it waited for a slot."""
+    if _timer:
+        _timer.waited(waited)
+        _timer.workers = workers
+
+
+def stage_done():
+    """Log the finished stage to TIMES and print its phases, slowest first."""
+    global _timer
+    if not _timer:
+        return
+    rec, _timer = _timer.record(), None
+    append(TIMES, json.dumps(rec) + '\n')
+    slow = sorted(rec['phases'].items(), key=lambda kv: -kv[1])
+    print(f"timing: {rec['game']} Stage {rec['stage']} {rec['total']:.1f} s ({rec['workers']} workers): "
+          + ', '.join(f'{k} {v:.1f}' for k, v in slow), flush=True)
 
 
 def _k32():
