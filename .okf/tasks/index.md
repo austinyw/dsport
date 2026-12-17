@@ -8,22 +8,19 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 61d6bc10: **951** untranslated GPL sites (no change since 39c31bc8); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1175 of 1794 tasks done (+9 done, +3 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1176 of 1796 tasks done (+10 done, +5 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
 * [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
-* [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L)
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
 * [macOS launcher: feed GemRB the game settings through its defaults, not -c](mac-launcher-cocoa-defaults.md) - GemRB on macOS (Cocoa wrapper, every version) ignores argv, so the .command launcher must import the game settings into the org.gemrb.gemrb defaults and open the app on the game folder; also fix the "zsh: no such file or directory" the .command gives. (P2, M)
 * [Report the specific conflicting task and overlapping paths.](session-exact-conflict-report.md) - Report the specific conflicting task and overlapping paths. (P2, S)
-* [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Cache individual dialog translations with dependency and side-effect tracking. (P2, L)
-* [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
 * [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Coordinate workers, builds, harness slots and verifiers through shared resource limits.](worker-resource-scheduler.md) - Coordinate workers, builds, harness slots and verifiers through shared resource limits. (P2, L)
@@ -548,6 +545,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Blocked (waiting on another task or on worker runs)
 
+* [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L) - waits for [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md)
+* [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Implement the content-addressed dialog job cache (DS_TRANSLATE_CACHE=off|on|verify, default off) to the rules of the cache design. (P2, L) - waits for [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md)
 * [Difficulty: some enemies carry healing fruit on Hideous](difficulty-hideous-enemy-fruit.md) - On Hideous, give some enemies healing fruit (the DS potions) so tactic 9 of difficulty-smarter-enemies-more-build (eat or drink a heal item when hurt) has items to use. DS1 and DS2; other levels unchanged. (P5, M) - waits for [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md)
 * [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
 * [DS2 sub-areas: what stays in the whole region areas](ds2-submap-region-remainder.md) - Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0). (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
@@ -567,6 +566,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M, from translation-incremental-cache-design)
+* [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S, from translation-incremental-cache-design)
 
 ## Done
 
@@ -775,6 +782,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
+* [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)

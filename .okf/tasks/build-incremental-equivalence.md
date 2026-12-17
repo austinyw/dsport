@@ -7,7 +7,7 @@ task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: L
-depends_on: []
+depends_on: [/tasks/translation-dialog-cache.md]
 touches: [tools/build_game.py, tools/build_ds2.py]
 verify_none: Tooling and process changes only. Add focused automated checks when claimed.
 tags: [workflow, automation]
