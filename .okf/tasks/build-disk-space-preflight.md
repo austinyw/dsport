@@ -3,12 +3,12 @@ type: task
 title: 'Refuse a build early when the drive has too little free space'
 description: 'Builds check free disk space before they start, and say which worktrees hold the space, instead of failing halfway on a full drive; session.py start checks too, and finished proof copies are deleted.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: build-stage-timing-breakdown
 priority: 2
 size: S
 depends_on: []
-touches: [tools/build_game.py, tools/build_ds2.py, tools/buildslots.py, tools/session.py]
+touches: [tools/build_game.py, tools/build_ds2.py, tools/diskspace.py, tools/session.py]
 verify_none: Build tooling only; a selftest with a faked free-space value covers it.
 tags: [workflow, automation]
 generated:
