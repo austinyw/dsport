@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1163 of 1761 tasks done (+21 done, +18 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1164 of 1762 tasks done (+22 done, +19 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -74,6 +74,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
+* [TRANSFORM of another object races the response's later actions on the new creature](transform-other-queue-order.md) - A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender's later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))). (P6, M)
+* [Self-TRANSFORM of a multiply placed object still creates behind the response](transform-queue-order-multi.md) - instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender's new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing. (P6, M)
 * [Step back before a cast on every difficulty, at DS1's StepBackRange?](creature-step-back-all-difficulties.md) - DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range. (P7, S)
 * [DS2 spells: square and box areas from DS2.EXE templates (Haste, Slow, Bless, Curse, Dispel Magic, Web)](ds2-area-template-boxes.md) - Six DS2 area spells are circles in the port, but their DS2.EXE templates are boxes (2:2 squares, Web 160 x 80). (P7, M)
 * [DS2 spells: Channel Stench is a fixed narrow cone (DS2.EXE template 67)](ds2-channel-stench-cone.md) - The port makes Channel Stench 131 a 103-degree cone growing 40 a level; DS2.EXE gives a fixed 40 cone of about 23 degrees that leaves a 3-round cloud. (P7, S)
@@ -544,14 +546,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
-
-## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
-
-`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
-
-### other
-* [TRANSFORM of another object races the response's later actions on the new creature](transform-other-queue-order.md) - A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender's later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))). (P6, M, from transform-queue-order)
-* [Self-TRANSFORM of a multiply placed object still creates behind the response](transform-queue-order-multi.md) - instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender's new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing. (P6, M, from transform-queue-order)
 
 ## Done
 
@@ -1472,6 +1466,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Options panel: Sound volume row also sets ambients and voices](options-sound-row-ambients.md) - DS1 has one sound slider; the port's Sound volume row sets only GemRB's Volume SFX, so area ambients and voices stay at full volume when the player turns sound down. (P6, S)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S)
 * [Chargen: let the player pick a PC voice set](pc-voice-choice-ui.md) - Women can have female1, female2 or female3 through a draft's voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"]. (P6, S)
+* [Promote both TRANSFORM follow-ups](promote-transform-followups.md) - Open both proposed TRANSFORM tasks at their current priority. (P6, S)
 * [Psionics: icon BAMs for the psionic power SPLs](psionic-power-icons.md) - The port's psionic SPLs carry no icon BAM (SetSpellIcon raises "BAM not found"), so the action bar's abilities chooser shows a slot box with the power's name instead of an icon. (P6, S)
 * [Psionics: the power check (a fail pays half) and maintenance of kept-up powers](psionics-power-check-maintenance.md) - DSPsionics.py charges a power's full cost on every use; DS1 first rolls the power check (d20 against the power's score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out. (P6, M)
 * [Psionics: items that teach a power or raise its rank](psionics-power-items.md) - DS1's power items (RDFF 1400-1499, 91F7:03D0) teach a power at rank 1 or raise a known one a rank; the port has the rank store (DSPsionics.RaiseRank) but no item that uses it. (P6, M)
