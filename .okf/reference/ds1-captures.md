@@ -16,6 +16,14 @@ The user plays the **GOG** DS1 (`E:\games\Dark Sun`, DOSBox 0.74-2.1), not the S
 
 ## CINE.GFF playback evidence (ds1-intro-cinematic)
 
+### GOG video (2026-12-17)
+
+User recording: `C:\Users\austi\Videos\2026-12-17 00-07-23.mp4` (165.9 seconds, 1920×1080 at 30 fps; audio present). Sparse frame review and the user's confirmation establish this order:
+
+- SSI / title cards, then the starfield sequence and story scroll, before the first menu. The story text is visible by about 1:24; the menu is visible by about 1:53.
+- The user selects START GAME at the menu. The decree scroll is visible by about 1:57 and remains through about 2:05; arena play is visible by about 2:20.
+- This establishes the decree as part of the new-game path after the menu, while the opening story sequence precedes it. It does not establish idle credits: the clip does not show a full menu idle cycle. Audio was present but not reviewed, and sparse frame samples do not measure exact frame pacing or opcode wait durations.
+
 GOG English, 2026-12-16. Walk each ACF from offset zero by the unsigned byte at the current offset (total record length including that byte and the next byte, opcode). All 13 streams consume exactly their resource. Opcode numbers below are decimal.
 
 - 1 carries three little-endian unsigned words (zero-based bank, frame count, bank byte length). BMA resources 2 through 12 concatenate banks. Each starts with its own u32 length and u16 frame count matching that directory. Slice each bank before calling dsimg.decode_upright with a bank-local frame index. For example BMA 9 banks start with 2, 3, 3, 3 and 24 frames. Opcode 5 occurs once per frame across all banks in each of ACF 2 through 10 and 12. ACF 11 instead has two single-frame banks and opcode 127.
