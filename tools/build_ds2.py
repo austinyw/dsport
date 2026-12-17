@@ -26,7 +26,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, cdimage_intr, cinematics, items, notes
+import actors, buildlock, buildslots, cdimage_intr, cinematics, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
@@ -205,6 +205,7 @@ def new_game_line(src, area, line=True):
 
 def extract(regions=None):
     """Write DS2_SRCDIR.next, then swap it in (as build_game.extract does for DS1)."""
+    buildslots.stage_start('ds2', 'A' if regions is None else 'A-partial', 'ui-art')
     src = DS2_SRCDIR + '.next'
     if os.path.isdir(src):
         shutil.rmtree(src)
@@ -217,6 +218,7 @@ def extract(regions=None):
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
+    buildslots.phase('audio')
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
     # game's music/), songlist.2da over them; each area gets its region's playlist (ds2-music-area-wiring)
@@ -224,12 +226,16 @@ def extract(regions=None):
     rows, song_idx = ds2music.songlist(playlists)
     open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write(rows)
     print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV), {len(playlists)} music playlists')
+    buildslots.phase('movies')
     # REQUEST 6 cinematics 2.FLI-4.FLI as MVE movies in bin/movies (Stage B: the game's movies/), each with its
     # CD track through mvesnd.2da (tools/fli2mve.py; ds2-area-transition-cinematics)
     fli2mve.ds2(DS2_DATA, os.path.join(src, 'bin', 'movies'), bino)
+    buildslots.phase('speech')
     speech_lines(bino)
+    buildslots.phase('ui-art')
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
+    buildslots.phase('setup')
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
@@ -244,13 +250,16 @@ def extract(regions=None):
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars, ea_from_records=True)
     conv, areas, placed = [], {}, 0
     for r in regions:
+        buildslots.phase('actors')
         reg = Region(g, r)
         ids = ab.candidates(reg)
         # items with PICKUP handlers lie on the ground as piles (as build_game.extract)
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
+        buildslots.phase('region-art')
         name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
         area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
+        buildslots.phase('actors')
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areas[r] = area
@@ -261,9 +270,11 @@ def extract(regions=None):
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2')
+    buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:
         new_game_line(src, areas[START_REGION], line=49 in intr)
+    buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas')
     for a in list(areas.values()) + subs:
@@ -275,18 +286,22 @@ def extract(regions=None):
         ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
+    buildslots.phase('items')
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
+    buildslots.phase('rules')
     # Rule tables from DS2's DSUN.EXE + RESOURCE.GFF DATA 1001 (rules.read_grid): the same as DS1's, level cap
     # included (DS2's own cap is ds2-level-cap's)
     print(f"  {len(rules.write(bino, strref, game_file(DS2_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
+    buildslots.phase('swap')
     with buildlock.stage_a(WORK):                         # as build_game.extract: seeds never copy half a swap
         buildstamp.clear(paths.DS2.stamp_a)               # a failed swap leaves no stamp
         swap_dir(src, DS2_SRCDIR)
         buildstamp.write_a(SOURCES, paths.DS2)
+    buildslots.stage_done()
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
 

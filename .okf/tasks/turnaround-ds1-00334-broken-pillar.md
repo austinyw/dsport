@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00334 broken pillar piece'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00334.png (separate broken pillar piece) into art/turnaround_sheets/ds1_00334_broken_pillar.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00334_broken_pillar.jpg` exists and passes visual inspection against `00334.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-01), 2720x1530, four views, checked against the sprite.

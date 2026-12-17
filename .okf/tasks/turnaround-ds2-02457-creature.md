@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02457 creature 02457'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02457_*.png (creature 02457) into art/turnaround_sheets/ds2_02457_creature.jpg.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02457_creature.jpg` exists and passes visual inspection against `02457_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Rejected (2026-12-17) as a duplicate: every frame is pixel-identical to 02413. Use `ds2_02413_creature.jpg`.

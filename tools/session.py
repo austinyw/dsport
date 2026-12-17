@@ -237,11 +237,31 @@ def waits_on_user(c, slug):
     return wt_state(c, slug) == 'needs-user'
 
 
+def answered_unmarked(c, slug):
+    """The user answered (task_state: open) before any start saved the suspended mark: the last other state committed
+    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed."""
+    if wt_state(c, slug) != 'open':
+        return False
+    wt, rel = paths.local_path(c['worktree']), f'.okf/tasks/{slug}.md'
+    skip = ['^' + git('rev-parse', 'HEAD').stdout.strip()] + (['^' + c['reconciled']] if c.get('reconciled') else [])
+    for rev in git('log', '--format=%H', 'HEAD', *skip, cwd=wt, check=False).stdout.split():
+        m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', git('show', f'{rev}:{rel}', cwd=wt, check=False).stdout)
+        state = okf_tasks._scalar(m.group(1)) if m else None
+        if state != 'open':
+            return state == 'needs-user'
+    return False
+
+
 def mark_suspended(claims, now):
     """Mark `suspended` every claim that stopped for the user: needs-user in its worktree, nothing uncommitted and
-    idle > SUSPEND_H. The mark stays until resume(), so an answered claim is still reconciled. Returns new slugs."""
+    idle > SUSPEND_H; or already answered (no idle wait). The mark stays until resume(), so an answered claim is
+    still reconciled. Returns new slugs."""
     new = []
     for s, c in claims.items():
+        if not c.get('suspended') and not c.get('creating') and answered_unmarked(c, s):
+            c['suspended'] = now
+            new.append(s)
+            continue
         if (c.get('suspended') or c.get('creating') or not waits_on_user(c, s)
                 or now - last_activity(c) <= SUSPEND_H * 3600):
             continue
@@ -398,7 +418,8 @@ def start(args):
                     print(f'WOULD RESUME {slug} (suspended, answered; agent {me or "unknown"})'); return
                 return resume(claims, slug, now, 'suspended, answered')
             orphans = sorted((now - last_activity(c), s) for s, c in claims.items()
-                             if live(s, c) and not released(c, s))
+                             if live(s, c) and not released(c, s)
+                             and not (c.get('suspended') and blockers(claims, s)))
             orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
             if orphans:
                 age, slug = orphans[-1]
@@ -905,7 +926,7 @@ def suspend_checks():
             state('open')
             out.append(('suspend: answered but blocked is not resumed', 'no free ready task' in run()
                         and 'held tasks now use its files: n' in run('--task', 's')))
-            g('worktree', 'remove', '--force', os.path.join(wts, 'n'))
+            g('worktree', 'remove', '--force', os.path.join(wts, 'n')); g('branch', '-D', 'task/n')
             c = load(); c.pop('n', None); save(c)
             put(main, 'a.txt', 'two\n'); g('commit', '-qam', 'other task')
             r = run()
@@ -920,6 +941,36 @@ def suspend_checks():
             out.append(('suspend: interactive --task resumes; a conflict is reported and aborted',
                         'RECONCILE FIRST' in r and 'b.txt' in r and open(os.path.join(wt, 'b.txt')).read() == 'task\n'
                         and not g('diff', '--name-only', '--diff-filter=U', cwd=wt).stdout))
+            state('open')
+            out.append(('suspend: a resumed session handing back (open) is not taken for a new answer',
+                        not mark_suspended(load(), time.time())))
+
+            # answered before any start saved the mark: resumed at once, main merged (uncommitted, then committed)
+            put(wt, 'b.txt', 'main\n')
+            for n, commit in enumerate((False, True)):
+                state('needs-user'); g('commit', '-qam', f'ask {n}', cwd=wt)
+                g('commit', '-q', '--allow-empty', '-m', 'later work', cwd=wt)
+                state('open')
+                if commit:
+                    g('commit', '-qam', 'answer', cwd=wt)
+                put(main, 'a.txt', f'main {n}\n'); g('commit', '-qam', f'other task {n}')
+                unmarked, r = 'suspended' not in load()['s'], run()
+                out.append((f'suspend: answered before a mark was saved ({"" if commit else "un"}committed answer) '
+                            'resumes at once with main merged', unmarked and 'RESUME s (suspended, answered)' in r
+                            and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == f'main {n}\n'))
+
+            # a marked claim set to in-progress by hand: an orphan, but not while another task holds its files
+            state('needs-user'); g('commit', '-qam', 'ask last', cwd=wt); age(1)
+            out.append(('suspend: overlapping task claimed again', 'CLAIMED n' in run('--task', 'n')))
+            state('in-progress'); age(3)
+            out.append(('suspend: in-progress orphan is not resumed while blocked', 'suspended' in load()['s']
+                        and 'RESUME' not in run() and 'suspended' in load()['s']))
+            g('worktree', 'remove', '--force', os.path.join(wts, 'n')); g('branch', '-D', 'task/n')
+            c = load(); c.pop('n', None); save(c)
+            put(main, 'a.txt', 'last\n'); g('commit', '-qam', 'n done')
+            r = run()
+            out.append(('suspend: unblocked in-progress orphan resumes with main merged', 'RESUME s (idle' in r
+                        and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == 'last\n'))
     return out
 
 
@@ -1142,6 +1193,7 @@ def resume(claims, slug, now, why):
         note, bad = reconcile(wt, slug, git('rev-parse', 'HEAD').stdout.strip())
         set_in_progress(wt, slug)                   # no longer needs-user/open: the files are held again
         claims[slug].pop('suspended')
+        claims[slug]['reconciled'] = git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
     claims[slug].pop('parked', None)
     claims[slug]['adopted'] = now
     save(claims)
@@ -1179,6 +1231,8 @@ def status(args):
             note = '  (needs-user in its worktree: see its task file)'
         elif c.get('parked'):
             note = '  (parked on a workers stop: next start resumes it)'
+        elif c.get('suspended') and blockers(claims, s):
+            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while {", ".join(blockers(claims, s))} holds its files)'
         elif age > ORPHAN_H:
             note = '  (orphan: next start resumes it)'
         else:

@@ -3,7 +3,7 @@ type: task
 title: 'Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume.'
 description: 'Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume.'
 status: draft
-task_state: open
+task_state: done
 parent: workflow-improvement-plan
 priority: 1
 size: L
@@ -23,7 +23,8 @@ The filing script had put a file path in place of this text (title, description 
 **Done when** a needs-user worktree no longer blocks tasks that share its `touches`, it cannot be resumed while another task holds those files, and its resume merges main first.
 
 **Result** `session.py start` marks a claim `suspended` (needs-user committed, clean, idle 15 min) and skips its `touches`. `task_state: open` in the worktree, or an interactive `start --task`, resumes it: refused while a held task overlaps, else main is merged into the branch (a conflict is aborted and printed as `RECONCILE FIRST`). `session.py status` shows the state and blockers. See "Suspended claims" in [Task workflow](/project/task-workflow.md).
-- Check: `session.py --selftest` has 11 `suspend:` checks that drive `start` on a throwaway repo (claim, release, overlap, blocked resume, merge, conflict).
+- Check: `session.py --selftest` has 17 `suspend:` checks that drive `start` on a throwaway repo (claim, release, overlap, blocked resume, merge, conflict, answer before a saved mark, blocked orphan).
+- Verifier fail 1 fixed: (1) `answered_unmarked` marks an `open` claim whose last other committed state since its last resume is `needs-user`, so it resumes at once through `reconcile` even if no `start` ran before the answer; (2) the orphan branch of `start` skips a marked claim while `blockers()` is not empty, and `status` names them. With either fix taken out, the selftest fails.
 - `git status` rewrites the worktree's index, which `last_activity` counts as work and so reset the idle time; the check uses `--no-optional-locks`.
 - `tools/okf_tasks.py` needed no change: a suspended slug must stay out of `--ready`, as any claimed one.
 
