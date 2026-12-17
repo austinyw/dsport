@@ -36,7 +36,7 @@ Not Dark Sun pictures, do not use: GOG `gog.ico` and `support.ico` (by name; not
 - `gamedirs.py`: find the icon from the game's data folder: `goggame-<GOG_IDS[game]>.ico` beside the data (GOG), `game.ico` two levels up (Steam); `cd_file` already looks in both places. None when it is missing (an original CD copy).
 - `install.py` copies it beside the cfg (e.g. `darksun-ds1.ico`) and passes it to `shortcut.make`. Copied, so the shortcut keeps its picture when the original game is moved or uninstalled.
 - Windows: set the .lnk's `IconLocation`. Linux: `Icon=<absolute path>`; write a PNG of the 256 px image if a desktop does not show an .ico.
-- macOS: a `.command` file has no icon field. Give it a custom Finder icon only if that is simple; else write the gap here.
+- macOS: nothing here; a `.command` file has no icon field. [mac-launcher-app-bundle](/tasks/mac-launcher-app-bundle.md) replaces it with an `.app` that uses the icon found here.
 - No icon found: make the shortcut as today, with no error.
 - Never put the store's .ico in the repo or the release zip: it is the store's file, taken from the player's own install at install time.
 - Running the installer again must update a shortcut that already exists.
