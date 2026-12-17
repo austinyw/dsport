@@ -472,16 +472,16 @@ def refresh_rules():
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
-    tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
+    Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
         sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
-    changed = buildstamp._diff(stamp['files'], SOURCES['files'], 'tools/')
+    changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'tools changed besides rules.py since Stage A: {", ".join(other)}: run build_game.py ab')
+        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
         sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
     bino = os.path.join(SRCDIR, 'bin', 'override')
