@@ -3,11 +3,11 @@ type: task
 title: 'DS2 baseline regression: ds2_level1_priest_effects now fails on main'
 description: 'main''s DS2 baseline lost 1 scenario(s) that passed before; merged since: ship-hide-light-unsigned-wrap, portraits-local-override.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/ds2_level1_priest_effects.json, tests/scenarios/ds1_level1_priest_effects.json, .okf/project/pitfalls.md]
 tags: [testing, regression, baseline]
 verify: [ds2_level1_priest_effects]
 generated:
@@ -36,3 +36,21 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --ds2 --all` on main passes every scenario listed above.
+
+## Result
+Done (2026-12-16): races in the scenario, not a regression. Neither merge caused it: the scenario passed on the same
+GemRB (`5a5b6d48d`) at 01:55 that day, portraits-local-override only changes `tools/portraits.py`, and the baseline run
+and its rerun failed at different steps. No bisect was needed. Causes, from the archived logs and diagnostic runs:
+- **Rerun, "the Giant Skeleton finds no warded PC"**: the first probe's Attack was still running at the second probe.
+  `ActionOverride` only appends and the ward does not end a running Attack. Diagnostic runs with the first target
+  forced failed 2 of 2. Fix: `ClearActions` on both monsters until they are idle, before the wards are cast.
+- **First run, "Protection from Evil effects [0, 0, 0]"**: the allied Preserver (DS12, 360 px from the start) joined the
+  fight, and an area Dispel Magic (`DSMN027`, opcode 58) went off during the wait; no other archived run of the scenario
+  loads its projectile. Uncontested, the effects arrived within 0.7 s in 40 of 40 casts. Unwarded, the Preserver is also
+  a legal target for the skeleton (2 of 12 runs with only its scripts removed). Fix: the scenario removes it.
+- `ds1_level1_priest_effects` had the same stale Attack and a fixed 40 s wait for Shillelagh: `ClearActions` and an
+  `until !HasItem` there too.
+
+Proof: 24 shortened runs at `-j4` (up to the Protection from Evil check): 8 of 8 as written, 15 of 16 with the first
+target forced to Player2 or Player3. The one failure is the first probe's Attack dropped on an abandoned path (the
+known pitfall; seen only with the forced Player2, in 0 of 19 archived real runs); no run failed at either step above.
