@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00291 thri-kreen'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00291_0.png, 00291_1.png, and 00291_2.png (thri-kreen) into art/turnaround_sheets/ds1_00291_thrikreen.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00291_thrikreen.jpg` exists and passes visual inspection against `00291_0..2.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-01), 2720x1530, four views, checked against the sprite. The user keeps two versions: `ds1_00291_thrikreen_stocky.jpg` (hands on all four arms, like the sprite) and `ds1_00291_thrikreen_slim.jpg` (thin, long-necked and mantis-like, upper arms raised; the first version's scythe arms did not match its profile view, so the user replaced it with one that has clawed hands on all four arms in every view).
