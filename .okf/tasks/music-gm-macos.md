@@ -3,7 +3,7 @@ type: task
 title: 'Music: check the FluidSynth GM render on macOS'
 description: 'The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: music-gm-posix
 priority: 5
 size: S
@@ -38,3 +38,11 @@ python3 tools/music.py 2 mac_dm02.wav       # expect: track 2 GM (GeneralUser-GS
 fluidsynth --version | head -1
 ```
 Then bring back the printed lines and `mac_dm02.wav`. A worker renders the same track on Windows with `DS_SOUNDFONT=<GeneralUser-GS.sf2>` and compares (rate, channels, length, correlation, as in music-gm-posix). If you also run the full `install.py`, the build log line `music: General MIDI via ...` is the end-to-end check. If you build from something other than Terminal and it says `OPL2 model`, the Homebrew-prefix fallback in [music-gm-macos-apply](/tasks/music-gm-macos-apply.md) is needed.
+
+## Result (2026-12-12): done
+Run by the user on 2026-12-12 with `mac_check.sh` (bundle `D:\Downloads\gemrb\gemrb-build\mac-music-check\`: music.py, gff.py, voc.py, paths.py, fetch_fluidsynth.py, DS1 RESOURCE.GFF + STDPATCH.AD; log `mac_check.log` and `mac_dm02.wav` there):
+- macOS 15.6.1, arm64 (Apple Silicon); `brew install fluidsynth` gave FluidSynth 2.6.3 at `/opt/homebrew/bin/fluidsynth`; system Python 3.9.6 in a venv with numpy (the tools run on 3.9).
+- `fetch_fluidsynth.py`: downloaded GeneralUser GS to `~/Library/Application Support/dsport/fluidsynth/` and printed `music renderer: fluidsynth=/opt/homebrew/bin/fluidsynth soundfont=.../GeneralUser-GS.sf2`.
+- `music.py 2 mac_dm02.wav`: `track 2 GM (GeneralUser-GS.sf2): 82.7 s, peak 25286`.
+- Against a Windows render of the same track (`DS_SOUNDFONT=GeneralUser-GS.sf2`, FluidSynth 2.6.3): same rate 44,100 Hz, 2 channels, 3,645,600 frames, peak 25286, RMS 1719; sample correlation 1.0, largest sample difference 49 of 32767 (the files differ byte for byte: rounding).
+- **Homebrew off PATH** (`env -i HOME=$HOME PATH=/usr/bin:/bin`, as a launcher or IDE may start the build): `track 2 OPL2: 82.7 s` with no warning. So the Homebrew-prefix fallback is needed.

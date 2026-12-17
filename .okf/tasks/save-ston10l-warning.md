@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun]
+touches: [gemrb/GUIScripts/darksun/DSUIMix.py, gemrb/GUIScripts/darksun/LoadScreen.py]
 tags: [saves, gui]
 generated:
   by: claude-code/claude-opus-5-5

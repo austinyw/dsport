@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/ds2-intro-cinematic.md]
-touches: [tools/cinematics.py, tools/translate, gemrb/GUIScripts/darksun/TextScreen.py]
+touches: [tools/cinematics.py, tools/translate/actions.py, gemrb/GUIScripts/darksun/TextScreen.py]
 tags: [ds2, cinematics]
 generated:
   by: claude-code/claude-opus-5-5

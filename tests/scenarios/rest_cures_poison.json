@@ -24,7 +24,7 @@
       "wait": 500
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nn = (GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098'), GemRB.CountEffects(2, 'Damage', -1, -1, '', 'DSSP120'))\nprint('disease on Player1, pending poison on Player2:', n)\nassert n == (1, 1), n\nassert not GemRB.GetPlayerStat(2, IE_STATE_ID) & STATE_DEAD",
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nn = (GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSDISEAS'), GemRB.CountEffects(2, 'Damage', -1, -1, '', 'DSSP120'))\nprint('disease on Player1, pending poison on Player2:', n)\nassert n == (1, 1), n\nassert not GemRB.GetPlayerStat(2, IE_STATE_ID) & STATE_DEAD",
       "label": "Player1 is diseased, Player2 carries Poison's pending 1000 damage and is alive"
     },
     {
@@ -44,7 +44,7 @@
       "label": "the poisoned Player2 dies on the rest (DS1: 1000 damage to whoever was poisoned when it began)"
     },
     {
-      "py": "assert GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098') == 1, 'disease cured without a healer'",
+      "py": "assert GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSDISEAS') == 1, 'disease cured without a healer'",
       "label": "no cleric or druid above level 4: Player1 is still diseased"
     },
     {
@@ -63,7 +63,7 @@
       "label": "the party rests again"
     },
     {
-      "py": "n = GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098')\nprint('disease on Player1 after the rest with a level 5 cleric:', n)\nassert n == 0, n",
+      "py": "n = GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSDISEAS')\nprint('disease on Player1 after the rest with a level 5 cleric:', n)\nassert n == 0, n",
       "retry": 3000,
       "label": "with a cleric above level 4 the rest cures Player1's disease"
     }

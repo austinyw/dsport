@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: redraw the UI panels and buttons as rendered stone, paper and bone'
 description: 'Render the UI art (stone panels and buttons, paper and bone frames) from 3D materials in Blender at DS''s layouts and sizes, so the UI matches the 3D areas; both games.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: M
 depends_on: [/tasks/area3d-kit.md]
@@ -39,3 +39,6 @@ The user approves the shots, both builds use the renders, and both gates pass.
 1. Do the renders read as the 3D look you want (`work/review/ui3d-panels/before/` vs `after/`, `pieces_ds1.png`, `pieces_ds2.png`)? They keep DS's layout and hue exactly (DS's colours mixed 50-70 % into the material), so they look like DS's art lit and re-textured rather than new art. Options: (a) approve as is; (b) less DS colour (`ui_render.KINDS` mix, e.g. 0.3) for a more "material" look; (c) stronger bevels/cracks on stone (more relief).
 2. The bone frame's slot grid and grey fill take the bone material too (one material per piece). OK, or should the fill be stone (a second material masked by DS's grey)?
 3. The after-shots in `work/review/ui3d-panels/after/` come from the gated builds (with the stone field); re-shoot any time with `harness.py tests/scenarios/pilot/ui3d_shots.json` (and `ui3d_shots_ds2.json`).
+
+## User answer (2026-12-12)
+Approved as is ("looks good"): the renders keep DS's colour mix, and the bone frame's grid and fill stay bone. The builds already use them (merged in `a7f0770e`, `4491609a`).

@@ -22,7 +22,6 @@
     {"expect": "Global(\"DTG0310001\",\"GLOBAL\",5001)", "label": "a halfling in the party: the fellow-halfling greeting (s5)"},
     {"say": "Goodbye"},
     {"continue": true},
-    {"continue": true},
     {"wait": 500},
     {"expect": "Global(\"GF168\",\"GLOBAL\",1)", "label": "the greeting set GF168"},
     {"do": "SetGlobal(\"GF168\",\"GLOBAL\",0)", "who": 1, "time": 300},

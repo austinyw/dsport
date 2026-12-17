@@ -1,0 +1,25 @@
+{
+  "name": "guard_flag_or_chain",
+  "about": "A flag OR-chain compared with a constant (task gap-cond-lflag-or-chain, core.formula): the slaver guard DS123 (D1RG14, GPL 131) sees the party and tests (gflag[491] || gflag[213] || gflag[214]) == 1 (GPL 131@0x002d). If any is set he says 'Go on through, but head straight for the main camp.' (S131B072); else he challenges 'You there! What are you doing here?' (S1314F97). Before, the comparison was untranslated and the 'Go on through' body skipped, so he challenged the party whatever the flags. With GF213 set the pass dialog now starts; then, with the flags clear and the trigger re-armed, the challenge still does.",
+  "start": {
+    "area": "D1RG14",
+    "globals": {"GF213": 1, "GF491": 0, "GF214": 0}
+  },
+  "watch": ["TL123", "GF213"],
+  "timeout": 60,
+  "steps": [
+    {"jump": [600, 2600]},
+    {"do": "SetGlobal(\"TL123\",\"GLOBAL\",1)", "who": 1, "time": 200, "label": "arm the guard's sight trigger (D1RG14.baf arms it later in its resume chain)"},
+    {"jump": [2772, 700]},
+    {"dialog": "S131B072", "label": "GF213 set: 'Go on through, but head straight for the main camp.' (before: the challenge)"},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"TL123\",\"GLOBAL\",0)", "label": "the trigger ran once"},
+    {"jump": [600, 2600]},
+    {"do": "SetGlobal(\"GF213\",\"GLOBAL\",0)", "who": 1, "time": 200},
+    {"do": "SetGlobal(\"TL123\",\"GLOBAL\",1)", "who": 1, "time": 200},
+    {"jump": [2772, 700]},
+    {"dialog": "S1314F97", "label": "all three flags clear: 'You there! What are you doing here?'"},
+    {"expect": "Global(\"TL123\",\"GLOBAL\",0)", "label": "the challenge branch ran"}
+  ]
+}

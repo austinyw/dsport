@@ -117,7 +117,7 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
 # The paper and bone window frames (task ui-ds2-frame-art, ds2-captures "Window frames"), RESOURCE.GFF
 # BMP ids, palette PAL 1000, index 0 transparent. Both games ship the same ids; DS1's paper is pinker.
 #   15000 111x87 paper with a rule and a button box (DS2 item pop-up, capture 019); 15001 110x67 plain
-#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (DS1 decree); 13008 137x85
+#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (unused by DS1's decree: CINE BMA 9); 13008 137x85
 #   lashed-bone frame round a 3 x 2 slot grid (DS2 loot window, capture 018); 12001 320x200 frame
 #   holding the full-width torn note sheet (capture 020), DS2 only.
 # Pieces for windows of any size, per game ('ds1' if the GFF has BMP 3007, else 'ds2'): rims (left,
@@ -212,7 +212,18 @@ def frames(game_dir, out_dir, scale=SCALE):
     if scale == SCALE and 'DSBONE' in whole and 'DSBON' in scaled:
         loot_window(whole['DSBONE'], scaled['DSBON'], game).save(os.path.join(out_dir, LOOT_REF.lower() + '.png'))
         written.append(LOOT_REF)
+    if scale == SCALE and 'DSPAP' in scaled:
+        assemble(scaled['DSPAP'], *ITEM_INFO_SIZE).save(os.path.join(out_dir, ITEM_INFO_REF.lower() + '.png'))
+        written.append(ITEM_INFO_REF)
     return written
+
+
+# The item info window (task item-info-paper-frame): DS2 shows an item's name and buttons on a small paper
+# pop-up (capture 019); the port's pop-up is GemRB's item info window (demo GUIINV.chu window 5, 513x481, shown by
+# InventoryCommon.UpdateItemDisplay). DSITEMI, its background, is a paper sheet assembled from the DSPAP pieces at
+# that size. gemrb/GUIScripts/darksun/DSItemInfo.py sets it.
+ITEM_INFO_REF = 'DSITEMI'
+ITEM_INFO_SIZE = (513, 481)
 
 
 # The loot window (task loot-window-bone-frame): GemRB's container window (Container.py, GUIW window 8) shows the

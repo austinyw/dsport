@@ -7,7 +7,7 @@ task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/ds-on-gemrb-master.md]
-touches: [tools/translate, gemrb/GUIScripts/darksun]
+touches: [tools/translate/dlgbuild.py, gemrb/GUIScripts/darksun/DSDialogUI.py, tests/scenarios]
 tags: [gemrb, upstream, compatibility, dialog]
 generated:
   by: claude-code/claude-opus-5-5

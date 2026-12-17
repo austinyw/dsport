@@ -8,7 +8,7 @@ parent: follow-order-flaky-under-load
 priority: 3
 size: M
 depends_on: []
-touches: [tools/translate]
+touches: [tools/translate/core.py, tools/translate/bafbuild.py]
 tags: [ds1, translation]
 generated:
   by: claude-code/claude-opus-5-5

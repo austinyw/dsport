@@ -7,7 +7,7 @@ task_state: needs-user
 priority: 8
 size: M
 depends_on: [/tasks/art-painted-comfyui-install.md, /tasks/art-concept-sheets.md]
-touches: [tools/blender/]
+touches: [tools/blender/mesh_to_figure.py]
 verify_none: a new dev-only Blender script (not a build input, nothing in game changes); checked by its stand-in run and sheet.png in work/review/sprite3d-image-to-mesh/
 tags: [art, sprites, blender]
 generated:

@@ -1,0 +1,33 @@
+---
+type: task
+title: 'Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)'
+description: 'Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace.'
+status: draft
+task_state: open
+parent: items3d-icon-variety
+priority: 6
+size: S
+depends_on: [/tasks/items3d-icons.md]
+touches: [tools/items.py, art/items3d/]
+tags: [art, items, blender]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-12T00:00:00Z
+---
+
+# Art 3D: items rendered with the wrong gear model
+
+**Why:** the survey for [items3d-icon-variety](/tasks/items3d-icon-variety.md) (sheet `work/review/items3d-icon-variety/ds_vs_render.png`, main checkout) found DS1 ITMs whose render is a different object from what DS draws. `items.item_type` picks the type by name fragment (`WEAPON_NAMES`), else MACE for blunt, else SMSWORD, and `gear_look` then takes that type's gear model:
+- DI30020 Chameleon Gloves, DI30021 Quicksilver Glove: DS draws gloves, render is a steel mace.
+- DI01381 / DI01382 "pick": DS draws a pick, render is a shortsword.
+- DI01607 +1 Soulcrusher: DS draws an axe (the same sprite as +3 Great Axe), render is a shortsword.
+- DI30039 Wyvern Hook (a crossed hook) and DI30102 Striker (a short rod): render is a mace.
+- DI01210 / DI13000 Broken Weapon: render is a whole steel mace.
+The in-game type (and so the proficiency and the figure's overlay) may be wrong for some of these too.
+
+## Do
+- For each item, check what DS says it is (base type, IT1R damage bits, anim code) and fix `item_type` where it is wrong.
+- Items with no fitting model (gloves, broken weapon, hook) keep their DS sprite (`DIB`) instead of a render; a pick or hook model is a choice for the user.
+
+## Done when
+None of the listed items shows a render of a different object, a scenario checks the icons of the gloves and Soulcrusher, and the gate passes.

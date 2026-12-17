@@ -9,6 +9,9 @@
 #     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO is the
 #     new-game intro story (the start area's script, build_ds2.new_game_line); with SkipIntroVideos (the test cfg)
 #     sequences are skipped unless the game global DSSHOWINTRO is set.
+#   DSDECREE (DS1, task ds1-decree-scroll): a one-row sequence, King Tectuktitlay's decree page (CINE.GFF BMA 9,
+#     tools/cinematics.ds1_decree), shown once on a new game by the start area's script (build_game.new_game_decree);
+#     skipped like the sequences above.
 #
 # Shown modal over pure black, auto-dismissing after 14 s (~1000 VGA retraces in DSUN.EXE), or sooner on
 # click / Esc / Enter. Closing unpauses the game so the calling script continues.
@@ -122,7 +125,7 @@ def StartTextScreen():
 
 	frames = _Frames(name)
 	if frames:
-		if len(frames) > 1 and name not in ENDINGS and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
+		if name not in PICTURES and name not in ENDINGS and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
 			print("[TextScreen] skip %s (SkipIntroVideos)" % name)
 			GemRB.GamePause(0, 3)
 			if gamewin:

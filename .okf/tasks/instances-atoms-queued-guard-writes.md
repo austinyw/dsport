@@ -3,13 +3,14 @@ type: task
 title: 'instances.py atoms: a write that shuts its source block lands a pass late when the atom is queued, so the block fires twice'
 description: 'An instances.py atom whose instant actions sit behind a non-instant one (ActionOverride, DestroySelf, CreateCreature) is queued, so on the pass after its source block the blocks below still see the old values. 37 DS1 and 135 DS2 source blocks read such a variable in their own guard (resume var, trigger var, GF flag), have no inline or instant write that shuts the guard, and repeat CreateCreature/IncrementGlobal/PlaySound.'
 status: draft
-task_state: proposed
+task_state: done
 parent: baf-continue-atoms-instant-writes
 priority: 2
 size: M
 depends_on: []
 touches: [tools/translate/instances.py]
 tags: [translator, instances]
+verify: [atom_guard_write_once]
 ---
 
 # instances.py atoms whose writes are queued
@@ -98,3 +99,18 @@ for game in sys.argv[1:]:
 
 ## Done when
 - A scenario fails before the fix and passes after; the check flags 0 blocks; the suite passes.
+
+## Result
+- Result: `instances.py` keeps inline a SetGlobal / ChangeEnemyAlly / ChangeSpecifics / OpenDoor / CloseDoor whose target the block's own condition reads (typed reads, `_guard_reads`). Check: DS1 3220 atom source blocks, flagged 0 (main 56); DS2 5980, flagged 0 (main 135). BCS: DS1 22,637,405 vs main 22,346,346 (+1.3%); DS2 33,103,417 vs main 32,903,299 (+0.6%). Scenario `atom_guard_write_once` (D1RG1A01 resume spawns one DS211): main FAIL (two DS211), this build PASS (`harness.py --prove`). `todo_summary.py` untranslated sites (main → branch): DS1 1209 → 1209, DS2 3800 → 3800, delta 0 (instances.py only rearranges translated BAF).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-13)
+
+Reasons: The fix, the scenario, the check and the suites all hold up, but the task touches `tools/translate/` and its Result line leaves out the before/after `tools/todo_summary.py` site totals that AGENTS.md:13 requires for translator tasks. Add them to the Result line: DS1 1209 → 1209 and DS2 3800 → 3800, a delta of 0, as expected since `instances.py` only rearranges translated BAF and adds or removes no untranslated sites.
+
+- check-done-when: pass - `harness.py --prove atom_guard_write_once` gave "main's game FAIL, this build PASS" (rerunning main's half shows `expect FAIL only one Visitor was spawned`, GN072=5); the task's own check, which I pulled from the task file, printed "ds1 atom source blocks 3220 flagged 0 / ds2 … 5980 flagged 0"; `--gate` gave 16/16 passed for DS1 and 13/13 for DS2 (`--ds2`), both on builds `buildstamp.py` reports fresh.
+- check-scenarios: pass - `atom_guard_write_once` sets start globals and lets the translated D1RG1A01 region script fire on its own (`until` GF161=1); the single `do ActionOverride(DS211,DestroySelf())` only counts how many Visitors were spawned; the expects check things the script did (no Visitor left, PD1RG1A01 reset from the 4 the scenario set to 0).
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/atom_guard_write_once.json`; no existing expect, wait or timeout changes.
+- check-todo-delta: fail - the task touches `tools/translate/instances.py`, and AGENTS.md:13 requires the before/after `todo_summary.py` totals in its result line, but the Result line has none; I measured the delta at 0 (DS1 1209 → 1209, DS2 3800 → 3800, branch vs `--main`).
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks` shows only the task's own file modified; no new task files.

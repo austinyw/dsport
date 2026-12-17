@@ -55,7 +55,7 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
-             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
+             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
 # GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
@@ -271,6 +271,22 @@ class InitBuilder:
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+        ch, a = self.chunk(key), addr
+        seen_tok = set()
+        while (k2 := ch.index(a)) is not None:
+            i2 = ch.ins[k2]; n2 = i2.name
+            if n2 == 'PRINT_STRING':
+                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                    break
+            elif n2 == 'PRINT_NUMBER':
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                if tok and tok not in seen_tok:
+                    seen_tok.add(tok)
+                    actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+            elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
+                break
+            a += i2.size
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -822,7 +838,7 @@ class InitBuilder:
             if i is None:
                 return False
             ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
-            if n in ('PRINT_STRING', 'MENU'):
+            if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU'):
                 return False
             reads, writes = set(), set()
             tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
@@ -1008,33 +1024,43 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
-                env[('cmp', len(stack))] = (ins.args[0], False); env['cmp_at'] = addr; addr = nxt; continue
+                env[('cmp', len(stack))] = (ins.args[0], False, False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
-                cexpr, matched = env.get(ck, (('num', 0), False))
+                cexpr, matched, skipped = env.get(ck, (('num', 0), False, False))
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
-                f = self.cond(test, env, key, ins, actions)
-                if f is None:
+                try:
+                    f = C.simplify(C.formula(test, env, self.cid(key)))
+                except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
+                except C.Untranslatable as ex:
+                    self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    env[ck] = (cexpr, False, True)
+                    addr = nxt_case; continue
                 if f[0] == 'const':
                     if f[1]:
-                        env[ck] = (cexpr, True); addr = nxt
+                        env[ck] = (cexpr, True, skipped); addr = nxt
                     else:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
-                t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
+                t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
-                addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', len(stack)), (None, False))[1] else nxt
-                continue
+                _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
+                if matched:
+                    addr = gplir.addr_of(ins.args[0]); continue
+                if skipped:
+                    self.note(key, ins, 'ORELSE skipped after untranslatable IFCOMPARE', actions)
+                    addr = gplir.addr_of(ins.args[0]); continue
+                addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
@@ -1070,6 +1096,15 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 env['text'] = env.get('text', '') + '\n'; addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, cid)
+                if t is not None:
+                    if self.start_dialog(key, addr, stack, env, actions):
+                        break
+                    if tok:
+                        actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+                    env['text'] = env.get('text', '') + t
+                    addr = nxt; continue
             if n == 'MENU':
                 if self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -1293,9 +1328,9 @@ class InitBuilder:
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
-            m = C.rand_range(val)
-            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
-                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[vk] = C.OPAQUE; return
+            a = C.rand_global_set(name, val, env, cid, vk)
+            if a is not None:                         # a RAND too wide to split on: a random value, in its global
+                actions.append(a); return
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
@@ -1420,7 +1455,7 @@ MIN_ARMS = 4            # trigger arms a path must set before they move into a s
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
             'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
 
@@ -1810,7 +1845,11 @@ def dispatch_guard(letter, kind, rng, host):
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
             return calm + ['See(Player1)', f'Range(Player1,{r})']
-        return calm + ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+        # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
+        # running the old area while a party member is still in it, so a PC that just travelled away "left
+        # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
+        # D1RG2D, which then never ended (task d1rg08-rope-spot-dialog-stuck)
+        return calm + ['InMyArea(Player1)', 'OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet

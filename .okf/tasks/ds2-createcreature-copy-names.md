@@ -8,7 +8,7 @@ parent: ds2-d2rg43-init-freeze
 priority: 5
 size: S
 depends_on: []
-touches: [tools/translate]
+touches: [tools/translate/instances.py, tools/translate/actions.py, tests/scenarios]
 tags: [ds2, translation]
 generated:
   by: claude-code/claude-opus-5-5

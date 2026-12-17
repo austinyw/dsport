@@ -2,7 +2,8 @@
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
   .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
-                                [--verifier claude|gemini|off]
+                                [--backend claude|codex] [--verifier claude|gemini|codex|off]
+  Codex uses its configured model and workspace-write sandbox. Claude limits apply only to Claude.
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
@@ -225,10 +226,51 @@ def proposed_count():
         return f'? ({e})'
 
 
-def task_free():
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
+def task_free(backend='claude'):
+    """(free, last output line, slug the dry run would claim or resume, or None)."""
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
-    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
+    m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
+    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
+
+
+CLAIM_WAIT_S = 120          # longest a launched session may hold the launch lock before its claim shows
+_launch_lock = threading.Lock()
+
+
+def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
+    """Check for a free task and launch a session for it, one worker at a time (workers-claim-race).
+
+    The lock is held from CHECK until the launched session's claim on the slug shows (CLAIM(slug) differs from
+    before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
+    every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
+    NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
+    _launch_lock.acquire()
+    try:
+        free, why, slug = check()
+        before = claim(slug) if free and slug else None
+    except BaseException:
+        _launch_lock.release()
+        raise
+    if not free:
+        _launch_lock.release()
+        return False, why
+    ended = threading.Event()
+
+    def hold():
+        end = time.time() + wait_s
+        try:
+            while not ended.is_set() and time.time() < end and (not slug or claim(slug) == before):
+                ended.wait(poll_s)
+        finally:
+            _launch_lock.release()
+    t = threading.Thread(target=hold, daemon=True)
+    t.start()
+    try:
+        return True, run(slug)
+    finally:
+        ended.set()
+        t.join()
 
 
 def child_env(role='worker'):
@@ -266,7 +308,20 @@ def final_result(path):
                         'is_error': r.get('status') != 'SUCCESS' or bool(r.get('finished_reason')),
                         'total_cost_usd': None, 'usage': r.get('usage')})
     if not res:
-        raise ValueError(f'no result event in {path}')
+        message = None
+        for event in events(path):
+            kind = event.get('type')
+            item = event.get('item') or {}
+            if kind == 'turn.started':
+                message = None
+            elif kind == 'item.completed' and item.get('type') == 'agent_message':
+                message = item.get('text')
+            elif kind in ('turn.completed', 'turn.failed'):
+                res.append(dict(type='result', backend='codex', result=message or '', num_turns=1,
+                                is_error=kind == 'turn.failed' or not message, usage=event.get('usage'),
+                                total_cost_usd=event.get('total_cost_usd')))
+        if not res:
+            raise ValueError(f'no result event in {path}')
     return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
 
 
@@ -291,8 +346,26 @@ def note_limit(path):
     return rejected
 
 
+def usage_text(result):
+    cost = result.get('total_cost_usd')
+    price = f'${cost:.4f}' if isinstance(cost, (int, float)) else 'cost unavailable'
+    if result.get('backend') != 'codex':
+        return f'${cost:.2f}' if isinstance(cost, (int, float)) else price
+    usage = result.get('usage') or {}
+    counts = ', '.join(f'{usage.get(key + "_tokens", "?")} {label}' for key, label in (
+        ('input', 'input'), ('cached_input', 'cached'), ('output', 'output'),
+        ('reasoning_output', 'reasoning')))
+    return f'codex tokens ({counts}), {price}'
+
+
 def describe(e):
     """One readable line per assistant text or tool call in a stream-json event, for --watch."""
+    if e.get('type') == 'item.completed':
+        item = e.get('item') or {}
+        if item.get('type') == 'agent_message':
+            return ['TEXT  ' + ' '.join(item.get('text', '').split())[:300]]
+        if item.get('type') == 'command_execution':
+            return ['TOOL  ' + ' '.join(item.get('command', '').split())[:250]]
     if e.get('type') != 'assistant':
         return []
     lines = []
@@ -331,17 +404,30 @@ def watch(path=None):
                 continue
             for l in describe(e):
                 print(l, flush=True)
+            if e.get('type') in ('turn.completed', 'turn.failed'):
+                print('END   ' + e['type'] + ' ' + usage_text(dict(e, backend='codex')), flush=True)
+                return
             if e.get('type') == 'result':
                 print('END   ' + ' | '.join((e.get('result') or '').strip().splitlines()[-4:]), flush=True)
                 return
 
 
-def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
+def codex_prompt(prompt):
+    prompt = prompt.replace('session.py start', 'session.py start --agent codex --worker', 1)
+    prompt = prompt.replace('call EnterWorktree with', 'set command workdir to')
+    prompt = prompt.replace(' (TaskStop)', '').replace('ExitWorktree with keep', 'release worktree handles')
+    prompt = re.sub(r'(?ms)^6\. Don.*?^   keep each call small\.', '6. Work alone. Keep calls small.', prompt)
+    return 'Follow CODEX.md. Work unattended with no subagents.\n' + prompt
+
+
+def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
     """Run one `claude -p` session with PROMPT on stdin, its stream-json events written live to OUT; return the
     exit code."""
     with open(out, 'w', encoding='utf-8') as f:
-        p = subprocess.Popen(
-            [
+        if backend == 'codex':
+            command = [shutil.which('codex'), 'exec', '--json', '--sandbox', 'workspace-write', '-']
+        else:
+            command = [
                 claude, '-p',
                 '--permission-mode', 'auto',
                 '--model', model,
@@ -351,8 +437,9 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
                 '--effort', 'medium',
                 '--output-format', 'stream-json',
                 '--verbose',
-            ],
-            cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
+            ]
+        p = subprocess.Popen(
+            command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
         with _lock:
@@ -462,15 +549,29 @@ def fields_of(text, keys):
     return out
 
 
-def run_session(wid, claude, task, model, budget, verifier=False):
+def is_no_task(text, fields):
+    """Whether a session's closing text says it claimed nothing: `outcome: NO TASK`, `slug: none`, or (no summary
+    fields) a bare `NO TASK` line. Never the words anywhere in the text: a task about NO-TASK sessions says them in
+    its own result (workers-claim-race, 2026-12-12: its DONE was logged NO-TASK and never verified or merged)."""
+    outcome = fields.get('outcome', '').strip('` ').upper().replace('-', ' ')
+    if outcome == 'NO TASK':
+        return True
+    if 'slug' in fields:
+        return fields['slug'].strip('` ').lower() in ('', 'none', 'n/a', '-')
+    return any(line.strip().strip('`*').upper().startswith('NO TASK') for line in text)
+
+
+def run_session(wid, claude, task, model, budget, verifier=False, backend='claude'):
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
     prompt = (PROMPT.replace('{start_args}', f' --task {task}' if task else '').replace('{budget}', f'{budget:g}')
               .replace('{finish_rule}', FINISH_RULE if verifier else ''))
     t0 = time.time()
-    rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED)
+    if backend == 'codex':
+        prompt = codex_prompt(prompt)
+    rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
     mins = (time.time() - t0) / 60
-    text, label, fields = [], 'ERROR', {}
+    text, label, fields, none = [], 'ERROR', {}, False
     limited = note_limit(out)
     try:
         res = final_result(out)
@@ -484,8 +585,10 @@ def run_session(wid, claude, task, model, budget, verifier=False):
             label, ok = 'PARKED', True              # saved WIP on the stop request: not a failure
         elif not ok:
             label = 'ERROR'
-        elif 'NO TASK' in ' '.join(text):
-            label = 'NO-TASK'                       # the session claimed nothing: not a finished task
+        elif is_no_task(text, fields):
+            label, none = 'NO-TASK', True           # the session claimed nothing: not a finished task
+            if 'outcome' in fields:
+                fields['outcome'] = 'NO TASK'       # its own summary may say failed: it is not a failure
         else:
             label = outcome or 'NO-SUMMARY'
         if label in ('ERROR', 'FAILED', 'NO-SUMMARY') and os.path.exists(STOP):
@@ -493,13 +596,13 @@ def run_session(wid, claude, task, model, budget, verifier=False):
         tail = ' | '.join(f'{k}: {fields[k].strip()}' for k in SUMMARY if k in fields) \
             or ' '.join(l.strip() for l in text)[-400:]
         log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
-            f'${res.get("total_cost_usd") or 0:.2f}: {tail}  ({out})')
+            f'{usage_text(res)}: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
     if verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
         ok = verify(wid, claude, fields['slug'].strip('` '), model, budget, verifier) and ok
-    return ok, ok and 'NO TASK' in ' '.join(text), limited
+    return ok, ok and none, limited
 
 
 def claim_of(slug):
@@ -531,6 +634,8 @@ def verify_prompt(wt, slug, budget, kind='claude'):
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
               'stat': stat, 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
     prompt = VERIFY_PROMPT
+    if kind == 'codex':
+        prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}: ', '')
     if kind == 'gemini':
         values['venv'] = wsl_path(paths.VENV)
         prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}',
@@ -759,7 +864,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     if kind == 'gemini':
         rc = launch_gemini(prompt, out, wt)
     else:
-        rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier')
+        rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier', backend=kind)
     mins = (time.time() - t0) / 60
     note_limit(out)
     try:
@@ -770,7 +875,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     verdict = f.get('verdict', '').lower()
     cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
         f'gemini {(res.get("usage") or {}).get("total_tokens", "?")} tokens' if kind == 'gemini'
-        else f'${res.get("total_cost_usd") or 0:.2f}')
+        else usage_text(res))
     if rc or res.get('is_error') or verdict not in ('pass', 'fail'):
         # a crash or a limit is no judgement: the task stays as it is; a later start resumes it as an orphan
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}); task left as is  ({out})')
@@ -798,7 +903,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     return True                         # a judgement, not a failed run: no backoff
 
 
-def worker(wid, claude, idle, once, task, model, budget, verifier):
+def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
     time.sleep(20 * (wid - 1))
     fails = 0
     while not os.path.exists(STOP):
@@ -808,15 +913,19 @@ def worker(wid, claude, idle, once, task, model, budget, verifier):
                 return
             nap(hold)
             continue
-        if not task:
-            free, why = task_free()
-            if not free:
-                log(f'w{wid} idle: {why[0]}')
+        if task:
+            ok, none, limited = run_session(wid, claude, task, model, budget, verifier, backend)
+        else:
+            ran, res = run_when_free(lambda: task_free(backend),
+                                     lambda _slug: run_session(wid, claude, None, model, budget, verifier, backend),
+                                     claim_of)
+            if not ran:
+                log(f'w{wid} idle: {res[0]}')
                 if once:
                     return
                 nap(idle * 60)
                 continue
-        ok, none, limited = run_session(wid, claude, task, model, budget, verifier)
+            ok, none, limited = res
         if once or task:
             return
         if limited:
@@ -838,6 +947,23 @@ def selftest():
     needs-user, CRLF kept, one "## Verifier" heading), the finish refusal kinds and flip_done_state in throwaway
     git repos."""
     import tempfile
+    prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
+    assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
+    assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'events.jsonl')
+        with open(path, 'w', encoding='utf-8') as out:
+            print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text='verdict: pass'))), file=out)
+            usage = dict(input_tokens=12, cached_input_tokens=8, output_tokens=6, reasoning_output_tokens=4)
+            print(json.dumps(dict(type='turn.completed', usage=usage)), file=out)
+        assert final_result(path)['result'] == 'verdict: pass'
+        result = final_result(path)
+        assert usage_text(result) == 'codex tokens (12 input, 8 cached, 6 output, 4 reasoning), cost unavailable'
+        assert usage_text(dict(result, total_cost_usd=0.0123)).endswith('$0.0123')
+        assert usage_text(dict(total_cost_usd=1.5)) == '$1.50'
+        with open(path, 'a', encoding='utf-8') as out:
+            print(json.dumps(dict(type='turn.failed')), file=out)
+        assert final_result(path)['is_error']
     text = ['Ran it.', 'check-done-when: fail - expect reads back its own SetGlobal', 'Verdict: FAIL',
             'reasons: the scenario sets X then expects X: {x}']
     f = fields_of(text, VERIFY_CHECKS + ('verdict', 'reasons'))
@@ -995,6 +1121,52 @@ def selftest():
     assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
     run, calls = fake([R(1, '1 failed')])
     assert _default_run_gate('wt', 's', 'ds1', run=run) == (1, '1 failed') and calls == ['harness.py --gate s'], calls
+    # workers-claim-race: one freed task launches one session among several waiting workers
+    claims, launched = {}, []
+
+    def check():                        # the dry run: the task is free until a session has claimed it
+        return ('t' not in claims, ['no free task'] if 't' in claims else ['WOULD CLAIM t'],
+                None if 't' in claims else 't')
+
+    def session(slug):                  # the child: claims a few polls after launch, then works a while
+        launched.append(slug)
+        time.sleep(0.15)
+        claims.setdefault(slug, {'worktree': 'wt'})
+        time.sleep(0.3)
+        return 'ran'
+    results = []
+    ths = [threading.Thread(target=lambda: results.append(run_when_free(check, session, claims.get, 5, 0.02)))
+           for _ in range(5)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    assert launched == ['t'] and sorted(r[0] for r in results) == [False] * 4 + [True], (launched, results)
+    assert (True, 'ran') in results and not _launch_lock.locked()
+    # a session that never claims holds the lock only WAIT_S; one that ends at once releases it at once
+    launched.clear()
+    claims.clear()
+    t0 = time.time()
+    th = threading.Thread(target=run_when_free, args=(check, lambda s: time.sleep(0.6), lambda s: None, 0.2, 0.02))
+    th.start()
+    time.sleep(0.05)
+    assert run_when_free(check, lambda s: 'second', lambda s: None, 0.2, 0.02) == (True, 'second')
+    assert time.time() - t0 < 0.5, 'lock held past WAIT_S'
+    th.join()
+    assert run_when_free(lambda: (False, ['idle'], None), session, claims.get) == (False, ['idle'])
+    assert not _launch_lock.locked()
+    # is_no_task on the closing texts of 2026-12-12 (summary.log): w3's DONE named NO TASK in its why
+    cases = [
+        (['slug: workers-claim-race', 'outcome: done', 'why: ... NO-TASK says outcome NO TASK, never failed'], False),
+        (['slug: none', 'outcome: failed', 'why: No free ready task was available to claim'], True),
+        (['slug: none', 'outcome: NO TASK', 'why: session.py start reported no free ready task'], True),
+        (['NO TASK', 'why: every ready task is held'], True),
+        (['slug: x', 'outcome: NO-TASK'], True),
+        (['slug: `ds2-start-menu-music`', 'outcome: done'], False),
+        (['I fixed the NO TASK label.'], False),
+    ]
+    for text, want in cases:
+        assert is_no_task(text, fields_of(text, SUMMARY)) is want, (text, want)
     print('workers.py selftest: ok')
 
 
@@ -1004,6 +1176,7 @@ def main(args):
     if args[:1] == ['--watch']:
         return watch(args[1] if len(args) > 1 else None)
     n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, 'claude'
+    backend = 'claude'
     it = iter(args)
     for a in it:
         if a == '-n':
@@ -1016,23 +1189,35 @@ def main(args):
             idle = float(next(it))
         elif a == '--once':
             once = True
+        elif a == '--backend':
+            backend = next(it, '')
+            if backend not in ('claude', 'codex'):
+                sys.exit('--backend takes claude or codex')
         elif a == '--verifier':
             verifier = next(it, '')
-            if verifier not in ('claude', 'gemini', 'off'):
-                sys.exit('--verifier takes claude, gemini or off')
+            if verifier not in ('claude', 'gemini', 'codex', 'off'):
+                sys.exit('--verifier takes claude, gemini, codex or off')
             verifier = None if verifier == 'off' else verifier
         elif a == '--task':
             task, n = next(it), 1
         else:
             sys.exit(__doc__)
-    claude = shutil.which('claude') or sys.exit('claude is not on PATH')
+    if backend == 'codex' and '--verifier' not in args:
+        verifier = 'codex'
+    if backend == 'codex' and ('--model' in args or '--budget' in args):
+        sys.exit('--model and --budget apply to Claude workers only')
+    for tool in ('claude', 'codex'):
+        if tool in (backend, verifier) and not shutil.which(tool):
+            sys.exit(f'{tool} is not on PATH')
+    claude = shutil.which('claude')
     os.makedirs(LOGS, exist_ok=True)
     if os.path.exists(STOP):
         os.remove(STOP)
-    log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session'
+    settings = 'Codex CLI defaults, no USD cap' if backend == 'codex' else f'{model}, ${budget:g} per session'
+    log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
-    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier),
+    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]
     for t in threads:

@@ -1,0 +1,4 @@
+[mcp_servers.gemrb-live]
+command = "D:/Downloads/gemrb/dsport/.venv/Scripts/python.exe"
+args = ["D:/Downloads/gemrb/dsport/tools/gemrb_mcp.py"]
+cwd = "D:/Downloads/gemrb/dsport"

@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: L
 depends_on: [/tasks/ds2-new-game-party.md]
-touches: [gemrb/GUIScripts/darksun]
+touches: [gemrb/GUIScripts/darksun/Start.py, gemrb/GUIScripts/darksun/DSImportParty.py]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
