@@ -3,7 +3,8 @@ type: task
 title: 'GemRB master: some dialogs do not start (talk clicks, prisoner, arena)'
 description: 'On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects.'
 status: draft
-task_state: open
+task_state: done
+verify_none: Documentation and triage only. Six existing DS1 scenarios run against fade-before-install.
 priority: 5
 size: M
 depends_on: [/tasks/ds-on-gemrb-master.md]
@@ -17,6 +18,11 @@ generated:
 # GemRB master: some dialogs do not start (talk clicks, prisoner, arena)
 
 ## Goal
+**Result** (2026-12-17) — Causes found; the remaining work is filed. Evidence: [master dialog recheck](/reference/gemrb-reference.md#master-dialog-recheck).
+- `talk_click_serf`, `talk_click_far_serf`, `prisoner_free`: master's `Selectable::IsOver` leaves out the left and top edge of a small creature's own tile, so the click selects no actor and no talk is queued. Changing two comparisons in a private master build took them from 0/3 to 3/3. Filed as [upstream-isover-tile-edge](/tasks/upstream-isover-tile-edge.md).
+- `hostile_turn`, `bout_pacing`: upstream f728a909a moved the attack header to another log channel, so the harness loses the names. Filed as [master-combat-log-names](/tasks/master-combat-log-names.md).
+- `arena_opening`: passes 25/25 on master.
+
 We know why these scenarios fail on GemRB master and what it takes to make them pass there (our fix, or an upstream report), without breaking `ship-install`.
 
 ## Context
@@ -27,3 +33,15 @@ We know why these scenarios fail on GemRB master and what it takes to make them 
 
 ## Done when
 Each scenario's cause is written down, and they pass on master or the remaining work is filed.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-16)
+
+Reasons: Establish and document why both serf clicks and the freed prisoner click fail on master, distinguishing actor selection, talk dispatch and dialog detection with evidence. The implementation fix or upstream report can remain a follow-up.
+
+- check-done-when: fail - My `tools/harness.py --all -j 4 --retry 0` six-case run returned 1/6 passed, and the reference explicitly leaves the cause of all three creature-click timeouts unresolved.
+- check-scenarios: n/a - `git diff main...HEAD -- tests/` produced no output.
+- check-loosened: pass - `git diff main...HEAD -- tests/` showed no changes to existing assertions, waits or timeouts.
+- check-todo-delta: n/a - `git diff main...HEAD --name-only` listed only six `.okf` files.
+- check-followups: fail - `Get-Content .okf/tasks/master-creature-click-trace.md -Tail 7` assigns the unresolved click diagnosis to a follow-up despite the parent requiring each cause to be documented.

@@ -14,8 +14,16 @@ commit that only edits .okf/, docs or workflow tools keeps the receipt valid.
     python tools/receipt.py --selftest    throwaway commits (no checkout, no branch) through check()
     python tools/receipt.py --flaky [--days N]
                                           table of flakes from work/flaky.log (default 7 days, marks >= 5)
+    python tools/receipt.py --loosened [REV]
+                                          expectations removed or changed and times raised in the scenarios
+                                          main...REV (default HEAD) edits; workers.py puts the list in the
+                                          verifier's prompt
+    python tools/receipt.py --evidence <slug>
+                                          build identity, receipts, scenario reports and diff of main...HEAD, as
+                                          workers.py puts them in the verifier's prompt (build/verify-evidence/)
 """
 import ast
+import difflib
 import hashlib
 import json
 import os
@@ -365,6 +373,181 @@ def changed_scenarios(base, rev, cwd=paths.MAIN):
     return [f for f in out.split() if f.endswith('.json') and f.count('/') == 2]
 
 
+# scenario-assertion-diff: what a branch took away from the scenarios main already has, for the verifier.
+STEP_LISTS = ('menu_steps', 'steps', 'return_steps')
+# Step kinds that fail the scenario by themselves when the game does not reach the state they name. The selftest
+# compares them with the kinds DSHarness.py emits an expectation for (_harness_expect_kinds).
+EXPECT_KINDS = {'expect', 'until', 'dialog', 'view', 'combat', 'log', 'no_log', 'journal', 'shot_pixels', 'no_reply',
+                'continue_shown', 'store'}
+NEGATIVE_KEYS = ('expect_fail', 'expect_trace_mismatch')   # they turn a failing run into a pass
+# Step keys that give the game more time, with DSHarness.py's default per step kind (ms). Any other unset key counts
+# as 0: a wrong guess then flags a line too many, never one too few.
+STEP_TIMES = {'timeout': {'until': 10000, 'dialog': 10000, 'talk': 8000, 'view': 3000}, 'aim_timeout': {'click': 5000},
+              'time': {'do': 500, 'py': 800, 'press': 1000, 'key': 1000, 'type': 1500, 'move': 3000},
+              'retry': {}, 'wait': {}}
+MENU_TIMES = dict(STEP_TIMES, time={'py': 600, 'press': 300, 'key': 1000, 'type': 300})   # menu_steps, return_steps
+SCENARIO_TIMEOUT = 120   # s, DSHarness.py's default for the scenario's own "timeout"
+
+
+def _step_kind(step):
+    return next(iter(step), '')
+
+
+def _step_key(step):
+    """The step without its label and times: equal keys are the same step, whatever it is called or given. Every
+    `wait` has the same key, so waits pair by their place between the other steps."""
+    if _step_kind(step) == 'wait':
+        return 'wait'
+    return json.dumps({k: v for k, v in step.items() if k != 'label' and k not in STEP_TIMES}, sort_keys=True)
+
+
+def _py_checks(step):
+    """The asserts and guarded raises in a py step's code, as normalised source."""
+    if _step_kind(step) != 'py':
+        return []
+    code = step['py'] if isinstance(step['py'], str) else '\n'.join(map(str, step['py']))
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return [ln.strip() for ln in code.splitlines() if re.search(r'\b(assert|raise)\b', ln)]
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            out.append('assert ' + ast.unparse(node.test))   # without its message, as steps go without their label
+            continue
+        blocks = [getattr(node, part, None) for part in ('body', 'orelse', 'finalbody')]
+        raises = [n for block in blocks if isinstance(block, list) for n in block if isinstance(n, ast.Raise)]
+        if raises and isinstance(node, (ast.Module, ast.FunctionDef)):
+            out += [ast.unparse(n) for n in raises]
+        elif raises:
+            out.append(ast.unparse(node))   # with its condition: a narrower `if` is a changed check
+    return out
+
+
+def _closest(text, others):
+    """Index of the most similar of `others` (None: none is at least 60% alike)."""
+    best = max(((difflib.SequenceMatcher(None, text, o, autojunk=False).ratio(), -i) for i, o in enumerate(others)),
+               default=(0, 0))
+    return -best[1] if best[0] >= 0.6 else None
+
+
+def _pair_steps(old, new):
+    """{old index: new index} of the steps that are the same one: in sequence, then moved, then edited (same kind,
+    and the same label or similar content; an expect made an until is an edit)."""
+    ok, nk = [_step_key(s) for s in old], [_step_key(s) for s in new]
+    pairs = {}
+    for a, b, n in difflib.SequenceMatcher(None, ok, nk, autojunk=False).get_matching_blocks():
+        pairs.update((a + i, b + i) for i in range(n))
+
+    def group(step):
+        return 'expect' if _step_kind(step) == 'until' else _step_kind(step)
+
+    def similar(i, free):
+        near = [j for j in free if group(new[j]) == group(old[i])]
+        k = _closest(ok[i], [nk[j] for j in near])
+        return None if k is None else near[k]
+    for match in (lambda i, free: next((j for j in free if nk[j] == ok[i]), None),
+                  lambda i, free: next((j for j in free if group(new[j]) == group(old[i])
+                                        and old[i].get('label') and new[j].get('label') == old[i]['label']), None),
+                  similar):
+        for i in range(len(old)):
+            if i in pairs or ok[i] == 'wait':
+                continue
+            used = set(pairs.values())
+            j = match(i, [j for j in range(len(new)) if j not in used and nk[j] != 'wait'])
+            if j is not None:
+                pairs[i] = j
+    return pairs
+
+
+def _short(value, limit=300):
+    text = value if isinstance(value, str) else json.dumps(value)
+    text = ' '.join(text.split())
+    return text if len(text) <= limit else text[:limit] + '...'
+
+
+def scenario_loosened(old, new):
+    """What scenario `new` expects less of, or waits longer for, than its earlier version `old`: one line each. It
+    lists candidates and judges nothing: a changed expectation may well be stricter. Not seen: an expectation that
+    only moved, and a setup change that makes one trivially true."""
+    out = []
+
+    def longer(what, key, a, b, default, unit):
+        was, now = default if a is None else a, default if b is None else b
+        if now > was:
+            show = lambda v: f'{default} (default)' if v is None else str(v)
+            out.append(f'increased: {what} {key} {show(a)} -> {show(b)} {unit}')
+    longer('scenario', 'timeout', old.get('timeout'), new.get('timeout'), SCENARIO_TIMEOUT, 's')
+    for k in NEGATIVE_KEYS:
+        if old.get(k) != new.get(k):
+            out.append(f'changed: {k} {_short(old.get(k))} -> {_short(new.get(k))}')
+    lost, gained = [], []
+    for name in STEP_LISTS:
+        olds, news = old.get(name) or [], new.get(name) or []
+        pairs = _pair_steps(olds, news)
+        for i, step in enumerate(olds):
+            j, kind = pairs.get(i), _step_kind(step)
+            if j is None:
+                if kind in EXPECT_KINDS:
+                    out.append(f'removed: {name}[{i}] {_short(step)}')
+                continue
+            if kind in EXPECT_KINDS and _step_key(step) != _step_key(news[j]):
+                out.append(f'changed: {name}[{i}] {_short(step)} -> [{j}] {_short(news[j])}')
+            for key, defaults in (STEP_TIMES if name == 'steps' else MENU_TIMES).items():
+                if key in step or key in news[j]:
+                    longer(f'{name}[{j}] {_short(_step_key(news[j]), 120)}', key, step.get(key), news[j].get(key),
+                           defaults.get(kind, 0), 'ms')
+        kept = set(pairs.values())
+        for j, step in enumerate(news):
+            if _step_kind(step) != 'wait' or j in kept:
+                continue
+            after = next((n for n in range(j + 1, len(news)) if _step_kind(news[n]) != 'wait'), None)
+            if after in kept and (_step_kind(news[after]) in EXPECT_KINDS or _py_checks(news[after])):
+                out.append(f'increased: {name}[{j}] new wait {step["wait"]} ms before the existing [{after}] '
+                           f'{_short(news[after], 120)}')
+        lost += [(f'{name}[{i}]', c) for i, s in enumerate(olds) for c in _py_checks(s)]
+        gained += [c for s in news for c in _py_checks(s)]
+    left = []
+    for where, c in lost:
+        if c in gained:
+            gained.remove(c)
+        else:
+            left.append((where, c))
+    for where, c in left:
+        k = _closest(c, gained)
+        out.append(f'removed: {where} py {_short(c)}' if k is None else
+                   f'changed: {where} py {_short(c)} -> {_short(gained.pop(k))}')
+    return out
+
+
+def loosened(base, rev, cwd=paths.MAIN):
+    """scenario_loosened over every scenario file (any folder under tests/scenarios/) the diff base...rev modifies,
+    renames or deletes, each line headed by its path."""
+    fork = _git('merge-base', base, rev, cwd=cwd).strip()
+    fields = iter(_git('diff', '--name-status', '-z', '-M', fork, rev, '--', 'tests/scenarios', cwd=cwd).split('\0'))
+    out = []
+    for status in fields:
+        if not status:
+            continue
+        src = dst = next(fields)
+        if status[0] in 'RC':
+            dst = next(fields)
+        if status[0] in 'AC' or not src.endswith('.json'):
+            continue
+        if status[0] == 'D':
+            out.append(f'{src}: removed: the whole scenario')
+            continue
+        if src != dst:
+            out.append(f'{dst}: renamed from {src} (--all runs only the files directly in tests/scenarios/)')
+        try:
+            lines = scenario_loosened(json.loads(_git('show', f'{fork}:{src}', cwd=cwd)),
+                                      json.loads(_git('show', f'{rev}:{dst}', cwd=cwd)))
+        except Exception as e:   # an odd scenario must not hide the others, nor pass as clean
+            lines = [f'not compared, read its diff by hand: {type(e).__name__}: {e}']
+        out += [f'{dst}: {ln}' for ln in lines]
+    return out
+
+
 def gate_scenarios(base, rev, slug, game, cwd=paths.MAIN):
     """Scenarios required in the gate receipt for `game` when merging `rev` onto `base`:
     tests/smoke.json for `game` + the task's verify: scenarios of `game` + any tests/scenarios/*.json added or
@@ -596,6 +779,237 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, modules=N
     return problems, notes
 
 
+EVIDENCE_DIR = 'verify-evidence'   # under the worktree's build/
+EVIDENCE_REPORTS = 20              # archived scenario reports listed in the evidence, at most
+
+
+def build_identity(game, base, rev, out, cwd):
+    """What the built `game` in `out` was made from, against the commit `rev`: {build, commit, at, state, changed,
+    others}. state: 'matches'; 'stale' (`changed`: files of the branch's own diff the build lacks); 'behind' (only
+    `others`, files the branch did not touch: a Stage A seeded from main, or main merged since); 'none' (no stamp).
+    GUIScripts do not count: the harness syncs them before each run."""
+    import buildstamp
+    lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
+    stamp = os.path.join(out, os.path.relpath(lay.stamp_b, paths.OUT))
+    b = buildstamp._read(stamp)
+    if not b:
+        return {'build': None, 'state': 'none'}
+    modules, rules = buildstamp.build_modules(tree=rev, cwd=cwd), tree_rules(rev, cwd)
+    blobs = {}
+    for line in _git('ls-tree', '-r', '--full-tree', rev, cwd=cwd).splitlines():
+        meta, path = line.split('\t', 1)
+        blobs[path] = meta.split()[2]
+
+    def is_input(p):
+        return (p.startswith(tuple(d + '/' for d in rules['INPUTS'])) and not p.startswith(buildstamp.GUI_PREFIX)
+                and not p.startswith(rules['NOT_BUILD'])
+                and (p in modules or not (p.startswith('tools/') and p.endswith('.py'))))
+    want, differ = {p: s for p, s in blobs.items() if is_input(p)}, set()
+    for files, prefix in ((b.get('files') or {}, ''), ((b.get('a') or {}).get('files') or {}, 'tools/')):
+        differ |= {p for p, s in want.items() if p.startswith(prefix) and files.get(p) != s}
+        # a file only the stamp has counts when the commit deleted it, not when it is no input any more
+        differ |= {p for p in files if p.startswith(prefix) and p not in blobs
+                   and not p.startswith(buildstamp.GUI_PREFIX)}
+    own = set(_git('diff', '--name-only', '--no-renames', f'{base}...{rev}', cwd=cwd).splitlines())
+    return {'build': build_id(game, out), 'commit': b.get('commit'), 'stage_a_commit': (b.get('a') or {}).get('commit'),
+            'gemrb': b.get('gemrb'), 'at': _mtime(stamp), 'changed': sorted(differ & own),
+            'others': sorted(differ - own),
+            'state': 'stale' if differ & own else 'behind' if differ else 'matches'}
+
+
+def _mtime(p):
+    return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(p)))
+
+
+def scenario_reports(names, out):
+    """{name: {run, at, head, bad}} of the newest archived harness run (harness.archive: <stamp>-<name>[-n]) of each
+    scenario: its first report line and its failure lines. A scenario without one is left out."""
+    runs = os.path.join(out, 'harness', 'runs')
+    found = {}
+    for d in sorted(os.listdir(runs)) if os.path.isdir(runs) else []:
+        m = re.fullmatch(r'\d{8}-\d{6}-(.+)', d)
+        n = m and (m.group(1) if m.group(1) in names else re.sub(r'-\d+$', '', m.group(1)))
+        p = os.path.join(runs, d, 'report.txt')
+        if n in names and os.path.isfile(p):
+            found[n] = p
+    reports = {}
+    for n, p in found.items():
+        with open(p, encoding='utf-8', errors='replace') as f:
+            lines = f.read().splitlines()
+        reports[n] = {'run': p, 'at': _mtime(p), 'head': lines[0] if lines else '(empty report)',
+                      'bad': [ln for ln in lines[1:] if ln.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL',
+                                                                     'DIALOG_UNKNOWN'))]}
+    return reports
+
+
+def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None):
+    """worker-verifier-evidence-bundle: what a verifier would otherwise collect by hand, as text for its prompt.
+    Snapshots go to <out>/verify-evidence/ (rewritten each time; the verifier's own runs overwrite the originals):
+    changes.diff, evidence.json, the receipts, prove.json and the scenario reports. `out`: the worktree's build/.
+    A part that cannot be collected says so in its line; it never reads as clean."""
+    out = out or os.path.join(cwd, 'build')
+    dst = os.path.join(out, EVIDENCE_DIR)
+    shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(dst, exist_ok=True)
+    with open(os.path.join(dst, '.gitignore'), 'w') as f:
+        f.write('*\n')
+    data, text = {'slug': slug, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}, []
+
+    def part(name, fn):
+        try:
+            data[name], lines = fn()
+        except Exception as e:   # noqa: BLE001 - one broken part must not hide the others
+            data[name] = {'error': f'{type(e).__name__}: {e}'}
+            lines = [f'{name}: NOT COLLECTED, check it by hand: {data[name]["error"][:300]}']
+        text.extend(lines)
+
+    def commits():
+        c = {k: _git('rev-parse', r, cwd=cwd).strip() for k, r in (('head', rev), ('main', base))}
+        c['fork'] = _git('merge-base', base, rev, cwd=cwd).strip()
+        c['uncommitted'] = _git('status', '--porcelain', cwd=cwd).splitlines()
+        lines = [f'commit: {c["head"]}, forked from main at {c["fork"][:12]}'
+                 + ('' if c['fork'] == c['main'] else f' (main is now {c["main"][:12]})')]
+        if c['uncommitted']:
+            lines.append(f'UNCOMMITTED, not in what would be merged: {_few(c["uncommitted"])}')
+        return c, lines
+
+    def diff():
+        r = subprocess.run(['git', 'diff', f'{base}...{rev}'], cwd=cwd, capture_output=True)
+        if r.returncode:
+            raise RuntimeError(r.stderr.decode(errors='replace').strip())
+        with open(os.path.join(dst, 'changes.diff'), 'wb') as f:
+            f.write(r.stdout)
+        n = r.stdout.count(b'\n')
+        return {'lines': n}, [f'diff: changes.diff ({n} lines, `git diff {base}...{rev}`)']
+
+    def builds():
+        need, ids, lines = touched_games(base, rev, games, cwd), {}, []
+        for g in games:
+            b = ids[g] = build_identity(g, base, rev, out, cwd)
+            if b['state'] == 'none':
+                lines.append(f'build {g}: none in this worktree')
+                continue
+            lines.append(f'build {g}: id {b["build"]}, built {b["at"]} at {b["commit"]} (Stage A {b["stage_a_commit"]}); '
+                         + {'matches': 'its sources match the commit',
+                            'stale': f'STALE, it lacks this branch\'s version of {_few(b["changed"])}',
+                            'behind': f'has this branch\'s changes, but {len(b["others"])} file(s) the branch did not '
+                                      f'change differ (Stage A seeded from main, or main merged since): '
+                                      f'{_few(b["others"])}'}[b['state']])
+        return {'needs_receipt': need, 'games': ids}, lines
+
+    def gate():
+        rec, lines, want = {}, [], key(rev, cwd)
+        for g in games:
+            p = receipt_file(g, out)
+            if not os.path.exists(p):
+                continue
+            shutil.copy(p, dst)
+            with open(p, encoding='utf-8') as f:
+                r = json.load(f)
+            rec[g] = dict(r, current=r.get('key') == want)
+            lines.append(f'receipt {g}: {r.get("summary")}, {r.get("at")}, scope {r.get("scope")}, '
+                         + ('of this commit\'s sources' if rec[g]['current'] else 'STALE: the game, tests or harness '
+                                                                                  'changed since')
+                         + f'; failed: {_few(r.get("failed") or [])}; flaky: {_few(r.get("flaky") or [])}')
+        if os.path.exists(prove_file(out)):
+            shutil.copy(prove_file(out), dst)
+        problems, notes = check(base, rev, slug, out, games, cwd=cwd)
+        lines += [f'gate problem: {x}' for x in problems] or ['gate: finish\'s own check finds no problem']
+        return {'receipts': rec, 'problems': problems, 'notes': notes}, lines + [f'gate note: {x}' for x in notes]
+
+    def reports():
+        names = {os.path.splitext(os.path.basename(p))[0] for p in changed_scenarios(base, rev, cwd)}
+        added = {os.path.splitext(os.path.basename(p))[0] for p in added_scenarios(base, rev, cwd)}
+        names |= set(task_verify(_git('show', f'{rev}:.okf/tasks/{slug}.md', cwd=cwd))[0])
+        found, proves, lines = scenario_reports(names, out), load_proves(out), []
+        for i, n in enumerate(sorted(names)):
+            r = found.get(n)
+            if r:
+                shutil.copy(r['run'], os.path.join(dst, f'report-{n}.txt'))
+            if i >= EVIDENCE_REPORTS:
+                continue
+            built = (data['builds'].get('games') or {}).get(_scenario_game(rev, f'tests/scenarios/{n}.json', cwd)) or {}
+            old = ' BEFORE the current build' if r and r['at'] < built.get('at', '') else ''
+            lines.append(f'scenario {n}{" (new)" if n in added else ""}: '
+                         + (f'last run {r["at"]}{old}: {r["head"]}' + (f'; {len(r["bad"])} failure line(s)' if r['bad'] else '')
+                            + f' (report-{n}.txt)' if r else 'no archived report (never run here, or a lib-runner '
+                                                             'scenario: its result is in the receipt only)'))
+            if n in added and n in proves:
+                p = proves[n]
+                lines.append(f'  prove {p.get("at")}: main\'s game {p.get("base")}, this build {p.get("head")}, '
+                             f'main\'s failures: {_few(p.get("failures") or [])}')
+        if len(names) > EVIDENCE_REPORTS:
+            lines.append(f'({len(names) - EVIDENCE_REPORTS} more scenarios: see evidence.json)')
+        return {n: found.get(n) for n in sorted(names)}, lines or ['scenarios: the branch changes none and the task '
+                                                                   'names none in verify:']
+    for name, fn in (('commits', commits), ('diff', diff), ('builds', builds), ('gate', gate), ('scenarios', reports)):
+        part(name, fn)
+    with open(os.path.join(dst, 'evidence.json'), 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1)
+    return '\n'.join(text)
+
+
+def _few(items, n=6):
+    items = [str(x)[:160] for x in items]
+    return ', '.join(items[:n]) + (f' and {len(items) - n} more' if len(items) > n else '') or 'none'
+
+
+def _evidence_selftest(cwd, base, translator, good):
+    """evidence() on a scratch build/: a matching build and receipt, then a stale one, then parts that fail."""
+    out, fails, slug = tempfile.mkdtemp(prefix='receipt-ev-'), [], 'receipt-selftest'
+    note = f'.okf/tasks/{slug}.md'
+    sc = 'tests/scenarios/receipt_selftest_ev.json'
+    src = _git('show', f'{base}:{translator}', cwd=cwd)
+    rev = _commit(base, {translator: src + '\n# ev\n', sc: '{"name": "receipt_selftest_ev", "steps": []}\n',
+                         note: '---\ntype: task\nverify: [receipt_selftest_ev]\n---\n'}, cwd)
+
+    def case(name, text, *has):
+        missing = [h for h in has if h not in text]
+        if missing:
+            fails.append(f'evidence, {name}: no {missing} in:\n{text}')
+        print(('FAIL ' if missing else 'ok   ') + 'evidence: ' + name)
+
+    def stamp(of, skip=()):
+        files = {ln.split('\t', 1)[1]: ln.split()[2] for ln in _git('ls-tree', '-r', of, cwd=cwd).splitlines()}
+        files = {p: s for p, s in files.items() if p.split('/')[0] in ('tools', 'gemrb', 'patches', 'art') and p not in skip}
+        with open(os.path.join(out, os.path.basename(paths.DS1.stamp_b)), 'w', encoding='utf-8') as f:
+            json.dump({'commit': 'c1', 'gemrb': 'G', 'files': files, 'a': {'commit': 'c0', 'files': files}}, f)
+    run = lambda r=rev: evidence(slug, ['ds1'], base, r, cwd, out)
+    try:
+        case('nothing built or run', run(), 'build ds1: none', 'gate problem: ds1: no suite receipt', 'no archived report')
+        stamp(rev)
+        rc = dict(good, key=key(rev, cwd), summary='3/3 passed')
+        with open(receipt_file('ds1', out), 'w', encoding='utf-8') as f:
+            json.dump(rc, f)
+        for d, head in (('20260101-000000-receipt_selftest_ev', 'old'), ('20260102-000000-receipt_selftest_ev-2', 'newest'),
+                        ('20260103-000000-receipt_selftest_ev_other', 'other')):
+            os.makedirs(os.path.join(out, 'harness', 'runs', d))
+            with open(os.path.join(out, 'harness', 'runs', d, 'report.txt'), 'w', encoding='utf-8') as f:
+                f.write(f'{head}\nexpect FAIL x\n')
+        case('a build, receipt and report of the commit', run(), 'its sources match the commit',
+             '3/3 passed', 'of this commit\'s sources', ': newest; 1 failure line(s)', '(new)')
+        dst = os.path.join(out, EVIDENCE_DIR)
+        with open(os.path.join(dst, 'evidence.json'), encoding='utf-8') as f:
+            data = json.load(f)
+        with open(os.path.join(dst, 'changes.diff'), encoding='utf-8', errors='replace') as f:
+            patch = f.read()
+        case('the files', patch + ' '.join(os.listdir(dst)) + data['commits']['head'], '+# ev', 'receipt-ds1.json',
+             'report-receipt_selftest_ev.txt', rev)
+        os.utime(os.path.join(out, 'harness', 'runs', '20260102-000000-receipt_selftest_ev-2', 'report.txt'), (1e9, 1e9))
+        case('a report older than the build', run(), 'BEFORE the current build: newest')
+        later = _commit(rev, {translator: src + '\n# ev 2\n'}, cwd)
+        case('a later commit makes both stale', run(later), f'STALE, it lacks this branch\'s version of {translator}',
+             'STALE: the game, tests or harness')
+        other = next(p for p in _git('ls-files', 'patches', cwd=cwd).splitlines())
+        stamp(rev, skip=(other,))
+        case('a file of main\'s is no stale build', run(), 'has this branch\'s changes, but 1 file(s)', other)
+        with open(receipt_file('ds1', out), 'w', encoding='utf-8') as f:
+            f.write('{')
+        case('an unreadable receipt is said, the rest stays', run(), 'gate: NOT COLLECTED', 'scenario receipt_selftest_ev')
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return fails
+
 def log_flaky(slug, out, games, logfile):
     """Append 'date time slug game scenario [exit=N] [low-commit]' for each flaky scenario of the receipts in
     `out` (the tags from the receipt's flaky_why; harness-crash-low-memory-label)."""
@@ -736,6 +1150,117 @@ def _selftest_failures():
     return bad
 
 
+# DSHarness.py events that record a pass or a fail (by themselves, or once harness.py has answered them).
+EXPECT_EVENTS = {'expect', 'until', 'combat_expect', 'log_expect', 'shot_pixels', 'shots_differ', 'wait_dialog'}
+
+
+def _harness_expect_kinds(source):
+    """(kinds, strays): the step kinds whose branch in DSHarness.py's SOURCE (`k == "x"`, `"x" in cur`) emits one of
+    EXPECT_EVENTS, itself or through a function it calls, and the lines of such Emits no branch leads to."""
+    emits, calls = [], {}   # (kind or None, function, line); {function: kinds of the branches that call it}
+
+    def kind_of(test):
+        for n in ast.walk(test):
+            if isinstance(n, ast.Compare) and len(n.ops) == 1:
+                a, b = n.left, n.comparators[0]
+                if isinstance(n.ops[0], ast.Eq) and getattr(a, 'id', '') == 'k' and isinstance(b, ast.Constant):
+                    return b.value
+                if isinstance(n.ops[0], ast.In) and getattr(b, 'id', '') == 'cur' and isinstance(a, ast.Constant):
+                    return a.value
+
+    def walk(node, kind, func):
+        if isinstance(node, ast.FunctionDef):
+            kind, func = None, node.name
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            calls.setdefault(node.func.id, set()).add(kind)
+            if node.func.id == 'Emit' and node.args and getattr(node.args[0], 'value', None) in EXPECT_EVENTS:
+                emits.append((kind, func, node.lineno))
+        if isinstance(node, ast.If):
+            for n in node.body:
+                walk(n, kind_of(node.test) or kind, func)
+            for n in [node.test] + node.orelse:
+                walk(n, kind, func)
+            return
+        for n in ast.iter_child_nodes(node):
+            walk(n, kind, func)
+    walk(ast.parse(source), None, None)
+    kinds, strays = set(), []
+    for kind, func, line in emits:
+        found = {kind} if kind else calls.get(func, set()) - {None}
+        kinds |= found
+        if not found:
+            strays.append(line)
+    return kinds, strays
+
+
+def _loosened_selftest(cwd, base):
+    """scenario_loosened on edited step lists, and loosened on throwaway commits (scenario-assertion-diff)."""
+    bad = []
+    a, b = {'expect': 'Global("A","GLOBAL",1)', 'label': 'a is set'}, {'expect': 'Dead("DS12")', 'label': 'he dies'}
+    until = {'until': 'Global("B","GLOBAL",1)', 'timeout': 6000}
+    py = {'py': 'x = 3\nassert x == 3, x\nif x > 4:\n    raise ValueError(x)'}
+    steps = [{'talk': 'DS1'}, {'wait': 500}, a, until, py, b]
+
+    def case(name, new, *want, old=None, **top):   # want: one substring per expected line, in order
+        got = scenario_loosened(old or {'steps': steps}, dict(top, steps=new))
+        if len(got) != len(want) or any(w not in g for w, g in zip(want, got)):
+            bad.append(f'loosened, {name}: wanted {want}, got {got}')
+
+    def edit(i, **kw):
+        return steps[:i] + [dict(steps[i], **kw)] + steps[i + 1:]
+    case('no change', steps)
+    case('steps added', [{'wait': 900}, {'do': 'X()'}] + steps + [{'wait': 900}, {'expect': 'Z()'}])
+    case('a new label, less time', edit(3, label='b', timeout=5000))
+    case('an expect removed', steps[:5], 'removed: steps[5] {"expect": "Dead')
+    case('one of two equal expects removed', steps, 'removed: ', old={'steps': steps + [b]})
+    case('an expect moved', [b] + steps[:5])
+    case('an expect changed', edit(5, expect='!Dead("DS12")'), 'changed: steps[5]')
+    case('an expect replaced under its label', edit(5, expect='True()'), 'changed: steps[5]')
+    case('an expect made an until', steps[:2] + [{'until': a['expect']}] + steps[3:], 'changed: steps[2]')
+    case('an until timeout raised', edit(3, timeout=45000), 'timeout 6000 -> 45000 ms')
+    case('an until back on the longer default', steps[:3] + [{'until': until['until']}] + steps[4:],
+         'timeout 6000 -> 10000 (default) ms')
+    case('an explicit default', [{'until': 'Q()', 'timeout': 10000}], old={'steps': [{'until': 'Q()'}]})
+    case('an until changed and raised', edit(3, until='Global("B","GLOBAL",2)', timeout=9000), 'changed: steps[3]',
+         'timeout 6000 -> 9000')
+    case('a wait raised', edit(1, wait=2500), 'wait 500 -> 2500 ms')
+    case('a wait put before an expect', steps[:5] + [{'wait': 3000}] + steps[5:], 'new wait 3000 ms before')
+    case('a retry added', edit(4, retry=4000), 'retry 0 (default) -> 4000 ms')
+    case('an assert removed', edit(4, py='x = 3\nif x > 4:\n    raise ValueError(x)'), 'removed: steps[4] py assert')
+    case('an assert message reworded', edit(4, py=py['py'].replace('3, x', '3, "x is %d" % x')))
+    case('a raise narrowed', edit(4, py=py['py'].replace('x > 4', 'x > 40')), 'changed: steps[4] py if x > 4')
+    case('the scenario timeout raised', steps, 'scenario timeout 120 (default) -> 300 s', timeout=300)
+    store = [{'store': 'DSARROW', 'label': 'sells arrows'}, {'buy': 'DSARROW'}]
+    case('a store step removed', store[1:], 'removed: steps[0] {"store": "DSARROW"', old={'steps': store})
+    case('a store step without its item', [{'store': True, 'label': 'sells arrows'}] + store[1:],
+         'changed: steps[0] {"store": "DSARROW"', old={'steps': store})
+    with open(os.path.join(paths.SRC, 'GUIScripts', 'darksun', 'DSHarness.py'), encoding='utf-8') as f:
+        source = f.read()
+    kinds, strays = _harness_expect_kinds(source)
+    if kinds != EXPECT_KINDS or strays:
+        bad.append(f'EXPECT_KINDS: DSHarness.py also has {sorted(kinds - EXPECT_KINDS)}, has no '
+                   f'{sorted(EXPECT_KINDS - kinds)}; expectation Emits of no known step kind at lines {strays}')
+    probe = 'def RunStep(k):\n    if k == "brand_new":\n        Emit("expect", ok=True)\n    Emit("expect", ok=True)\n'
+    if _harness_expect_kinds(probe) != ({'brand_new'}, [4]):
+        bad.append(f'_harness_expect_kinds: a new kind or a stray Emit is missed: {_harness_expect_kinds(probe)}')
+    case('a negative test made of it', steps, 'changed: expect_fail null -> ', expect_fail='click')
+    path = 'tests/scenarios/{}_loosened_selftest.json'.format
+    text = json.dumps({'steps': steps}, indent=1)
+    old = _commit(base, {path('a'): text, path('b'): '{"steps": []}\n', path('c'): text, path('d'): text}, cwd)
+    new = _commit(old, {path('a'): json.dumps({'steps': steps[:5]}, indent=1), path('b'): None, path('c'): '{',
+                        path('d'): None, 'tests/scenarios/pilot/d_loosened_selftest.json': text + '\n',
+                        path('e'): '{"name": "a new scenario", "timeout": 900}\n'}, cwd)
+    got = loosened(old, new, cwd)
+    for want in (path('a') + ': removed: steps[5]', path('c') + ': not compared'):
+        if sum(ln.startswith(want) for ln in got) != 1:
+            bad.append(f'loosened, git: no {want!r} in {got}')
+    if len(got) != 4 or not any('whole scenario' in ln for ln in got) or not any('renamed from' in ln for ln in got):
+        bad.append(f'loosened, git: wanted 4 lines with a deletion and a rename, got {got}')
+    if loosened(old, old, cwd):
+        bad.append('loosened, git: lines without a change')
+    return bad
+
+
 def existing_scenario(cwd):
     """The first committed DS1 scenario of the suite (for the selftest)."""
     return next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
@@ -819,7 +1344,7 @@ def selftest():
                dict(good, key=key(vpilot, cwd)), has='verify_none: proven by', main=sbase)
     # scenario-fails-without-fix: a scenario the branch adds must fail on main's game (prove entry) and be in the gate receipt
     scp = 'tests/scenarios/receipt_selftest_new.json'
-    fails += _selftest_failures()
+    fails += _selftest_failures() + _loosened_selftest(cwd, base) + _evidence_selftest(cwd, sbase, translator, good)
     sc_text = '{"name": "receipt_selftest_new", "base_fails": {"the door opens": "main has no door"}, "steps": []}\n'
     added = _commit(vnone, {scp: sc_text}, cwd)
     blob = _git('rev-parse', f'{added}:{scp}', cwd=cwd).strip()
@@ -972,6 +1497,13 @@ def _cli(argv):
             else:
                 sys.exit(f'unknown argument: {argv[i]}\n' + __doc__)
         return report_flaky(days=days)
+    if argv and argv[0] == '--loosened' and len(argv) <= 2:
+        print('\n'.join(loosened('main', *(argv[1:] or ['HEAD']), cwd=paths.CHECKOUT)) or '(none found)')
+        return 0
+    if len(argv) == 2 and argv[0] == '--evidence':
+        import mainbuild
+        print(evidence(argv[1], [lay.name for lay in mainbuild.games()]))
+        return 0
     print(__doc__)
     return 2
 
