@@ -15,7 +15,7 @@
     {"until": "Global(\"DS1DECREE\",\"GLOBAL\",1)", "timeout": 5000},
     {"wait": 1000},
     {"expect": "Global(\"DS1DECREE\",\"GLOBAL\",1)", "label": "the start area's script ran the decree block once"},
-    {"log": "\\[TextScreen\\] movie DSDECREE ended", "label": "the key ended the movie (45 s long) within this scenario's time"},
+    {"log": "\\[TextScreen\\] movie DSDECREE ended after (1?\\d|2[0-4]) s", "label": "the key ended the movie early (under 25 s of its 45 s)"},
     {"py": "assert GemRB.GetVar('DSDECREE') == 1, 'GemRB did not find the movie'"},
     {"log": "Found 'DSDECREE\\.mve' in 'Movies'", "label": "the movie is in the game's movies folder"},
     {"log": "Found 'DSDECRES\\.wav' in 'Override'", "label": "mvesnd.2da names its music (GSEQ 27)"},

@@ -15,6 +15,8 @@
 #
 # Shown modal over pure black, auto-dismissing after 14 s (~1000 VGA retraces in DSUN.EXE), or sooner on
 # click / Esc / Enter. Closing unpauses the game so the calling script continues.
+import time
+
 import GemRB
 from GUIDefines import *
 
@@ -57,8 +59,9 @@ def PlayMovie(name, again=1):
 		import DSHarness
 		DSHarness.MovieStarts(name)
 	print("[TextScreen] movie %s" % name)
+	start = time.time()   # the time tells a key press from the film's own end (ds1_intro, ds1_decree)
 	GemRB.PlayMovie(name, again)
-	print("[TextScreen] movie %s ended" % name)
+	print("[TextScreen] movie %s ended after %d s" % (name, time.time() - start))
 
 
 def _Frames(name):
