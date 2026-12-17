@@ -237,17 +237,58 @@ def cycle_image(img: np.ndarray, first: int, count: int, step: int) -> np.ndarra
 def fire_cycle(img: np.ndarray) -> list:
     """The cycle of index images for one frame of a static sprite: [img] when it has no fire-ramp pixel,
     else one image per cycle_steps(FIRE_COUNT, FIRE_DELAY) frame."""
-    if not ((img >= FIRE_FIRST) & (img < FIRE_FIRST + FIRE_COUNT)).any():
+    return palette_cycle(img, [(FIRE_FIRST, FIRE_COUNT, FIRE_DELAY)])
+
+
+MAX_CYCLE_FRAMES, CYCLE_TOLERANCE = 60, 0.03    # frames in one static sprite loop; speed error allowed
+
+
+def common_timeline(ranges, max_frames: int = MAX_CYCLE_FRAMES) -> tuple:
+    """One loop of n frames for several (first, count, delay) ranges, each making a whole number of turns
+    in it (a BAM cycle plays every range at once). A range's own turn is count*delay*15/18.2 frames; n is
+    the shortest loop whose worst speed error is within CYCLE_TOLERANCE, else the loop of at most max_frames
+    with the least worst error. Returns (n, [turns per range]); a lone range keeps cycle_steps' own length."""
+    periods = [count * delay * ANIM_FPS / TICK_HZ for _f, count, delay in ranges]
+    if len(periods) == 1:
+        return max(1, round(periods[0])), [1]
+    best = None
+    for n in range(1, max_frames + 1):
+        turns = [max(1, round(n / p)) for p in periods]
+        err = max(abs(n / (t * p) - 1) for t, p in zip(turns, periods))
+        if err <= CYCLE_TOLERANCE:
+            return n, turns
+        if best is None or err < best[0] - 1e-9:
+            best = (err, n, turns)
+    return best[1], best[2]
+
+
+def palette_cycle(img: np.ndarray, ranges) -> list:
+    """The index images of one static sprite frame under DS1 palette cycling: one per frame of the common
+    timeline (common_timeline) of the (first, count, delay) ranges that turn and have a pixel in img;
+    [img] when none does. Frame k shows each range at step round(k*turns*count/n) mod count."""
+    live = [(f, c, d) for f, c, d in ranges if cycle_steps(c, d) and ((img >= f) & (img < f + c)).any()]
+    if not live:
         return [img]
-    return [cycle_image(img, FIRE_FIRST, FIRE_COUNT, s) for s in cycle_steps(FIRE_COUNT, FIRE_DELAY)]
+    n, turns = common_timeline(live)
+    out = []
+    for k in range(n):
+        lut = np.arange(256, dtype=np.uint8)
+        for (f, c, _d), t in zip(live, turns):
+            step = (2 * k * t * c + n) // (2 * n) % c
+            lut[f:f + c] = f + (np.arange(c) - step) % c
+        out.append(lut[img])
+    return out
 
 
 def static_bam(bmp_chunk: bytes, pal, anchor, frame=0, cycle=False) -> bytes:
-    """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: animate the fire ramp
-    (DS1; fire_cycle), every cycle then loops through the same fire frames."""
+    """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: True animates the fire
+    ramp, a list of (first, count, delay) ranges animates those (DS1: the placing region's area.cycles;
+    palette_cycle); every cycle then loops through the same frames."""
     f = dsimg.decode_object(bmp_chunk, frame)
     img, ax, ay = _frame(f, anchor=anchor)
-    frames = [(im, ax, ay) for im in (fire_cycle(img) if cycle else [img])]
+    if cycle is True:
+        cycle = [(FIRE_FIRST, FIRE_COUNT, FIRE_DELAY)]
+    frames = [(im, ax, ay) for im in (palette_cycle(img, cycle) if cycle else [img])]
     return F.write_bam(frames, [list(range(len(frames)))] * 48, pal)
 
 
