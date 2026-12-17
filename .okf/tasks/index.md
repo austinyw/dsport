@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1158 of 1758 tasks done (+16 done, +15 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1159 of 1758 tasks done (+17 done, +15 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Bound Codex workers and verifiers by model responses and list-price spend](codex-worker-limits.md) - User request after the first headless run. Enforce both limits with and without --once. (P2, M)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
@@ -635,6 +634,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Record the seven Codex integration tasks](codex-plan.md) - Record the seven Codex integration tasks for dsport. (P2, S)
 * [Detect Codex and test task restrictions](codex-session-support.md) - Detect Codex and test task restrictions for dsport. (P2, S)
 * [Report Codex token usage and available costs](codex-usage.md) - Report Codex token usage and available costs for dsport. (P2, S)
+* [Bound Codex workers and verifiers by model responses and list-price spend](codex-worker-limits.md) - User request after the first headless run. Enforce both limits with and without --once. (P2, M)
 * [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
 * [Verify signed worktrees and hidden game gates for both games](codex-workflow-check.md) - Verify signed worktrees and hidden game gates for both games for dsport. (P2, S)
 * [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
