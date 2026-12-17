@@ -3,7 +3,7 @@ type: task
 title: 'Flag removed expectations and increased timeouts in changed scenarios for verifier review.'
 description: 'Flag removed expectations and increased timeouts in changed scenarios for verifier review.'
 status: draft
-task_state: done
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M
@@ -27,3 +27,15 @@ Flag removed expectations and increased timeouts in changed scenarios for verifi
 - Not run: a live verifier session with the new prompt (this task's own verifier starts from main's `workers.py`).
 
 Process note: a mistyped shell command (`cat > "$TMPDIR/x"`) emptied `C:\Users\austi\AppData\Local\Temp\x`, a file created on 2026-11-24 that was not this task's. Its content is unknown and was not recovered; the empty file was left in place.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-17)
+
+Reasons: `EXPECT_KINDS` in tools/receipt.py omits the `store` step, which gemrb/GUIScripts/darksun/DSHarness.py:1647 defines as an expectation (it emits an `expect` event: a store is open and stocks the named item). Deleting that step from tests/scenarios/merchant_store.json, store_window.json or widescreen.json, or weakening its item, makes `scenario_loosened` return [], so the verifier is told "(none found)"; the "Loosened list" docs do not name this blind spot either. Add `store` to `EXPECT_KINDS`, add selftest cases for a removed and a changed `store` step, and ideally have the selftest compare `EXPECT_KINDS` with the step kinds for which DSHarness.py emits an expectation, so a new kind cannot be missed silently.
+
+- check-done-when: fail - both selftests and the 487-merge replay pass, but removing the `store` expectation step from merchant_store, store_window or widescreen gives an empty list, so removed expectations are not all flagged.
+- check-scenarios: n/a - `git diff main...HEAD --name-status -- tests` is empty, so no scenario is new or changed.
+- check-loosened: pass - the branch changes nothing under tests/, and `tools/receipt.py --loosened` prints "(none found)".
+- check-todo-delta: n/a - the branch changes only tools/receipt.py, tools/workers.py and .okf docs, with no translator or script patch.
+- check-followups: pass - the branch adds no task files; under .okf/tasks/ only its own task file and index.md are modified.
