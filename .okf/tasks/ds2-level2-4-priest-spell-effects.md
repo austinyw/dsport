@@ -3,7 +3,7 @@ type: task
 title: 'DS2: effects for the party books'' level 2-4 priest stubs'
 description: 'ds2-default-party-priest-books-higher gave Terrannus and Thy''rokh their captured level 2-4 priest books, but 22 of the new DS2 SPLs are castable stubs (spells.NONE): summons, conjured weapons, terrain and DS-only conditions.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_priest_level2_4_party, ds2_priest_level2_4_foes]
 parent: ds2-default-party-priest-books-higher
 priority: 6
@@ -50,4 +50,4 @@ Resolved 2026-12-17: merged main, kept both pitfalls entries.
 
 Reason: REFUSED conflict .okf/project/pitfalls.md REFUSED conflict .okf/tasks/index.md ds2-level2-4-priest-spell-effects: merge conflict in .okf/project/pitfalls.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
 
-Resolved 2026-12-17: merged main at c8f86679. The clash was only line endings beside this task's new pitfalls entry; both sides kept. Still to do: rebuild (main changed `tools/translate`), gate, finish.
+Resolved 2026-12-17: merged main at c8f86679. The clash was only line endings beside this task's new pitfalls entry; both sides kept. Merged main again at the final gate (index.md only).

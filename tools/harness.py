@@ -993,7 +993,8 @@ def log_errors(path, show_all=False):
     return c, tb
 
 
-RE_ATTACK = re.compile(r'\[Actor/DEBUG\]: Performattack for (.+?), target is: (.+)')
+# 0.9.5 logs the attack header on DEBUG, master on COMBAT (upstream f728a909a)
+RE_ATTACK = re.compile(r'\[Actor/(?:DEBUG|COMBAT)\]: Performattack for (.+?), target is: (.+)')
 RE_RESULT = re.compile(r'\[Attack/COMBAT\]: .*?\[([^\]]+)\]')
 RE_DAMAGE = re.compile(r'\[Actor/COMBAT\]: (\d+) (.+?) damage taken\.')
 RE_IMMUNE = re.compile(r'\[Actor/COMBAT\]: is immune to damage type (.+?) from (.+?)\.')

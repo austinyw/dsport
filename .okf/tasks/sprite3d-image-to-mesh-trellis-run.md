@@ -42,3 +42,9 @@ Done with Pixal3D multi-view (built into ComfyUI 0.48.0) instead of TRELLIS v1 (
 - **On the rig**: not usable yet. `mesh_to_figure.py` at 8000 faces tears and folds the limbs of both, because its bones sit at the scripted figure's joints. Follow-up: [sprite3d-thrikreen-mesh-rig](/tasks/sprite3d-thrikreen-mesh-rig.md).
 - **Licences**: in [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md). The kiln route still has no mesh to compare.
 - **No route-choice task filed**: the user asked for both models, so this route goes on.
+
+## Four more sheets tried (2026-12-17)
+Same scripts and settings, three views each; files in `work/review/sheet-to-mesh-test/` (`compare.png`: front, 3/4, left, back, right). Judged by eye.
+- **Good**: the ssurran (tail and sash right) and the human hermit (face, beard, clothes), both browner than the paintings.
+- **Broken**: the giant spider (the abdomen splits into a shell and a second body, pieces of leg float) and the bone bed (extra bone posts, the pillow and a post float).
+- **Likely cause, not tested**: the node assumes level cameras at 90 degrees and one scale, and those two sheets are painted from above. So this route suits standing figures; low creatures and furniture would need level side views.
