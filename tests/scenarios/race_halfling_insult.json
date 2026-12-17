@@ -24,6 +24,6 @@
     {"shot": "race_halfling_insult"},
     {"continue": true},
     {"wait": 300},
-    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",132001)", "label": "one page, then the end: 'Decency, I see, is too much to expect of a human.' (s132, its only transition; was s118 + ' human' + '.')"}
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",138001)", "label": "one page, then the end: 'Decency, I see, is too much to expect of a human.' (s138, its only transition; was s118 + ' human' + '.')"}
   ]
 }

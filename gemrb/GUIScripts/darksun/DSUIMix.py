@@ -43,6 +43,7 @@ WINDOW_IDS = {
 	"DSKEYS": 84,           # DSHotkeys' key list
 	"WIN_JRNL": 85,         # DSJournal
 	"WIN_LVLUP": 86,        # DSLevelUp
+	"WIN_NOTE": 87,         # DSNote
 }
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME = "DSUPFRM"
@@ -55,7 +56,9 @@ def PortraitFrameSize():
 	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
 UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
-              "DSLevelUp", "DSSpellbook", "DSHotkeys")   # DSHotkeys after DSActionBar: it binds the bar's F keys
+              "DSLevelUp", "DSSpellbook", "DSHotkeys", "DSLoot", "DSItemInfo", "DSNote")
+# DSHotkeys after DSActionBar: it binds the bar's F keys; DSNote after DSItemInfo: both wrap
+# InventoryCommon.UpdateItemDisplay, the paper first
 
 
 def Background(w, h, kind="stone"):
@@ -126,6 +129,58 @@ def LabelledBox(win, cid, box_cid, x, y, w, h, label):
 	btn.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
 	btn.SetText(label)
 	return btn
+
+
+def KeySink(win, cid):
+	"""For an always-open window in front that passes keys on to GameControl (SetEventProxy): a 0x0 button `cid`
+	that holds the window's key focus and passes every key, down and up, to GameControl. The window's own event
+	proxy forwards only key presses (Window::OnKeyPress); a release goes to the focused view, then to
+	Window::OnKeyRelease, which drops it. So an arrow key scrolled the view for good: GameControl kept
+	scrollKeysActive, and while it is set OnGlobalMouseMove ignores the mouse (screenMousePos frozen), so a
+	drag-select box stayed where the button went down (drag-select-box-frozen). A view with a proxy hands
+	both on (View::KeyPress / KeyRelease). A click focuses the clicked button: call KeyFocus after one."""
+	import GUICommon
+	sink = win.CreateButton(cid, 0, 0, 0, 0)
+	sink.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
+	sink.SetEventProxy(GUICommon.GameControl)
+	sink.Focus()
+	return sink
+
+
+def KeyFocus(alias, cid):
+	"""Give window `alias`'s key focus back to its KeySink `cid`."""
+	win = GemRB.GetView(alias)
+	sink = win and win.GetControl(cid)
+	if sink:
+		sink.Focus()
+
+
+SCROLLBAR = ("DSSCRL", [0, 1, 2, 3, 5, 4])  # storeui's scrollbar BAM: up, up pressed, down, down pressed, trough, slider
+SCROLLBAR_ID = 9100  # its id in the generic 'control' group (Main.py's SBGLOB took -1: a second -1 is a null ref)
+
+
+def TextArea(win, cid, x, y, w, h, font="NORMAL"):
+	"""A text area of `win` whose scrollbar (shown only while the text is longer than the area) is the
+	DS stone one (DSSCRL) rather than the demo's SCRLBAR1. -> the text area.
+	A script-made TextArea's ScrollView clones the scrollbar aliased SBGLOB (Main.py; ScrollView::SetVScroll)
+	when it is built, and Python cannot attach a scrollbar later (TextArea::SetScrollbar is CHU-only). So
+	SBGLOB points at a DS template while the area is built, then back at the demo's (both keep a second
+	alias, DSSBDEMO / DSSBGLOB, so either can be re-aliased)."""
+	demo = GemRB.GetView("DSSBDEMO") or GemRB.GetView("SBGLOB")
+	ds = GemRB.GetView("DSSBGLOB")
+	if not ds and GemRB.HasResource(SCROLLBAR[0], RES_BAM):
+		ds = GemRB.CreateView(SCROLLBAR_ID, IE_GUI_SCROLLBAR, {'x': 0, 'y': 0, 'w': 20, 'h': 0}, SCROLLBAR)
+		ds.AddAlias("DSSBGLOB")
+	if not ds:
+		print("[DSUIMix] no scrollbar %s" % SCROLLBAR[0])
+	if ds and demo and not GemRB.GetView("DSSBDEMO"):
+		demo.AddAlias("DSSBDEMO")
+	if ds:
+		ds.AddAlias("SBGLOB", 0, True)
+	ta = win.CreateTextArea(cid, x, y, w, h, font)
+	if ds and demo:
+		GemRB.GetView("DSSBDEMO").AddAlias("SBGLOB", 0, True)
+	return ta
 
 
 def Install():

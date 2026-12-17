@@ -1,0 +1,106 @@
+{
+  "name": "carry_refusal",
+  "about": "DS1 refuses an item move that would take the receiving PC's load above their STR max press, with 'Too heavy a load to carry' (DSUN.EXE module 24, DGROUP 0x19b0; task ds-carry-refusal). DSCarry.py wraps GemRB.DragItem/DropDraggedItem with that check (weights from dscarry.2da). Player1 (STR 10, max press 115 lb) gets a 95 lb load (DI01022 75 lb + DI01036 20 lb); Player2 holds DI01022 in inventory its first inventory slot 22 (WIN_INV control 30) and DI01036 in slot 23 (control 31). All moves are real clicks: a double click on Player2's portrait opens the inventory on Player2, a click on the heavy item picks it up (InventoryCommon.OnDragItem), a click on Player1's portrait in the portrait column drops it on Player1 (DSPortraitColumn.DropItem -> InventoryCommon.OnDropItemToPC): refused, the message window shows the message, the item stays on the cursor and a click on its slot puts it back. The light item (95 + 20 = 115, at the limit) given the same way is accepted.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1464,
+      456
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 30,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "py": "from ie_stats import *\nassert GemRB.GetPartySize() >= 2, 'need Player2'\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nw0 = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nassert w0 == 0, ('Player1 starts loaded', w0)\nGemRB.SetVar('CarryW0', w0)\nimport DSCarry\nassert DSCarry.ItemWeight({'ItemResRef': 'DI01022', 'Usages0': 1}) == 75, 'dscarry.2da weight of DI01022'\nassert DSCarry.ItemWeight({'ItemResRef': 'DI01036', 'Usages0': 1}) == 20, 'dscarry.2da weight of DI01036'\nassert DSCarry._message >= 0 and GemRB.GetString(DSCarry._message) == 'Too heavy a load to carry', ('message strref', DSCarry._message)\nGemRB.CreateItem(1, 'DI01022')\nGemRB.CreateItem(1, 'DI01036')\nGemRB.CreateItem(2, 'DI01022')\nGemRB.CreateItem(2, 'DI01036')",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nw = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nprint('Player1 load', w, 'limit', GemRB.GetMaxEncumbrance(1))\nassert GemRB.GetMaxEncumbrance(1) == 115 and w == w0 + 95, ('load', w0, w)\nassert slot(2, 22) == 'DI01022' and slot(2, 23) == 'DI01036', ('Player2 items', [(s, slot(2, s)) for s in range(22, 38)])\nGemRB.SetVar('CarryRefused', len(DSCarry.Refused))",
+      "time": 300
+    },
+    {
+      "press": [
+        "PORTWIN",
+        1
+      ],
+      "double": true,
+      "time": 1200
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_INV'), 'no inventory window'\nassert GemRB.GameGetSelectedPCSingle() == 2, GemRB.GameGetSelectedPCSingle()",
+      "retry": 3000
+    },
+    {
+      "press": [
+        "WIN_INV",
+        30
+      ],
+      "time": 500
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert GemRB.IsDraggingItem(), 'click on the heavy item did not pick it up'\nassert slot(0, 0) == 'DI01022', slot(0, 0)"
+    },
+    {
+      "press": [
+        "PORTWIN",
+        0
+      ],
+      "time": 800
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert GemRB.IsDraggingItem(), 'heavy item was not refused'\nn = GemRB.GetVar('CarryRefused')\nassert len(DSCarry.Refused) == n + 1 and DSCarry.Refused[-1][:2] == (1, 'DI01022'), DSCarry.Refused\nassert GemRB.GetPlayerStat(1, IE_ENCUMBRANCE) == w0 + 95, 'Player1 load changed'\nt = GemRB.GetView('MsgSys').QueryText()\nprint('MsgSys text', repr(t))\nassert 'Too heavy a load to carry' in t, t"
+    },
+    {
+      "log": "\\[DSPortraitColumn\\] drop on PC 1",
+      "label": "the click on Player1's portrait dropped the item there"
+    },
+    {
+      "log": "\\[DSCarry\\] Player1 refuses DI01022: load 95 \\+ 75 lb > 115",
+      "label": "DSCarry refused the heavy item"
+    },
+    {
+      "shot": "carry_refusal_message",
+      "label": "the inventory on Player2 after the refused drop: 'Too heavy a load to carry' in the message window at the bottom left, its end hidden under the inventory panel (follow-up ds1-inventory-covers-messages); a dummy run draws no cursor item"
+    },
+    {
+      "press": [
+        "WIN_INV",
+        30
+      ],
+      "time": 500
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert not GemRB.IsDraggingItem(), 'the heavy item did not go back'\nassert slot(2, 22) == 'DI01022', 'heavy item lost'\nGemRB.SetVar('CarryRefused', len(DSCarry.Refused))"
+    },
+    {
+      "press": [
+        "WIN_INV",
+        31
+      ],
+      "time": 500
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert GemRB.IsDraggingItem() and slot(0, 0) == 'DI01036', 'click on the light item did not pick it up'"
+    },
+    {
+      "press": [
+        "PORTWIN",
+        0
+      ],
+      "time": 800
+    },
+    {
+      "py": "from ie_stats import *\nimport DSCarry\nw0 = GemRB.GetVar('CarryW0')\nslot = lambda pc, s: (GemRB.GetSlotItem(pc, s) or {}).get('ItemResRef', '').upper()\nassert not GemRB.IsDraggingItem(), 'light item was refused'\nassert len(DSCarry.Refused) == GemRB.GetVar('CarryRefused'), DSCarry.Refused\nassert not slot(2, 23), 'Player2 still has the light item'\nw = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nassert w == w0 + 115, ('load after the light item', w)\nprint('light accepted, load', w0 + 95, '->', w)\nprint('carry refusal ok')"
+    },
+    {
+      "no_log": "Traceback",
+      "label": "no Python error"
+    }
+  ]
+}

@@ -43,7 +43,10 @@ def SetTalkRange():
 def EnterGame():
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
-	GemRB.GameSetProtagonistMode(1)
+	# game over only when the whole party is dead (mode 2): DS1 and DS2 have no protagonist, the player picks
+	# any PC as leader (manuals, "Choose party leader") and a dead PC is raised (CON caps raises); mode 1
+	# ended the game on Player1's death alone (task ds-party-death-screen)
+	GemRB.GameSetProtagonistMode(2)
 	# jog by default (user idea .okf/ideas/jog-by-default.md: walking is painfully slow). Interface::LoadGame creates the
 	# GameControl (whose constructor copies "Always Run" into its own AlwaysRun flag) *before* it calls EnterGame, so a
 	# SetVar here alone changes nothing; the fresh GameControl holds the var's value, and toggling flips both to jog.
@@ -61,6 +64,10 @@ def EnterGame():
 
 	import DSEscGuard
 	DSEscGuard.Install()
+
+	# the party death screen (GUIWORLD.DeathWindowEnd; the stock one needs a window 17 the port has not)
+	import DSDeathScreen
+	DSDeathScreen.Install()
 
 	# the UI-mix windows (task art-ui-panels): each UI module that exists installs itself
 	import DSUIMix
@@ -85,6 +92,10 @@ def EnterGame():
 	# weapon breakage on Hard and Hideous: wood, bone, stone and obsidian melee weapons (difficulty-gear-degradation-build)
 	import DSWeaponBreak
 	DSWeaponBreak.Install()
+
+	# DS1 carry limit: a move that would take a PC's load above their STR max press is refused (ds-carry-refusal)
+	import DSCarry
+	DSCarry.Install()
 
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness

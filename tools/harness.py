@@ -1252,8 +1252,12 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                        if m.group(1).lower() != m.group(2).lower()})
     manual = sc.get('manual')   # no done event is expected: the user closed the game
     ready = any(e['ev'] == 'ready' for e in events)
+    # "expect_fail": a regex; a negative test of a harness step's own failure message (harness_click_unseen): it
+    # passes only when there are step fails and every one matches it
+    xfail = sc.get('expect_fail')
+    fails_ok = (bool(fails) and all(re.search(xfail, e.get('msg', '')) for e in fails)) if xfail else not fails
     ok = ((ready if manual else done and done['reason'] == 'steps done') and all(e['ok'] for e in expects)
-          and not fails and not untils and not id_clash
+          and fails_ok and not untils and not id_clash
           # "expect_trace_mismatch": a negative test of the trace check itself; it passes only on a mismatch
           and bool(trace_bad) == bool(sc.get('expect_trace_mismatch')))
     if done:
@@ -1474,6 +1478,15 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
         lines = text.splitlines()
         bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
         print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
+    if still_non_q:   # a fail from a seeded Stage A older than the fork is no main regression
+        try:
+            import buildstamp
+            stale_lines = buildstamp.seed_gap_lines([r[0] for _, r in still_non_q], lay=LAY)[0]
+        except Exception as e:   # noqa: BLE001 - only a hint
+            stale_lines = [f'(seed gap check failed: {e})']
+        if stale_lines:
+            print('\n' + '\n'.join(stale_lines) + f'\n  rebuild Stage A ({"build_ds2.py" if LAY is paths.DS2 else "build_game.py"} '
+                  'ab) and rerun before calling it a regression (session.py gate does this itself)')
     return 1 if still_non_q else 0
 
 

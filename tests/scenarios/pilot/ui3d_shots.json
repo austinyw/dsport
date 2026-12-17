@@ -1,0 +1,26 @@
+{
+  "name": "ui3d_shots",
+  "about": "Pilot shots for task ui3d-panels (not a suite test): the start menu (stone buttons), an inventory and a dialog (the stone message panel), DS1. Run before and after the 3D-rendered UI art (tools/ui3d.py) to compare.",
+  "covers_existing": "review shots of the UI art, not a test",
+  "start": {
+    "area": "D1RG2B",
+    "pos": [1440, 1000],
+    "globals": {"GF612": 1, "GF611": 0, "L168F07": 0, "TL31": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 600},
+    {"shot": "ui3d_menu", "label": "the start menu: four stone buttons under the title card"},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 500},
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 1500},
+    {"shot": "ui3d_inventory", "label": "the inventory window"},
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
+    {"talk": "DS31"},
+    {"shot": "ui3d_dialog", "label": "Cragg's dialog in the stone message panel, with the continue button"}
+  ]
+}

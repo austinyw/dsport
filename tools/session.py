@@ -20,6 +20,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
+                     A fail of a scenario main changed with a Stage A input after a seeded Stage A
+                     (buildstamp.seed_gap) rebuilds that game's Stage A (ab) once and gates it again.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
@@ -634,11 +636,34 @@ def gate(args):
         cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--gate', slug] + ([] if g == 'ds1' else ['--' + g])
         print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
         if subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+            hit = _seed_gap_failed(lays[g])
+            if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
+                print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
+                      f'rebuilding Stage A ({_build_cmd(lays[g])} ab) and running the gate again', flush=True)
+                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab'],
+                                  cwd=paths.CHECKOUT).returncode:
+                    failed.append(f'{g} build')
+                    continue
+                print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
+                if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+                    continue
             failed.append(g)
     if failed:
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
     print(f'GATE {slug}: passed for {", ".join(games)}')
     finish_precheck(slug)
+
+
+def _seed_gap_failed(lay):
+    """The scenarios the last gate receipt of `lay` failed that buildstamp.seed_gap lists (main changed them with a
+    Stage A input after the seeded Stage A); [] when none, not seeded, or no receipt."""
+    import buildstamp
+    import receipt
+    try:
+        failed = json.load(open(receipt.receipt_file(lay.name), encoding='utf-8')).get('failed', [])
+    except (OSError, ValueError):
+        return []
+    return buildstamp.seed_gap_lines(failed, lay=lay)[1]
 
 
 def finish_precheck(slug):
@@ -926,6 +951,8 @@ def resume(claims, slug, now, why):
     print(f'VENV {paths.VENV}')
     print_build_need(claims[slug].get('touches', []), slug in okf_tasks.load())
     print_read_first(slug)
+    # the worktree's copy: it may hold the earlier session's progress
+    print_task_brief(paths.local_path(claims[slug]['worktree']), slug)
 
 
 def status(args):
