@@ -3,7 +3,7 @@ type: task
 title: 'Region palette cycles in static actor sprites'
 description: 'Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: palette-cycling-224-239
 priority: 8
 size: M
@@ -38,3 +38,5 @@ The work is committed and `--prove` passed, but the suite gate could not finish 
 - Combined ranges cannot always be exact: 8 colours delay 2 (13.19 frames) with 9 colours delay 2 (14.84) is best at 14 frames (6 % off each way) within 60 frames; region 39's own pair lands at 17 frames.
 - **Serial Stage B dropped every palette-cycle animation** (found by the gate, fixed here): `areasrc.compile_dir`'s no-pool path (taken since build-pool-commit-cap whenever `pool_workers` falls to 1 under low free commit) built areas with `load()` and never called `cycle_animations`, so `fire_palette_cycle` failed (`DI13EPOE` missing; override 5797 files against main's 15149). Both paths now run `_compile_area_job`.
 - GemRB does play the static actor's loop (it is the actor: `DestroySelf` on DS1364 removes the bridge from the shot); a shot pair about one loop apart looks frozen (pitfalls.md, the shot-spacing line).
+
+**Resolved (2026-12-17):** after merging main (the fire-frame anchor and `build_toggled` in `actors.py` now pass the region's cycles too), `harness.py --prove actor_region_palette_cycle` OK (main FAIL, this build PASS) and the DS1 and DS2 gates passed with the finish precheck, so the open question above is settled.
