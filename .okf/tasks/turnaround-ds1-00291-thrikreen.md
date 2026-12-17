@@ -30,4 +30,4 @@ generated:
 - `art/turnaround_sheets/ds1_00291_thrikreen.jpg` exists and passes visual inspection against `00291_0..2.png` and `@dark_fantasy_oil`.
 
 ## Result
-- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-01), 2720x1530, four views, checked against the sprite. The user keeps two versions: `ds1_00291_thrikreen_stocky.jpg` (hands on all four arms, like the sprite) and `ds1_00291_thrikreen_slim.jpg` (mantis-like, scythe upper arms). Known flaw in the slim one: its profile view shows a hand, not a scythe, on the upper arm, so fix that view before 3D reconstruction.
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-01), 2720x1530, four views, checked against the sprite. The user keeps two versions: `ds1_00291_thrikreen_stocky.jpg` (hands on all four arms, like the sprite) and `ds1_00291_thrikreen_slim.jpg` (thin, long-necked and mantis-like, upper arms raised; the first version's scythe arms did not match its profile view, so the user replaced it with one that has clawed hands on all four arms in every view).
