@@ -111,8 +111,9 @@ class Meter:
             return 'missing live usage'
 
 
-def supervise(proc, prompt, out, turns, budget, role, log):
-    """Bound one exec process. Never accept a partial result as a verifier verdict."""
+def supervise(proc, prompt, out, turns, budget, role, log, progress=None):
+    """Bound one exec process. Never accept a partial result as a verifier verdict.
+    PROGRESS(responses, usd) gets each live sample."""
     meter = Meter(out, turns, budget)
     reason = None
     try:
@@ -123,6 +124,8 @@ def supervise(proc, prompt, out, turns, budget, role, log):
                 prompt = None
             final = proc.poll() is not None
             reason = meter.sample(final)
+            if progress:
+                progress(len(meter.seen), meter.cost)
             if reason or final:
                 break
     except Exception as exc:
