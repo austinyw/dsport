@@ -3,7 +3,7 @@ type: task
 title: 'Document cache keys, invalidation and equivalence requirements before implementation.'
 description: 'Document cache keys, invalidation and equivalence requirements before implementation.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

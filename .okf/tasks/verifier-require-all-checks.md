@@ -3,7 +3,7 @@ type: task
 title: '.okf/project/task-workflow.md'
 description: '.okf/project/task-workflow.md'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 1
 size: S

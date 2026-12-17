@@ -3,7 +3,7 @@ type: task
 title: 'Record durable phase heartbeats and meaningful progress timestamps for active workers.'
 description: 'Record durable phase heartbeats and meaningful progress timestamps for active workers.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

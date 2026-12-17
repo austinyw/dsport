@@ -3,7 +3,7 @@ type: task
 title: 'Flag removed expectations and increased timeouts in changed scenarios for verifier review.'
 description: 'Flag removed expectations and increased timeouts in changed scenarios for verifier review.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

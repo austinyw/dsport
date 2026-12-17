@@ -3,7 +3,7 @@ type: task
 title: 'Validate required reads, task fields and worktree setup before starting model session.'
 description: 'Validate required reads, task fields and worktree setup before starting model session.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

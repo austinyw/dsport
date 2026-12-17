@@ -3,7 +3,7 @@ type: task
 title: 'Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.'
 description: 'Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: L

@@ -3,7 +3,7 @@ type: task
 title: 'Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour'
 description: 'Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 1
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Build a live status command showing task, phase, wait reason, usage, builds and tests for every work'
 description: 'Build a live status command showing task, phase, wait reason, usage, builds and tests for every worker.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 1
 size: M

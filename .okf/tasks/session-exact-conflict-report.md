@@ -3,7 +3,7 @@ type: task
 title: 'Report the specific conflicting task and overlapping paths.'
 description: 'Report the specific conflicting task and overlapping paths.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: S

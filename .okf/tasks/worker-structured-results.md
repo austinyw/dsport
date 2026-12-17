@@ -3,7 +3,7 @@ type: task
 title: 'Use structured worker result output and validate it before routing outcomes.'
 description: 'Use structured worker result output and validate it before routing outcomes.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Compare incremental and clean generated outputs before incremental results can satisfy gates.'
 description: 'Compare incremental and clean generated outputs before incremental results can satisfy gates.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: L

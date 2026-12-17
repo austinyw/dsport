@@ -3,7 +3,7 @@ type: task
 title: 'Bind proof receipts to game, test driver, scenario and build identities.'
 description: 'Bind proof receipts to game, test driver, scenario and build identities.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

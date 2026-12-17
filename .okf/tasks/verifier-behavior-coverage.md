@@ -3,7 +3,7 @@ type: task
 title: 'Require verifier to assess whether scenarios exercise player-visible behavior.'
 description: 'Require verifier to assess whether scenarios exercise player-visible behavior.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 3
 size: M

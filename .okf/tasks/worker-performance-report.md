@@ -3,7 +3,7 @@ type: task
 title: 'Report task duration, retries, verification results, build time and model usage trends.'
 description: 'Report task duration, retries, verification results, build time and model usage trends.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 3
 size: M

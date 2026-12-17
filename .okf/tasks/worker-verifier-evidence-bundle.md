@@ -3,7 +3,7 @@ type: task
 title: 'Give verifier machine-collected build identity, scenario reports, diffs and gate receipts.'
 description: 'Give verifier machine-collected build identity, scenario reports, diffs and gate receipts.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M
