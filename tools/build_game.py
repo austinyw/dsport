@@ -318,6 +318,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             print(f'  dialogs: {dict(tstats)}')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            if ctx.dialog_cache:
+                print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
