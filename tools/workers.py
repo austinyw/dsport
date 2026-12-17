@@ -6,6 +6,7 @@ Usage (from the main checkout, in a plain PowerShell window, not inside a Claude
   Codex uses the priced model in codex_limits.py and workspace-write sandbox.
   --max-turns N  response limit per Claude or Codex session (default 220)
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
+  .venv/Scripts/python.exe tools/worker_status.py [--watch]   what every worker is doing now
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
 `needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, run
@@ -44,7 +45,8 @@ SESSION.md, keeps its worktree, runs `session.py park <slug>` (WIP commit, claim
 `outcome: parked` (logged PARKED); the next `session.py start` resumes a parked task first. Ctrl+C kills the
 running sessions at once: their claims and SESSION.md stay, and a later `start` adopts them after 2 h idle.
 Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
-is the result) and work/worker-logs/summary.log.
+is the result), work/worker-logs/summary.log and phases-<start>-<pid>.log (each worker's phases, heartbeats and
+last progress, kept after the run: worker_status.py --history).
 """
 import json
 import math
@@ -60,6 +62,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import codex_limits  # noqa: E402
+import worker_status  # noqa: E402
 
 MAIN = paths.MAIN
 LOGS = os.path.join(MAIN, 'work', 'worker-logs')
@@ -137,7 +140,8 @@ worktree root, send long output to a file under build/ and read its tail. On a f
 
 Answer each check with evidence you produced yourself (the command you ran and the tail of its output), not the
 author's notes or receipts:
-- done-when: every "Done when" line of the task is met, shown by a run you made.
+- done-when: every "Done when" line of the task is met, shown by a run you made. Never `n/a`: a task without
+  such lines is judged by its title, description and Result.
 - scenarios: each new or changed scenario (tests/scenarios/) exercises the changed path the way a player or
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
@@ -157,7 +161,7 @@ Suite receipts in build/ (the author's, for orientation only):
 {receipts}
 
 End with exactly these seven lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
-evidence), nothing after them:
+evidence), nothing after them. A pass is merged only with all five check lines present and none of them `fail`:
 check-done-when: ...
 check-scenarios: ...
 check-loosened: ...
@@ -193,6 +197,7 @@ NAP_S = 5               # waits poll the stop file this often
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
 DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
+_board = worker_status.Board()          # what tools/worker_status.py shows
 _accounting_failed = threading.Event()
 _permission_failed = threading.Event()
 PERMISSION_EXIT = 77
@@ -272,7 +277,10 @@ def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
     before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
     every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
     NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
-    _launch_lock.acquire()
+    if not _launch_lock.acquire(blocking=False):
+        _board.set('waiting', 'for another worker to claim its task')
+        _launch_lock.acquire()
+    _board.set('looking for a task')
     try:
         free, why, slug = check()
         before = claim(slug) if free and slug else None
@@ -484,13 +492,15 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
+        _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
         done = threading.Event()
         threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
         try:
             if backend == 'codex':
-                rc = codex_limits.supervise(p, prompt, out, MAX_TURNS, budget, role, log)
+                rc = codex_limits.supervise(p, prompt, out, MAX_TURNS, budget, role, log,
+                                             lambda n, usd: _board.update(responses=n, usd=usd))
                 if rc == codex_limits.ACCOUNTING_EXIT:
                     _accounting_failed.set()
                     log('Codex accounting unavailable. No further sessions will start in this supervisor.')
@@ -524,6 +534,7 @@ def launch_gemini(prompt, out, cwd):
     with open(out, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(['wsl.exe', '-e', 'bash', '-lc', cmd], cwd=cwd, stdin=subprocess.PIPE, stdout=f,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
         done = threading.Event()
@@ -617,6 +628,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     t0 = time.time()
     if backend == 'codex':
         prompt = codex_prompt(prompt)
+    _board.set('working', log=out, slug=task)
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
     if rc == PERMISSION_EXIT and _permission_failed.is_set():
         return False, False, False
@@ -894,11 +906,32 @@ def record_fail(wt, slug, reasons, checks):
     return state
 
 
+def require_checks(verdict, fields):
+    """(verdict, note) after holding a verifier's `pass` to its own checklist (verifier-require-all-checks). A
+    check that says fail makes it a `fail`. A check that is missing, has no pass/fail/n/a status, or is n/a for
+    done-when makes it '' (no verdict: the verifier's slip, not the author's). A `fail` verdict stands as it is."""
+    if verdict != 'pass':
+        return verdict, ''
+    failed, unanswered = [], []
+    for k in VERIFY_CHECKS:
+        m = re.match(r'[`*]*(pass|fail|n/a)(?!\w)', fields.get(k, ''), re.I)
+        status = m.group(1).lower() if m else ''
+        if status == 'fail':
+            failed.append(k)
+        elif not status or (status == 'n/a' and k == 'check-done-when'):
+            unanswered.append(k)
+    if failed:
+        return 'fail', 'verdict was pass, but failed: ' + '; '.join(f'{k}: {fields[k]}' for k in failed)
+    if unanswered:
+        return '', 'verdict was pass, but unanswered: ' + ', '.join(unanswered)
+    return 'pass', ''
+
+
 def verify(wid, claude, slug, model, budget, kind='claude'):
-    """Run a fresh verifier session in SLUG's worktree. Pass: session.py finish merges it. Fail (or finish
-    refusing): the reasons go into the task file (open, or needs-user after VERIFY_FAILS) and the worktree and
-    claim stay, so a later start resumes it as an orphan. Return False only when the verifier run itself failed (no
-    verdict), so the worker backs off as after any failed run."""
+    """Run a fresh verifier session in SLUG's worktree. Pass (held to its checklist by require_checks):
+    session.py finish merges it. Fail (or finish refusing): the reasons go into the task file (open, or needs-user
+    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return False only
+    when the verifier run itself failed (no accepted verdict), so the worker backs off as after any failed run."""
     c = claim_of(slug)
     if not c:
         log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
@@ -916,6 +949,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     except OSError as e:
         log(f'w{wid} VERIFY-ERROR {slug}: {e}')
         return False
+    _board.set('verifying', log=out, slug=slug)
     if kind == 'gemini':
         rc = launch_gemini(prompt, out, wt)
     else:
@@ -943,17 +977,23 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         # a crash or a limit is no judgement: the task stays as it is; a later start resumes it as an orphan
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}); task left as is  ({out})')
         return False
+    verdict, note = require_checks(verdict, f)
+    if not verdict:
+        log(f'w{wid} VERIFY-ERROR {slug} {cost}: {note}; not merged, task left as is  ({out})')
+        return False
     checks = {k: f[k] for k in VERIFY_CHECKS if k in f}
-    reasons = f.get('reasons') or 'no reasons given'
+    reasons = f'[workers.py: {note}]' if note else f.get('reasons') or 'no reasons given'
     dirty = _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.split()
     if dirty:
         verdict = 'fail'
         reasons += f' [workers.py: the verifier left tracked files changed: {" ".join(dirty)[:200]}]'
     if verdict == 'pass':
+        _board.set('merging', 'for session.py finish', log=out, slug=slug)
         rc_f, out_f = _default_run_finish(slug)
         if rc_f == 0:
             log(f'w{wid} VERIFIED {slug} {cost}: merged  ({out})')
             return True
+        _board.set('gating again', 'for the checks finish asked for', log=out, slug=slug)
         _, ok = handle_finish_refusal(wid, slug, wt, cost, out, out_f)
         return ok
     try:
@@ -967,14 +1007,23 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
 
 
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
-    if _permission_failed.wait(20 * (wid - 1)):
-        return
+    _board.start_worker(wid)
+    _board.set('waiting', 'for its staggered start', until=time.time() + 20 * (wid - 1))
+    try:
+        if not _permission_failed.wait(20 * (wid - 1)):
+            work_loop(wid, claude, idle, once, task, model, budget, verifier, backend)
+    finally:
+        _board.set('stopped')
+
+
+def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
                 return
+            _board.set('waiting', 'for the 5-hour limit to reset', until=_limit_until)
             nap(hold)
             continue
         if task:
@@ -987,6 +1036,7 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
                 log(f'w{wid} idle: {res[0]}')
                 if once:
                     return
+                _board.set('idle', res[0], until=time.time() + idle * 60)
                 nap(idle * 60)
                 continue
             ok, none, limited = res
@@ -1000,8 +1050,10 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
         if fails:
             wait = backoff_min(fails)
             log(f'w{wid} failed {fails}x in a row: waiting {wait} min')
+            _board.set('backing off', f'after {fails} failed run(s)', until=time.time() + wait * 60)
             nap(wait * 60)
         elif none:
+            _board.set('idle', 'the session found no task to claim', until=time.time() + idle * 60)
             nap(idle * 60)
     log(f'w{wid} stopped')
 
@@ -1062,6 +1114,34 @@ def selftest():
             'reasons: the scenario sets X then expects X: {x}']
     f = fields_of(text, VERIFY_CHECKS + ('verdict', 'reasons'))
     assert f['verdict'] == 'FAIL' and f['check-done-when'].startswith('fail') and f['reasons'].endswith('{x}'), f
+    # verifier-require-all-checks: verify() merges a pass only with every check answered and none failed
+    good = {k: 'pass - ran it' for k in VERIFY_CHECKS}
+    good['check-scenarios'] = good['check-todo-delta'] = 'n/a - none'
+    for change, verdict, want in (
+            ({}, 'pass', 'merged'),
+            ({'check-loosened': '`PASS` - ok'}, 'pass', 'merged'),
+            ({'check-followups': None}, 'pass', 'error'),
+            ({k: None for k in VERIFY_CHECKS}, 'pass', 'error'),
+            ({'check-loosened': 'passable'}, 'pass', 'error'),
+            ({'check-loosened': ''}, 'pass', 'error'),
+            ({'check-done-when': 'n/a - no such line'}, 'pass', 'error'),
+            ({'check-loosened': 'fail - wait raised'}, 'pass', 'recorded'),
+            ({'check-loosened': 'fail - wait raised', 'check-followups': None}, 'pass', 'recorded'),
+            ({'check-followups': None}, 'fail', 'recorded')):
+        lines = [f'{k}: {v}' for k, v in {**good, **change}.items() if v is not None]
+        answer = '\n'.join(lines + [f'verdict: {verdict}', 'reasons: none'])
+        did, logs = [], []
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                globals(), LOGS=tmp, log=logs.append, claim_of=lambda s: {'worktree': tmp},
+                flip_done_state=lambda *a: None, verify_prompt=lambda *a: '', launch=lambda *a, **k: 0,
+                note_limit=lambda o: None, final_result=lambda o: {'result': answer},
+                _git=lambda *a: subprocess.CompletedProcess(a, 0, '', ''),
+                _default_run_finish=lambda s: (did.append('merged') or 0, ''),
+                record_fail=lambda wt, s, reasons, checks: did.append('recorded') or 'open'):
+            ok = verify(1, None, 't', MODEL, BUDGET)
+        assert (did, ok) == (([], False) if want == 'error' else ([want], True)), (change, verdict, did, logs)
+        assert want != 'error' or 'VERIFY-ERROR' in logs[-1] and 'unanswered' in logs[-1], logs
+        assert 'loosened' not in str(change) or want != 'recorded' or 'wait raised' in logs[-1], logs
     with tempfile.TemporaryDirectory() as wt:
         os.makedirs(os.path.join(wt, '.okf', 'tasks'))
         p = os.path.join(wt, '.okf', 'tasks', 'smoke.md')
@@ -1325,19 +1405,28 @@ def main(args):
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
+    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget)
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]
     for t in threads:
         t.start()
     try:
+        beat = sampled = 0.0
         while any(t.is_alive() for t in threads):
+            if time.time() - sampled >= worker_status.SAMPLE_S:
+                _board.track()
+                sampled = time.time()
+            if time.time() - beat >= worker_status.BEAT_S:
+                _board.beat()
+                beat = time.time()
             time.sleep(1)
     except KeyboardInterrupt:
         with _lock:
             for p in _procs:
                 p.kill()
         log('interrupted: running sessions killed (their claims are adopted later as orphans)')
+    _board.close()
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     if _permission_failed.is_set():
         sys.exit(PERMISSION_EXIT)
