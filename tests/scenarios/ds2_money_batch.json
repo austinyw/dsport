@@ -39,6 +39,8 @@
     {"continue": true, "label": "Excellent. I will begin immediately."},
     {"say": "Goodbye"},
     {"continue": true},
-    {"until": "PartyGold(0)", "timeout": 10000, "label": "the whole batch price is paid"}
+    {"until": "PartyGold(0)", "timeout": 10000, "label": "the whole batch price is paid"},
+    {"expect": "Global(\"GN112\",\"GLOBAL\",1)", "label": "gnum[112]: the order is potion 1, healing (229@0x145c, a runtime copy)"},
+    {"expect": "Global(\"GN113\",\"GLOBAL\",192)", "label": "gnum[113]: ready in 8 * 24 hours (229@0x1454)"}
   ]
 }
