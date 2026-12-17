@@ -44,3 +44,11 @@ The comparison sheet exists, with the time and licence of each route, and a shor
 ## Update (2026-12-17)
 - The ComfyUI concept sheets kept the mannequin look at every setting. Better input for question 2: `art/turnaround_sheets/ds1_00291_thrikreen_stocky.jpg` (hands on all four arms, like the sprite) or `ds1_00291_thrikreen_slim.jpg`. The user still has to pick one.
 - Question 1 is still open: `ComfyUI\custom_nodes` has no image-to-3D node pack (checked today).
+
+## User answer and tool check (2026-12-17)
+- **Concept (question 2, answered)**: both thri-kreens, as two separate models for different uses; `ds1_00291_thrikreen_stocky.jpg` is the default, `ds1_00291_thrikreen_slim.jpg` the second.
+- **Tool (question 1)**: the user allowed installing TRELLIS v1. Found before installing: ComfyUI 0.48.0 has TRELLIS.2 and Pixal3D nodes built in (`comfy_extras/nodes_trellis2.py`), so they need model files only. `Pixal3DMultiViewConditioning` takes front, left, back and right views, and the stock template `3d_pixal3d_multi_views` starts from a four-view turnaround sheet.
+- **Download for it** (Comfy-Org/Pixal3D on Hugging Face): `pixal3d_multiview_int8_convrot` 5.58 GB, `dino_v3_L_naf_fp32` 1.22 GB, `trellis_2_shape_vae_bf16` 1.10 GB, `trellis_2_texture_vae_bf16` 0.95 GB; `birefnet.safetensors` is already there.
+- **Licences**: Pixal3D, TRELLIS.2 and BiRefNet are tagged MIT. The image encoder is under the DINOv3 License: no claim on outputs and no bar on commercial use found in its text; duties apply only to redistributing the model. So the "TRELLIS.2 needs RMBG-2.0" objection above does not apply to the built-in nodes.
+- **VRAM**: not known for 16 GB. The 20-22 GB above was not measured on these int8 files, and no official figure was found; a run has to show it.
+- **TRELLIS v1**: its ComfyUI wrapper (smthemex/ComfyUI_TRELLIS) was last pushed 2025-08-17, and `spconv` has Windows wheels for CUDA 12.6 but no cu130 package, while this ComfyUI runs torch 2.14.1+cu130. It would need its own Python environment.

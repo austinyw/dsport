@@ -30,3 +30,6 @@ generated:
 
 ## Done when
 The comparison sheet and the route-choice task exist.
+
+## Update (user, 2026-12-17)
+Make two models: the stocky thri-kreen (`art/turnaround_sheets/ds1_00291_thrikreen_stocky.jpg`, the default) and the slim one (`ds1_00291_thrikreen_slim.jpg`). Which image-to-3D model to use is being settled in [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md) ("User answer and tool check"); nothing is installed yet, so don't claim this before that.
