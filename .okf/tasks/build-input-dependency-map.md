@@ -3,7 +3,7 @@ type: task
 title: 'Map changed files to games and build stages, then gate only proven dependencies.'
 description: 'Map changed files to games and build stages, then gate only proven dependencies.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: workflow-improvement-plan
 priority: 2
 size: L
