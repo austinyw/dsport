@@ -49,6 +49,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                             next plain start, or start --task SLUG, resumes a parked claim first, with no idle wait.
   session.py rebuild [--wait]   queue a rebuild of main's game, as finish does (--wait: build in this process).
   session.py --selftest     check the finish task-state gate (task_state_problem) on sample task files.
+  session.py worktrees      every worktree with its size (largest first), claim and idle time, to pick one to drop.
+                            start refuses a new claim (nothing changed, the sizes printed) when the drive cannot hold
+                            another worktree (diskspace.py); a resume is not checked.
   session.py status         claims, their worktrees and idle time, and main's rebuild state (Windows)
                             (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
@@ -57,6 +60,7 @@ DS_WORKTREES to place new worktrees elsewhere (e.g. .worktrees).
 """
 import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import diskspace
 import paths
 import okf_tasks
 import worker_run
@@ -349,7 +353,18 @@ def set_in_progress(wt, slug):
             f.write(re.sub(r'(?m)^task_state: \S+', 'task_state: in-progress', b, count=1))
 
 
+class LowDisk(Exception):
+    """start: the drive cannot hold another worktree (the task's slug, what is free and needed)."""
+
+
 def start(args):
+    try:
+        _start(args)
+    except LowDisk as e:                            # nothing claimed; sized here, after the claims lock is released
+        diskspace.refuse(f'a worktree for {e.args[0]}', e.args[1])
+
+
+def _start(args):
     opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
                     choices={'--agent': ('claude', 'gemini', 'codex')})
     if '--task' in opts and '--new' in opts:
@@ -449,6 +464,9 @@ def start(args):
                              + more)
                 t = prefer_no_build(free); slug = t['slug']
             touches = t['touches']
+        needs = [(WT_ROOT, diskspace.WORKTREE)]
+        if short := diskspace.shortage(needs):
+            raise LowDisk(slug, short)
         if dry:
             print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
             print_read_first(slug); return
@@ -767,6 +785,9 @@ def gate(args):
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
     print(f'GATE {slug}: passed for {", ".join(gated) or "no game (receipts were good)"}')
     finish_precheck(slug)
+    freed = diskspace.clear_prove(paths.OUT)
+    if freed:
+        print(f'GATE {slug}: deleted build/prove-base ({freed:.1f} GB)')
 
 
 def _seed_gap_failed(lay):
@@ -983,7 +1004,8 @@ def suspend_checks():
                'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
                'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
         with patch.dict(os.environ, env), patch.dict(globals(), mod), patch.object(okf_tasks, 'load', tasks), \
-                patch.object(okf_tasks, 'ready', lambda t: list(t.values())):
+                patch.object(okf_tasks, 'ready', lambda t: list(t.values())), \
+                patch.object(diskspace, 'free', lambda p: 100), patch.object(diskspace, 'worktrees', lambda: [main]):
             g('init', '-q', '-b', 'main')
             put(main, 'a.txt', 'one\n'); put(main, 'b.txt', 'one\n')
             for s in ('s', 'n'):
@@ -999,7 +1021,19 @@ def suspend_checks():
                           *(os.path.join(r, f) for r, _, fs in os.walk(wt) for f in fs)):
                     os.utime(p, (t, t))
 
+            for a in ('--task', 's'), ('--new', 'z'):
+                with patch.object(diskspace, 'free', lambda p: 0.3):
+                    said = run(*a)
+                out.append((f'low disk: {a[0]} refused with the sizes, nothing claimed', 'EXIT a worktree for ' in said
+                            and '0.3 GB free, 7.0 GB needed' in said and f'GB  {main}' in said and not load()
+                            and not os.path.exists(os.path.join(wts, a[1])) and not os.path.exists(claims + '.lock')))
             out.append(('suspend: claim', 'CLAIMED s' in run('--task', 's')))
+            with patch.object(diskspace, 'free', lambda p: 0.3):
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    worktrees([])
+                out.append(('worktrees: size, claim and free space', f'GB  {os.path.join(wts, "s")}  s  idle 0.0 h'
+                            in said.getvalue() and '0.3 GB free' in said.getvalue()))
             put(wt, 'b.txt', 'task\n'); state('needs-user')
             age(1)
             out.append(('suspend: uncommitted needs-user keeps its files', 'touches files' in run('--task', 'n', '--dry-run')))
@@ -1155,7 +1189,7 @@ def missing_checks():
     out = []
 
     def case(name, checks, want, stale=(), rcs=(), dirty='', has='', plan=('ds1', 'ds2')):
-        checks, rcs, ran = [list(c) for c in checks], list(rcs), []
+        checks, rcs, ran, freed = [list(c) for c in checks], list(rcs), [], []
 
         def run(cmd, **_kw):
             ran.append(' '.join(os.path.basename(c) for c in cmd[1:]))
@@ -1166,12 +1200,13 @@ def missing_checks():
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: []), \
                 patch.object(buildstamp, 'stale', lambda ignore_gui, lay:
                              {'why': 'old', 'stage': 'b'} if lay.name in stale else None), \
+                patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
                 patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):
             try:
                 gate(['t', '--missing'])
             except SystemExit as e:
                 code = str(e.code)
-        ok = ran == want and (has in code if has else not code)
+        ok = ran == want and (has in code if has else not code) and freed == ([paths.OUT] if plan and not code else [])
         out.append((f'gate --missing: {name}' + ('' if ok else f' (ran {ran}, said {code!r})'), ok))
     g1, g2, pr = 'harness.py --gate t', 'harness.py --gate t --ds2', 'harness.py --prove n1'
     case('all good runs nothing', [[]], [])
@@ -1450,6 +1485,32 @@ def resume(claims, slug, now, why):
     print_task_brief(paths.local_path(claims[slug]['worktree']), slug)
 
 
+def claim_note(s, c, claims, reg, age):
+    """What status and worktrees say about claim c of task s (age: idle hours), '' for one in work."""
+    if c.get('creating'):
+        note = '  (creating worktree...)'
+    elif _norm(c['worktree']) not in reg:
+        note = '  (unregistered worktree: run finish or drop)'
+    elif released(c, s):
+        held = blockers(claims, s)
+        note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
+                if waits_on_user(c, s) else '  (suspended, answered: '
+                + (f'waits for {describe(held)})' if held else 'next start merges main and resumes it)'))
+    elif waits_on_user(c, s):
+        note = '  (needs-user in its worktree: see its task file)'
+    elif c.get('parked'):
+        note = '  (parked on a workers stop: next start resumes it)'
+    elif c.get('suspended') and blockers(claims, s):
+        note = f'  (was suspended, {wt_state(c, s)} now: not resumed while its files are held by {describe(blockers(claims, s))})'
+    elif worker_run.interrupted(c):
+        note = f'  ({GONE}: next start resumes it)'
+    elif age > ORPHAN_H:
+        note = '  (orphan: next start resumes it)'
+    else:
+        note = ''
+    return note
+
+
 def status(args):
     parse(args)
     claims = load()
@@ -1458,27 +1519,7 @@ def status(args):
     mark_suspended(claims, now)                     # in memory only: start saves the marks
     for s, c in sorted(claims.items()):
         age = (now - last_activity(c)) / 3600
-        if c.get('creating'):
-            note = '  (creating worktree...)'
-        elif _norm(c['worktree']) not in reg:
-            note = '  (unregistered worktree: run finish or drop)'
-        elif released(c, s):
-            held = blockers(claims, s)
-            note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
-                    if waits_on_user(c, s) else '  (suspended, answered: '
-                    + (f'waits for {describe(held)})' if held else 'next start merges main and resumes it)'))
-        elif waits_on_user(c, s):
-            note = '  (needs-user in its worktree: see its task file)'
-        elif c.get('parked'):
-            note = '  (parked on a workers stop: next start resumes it)'
-        elif c.get('suspended') and blockers(claims, s):
-            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while its files are held by {describe(blockers(claims, s))})'
-        elif worker_run.interrupted(c):
-            note = f'  ({GONE}: next start resumes it)'
-        elif age > ORPHAN_H:
-            note = '  (orphan: next start resumes it)'
-        else:
-            note = ''
+        note = claim_note(s, c, claims, reg, age)
         print(f'{s}: {c["worktree"]}  idle {age:.1f} h{note}')
     print(f'{len(claims)} claim(s)')
     if os.name == 'nt':
@@ -1489,10 +1530,34 @@ def status(args):
             print(f'baseline DS2: {mainbuild.describe_baseline(paths.DS2)}')
 
 
+def worktrees(args):
+    """Every worktree with its size, the largest first, its claim and idle time: the user decides which to drop."""
+    parse(args)
+    claims, reg, now = load(), registered_worktrees(), time.time()
+    mark_suspended(claims, now)                     # in memory only, as status
+    held = {_norm(c['worktree']): (s, c) for s, c in claims.items()}
+    found = {_norm(w): w for w in diskspace.worktrees()}
+    if os.path.isdir(WT_ROOT):                      # folders git no longer lists hold space too
+        for e in os.scandir(WT_ROOT):
+            if e.is_dir():
+                found.setdefault(_norm(e.path), e.path)
+    total = 0
+    for gb, key, wt in sorted(((diskspace.worktree_size(w), k, w) for k, w in found.items()), reverse=True):
+        total += gb
+        if key in held:
+            s, c = held[key]
+            age = (now - last_activity(c)) / 3600
+            note = f'{s}  idle {age:.1f} h{claim_note(s, c, claims, reg, age)}'
+        else:
+            note = 'no claim' + ('' if key in reg else ', not registered with git: a leftover folder')
+        print(f'{gb:5.1f} GB  {wt}  {note}')
+    print(f'{total:5.1f} GB in {len(found)} worktree(s); {diskspace.free(WT_ROOT):.1f} GB free')
+
+
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
     cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild,
-            'gate': gate,
+            'gate': gate, 'worktrees': worktrees,
             '--selftest': lambda _: selftest()}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
