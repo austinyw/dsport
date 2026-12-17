@@ -704,6 +704,12 @@ def selftest():
     print('worker_status.py selftest: ok')
 
 
+def limits():
+    """The shared limits in use now (tools/resources.py), as a last block of the status."""
+    import resources
+    return '\nshared limits\n' + '\n'.join('    ' + x for x in resources.usage())
+
+
 def main(args):
     if args == ['--selftest']:
         return selftest()
@@ -721,14 +727,14 @@ def main(args):
             sys.exit('--watch takes the seconds between redraws (1 to 3600)')
         try:
             while True:
-                text = render(*collect())
+                text = render(*collect()) + limits()
                 print('\x1b[2J\x1b[H' * sys.stdout.isatty() + text, flush=True)
                 time.sleep(every)
         except KeyboardInterrupt:
             return
     if args:
         sys.exit(__doc__)
-    print(render(*collect()))
+    print(render(*collect()) + limits())
 
 
 if __name__ == '__main__':

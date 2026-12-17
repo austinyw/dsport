@@ -227,6 +227,10 @@ FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR')
 # (harness-instance-cap; calibration in .okf/testing/harness-instance-cap.md). Override: DS_GEMRB_SLOTS
 GEMRB_SLOTS_DIR = os.path.join(MAIN, 'work', 'gemrb-slots')
 GEMRB_SLOTS = int(os.environ.get('DS_GEMRB_SLOTS') or 16)   # 16 since the 30 fps cap (harness-slots-recalibrate-fps)
+# machine-wide cap on the sessions of all running workers.py together (worker-resource-scheduler, tools/resources.py;
+# 10 = the most workers ever started at once). Override: DS_SESSION_SLOTS
+SESSION_SLOTS_DIR = os.path.join(MAIN, 'work', 'session-slots')
+SESSION_SLOTS = int(os.environ.get('DS_SESSION_SLOTS') or 10)
 
 
 if __name__ == '__main__':

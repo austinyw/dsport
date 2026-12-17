@@ -263,18 +263,21 @@ def released(c, slug):
     return bool(c.get('suspended')) and wt_state(c, slug) in ('needs-user', 'open')
 
 
+def conflicts(claims, touches, skip=None):
+    """{held task: [shared paths]} for every claim but SKIP that holds files in TOUCHES."""
+    both = {s: okf_tasks.touches_overlap(touches, c['touches']) for s, c in sorted(claims.items())
+            if s != skip and not released(c, s)}
+    return {s: shared for s, shared in both.items() if shared}
+
+
 def blockers(claims, slug):
-    """Held tasks that overlap suspended claim SLUG, so it cannot take its files back yet."""
-    return sorted(s for s, c in claims.items()
-                  if s != slug and not released(c, s) and clash(claims[slug]['touches'], c['touches']))
+    """conflicts() of suspended claim SLUG: while there are any, it cannot take its files back."""
+    return conflicts(claims, claims[slug]['touches'], slug)
 
 
-def clash(a, b):
-    return okf_tasks.touches_clash(a, b)
-
-
-def held_touches(claims):
-    return [p for s, c in claims.items() if not released(c, s) for p in c['touches']]
+def describe(found):
+    """conflicts() as text: `task-a (tools/x.py, tools/y.py); task-b (tests/z.json)`."""
+    return '; '.join(f'{s} ({", ".join(shared)})' for s, shared in found.items())
 
 
 def need_main():
@@ -298,7 +301,8 @@ def agent(opts):
     return None
 
 
-QUIET_TAG = 'needs-quiet'   # the task needs a machine with no other GemRB running (timing, calibration)
+MAX_BLOCKED = 10            # blocked ready tasks `start` lists when no task is free
+QUIET_TAG = 'needs-quiet'  # the task needs a machine with no other GemRB running (timing, calibration)
 
 
 def is_worker(opts):
@@ -371,7 +375,7 @@ def start(args):
             if released(named, slug):
                 if blockers(claims, slug):
                     sys.exit(f'{slug} is suspended and held tasks now use its files: '
-                             f'{", ".join(blockers(claims, slug))}; resume it when they finish')
+                             f'{describe(blockers(claims, slug))}; resume it when they finish')
                 if dry:
                     print(f'WOULD RESUME {slug} (suspended; agent {me or "unknown"})'); return
                 return resume(claims, slug, now, 'suspended')
@@ -417,7 +421,6 @@ def start(args):
                 sys.exit(f'{slug} exists already: use --task')
             touches = []
         else:
-            used = held_touches(claims)
             if '--task' in opts:
                 slug = opts['--task']
                 t = tasks.get(slug) or sys.exit(f'no task {slug}')
@@ -428,14 +431,20 @@ def start(args):
                     sys.exit(f'{slug} is tagged {t["harness"]}-only; this session is {me} (--agent overrides detection)')
                 if slug in claims:
                     sys.exit(f'{slug} is held by {claims[slug]["worktree"]}')
-                if clash(t['touches'], used):
-                    sys.exit(f'{slug} touches files a held task touches: {", ".join(sorted(claims))}')
+                found = conflicts(claims, t['touches'])
+                if found:
+                    sys.exit(f'{slug} touches files held by: {describe(found)}')
             else:
-                free = [t for t in okf_tasks.ready(tasks) if t['slug'] not in claims and not clash(t['touches'], used)
-                        and mine(t['slug'])]
+                todo = [(t, conflicts(claims, t['touches'])) for t in okf_tasks.ready(tasks)
+                        if t['slug'] not in claims and mine(t['slug'])]
+                free = [t for t, found in todo if not found]
                 if not free:
+                    more = f'\n  and {len(todo) - MAX_BLOCKED} more' if len(todo) > MAX_BLOCKED else ''
                     sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
-                             'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '): ' + ', '.join(sorted(claims)))
+                             'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '); held: '
+                             + (', '.join(sorted(claims)) or 'none')
+                             + ''.join(f'\n  {t["slug"]} blocked by: {describe(found)}' for t, found in todo[:MAX_BLOCKED])
+                             + more)
                 t = prefer_no_build(free); slug = t['slug']
             touches = t['touches']
         if dry:
@@ -567,7 +576,7 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
     its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
     for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
-    tools/ file main's Stage A read, even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
+    file main's Stage A read (buildstamp.dependencies), even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
     2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
     `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
     Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
@@ -578,13 +587,15 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     import buildlock, buildstamp
     src, cmd = lay.src, _build_cmd(lay)
     fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
-    own = set(git('diff', '--name-only', fork, '--', 'tools', cwd=wt).stdout.split())
+    own = set(git('diff', '--name-only', '--no-renames', fork, '--', *buildstamp.INPUTS, cwd=wt).stdout.splitlines())
+    bmap = buildstamp.build_map() if own else None
     try:
         with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
             stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
                 return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            changed = sorted(p for p in own if p in stamp['files'])
+            changed = sorted(p for p in own if p in stamp['files'] and buildstamp.dependencies(
+                p, bmap, deleted=not os.path.exists(os.path.join(wt, p))).get(lay.name) == 'a')
             if changed:
                 return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
                         f"the first build is {cmd} ab")
@@ -668,7 +679,7 @@ def _refused_lines(problems):
 
 def gate_plan(base='main', rev='HEAD', cwd=None):
     """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
-    base...rev: a scenario file its own game, any other in-scope path every game main builds)."""
+    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds)."""
     import mainbuild
     import receipt
     games = [lay.name for lay in mainbuild.games()]
@@ -842,6 +853,40 @@ def task_state_gate(slug, c):
         sys.exit(f'{slug}: merge refused (nothing merged): {p}')
 
 
+def conflict_checks():
+    """start() names the task that holds the files and the shared paths, not every held task: [(name, ok)]."""
+    from unittest.mock import patch
+    task = lambda s, *touches: {'slug': s, 'touches': list(touches), 'title': s, 'tags': (), 'harness': None}
+    claims = {'holder': {'worktree': 'w1', 'touches': ['tools/a.py', 'tools/sub', 'tests/scenarios']},
+              'second': {'worktree': 'w2', 'touches': ['docs/x.md']},
+              'bystander': {'worktree': 'w3', 'touches': ['other.py']}}
+    tasks = {t['slug']: t for t in (task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'),
+                                    task('two', 'docs', 'tools/sub/b.py'))}
+
+    def run(*a):
+        try:
+            start(['--dry-run', '--agent', 'claude', *a])
+        except SystemExit as e:
+            return str(e.code)
+        return ''
+
+    mod = {'load': lambda *a, **k: claims, 'registered_worktrees': lambda: set(), 'mark_suspended': lambda *a: [],
+           'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+    with patch.dict(globals(), mod), patch.object(okf_tasks, 'load', lambda: tasks), \
+            patch.object(okf_tasks, 'ready', lambda t: list(t.values())):
+        out = [('conflict: --task names the holder and the shared file only',
+                run('--task', 'one') == 'one touches files held by: holder (tools/a.py)'),
+               ('conflict: every holder, and the inner path of a folder overlap',
+                run('--task', 'two') == 'two touches files held by: holder (tools/sub/b.py); second (docs/x.md)')]
+        lines = run().splitlines()
+        out.append(('conflict: no free task lists what blocks each ready one', lines[0].startswith('no free ready task')
+                    and lines[1:] == ['  one blocked by: holder (tools/a.py)',
+                                      '  two blocked by: holder (tools/sub/b.py); second (docs/x.md)']))
+        with patch.dict(globals(), MAX_BLOCKED=1):
+            out.append(('conflict: a long list is cut', run().splitlines()[2:] == ['  and 1 more']))
+    return out
+
+
 def suspend_checks():
     """Suspended reservations, on a throwaway repo with its own claims file: [(name, ok)], through start() itself."""
     import contextlib, io, tempfile
@@ -912,7 +957,7 @@ def suspend_checks():
             out.append(('suspend: overlapping task claimed', 'CLAIMED n' in run()))
             state('open')
             out.append(('suspend: answered but blocked is not resumed', 'no free ready task' in run()
-                        and 'held tasks now use its files: n' in run('--task', 's')))
+                        and 'held tasks now use its files: n (a.txt);' in run('--task', 's')))
             g('worktree', 'remove', '--force', os.path.join(wts, 'n')); g('branch', '-D', 'task/n')
             c = load(); c.pop('n', None); save(c)
             put(main, 'a.txt', 'two\n'); g('commit', '-qam', 'other task')
@@ -1075,7 +1120,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in suspend_checks():
+    for name, ok in conflict_checks() + suspend_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
@@ -1315,13 +1360,13 @@ def status(args):
             held = blockers(claims, s)
             note = ('  (suspended, files released: needs-user, see its task file; set task_state: open there to resume)'
                     if waits_on_user(c, s) else '  (suspended, answered: '
-                    + (f'waits for {", ".join(held)})' if held else 'next start merges main and resumes it)'))
+                    + (f'waits for {describe(held)})' if held else 'next start merges main and resumes it)'))
         elif waits_on_user(c, s):
             note = '  (needs-user in its worktree: see its task file)'
         elif c.get('parked'):
             note = '  (parked on a workers stop: next start resumes it)'
         elif c.get('suspended') and blockers(claims, s):
-            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while {", ".join(blockers(claims, s))} holds its files)'
+            note = f'  (was suspended, {wt_state(c, s)} now: not resumed while its files are held by {describe(blockers(claims, s))})'
         elif worker_run.interrupted(c):
             note = f'  ({GONE}: next start resumes it)'
         elif age > ORPHAN_H:

@@ -1,0 +1,274 @@
+r"""Shared machine limits for workers, verifiers, builds and harness runs (worker-resource-scheduler, 2026-12-17).
+
+Counts, each a set of OS locks a dead process gives back:
+  sessions  paths.SESSION_SLOTS   worker + verifier sessions of every workers.py (DS_SESSION_SLOTS). A worker holds its
+                                  slot from before it looks for a task until that task's verifier is done, so a
+                                  verifier never queues behind new work.
+  pools     buildslots.SLOTS      build process pools (DS_POOL_SLOTS)
+  gemrb     paths.GEMRB_SLOTS     hidden GemRB instances (DS_GEMRB_SLOTS)
+
+Commit memory is what they all share. available_gb() is the free commit minus what open build pools have reserved but
+not used yet (workers start at 0.8 GB and grow to WORKER_PEAK_GB over minutes), so whoever asks next does not count
+the same memory again:
+  a pool     leaves COMMIT_RESERVE_GB; with room for one worker only it waits up to POOL_WAIT_MIN for another open
+             pool to end (a serial DS2 Stage A takes about 48 min, one with 8 workers about 8), then runs serial
+  a GemRB    waits up to GEMRB_WAIT_S while under GEMRB_FLOOR_GB (commit exhaustion kills it with 0xC0000409)
+  a worker   starts no new task while under SESSION_FLOOR_GB, up to SESSION_WAIT_MIN
+Every memory wait has an end: a wrong reading slows work down but never stops it.
+
+Usage: tools/resources.py            what is in use now
+       tools/resources.py --selftest
+"""
+import ctypes, glob, json, os, sys, time
+from ctypes import wintypes
+
+import buildlock, paths
+
+WORKER_PEAK_GB = 2.0        # commit of one pool worker at its peak (DS2 dialog drains, measured 2026-12-11)
+COMMIT_RESERVE_GB = 16      # a pool leaves this much for harness GemRB runs and build parents
+GEMRB_FLOOR_GB, GEMRB_WAIT_S = 4, 300
+SESSION_FLOOR_GB, SESSION_WAIT_MIN = 8, 30
+POOL_WAIT_MIN = 20
+POLL_S = 5
+DIR = os.path.join(paths.MAIN, 'work', 'resources')      # pool-<pid>.json: one open pool's reservation
+
+
+def free_commit_gb():
+    """Free commit memory (GlobalMemoryStatusEx ullAvailPageFile) in GB, or None off Windows."""
+    if os.name != 'nt':
+        return None
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile',
+                                              'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
+                                              'ullAvailExtendedVirtual')]
+    st = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+        return None
+    return st.ullAvailPageFile / 2**30
+
+
+class _Entry(ctypes.Structure):          # PROCESSENTRY32W
+    _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD), ('pid', wintypes.DWORD),
+                ('heap', ctypes.c_void_p), ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
+                ('parent', wintypes.DWORD), ('pri', ctypes.c_long), ('flags', wintypes.DWORD),
+                ('exe', ctypes.c_wchar * 260)]
+
+
+class _Memory(ctypes.Structure):         # PROCESS_MEMORY_COUNTERS
+    _fields_ = [('cb', wintypes.DWORD), ('faults', wintypes.DWORD)] + [
+        (n, ctypes.c_size_t) for n in ('peak_ws', 'ws', 'peak_paged', 'paged', 'peak_nonpaged', 'nonpaged',
+                                       'commit', 'peak_commit')]
+
+
+def _k32():
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = wintypes.HANDLE
+    k.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_Entry))
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    k.K32GetProcessMemoryInfo.argtypes = (wintypes.HANDLE, ctypes.POINTER(_Memory), wintypes.DWORD)
+    k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return k
+
+
+def process_info(pid):
+    """(creation time, commit in GB) of a running process, or None. The creation time tells a reused pid apart."""
+    if os.name != 'nt':
+        return None
+    k = _k32()
+    h = k.OpenProcess(0x101000, False, pid)          # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        t, m = [wintypes.FILETIME() for _ in range(4)], _Memory(cb=ctypes.sizeof(_Memory))
+        if k.WaitForSingleObject(h, 0) == 0 or not k.GetProcessTimes(h, *map(ctypes.byref, t)):
+            return None                              # ended, only its handle is still open somewhere
+        k.K32GetProcessMemoryInfo(h, ctypes.byref(m), m.cb)
+        return (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime, m.commit / 2**30
+    finally:
+        k.CloseHandle(h)
+
+
+def children(pid):
+    """Pids of PID's direct child processes."""
+    if os.name != 'nt':
+        return []
+    k = _k32()
+    h = k.CreateToolhelp32Snapshot(2, 0)             # TH32CS_SNAPPROCESS
+    if h in (None, wintypes.HANDLE(-1).value):
+        return []
+    out, e = [], _Entry(dwSize=ctypes.sizeof(_Entry))
+    try:
+        more = k.Process32FirstW(h, ctypes.byref(e))
+        while more:
+            if e.parent == pid and e.pid != pid:
+                out.append(e.pid)
+            more = k.Process32NextW(h, ctypes.byref(e))
+    finally:
+        k.CloseHandle(h)
+    return out
+
+
+def growth_gb(workers, commits):
+    """What a pool may still take: WORKER_PEAK_GB per worker, less what its largest WORKERS children hold now."""
+    used = sorted((min(c, WORKER_PEAK_GB) for c in commits), reverse=True)[:workers]
+    return workers * WORKER_PEAK_GB - sum(used)
+
+
+def pools():
+    """The open pools' reservations, each with `growth` (GB still to come). One whose process is gone is skipped."""
+    out = []
+    for path in glob.glob(os.path.join(DIR, 'pool-*.json')):
+        try:
+            with open(path, encoding='utf-8') as f:
+                r = json.load(f)
+        except (OSError, ValueError):
+            continue
+        info = process_info(r['pid'])
+        if not info or info[0] != r['born']:
+            continue
+        held = [i[1] for i in map(process_info, children(r['pid'])) if i]
+        out.append(dict(r, growth=growth_gb(r['workers'], held)))
+    return out
+
+
+def available_gb(open_pools=None):
+    """Free commit minus the growth still reserved by open pools, or None off Windows."""
+    free = free_commit_gb()
+    if free is None:
+        return None
+    return free - sum(p['growth'] for p in (pools() if open_pools is None else open_pools))
+
+
+def _reservation():
+    return os.path.join(DIR, f'pool-{os.getpid()}.json')
+
+
+def reserve_pool(what, size, wait_min=None):
+    """The worker count for a pool about to open: size(available GB), reserved until release_pool(). Sizing and
+    reserving are one step under a machine-wide lock, so two pools never count the same memory."""
+    end, said = time.time() + (POOL_WAIT_MIN if wait_min is None else wait_min) * 60, False
+    while True:
+        with buildlock.held(DIR, 'pool sizing', poll=0.2, name='.admission.lock'):
+            others = [p for p in pools() if p['pid'] != os.getpid()]
+            n = size(available_gb(others))
+            if n > 1 or not others or time.time() >= end:
+                info = process_info(os.getpid())
+                if n > 1 and info:
+                    with open(_reservation(), 'w', encoding='utf-8') as f:
+                        json.dump(dict(pid=os.getpid(), born=info[0], what=what, workers=n,
+                                       tree=os.path.basename(paths.CHECKOUT)), f)
+                return n
+        if not said:
+            print(f'build pool ({what}): memory for one worker only, waiting up to '
+                  f'{(end - time.time()) / 60:.0f} min for {", ".join(p["what"] for p in others)} to end', flush=True)
+            said = True
+        time.sleep(POLL_S)
+
+
+def release_pool():
+    try:
+        os.remove(_reservation())
+    except OSError:
+        pass                                         # none taken; a leftover is ignored once this process ends
+
+
+def wait_memory(floor_gb, wait_s, stop=lambda: False):
+    """Wait while less than floor_gb is available, at most wait_s seconds or until stop(). Returns the seconds."""
+    t0 = time.time()
+    while not stop() and time.time() - t0 < wait_s:
+        free = available_gb()
+        if free is None or free >= floor_gb:
+            break
+        time.sleep(min(POLL_S, wait_s))
+    return time.time() - t0
+
+
+def usage():
+    """What is in use now, one line per resource."""
+    import buildslots
+    opened = pools()
+    free, avail = free_commit_gb(), available_gb(opened)
+    out = [f'sessions {buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS)} of {paths.SESSION_SLOTS}, '
+           f'build pools {buildslots.busy() or 0} of {buildslots.SLOTS}, '
+           f'GemRB {buildlock.slots_held(paths.GEMRB_SLOTS_DIR, paths.GEMRB_SLOTS)} of {paths.GEMRB_SLOTS}']
+    if free is not None:
+        out.append(f'commit   {free:.1f} GB free, {avail:.1f} GB after what open pools still reserve')
+    out += [f'pool     {p["what"]} in {p["tree"]} (pid {p["pid"]}): {p["workers"]} workers, {p["growth"]:.1f} GB to come'
+            for p in opened]
+    return out
+
+
+def selftest():
+    """Reservations, waits and slots on a throwaway folder; no build, GemRB or agent is started."""
+    import subprocess, tempfile, threading
+    from unittest.mock import patch
+    assert growth_gb(4, []) == 8 and growth_gb(2, [0.5, 3.0, 0.1]) == 1.5
+    size = lambda gb: max(1, min(8, int((gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
+    me = sys.modules[__name__]
+    with tempfile.TemporaryDirectory() as tmp, patch.multiple(me, DIR=tmp, POLL_S=0.05):
+        if os.name == 'nt':
+            born, commit = process_info(os.getpid())
+            assert born and 0 < commit < 8
+            other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+            try:
+                assert other.pid in children(os.getpid())
+                path = os.path.join(tmp, f'pool-{other.pid}.json')
+
+                def reserve(**kw):
+                    with open(path, 'w') as f:
+                        json.dump(dict(dict(pid=other.pid, born=process_info(other.pid)[0], what='other', workers=8,
+                                            tree='t'), **kw), f)
+                reserve()
+                with patch.object(me, 'free_commit_gb', lambda: 40.0):
+                    assert 23.5 < available_gb() < 26, available_gb()      # 8 x 2 GB to come, little used so far
+                    assert reserve_pool('mine', size, 0) in (3, 4)         # 8 if the other's growth were not counted
+                    assert len(pools()) == 2
+                    release_pool()
+                    assert len(pools()) == 1
+                with patch.object(me, 'free_commit_gb', lambda: 34.0):
+                    assert reserve_pool('mine', size, 0) == 1 and len(pools()) == 1     # serial reserves nothing
+                    t = threading.Timer(0.5, os.remove, (path,))
+                    t.start()
+                    assert reserve_pool('mine', size, 1) == 8              # waited for the other pool, then full width
+                    release_pool()
+                reserve(born=1)
+                assert not pools()                                         # a reused pid
+                reserve()
+            finally:
+                other.kill()
+                other.wait()
+            assert not pools()                                             # a killed build
+        with patch.object(me, 'available_gb', lambda: 1.0):
+            assert 0.2 <= wait_memory(4, 0.2) < 2 and wait_memory(4, 60, lambda: True) < 1
+        with patch.object(me, 'available_gb', lambda: None):
+            assert wait_memory(4, 60) < 1
+        slots = os.path.join(tmp, 'slots')
+        with buildlock.slot(slots, 1) as waited:
+            assert waited is not None and buildlock.slots_held(slots, 1) == 1
+            got = []
+            t = threading.Thread(target=lambda: got.append(_try_slot(slots)))
+            t.start()
+            t.join()
+            assert got == [None]                                           # stopped while waiting: no slot
+        assert buildlock.slots_held(slots, 1) == 0
+    print('resources.py selftest passed')
+
+
+def _try_slot(folder):
+    end = time.time() + 0.3
+    with buildlock.slot(folder, 1, 0.05, stop=lambda: time.time() > end) as waited:
+        return waited
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']:
+        selftest()
+    elif sys.argv[1:]:
+        sys.exit(__doc__)
+    else:
+        print('\n'.join(usage()))
