@@ -3,7 +3,7 @@ type: task
 title: 'Dialog portrait switching'
 description: 'Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker''s dialog uses several, not only the speaker''s main portrait.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/dialog-speaker-portraits.md]
@@ -35,3 +35,15 @@ A scenario shot of a line with a second portrait shows it, the next line shows t
 
 ## Depends on
 - [Dialog speaker portraits](/tasks/dialog-speaker-portraits.md)
+
+## Verifier
+
+### Verifier fail 1 (2026-12-17)
+
+Reasons: The branch makes DS2's G0530001 (GPL 53) exceed the dialog size budget, so the driver falls back to a less exact build. Nine random switches (GPL 53@0x00d5, 0x0344, 0x03fa, 0x045f, 0x0637, 0x06e8, 0x0b02, 0x0b5a, 0x0bca) are now "fixed to its first case (dialog too big)", two dialog calls (GPL53@0x0082 and 0x06cf) are reported as run by no script because speaker 101 is no actor, and the .d file shrinks from 5.6 MB to 1.1 MB. Main's DS2 build (c8f86679) has none of these lines, and its tools/, ref/ and gemrb/ match this branch's merge base except for `tools/hooks/claude_guard.py`, so the branch causes it. The likely cause, which I did not test, is the portrait actions that `show_pic` adds to the pending actions, which would stop states and paths from merging. Fix it so that G0530001 builds at main's level again, for example by keeping portrait actions out of the merge and budget keys or leaving out ones that change nothing while building, then rebuild DS2 and confirm the total is back to 3520 or lower. If some loss can't be avoided, state why and what players lose. Either way, put the before/after `tools/todo_summary.py` totals for ds1 and ds2 in the task's result line, as AGENTS.md requires.
+
+- check-done-when: pass - My runs of `dialog_portrait_switch` (8/8 expects) and `dialog_portrait_restore` (4/4) passed, their shots show the Blind One's face on his line and Tanelyv's own on the next, and `harness.py --all` passed 278/278 on DS1 and 85/85 on DS2.
+- check-scenarios: pass - Both new scenarios use talk and continue steps through the real translated dialogs and count portrait pixels in shots; raw `do` steps only place the second creature or reset GF316 for a second talk, and no expect reads those back.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the two added scenario files, with no existing scenario changed.
+- check-todo-delta: fail - The branch changes `tools/translate/` but its result line gives no before/after site totals, and `todo_summary.py` shows DS1 at 951 on both sides but DS2 rising from 3520 on main to 3526 here, with no reason stated.
+- check-followups: pass - The only task filed, `dialog-second-speaker-name` (the name printed before the text), is new scope and not part of this task's "Done when".
