@@ -1,6 +1,21 @@
 {
   "name": "ds1_intro",
   "about": "DS1's intro movie and its place (task ds1-intro-playback): tools/acf2mve.py writes CINE.GFF ACF 1-8 as movies/DSINTRO.mve (640x400, 100 s, paced as the GOG recording) with GSEQ 26 beside it. Start.py plays it before the first menu, once per program run; the decree movie (DSDECREE) follows only after START GAME. Shots prove the order SSI, AD&D, title; a key ends each movie. DSSHOWINTRO=1 plays them under the test cfg's SkipIntroVideos (start_menu, without it, shows the menu at once).",
+  "base_fails": {
+    "the intro has not played before the menu": "main has no DSINTRO.mve and Start.py never calls PlayMovie",
+    "the decree has not played after START GAME": "main's DSDECREE is a still page in a window, not a movie, so GemRB never sets the variable",
+    "the menu came after the intro and before the decree": "the menu step above stops at its first assert, before it prints this",
+    "a key ended the intro": "main has no DSINTRO.mve and Start.py never calls PlayMovie",
+    "a key ended the decree": "main shows the decree as a still page",
+    "the movie is in the game's movies folder": "main has no DSINTRO.mve and Start.py never calls PlayMovie",
+    "mvesnd.2da names its music (GSEQ 26)": "main's DS1 build writes no mvesnd.2da",
+    "no dialog": "main's still page holds 15 s and its harness sends no \"movies\" key, so the page is still open and the game paused",
+    "the game goes on after the decree: the arena's opening dialog starts": "as above: main's page is still open",
+    "first the SSI card": "no movie, so its shot was never taken",
+    "then the AD&D card in PAL 2's colours": "no movie, so its shot was never taken",
+    "then the title card": "no movie, so its shot was never taken",
+    "the decree after START GAME": "main's harness knows no \"movies\" shots"
+  },
   "start": {
     "pre_globals": {"DSSHOWINTRO": 1}
   },
