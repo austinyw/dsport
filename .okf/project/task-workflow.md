@@ -94,6 +94,8 @@ Every task is worked in its own git worktree (default `dsport/.claude/worktrees/
 
 ## Unattended workers (worker-supervisor, 2026-12-01)
 
+Codex workers and verifiers use --approve-for-me, which includes workspace-write and routes escalation to automatic review. An unresolved permission denial is an INFRA-ERROR. The supervisor stops launching sessions, lets active sessions finish and exits 77. Check summary.log before restarting. An ordinary task race or empty queue still follows the idle path.
+
 Codex worker and verifier summaries and `--watch` show the CLI turn's input, cached input, output and reasoning tokens. Cached and reasoning counts are breakdowns. Do not add them to input and output again. Missing counts show as `?`. Only a reported `total_cost_usd` is displayed as dollars. Ordinary CLI events carry no price.
 
 Use `--backend codex` for a Codex worker and a fresh Codex verifier. Select `--verifier codex` independently for Claude workers. Both roles default to Claude when no backend is specified. Check project trust, hook approval and CLI login before starting.
