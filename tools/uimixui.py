@@ -38,6 +38,7 @@ BG_SIZES = ((400, MAX_H), (MAX_W, 400), (1024, 768), (1600, 1200), (MAX_W, MAX_H
 PREFIX = 'DSUS'                   # stone; DSUIMix.KITS
 BTN = 68                          # icon button size (the mockups' slots)
 SLOT, FRAMED = 11100, 10000       # uimix_mockups: the slot box ICON; ICONs from FRAMED carry a frame
+RING_ICON, RING = 10100, 2        # the framed ICON whose ui3d render gives every framed ICON its stone ring (px)
 PORT_FRAME = 12000                # BMP: DS1's 48x47 inventory portrait frame
 GOLD = (251, 211, 69, 255)        # storeui.GOLD: the selected rim
 
@@ -59,12 +60,34 @@ def chunk(res, pal, kind, n):
     return dsimg.decode_upright(res.get(kind, n), 0, kind).to_image(pal).convert('RGBA')
 
 
-def icon_face(res, pal, icon, slot_box):
-    """ICON `icon` as a BTN x BTN button face (uimix_mockups.Art.slot)."""
+def stone_pieces(res, pal):
+    """-> (slot_box, ring): the BTN x BTN slot box (ICON SLOT at 2x) and the stone ring of a framed ICON
+    (RING_ICON's outer RING px at BTN, picture cleared), each the ui3d render (Lanczos from its 3x) when
+    art/ui3d has one, else DS's pixels (nearest); None where the game lacks the ICON."""
+    import ui3d
+    from PIL import Image, ImageDraw
+    have = res.types.get('ICON', {})
+    slot_box = ring = None
+    if SLOT in have:
+        slot_box = ui3d.resample(ui3d.swap(res, f'ICON{SLOT}', chunk(res, pal, 'ICON', SLOT)), BTN // 34)
+    if RING_ICON in have:
+        src = ui3d.swap(res, f'ICON{RING_ICON}', chunk(res, pal, 'ICON', RING_ICON))
+        ring = src.resize((BTN, BTN), Image.LANCZOS if src.info.get('prescale') else Image.NEAREST)
+        r = BTN * RING // 16
+        ImageDraw.Draw(ring).rectangle((r, r, BTN - 1 - r, BTN - 1 - r), fill=(0, 0, 0, 0))
+    return slot_box, ring
+
+
+def icon_face(res, pal, icon, slot_box, ring=None):
+    """ICON `icon` as a BTN x BTN button face (uimix_mockups.Art.slot); a framed 16x16 ICON gets `ring` (the
+    rendered stone ring, stone_pieces) over its own DS frame."""
     from PIL import Image
     im = chunk(res, pal, 'ICON', icon)
     if icon >= FRAMED or slot_box is None:
-        return im.resize((BTN, BTN), Image.NEAREST)
+        face = im.resize((BTN, BTN), Image.NEAREST)
+        if ring is not None and icon >= FRAMED and im.width == 16 and 15 <= im.height <= 17:
+            face.alpha_composite(ring)
+        return face
     out = slot_box.copy()
     k = 3 if im.width * 3 <= BTN - 8 and im.height * 3 <= BTN - 8 else 2
     ic = im.resize((im.width * k, im.height * k), Image.NEAREST)
@@ -95,19 +118,21 @@ def art(game_dir, out_dir):
         im.save(os.path.join(out_dir, name.lower() + '.png'))
         written.append(name)
     icons = sorted(res.types.get('ICON', {}))
-    slot_box = chunk(res, pal, 'ICON', SLOT).resize((BTN, BTN), Image.NEAREST) if SLOT in icons else None
+    slot_box, ring = stone_pieces(res, pal)
     for icon in icons:
         try:
-            face = icon_face(res, pal, icon, slot_box)
+            face = icon_face(res, pal, icon, slot_box, ring)
         except Exception as e:                        # an ICON that does not decode: skip it, say which
             print(f'uimixui: ICON {icon} skipped ({e})')
             continue
         _write_bam(os.path.join(out_dir, f'dsi{icon}.bam'), icon_frames(face))
         written.append(f'DSI{icon}')
     if PORT_FRAME in res.types['BMP ']:
+        import ui3d
         fr = chunk(res, pal, 'BMP ', PORT_FRAME)
         k = 2 if fr.width < 60 else 1                 # DS1's 48x47 at 2x (96x94); DS2's 73x73 as is (its 72x72 faces)
-        fr.resize((fr.width * k, fr.height * k), Image.NEAREST).save(os.path.join(out_dir, 'dsupfrm.png'))
+        # the 3D render if art/ui3d has one (ui3d-raw-pieces), Lanczos from its 3x; else DS's pixels, nearest
+        ui3d.resample(ui3d.swap(res, PORT_FRAME, fr), k).save(os.path.join(out_dir, 'dsupfrm.png'))
         written.append('DSUPFRM')
     return written
 
@@ -122,7 +147,7 @@ def sheet(game_dir, pieces_dir, path, icons=(10105, 11105, 11102, 10100, 11103, 
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     have = res.types.get('ICON', {})
-    slot_box = chunk(res, pal, 'ICON', SLOT).resize((BTN, BTN), Image.NEAREST) if SLOT in have else None
+    slot_box, ring = stone_pieces(res, pal)
     W = 1400
     out = Image.new('RGBA', (W, 1100), (40, 40, 48, 255))
     d = ImageDraw.Draw(out)
@@ -155,7 +180,7 @@ def sheet(game_dir, pieces_dir, path, icons=(10105, 11105, 11102, 10100, 11103, 
             continue
         x0 = 20 + col * 340
         d.text((x0, y), f'DSI{n}', fill='white')
-        for i, im in enumerate(icon_frames(icon_face(res, pal, n, slot_box))):
+        for i, im in enumerate(icon_frames(icon_face(res, pal, n, slot_box, ring))):
             out.alpha_composite(im, (x0 + i * (BTN + 6), y + 16))
         col += 1
         if col == 4:

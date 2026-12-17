@@ -327,5 +327,7 @@ IDS
 0x140 ChangeWeather
 0x141 RemoveEffectsByResource
 0x146 ApplyEffectsList
+0x148 State:Set
 0x14C DamageBonusModifier2
 0x1B1 Blink
+0x1B2 TransferHP

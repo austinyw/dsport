@@ -55,7 +55,7 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
-             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
+             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
 # GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
@@ -119,6 +119,23 @@ def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
             and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
+
+
+def _owner_read(x):
+    """Does instruction or expression `x` read the identity (`.72`) of gname[6|7]? start_dialog seeds the
+    owner only for those, the tests it folds (GPL 114@0x004a, 122@0x025a): for a creature field of the
+    non-creature owner (still a TODO) or a plain object use (REQUEST(16, gname[7], ..) in GPL 137@0x1eaa) it
+    only made identical copies per owner (19 dialogs; S137A2F8 -> S137A2F9 broke usewith_infopoint).
+    MENU replies' texts and conditions count too."""
+    if hasattr(x, 'args'):
+        return any(_owner_read(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            _owner_read(t) or _owner_read(c) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
+                                                                                         ('special', 0x27)):
+        return C.fpath(x) == C.F_ID
+    return any(_owner_read(y) for y in x)
 
 
 class _SideAbort(Exception):
@@ -244,9 +261,32 @@ class InitBuilder:
             regs['_click_gname7'] = True
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
+        # an area-hosted handler (an item's PICKUP, GPL 122@0x01b6) has no IE object for gname[6]/[7] in the
+        # dialog (gname_maps): its owner's id stays them, so identity tests fold (GPL 114@0x004a, 122@0x025a).
+        # Only when the dialog can read its identity or the object itself: a creature field of the (non-creature)
+        # owner stays a TODO anyway, and a copy per owner for it made 19 dialogs (S137A2F9: usewith_infopoint)
+        if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
+            regs['_owner'] = env['_owner']
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+        ch, a = self.chunk(key), addr
+        seen_tok = set()
+        while (k2 := ch.index(a)) is not None:
+            i2 = ch.ins[k2]; n2 = i2.name
+            if n2 == 'PRINT_STRING':
+                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                    break
+            elif n2 == 'PRINT_NUMBER':
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                if tok and tok not in seen_tok:
+                    seen_tok.add(tok)
+                    actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+            elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
+                break
+            a += i2.size
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -798,7 +838,7 @@ class InitBuilder:
             if i is None:
                 return False
             ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
-            if n in ('PRINT_STRING', 'MENU'):
+            if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU'):
                 return False
             reads, writes = set(), set()
             tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
@@ -984,33 +1024,43 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
-                env[('cmp', len(stack))] = (ins.args[0], False); env['cmp_at'] = addr; addr = nxt; continue
+                env[('cmp', len(stack))] = (ins.args[0], False, False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
-                cexpr, matched = env.get(ck, (('num', 0), False))
+                cexpr, matched, skipped = env.get(ck, (('num', 0), False, False))
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
-                f = self.cond(test, env, key, ins, actions)
-                if f is None:
+                try:
+                    f = C.simplify(C.formula(test, env, self.cid(key)))
+                except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
+                except C.Untranslatable as ex:
+                    self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    env[ck] = (cexpr, False, True)
+                    addr = nxt_case; continue
                 if f[0] == 'const':
                     if f[1]:
-                        env[ck] = (cexpr, True); addr = nxt
+                        env[ck] = (cexpr, True, skipped); addr = nxt
                     else:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
-                t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
+                t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
-                addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', len(stack)), (None, False))[1] else nxt
-                continue
+                _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
+                if matched:
+                    addr = gplir.addr_of(ins.args[0]); continue
+                if skipped:
+                    self.note(key, ins, 'ORELSE skipped after untranslatable IFCOMPARE', actions)
+                    addr = gplir.addr_of(ins.args[0]); continue
+                addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
@@ -1046,6 +1096,15 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 env['text'] = env.get('text', '') + '\n'; addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, cid)
+                if t is not None:
+                    if self.start_dialog(key, addr, stack, env, actions):
+                        break
+                    if tok:
+                        actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+                    env['text'] = env.get('text', '') + t
+                    addr = nxt; continue
             if n == 'MENU':
                 if self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -1236,6 +1295,7 @@ class InitBuilder:
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
+        C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
@@ -1268,9 +1328,9 @@ class InitBuilder:
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
-            m = C.rand_range(val)
-            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
-                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[vk] = C.OPAQUE; return
+            a = C.rand_global_set(name, val, env, cid, vk)
+            if a is not None:                         # a RAND too wide to split on: a random value, in its global
+                actions.append(a); return
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
@@ -1395,7 +1455,7 @@ MIN_ARMS = 4            # trigger arms a path must set before they move into a s
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
             'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
 
@@ -1785,7 +1845,11 @@ def dispatch_guard(letter, kind, rng, host):
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
             return calm + ['See(Player1)', f'Range(Player1,{r})']
-        return calm + ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+        # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
+        # running the old area while a party member is still in it, so a PC that just travelled away "left
+        # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
+        # D1RG2D, which then never ended (task d1rg08-rope-spot-dialog-stuck)
+        return calm + ['InMyArea(Player1)', 'OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
@@ -1816,6 +1880,40 @@ def fight_over_blocks(tv, rid):
              f'IF\n  CombatCounter(0)\n  Global("{seen}","GLOBAL",1)\n'
              f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",0)\nEND\n')
     return latch, reset
+
+
+def iu_var(oid):
+    """Item `oid` was used from the inventory: an area variable (MYAREA) that the item's [Use] button sets
+    (GUIINV.py) and that a USE handler of the item in this area's script takes (gap-area-object-triggers)."""
+    return f'IU{oid}'
+
+
+def item_use_reset(oid):
+    """Area block after the handlers: an inventory use of item `oid` that no registered handler took does
+    nothing (DS: no message), and must not fire a handler that this area registers later."""
+    v = iu_var(oid)
+    return (f'// inventory use of item {oid} that no handler here took\n'
+            f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
+
+
+ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
+
+
+def write_item_uses(ctx, bin_override):
+    """itemdial.2da: an item with a USE handler gets a [Use] button in its info window (GemRB's
+    InventoryCommon.DisplayItem shows the DIALOG column's button labelled by STRREF). The DIALOG value is the
+    IU<oid> variable name, which GUIINV.py's DialogItemWindow sets instead of starting a dialog."""
+    uses = sorted(getattr(ctx, 'item_uses', ()))
+    path = os.path.join(bin_override, 'itemdial.2da')
+    if not uses:
+        if os.path.exists(path):
+            os.remove(path)
+        return 0
+    rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
+    rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
+    os.makedirs(bin_override, exist_ok=True)
+    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    return len(uses)
 
 
 def death_sync_block(tv, i, dead, dh):
@@ -2375,7 +2473,9 @@ def mirror_blocks(ctx, oid):
     LOCALS of the same name that it is counted and
     adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
-    pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
+    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
     the action queue for a new block), once per crossing of a tested range.
     A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
     and a dead `other` counts as far (DS: 999)."""
@@ -2396,7 +2496,7 @@ def mirror_blocks(ctx, oid):
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
 
@@ -2604,6 +2704,7 @@ def translate_inits(ctx, regions, src_dir):
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
+    item_use_done = set()                      # (rid, item) whose inventory-use reset block is written
     arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
@@ -2765,6 +2866,16 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (-4, det))
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
+            elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
+                # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
+                # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
+                guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
+                tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
+                ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+                if (rid, oid) not in item_use_done:
+                    item_use_done.add((rid, oid))
+                    add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
+                where = f'{a.name} inventory use of item {oid}'
             else:
                 guard = dispatch_guard(letter, kind, rng, eff_host)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
@@ -2796,7 +2907,7 @@ def translate_inits(ctx, regions, src_dir):
                 hkey, order = ('sensor', (rid, oid)), DISPATCH_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-                order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
+                order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,

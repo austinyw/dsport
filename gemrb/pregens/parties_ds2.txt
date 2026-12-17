@@ -12,8 +12,12 @@
 # spells   the SPST wizard spellbook (15 bytes, bit n LSB first = DS2 SPIN n + 1; preservers only), learned in
 #          SetupGame.py as DSSP<id>.SPL (tools/spells.py DS2_SPELLS). A cleric's book is not stored (Terrannus's
 #          SPST is all 0): his `spells` are the 12 level-1 priest spells, DS2 SPIN 116-127, that DS2's USE capture
-#          dsun_016 shows (task ds2-default-party-priest-books). His level 2-4 books and druid Thy'rokh's are not
-#          captured (follow-up ds2-default-party-priest-books-higher).
+#          dsun_016 shows (task ds2-default-party-priest-books); his levels 2-4 and druid Thy'rokh's levels 1-3 are
+#          the USE pages ds2-gog-2026-12-12 dsun_023-026 and dsun_033-035 (new game), icons = ICON 21000 + id - 1
+#          (task ds2-default-party-priest-books-higher). Not every spell of a level: the two books differ (his
+#          Dustdevil, Stone Shape, Return to Earth; her Flame Blade, Resist Fire, Create Smoke; she has no Magical
+#          Stone), so DS2 picks by the priest's element. Her level-4 page (dsun_030) comes with druid 7, after the
+#          opening battle, so it is not in her new-game book.
 # Grouping, from DS2 (DOSBox, task ds2-roster-dosbox-check; captures .okf/reference/ds2-captures.md "Default party"):
 # DS2's Create party starts empty and offers no pre-made parties; a game started with an empty party gets one default
 # party, Ar'Anda, Terrannus, Thy'rokh, Gerakis in party slots 1-4. So this file holds that one party, in that order.
@@ -34,8 +38,10 @@
 # ac       base AC before the worn items: the combat block's +0x12 (10; thri-kreen 5) less the leg armour's AC
 # psp      the record's +12 (= combat block +2), the PSI the captures show (96 31 33 27): the PSP maximum,
 #          dspregen.2da PSP -> SetupGame.py -> DSPsionics.SetMaxPSP, the pool starting full (ds2-pregen-psp)
-# hp_now   current HP when it is below max: Thy'rokh starts at 47 of 72 in DS2 (captures "Default party"); the
-#          66-byte record stores 72 at +8 and the combat block 72 at +0, so where DS2 takes 47 from is not known
+# hp_now   current HP when it is below max (no member uses it): DS2 starts every member at full HP. Thy'rokh's 47 of
+#          72 in the captures came from the opening street fight (shot 006, before VIEW CHARACTER 007-010); CHARSAVE
+#          stores 72 at the record's +8 and the combat block's +0, and DSUN.EXE's new game sets no HP
+#          (ds2-start-hp-gold-source)
 
 party: "Default Party"
 - name: "Ar'Anda"
@@ -66,7 +72,7 @@ party: "Default Party"
   hp: 64
   saves: [8, 12, 11, 14, 13]
   thac0: 16
-  spells: [116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127]
+  spells: [116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 136, 137, 138, 141, 142, 145, 147, 148, 149, 150, 151, 153, 154, 155, 156, 158, 159, 160, 161, 162, 163, 164, 165, 170, 174, 187, 189]
   align: "LG"
   stats: [19, 17, 18, 12, 19, 18]
   portrait: "D2P116"
@@ -84,11 +90,11 @@ party: "Default Party"
   hp: 72
   saves: [8, 12, 11, 13, 13]
   thac0: 15
+  spells: [116, 117, 118, 119, 120, 121, 123, 124, 125, 126, 127, 128, 129, 130, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 162, 164, 165]
   align: "TN"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P066"
   psp: 33
-  hp_now: 47
   ac: 5
   items: [["DI00630", 9], ["DI00733", 10]]
   profs: {"SPEAR": 2, "POLEARM": 2, "THROWN": 1}
