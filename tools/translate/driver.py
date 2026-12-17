@@ -64,6 +64,7 @@ class Ctx:
         self.scale = scale
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
+        self.root_pics = {}           # the same, for root states only
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
@@ -699,7 +700,7 @@ def _worker_build_dialog(args):
                 msg = f'{name}: no text (needs BCS)'
             else:
                 states = dialog_source(b)
-                pics = dict(b.pics) if b.pics else {}
+                pics = (dict(b.pics), dict(b.root_pics))
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
@@ -932,7 +933,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
     ctx.dialogs.append(name)
     if b.pics:
-        ctx.pics[name] = b.pics
+        ctx.pics[name], ctx.root_pics[name] = b.pics, b.root_pics
     stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
     for c, a, txt, why in dict.fromkeys(b.todo):
         reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
@@ -992,8 +993,8 @@ def _drain(ctx, src_dir, stats, reasons):
             with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             ctx.dialogs.append(name)
-            if pics:
-                ctx.pics[name] = pics
+            if pics[0]:
+                ctx.pics[name], ctx.root_pics[name] = pics
             stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
             for c, a, txt, why in raw_todo:
                 reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1

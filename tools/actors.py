@@ -645,16 +645,18 @@ class ActorBuilder:
             area.actors.append(act)
 
 
-def speaker_portraits(speakers, pics):
-    """{oid: PORT id} for speakers: the id their talk dialogs show most (SHOW_PIC), first reached on a tie.
-    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
-    seen = {}
+def speaker_portraits(speakers, pics, root_pics):
+    """{oid: PORT id} for speakers: dlgportraits.default_pic of their talk dialogs (SHOW_PIC).
+    speakers: {dialog: {oid}}; pics, root_pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
+    from translate.dlgportraits import default_pic
+    seen, roots = {}, {}
     for dlg, oids in sorted(speakers.items()):
         for oid in oids:
-            for pid, n in pics.get(dlg, {}).items():
-                d = seen.setdefault(oid, {})
-                d[pid] = d.get(pid, 0) + n
-    chosen = {oid: max(d, key=lambda p, d=d, o=list(d): (d[p], -o.index(p))) for oid, d in seen.items()}
+            for src, out in ((pics, seen), (root_pics, roots)):
+                for pid, n in src.get(dlg, {}).items():
+                    d = out.setdefault(oid, {})
+                    d[pid] = d.get(pid, 0) + n
+    chosen = {oid: default_pic(d, roots.get(oid, {})) for oid, d in seen.items()}
     return chosen, seen
 
 
