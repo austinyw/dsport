@@ -3,7 +3,7 @@ type: task
 title: 'Report Codex token usage and available costs'
 description: 'Report Codex token usage and available costs for dsport.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: [/tasks/codex-workers.md]
@@ -15,4 +15,4 @@ generated:
   at: 2026-12-16T20:00:00Z
 ---
 
-Done when report Codex token usage and available costs is covered by a documented check.
+**Result** Worker selftest passed with synthetic CLI usage, absent and reported prices and Claude formatting. Watch handles Codex terminal events.
