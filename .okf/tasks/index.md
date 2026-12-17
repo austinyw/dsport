@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 61d6bc10: **951** untranslated GPL sites (no change since 39c31bc8); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1189 of 1798 tasks done (+23 done, +7 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1190 of 1798 tasks done (+24 done, +7 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -25,7 +25,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Coordinate workers, builds, harness slots and verifiers through shared resource limits.](worker-resource-scheduler.md) - Coordinate workers, builds, harness slots and verifiers through shared resource limits. (P2, L)
 * [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
-* [Retry transient verifier failures without rerunning implementation.](worker-verification-retry.md) - Retry transient verifier failures without rerunning implementation. (P2, M)
 * [Give verifier machine-collected build identity, scenario reports, diffs and gate receipts.](worker-verifier-evidence-bundle.md) - Give verifier machine-collected build identity, scenario reports, diffs and gate receipts. (P2, M)
 * [Seed only the game and build stage a task needs, on first build request.](worktree-lazy-seeding.md) - Seed only the game and build stage a task needs, on first build request. (P2, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
@@ -797,6 +796,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Unattended worker supervisor](worker-supervisor.md) - tools/workers.py runs N headless Claude Code sessions that each take one task off the board, then exit, in a loop. (P2, S)
 * [Track worker plus verifier spend across resumes against a task-level cap.](worker-task-cumulative-budget.md) - Track worker plus verifier spend across resumes against a task-level cap. (P2, M)
 * [Workers: tell headless sessions their turn count before the cap kills them](worker-turn-warning.md) - claude -p --max-turns kills a session at the cap without telling it how many turns it used; warn it through the guard hook and raise the cap. (P2, S)
+* [Retry transient verifier failures without rerunning implementation.](worker-verification-retry.md) - Retry transient verifier failures without rerunning implementation. (P2, M)
 * [Worker log labels by outcome](workers-log-outcome.md) - summary.log labels each worker session DONE / NEEDS-USER / FAILED / NO-TASK / NO-SUMMARY / ERROR instead of ok/ERROR. (P2, S)
 * [Workers: a PARKED outcome, and a backoff that sees the stop file at once](workers-parked-status.md) - A worker that saves and quits on work/workers.stop is logged FAILED or ERROR, and a failed run backs off 15-60 min with the stop file read only after the sleep. Add a parked outcome, back off 1 min then 15 min, and let every wait end as soon as the stop file appears. (P2, S)
 * [workers.py: run the verifier by default](workers-verifier-default.md) - User decision (2026-12-04): make --verifier claude the default once the smoke test shows it works. --verifier off stays; the startup line says "verifier OFF" when it is off. (P2, XS)
