@@ -3,7 +3,8 @@
   "about": "DS1 named long swords typed by their base row (items-type-by-base-row, tools/items.py item_type): +2 El's Drinker (row 47, shared with +4 Dragonsbane) and +1 Hornblade (row 97) roll 1d8, so they are long swords with the long sword render and proficiency, not short swords. +2 Terror Blade (1d4) stays a short sword, the Chatkcha thrown and the Bow a bow.",
   "base_fails": {
     "'DI30001': 'DIXSSS'": "main gives El's Drinker and Hornblade the shortsword render",
-    "'DI30001': (19, 'SS', 91)": "main types both as short swords, with that overlay and proficiency"
+    "'DI30001': (19, 'SS', 91)": "main types both as short swords, with that overlay and proficiency",
+    "(91, 1, 8)": "main wields El's Drinker with the short sword proficiency"
   },
   "start": {
     "area": "D1RG03",
@@ -46,12 +47,9 @@
       "label": "item types, overlay codes and proficiencies"
     },
     {
-      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI30001', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI30001' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nprint('combat', GemRB.GetCombatDetails(1, 0))",
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI30001', slot)\nGemRB.SetEquippedQuickSlot(1, 0)\nd = GemRB.GetCombatDetails(1, 0)\nprint('combat', d)\ngot = (d['Proficiency'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert got == (90, 1, 8), got",
       "time": 1000,
-      "label": "Player1 wields the El's Drinker"
-    },
-    {
-      "shot": "hold_di30001"
+      "label": "Player1 wields El's Drinker: long sword proficiency, 1d8"
     }
   ]
 }
