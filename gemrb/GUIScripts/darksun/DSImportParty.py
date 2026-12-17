@@ -86,9 +86,8 @@ def Members(gam):
 
 def Describe(member):
 	"""-> the party picker's line for a member: name, class and levels."""
-	import CommonTables
 	cre = member["cre"]
-	T = CommonTables.Classes
+	T = GemRB.LoadTable("classes")             # CommonTables is not loaded on the start menu
 	row = T.GetRowName(T.FindValue("ID", cre[0x273]))
 	if struct.unpack_from("<I", cre, 0x244)[0] and row == "FIGHTER":
 		name = "Gladiator"         # the only kit the port has
@@ -203,9 +202,7 @@ def Create(gam):
 		lost = []
 		for spl in known:
 			new = spl if spl.startswith("DSPS") else spellmap.get(spl)   # a power has DS1's id in both games
-			if new:
-				GemRB.LearnSpell(slot, new, 0)
-			else:
+			if not new or GemRB.LearnSpell(slot, new, 0):        # nonzero: not learned (no such SPL in this build)
 				lost.append(spl)
 		DSSpellbook.SetupSlots(slot)
 		total += money
