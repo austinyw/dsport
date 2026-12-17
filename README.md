@@ -6,33 +6,46 @@ Because the original Dark Sun engine is not an Infinity Engine game, `dsport` re
 
 ## Requirements
 
-- A GemRB install (0.9.5 tested).
-- Your own legal copy of *Dark Sun: Shattered Lands* or *Dark Sun: Wake of the Ravager* (e.g., GOG release).
-- Python 3 with the project's virtual environment (`.venv`, containing `numpy` and `Pillow`).
-- - `python -m venv .venv`
-- - `.venv/Scripts/python.exe -m pip install numpy pillow`
-- Recommended, for the General MIDI music: FluidSynth. Windows: nothing to do, the build downloads it. Linux: `sudo apt install fluidsynth` (or your distribution's package). macOS: `brew install fluidsynth`. Without it the build still works and uses the older OPL2 (AdLib-style) music, and tells you the command to install it. (Tested on Ubuntu 26.04 with its FluidSynth 2.4.8, and on macOS 15.6 (Apple Silicon) with Homebrew's FluidSynth 2.6.3; the build finds Homebrew's copy even when it is not on your PATH.)
+You’ll need your own copy of *Shattered Lands* or *Wake of the Ravager*. We’ve tested the GOG releases.
+
+**Just want to play?** Follow the [player installation guide](tools/release/README-player.md). The installer includes Python.
+
+For General MIDI music, the Windows build downloads FluidSynth automatically. On Ubuntu, run `sudo apt install fluidsynth`. On macOS, run `brew install fluidsynth`. Without FluidSynth, you’ll hear AdLib-style music instead.
 
 ## Quick start
 
-From the `dsport/` directory (Windows PowerShell example):
+To build *Shattered Lands* on Windows, install [GemRB](https://gemrb.org/) (tested with 0.9.5) and Python 3. Open PowerShell in `dsport` and run this once.
 
-1. Extract record dumps from your *Dark Sun* install:
-   ```powershell
-   .venv\Scripts\python.exe tools\dump_records.py "..\Dark Sun" extract\ds1\records
-   ```
-2. Build the GemRB game directory (`build/ds1/`):
-   ```powershell
-   .venv\Scripts\python.exe tools\build_game.py
-   ```
-3. Run GemRB from the GemRB install directory:
-   ```powershell
-   gemrb.exe -c dsport\build\darksun-ds1.cfg
-   ```
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install numpy pillow
+```
+
+Adjust the two folder paths, then build the game.
+
+```powershell
+$env:DS_DS1 = "$PWD\..\games\Dark Sun"
+$env:DS_GEMRB = "$PWD\..\gemrb-build\ship-install"
+.\.venv\Scripts\python.exe tools\dump_records.py "$env:DS_DS1" extract\ds1\records
+.\.venv\Scripts\python.exe tools\build_game.py
+```
+
+Launch the game from the folder above `dsport`.
+
+```powershell
+cd ..
+& "$env:DS_GEMRB\gemrb.exe" -c dsport\build\darksun-ds1.cfg
+```
 
 ## Player release
 
-`.venv/Scripts/python.exe tools/release/make_release.py <version>` builds `build/release/dsport-<version>-<platform>.zip` for the platform it runs on: the frozen installer (no Python needed), the tools it runs, `gemrb/`, the licences and a player README (`tools/release/README-player.md` plus the licence section below). It holds no Dark Sun data and no voice pack; `VERSION` and `MANIFEST.txt` (SHA-256 of every file) are inside.
+To package the installer for your platform, run this in `dsport` with your version number.
+
+```powershell
+.\.venv\Scripts\python.exe tools\release\make_release.py 0.1.0
+```
+
+The archive `build/release/dsport-<version>-<platform>.zip` includes the installer, player guide, licenses, version details and SHA-256 checksums. It contains no *Dark Sun* game data or voice pack.
 
 ## For agents
 
