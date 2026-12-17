@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1169 of 1792 tasks done (+3 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1170 of 1792 tasks done (+4 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -29,7 +29,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Document cache keys, invalidation and equivalence requirements before implementation.](translation-incremental-cache-design.md) - Document cache keys, invalidation and equivalence requirements before implementation. (P2, M)
 * [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
-* [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M)
 * [Coordinate workers, builds, harness slots and verifiers through shared resource limits.](worker-resource-scheduler.md) - Coordinate workers, builds, harness slots and verifiers through shared resource limits. (P2, L)
 * [Use structured worker result output and validate it before routing outcomes.](worker-structured-results.md) - Use structured worker result output and validate it before routing outcomes. (P2, M)
 * [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
@@ -805,6 +804,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Workers: a finish refusal after a verifier pass is not a verifier fail](verifier-gate-refusal-retry.md) - When the verifier passes and session.py finish refuses, workers.py records a verifier fail and reopens the task (53 of 69 verifier-stage failures; 15 went to needs-user). Handle the refusal by its kind instead: rerun the gate, merge main, or hand back only what a worker must fix. (P2, M)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
 * [Sessions file follow-up tasks without asking](worker-followups.md) - Standing rule for every session and the unattended worker prompt: follow-up work becomes task files in the same commit, never a question; test the needs-user path of tools/workers.py. (P2, S)
+* [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M)
 * [Worker prompt and AGENTS.md: doc lookups are not the reading to avoid](worker-prompt-doc-lookups.md) - The prompt says spend on the task not on reading and AGENTS.md says keep token use down; exempt targeted doc lookups so the cost rules stop arguing against the docs. (P2, S)
 * [Unattended worker supervisor](worker-supervisor.md) - tools/workers.py runs N headless Claude Code sessions that each take one task off the board, then exit, in a loop. (P2, S)
 * [Workers: tell headless sessions their turn count before the cap kills them](worker-turn-warning.md) - claude -p --max-turns kills a session at the cap without telling it how many turns it used; warn it through the guard hook and raise the cap. (P2, S)
