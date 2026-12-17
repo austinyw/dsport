@@ -3,7 +3,8 @@
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
   .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
                                 [--backend claude|codex] [--verifier claude|gemini|codex|off]
-  Codex uses its configured model and workspace-write sandbox. Claude limits apply only to Claude.
+  Codex uses the priced model in codex_limits.py and workspace-write sandbox.
+  --max-turns N  response limit per Claude or Codex session (default 220)
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
@@ -19,7 +20,7 @@ Cost guards: the model is pinned, each session is capped in dollars and turns, s
 a session reports the 5-hour limit hit (or above 85 %) no worker starts another one until the limit resets.
 
   -n N          workers (default 3), started 20 s apart so their claims do not race
-  --model M     model for every session (default opus)
+  --model M     model for Claude workers (default opus)
   --budget USD  spending cap per session at list prices (default 10)
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
@@ -46,6 +47,7 @@ Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, wri
 is the result) and work/worker-logs/summary.log.
 """
 import json
+import math
 import os
 import re
 import shlex
@@ -57,6 +59,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
+import codex_limits  # noqa: E402
 
 MAIN = paths.MAIN
 LOGS = os.path.join(MAIN, 'work', 'worker-logs')
@@ -190,13 +193,14 @@ NAP_S = 5               # waits poll the stop file this often
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
 DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
+_accounting_failed = threading.Event()
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 
 
 def nap(seconds):
     """Sleep up to `seconds`; return early (True) as soon as the stop file exists."""
     end = time.time() + seconds
-    while not os.path.exists(STOP):
+    while not os.path.exists(STOP) and not _accounting_failed.is_set():
         left = end - time.time()
         if left <= 0:
             return False
@@ -320,6 +324,10 @@ def final_result(path):
                 res.append(dict(type='result', backend='codex', result=message or '', num_turns=1,
                                 is_error=kind == 'turn.failed' or not message, usage=event.get('usage'),
                                 total_cost_usd=event.get('total_cost_usd')))
+            elif kind == 'dsport.usage' and res:
+                res[-1].update(num_turns=event['responses'], standard_usd=event['standard_usd'])
+                if event.get('stop'):
+                    res[-1]['is_error'] = True
         if not res:
             raise ValueError(f'no result event in {path}')
     return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
@@ -351,6 +359,8 @@ def usage_text(result):
     price = f'${cost:.4f}' if isinstance(cost, (int, float)) else 'cost unavailable'
     if result.get('backend') != 'codex':
         return f'${cost:.2f}' if isinstance(cost, (int, float)) else price
+    if 'standard_usd' in result:
+        price = f'~${result["standard_usd"]:.6f} Standard list price'
     usage = result.get('usage') or {}
     counts = ', '.join(f'{usage.get(key + "_tokens", "?")} {label}' for key, label in (
         ('input', 'input'), ('cached_input', 'cached'), ('output', 'output'),
@@ -421,11 +431,15 @@ def codex_prompt(prompt):
 
 
 def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
-    """Run one `claude -p` session with PROMPT on stdin, its stream-json events written live to OUT; return the
-    exit code."""
+    """Run one headless session with PROMPT on stdin and JSON events written live to OUT."""
+    if backend == 'codex' and _accounting_failed.is_set():
+        return codex_limits.ACCOUNTING_EXIT
     with open(out, 'w', encoding='utf-8') as f:
         if backend == 'codex':
-            command = [shutil.which('codex'), 'exec', '--json', '--sandbox', 'workspace-write', '-']
+            command = [shutil.which('codex'), 'exec', '--json', '--model', codex_limits.MODEL,
+                       '--sandbox', 'workspace-write', '-']
+            prompt = (f'Session limits: {MAX_TURNS} model responses or USD {budget:g} Standard list price. '
+                      'Keep SESSION.md current and finish early.\n' + prompt)
         else:
             command = [
                 claude, '-p',
@@ -447,11 +461,17 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
         done = threading.Event()
         threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
         try:
+            if backend == 'codex':
+                rc = codex_limits.supervise(p, prompt, out, MAX_TURNS, budget, role, log)
+                if rc == codex_limits.ACCOUNTING_EXIT:
+                    _accounting_failed.set()
+                    log('Codex accounting unavailable. No further sessions will start in this supervisor.')
+                return rc
             p.communicate(prompt)
         finally:
             done.set()
-        with _lock:
-            _procs.discard(p)
+            with _lock:
+                _procs.discard(p)
     return p.returncode
 
 
@@ -570,6 +590,8 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     if backend == 'codex':
         prompt = codex_prompt(prompt)
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
+    if backend == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
+        return False, False, False
     mins = (time.time() - t0) / 60
     text, label, fields, none = [], 'ERROR', {}, False
     limited = note_limit(out)
@@ -600,7 +622,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
-    if verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
+    if ok and verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
         ok = verify(wid, claude, fields['slug'].strip('` '), model, budget, verifier) and ok
     return ok, ok and none, limited
 
@@ -865,6 +887,9 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         rc = launch_gemini(prompt, out, wt)
     else:
         rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier', backend=kind)
+        if kind == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
+            log(f'w{wid} VERIFY-ERROR {slug}: Codex stopped without an accepted verdict')
+            return False
     mins = (time.time() - t0) / 60
     note_limit(out)
     try:
@@ -906,7 +931,7 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
     time.sleep(20 * (wid - 1))
     fails = 0
-    while not os.path.exists(STOP):
+    while not os.path.exists(STOP) and not _accounting_failed.is_set():
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
@@ -939,7 +964,7 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
             nap(wait * 60)
         elif none:
             nap(idle * 60)
-    log(f'w{wid} stopped ({STOP} exists)')
+    log(f'w{wid} stopped')
 
 
 def selftest():
@@ -947,6 +972,7 @@ def selftest():
     needs-user, CRLF kept, one "## Verifier" heading), the finish refusal kinds and flip_done_state in throwaway
     git repos."""
     import tempfile
+    codex_limits.selftest()
     prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
     assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
     assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
@@ -1171,6 +1197,7 @@ def selftest():
 
 
 def main(args):
+    global MAX_TURNS
     if args[:1] == ['--selftest']:
         return selftest()
     if args[:1] == ['--watch']:
@@ -1184,7 +1211,19 @@ def main(args):
         elif a == '--model':
             model = next(it)
         elif a == '--budget':
-            budget = float(next(it))
+            try:
+                budget = float(next(it, ''))
+                if not math.isfinite(budget) or budget <= 0:
+                    raise ValueError
+            except ValueError:
+                sys.exit('--budget requires a finite positive dollar amount')
+        elif a == '--max-turns':
+            try:
+                MAX_TURNS = int(next(it, ''))
+                if MAX_TURNS <= 0:
+                    raise ValueError
+            except ValueError:
+                sys.exit('--max-turns requires a positive integer')
         elif a == '--idle-min':
             idle = float(next(it))
         elif a == '--once':
@@ -1204,8 +1243,8 @@ def main(args):
             sys.exit(__doc__)
     if backend == 'codex' and '--verifier' not in args:
         verifier = 'codex'
-    if backend == 'codex' and ('--model' in args or '--budget' in args):
-        sys.exit('--model and --budget apply to Claude workers only')
+    if backend == 'codex' and '--model' in args:
+        sys.exit('--model applies to Claude workers only. Codex pricing is pinned to ' + codex_limits.MODEL)
     for tool in ('claude', 'codex'):
         if tool in (backend, verifier) and not shutil.which(tool):
             sys.exit(f'{tool} is not on PATH')
@@ -1213,7 +1252,8 @@ def main(args):
     os.makedirs(LOGS, exist_ok=True)
     if os.path.exists(STOP):
         os.remove(STOP)
-    settings = 'Codex CLI defaults, no USD cap' if backend == 'codex' else f'{model}, ${budget:g} per session'
+    engine = codex_limits.MODEL if backend == 'codex' else model
+    settings = f'{engine}, {MAX_TURNS} turns, ${budget:g} list price per session'
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
@@ -1231,6 +1271,8 @@ def main(args):
                 p.kill()
         log('interrupted: running sessions killed (their claims are adopted later as orphans)')
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
+    if _accounting_failed.is_set():
+        sys.exit(codex_limits.ACCOUNTING_EXIT)
 
 
 if __name__ == '__main__':
