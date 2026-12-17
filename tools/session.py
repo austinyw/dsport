@@ -1165,7 +1165,7 @@ def missing_checks():
         with patch.dict(globals(), gate_plan=lambda: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: []), \
-                patch.object(buildstamp, 'stale', lambda ignore_gui, lay:
+                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, clean=False:
                              {'why': 'old', 'stage': 'b'} if lay.name in stale else None), \
                 patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):
             try:
