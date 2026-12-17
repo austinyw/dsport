@@ -168,6 +168,7 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
+        self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
 
     # ---------------------------------------------------------------- helpers
@@ -977,7 +978,8 @@ class DialogBuilder:
             v = C.static(ins.args[0], env, chunk)
             if isinstance(v, int) and v > 0:
                 self.pics[v] = self.pics.get(v, 0) + 1
-                actions.append(portrait_action(v))
+                if self.pic_actions:
+                    actions.append(portrait_action(v))
 
     def root_pic(self, idx, pending):
         """Root state `idx` with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
