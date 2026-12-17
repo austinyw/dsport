@@ -3,7 +3,7 @@ type: task
 title: 'Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type'
 description: 'items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords.'
 status: draft
-task_state: open
+task_state: done
 verify: [items_base_row_type, ds2_items_base_row_type, items3d_wrong_gear, ds2_items3d_icons, thrown_weapon_chatkcha, ds2_thrown_weapon_dart]
 parent: items3d-wrong-gear-model
 priority: 6
@@ -38,6 +38,7 @@ None of the listed items has a type or render of a different weapon, a scenario 
 - Darts DI00703/732 and Nets DI00708/735 have no OJFF record, so no DS icon was linked: `items.DS2_SPRITES` names their BMP. The match (2086, 2311, 2085) is read off the sprites' look and place in the series, not off a record.
 - Found on the way: the quantity of missile weapons without row flag 0x02 is an effect id, so it no longer becomes a stack or a creature's count (Net 137, +1 Chatchka 199, DS1 +1 Chatkcha 121). `thrown_weapon_chatkcha` used a stack of 5 and now throws one.
 - A before/after survey of all items of both games shows only these types changing (28 items: 2 DS1, 26 DS2). Proficiency texts in `rules.py` follow the types.
+- Verifier fail 1 fixed: the wield steps re-equip with `GemRB.SetEquippedQuickSlot(1, 0)` after `CreateItem` and assert `GetCombatDetails` proficiency and dice: Javelin (106, 1d4; main 104), Trikal (99, 1d10; main 91), DS1 El's Drinker (90, 1d8; main 91). The hold shots are dropped. Both scenarios re-proven (main FAIL, branch PASS).
 - Follow-ups (proposed): [missile-item-effect-ids](/tasks/missile-item-effect-ids.md), [items3d-missing-gear-models-ds2](/tasks/items3d-missing-gear-models-ds2.md).
 
 ## Verifier
