@@ -5,7 +5,7 @@ scenario (tests/smoke.json, the task's verify: scenarios, and any scenario the b
 non-quarantined scenarios all pass. The full suite runs once on main's post-merge baseline.
 
 A scenario the branch adds also needs a prove entry (build/prove.json, `harness.py --prove <name>`): FAIL on main's
-built game, PASS on the branch's; or `"covers_existing": "<reason>"` in the scenario (scenario-fails-without-fix).
+built game with exactly the failures its "base_fails" names, PASS on the branch's; or `"covers_existing": "<reason>"` in the scenario (scenario-fails-without-fix).
 
 The key hashes the git blobs of the paths in scope (build inputs as buildstamp judges them, tests/, the run tools
 such as harness.py), taken from the working tree when the suite ran and from the branch tip at finish, so a later
@@ -200,13 +200,157 @@ def load_proves(out=paths.OUT):
         return {}
 
 
+# What a proof is bound to besides its scenario's blob and game (prove-build-identity): {part: what a change to it means}
+PROVE_PARTS = {'driver': 'the test driver (harness.py, DSHarness*.py or another run tool)',
+               'fixtures': 'a test file scenarios share (tests/ outside the scenarios)',
+               'sources': 'a source the game is built from'}
+
+
+def prove_part(path, rules):
+    """The PROVE_PARTS part an in-scope path belongs to, or None: another scenario and the gate's own lists
+    (smoke, quarantine) say nothing about this one's proof."""
+    if path.startswith('tests/'):
+        own = path.startswith(('tests/scenarios/', 'tests/repro/')) or path in (SMOKE_REL, QUARANTINE_REL)
+        return None if own else 'fixtures'
+    if path.startswith('gemrb/GUIScripts/darksun/DSHarness') or path.startswith(rules['RUN_TOOLS']):
+        return 'driver'
+    return 'sources'
+
+
+def prove_ids(tree, cwd=paths.CHECKOUT):
+    """{part: sha256 of its blobs} of `tree` for each PROVE_PARTS part, over the files and scope rules of key()."""
+    import buildstamp
+    modules, rules = buildstamp.build_modules(tree=tree, cwd=cwd), tree_rules(tree, cwd)
+    hs = {part: hashlib.sha256() for part in PROVE_PARTS}
+    for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
+        meta, path = line.split('\t', 1)
+        part = prove_part(path, rules) if in_scope(path, modules, rules) else None
+        if part:
+            mode, _, sha = meta.split()
+            hs[part].update(f'{mode} {sha} {path}\n'.encode())
+    return {part: h.hexdigest() for part, h in hs.items()}
+
+
+def build_id(game, out=paths.OUT):
+    """A short id of the built `game` in `out`, from its build stamp: the sources of both stages and the GemRB it
+    was built for. Not its commit, nor the GUIScripts (the harness syncs those before each run), so a rebuild from
+    the same sources keeps the id. None without a stamp (no finished build)."""
+    import buildstamp
+    lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
+    b = buildstamp._read(os.path.join(out, os.path.relpath(lay.stamp_b, paths.OUT)))
+    if not b:
+        return None
+    a = b.get('a') or {}
+
+    def files(stamp):
+        return {p: v for p, v in (stamp.get('files') or {}).items() if not p.startswith(buildstamp.GUI_PREFIX)}
+    return buildstamp.stamp_id([game, files(b), files(a), os.path.normcase(b.get('gemrb') or ''), a.get('demo')])
+
+
+def prove_stale(p, game, ids, built):
+    """Why prove entry `p` does not hold for a scenario of `game` on a tree with prove_ids `ids` and a built game
+    `built` (build_id); None when it does."""
+    if not all(p.get(k) for k in ('game', 'ids', 'build', 'main_build')):
+        return 'does not say which build and test driver it ran (written by an older harness.py)'
+    if p['game'] != game:
+        return f'is of the {p["game"]} game, the scenario is a {game} one'
+    changed = [what for part, what in PROVE_PARTS.items() if p['ids'].get(part) != ids[part]]
+    if changed:
+        return f'is stale ({"; ".join(changed)} changed since)'
+    if p['build'] != built:
+        return f'is stale (it ran build {p["build"]}, the {game} game here is {built or "not built"})'
+    return None
+
+
 def write_prove(name, entry, out=paths.OUT):
-    """harness.py --prove: record {blob, game, base, head, ...} for scenario `name` in build/prove.json."""
+    """harness.py --prove: record {blob, game, ids, build, main_build, base, head, ...} for scenario `name` in
+    build/prove.json."""
     data = load_proves(out)
     data[name] = dict(entry, at=time.strftime('%Y-%m-%d %H:%M:%S'))
     os.makedirs(out, exist_ok=True)
     with open(prove_file(out), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1, sort_keys=True)
+
+
+# Report text every failure of its kind has: a "base_fails" key found in one of these would accept any failure
+BARE_FAILURES = ('expect FAIL ', 'FAIL   {"step": 0, "msg": "', 'ERROR  {"where": "harness", "msg": "', 'UNTIL timeout: ',
+                 'DIALOG_UNKNOWN {"dlg": "', 'FAIL id table clash: ', 'end: ')
+
+
+def failure_lines(text, sc):
+    """Why the run behind a harness.py report failed: its failing lines, the same form for both runners (`expect FAIL
+    <label>`, `FAIL   {...}`, `ERROR  {...}`, `UNTIL timeout: <condition>`, `end: <how it ended early>`). Returns
+    (lines, None), or (None, why) when the run says nothing about the scenario (no report, the lib runner could not
+    run it, a crash the machine's low memory explains)."""
+    import lowmem
+    lines = text.splitlines()
+    head = next((l for l in lines if l.startswith('scenario ')), None)
+    if head is None:
+        return None, 'no report (harness.py itself failed)'
+    status = head.split(': ', 1)[-1].split(' ', 1)[0]
+    if status == 'SKIP' or 'missing from runner output' in head:
+        return None, f'the lib runner did not run it: {head}'
+    if lowmem.TAG in head:
+        return None, f'crash on low memory: {head}'
+    out, steps_failed, mismatch, xfail = [], False, False, sc.get('expect_fail')
+    for l in lines:
+        if l.startswith(('log: ', 'python traceback:')):   # log excerpts follow, no failing lines
+            break
+        if l.startswith('until TIMEOUT '):   # lib runner: "until TIMEOUT ticks=<n> <condition>"
+            out.append('UNTIL timeout: ' + l.split(' ', 3)[-1])
+        elif l.startswith(('FAIL   ', 'ERROR  ', 'DIALOG_UNKNOWN ')):
+            steps_failed = True
+            if not (xfail and re.search(xfail, _fail_msg(l))):
+                out.append(l)
+        elif l.startswith(('expect FAIL ', 'UNTIL timeout: ', 'FAIL id table clash: ', 'error ')):
+            out.append(l)
+        elif l.startswith('crash '):
+            out.append('end: ' + l)
+    for l in lines:
+        if re.match(r'\d+ choice\(s\) where the DT trace variable did not match', l):
+            mismatch = True
+            if not sc.get('expect_trace_mismatch'):
+                out.append(l)
+    if xfail and not steps_failed:
+        out.append('expect_fail: no step failed')
+    if sc.get('expect_trace_mismatch') and not mismatch:
+        out.append('expect_trace_mismatch: every choice matched its trace')
+    end = re.search(r', end: (.*)', head)
+    if end and end.group(1) != 'steps done':
+        out.append('end: ' + end.group(1))
+    if status == 'CRASH' and not any(l.startswith('end: ') for l in out):
+        out.append('end: crash')
+    return list(dict.fromkeys(out)), None
+
+
+def _fail_msg(line):
+    """The "msg" of a report's FAIL/ERROR line (the whole line when its JSON was cut short)."""
+    try:
+        return json.loads(line.split(None, 1)[1]).get('msg', '')
+    except (ValueError, IndexError, AttributeError):
+        return line
+
+
+def check_base_fails(sc, failures):
+    """Problems (a list, empty = proven) with how a scenario failed on main's game. The scenario's "base_fails" maps
+    part of each expected failing line (plain text, case-sensitive) to the reason main fails it. Every key must be in
+    some failing line and every failing line must hold some key, so a broken setup, a timeout or a crash on the way
+    to the intended assertion does not count as the proof."""
+    want = sc.get('base_fails')
+    if not want:
+        return ['no "base_fails": {"<text of the failing line>": "<why main fails it>"} in the scenario']
+    if not isinstance(want, dict):
+        return ['"base_fails" must be an object {"<text of the failing line>": "<why main fails it>"}']
+    problems = []
+    for k, why in want.items():
+        if not (isinstance(why, str) and why.strip()):
+            problems.append(f'"base_fails" {k!r} gives no reason')
+        if not k.strip() or any(k.strip() in b for b in BARE_FAILURES):
+            problems.append(f'"base_fails" {k!r} names no assertion (it would accept any failure of that kind)')
+        elif not any(k in l for l in failures):
+            problems.append(f'"base_fails" {k!r} did not fail on main\'s game')
+    problems += [f'unexpected failure on main\'s game: {l}' for l in failures if not any(k in l for k in want)]
+    return problems if failures else problems + ['the report names no failing line']
 
 
 def added_scenarios(base, rev, cwd=paths.MAIN):
@@ -271,8 +415,11 @@ def gate_scenarios_worktree(slug, game, cwd=paths.CHECKOUT):
 
 def check_proves(base, rev, out, cwd=paths.MAIN):
     """scenario-fails-without-fix: every scenario the branch adds fails on main's game and passes on the branch's
-    (`harness.py --prove <name>`), unless the scenario says `"covers_existing": "<reason>"`."""
-    problems, notes, proves = [], [], load_proves(out)
+    (`harness.py --prove <name>`), unless the scenario says `"covers_existing": "<reason>"`. prove-expected-failure:
+    the failures on main's game must be the ones its "base_fails" names (check_base_fails). prove-build-identity: the
+    entry must be of this scenario, game, test driver, test files, sources and built game (prove_stale). Main's
+    build is recorded but not compared: main moves on with every merge."""
+    problems, notes, proves, ids = [], [], load_proves(out), None
     for path in added_scenarios(base, rev, cwd):
         name = os.path.splitext(os.path.basename(path))[0]
         run = (f'run `tools/harness.py --prove {name}` in the worktree (after its build), or, for a scenario of '
@@ -286,16 +433,27 @@ def check_proves(base, rev, out, cwd=paths.MAIN):
             notes.append(f'new scenario {name} covers existing behaviour: {sc["covers_existing"]}')
             continue
         p = proves.get(name)
+        game = (sc.get('game') if isinstance(sc, dict) else None) or 'ds1'
+        if p and ids is None:
+            ids = prove_ids(rev, cwd)
         if not p:
             problems.append(f'new scenario {name} has no prove entry ({prove_file(out)}): {run}')
         elif p.get('blob') != _git('rev-parse', f'{rev}:{path}', cwd=cwd).strip():
             problems.append(f'new scenario {name}: its prove entry of {p.get("at")} is stale (the scenario '
                             f'changed since): {run}')
+        elif (why := prove_stale(p, game, ids, build_id(game, out))):
+            problems.append(f'new scenario {name}: its prove entry of {p.get("at")} {why}: {run}')
         elif p.get('base') != 'FAIL':
             problems.append(f'new scenario {name} passes on main\'s game (without this branch), so it proves '
                             f'nothing: make it test the change, or {run.split(", or, ")[1]}')
         elif p.get('head') != 'PASS':
             problems.append(f'new scenario {name} fails on this branch\'s game in its prove run: fix, then {run}')
+        elif not isinstance(p.get('failures'), list):
+            problems.append(f'new scenario {name}: its prove entry does not say why main\'s game failed (written by an '
+                            f'older harness.py): merge main into the branch, then {run}')
+        else:
+            problems += [f'new scenario {name}, wrong failure on main\'s game: {x} (see "base_fails" in '
+                         f'.okf/testing/scenario-format.md), then {run}' for x in check_base_fails(sc, p['failures'])]
     return problems, notes
 
 
@@ -535,6 +693,55 @@ def _commit(parent, files, cwd):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _selftest_failures():
+    """failure_lines and check_base_fails on report texts of both runners (prove-expected-failure)."""
+    bad = []
+    ok_head = 'scenario x: FAIL  expects 0/1, 9s, end: steps done'
+    door = {'base_fails': {'the door opens': 'main has no door'}}
+
+    def case(name, text, sc, want):   # want: '' = proven, else part of a problem (or of the not-a-run reason)
+        got, why = failure_lines(text, sc)
+        probs = [why] if got is None else check_base_fails(sc, got)
+        if bool(probs) != bool(want) or want not in '\n'.join(probs):
+            bad.append(f'{name}: wanted {want!r}, got {probs}')
+    case('the intended assertion', ok_head + '\nexpect ok   setup\nexpect FAIL the door opens', door, '')
+    case('the same on the lib runner', 'scenario x: FAIL  (lib runner, 1.0s, ticks 9)\nexpect FAIL the door opens',
+         door, '')
+    case('another assertion', ok_head + '\nexpect FAIL the window opens', door, 'did not fail')
+    case('the intended assertion after a broken setup',
+         ok_head + '\nFAIL   {"step": 1, "msg": "dialog did not start"}\nexpect FAIL the door opens', door,
+         'unexpected failure')
+    case('a timeout before the assertion', 'scenario x: FAIL  expects 0/0, 99s, end: timeout', door, 'end: timeout')
+    case('a crash after the assertion', 'scenario x: FAIL  expects 0/1, 9s, end: no done event (crash? exit code 3)\n'
+         'expect FAIL the door opens', door, 'unexpected failure')
+    case('a declared crash', 'scenario x: FAIL  expects 0/0, 9s, end: no done event (crash? exit code 3)',
+         {'base_fails': {'no done event (crash?': 'main crashes on the cast'}}, '')
+    case('a lib runner crash', 'scenario x: CRASH  (lib runner, 0.0s, ticks ?)\ncrash x code=c0000005 during DO',
+         {'base_fails': {'crash x code=c0000005': 'main crashes on the cast'}}, '')
+    until = {'base_fails': {'Global("A","GLOBAL",1)': 'main never sets A'}}
+    case('an until, windowed', ok_head + '\nUNTIL timeout: Global("A","GLOBAL",1)', until, '')
+    case('an until, lib', 'scenario x: FAIL  (lib runner, 1s, ticks 9)\nuntil TIMEOUT ticks=150 Global("A","GLOBAL",1)',
+         until, '')
+    case('no base_fails', ok_head + '\nexpect FAIL the door opens', {}, 'no "base_fails"')
+    case('no reason', ok_head + '\nexpect FAIL the door opens', {'base_fails': {'the door opens': ''}}, 'no reason')
+    case('a key that names nothing', ok_head + '\nexpect FAIL the door opens', {'base_fails': {'expect FAIL': 'x'}},
+         'names no assertion')
+    case('a harness.py traceback', 'Traceback (most recent call last):', door, 'no report')
+    case('a scenario the lib runner skips', 'scenario x: SKIP  (lib runner, 0.0s, ticks ?)  step 1 click', door,
+         'did not run it')
+    case('a negative trace test', ok_head, dict(expect_trace_mismatch=True, base_fails={
+        'expect_trace_mismatch': 'the stale value passes'}), '')
+    case('a negative step test', ok_head + '\nFAIL   {"step": 1, "msg": "other"}', dict(expect_fail='unseen', base_fails={
+        '"msg": "other"': 'main has the old message'}), '')
+    return bad
+
+
+def existing_scenario(cwd):
+    """The first committed DS1 scenario of the suite (for the selftest)."""
+    return next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
+                if f.endswith('.json') and f.count('/') == 2 and _scenario_game('HEAD', f, cwd) == 'ds1')
+
+
 def selftest():
     import buildstamp
     cwd, modules = paths.CHECKOUT, buildstamp.build_modules()
@@ -612,13 +819,22 @@ def selftest():
                dict(good, key=key(vpilot, cwd)), has='verify_none: proven by', main=sbase)
     # scenario-fails-without-fix: a scenario the branch adds must fail on main's game (prove entry) and be in the gate receipt
     scp = 'tests/scenarios/receipt_selftest_new.json'
-    sc_text = '{"name": "receipt_selftest_new", "steps": []}\n'
+    fails += _selftest_failures()
+    sc_text = '{"name": "receipt_selftest_new", "base_fails": {"the door opens": "main has no door"}, "steps": []}\n'
     added = _commit(vnone, {scp: sc_text}, cwd)
     blob = _git('rev-parse', f'{added}:{scp}', cwd=cwd).strip()
     rc_added_missing = dict(good, key=key(added, cwd))
     rc_added = dict(good, key=key(added, cwd),
                     results=dict(good['results'], receipt_selftest_new='PASS'))
-    entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS'}
+    stamp = os.path.join(out, os.path.basename(paths.DS1.stamp_b))
+
+    def built(**kw):   # a build stamp in `out`; returns its build id
+        with open(stamp, 'w', encoding='utf-8') as f:
+            json.dump(dict({'commit': 'c1', 'gemrb': 'G', 'files': {'tools/x.py': '1', 'gemrb/GUIScripts/a.py': '1'},
+                            'a': {'files': {'tools/x.py': '1'}, 'demo': {}}}, **kw), f)
+        return build_id('ds1', out)
+    entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS', 'failures': ['expect FAIL the door opens'],
+             'ids': prove_ids(added, cwd), 'build': built(), 'main_build': 'm1'}
     expect('a new scenario missing from gate receipt is refused', added, False, rc_added_missing,
            proves={'receipt_selftest_new': entry}, has='missing scenario(s): receipt_selftest_new', main=sbase)
     expect('a new scenario without a prove entry is refused', added, False, rc_added, has='no prove entry', main=sbase)
@@ -630,12 +846,44 @@ def selftest():
            proves={'receipt_selftest_new': dict(entry, blob='0' * 40)}, has='stale', main=sbase)
     expect('a new scenario proven FAIL on main, PASS here merges', added, True, rc_added,
            proves={'receipt_selftest_new': entry}, main=sbase)
+    expect('a new scenario that failed on main for another reason is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, failures=['end: timeout'])}, has='unexpected failure', main=sbase)
+    expect('a prove entry without the failures is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': {k: v for k, v in entry.items() if k != 'failures'}},
+           has='does not say why', main=sbase)
+    # prove-build-identity: the entry holds only for its own game, driver, test files, sources and build
+    for k in ('game', 'ids', 'build', 'main_build'):
+        expect(f'a prove entry without its {k} is refused', added, False, rc_added,
+               proves={'receipt_selftest_new': {a: v for a, v in entry.items() if a != k}},
+               has='does not say which build', main=sbase)
+    expect('a prove entry of the other game is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, game='ds2')}, has='is of the ds2 game', main=sbase)
+    for path, part in (('tools/harness.py', 'driver'), ('gemrb/GUIScripts/darksun/DSHarness.py', 'driver'),
+                       ('tests/baf/receipt_selftest.baf', 'fixtures'), (translator, 'sources')):
+        later = _commit(added, {path: '# changed after the prove\n'}, cwd)
+        expect(f'a prove entry from before a change to {path} is refused', later, False,
+               dict(rc_added, key=key(later, cwd)), proves={'receipt_selftest_new': entry},
+               has=f'is stale ({PROVE_PARTS[part]} changed', main=sbase)
+    later = _commit(added, {existing_scenario(cwd): sc_text, '.okf/tasks/receipt-selftest-note.md': 'docs\n'}, cwd)
+    expect('another scenario or a doc changed after the prove keeps it', later, True, dict(rc_added, key=key(later, cwd),
+           results=dict(rc_added['results'], **{os.path.basename(existing_scenario(cwd))[:-5]: 'PASS'})),
+           proves={'receipt_selftest_new': entry}, main=sbase)
+    for name, kw, ok in (('the same sources at another commit', {'commit': 'c2'}, True),
+                         ('other GUIScripts (synced each run)', {'files': {'tools/x.py': '1'}}, True),
+                         ('other sources', {'files': {'tools/x.py': '2'}}, False),
+                         ('another Stage A', {'a': {'files': {'tools/x.py': '2'}, 'demo': {}}}, False),
+                         ('another GemRB', {'gemrb': 'H'}, False)):
+        built(**kw)
+        expect(f'a rebuild from {name} {"keeps" if ok else "outdates"} the prove entry', added, ok, rc_added,
+               proves={'receipt_selftest_new': entry}, has='' if ok else 'it ran build', main=sbase)
+    os.remove(stamp)
+    expect('a prove entry without a built game is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': entry}, has='not built', main=sbase)
     cov = _commit(vnone, {scp: '{"name": "receipt_selftest_new", "covers_existing": "coverage", "steps": []}\n'}, cwd)
     rc_cov = dict(good, key=key(cov, cwd), results=dict(good['results'], receipt_selftest_new='PASS'))
     expect('a covers_existing scenario merges without a prove entry', cov, True,
            rc_cov, has='covers existing', main=sbase)
-    existing = next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
-                    if f.endswith('.json') and f.count('/') == 2 and _scenario_game(sbase, f, cwd) == 'ds1')
+    existing = existing_scenario(cwd)
     ex_name = os.path.splitext(os.path.basename(existing))[0]
     edited = _commit(code, {existing: sc_text}, cwd)
     rc_edited = dict(good, key=key(edited, cwd), results=dict(good['results'], **{ex_name: 'PASS'}))

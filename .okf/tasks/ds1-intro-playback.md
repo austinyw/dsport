@@ -3,7 +3,7 @@ type: task
 title: 'DS1: play the CINE.GFF sequences in the observed GOG order'
 description: 'Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-intro-cinematic
 depends_on: [/tasks/ds1-intro-cinematic.md]
 priority: 6
