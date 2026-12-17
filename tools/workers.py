@@ -1,7 +1,7 @@
 """Run N headless Claude Code workers that each take tasks off the board, one task per fresh session.
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
-  .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
+  .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD] [--task-budget USD]
                                 [--backend claude|codex] [--verifier claude|gemini|codex|off]
   Codex uses the priced model in codex_limits.py and workspace-write sandbox.
   --max-turns N  response limit per Claude or Codex session (default 220)
@@ -23,6 +23,9 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
   -n N          workers (default 3), started 20 s apart so their claims do not race
   --model M     model for Claude workers (default opus)
   --budget USD  spending cap per session at list prices (default 10)
+  --task-budget USD  spending cap per task: its worker and verifier sessions over every resume of one claim
+                (default 3 x --budget; a task file's `budget_usd: N` overrides it). Each session gets at most what
+                is left; under $1 left the task becomes needs-user instead of starting another (task_spend.py)
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
   --task SLUG   one worker runs exactly that task once (a test or a hand-picked task)
@@ -63,6 +66,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import codex_limits  # noqa: E402
 import receipt  # noqa: E402
+import task_spend  # noqa: E402
 import worker_result  # noqa: E402
 import worker_status  # noqa: E402
 from worker_result import VERIFY_CHECKS, fields_of  # noqa: E402
@@ -210,6 +214,8 @@ NAP_S = 5               # waits poll the stop file this often
 # Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
 DISALLOWED = 'Agent,Task'
+TASK_BUDGET = None      # --task-budget: USD per task over all its sessions; None: TASK_SESSIONS x the session cap
+TASK_SESSIONS = 3
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 _board = worker_status.Board()          # what tools/worker_status.py shows
 _accounting_failed = threading.Event()
@@ -620,7 +626,50 @@ def kill_jobs_on_stop(root, done):
             pass
 
 
-def run_session(wid, claude, task, model, budget, verifier=False, backend='claude'):
+def session_budget(slug, budget):
+    """(dollars SLUG's next session may spend or None when its task budget is used up, spent, task cap)."""
+    c = claim_of(slug) if slug else None
+    text = ''
+    for root in ([paths.local_path(c['worktree'])] if c else []) + [MAIN]:
+        try:
+            with open(os.path.join(root, '.okf', 'tasks', f'{slug}.md'), encoding='utf-8') as f:
+                text = f.read()
+            break
+        except OSError:
+            continue
+    cap = task_spend.task_cap(text, TASK_BUDGET or TASK_SESSIONS * budget)
+    used = task_spend.spent(LOGS, slug, c.get('started', 0)) if c else 0.0
+    return task_spend.allowance(budget, cap, used), used, cap
+
+
+def settle_spend(wid, out, slug, role, cap, budget, no_task=False):
+    """Book the ended session OUT in the ledger and log the task's running total."""
+    slug, usd = task_spend.settle(LOGS, out, slug, cap, no_task)
+    if slug:
+        _, used, task_cap = session_budget(slug, budget)
+        total = f', task total ${used:.2f} of ${task_cap:g}' if claim_of(slug) else ' (claim released)'
+        log(f'w{wid} SPEND {slug} {role} ${usd:.2f}{total}')
+
+
+def stop_for_budget(wid, slug, used, cap, role):
+    """SLUG's budget is used up: hand it to the user instead of starting a ROLE session. True when recorded."""
+    try:
+        record_over_budget(paths.local_path(claim_of(slug)['worktree']), slug, used, cap, role)
+    except (OSError, RuntimeError, TypeError) as e:     # TypeError: the claim is gone
+        log(f'w{wid} BUDGET-ERROR {slug}: ${used:.2f} of ${cap:g} spent, and recording it failed: {e}')
+        return False
+    log(f'w{wid} BUDGET-NEEDS-USER {slug}: ${used:.2f} of ${cap:g} spent, no {role} session started')
+    return True
+
+
+def run_session(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
+    """One worker session (and its verifier). SLUG: the task the dry run named, when TASK does not fix one."""
+    slug, full = task or slug, budget
+    budget, used, cap = session_budget(slug, full)
+    if budget is None:
+        return stop_for_budget(wid, slug, used, cap, 'worker'), False, False
+    if budget < full:
+        log(f'w{wid} {slug}: ${used:.2f} of ${cap:g} task budget spent, this session gets ${budget:g}')
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
     prompt = (PROMPT.replace('{start_args}', f' --task {task}' if task else '').replace('{budget}', f'{budget:g}')
@@ -629,7 +678,13 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
     if backend == 'codex':
         prompt = codex_prompt(prompt)
     _board.set('working', log=out, slug=task)
+    task_spend.begin(LOGS, out, slug, 'worker', budget)
     rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
+    try:
+        no_task = worker_result.read(final_result(out))[0].get('outcome') == 'no-task'
+    except (OSError, ValueError):
+        no_task = False
+    settle_spend(wid, out, slug, 'worker', budget, full, no_task)
     if rc == PERMISSION_EXIT and _permission_failed.is_set():
         return False, False, False
     if backend == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
@@ -670,7 +725,7 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
     if ok and verifier and label == 'DONE' and not os.path.exists(STOP):
-        ok = verify(wid, claude, fields['slug'], model, budget, verifier) and ok
+        ok = verify(wid, claude, fields['slug'], model, full, verifier) and ok
     return ok, ok and none, limited
 
 
@@ -920,6 +975,29 @@ def record_fail(wt, slug, reasons, checks):
     return state
 
 
+def record_over_budget(wt, slug, used, cap, role):
+    """Write the used-up task budget into the task file under "## Budget", set needs-user (session.py start then
+    passes the task over) and commit that file alone: the worktree may hold a killed session's edits."""
+    rel = f'.okf/tasks/{slug}.md'
+    p = os.path.join(wt, *rel.split('/'))
+    with open(p, encoding='utf-8', newline='') as f:
+        body = f.read()
+    nl = '\r\n' if '\r\n' in body else '\n'
+    body = re.sub(r'(?m)^task_state:[^\r\n]*', 'task_state: needs-user', body, count=1)
+    if not re.search(r'(?m)^## Budget\s*$', body):
+        body = body.rstrip() + nl + nl + '## Budget'
+    entry = [f'### Budget used up ({time.strftime("%Y-%m-%d")})', '',
+             f'Worker and verifier sessions spent ${used:.2f} of ${cap:g}; no {role} session was started.', '',
+             f'**Question (workers.py):** set a higher total with `budget_usd: N` in this file\'s header and '
+             f'`task_state: open`, both in the worktree\'s copy, to let workers go on? Or finish, split or drop the '
+             'task by hand?']
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(body.rstrip() + nl + nl + nl.join(entry) + nl)
+    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: task budget used up, task_state needs-user', '--', rel)
+    if c.returncode:
+        raise RuntimeError(f'commit in {wt}: {(c.stderr or c.stdout).strip()}')
+
+
 def require_checks(verdict, fields):
     """(verdict, note) after holding a verifier's `pass` to its own checklist (verifier-require-all-checks). A
     check that says fail makes it a `fail`. A check that is missing, has no pass/fail/n/a status, or is n/a for
@@ -951,6 +1029,11 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
         return True
     wt = paths.local_path(c['worktree'])
+    full = budget
+    if kind != 'gemini':                    # agy reports no dollars: not booked, not held back
+        budget, used, cap = session_budget(slug, full)
+        if budget is None:
+            return stop_for_budget(wid, slug, used, cap, 'verifier')
     out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-verify.jsonl')
     try:
         if flip_done_state(wt, slug):
@@ -967,7 +1050,9 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     if kind == 'gemini':
         rc = launch_gemini(prompt, out, wt)
     else:
+        task_spend.begin(LOGS, out, slug, 'verifier', budget)
         rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier', backend=kind)
+        settle_spend(wid, out, slug, 'verifier', budget, full)
         if rc == PERMISSION_EXIT and _permission_failed.is_set():
             return False
         if kind == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
@@ -1046,7 +1131,8 @@ def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
             ok, none, limited = run_session(wid, claude, task, model, budget, verifier, backend)
         else:
             ran, res = run_when_free(lambda: task_free(backend),
-                                     lambda _slug: run_session(wid, claude, None, model, budget, verifier, backend),
+                                     lambda slug: run_session(wid, claude, None, model, budget, verifier, backend,
+                                                              slug),
                                      claim_of)
             if not ran:
                 log(f'w{wid} idle: {res[0]}')
@@ -1378,11 +1464,63 @@ def selftest():
             got = run_session(1, None, task, MODEL, BUDGET, 'claude')
         assert got == want and logs[-1].startswith(f'w1 {label} '), (change, got, logs)
         assert verified == (['t'] if label == 'DONE' else []), (change, verified)
+    # worker-task-cumulative-budget: worker, verifier and resumed sessions share one cap, then the user is asked
+    task_spend.selftest()
+    with tempfile.TemporaryDirectory() as tmp:
+        wt, logs, caps, merged = os.path.join(tmp, 'wt'), [], [], []
+        p = os.path.join(wt, '.okf', 'tasks', 't.md')
+        os.makedirs(os.path.dirname(p))
+        with open(p, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('---\r\ntask_state: done\r\n---\r\n# T\r\n')
+        for a in (('init', '-q', '-b', 'main'), ('add', '.'), ('commit', '-qm', 'base')):
+            assert _git(wt, *a).returncode == 0, a
+        with open(os.path.join(wt, 'edit.py'), 'w') as fh:
+            fh.write('a killed session left this')
+        _git(wt, 'add', 'edit.py')
+        costs = []
+
+        def paid(claude, prompt, out, cwd, model, budget, *a, role='worker', **_kw):
+            caps.append((role, budget))
+            report = good if role == 'worker' else {
+                **{k: {'status': 'pass', 'evidence': 'ran it'} for k in VERIFY_CHECKS}, 'verdict': 'fail',
+                'reasons': 'x'}
+            with open(out, 'w', encoding='utf-8') as stream:
+                print(json.dumps(dict(type='result', result='', structured_output=report,
+                                      total_cost_usd=costs.pop(0))), file=stream)
+            return 0
+        tick = iter(range(100))
+        real = time.strftime
+        with patch.dict(globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=paid,
+                        TASK_BUDGET=None, claim_of=lambda s: {'worktree': wt, 'started': 1} if s == 't' else None,
+                        verify_prompt=lambda *a: '', flip_done_state=lambda *a: None,
+                        record_fail=lambda *a: merged.append('fail') or 'open',
+                        _git=lambda w, *a: subprocess.CompletedProcess(a, 0, '', '') if a[0] == 'status'
+                        else subprocess.run(['git', *a], cwd=w, capture_output=True, text=True)), \
+                patch.object(time, 'strftime', lambda f, *a: f'{next(tick)}' if f == '%Y%m%d-%H%M%S' else real(f, *a)):
+            def go():
+                return run_session(1, None, None, MODEL, 10, 'claude', slug='t')
+            costs[:] = [9, 4, 9.5, 3]
+            assert go() == go() == (True, False, False), logs
+            assert caps == [('worker', 10), ('verifier', 10), ('worker', 10), ('verifier', 7.5)], caps
+            costs[:] = [4]                  # resumed with 4.50 left; 0.50 is too little for its verifier
+            assert go() == (True, False, False) and caps[4:] == [('worker', 4.5)], (caps, logs)
+            assert logs[-1].startswith('w1 BUDGET-NEEDS-USER t: $29.50 of $30 spent, no verifier'), logs
+            with open(p, encoding='utf-8', newline='') as fh:
+                text = fh.read()
+            assert 'task_state: needs-user\r\n' in text and '## Budget\r\n' in text and '\n' not in text.replace(
+                '\r\n', ''), text
+            assert _git(wt, 'show', '--name-only', '--format=', 'HEAD').stdout.split() == ['.okf/tasks/t.md']
+            assert go() == (True, False, False) and len(caps) == 5 and 'no worker session' in logs[-1], logs
+            with open(p, 'w', encoding='utf-8', newline='') as fh:     # the user's answer
+                fh.write(text.replace('task_state: needs-user', 'budget_usd: 45\r\ntask_state: open', 1))
+            costs[:] = [1, 1]
+            assert go() == (True, False, False) and caps[5:] == [('worker', 10), ('verifier', 10)], caps
+            assert merged == ['fail'] * 3, merged
     print('workers.py selftest: ok')
 
 
 def main(args):
-    global MAX_TURNS
+    global MAX_TURNS, TASK_BUDGET
     if args[:1] == ['--selftest']:
         return selftest()
     if args[:1] == ['--watch']:
@@ -1395,13 +1533,17 @@ def main(args):
             n = int(next(it))
         elif a == '--model':
             model = next(it)
-        elif a == '--budget':
+        elif a in ('--budget', '--task-budget'):
             try:
-                budget = float(next(it, ''))
-                if not math.isfinite(budget) or budget <= 0:
+                usd = float(next(it, ''))
+                if not math.isfinite(usd) or usd <= 0:
                     raise ValueError
             except ValueError:
-                sys.exit('--budget requires a finite positive dollar amount')
+                sys.exit(f'{a} requires a finite positive dollar amount')
+            if a == '--budget':
+                budget = usd
+            else:
+                TASK_BUDGET = usd
         elif a == '--max-turns':
             try:
                 MAX_TURNS = int(next(it, ''))
@@ -1438,7 +1580,7 @@ def main(args):
     if os.path.exists(STOP):
         os.remove(STOP)
     engine = codex_limits.MODEL if backend == 'codex' else model
-    settings = f'{engine}, {MAX_TURNS} turns, ${budget:g} list price per session'
+    settings = f'{engine}, {MAX_TURNS} turns, ${budget:g} list price per session, ${TASK_BUDGET or TASK_SESSIONS * budget:g} per task'
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
