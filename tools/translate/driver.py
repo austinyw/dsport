@@ -903,18 +903,24 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
                  (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
                  (0, True, True, True), (0, True, False, True))
+        pics = True                  # SHOW_PIC portrait actions; dropped before any other precision is
         for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
             moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
             try:
-                for widen, collapse, forks, rand_cmp in tries:
+                queue = list(tries)
+                while queue:
+                    widen, collapse, forks, rand_cmp = queue.pop(0)
                     if moot == (collapse, forks, rand_cmp):
                         continue     # a lower widen limit would rebuild it identically and fail again
                     C.RAND_CMP = rand_cmp
                     b = DialogBuilder(ctx, name, widen, collapse)
-                    b.fork_sets, b.cells = forks, cells
+                    b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
                     try:
                         ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
                     except TooBig as ex:
+                        if pics:     # portrait actions keep paths apart (G0530001): the same try without them
+                            pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp))
+                            stats['no_pics'] += 1; continue
                         if not forks or isinstance(ex, TooDeep):
                             raise
                         moot = (collapse, forks, rand_cmp) if b.widen_moot else None
