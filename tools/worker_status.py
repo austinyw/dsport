@@ -3,12 +3,19 @@ r"""What every unattended worker is doing now: task, phase, wait reason, usage, 
   .venv/Scripts/python.exe tools/worker_status.py              one snapshot
   .venv/Scripts/python.exe tools/worker_status.py --watch [S]  redraw every S seconds (default 10) until Ctrl+C
   .venv/Scripts/python.exe tools/worker_status.py --json       the same data for a script
+  .venv/Scripts/python.exe tools/worker_status.py --history [TASK]   when each phase began, from the last supervisor
+                                                               (with TASK: from every supervisor that ran it)
   .venv/Scripts/python.exe tools/worker_status.py --selftest
 
 Read-only; works from any checkout. Sources:
 - work/worker-logs/status-<pid>.json, written by each running workers.py (Board below): the phase and wait reason
   only the supervisor knows (idle, backoff, 5-hour limit, launch lock, verifying, merging). It is rewritten every
   BEAT_S, so a file older than STALE_S belongs to a killed supervisor and is reported as such, not as live.
+- work/worker-logs/phases-<start>-<pid>.log, the durable record behind it (Board.track): one JSON line per phase
+  change and, while a worker is active, per HEARTBEAT_S. It is only appended to and stays after the supervisor
+  ends; without a final `stop` line the supervisor was killed. `progress_at` moves only on meaningful progress
+  (read_log), `activity_at` on any output of the session, `at` on every line: a worker that is alive but stuck
+  has a fresh `at` and an old `progress_at`.
 - the session's stream-json log: the claimed task, the open command, turns and tokens.
 - the process table: builds and test runs under the session's own process; work/build-pool.log: build slot waits.
 - the worktree's build/: the last build's stamp and the gate receipts.
@@ -32,6 +39,8 @@ import paths  # noqa: E402
 LOGS = os.path.join(paths.MAIN, 'work', 'worker-logs')
 POOL_LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
 BEAT_S, STALE_S = 5, 30
+SAMPLE_S, HEARTBEAT_S = 15, 60  # how often a session's log is read for progress, and an active worker recorded
+QUIET = ('idle', 'waiting', 'backing off', 'stopped')   # phases without a heartbeat: nothing runs
 DEAD_SHOWN_S = 24 * 3600        # a killed supervisor's leftover file is mentioned this long
 # USD per million tokens: input, output, cache read, 1-hour cache write. Matches total_cost_usd of 149 finished
 # worker sessions (2026-12-17); only used while a session has not reported its own cost.
@@ -49,10 +58,14 @@ class Board:
     def __init__(self):
         self.lock, self.tls, self.path = threading.Lock(), threading.local(), None
         self.data = {'workers': {}}
+        self.sizes, self.beats = {}, {}         # track's: log sizes seen, and when each worker was last recorded
 
     def open(self, folder, **info):
         self.path = os.path.join(folder, f'status-{os.getpid()}.json')
-        self.data.update(info, pid=os.getpid(), started=time.time())
+        history = os.path.join(folder, f'phases-{time.strftime("%Y%m%d-%H%M%S")}-{os.getpid()}.log')
+        self.data.update(info, pid=os.getpid(), started=time.time(), history=history)
+        with self.lock:
+            self.record('start', **info)
 
     def start_worker(self, wid):
         self.tls.wid = str(wid)
@@ -62,9 +75,63 @@ class Board:
         wid = getattr(self.tls, 'wid', None)
         if wid is None:
             return
+        now = time.time()
         with self.lock:
-            self.data['workers'][wid] = dict(more, phase=phase, reason=reason, since=time.time())
+            # a step of the supervisor is progress; from here on the session's own log moves it (track)
+            w = self.data['workers'][wid] = dict(more, phase=phase, reason=reason, since=now, doing=phase,
+                                                 doing_since=now, progress_at=now, progress=phase, activity_at=now)
+            self.record('phase', wid, w, now)
         self.beat()
+
+    def record(self, event, wid=None, w=None, now=None, **more):
+        """Append one line to the phase history (self.lock held). A failed write must never stop a worker."""
+        if not self.path:
+            return
+        now = now or time.time()
+        line = dict(at=now, time=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now)), event=event, **more)
+        if w is not None:
+            self.beats[wid] = now
+            line.update(worker=int(wid), task=w.get('slug'), phase=w['doing'], reason=w['reason'],
+                        since=w['doing_since'], progress_at=w['progress_at'], progress=w['progress'],
+                        activity_at=w['activity_at'], turns=w.get('turns'), log=w.get('log'))
+        try:
+            with open(self.data['history'], 'a', encoding='utf-8') as f:
+                f.write(json.dumps(line) + '\n')
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError:
+            pass
+
+    def track(self, now=None):
+        """Read the sessions' logs: move each worker's progress, record its new phase or its heartbeat."""
+        now = now or time.time()
+        with self.lock:
+            workers = dict(self.data['workers'])
+        for wid, w in workers.items():
+            log = None
+            try:
+                if w['phase'] in ('working', 'verifying') and w.get('log'):
+                    size = os.path.getsize(w['log'])
+                    if self.sizes.get(wid) != (w['log'], size):
+                        log = read_log(w['log'])
+                        doing, _ = phase_of(w, log, open_jobs(log))
+                        self.sizes[wid] = (w['log'], size)
+            except Exception:           # an unknown event shape or a missing log: the heartbeat still counts
+                log = None
+            with self.lock:
+                if self.data['workers'].get(wid) is not w:      # set() replaced it meanwhile
+                    continue
+                event = 'beat'
+                if log:
+                    w.update(activity_at=now, turns=log['turns'], slug=w.get('slug') or log['slug'])
+                    if log['progress_n'] != w.get('progress_n', 0):
+                        w.update(progress_n=log['progress_n'], progress=log['progress'],
+                                 progress_at=log['progress_at'] or now)     # Codex events carry no time
+                    if doing != w['doing']:
+                        w.update(doing=doing, doing_since=now)
+                        event = 'phase'
+                if event == 'phase' or (w['phase'] not in QUIET and now - self.beats.get(wid, 0) >= HEARTBEAT_S):
+                    self.record(event, wid, w, now)
 
     def update(self, **more):
         """Add to this worker's entry, written with the next beat."""
@@ -86,6 +153,7 @@ class Board:
 
     def close(self):
         with self.lock:
+            self.record('stop')
             path, self.path = self.path, None
         if path:
             try:
@@ -101,6 +169,11 @@ def epoch(stamp):
         return None
 
 
+def when(event):
+    """The time of a stream-json event: messages carry `timestamp`, the others `written_at`."""
+    return epoch(event.get('written_at') or event.get('timestamp'))
+
+
 def text_of(content):
     if isinstance(content, str):
         return content
@@ -109,11 +182,29 @@ def text_of(content):
 
 def read_log(path):
     """What a session's stream-json log says so far: slug, turns, cost (exact or estimated), tokens, open commands,
-    whether it edited anything, its last tool and the last `N/N passed` line a command printed."""
+    whether it edited anything, its last tool and the last `N/N passed` line a command printed.
+
+    progress_n, progress_at, progress: how many steps of meaningful progress, the last one's time and what it was. A
+    step is a finished tool call with something new in it: not thinking, text or a call still running, not a call
+    repeated with the same result (polling), not a failed call unless it is a build or test run (its failure is
+    news). A background job counts again when it ends."""
     s = dict(slug=None, turns=0, cost=None, estimated=False, tokens=0, open=[], edited=False, last='', tests='',
-             ended=False)
+             ended=False, progress_n=0, progress_at=None, progress='')
     tools, tasks, usage, models = {}, {}, {}, {}
     chars, thinking, spent, settled = {}, 0, 0.0, set()
+    results = set()
+
+    def step(e, t, failed=False, result=None):
+        if failed and not job_kind(t['cmd']):
+            return
+        if result is not None:
+            key = hash((t['name'], t.get('key') or t['cmd'], result))
+            if key in results:
+                return
+            results.add(key)
+        s['progress_n'] += 1
+        s['progress_at'] = when(e)
+        s['progress'] = f'{t["name"]}: {" ".join((t["what"] or t["cmd"]).split())[:100]}'.rstrip(': ')
 
     def output(cmd, text):
         if re.search(RUN + r'session\.py["\']?\s+start\b', cmd):
@@ -146,7 +237,7 @@ def read_log(path):
                     inp = c.get('input') or {}
                     cmd = str(inp.get('command') or inp.get('file_path') or inp.get('path') or '')
                     tools[c['id']] = dict(name=c.get('name') or '?', cmd=cmd, what=inp.get('description') or '',
-                                          since=epoch(e.get('written_at')))
+                                          since=when(e), key=json.dumps(inp, sort_keys=True))
                     s['last'] = c.get('name') or '?'
                     s['edited'] |= s['last'] in ('Edit', 'Write', 'NotebookEdit')
                     chars[mid] = chars.get(mid, 0) + len(json.dumps(inp))
@@ -159,14 +250,18 @@ def read_log(path):
                     if t:
                         t['done'] = True
                         output(t['cmd'], text_of(c.get('content')))
+                        step(e, t, c.get('is_error'), text_of(c.get('content')))
         elif kind == 'system' and sub == 'task_started':
             t = tools.get(e.get('tool_use_id')) or {}
             tasks[e.get('task_id')] = dict(name=t.get('name', 'task'), cmd=t.get('cmd', ''),
-                                           what=e.get('description') or '', since=epoch(e.get('written_at')),
+                                           what=e.get('description') or '', since=when(e),
                                            tool=e.get('tool_use_id'))
         elif kind == 'system' and sub in ('task_notification', 'task_updated'):
             if sub == 'task_notification' or (e.get('patch') or {}).get('status') in ('completed', 'failed', 'killed'):
-                tasks.pop(e.get('task_id'), None)
+                t = tasks.pop(e.get('task_id'), None)
+                if t and (tools.get(t['tool']) or {}).get('done'):      # a foreground call counts by its result
+                    status = e.get('status') or (e.get('patch') or {}).get('status')
+                    step(e, t, status != 'completed')
         elif kind == 'system' and sub == 'thinking_tokens':
             thinking += e.get('estimated_tokens_delta') or 0
         elif kind == 'result':
@@ -182,8 +277,11 @@ def read_log(path):
             s['last'] = 'shell'
             if kind == 'item.completed':
                 output(cmd, item.get('aggregated_output') or '')
+                step(e, tools[item.get('id')], item.get('exit_code'), item.get('aggregated_output') or '')
         elif kind in ('item.started', 'item.completed') and (e.get('item') or {}).get('type') == 'file_change':
             s['edited'], s['last'] = True, 'Edit'
+            if kind == 'item.completed':
+                step(e, dict(name='Edit', cmd='', what=''), e['item'].get('status') == 'failed')
         elif kind == 'dsport.usage':
             s['turns'], spent, s['ended'] = e.get('responses') or 0, e.get('standard_usd') or 0.0, True
     for mid, u in usage.items():
@@ -209,6 +307,19 @@ def read_log(path):
     in_tasks = {t['tool'] for t in tasks.values()}
     s['open'] = list(tasks.values()) + [t for i, t in tools.items() if not t.get('done') and i not in in_tasks]
     return s
+
+
+def job_kind(cmd):
+    """build, test or gate when the shell command CMD runs one of those tools, else ''."""
+    m = re.search(RUN + r'(?:(harness)|build_game|build_ds2|gemrb_build|session(?=\.py["\']?\s+gate\b))\.py\b', cmd, re.I)
+    if not m:
+        return ''
+    return 'test' if m.group(1) else 'gate' if 'session.py' in m.group(0).lower() else 'build'
+
+
+def open_jobs(log):
+    """The builds and test runs a session's LOG shows open, for phase_of where the process table is too slow."""
+    return [dict(kind=k, wait='') for k in (job_kind(t['cmd']) for t in log['open']) if k]
 
 
 def process_table():
@@ -352,7 +463,7 @@ def collect(folder=None, table=None, pool=None, now=None):
             continue
         if age > STALE_S:
             if age < DEAD_SHOWN_S:
-                dead.append(dict(pid=d.get('pid'), last_seen=now - age, file=path))
+                dead.append(dict(pid=d.get('pid'), last_seen=now - age, file=path, workers=d.get('workers') or {}))
         else:
             live.append(d)
     if live and table is None:
@@ -379,7 +490,8 @@ def collect(folder=None, table=None, pool=None, now=None):
             rows.append(dict(worker=int(wid), task=slug, phase=phase, wait=reason, since=w.get('since'),
                              until=w.get('until'), turns=turns, cost_usd=cost, cost_estimated=est,
                              tokens=log['tokens'], jobs=jobs, builds=builds, tests=tests,
-                             last_test=log['tests'], log=w.get('log')))
+                             last_test=log['tests'], log=w.get('log'), progress_at=w.get('progress_at'),
+                             progress=w.get('progress'), activity_at=w.get('activity_at')))
         live[live.index(d)] = dict({k: v for k, v in d.items() if k != 'workers'}, workers=rows)
     return live, dead
 
@@ -396,6 +508,9 @@ def render(live, dead):
             out.append(f'    phase  {r["phase"]}, {span(time.time() - (r["since"] or time.time()))}')
             if wait:
                 out.append(f'    wait   {wait}')
+            if r['log'] and r['progress_at']:
+                out.append(f'    progress {span(time.time() - r["progress_at"])} ago ({r["progress"]}), '
+                           f'last output {span(time.time() - r["activity_at"])} ago')
             if r['log']:
                 cost = '' if r['cost_usd'] is None else \
                     f', {"~" if r["cost_estimated"] else ""}${r["cost_usd"]:.2f} of ${d.get("budget", 0):g}'
@@ -415,7 +530,42 @@ def render(live, dead):
         out.append('no running workers (a workers.py started before this command existed does not report here)')
     for d in dead:
         out.append(f'supervisor {d["pid"]} was killed: last seen {clock(d["last_seen"])} ({d["file"]})')
+        for wid, w in sorted(d['workers'].items(), key=lambda kv: int(kv[0])):
+            if w.get('log') and w.get('progress_at'):
+                out.append(f'    w{wid} was {w["doing"]} on {w.get("slug") or "-"}, '
+                           f'last progress {clock(w["progress_at"])} ({w["progress"]})')
     return '\n'.join(out)
+
+
+def history(task=None, folder=None):
+    """The phase changes of the newest supervisor, or of every supervisor that ran TASK, one line each. The last
+    line of a worker is its latest heartbeat: that phase lasted at least until then."""
+    files = sorted(glob.glob(os.path.join(folder or LOGS, 'phases-*.log')), key=os.path.basename)
+    out = []
+    for path in files if task else files[-1:]:
+        beats = {}
+
+        def show(r, word):
+            if not task or r.get('task') == task:
+                out.append(f'{r["time"]} w{r["worker"]} {r["task"] or "-"}: {word}{r["phase"]}'
+                           f'{" " + r["reason"] if r["reason"] else ""}, {r["turns"] or 0} turns, last progress '
+                           f'{clock(r["progress_at"])} ({r["progress"]})')
+        with open(path, encoding='utf-8') as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:          # cut off when the machine went down
+                    continue
+                if r['event'] == 'beat':
+                    beats[r['worker']] = r
+                elif r['event'] == 'phase':
+                    beats.pop(r['worker'], None)
+                    show(r, '')
+                elif not task:
+                    out.append(f'{r["time"]} supervisor {r["event"]}')
+        for r in beats.values():
+            show(r, 'still ')
+    return '\n'.join(out) or 'no phase history' + (f' for {task}' if task else '')
 
 
 def selftest():
@@ -500,6 +650,57 @@ def selftest():
         assert not live and dead[0]['pid'] == os.getpid() and 'was killed' in render(live, dead)
         board.close()
         assert collect(tmp, table, {}) == ([], []) and 'no running workers' in render([], [])
+    # progress: new results only, a failed build but no other failed call, a background job again at its end
+    def at(e, sec):
+        return dict(e, timestamp=f'2026-12-17T05:00:{sec:02}.000Z')
+
+    def count(events):
+        log = read_log(write('p.jsonl', events))
+        return log['progress_n'], log['progress'], log['progress_at'] and log['progress_at'] % 60
+    with tempfile.TemporaryDirectory() as tmp:
+        poll = [use('a', 'm1', 'Bash', command='tail x'), at(done('a', 'same'), 1),
+                use('b', 'm2', 'Bash', command='tail x'), at(done('b', 'same'), 2)]
+        assert count(poll[:1]) == (0, '', None) and count(poll) == (1, 'Bash: tail x', 1), count(poll)
+        bad = at(done('c', 'Exit code 1'), 3)
+        bad['message']['content'][0]['is_error'] = True
+        assert count(poll + [use('c', 'm3', 'Bash', command='ls nope'), bad])[0] == 1
+        build = [use('c', 'm3', 'Bash', command='$VENV tools/build_game.py b'), bad]
+        assert count(poll + build) == (2, 'Bash: $VENV tools/build_game.py b', 3)
+        job = [use('d', 'm4', 'Bash', command='python tools/harness.py --all'),
+               dict(type='system', subtype='task_started', task_id='j', tool_use_id='d', description='Suite')]
+        end = dict(type='system', subtype='task_notification', task_id='j', status='completed',
+                   written_at='2026-12-17T05:00:09.000Z')
+        assert count(job + [end, at(done('d', 'ok'), 9)])[0] == 1       # foreground: the result alone
+        assert count(job + [at(done('d', 'in background'), 4), end]) == (2, 'Bash: Suite', 9)
+        for cmd, want in (('python tools/session.py gate x', 'gate'), ('python tools/session.py finish x', ''),
+                          ('"D:/v/python.exe" tools/harness.py a', 'test'), ('rg x tools/harness.py', '')):
+            assert job_kind(cmd) == want, cmd
+        # track: an old progress time under a fresh heartbeat, the phase from the log, all of it on disk afterwards
+        board = Board()
+        board.open(tmp, n=1)
+        board.start_worker(1)
+        path = write('t.jsonl', first)
+        board.set('working', log=path)
+        t0 = time.time()
+        board.track(t0 + 15)
+        board.track(t0 + 30)                                            # nothing new, and no heartbeat due yet
+        board.track(t0 + 80)
+        write('t.jsonl', first + job)
+        board.track(t0 + 95)
+        os.remove(path)
+        board.track(t0 + 160)                                           # an unreadable log does not stop the beat
+        saved = board.data['history']
+        board.set('idle', 'no free task')
+        board.track(t0 + 900)                                           # idle: no heartbeat
+        board.close()
+        rows = [json.loads(x) for x in open(saved, encoding='utf-8')]
+        assert [(r['event'], r.get('phase')) for r in rows] == [
+            ('start', None), ('phase', 'working'), ('phase', 'reading'), ('beat', 'reading'), ('phase', 'testing'),
+            ('beat', 'testing'), ('phase', 'idle'), ('stop', None)], rows
+        assert rows[3]['task'] == 'my-task' and rows[3]['progress_at'] == rows[2]['progress_at'] == t0 + 15, rows[3]
+        assert rows[3]['activity_at'] == t0 + 15 and rows[5]['since'] == rows[5]['activity_at'] == t0 + 95, rows[5]
+        assert 'my-task: testing' in history('my-task', tmp) and 'still testing' not in history('my-task', tmp)
+        assert history('other', tmp) == 'no phase history for other' and 'supervisor stop' in history(None, tmp)
     print('worker_status.py selftest: ok')
 
 
@@ -509,6 +710,8 @@ def main(args):
     if args == ['--json']:
         live, dead = collect()
         return print(json.dumps(dict(supervisors=live, dead=dead), indent=1))
+    if args[:1] == ['--history'] and len(args) <= 2:
+        return print(history(*args[1:]))
     if args[:1] == ['--watch'] and len(args) <= 2:
         try:
             every = float(args[1]) if len(args) > 1 else 10

@@ -45,7 +45,8 @@ SESSION.md, keeps its worktree, runs `session.py park <slug>` (WIP commit, claim
 `outcome: parked` (logged PARKED); the next `session.py start` resumes a parked task first. Ctrl+C kills the
 running sessions at once: their claims and SESSION.md stay, and a later `start` adopts them after 2 h idle.
 Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
-is the result) and work/worker-logs/summary.log.
+is the result), work/worker-logs/summary.log and phases-<start>-<pid>.log (each worker's phases, heartbeats and
+last progress, kept after the run: worker_status.py --history).
 """
 import json
 import math
@@ -1411,8 +1412,11 @@ def main(args):
     for t in threads:
         t.start()
     try:
-        beat = 0.0
+        beat = sampled = 0.0
         while any(t.is_alive() for t in threads):
+            if time.time() - sampled >= worker_status.SAMPLE_S:
+                _board.track()
+                sampled = time.time()
             if time.time() - beat >= worker_status.BEAT_S:
                 _board.beat()
                 beat = time.time()
