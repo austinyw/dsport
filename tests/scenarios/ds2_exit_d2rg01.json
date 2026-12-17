@@ -1,10 +1,11 @@
 {
   "name": "ds2_exit_d2rg01",
-  "about": "DS2 region travel (task ds2-d2rg01-exit-encounter): D2RG01's east exit Exit0 (poly x 6048-6141, y 4080-4368) runs GPL 30@0x0184, whose dialog S0304D5A ('Take the road to Tyr?', a stored SET(lflag, ASK_YES_NO()) prompt with Yes / No replies since ds2-ask-yes-no-assigned; before that it had none and the scenario pressed continue) ends on Yes by transition 15, which sets gflag[83] and gnum[22] = 256 and LeaveAreaLUAs to D2RG32. The exit is clicked: walking into it with a MoveToPoint opened the dialog but its actions never ran and object 3508's NOORDERS encounter dialog S045D078 took over. A click works with that encounter loop left on (PN3508_1 unset). The view stops 64 px past the area's east edge (6144), so the 150 px portrait column (ui-portrait-column) leaves only area x 6048-6057 of Exit0 clickable (a click at x 6090 hit portrait PC 4, suite-fix-dummy-input-keys); the V key (keymap Toggle Portrait Column, task portrait-column-hides-area-edge) hides the column first, so the click is at the poly's centre x 6094.",
+  "about": "DS2 region travel (task ds2-d2rg01-exit-encounter): D2RG01's east exit Exit0 (poly x 6048-6141, y 4080-4368) runs GPL 30@0x0184, whose dialog S0304D5A ('Take the road to Tyr?', a stored SET(lflag, ASK_YES_NO()) prompt with Yes / No replies since ds2-ask-yes-no-assigned; before that it had none and the scenario pressed continue) ends on Yes by transition 15, which sets gflag[83] and gnum[22] = 256 and LeaveAreaLUAs to D2RG32. The exit is clicked: walking into it with a MoveToPoint opened the dialog but its actions never ran and object 3508's NOORDERS encounter dialog S045D078 took over. That encounter is object 3508's NOORDERS handler (GPL 45@0x0a46, armed by TN3508 in the area init): when the party is idle it rolls dice, and its last block runs ActionOverride(Player1,StartDialogOverride(\"S045D078\")) once Player1's action list is empty, which cleared the Yes reply's queued actions (baseline-regression-2026-12-12-1: an unrelated GUIScript change shifted the timing and the loop won on every run). start.pre_globals PN3508_1 = 9 holds the loop off (no block tests 9), as ds2_portrait_column_hide does.The view stops 64 px past the area's east edge (6144), so the 150 px portrait column (ui-portrait-column) leaves only area x 6048-6057 of Exit0 clickable (a click at x 6090 hit portrait PC 4, suite-fix-dummy-input-keys); the V key (keymap Toggle Portrait Column, task portrait-column-hides-area-edge) hides the column first, so the click is at the poly's centre x 6094.",
   "game": "ds2",
   "start": {
     "area": "D2RG01",
-    "pos": [5850, 4224]
+    "pos": [5850, 4224],
+    "pre_globals": {"PN3508_1": 9}
   },
   "watch": ["GF083", "GN022"],
   "timeout": 90,

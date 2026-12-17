@@ -1,6 +1,6 @@
 {
   "name": "give_items",
-  "about": "GPL GIVE -> GiveItemCreate / DestroyItem+GiveItemCreate (tools/translate/actions.py _give). Tanelyv (DS13, D1RG2C, GPL 161 talk handler) thanks the party for healing the grove: GIVE(1, item, gname[5], 9999) x3 creates DI01362, DI01363, DI02004; then GIVE(1, 30010, gname[5], gname[7]) hands over his treasure. The region init arms Tanelyv's in-sight greeting (TL13); the party arrives out of his range and TL13 is cleared.",
+  "about": "GPL GIVE -> GiveItemCreate / DestroyItem+GiveItemCreate (tools/translate/actions.py _give). Tanelyv (DS13, D1RG2C, GPL 161 talk handler) thanks the party for healing the grove: GIVE(1, item, gname[5], 9999) x3 creates DI01362, DI01363, DI02004; then GIVE(1, 30010, gname[5], gname[7]) hands over his treasure. The region init arms Tanelyv's in-sight greeting (TL13); the party arrives out of his range and TL13 is cleared. GPL 161@0x00bf GET_STATUS(name(-14)) > 2 is Dead(DS14) since gap-cond-get-status, so DS14 starts dead.",
   "start": {
     "area": "D1RG2C",
     "pos": [
@@ -15,7 +15,8 @@
       "GF591": 0,
       "GF590": 0,
       "GF049": 1,
-      "TL13": 0
+      "TL13": 0,
+      "SPRITE_IS_DEADDS14": 1
     }
   },
   "timeout": 60,

@@ -1,0 +1,44 @@
+{
+  "name": "launcher_ammo_shot",
+  "about": "DS1 bows fire arrows (task launcher-ammo-qualifier): the Bow's launcher header (type 4) carries the arrow qualifier word (ITM ext header 0x32; with none GemRB 0.9.5 ITMImporter makes a bow header a crossbow, so Inventory::FindRangedProjectile never matched the quiver's arrows). DS1 ammo base types have no weapon bits (IT1R equip 0), so Arrows had no header at all; now they get a type-2 header that needs a bow (0x10 = 1), is an arrow, and carries the Bow's 1d8 with no bonus: DSUN takes a shot's damage and to-hit from the hand item (612E:1359 / 612E:234A), GemRB rolls the ammo header's dice and adds the launcher header's bonuses. The DS1 Bow (DI01017) and Arrows (DI01070) are material 128 (0x80: no material penalty), so the shot has no to-hit modifier. With the Bow in the weapon slot and Arrows in the quiver, GetEquippedAmmunition is a quiver slot and attacking a Dark Spider (D1C00054, DS54) uses up arrows.",
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n = struct.unpack_from('<IH', b, 0x64)\n    if not n:\n        return None\n    h = ext\n    return dict(kind=b[h], launcher=b[h + 0x10], sides=b[h + 0x16], dice=b[h + 0x18], dmg=struct.unpack_from('<h', b, h + 0x1A)[0], qual=struct.unpack_from('<HHH', b, h + 0x32))\nbow, arrow = hdr('DI01017'), hdr('DI01070')\nprint('[launcher_ammo_shot] bow %s arrow %s' % (bow, arrow))\nassert bow['kind'] == 4 and bow['qual'] == (1, 0, 0), 'Bow: launcher header with the arrow qualifier %s' % (bow,)\nassert arrow and arrow['kind'] == 2 and arrow['launcher'] == 1 and arrow['qual'] == (1, 0, 0), 'Arrows: a header that needs a bow and is an arrow %s' % (arrow,)\nassert (arrow['dice'], arrow['sides'], arrow['dmg']) == (1, 8, 0), 'Arrows: the Bow 1d8, no bonus (DSUN: the launcher damage) %s' % (arrow,)\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nquiver = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 512)\nimport builtins\nbuiltins.shot_quiver = quiver\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI01017', weapon)\nif GemRB.GetSlotItem(1, quiver):\n    GemRB.RemoveItem(1, quiver)\nGemRB.CreateItem(1, 'DI01070', quiver, 20)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "Bow header carries the arrow qualifier, Arrows get a header with the Bow's 1d8; Bow in the weapon slot, 20 Arrows in the quiver"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import builtins\nfrom ie_stats import *\nammo = GemRB.GetEquippedAmmunition(1)\nc = GemRB.GetCombatDetails(1, 0)\nb = dict(c['ToHitStats'])\nprint('[launcher_ammo_shot] ammo %s details %s' % (ammo, {k: c[k] for k in ('Slot', 'HitHeaderNumDice', 'HitHeaderDiceSides', 'HitHeaderDiceBonus', 'LauncherDmgBon')}), 'tohit', b)\nassert ammo >= 0, 'the Bow equips the quivered Arrows (GetEquippedAmmunition %s)' % ammo\nassert (c['HitHeaderNumDice'], c['HitHeaderDiceSides'], c['HitHeaderDiceBonus'], c['LauncherDmgBon']) == (1, 8, 0, 0), 'shot: 1d8 from the arrow header, no bonus %s' % (c,)\nassert (b['Weapon'], b['Generic']) == (0, 0), 'Bow + Arrows shot: no to-hit modifier (material 0x80) %s' % (b,)\nbuiltins.shot_arrows = GemRB.GetSlotItem(1, builtins.shot_quiver)['Usages0']\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00054\",Player1,[120.0])')",
+      "time": 800,
+      "label": "Bow + Arrows: ammo equipped, 1d8 damage, no to-hit modifier; spawn a Dark Spider; party 999 HP"
+    },
+    {
+      "do": "Attack(\"DS54\")",
+      "who": 1
+    },
+    {
+      "wait": 9000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.shot_quiver)\nleft = it['Usages0'] if it else 0\nprint('[launcher_ammo_shot] arrows %d -> %d' % (builtins.shot_arrows, left))\nassert left < builtins.shot_arrows, 'shooting used up arrows (%d -> %d)' % (builtins.shot_arrows, left)",
+      "label": "the shots used up arrows"
+    },
+    {
+      "combat": {
+        "target": "Dark Spider",
+        "min_count": 1
+      },
+      "label": "Player1 shot at the Dark Spider"
+    }
+  ]
+}

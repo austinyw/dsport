@@ -2,6 +2,7 @@
   "name": "ds2_faction_staged",
   "about": "A DS2 staged monster-faction fight through its own script (task ds2-faction-infighting): in D2RG3C, GPL 97's attack handler of object 280 (DS280.baf: AttackedBy) turns 280/279 into creatures 224 and 223 and sets REQUEST(18, 224, 8) and REQUEST(18, 223, 3), translated to ChangeEnemyAlly plus ChangeSpecifics (actions.ds2_set_allegiance), then plays 'You will regret interfering!'. 224 (ENEMY, faction 8) attacks the party; 223 (NEUTRAL, faction 3: no IE enemy) attacks 224 only through DSCOMBAT's faction block (3 fights 8). The party has no AI script in the harness, so a hurt 224 is 223's doing.",
   "game": "ds2",
+  "debugmode": 8,
   "start": {
     "area": "D2RG3C",
     "pos": [1736, 3030]
@@ -21,6 +22,7 @@
     {"continue": true},
     {"until": "Specifics(\"DS223\",3)", "timeout": 5000},
     {"expect": "Specifics(\"DS224\",8)", "label": "224 carries faction 8 (SET_ALLEGIANCE 8 -> ChangeSpecifics)"},
+    {"log": "createcreatureobjectoffset\\([^\\n]*\\nSender: ds280\\n[\\s\\S]*?changespecifics\\([^\\n]*\\nSender: ds280\\n", "label": "the self-TRANSFORM creates 224 before the response's own ChangeSpecifics(\"DS224\",8) runs, so it reaches 224 without the FS224 mirror (task transform-queue-order: before, DS280 ran both ChangeSpecifics first and created 224 last, Sender ds224 applied the mark)"},
     {"expect": "Specifics(\"DS223\",3)", "label": "223 carries faction 3"},
     {"expect": "Allegiance(\"DS224\",ENEMY)", "label": "224 is ENEMY"},
     {"expect": "Allegiance(\"DS223\",NEUTRAL)", "label": "223 is NEUTRAL"},

@@ -28,7 +28,12 @@ TEXT_COLOR = {'r': 0xe0, 'g': 0xd8, 'b': 0xc0, 'a': 255}
 TICKS_PER_HOUR = 4500            # Time.hour_size: 300 s of 15 ticks (GemRB hardcodes both)
 CHAPTERS = 256                   # an entry's chapter is the CHAPTER global when it was added
 
-_state = {"paused": False}
+TAB_COLOR = {'r': 0xe0, 'g': 0xd8, 'b': 0xc0, 'a': 255}
+TAB_OPEN_COLOR = {'r': 255, 'g': 204, 'b': 0, 'a': 255}   # DSPortraitColumn.GOLD
+TAB_OPEN_RIM = TAB_OPEN_COLOR
+TAB_CURL = 24                    # BTNHOR's left curl hangs past the face: the rim starts right of it
+
+_state = {"paused": False, "tab": None}
 
 
 def Entries(section):
@@ -64,11 +69,24 @@ def Section():
 	return s if 0 <= s < len(SECTIONS) else 0
 
 
+def MarkTab(win, s):
+	"""BTNHOR's pressed frame looks like its up frame, so the open tab gets the portrait column's selection
+	look: gold text and a 2 px gold rim (on the face, clear of the left curl); the others plain."""
+	for i in range(len(SECTIONS)):
+		b = win.GetControl(TAB_BASE + i)
+		on = i == s
+		b.SetColor(TAB_OPEN_COLOR if on else TAB_COLOR)
+		for k in (0, 1):
+			b.SetBorder(k, TAB_OPEN_RIM, on, 0, b.GetInsetFrame(TAB_CURL + k, k, k, k))
+	_state["tab"] = s
+
+
 def Update():
 	win = GemRB.GetView("WIN_JRNL")
 	if not win:
 		return
 	s = Section()
+	MarkTab(win, s)
 	ta = win.GetControl(TEXT_ID)
 	ta.Clear()
 	entries = Entries(s)
@@ -108,7 +126,7 @@ def Open():
 		b.OnPress(Update)
 	top = 52 + TAB_H + 12
 	close_y = h - DSUIMix.RIM - TAB_H - 10
-	ta = win.CreateTextArea(TEXT_ID, pad + 6, top, inner - 12, close_y - top - 10, "NORMAL")
+	ta = DSUIMix.TextArea(win, TEXT_ID, pad + 6, top, inner - 12, close_y - top - 10)
 	# a script-made TextArea's markup parser has no context until SetColor (TextArea.cpp:404-429; the
 	# CHU loader sets colours): without it the first [color] tag asserts in GemMarkup.cpp:151
 	ta.SetColor(TEXT_COLOR, TA_COLOR_NORMAL)

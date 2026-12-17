@@ -57,6 +57,10 @@ def OnLoad():
 	win.GetControl(BACK_ID).SetText("Back")
 	win.GetControl(BACK_ID).OnPress(ShowMenu)
 	ShowMenu()
+	if GemRB.GetVar("DSOpenLoad"):   # the death screen's "Load game" (DSDeathScreen)
+		GemRB.SetVar("DSOpenLoad", 0)
+		if GemRB.GetSaveGames():
+			ShowSaves()
 	GemRB.LoadMusicPL("theme.mus")
 	if menu_harness:
 		import DSHarness

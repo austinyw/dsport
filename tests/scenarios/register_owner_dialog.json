@@ -1,0 +1,22 @@
+{
+  "name": "register_owner_dialog",
+  "about": "A script dialog keeps its handler's owner in gname[6]/[7] (task gap-cond-register-leftovers). Clicking the temple's Obj1371_0 in D1RG28 (handler GPL 124, area-hosted: no IE object for gname[6]/[7] in the dialog) opens S124E127; after 'I do as I wish!' GPL 114@0x003e tests the owner: gname[6] == the active party member (114@0x004a), gname[7] == creature 8 or 7 (114@0x0067, 0x0099). Those tests were assumed true, so the dialog set GF425 (creature 7 down) on every path and, near creature 7, GF424 with the temple guards attacking; with the owner 1371 (an info-point object, never the party member) known they are false and both flags stay 0.",
+  "start": {
+    "area": "D1RG28",
+    "pos": [5640, 2466],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 45,
+  "steps": [
+    {"until": "Global(\"TU1371\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"GF425\",\"GLOBAL\",0)", "label": "GF425 unset before the talk"},
+    {"click": [5647, 2403]},
+    {"dialog": "S124E127"},
+    {"say": "I do as I wish!"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"GF424\",\"GLOBAL\",0)", "label": "GF424 unset: the owner is not the active party member (114@0x004a)"},
+    {"expect": "Global(\"GF425\",\"GLOBAL\",0)", "label": "GF425 unset: the owner 1371 is not creature 7 (114@0x0099)"}
+  ]
+}

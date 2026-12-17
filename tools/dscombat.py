@@ -95,7 +95,7 @@ TOUCH_RANGE = 4
 # caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
 # radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
 # port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
-# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy. Range(o,n) is true within n + 1
+# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy, 'O' never cast (any_side_buff). Range(o,n) is true within n + 1
 # search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
 # the creatures' own size. Fallback target (creature-spell-area-fallback-target; DS AreaTarget 6466:0179 looks for
 # another cell): when the nearest enemy fails the check, the same check runs on the second nearest enemy (its own
@@ -111,10 +111,19 @@ SEARCH_UNIT = 16
 VISUAL_RANGE = 28
 
 
+# An any-side buff ('O', DS2 Haste 30; ds2-haste-any-side) hastes whoever stands in its circle, foes too. The AI
+# never casts one: DSUN.EXE weighs Haste 0 (DS2 SpellWeights, 2026-12-12), and no "no enemy in reach" rule can
+# work in BAF: the circle (DSPO160, 480 px, Range 30) is wider than a creature's sight (VISUAL_RANGE 28), so
+# every enemy the caster can Detect would be hasted too. castable() drops it even if a port weight is added.
+def any_side_buff(sid, game='ds1'):
+    area = spells.GAMES[game][1]
+    return sid in area and area[sid][0] == 'O'
+
+
 def area_reach(sid, game='ds1'):
     """Range n of area spell sid's reach around its target, or None for a non-area spell (see CONE_AIM)."""
     area = spells.GAMES[game][1]
-    if sid not in area or area[sid][0] == 'A':
+    if sid not in area or area[sid][0] in 'AO':
         return None
     shape = area[sid][0]
     size = max(spells.area_size(sid, lv, game) for lv in range(1, spells.MAX_LEVEL + 1))
@@ -122,9 +131,10 @@ def area_reach(sid, game='ds1'):
         px = CONE_AIM
     elif shape == 'B':
         px = spells.explosion_radius(shape, size)
-    else:                               # a box: L long along the facing, W across it, one cell thick
+    else:                               # a box: L long along the facing, W across it, its thickness along
         width = spells.explosion_radius(shape, size)
-        other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
+        other = (width * spells.LINE_LENGTH if shape == 'L'
+                 else spells.DS2_WALL_THICKNESS[sid] * spells.PX_PER_SIXTEENTH)
         px = math.hypot(width, other) / 2
     return math.ceil(px / SEARCH_UNIT)
 
@@ -420,7 +430,7 @@ def block(triggers, actions):
 
 def castable(game='ds1'):
     skip = DS2_NOT_AT_ENEMY if game == 'ds2' else ()
-    return [s for s in order(game) if weights(game).get(s, 0) > 0 and s not in skip]
+    return [s for s in order(game) if weights(game).get(s, 0) > 0 and s not in skip and not any_side_buff(s, game)]
 
 
 def touch(sid, game='ds1'):
@@ -741,6 +751,17 @@ def selftest():
             assert all(g < VISUAL_RANGE for g in gates) and \
                 (touch(s, game) or bool(gates) == (spells.ie_range(s, 1, game) < VISUAL_RANGE)), s
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
+        if game == 'ds2':       # an any-side buff (Haste 30) is never cast, even given a port weight
+            assert any_side_buff(30, game) and area_reach(30, game) is None and not any_side_buff(116, game)
+            exe = ds2_exe_weights()
+            assert weights(game).get(30, 0) == 0 and (exe is None or exe[30] == 0), 'Haste weight'
+            DS2_ORDER.append(30)
+            DS2_PORT_WEIGHTS[30] = 10
+            try:
+                assert 30 not in castable(game) and 'DSSP030' not in baf(game)
+            finally:
+                DS2_ORDER.pop()
+                del DS2_PORT_WEIGHTS[30]
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
             if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \

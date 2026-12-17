@@ -1,0 +1,16 @@
+{
+  "name": "ds1_npc_weapon_cache",
+  "about": "Non-party creatures fight with the weapon their CRE carries, not the fist (task ds1-joining-npc-weapon-cache). The pregens' fist bug (gemrb-facts 'CreatePlayer and CRE weapons', SetupGame.WieldCREWeapons) comes from ReinitQuickSlots on join; a creature loaded with an area has no PCStats, so GemRB's weapon cache holds its weapon. D1RG1D: guard DS108 carries a bone long sword (DI01012) in weapon slot 1, and GetCombatDetails (global ID) reports internal slot 35, its proficiency stat 90 and the 1d8-1 damage; DS160 and DS55 also wield (slot 35); guard DS281's CRE carries no weapon, so it stays on the fist (slot 10). No DS1 or DS2 GPL has a party-join opcode (only GETPARTY), so no NPC joins through a script and the join path needs no repair.",
+  "covers_existing": "the weapon cache of area creatures already holds their weapon; the task found nothing to fix",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [2620, 2388],
+    "pre_globals": {"DS_AREA": 1029}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "Exists(\"DS108\")", "label": "guard DS108 is in the area"},
+    {"py": "want = {'DS108': None, 'DS160': None, 'DS55': None, 'DS281': None}\nfor i in range(10001, 20000):\n    try:\n        n = GemRB.GetPlayerName(i, 2)\n    except Exception:\n        continue\n    if n and n.upper() in want and want[n.upper()] is None:\n        cd = GemRB.GetCombatDetails(i, 0)\n        want[n.upper()] = (cd['Slot'], cd['Proficiency'], cd['HitHeaderDiceSides'], cd['HitHeaderDiceBonus'])\n    if None not in want.values():\n        break\nassert None not in want.values(), 'global ids not found %r' % want\nassert want['DS108'] == (35, 90, 8, -1), 'DS108 wields slot/prof/die/bonus %r, want (35, 90, 8, -1): bone long sword' % (want['DS108'],)\nassert [want[k][0] for k in ('DS160', 'DS55')] == [35, 35], 'DS160/DS55 cached slots %r, want weapon 1 (35)' % want\nassert want['DS281'][0] == 10, 'DS281 has no weapon, slot %r, want the fist 10' % (want['DS281'],)", "label": "area creatures' cached weapon: DS108 bone long sword (slot 35, prof 90, 1d8-1), DS160 and DS55 weapon slot 35, unarmed DS281 the fist (10)"}
+  ]
+}

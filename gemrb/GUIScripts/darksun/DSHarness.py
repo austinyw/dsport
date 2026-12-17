@@ -29,6 +29,8 @@
 #   {"view": [x, y], "label": "..."} expect: the view is centred on that area point (ViewAt; "not": true =
 #                                    it is not); turn SF_CENTERONACTOR off first, or the view follows the party
 #   {"shot": "name"}                 ask the driver for a screenshot
+#   {"shot_pixels": "name", "rgb": [r, g, b], "tol": 8, "rect": [x, y, w, h], "min": n, "max": n}
+#                                    expect: count the pixels of an earlier shot near a colour
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger (or a list of lines, as in expect) is true
 #   {"py": "code", "retry": ms}      run Python; "retry" reruns it each tick while it raises, up to ms
@@ -86,7 +88,9 @@ def Emit(ev, **kw):
 DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
 _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
 	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "v": (118, 25), "j": (106, 13),
-	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
+	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224),
+	# arrow keys: GameControl's key scrolling (drag-select-box-frozen)
+	"right": (0x4000004F, 79), "left": (0x40000050, 80), "down": (0x40000051, 81), "up": (0x40000052, 82)}
 _SDL_KEYS.update({chr(c): (c, 4 + c - 97) for c in range(97, 123)})                  # a-z (task ui-hotkeys)
 _SDL_KEYS.update({"f%d" % n: (0x40000039 + n, 57 + n) for n in range(1, 11)})       # F1-F10
 KMOD_LCTRL = 0x40
@@ -126,6 +130,8 @@ def _Push(kind, a=None):
 		sym, scan = _SDL_KEYS[a]
 		raw = struct.pack("<IIIBBBBiiHI", 0x300 if kind == "kdown" else 0x301, 0, 0,
 		                  1 if kind == "kdown" else 0, 0, 0, 0, scan, sym, 0, 0)
+	elif kind == "wheel":   # a: notches, + away from the user (GameControl: zoom in, 5 % a step)
+		raw = struct.pack("<IIIIiiI", 0x403, 0, 0, 0, 0, a, 0)
 	elif kind == "mod":
 		lib.SDL_SetModState(a)
 		return
@@ -232,6 +238,21 @@ def _InputQueue(ev):
 	if not _in_timer:
 		_in_timer.append(1)
 		GemRB.SetTimer(_InputTick, 0, -1)
+
+
+def QueueRaw(acts):
+	"""For py steps (in-game input only): queue raw SDL pushes after the ones already queued. acts: a list of
+	(delay_ms after the previous act, kind, arg) with _Push's kinds (move (x, y), down/up (x, y, button),
+	kdown/kup key name, wheel notches) plus "shot" (name), in window pixels: a press, moves and a release make a mouse drag
+	(drag-select-box-frozen). Returns the seconds until the last act runs."""
+	t = max(time.time(), _inq[-1][0] if _inq else 0)
+	for d, kind, a in acts:
+		t += d / 1000.0
+		_inq.append((t, kind, tuple(a) if isinstance(a, list) else a))
+	if not _in_timer:
+		_in_timer.append(1)
+		GemRB.SetTimer(_InputTick, 0, -1)
+	return t - time.time()
 
 
 def _InputTick():
@@ -744,7 +765,16 @@ def Aim(cur, now):
 		return
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
-	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	# GameControl drops a hovered non-party actor where the party's fog of war hides the point, so the click
+	# would be a ground click in the dark: "dialog did not start" (harness-click-unseen-target). Both forms
+	# false: a game whose trigger.ids lacks PCCanSeePoint (an older build, --prove's base): no check
+	seen = "PCCanSeePoint([%d.%d])" % (x, y)
+	if not pt and not GemRB.EvaluateString(seen, True) and GemRB.EvaluateString("!" + seen, True):
+		Emit("fail", step=S["step"], who=cur["click"], pos=[x, y],
+		     msg="click: target not in sight (the party cannot see %s at [%d.%d]; GemRB ignores a hovered actor in "
+		         "the fog of war): move the party where it can see the target first, or use talk" % (cur["click"], x, y))
+		return
+	w, h =GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
 	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
 	# from where the view must be is that garbage, so aim from the estimate instead
@@ -895,7 +925,7 @@ def DoOnArea(cur, now):
 # ---------------------------------------------------------------- triggers
 
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
-_RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
+_RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum(LT|GT)?\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
 _RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
 _LOCALS = re.compile(r'(!?)\s*Global(GT|LT)?\(\s*"([^"]+)"\s*,\s*"LOCALS"\s*,\s*(-?\d+)\s*\)', re.I)
 _actor_ids = {}  # script name (lower case) -> global ID, found by SpeakerID
@@ -1004,7 +1034,9 @@ def Eval(lines):
 		# read the speaker's and put in the result.
 		lines = [_LOCALS.sub(_speaker_locals, ln) for ln in lines]
 	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
-		lines = [_RANDOMNUM.sub(r'\1Global("%s","GLOBAL",\2)' % RAND_PIN, ln) for ln in lines]
+		# RandomNumLT/GT(n,j) is `roll % n < / > j - 1`; pinned, roll % n is DSRAND - 1 (dsrc.pin_random)
+		lines = [_RANDOMNUM.sub(lambda m: '%sGlobal%s("%s","GLOBAL",%s)' % (m.group(1), (m.group(2) or "").upper(),
+		         RAND_PIN, m.group(3)), ln) for ln in lines]
 	i = 0
 	while i < len(lines):
 		ln = lines[i].strip()
@@ -1758,6 +1790,12 @@ def _Tick():
 	if k == "shot":
 		Emit("shot", name=st["shot"])
 		S["wait_until"] = now + 0.8
+		return
+	if k == "shot_pixels":  # expect: how many pixels of an earlier shot are near a colour (harness.py counts)
+		from GUIDefines import SV_WIDTH
+		Emit("shot_pixels", a=st["shot_pixels"], rgb=st["rgb"], tol=st.get("tol", 8), rect=st.get("rect"),
+		     min=st.get("min"), max=st.get("max"), w=GemRB.GetSystemVariable(SV_WIDTH),
+		     label=st.get("label") or "shot %s: pixels near %s" % (st["shot_pixels"], st["rgb"]))
 		return
 	if k == "wait":
 		S["wait_until"] = now + st["wait"] / 1000.0

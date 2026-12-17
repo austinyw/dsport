@@ -1,0 +1,21 @@
+{
+  "name": "setrecord_allegiance",
+  "about": "SETRECORD of field 74 (combat-record allegiance, task gap-setrecord-rest): D1RG0B, the Drajian army swarms the village (GPL 177@0x0437..0x046f, region entry with gflag[633] and gflag[265] set, gnum[107] 0). It CLONEs soldier 214 and then writes `SETRECORD (obj 214).74 = 2`, which was a TODO: the soldiers kept their CRE's NEUTRAL EA. Now it is ChangeEnemyAlly(\"DS214\",255) plus AL214 = 255, which the shared DS214 script applies to every copy.",
+  "start": {
+    "area": "D1RG0B",
+    "pos": [2310, 3300],
+    "globals": {"GF633": 1, "GF265": 1},
+    "pre_globals": {"GF633": 1, "GF265": 1}
+  },
+  "watch": ["GN107", "AL214"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"GN107\",\"GLOBAL\",1)", "timeout": 10000},
+    {"expect": "Global(\"GN107\",\"GLOBAL\",1)", "label": "the army handler ran (gnum[107] = 1)"},
+    {"until": "Allegiance(\"DS214\",255)", "timeout": 5000},
+    {"expect": "Global(\"AL214\",\"GLOBAL\",255)", "label": "SETRECORD obj(214).74 = 2 -> AL214 = ENEMY for every copy"},
+    {"expect": "Allegiance(\"DS214\",255)", "label": "soldier 214 is hostile (field 74 = 2 -> EA ENEMY)"},
+    {"until": "NumCreatureGT([ENEMY],3)", "timeout": 5000},
+    {"expect": "NumCreatureGT([ENEMY],3)", "label": "the cloned soldiers turned hostile too"}
+  ]
+}

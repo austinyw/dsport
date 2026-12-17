@@ -86,7 +86,11 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)',
                  # GemRB GlobalSubGlobal (IWD2 merged strings; Actions.cpp): Name -= Name2. GPL `v -= w`
                  # with both variables (actions._addsub; AddGlobals does `+=`)
-                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)'}
+                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)',
+                 # GemRB ChangeStat (IWD; Actions.cpp): sets (Add 0) or adds to (Add 1) an actor's base stat; it
+                 # takes its target itself. GPL REQUEST 5 on an actor adds -0x8000 to its animation id (stat 205):
+                 # GemRB masks the id to 16 bits, so that flips to its toggled picture and back (actions.py)
+                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)'}
 
 
 def triggers():
@@ -125,6 +129,10 @@ EXTRA_TRIGGERS = [
     # IWD2's (GemRB IsPlayerNumber: the object is party member n, matched as PlayerN is). DSRearAttack.py asks
     # "is my target's target me?" with it, Sender-free, from GemRB.EvaluateString (combat-flank-backstab)
     '0x40E9 IsPlayerNumber(O:Object*,I:Value*)',
+    # PST's (0x407D there; GemRB PCCanSeePoint: the area's fog-of-war IsVisible at the point, the test GameControl
+    # makes before it lets the mouse hover a non-party actor). DSHarness asks it before an aimed creature click,
+    # to fail with "target not in sight" rather than "dialog did not start" (harness-click-unseen-target)
+    '0x40EA PCCanSeePoint(P:Point*)',
 ]
 
 

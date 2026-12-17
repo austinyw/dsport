@@ -1,0 +1,27 @@
+{
+  "name": "psionics_use_ui",
+  "about": "Using a psionic power through the action bar (task psionics-use-ui, darksun/DSActionBar.py Abilities): a psionicist knows Ego Whip (DSPS164, a creature target), Mental Barrier (DSPS167) and Flesh Armor (DSPS155, 8 PSP); its pool is set to Ego Whip's cost, below Flesh Armor's, so DSPsionics takes Flesh Armor's ready copy away. The special-abilities button (MSGWIN 104) opens the chooser: a 'PSP cur/max' line, Ego Whip (button 0) usable with its cost on the icon and in the tooltip, Flesh Armor shown disabled with 'Insufficient PSPs'. Pressing Ego Whip puts the cursor in cast mode; a click on the drummer (DS325_2) casts it and the pool pays its cost. The power check is forced to pass (DSPsiCheck 1).",
+  "start": {
+    "area": "D1RG02",
+    "pos": [2611, 3080],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS164", "DSPS167", "DSPS155"]}]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import GemRB, DSPsionics as P\nGemRB.SetVar('DSPsiCheck', 1)\nfor spl in ('DSPS164', 'DSPS155'):\n\tassert P._state(1, spl) == (1, 1), (spl, P._state(1, spl))\nc = P.Cost(1, 'DSPS164')\nassert c < P.Cost(1, 'DSPS155'), c\nP.SetPSP(1, c)\nprint('Ego Whip costs', c, 'pool', P.GetPSP(1))", "retry": 5000, "label": "both powers ready; the pool is set to Ego Whip's cost, below Flesh Armor's 8"},
+    {"py": "import DSPsionics as P\nassert P._state(1, 'DSPS155')[0] == 0, P._state(1, 'DSPS155')\nassert P._state(1, 'DSPS164')[0] == 1, P._state(1, 'DSPS164')", "retry": 4000, "label": "DSPsionics took Flesh Armor's ready copy away (the pool cannot pay it)"},
+    {"press": ["MSGWIN", 104], "time": 500},
+    {"py": "import DSActionBar, DSPsionics as P\nfrom GUIDefines import *\nw = GemRB.GetView(DSActionBar.ABIL_ALIAS)\nassert w, 'no chooser'\ncur, mx = P.GetPSP(1)\nt = w.GetControl(DSActionBar.PSP_ID).QueryText()\nprint('PSP line', repr(t), 'buttons', DSActionBar.Shown)\nassert t == 'PSP %d/%d' % (cur, mx), (t, cur, mx)\nref, cost, ok, tip = DSActionBar.Shown[0]\nassert ref.startswith('DSPS164') and ok and cost == cur and tip.endswith(': %d PSP' % cost), DSActionBar.Shown[0]\nassert w.GetControl(0).QueryText() == str(cost)\ni = [k for k, v in DSActionBar.Shown.items() if v[0] == 'DSPS155'][0]\nref, cost, ok, tip = DSActionBar.Shown[i]\nassert ref == 'DSPS155' and not ok and cost == 8 and 'Insufficient PSPs' in tip, DSActionBar.Shown[i]\nassert w.GetControl(i).Flags & IE_GUI_VIEW_DISABLED, 'Flesh Armor not disabled'", "label": "the chooser shows 'PSP cur/max', Ego Whip with its cost (icon text and tooltip), and Flesh Armor disabled: the pool cannot pay its 8"},
+    {"shot": "psionics_use_ui_chooser", "label": "the chooser above the bar: PSP line, Ego Whip with its cost, Flesh Armor greyed out"},
+    {"press": ["DSABIL", 0], "time": 500},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_CAST, GemRB.GameControlGetTargetMode()", "label": "pressing Ego Whip put the cursor in cast mode"},
+    {"click": "DS325_2"},
+    {"log": "\\[DSPsionics\\] Player1 cast DSPS164: -\\d+ PSP, 0/", "label": "Ego Whip was cast on the click and the pool paid its cost"},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 0, P.GetPSP(1)\nassert not GemRB.GetView('DSABIL'), 'chooser still open'", "retry": 4000, "label": "the pool is empty and the chooser closed"},
+    {"no_log": "Traceback", "label": "no script error"}
+  ]
+}

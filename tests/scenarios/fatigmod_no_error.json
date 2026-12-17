@@ -1,0 +1,26 @@
+{
+  "name": "fatigmod_no_error",
+  "about": "GemRB's Actor.cpp:3158 calls ResolveStatBonus(this, \"fatigue\") every stat refresh, which reads unhardcoded/shared/fatigue.2da and loads fatigmod.2da without silent=true (task fatigmod-2da-missing). Shipping a neutral gemrb/override/fatigmod.2da stops the thousands of \"Couldn't find 'fatigmod.2da'\" log errors per run while keeping fatigue penalty-free (DS1/DS2 have no fatigue penalty).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 45,
+  "steps": [
+    {"wait": 500},
+    {
+      "py": "from ie_stats import *\nbase_luck = GemRB.GetPlayerStat(1, IE_LUCK)\nGemRB.SetPlayerStat(1, IE_FATIGUE, 20)\nGemRB.SetVar('DS_BASE_LUCK', base_luck)",
+      "label": "record Player1's base luck and set high fatigue (20)"
+    },
+    {"wait": 500},
+    {
+      "py": "from ie_stats import *\nbase_luck = GemRB.GetVar('DS_BASE_LUCK')\nluck = GemRB.GetPlayerStat(1, IE_LUCK)\nassert luck == base_luck, 'fatigue changed IE_LUCK from %d to %d (expected neutral fatigmod.2da)' % (base_luck, luck)",
+      "label": "high fatigue applies no luck penalty"
+    },
+    {
+      "no_log": "Couldn't find 'fatigmod\\.2da'",
+      "label": "GemRB log has no missing fatigmod.2da errors"
+    }
+  ]
+}

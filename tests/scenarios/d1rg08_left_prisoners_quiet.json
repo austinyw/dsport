@@ -1,0 +1,58 @@
+{
+  "name": "d1rg08_left_prisoners_quiet",
+  "about": "A sight-lost handler (NOTINLOS) fires only while Player1 is on the handler's map (task d1rg08-rope-spot-dialog-stuck). D1RG08's prisoners (DS95, GPL 207) say 'In the distance, you hear the magera moving off.' (S2072F81) when Player1 walks out of their sight after the slavers' scene. GemRB keeps running D1RG08 while a party member is still there, so a Player1 that had already climbed down to D1RG2D 'left the sight' and the dialog opened in D1RG2D and never ended (the rope's 'Yes' did this whenever Player1 left a tick before the others). DS runs sight scripts on the party's map only: bafbuild.dispatch_guard adds InMyArea(Player1). Here Player1 travels alone and Player2 stays, so D1RG08 keeps running.",
+  "start": {
+    "area": "D1RG08"
+  },
+  "watch": [
+    "TL95",
+    "GF715",
+    "GF011"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "jump": [
+        1760,
+        1500
+      ]
+    },
+    {
+      "dialog": "S207C5A4",
+      "label": "the slavers' scene starts as the party comes into view"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"TL95\",\"GLOBAL\",2)",
+      "label": "the scene armed the prisoners' out-of-sight handler (TL95 = 2)"
+    },
+    {
+      "do": "LeaveAreaLUA(\"D1RG2D\",\"\",[5784.3864],0)",
+      "who": 1,
+      "time": 500
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "expect": "AreaCheckObject(\"D1RG2D\",Player1)",
+      "label": "Player1 is in D1RG2D, Player2 still in D1RG08"
+    },
+    {
+      "expect": "Global(\"GF715\",\"GLOBAL\",0)",
+      "label": "no 'magera moving off' dialog ran for the absent Player1"
+    },
+    {
+      "py": "from GUIDefines import *\nassert not GemRB.GetGUIFlags() & GS_DIALOG, 'a dialog is open in D1RG2D'",
+      "label": "no dialog is open after Player1 left the prisoners' map"
+    }
+  ]
+}

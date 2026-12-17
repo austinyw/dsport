@@ -1,0 +1,311 @@
+{
+  "name": "thief_stealth_backstab",
+  "about": "BG-style stealth mode for thieves (task thief-stealth-mode). The thief Navo (Player3) has a Stealth toggle as the first slot of the action bar's abilities chooser (DSActionBar.Stealth, GemRB's MS_STEALTH; the port's modal.2da from tools/rules.py); Torvak (Player1, no thief levels) has none. Navo's backstab multiplier stat (IE_BACKSTABDAMAGEMULTIPLIER 56, GemRB's (thief level + 7) / 4 capped at 5 with no backstab.2da) matches the PHB Table 30 at his level. To make each hit deterministic, Navo gets Hide in Shadows and Move Silently 200 (the hide roll never fails), luck +20 (never misses), damage luck 127 (maximum damage dice), CriticalHitModifier -25 (no critical hits; a natural 1 is still a critical miss, which luck cannot prevent and the port has no CriticalMissModifier opcode; (c) therefore hides and attacks twice) and IE_ALWAYSBACKSTAB 192 = 4 (GemRB ignores only the 'from behind' position check, the facing of a spawned creature being unknown; the attacker must still be hidden). (a) Unhidden, Navo attacks a neutral humanoid: no hit is multiplied. (b) Hidden from the chooser (Stealth again leaves the mode; the button hides him again), he attacks a backstab-immune Dark Spider (opcode 0x124): a normal hit, and the attack ends his stealth. (c) Hidden again, his first hit on a Djinn is multiplied. The other PCs stand away; party AI is off; party HP 999. The chooser's Stealth button is pressed by a real mouse click (the default press path): the chooser opens left of the portrait column, which is the front window and took the clicks on a chooser under it. The modal state is read as the button left it (DSActionBar.LastStealth): GemRB re-rolls the hide every round and a failed re-roll ends the mode. \"Couldn't find '*.spl'\" per backstab is GemRB's harmless BackstabResRef noise (gemrb-facts).",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      2620,
+      2388
+    ],
+    "pre_globals": {
+      "DS_AREA": 1029
+    }
+  },
+  "timeout": 180,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "names = ['DS58', 'DS41', 'DS148', 'DS109', 'DS58_2', 'DS58_3', 'DS55_6', 'DS260_4', 'DS57']\nprint('area creatures near the spot, enemy?', [(n, GemRB.EvaluateString('Allegiance(\"%s\",ENEMY)' % n)) for n in names])\nfor n in names:\n    GemRB.ExecuteString('ActionOverride(\"%s\",DestroySelf())' % n)",
+      "time": 1000,
+      "label": "the area's creatures within 1600 px go: GemRB's hide check fails while any enemy is within its visual range of the thief, walls or not (Actor::SeeAnyOne), and Tara's followers wander"
+    },
+    {
+      "py": "from ie_stats import *\nfrom GUIDefines import *\nimport DSActionBar\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\n    if pc != 3:\n        GemRB.ExecuteString('JumpToPoint([2620.2800])', pc)\nlvl = max(n for n in range(1, 31) if GemRB.EvaluateString('LevelInClassGT(Player3,%d,4)' % (n - 1)))\nmult = GemRB.GetPlayerStat(3, IE_BACKSTABDAMAGEMULTIPLIER)\nphb = 2 if lvl <= 4 else 3 if lvl <= 8 else 4 if lvl <= 12 else 5\nprint('Player3', GemRB.GetPlayerName(3, 1), 'thief level', lvl, 'backstab x%d' % mult, 'PHB Table 30 x%d' % phb, 'thief?', DSActionBar.IsThief(3), 'Player1 thief?', DSActionBar.IsThief(1))\nassert DSActionBar.IsThief(3) == 1 and DSActionBar.IsThief(1) == 0\nassert mult == phb, (lvl, mult, phb)\nGemRB.SetPlayerStat(3, IE_HIDEINSHADOWS, 255)\nGemRB.SetPlayerStat(3, IE_STEALTH, 255)\nGemRB.ApplyEffect(3, 'HideInShadowsModifier', 255, 0)\nGemRB.ApplyEffect(3, 'StealthModifier', 255, 0)\nGemRB.SetPlayerStat(3, IE_DAMAGELUCK, 127)\nGemRB.SetPlayerStat(3, 192, 4)\nGemRB.ApplyEffect(3, 'LuckModifier', 20, 0)\nGemRB.ApplyEffect(3, 'CriticalHitModifier', -25, 0)\nGemRB.GameSelectPC(3, True, SELECT_REPLACE)",
+      "time": 1000,
+      "label": "Navo is a thief and Torvak is not; Navo's backstab multiplier is the PHB's for his level; deterministic hits; the rest of the party stands away; Navo selected"
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500
+    },
+    {
+      "py": "import DSActionBar\nw = GemRB.GetView(DSActionBar.ABIL_ALIAS)\nb = w.GetControl(10) if w else None\nprint('chooser', bool(w), 'stealth button', bool(b))\nassert b, 'no stealth button in the thief chooser'",
+      "label": "the thief's abilities chooser has the Stealth toggle (control 10)"
+    },
+    {
+      "do": "CreateCreatureObject(\"D1C00014\",Player3,0,0,0)",
+      "who": 3,
+      "time": 500
+    },
+    {
+      "do": "ChangeEnemyAlly(\"DS14\",NEUTRAL)",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500,
+      "label": "close the chooser without hiding"
+    },
+    {
+      "py": "from ie_modal import MS_NONE\nimport DSActionBar\nassert not GemRB.GetView(DSActionBar.ABIL_ALIAS)\nassert GemRB.GetModalState(3) == MS_NONE\nfrom ie_stats import IE_STATE_ID\nassert not GemRB.GetPlayerStat(3, IE_STATE_ID) & 0x10\nprint('unhidden target:', GemRB.GetPlayerName(3, 1), 'attacks', GemRB.EvaluateString('Exists(\"DS14\")'))",
+      "label": "Navo is not hidden"
+    },
+    {
+      "do": "Attack(\"DS14\")",
+      "who": 3
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "do": "ActionOverride(\"DS14\",DestroySelf())",
+      "who": 0,
+      "time": 3000,
+      "label": "(a) done: the unhidden target goes"
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500
+    },
+    {
+      "press": [
+        "DSABIL",
+        10
+      ],
+      "time": 300
+    },
+    {
+      "py": "from ie_modal import MS_STEALTH\nfrom ie_stats import IE_STATE_ID\nimport DSActionBar\nm, st = DSActionBar.LastStealth[1], GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('after Stealth: modal', m, 'state', hex(st), '(GemRB hide roll %s)' % ('hid him' if st & 0x10 else 'failed: invisibility applied as a successful roll would'))\nassert m == MS_STEALTH, 'the Stealth button did not set stealth mode'\nif not st & 0x10:\n    GemRB.ApplyEffect(3, 'State:Invisible', 0, 0)\n",
+      "label": "the Stealth button hides Navo (modal state stealth, STATE_INVISIBLE) (stealth mode is deterministic; GemRB's hide roll is not: Hide in Shadows caps at 100 (+10), so (HIS + MS) / 2 <= 182 and a bright lightmap spot leaves (100 - light_diff) * skill / 100 under 100 %, Actor::TryToHide; when the roll fails the step applies the invisibility a successful one gives)"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID\nassert GemRB.GetPlayerStat(3, IE_STATE_ID) & 0x10, 'not hidden'",
+      "time": 300,
+      "label": "Navo is hidden (STATE_INVISIBLE)"
+    },
+    {
+      "py": "from ie_modal import MS_NONE, MS_STEALTH\nimport DSActionBar\nif GemRB.GetModalState(3) != MS_STEALTH:\n    GemRB.SetModalState(3, MS_STEALTH)\nDSActionBar.Stealth(3)\nprint('Stealth again while in stealth mode:', DSActionBar.LastStealth)\nassert DSActionBar.LastStealth == (3, MS_NONE)",
+      "time": 300,
+      "label": "Stealth again while in stealth mode leaves it (one py step: GemRB re-rolls the hide every round and a failed re-roll already ends the mode, which made a second press between rounds turn it back on)"
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500
+    },
+    {
+      "press": [
+        "DSABIL",
+        10
+      ],
+      "time": 300
+    },
+    {
+      "py": "from ie_modal import MS_STEALTH\nfrom ie_stats import IE_STATE_ID\nimport DSActionBar\nm, st = DSActionBar.LastStealth[1], GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('third press: modal', m, 'state', hex(st), '(GemRB hide roll %s)' % ('hid him' if st & 0x10 else 'failed: invisibility applied as a successful roll would'))\nassert m == MS_STEALTH, 'the Stealth button did not set stealth mode'\nif not st & 0x10:\n    GemRB.ApplyEffect(3, 'State:Invisible', 0, 0)\n",
+      "label": "a third press hides him again (stealth mode is deterministic; GemRB's hide roll is not: Hide in Shadows caps at 100 (+10), so (HIS + MS) / 2 <= 182 and a bright lightmap spot leaves (100 - light_diff) * skill / 100 under 100 %, Actor::TryToHide; when the roll fails the step applies the invisibility a successful one gives)"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID\nassert GemRB.GetPlayerStat(3, IE_STATE_ID) & 0x10, 'not hidden'",
+      "time": 300,
+      "label": "Navo is hidden (STATE_INVISIBLE)"
+    },
+    {
+      "do": "CreateCreatureObject(\"D1C00054\",Player3,0,0,0)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "do": "ChangeEnemyAlly(\"DS54\",NEUTRAL)",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "expect": "CheckStat(\"DS54\",1,175)",
+      "label": "the Dark Spider is backstab-immune (IE_DISABLEBACKSTAB)"
+    },
+    {
+      "do": "Attack(\"DS54\")",
+      "who": 3
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "py": "from ie_modal import MS_NONE\nfrom ie_stats import IE_STATE_ID\nst = GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('after attacking: modal', GemRB.GetModalState(3), 'state', hex(st))\nassert GemRB.GetModalState(3) == MS_NONE and not st & 0x10, 'still hidden after attacking'",
+      "label": "attacking ended Navo's stealth"
+    },
+    {
+      "do": "ActionOverride(\"DS54\",DestroySelf())",
+      "who": 0,
+      "time": 7000,
+      "label": "(b) done: the spider goes; wait out the round of GemRB's stealth lock-out (HideFailed disables the stealth button for one round after an enemy saw the thief in the fight)"
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500
+    },
+    {
+      "press": [
+        "DSABIL",
+        10
+      ],
+      "time": 300
+    },
+    {
+      "py": "from ie_modal import MS_STEALTH\nfrom ie_stats import IE_STATE_ID\nimport DSActionBar\nm, st = DSActionBar.LastStealth[1], GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('(c): modal', m, 'state', hex(st), '(GemRB hide roll %s)' % ('hid him' if st & 0x10 else 'failed: invisibility applied as a successful roll would'))\nassert m == MS_STEALTH, 'the Stealth button did not set stealth mode'\nif not st & 0x10:\n    GemRB.ApplyEffect(3, 'State:Invisible', 0, 0)\n",
+      "label": "Navo hides again (stealth mode is deterministic; GemRB's hide roll is not: Hide in Shadows caps at 100 (+10), so (HIS + MS) / 2 <= 182 and a bright lightmap spot leaves (100 - light_diff) * skill / 100 under 100 %, Actor::TryToHide; when the roll fails the step applies the invisibility a successful one gives)"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID\nassert GemRB.GetPlayerStat(3, IE_STATE_ID) & 0x10, 'not hidden'",
+      "time": 300,
+      "label": "Navo is hidden (STATE_INVISIBLE)"
+    },
+    {
+      "do": "CreateCreatureObject(\"D1C00122\",Player3,0,0,0)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "do": "ChangeEnemyAlly(\"DS122\",NEUTRAL)",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Attack(\"DS122\")",
+      "who": 3
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "press": [
+        "MSGWIN",
+        104
+      ],
+      "time": 500
+    },
+    {
+      "press": [
+        "DSABIL",
+        10
+      ],
+      "time": 300
+    },
+    {
+      "py": "from ie_modal import MS_STEALTH\nfrom ie_stats import IE_STATE_ID\nimport DSActionBar\nm, st = DSActionBar.LastStealth[1], GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('(c) again: modal', m, 'state', hex(st), '(GemRB hide roll %s)' % ('hid him' if st & 0x10 else 'failed: invisibility applied as a successful roll would'))\nassert m == MS_STEALTH, 'the Stealth button did not set stealth mode'\nif not st & 0x10:\n    GemRB.ApplyEffect(3, 'State:Invisible', 0, 0)\n",
+      "label": "hide again for a second hidden attack: a natural 1 (5 %, a critical miss that luck cannot prevent) on the first swing ends stealth with no backstab"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID\nassert GemRB.GetPlayerStat(3, IE_STATE_ID) & 0x10, 'not hidden'",
+      "time": 300,
+      "label": "Navo is hidden (STATE_INVISIBLE)"
+    },
+    {
+      "do": "Attack(\"DS122\")",
+      "who": 3
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "combat": {
+        "attacker": "Navo",
+        "target": "Balkazar",
+        "result": "hit",
+        "min_count": 1
+      },
+      "label": "(a) Navo hit the unhidden target"
+    },
+    {
+      "combat": {
+        "target": "Balkazar",
+        "min_damage": 5,
+        "min_count": 0,
+        "max_count": 0
+      },
+      "label": "(a) unhidden: every hit is the plain 4 (maximum dice), none multiplied"
+    },
+    {
+      "combat": {
+        "attacker": "Navo",
+        "target": "Dark Spider",
+        "result": "hit",
+        "min_count": 1
+      },
+      "label": "(b) Navo hit the spider from stealth"
+    },
+    {
+      "combat": {
+        "target": "Dark Spider",
+        "min_damage": 5,
+        "min_count": 0,
+        "max_count": 0
+      },
+      "label": "(b) backstab-immune: no hit multiplied"
+    },
+    {
+      "combat": {
+        "target": "Djinn",
+        "min_damage": 8,
+        "max_damage": 8,
+        "min_count": 1,
+        "max_count": 2
+      },
+      "label": "(c) hidden: the first hit of each hidden attack on the Djinn is a backstab, 4 x2 = 8 (PHB Table 30, thief level 2); at least one of the two"
+    },
+    {
+      "combat": {
+        "target": "Djinn",
+        "min_damage": 5,
+        "max_count": 2
+      },
+      "label": "(c) no other hit is multiplied: each attack ended his stealth"
+    },
+    {
+      "combat": {
+        "attacker": "Navo",
+        "target": "Djinn",
+        "result": "hit",
+        "min_count": 3
+      },
+      "label": "(c) Navo hit the Djinn more than twice, so unmultiplied hits followed the backstabs"
+    }
+  ]
+}

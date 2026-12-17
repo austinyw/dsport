@@ -1,0 +1,26 @@
+{
+  "name": "award_computed",
+  "about": "AWARD of a variable through its real script (task money-computed-real-paths): AWARD(32766, gnum[16]) (GPL 74, called by the talk handlers) -> AddExperiencePartyGlobal(\"GN016\") (actions._money_computed). Ssovan (DS240, D1RG22, G16000D6) greets (s1, friendly, GN066 = 0); 'Goodbye.' (s126, GF753 = 0) sets gnum[16] = 500 and goes on to 'Each party member' / 'receives experience points!' (s127/s128), whose action runs AddExperiencePartyGlobal(GN016): the party's xp rises by 500 (GemRB's ShareXP splits it, 125 each for four) and gnum[16] is reset to 0.",
+  "covers_existing": "test-only task: runs the AWARD form that gap-money-computed already emits through its real dialog instead of a raw do step",
+  "start": {
+    "area": "D1RG22",
+    "pos": [1359, 1660],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GN066": 0, "GF753": 0, "GN016": 0}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_XP\nGemRB.SetVar('AC_XP', sum(GemRB.GetPlayerStat(i, IE_XP) for i in range(1, GemRB.GetPartySize() + 1)))", "label": "the party's xp before the award"},
+    {"talk": "DS240"},
+    {"continue": true, "label": "'Well met, unscaled ones.' (s1)"},
+    {"say": "Goodbye."},
+    {"continue": true, "label": "'Return and see my tribe grow.' (s126): gnum[16] = 500"},
+    {"continue": true, "label": "'Each party member' (s127)"},
+    {"continue": true, "label": "'receives experience points!' (s128) runs AddExperiencePartyGlobal(GN016)"},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_XP\nxp = sum(GemRB.GetPlayerStat(i, IE_XP) for i in range(1, GemRB.GetPartySize() + 1)) - GemRB.GetVar('AC_XP')\nassert 496 <= xp <= 500, 'party xp gained %d' % xp", "label": "AWARD(32766, gnum[16]) gave the party gnum[16] = 500 xp"},
+    {"expect": "Global(\"GN016\",\"GLOBAL\",0)", "label": "gnum[16] reset after the award"},
+    {"expect": "Global(\"GF753\",\"GLOBAL\",1)", "label": "Ssovan's reward is given once (GF753)"}
+  ]
+}

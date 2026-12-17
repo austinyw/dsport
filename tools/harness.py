@@ -9,7 +9,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   --gate runs the targeted finish-gate set for this game (tests/smoke.json + the task's verify: scenarios +
   any scenario added or edited on the branch) and writes the gate receipt session.py finish checks. If slug is
   omitted, it is taken from the current task/<slug> branch.
-  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
+  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change,
+  and with exactly the failures "base_fails": {"<text of the failing line>": "<why main fails it>"} names)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half;
   "proves_driver": true | "<commit>" (a scenario of a DSHarness change) runs the first half without that change.
@@ -334,6 +335,10 @@ def ingame_input(sc):
     """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
     if INPUT == 'window' or sc.get('input') == 'window':
         return None, 'input: window asked'
+    if sc.get('mouse_garbage'):
+        # the garbage scenarios test the driver's window shift by the click's leave: in-game input posts no
+        # Windows messages, so no garbage would ever fire (harness-garbage-scenarios-ingame-input)
+        return None, 'mouse_garbage tests the driver'
     d = paths.PY310_DLLS
     if not d or not os.path.isfile(os.path.join(d, '_ctypes.pyd')):
         return None, f'no CPython 3.10 _ctypes.pyd in {d or "DS_PY310_DLLS"}'
@@ -521,6 +526,25 @@ def shots_differ(a, b, rect, gw):
         ra, rb = a[2][(y * w + x0) * 4:(y * w + x1) * 4], b[2][(y * w + x0) * 4:(y * w + x1) * 4]
         if ra != rb:
             n += sum(1 for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+    return n
+
+
+def shot_pixels(a, rect, gw, rgb, tol):
+    """Count the pixels of a screenshot (w, h, bgra) whose R, G and B are each within tol of rgb, inside rect
+    [x, y, w, h] in game pixels of a gw wide screen (None: the whole shot). None when there is no shot."""
+    if not a:
+        return None
+    w, h = a[:2]
+    s = w / gw if gw else 1.0
+    x0, y0, x1, y1 = (0, 0, w, h) if not rect else (
+        max(0, round(rect[0] * s)), max(0, round(rect[1] * s)),
+        min(w, round((rect[0] + rect[2]) * s)), min(h, round((rect[1] + rect[3]) * s)))
+    r, g, b = rgb
+    n = 0
+    for y in range(y0, y1):
+        row = a[2][(y * w + x0) * 4:(y * w + x1) * 4]
+        n += sum(1 for i in range(0, len(row), 4) if abs(row[i + 2] - r) <= tol and abs(row[i + 1] - g) <= tol
+                 and abs(row[i] - b) <= tol)
     return n
 
 
@@ -902,6 +926,14 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 n = shots_differ(shots.get(ev['a']), shots.get(ev['b']), ev['rect'], ev.get('w'))
                 missed.append({'ev': 'expect', 'label': ev['label'], 'ok': bool(n), 'differing_pixels': n,
                                't': ev.get('t')})
+            if ev['ev'] == 'shot_pixels':   # an expect the driver answers: count a colour in a shot
+                k = ev['a']
+                if k not in shots and k in ingame_shots:
+                    shots[k] = game_shot(cur, k)
+                n = shot_pixels(shots.get(k), ev.get('rect'), ev.get('w'), ev['rgb'], ev.get('tol', 8))
+                ok = n is not None and (ev.get('min') is None or n >= ev['min']) and \
+                    (ev.get('max') is None or n <= ev['max'])
+                missed.append({'ev': 'expect', 'label': ev['label'], 'ok': ok, 'pixels': n, 't': ev.get('t')})
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:
@@ -1221,8 +1253,12 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                        if m.group(1).lower() != m.group(2).lower()})
     manual = sc.get('manual')   # no done event is expected: the user closed the game
     ready = any(e['ev'] == 'ready' for e in events)
+    # "expect_fail": a regex; a negative test of a harness step's own failure message (harness_click_unseen): it
+    # passes only when there are step fails and every one matches it
+    xfail = sc.get('expect_fail')
+    fails_ok = (bool(fails) and all(re.search(xfail, e.get('msg', '')) for e in fails)) if xfail else not fails
     ok = ((ready if manual else done and done['reason'] == 'steps done') and all(e['ok'] for e in expects)
-          and not fails and not untils and not id_clash
+          and fails_ok and not untils and not id_clash
           # "expect_trace_mismatch": a negative test of the trace check itself; it passes only on a mismatch
           and bool(trace_bad) == bool(sc.get('expect_trace_mismatch')))
     if done:
@@ -1443,6 +1479,15 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
         lines = text.splitlines()
         bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
         print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
+    if still_non_q:   # a fail from a seeded Stage A older than the fork is no main regression
+        try:
+            import buildstamp
+            stale_lines = buildstamp.seed_gap_lines([r[0] for _, r in still_non_q], lay=LAY)[0]
+        except Exception as e:   # noqa: BLE001 - only a hint
+            stale_lines = [f'(seed gap check failed: {e})']
+        if stale_lines:
+            print('\n' + '\n'.join(stale_lines) + f'\n  rebuild Stage A ({"build_ds2.py" if LAY is paths.DS2 else "build_game.py"} '
+                  'ab) and rerun before calling it a regression (session.py gate does this itself)')
     return 1 if still_non_q else 0
 
 
@@ -1520,48 +1565,80 @@ def prove_driver(rev, base):
 def prove(arg, argv):
     """--prove <scenario>: run it on main's built game (the state before this branch; must FAIL) and on this
     checkout's build (must PASS); record both in build/prove.json, which session.py finish checks for every
-    scenario the branch adds (receipt.check_proves). A scenario with "covers_existing": "<reason>" skips the
+    scenario the branch adds (receipt.check_proves). The failing lines on main's game must be the ones the
+    scenario's "base_fails" names (receipt.check_base_fails). A scenario with "covers_existing": "<reason>" skips the
     first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
     test files, harness.py and DSHarness.py; with "proves_driver" (a scenario of a DSHarness change) that run's
-    DSHarness has the change taken out (prove_driver)."""
+    DSHarness has the change taken out (prove_driver). The entry names the scenario, game, test driver, test files,
+    sources and build it ran (receipt.prove_stale)."""
     import receipt
     sc = load_scenario(arg)
     path = arg if os.path.exists(arg) else os.path.join(DSPORT, 'tests', 'scenarios', sc['name'] + '.json')
     game = sc.get('game', 'ds2' if '--ds2' in argv else 'ds1')
     lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
     extra =['--ds2'] if game == 'ds2' else []
-    blob = subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True, text=True).stdout.strip()
 
     def half(label, env, flags):
         r = subprocess.run([sys.executable, os.path.abspath(__file__), path, *flags, *extra], env=env,
                            capture_output=True, text=True, errors='replace')
         lines = r.stdout.splitlines()
         res = {0: 'PASS', 1: 'FAIL'}.get(r.returncode, f'ERROR (exit {r.returncode})')
+        failures = []
+        if res == 'FAIL':
+            failures, why = receipt.failure_lines(r.stdout, sc)
+            if failures is None:   # exit 1 without a run of the scenario: no proof either way
+                res, failures = f'ERROR ({why})', []
+        head = next((l for l in lines if l.startswith('scenario ')), lines[0] if lines else '')
         where = next((l for l in reversed(lines) if l.startswith('(run archived')), '')
-        print(f'{label:12} {res:5} {lines[0] if lines else ""}  {where}', flush=True)
+        print(f'{label:12} {res:5} {head}  {where}', flush=True)
         if res.startswith('ERROR'):
             print('\n'.join(lines[-15:]) + r.stderr[-2000:])
-        return res
+        for l in failures:
+            print(f'             {l}')
+        return res, failures
+    failures, problems = [], []
+    # prove-build-identity: what the entry is bound to, read before the runs and again after them
+    def identity():
+        return {'blob': subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True,
+                                       text=True).stdout.strip(),
+                'ids': receipt.prove_ids(receipt.worktree_tree()), 'build': receipt.build_id(game)}
+    before, main_build = identity(), None
     if sc.get('covers_existing'):
         base = 'SKIP'
         print(f'main\'s game  SKIP  covers_existing: {sc["covers_existing"]}')
     else:
         out = mirror_main_game(lay)
+        main_build = receipt.build_id(game, out)
         env = dict(os.environ, DS_OUT=out, DS_WORK=os.path.join(paths.MAIN, 'work'),
                    DS_PROVE_GUISRC=os.path.join(paths.MAIN, 'gemrb', 'GUIScripts', 'darksun'))
         if sc.get('proves_driver'):   # the scenario tests a test-driver change: take it out of the base run
             env['DS_PROVE_DRIVER'] = prove_driver(sc['proves_driver'], out)
             print(f'main\'s game  driver without {"this branch" if sc["proves_driver"] is True else sc["proves_driver"]}'
                   f'\'s DSHarness change ({env["DS_PROVE_DRIVER"]})', flush=True)
-        base = half('main\'s game', env, ['--stale-ok'])
-    head = half('this build', None, [])
+        base, failures = half('main\'s game', env, ['--stale-ok'])
+        if base == 'FAIL':
+            problems = receipt.check_base_fails(sc, failures)
+        # the copy links main's big folders, so a rebuild of main during the run swaps them under it
+        if receipt.build_id(game, os.path.join(paths.MAIN, 'build')) != main_build:
+            print(f'prove: main\'s {game} game was rebuilt during the run (no entry written): run it again')
+            return 2
+    head, _ = half('this build', None, [])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
         print('prove: a run did not complete (no entry written)')
         return 2
-    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head})
-    ok = base in ('FAIL', 'SKIP') and head == 'PASS'
+    after = identity()
+    if after != before:
+        changed = [k for k in before if before[k] != after[k]]
+        print(f'prove: the scenario, sources, test files or build changed during the runs ({", ".join(changed)}; '
+              f'no entry written): run it again')
+        return 2
+    receipt.write_prove(sc['name'], dict(before, game=game, base=base, head=head, main=main_head,
+                                         main_build=main_build, failures=failures))
+    for p in problems:
+        print(f'prove: {p}')
+    ok = base in ('FAIL', 'SKIP') and head == 'PASS' and not problems
     print(f'prove {sc["name"]}: ' + ('OK' if ok else 'NOT PROVEN') + f' (main\'s game {base}, this build {head}); '
           f'{receipt.prove_file()}')
     return 0 if ok else 1

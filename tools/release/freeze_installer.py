@@ -32,7 +32,7 @@ import paths
 
 PINS = ('pyinstaller==6.22.3', 'numpy==2.5.5', 'pillow==13.0.0')
 EXTRA = ('numpy', 'PIL', 'PIL.Image')                      # third-party roots the tools use
-COPY = ('tools', 'gemrb', 'patches', 'COPYING', 'LICENSES', 'README.md')
+COPY = ('tools', 'gemrb', 'patches', 'art/items3d', 'COPYING', 'LICENSES', 'README.md')
 SKIP_DIRS = ('__pycache__', 'blender', 'hooks', 'tracy')   # dev-only parts of tools/ (Blender scripts, Claude hooks)
 
 

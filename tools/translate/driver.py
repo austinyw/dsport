@@ -198,6 +198,34 @@ class Ctx:
             self.toggles = set()
         self.toggles.add(door.name)
 
+    def toggle_sets(self):
+        """(objects whose toggled state has its own resting picture and is no door: doors.scenery_frames,
+        objects placed as actors in an area or in the storage region 0xFF) for toggle_actor."""
+        if not hasattr(self, '_toggle_sets'):
+            import doors
+            from region import Game, Region
+            game = Game(os.path.dirname(self.g.path))
+            pics = frozenset(o for o in game.objex.types.get('OJFF', {})
+                             if not doors.is_door(game, o) and doors.scenery_frames(game, o) is not None)
+            placed = {act['oid'] for a in self.areas.values() for act in getattr(a, 'actors', ())
+                      if act.get('oid', 0) > 0}
+            if 0xFF in game.region_files():
+                placed |= {abs(e[4]) for e in Region(game, 0xFF).etab}
+            self._toggle_sets = (pics, frozenset(placed))
+        return self._toggle_sets
+
+    def toggle_actor(self, oid):
+        """REQUEST 5 on object `oid`: True when it is an actor with a toggled picture (placed as an actor, kept
+        in storage or created by a script; toggle_sets), recorded in self.toggle_actors so the build writes
+        its second animation (actors.ActorBuilder.build_toggled)."""
+        pics, placed = self.toggle_sets()
+        if oid not in pics or (oid not in placed and oid not in self.creatures):
+            return False
+        if not hasattr(self, 'toggle_actors'):
+            self.toggle_actors = set()
+        self.toggle_actors.add(oid)
+        return True
+
     def cell_door(self, r, x, y):
         """Hidden ARE door over GMAP cell (x, y) of region r (BLOCK/UNBLOCK_CELL), recorded in self.cell_doors
         so the build adds it (rgn2area.add_cell_doors)."""
@@ -461,7 +489,8 @@ class _AreaLite:
         self.crop = crop
 
 
-def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game):
+def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game,
+                 toggle_sets=None):
     """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
     global _WCTX
     sys.setrecursionlimit(20000)
@@ -470,6 +499,8 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     w = Ctx(g, areas_lite, scale, audio=audio, records=records, item_types=it,
             sound_prefix=sound_prefix, game=game)
     w._doors = doors_map
+    if toggle_sets is not None:
+        w._toggle_sets = toggle_sets
     w._reg_chunk_info = {}
     w._reg_graph_reads = {}
     w._reg_live = {}
@@ -561,6 +592,13 @@ class _RecordCtx:
     def toggle(self, door):
         self._log.append(('toggle', door.name, None))
 
+    def toggle_actor(self, oid):
+        pics, placed = self._base.toggle_sets()
+        ok = oid in pics and (oid in placed or oid in self.creatures)
+        if ok:
+            self._log.append(('toggle_actor', oid, None))
+        return ok
+
     def cell_door(self, r, x, y):
         self._log.append(('cell_door', (r, x, y), None))
         return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)
@@ -635,13 +673,16 @@ def _worker_build_dialog(args):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+            tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+                     (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+                     (0, True, True, True), (0, True, False, True))
             for cells in (True, False):    # as _build_one_serial
                 moot = None
                 try:
-                    for widen, collapse, forks in tries:
-                        if moot == (collapse, forks):
+                    for widen, collapse, forks, rand_cmp in tries:
+                        if moot == (collapse, forks, rand_cmp):
                             continue
+                        C.RAND_CMP = rand_cmp
                         b = DialogBuilder(rctx, name, widen, collapse)
                         b.fork_sets, b.cells = forks, cells
                         try:
@@ -649,7 +690,7 @@ def _worker_build_dialog(args):
                         except TooBig as ex:
                             if not forks or isinstance(ex, TooDeep):
                                 raise
-                            moot = (collapse, forks) if b.widen_moot else None
+                            moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                     break
                 except CellsTooBig:
                     continue
@@ -670,6 +711,7 @@ def _worker_build_dialog(args):
             status = 'recursion'
             msg = f'{name}: recursion limit'
         finally:
+            C.RAND_CMP = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
@@ -688,7 +730,7 @@ def open_pool(ctx, workers):
     areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
     init_args = (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-                 ctx.scale, audio, ctx.sound_prefix, ctx.game)
+                 ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
     return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=init_args)
 
 
@@ -787,6 +829,10 @@ def _apply_log(ctx, log, tra_list, deltas):
             if not hasattr(ctx, 'toggles'):
                 ctx.toggles = set()
             ctx.toggles.add(args)
+        elif kind == 'toggle_actor':
+            if not hasattr(ctx, 'toggle_actors'):
+                ctx.toggle_actors = set()
+            ctx.toggle_actors.add(args)
         elif kind == 'cell_door':
             ctx.cell_door(*args)
         elif kind == 'cell_sight':
@@ -843,15 +889,19 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     C.WALKER_FACING = facing
     try:
-        # too big: retry with less path sensitivity, then without forking on text-free IFs, then
-        # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
-        tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+        # too big: retry with less path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50
+        # forked it into collapse=True), then without forking on text-free IFs, then without forking on
+        # SEARCH / RAND assignments (several independent flags fork 2^n variants)
+        tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+                 (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+                 (0, True, True, True), (0, True, False, True))
         for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-            moot = None              # (collapse, forks) of a too-big try the widen limit did not affect
+            moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
             try:
-                for widen, collapse, forks in tries:
-                    if moot == (collapse, forks):
+                for widen, collapse, forks, rand_cmp in tries:
+                    if moot == (collapse, forks, rand_cmp):
                         continue     # a lower widen limit would rebuild it identically and fail again
+                    C.RAND_CMP = rand_cmp
                     b = DialogBuilder(ctx, name, widen, collapse)
                     b.fork_sets, b.cells = forks, cells
                     try:
@@ -859,7 +909,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
                     except TooBig as ex:
                         if not forks or isinstance(ex, TooDeep):
                             raise
-                        moot = (collapse, forks) if b.widen_moot else None
+                        moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                 break
             except CellsTooBig:
                 continue
@@ -872,6 +922,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
+        C.RAND_CMP = True
         C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)

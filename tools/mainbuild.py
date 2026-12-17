@@ -152,11 +152,14 @@ def _take_pending():
 
 
 def game_running():
-    """A GemRB launched with one of OUT's cfgs: renaming its folders would fail on open files."""
+    """A GemRB launched with one of OUT's cfgs: renaming its folders would fail on open files. That includes a
+    library runner (logic_runner.exe, cfg in OUT/lib_ticks), such as the one tools/gemrb_mcp.py keeps open until it
+    has been idle for 15 minutes."""
     if sys.platform != 'win32':
         return False
     r = subprocess.run(['powershell', '-NoProfile', '-Command',
-                        "Get-CimInstance Win32_Process -Filter \"name='gemrb.exe'\" | % CommandLine"],
+                        "Get-CimInstance Win32_Process -Filter \"name='gemrb.exe' or name='logic_runner.exe'\""
+                        " | % CommandLine"],
                        capture_output=True, text=True, stdin=subprocess.DEVNULL)
     out = os.path.normcase(paths.OUT) + os.sep
     return any(out in os.path.normcase(line) for line in r.stdout.splitlines())

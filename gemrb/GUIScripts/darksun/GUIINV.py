@@ -47,6 +47,23 @@ def InitInventoryWindow (Window):
 
 	Window.AddAlias("WIN_INV")
 	InventoryWindow = Window
+	# Leave a strip for feedback below the inventory, even at 720p.
+	msg = GemRB.GetView("MSGWIN")
+	if msg:
+		frame = Window.GetFrame()
+		top = msg.GetFrame()['y']
+		frame['y'] = max(0, min(frame['y'], top - frame['h']))
+		Window.SetFrame(frame)
+		# The action bar shares MSGWIN. Only shorten the log and its scrollbar.
+		for cid in (0, 1):
+			control = msg.GetControl(cid)
+			if control:
+				rect = control.GetFrame()
+				overlap = frame['y'] + frame['h'] - top - rect['y']
+				if 0 < overlap < rect['h']:
+					rect['y'] += overlap
+					rect['h'] -= overlap
+					control.SetFrame(rect)
 
 	#ground items scrollbar
 	ScrollBar = Window.GetControl (66)
@@ -161,8 +178,14 @@ def ChangeWeaponPressed ():
 	return
 
 #complete update
+def _InventoryClosed (win):
+	import DSDialogUI
+	DSDialogUI._layout(False)
+	InventoryCommon.InventoryClosed(win)
+
+
 def UpdateInventoryWindow (Window):
-	Window.OnClose(InventoryCommon.InventoryClosed)
+	Window.OnClose(_InventoryClosed)
 	pc = GemRB.GameGetSelectedPCSingle ()
 	Container = GemRB.GetContainer (pc, 1)
 	ScrollBar = Window.GetControl (66)
@@ -325,9 +348,52 @@ def _ReadItemWindow (item, pc):
 		_OpenErrorWindow ("You failed to learn this spell.")
 
 
+# Dark Sun inventory Use (task gap-area-object-triggers): an item that a GPL USE handler waits for (the rope,
+# Tynan's heart, ...) has an itemdial.2da row whose DIALOG is the area variable IU<oid> (bafbuild.write_item_uses),
+# so its info window shows [Use]. Using it sets that variable in the user's area; the area script runs the handler
+# if one is registered there, else clears it. The inventory closes so the handler's text shows.
+_dialog_item_window = InventoryCommon.DialogItemWindow
+
+
+def _DialogItemWindow (slot_item, pc):
+	var = GemRB.GetItem (slot_item["ItemResRef"])["Dialog"]
+	if not var.upper ().startswith ("IU"):
+		_dialog_item_window (slot_item, pc)
+		return
+	GemRB.ExecuteString ('SetGlobal("' + var + '","MYAREA",1)', pc)
+	win = GemRB.GetView ("WIN_INV")
+	if win:
+		win.Close ()
+
+
+# Dark Sun power items (task psionics-power-items; psionics.md "Items"): DS1's RDFF 1419-1430 are potion-typed
+# ITMs (tools/items.py), so the info window offers Use. Using one teaches its power at rank 1, or raises a known
+# one a rank (DSPsionics.StudyItem), and the item is used up; any other potion is drunk as usual.
+_consume_item = InventoryCommon.ConsumeItem
+
+
+def _ConsumeItem (item, pc):
+	import DSPsionics
+	spl = DSPsionics.ItemPower (item["ItemResRef"])
+	if not spl:
+		_consume_item (item, pc)
+		return
+	rank, learned = DSPsionics.StudyItem (pc, spl)
+	GemRB.RemoveItem (pc, item["Slot"], 1)
+	name = GemRB.GetString (GemRB.GetSpell (spl)["SpellName"])
+	if learned:
+		_OpenErrorWindow ("Psionic power learned: %s." % name)
+	else:
+		_OpenErrorWindow ("%s is now rank %d." % (name, rank))
+	import DSSpellbook
+	DSSpellbook.SetupSlots (pc)
+
+
 if not getattr (InventoryCommon, "_ds_patched", False):
+	InventoryCommon.ConsumeItem = _ConsumeItem
 	InventoryCommon.OpenErrorWindow = _OpenErrorWindow
 	InventoryCommon.ReadItemWindow = _ReadItemWindow
+	InventoryCommon.DialogItemWindow = _DialogItemWindow
 	InventoryCommon._ds_patched = True
 
 ###################################################
