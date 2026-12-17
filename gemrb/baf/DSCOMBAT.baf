@@ -71,6 +71,34 @@ END
 
 IF
   Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31021",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31021",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31030",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31030",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
   Global("DSFLED","LOCALS",0)
   Detect(NearestEnemyOf(Myself))
   HPPercentLT(Myself,25)
