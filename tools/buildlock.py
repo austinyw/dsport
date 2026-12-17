@@ -87,11 +87,11 @@ _slot_tls = threading.local()   # the slot this thread holds: a nested run (star
 
 
 @contextlib.contextmanager
-def slot(folder, n, poll=0.5):
+def slot(folder, n, poll=0.5, stop=None):
     """Hold one of `n` machine-wide slots (`folder`/slot<k>.lock, k < n) for the block, waiting while all are
     held (harness-instance-cap: caps the GemRB instances all sessions run at once). Each slot is one OS lock,
     so threads of one process and other processes exclude each other alike and a dead process frees its slot.
-    Reentrant per thread. Yields the seconds spent waiting."""
+    Reentrant per thread. Yields the seconds spent waiting, or None (no slot held) once stop() is true."""
     if getattr(_slot_tls, 'depth', 0):
         _slot_tls.depth += 1
         try:
@@ -112,6 +112,9 @@ def slot(folder, n, poll=0.5):
             except OSError:
                 g.close()
         else:
+            if stop and stop():
+                yield None
+                return
             time.sleep(poll)
     _slot_tls.depth = 1
     try:
@@ -122,6 +125,23 @@ def slot(folder, n, poll=0.5):
             _unlock(f)
         finally:
             f.close()
+
+
+def slots_held(folder, n):
+    """How many of slot()'s `n` locks are held now. Each is probed for an instant, so a taker at that very moment
+    tries the next one or polls again."""
+    held = 0
+    for k in range(max(1, n)):
+        path = os.path.join(folder, f'slot{k}.lock')
+        if not os.path.exists(path):
+            continue
+        with open(path, 'a+') as g:
+            try:
+                _try_lock(g)
+                _unlock(g)
+            except OSError:
+                held += 1
+    return held
 
 
 if __name__ == '__main__':
