@@ -3,7 +3,7 @@ type: task
 title: 'Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume.'
 description: 'Suspend needs-user worktrees while releasing file reservations, then reconcile with main before resume.'
 status: draft
-task_state: done
+task_state: open
 parent: workflow-improvement-plan
 priority: 1
 size: L
@@ -26,3 +26,15 @@ The filing script had put a file path in place of this text (title, description 
 - Check: `session.py --selftest` has 11 `suspend:` checks that drive `start` on a throwaway repo (claim, release, overlap, blocked resume, merge, conflict).
 - `git status` rewrites the worktree's index, which `last_activity` counts as work and so reset the idle time; the check uses `--no-optional-locks`.
 - `tools/okf_tasks.py` needed no change: a suspended slug must stay out of `--ready`, as any claimed one.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-17)
+
+Reasons: (1) The suspended mark is saved only by a non-dry `start`, while `status` sets it in memory and tells the user "suspended, files released ... set task_state: open there to resume". If the user answers before any `start` has run, the claim is never marked: `start --task` refuses it as held, plain `start` does not resume it, and after 2 h it is resumed as an orphan without merging main, which breaks "its resume merges main first" and the documented "the next start resumes it at once". Persist the mark when `status` reports it, or detect an answered needs-user claim without a saved mark (for example from the branch's committed needs-user state), so that it resumes promptly and goes through reconcile. (2) The orphan branch of `start` does not check `blockers()` for a claim that still carries the `suspended` mark, so one whose worktree state is no longer needs-user/open (for example in-progress) is resumed while another task holds its files; apply the blockers check there too. Add a selftest check for each case.
+
+- check-done-when: fail - `session.py --selftest` gives rc=0 with all 11 suspend checks ok, but in my probe a needs-user claim answered before any `start` saved its mark was resumed 3 h later with "main merged: False", and a suspended claim set to in-progress was resumed while `n` held the same file.
+- check-scenarios: n/a - `git diff main...HEAD --stat` shows no change under tests/, and the task is workflow tooling only.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - the branch changes only tools/session.py, AGENTS.md and .okf files, with no translator or script patches.
+- check-followups: pass - the branch files no new tasks; in .okf/tasks/ it changes only its own task file and the regenerated index.md.
