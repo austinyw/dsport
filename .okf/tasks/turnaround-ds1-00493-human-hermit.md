@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00493 older human hermit'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00493_0.png, 00493_1.png, and 00493_2.png (older human hermit) into art/turnaround_sheets/ds1_00493_human_hermit.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00493_human_hermit.jpg` exists and passes visual inspection against `00493_0..2.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-03), 2720x1530, four views, checked against the sprite.

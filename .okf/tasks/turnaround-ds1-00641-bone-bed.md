@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00641 bed with bone supports'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00641.png (bed with bone supports) into art/turnaround_sheets/ds1_00641_bone_bed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00641_bone_bed.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-03), 2720x1530, four views, checked against the sprite. The profile view shows the green blanket on the wrong side (mirrored); trust the front, 3/4 and back views.
