@@ -6,13 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 474cc336: **951** untranslated GPL sites (no change since ce4e651d); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at 748f6583: **951** untranslated GPL sites (no change since 474cc336); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 474cc336: **3522** untranslated GPL sites (no change since 582e18e9); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1195 of 1800 tasks done (+29 done, +9 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
+* **Progress**: 1196 of 1800 tasks done (+30 done, +9 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -709,6 +705,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Images: orientation follows the frame encoding (RLE flipped, PLNR/PLAN not), in one place](image-orientation-by-encoding.md) - dsimg's RLE reader writes every RLE frame upside down except TILE and WALL, while PLNR/PLAN frames come out upright; decode_object flips every object frame, so DS2/DSO PLNR/PLAN objects (most of DS2's OBJEX art) are drawn upside down in region renders and probably in the DS2 build's areas, items, doors and creatures. Make dsimg return upright frames by encoding and chunk type, drop the per-tool flips, and re-dump the extract folders. (P2, M)
 * [Installer: launcher folder needs Shaders/ so released GemRB 0.9.5 starts with the GL driver](installer-launcher-shaders.md) - The .lnk starts released 0.9.5 in the cfg folder (cross-drive cache fix); 0.9.5 opens Shaders/*.glsl relative to the cwd, so a real GL launch likely aborts "Cannot initialize shaders". (P2, S)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
+* [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [instances.py atoms: a write that shuts its source block lands a pass late when the atom is queued, so the block fires twice](instances-atoms-queued-guard-writes.md) - An instances.py atom whose instant actions sit behind a non-instant one (ActionOverride, DestroySelf, CreateCreature) is queued, so on the pass after its source block the blocks below still see the old values. 37 DS1 and 135 DS2 source blocks read such a variable in their own guard (resume var, trigger var, GF flag), have no inline or instant write that shuts the guard, and repeat CreateCreature/IncrementGlobal/PlaySound. (P2, M)
 * [tools/kb.py: one cheap command that searches every doc source](kb-lookup-tool.md) - A lookup script over both OKF bundles, GemRB doc/en and pitfalls.md that prints the best hits as path:line snippets in under 40 lines, so a doc lookup costs less than grepping source. (P2, S)
 * [Launchers never find their ammo: set the bow/sling header's arrow/bullet qualifier](launcher-ammo-qualifier.md) - items.ext_header writes the arrow/bolt/bullet words (ext header 0x2A-0x2F) only for ammo headers (kind 2); a launcher header (kind 4) gets all zero, and GemRB 0.9.5 then makes it a crossbow (ITMImporter: no qualifier + ITEM_AT_BOW -> PROJ_BOLT). So a Bow or Sling never equips Arrows or Bullets; the shot uses the launcher header alone and consumes no ammo. (P2, S)
