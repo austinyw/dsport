@@ -3,7 +3,7 @@ type: task
 title: Recognize Actor/COMBAT attack headers on master
 description: Recognize Actor/COMBAT attack headers on master.
 status: draft
-task_state: proposed
+task_state: open
 parent: master-dialog-start
 priority: 5
 size: M

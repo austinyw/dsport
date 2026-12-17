@@ -3,7 +3,7 @@ type: task
 title: 'DS2: race 1-7 records that are not people (zombies, Magnolia)'
 description: 'DS2 gives some non-people a PC race code, so actors.cre_general marks them GENERAL 1 and Charm Person takes them: the Zombies (races 1, 6, 7), the jann Magnolia (race 6), perhaps Bit o''Tarrasque, Brainsniffer and Dream (race 1). A DS2 counterpart of NON_PERSON_OIDS, as DS1 has for the Rogue Shaman.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-race12-persons
 priority: 5
 size: S

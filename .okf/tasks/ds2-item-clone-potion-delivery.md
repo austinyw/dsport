@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Xarax hands over creatures instead of the ordered potions (CLONE of an item, GPL 229)'
 description: 'GPL 229 delivers a finished order by CLONEing the potion item at the speaker and GIVEing it; the port writes CreateCreatureObjectOffset("D1C31930",..), so a paid order puts no potion in the inventory.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: gap-cond-money-batch-multiply

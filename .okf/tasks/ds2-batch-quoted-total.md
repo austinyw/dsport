@@ -3,7 +3,7 @@ type: task
 title: 'DS2: the potion batch question quotes "The total would be 0$" (GPL 229@0x14e2)'
 description: 'lbignum[1] = lbignum[0] * 5 is computed between the PRINTs of the page that shows it; on the runtime path it is dropped, so the token <L229B01> is 0 while 180,000 is charged.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: gap-cond-money-batch-multiply

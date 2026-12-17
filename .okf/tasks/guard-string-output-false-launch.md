@@ -3,7 +3,7 @@ type: task
 title: 'Claude guard: a printed string ending in "gemrb" must not read as a game launch'
 description: 'claude_guard.py blocks a harmless PowerShell status line such as "fetched: $(Test-Path build/userdir/gemrb)": launches_game takes a leading quoted string for the program being started.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-test-gemrb-ship
 priority: 5
 size: S

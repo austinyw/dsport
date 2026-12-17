@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: travel when the party walks in, as in the original'
 description: 'GemRB travel regions only fire for an actor ordered to use the exit (a click), so walking onto a DS exit does nothing. Decide whether to match the original (walk-in starts the exit handler), e.g. a party-only proximity trigger over each exit polygon that runs the same handler, and build it with a walk-in scenario.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-exit-walk-in
 priority: 4
 size: M
@@ -45,3 +45,7 @@ Nothing was built: the task asks for the user's confirmation first.
 
 ## Done when
 The user has answered the question above and the answer is recorded here. The build and its walk-in scenarios are [ds-exit-walk-in-build](/tasks/ds-exit-walk-in-build.md).
+
+## Result
+- Done (2026-12-17): the user confirmed from the original DS2: walking into an exit normally asks whether you want to leave (yes/no). So the port matches it, and [ds-exit-walk-in-build](/tasks/ds-exit-walk-in-build.md) is open.
+- The exit suggested above for the check is a special case (user): there the game says the city gates are closed, until a nearby NPC tells the party they can travel through.
