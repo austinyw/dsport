@@ -47,7 +47,7 @@ def _mk(*made):
     for cre, off in made:
         # by Player1 (the area's queue, or the hovered actor's, once made nothing in 2.5 s)
         GemRB.ExecuteString('CreateCreatureObjectOffset("%s",Player1,[%s])' % (cre, off), 1)
-def _new():
+def _new(neutral=''):     # neutral: a script name that stays neutral for now
     names = _names()
     want = {'ds%d' % int(cre[3:]) for cre, _ in DSHarness._made}   # script names (area creatures can spawn late)
     new = sorted(g for g in names if g not in DSHarness._before and names[g] in want)
@@ -55,7 +55,8 @@ def _new():
     for gid in new:
         for st, v in ((83, 1), (1, 999), (0, 999)):
             GemRB.SetPlayerStat(gid, st, v)
-        GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)
+        if names[gid] != neutral:
+            GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)
     print('DSHARNESS made', [(g, names[g]) for g in new])
     DSHarness._G = new
     return new
@@ -78,18 +79,26 @@ def py(code, label=None, time=None):
     return s
 
 
-def pair(tag, level, made, post, counter, wait, label, extra=''):
+def pair(tag, level, made, post, counter, wait, label, extra='', cue=None):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
-    in creation order; the counter is 0 at Balanced and above 0 at `level`."""
+    in creation order; the counter is 0 at Balanced and above 0 at `level`. cue (trigger, name): the made `name` stays
+    neutral until the trigger holds, then turns hostile."""
     if ONLY and tag not in ONLY:
         return []
     lv = {3: 'Hard', 4: 'Hideous'}[level]
     mk = 'DSHarness._mk(%s)' % ', '.join(f"('{c}', '{o}')" for c, o in made)
-    after = f"G = DSHarness._new()\n{post}"
-    return [py("DSHarness._phase(2)", time=500), py(mk, time=2500), py(after, time=wait),
+    after = f"G = DSHarness._new({repr(cue[1]) if cue else ''})\n{post}"
+
+    def run(time):
+        if not cue:
+            return [py(after, time=time)]
+        return [py(after, time=100), {'until': cue[0], 'timeout': 8000},
+                py(f"GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', "
+                   f"[g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() == '{cue[1]}'][0])", time=time)]
+    return [py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n",
                f'Balanced: {tag}: {counter} stays 0'),
-            py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), py(after, time=300),
+            py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), *run(300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
             py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label)]
 
@@ -99,7 +108,7 @@ def scenario(game):
     melee = 'D1C00136' if ds2 else 'D1C00035'
     mname = 'ds%d' % int(melee[3:])     # its script name
     holder = 'D1C00160' if ds2 else 'D1C00017'   # memorises Hold Monster DSSP064 (DS2) / Hold Person DSSP087 (DS1)
-    gspell = 'DSSP064' if ds2 else 'DSSP137'    # guard: a casting-speed-5 spell with range (DS1 DSSP064 is touch range)
+    gspell = 'DSSP064'      # guard: casting speed 5, cast at the nearest PC (DS1's has a short range)
     missile = 'DSSP064'     # a level-5 spell: casting speed 5, the longest casting stance
     bow, arrows = 'DI00700', 'DI00701'   # DS2 only (see the archer pair)
     helpers = HELPERS.replace('START = None', 'START = ' + repr(None if ds2 else (1704, 408)))
@@ -121,25 +130,28 @@ def scenario(game):
     if ds2:     # DS1 has no ranged weapon a script can equip: its arrows convert with no ability (ds1-arrows-ability)
         steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
                       'Hard: the archer steps back from the enemy next to it (tactic 11)')
+    # no casters in the party (IE_CLASS 232 = fighter; DS2's Player1 is class 53, a caster multiclass): Hideous tactic 5
+    # would pick them first
+    fighters = "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)"
     steps += pair('spread', 4, [(melee, '30.0'), (melee, '-30.0'), (melee, '250.0')],
-                  # no casters in the party (IE_CLASS 232 = fighter): Hideous tactic 5 would pick them first
-                  # (all four: DS2's Player1 is class 53, a caster multiclass)
-                  "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)",
+                  fighters,
                   'DSTSPR', 6000, 'Hideous: the third monster goes for the second nearest PC (tactic 14)')
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
-                  # the caster (not named like the melee one) casts twice at Player1 with its script off (SetInterrupt): a long cast stance
-                  # its scripts off first: a script block that fires before the queue runs clears it (SetInterrupt
-                  # in the queue came too late in DS2: the caster cast its own picks and the guard window was ~0.5 s)
-                  f"c = [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0]\n"
-                  "for i in range(8):\n    GemRB.SetPlayerScript(c, '', i)\n"
+                  # the caster casts twice at its nearest enemy (the other PCs can block its way to Player1) with its own scripts off: a script block that
+                  # fires before the queue runs clears it (a queued SetInterrupt came too late)
+                  fighters + f"""
+c = [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0]
+for i in range(8):
+    GemRB.SetPlayerScript(c, '', i)
+"""
                   # ExecuteString queues in front, so the last runs first: ChangeEnemyAlly before the casts (_new's
                   # own ChangeEnemyAlly now runs after them: the caster would cast as a neutral, not the guard's ally)
-                  f"for a in ('SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n"
-                  "    GemRB.ExecuteString(a, c)" if ds2 else
-                  # DS1 keeps the queue-only form that passed (scripts off left the DS1 caster idle; cause not found)
-                  f"for a in ('SetInterrupt(TRUE)', 'SpellNoDecRES(\"{gspell}\",Player1)', 'SpellNoDecRES(\"{gspell}\",Player1)',"
-                  "          'SetInterrupt(FALSE)', 'ChangeEnemyAlly(Myself,ENEMY)'):\n    GemRB.ExecuteString(a, [g for g in G if GemRB.GetPlayerName(g, 2).lower() != '{mname}'][0])",
-                  'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)')
+                  f"""for a in ('SpellNoDecRES("{gspell}",NearestEnemyOf(Myself))', 'SpellNoDecRES("{gspell}",NearestEnemyOf(Myself))', 'ChangeEnemyAlly(Myself,ENEMY)'):
+    GemRB.ExecuteString(a, c)""",
+                  'DSTGRD', 15000, 'Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)',
+                  # hostile from the start, the guard could pick a plain target before the cast began (the caster may
+                  # walk a few steps first) and stay on it until the casts were over
+                  cue=(f'AnimState("ds{int(holder[3:])}",2)', mname))
     # guard and wasted last: their caster's Hold leaves PCs held (tactic 10 would then fire in later phases)
     steps += pair('wasted', 3, [(holder, '40.0')], "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 58, 1)", 'DSTWST', 8000,
                   'Hard: Hold is not rolled at the held nearest PC (tactic 13)')
@@ -147,7 +159,9 @@ def scenario(game):
            'about': ABOUT[game]}
     out['base_fails'] = {}
     for st in steps:
-        if 'until' in st:       # one per pair(): main's DSCOMBAT never counts, so the wait and the check both fail
+        if 'AnimState' in st.get('until', ''):      # the guard phase's cue
+            out['base_fails'][f"UNTIL timeout: {st['until']}"] = "main's trigger.ids has no AnimState (added for tactic 7)"
+        elif 'until' in st:     # one per pair(): main's DSCOMBAT never counts, so the wait and the check both fail
             c = st['until'].split('"')[1]
             why = f"main's DSCOMBAT has no block for this tactic ({TACTIC[c]}), so nothing sets {c}"
             out['base_fails'][f"UNTIL timeout: {st['until']}"] = why
@@ -172,8 +186,8 @@ ABOUT = {
             "(D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; one 400 px off with visual "
             "range 0 sees no one, hears it and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: two "
             "statues next to Player1, a third 250 px off; the other PCs made fighters (IE_CLASS) so Hideous tactic 5 "
-            "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts at the party next to it, a statue 140 px "
-            "off guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
+            "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue "
+            "140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
             "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase: DS1 arrows convert with no "
             "ability, so no DS1 ranged weapon can be equipped (ds1-arrows-ability); tactic 9 (heal item) waits for "
             "difficulty-hideous-enemy-fruit."),
