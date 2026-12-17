@@ -1,6 +1,6 @@
 """Suite receipts (finish-suite-gate, suite-gate-targeted): `harness.py --gate <slug> [--ds2]` (or `--all [--ds2]`)
 writes build/receipt-<game>.json in its checkout; `session.py finish` refuses to merge a branch that changes the game
-or its tests unless each touched game has a receipt whose key matches the branch tip, that ran every required gate
+or its tests unless each game the changed files reach (touched_games, buildstamp.path_games) has a receipt whose key matches the branch tip, that ran every required gate
 scenario (tests/smoke.json, the task's verify: scenarios, and any scenario the branch added or edited), and whose
 non-quarantined scenarios all pass. The full suite runs once on main's post-merge baseline.
 
@@ -9,7 +9,9 @@ built game with exactly the failures its "base_fails" names, PASS on the branch'
 
 The key hashes the git blobs of the paths in scope (build inputs as buildstamp judges them, tests/, the run tools
 such as harness.py), taken from the working tree when the suite ran and from the branch tip at finish, so a later
-commit that only edits .okf/, docs or workflow tools keeps the receipt valid.
+commit that only edits .okf/, docs or workflow tools keeps the receipt valid. "game_key" hashes only the paths that
+reach the receipt's own game, so a DS2-only change keeps a DS1 receipt (build-input-dependency-map); "key" (every
+in-scope path) still judges a receipt written before that.
 
     python tools/receipt.py --selftest    throwaway commits (no checkout, no branch) through check()
     python tools/receipt.py --flaky [--days N]
@@ -96,7 +98,7 @@ def _git(*args, cwd=paths.CHECKOUT, env=None, check=True):
 
 
 def tree_rules(tree, cwd):
-    """The suite scope rules (buildstamp.SCOPE_RULES: INPUTS, SUITE_ONLY, NOT_BUILD, RUN_TOOLS) from `tree`'s own
+    """The suite scope rules (buildstamp.SCOPE_RULES: INPUTS, SUITE_ONLY, NOT_BUILD, RUN_TOOLS, DS1_ONLY, DS2_ONLY) from `tree`'s own
     tools/buildstamp.py, one AST read; a rule the tree lacks or cannot parse takes the running code's value. So a
     receipt keyed in a worktree matches at finish even when the branch, or main since the fork, changed a rule
     (receipt-key-tree-not-build, gate-lib-runner-run-tools)."""
@@ -159,21 +161,56 @@ def worktree_tree(cwd=paths.CHECKOUT):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def key(tree, cwd=paths.CHECKOUT, modules=None):
+def is_scenario(path):
+    """A scenario file: it runs on its own "game" alone. In the suite (tests/scenarios/) or out of it (tests/repro/)."""
+    return path.startswith(('tests/scenarios/', 'tests/repro/')) and path.endswith('.json')
+
+
+def _blob_games(blobs, cwd):
+    """{blob id: the "game" its scenario JSON names, None if unreadable} in one cat-file."""
+    blobs = sorted(set(blobs))
+    out = subprocess.run(['git', 'cat-file', '--batch'], cwd=cwd, input=''.join(b + '\n' for b in blobs).encode(),
+                         capture_output=True, check=True).stdout
+    games, i = {}, 0
+    for b in blobs:
+        nl = out.index(b'\n', i)
+        size = int(out[i:nl].split()[2])
+        try:
+            games[b] = json.loads(out[nl + 1:nl + 1 + size]).get('game', 'ds1')
+        except (ValueError, AttributeError):
+            games[b] = None
+        i = nl + 1 + size + 1
+    return games
+
+
+def key(tree, cwd=paths.CHECKOUT, modules=None, game=None):
     """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id). The tools modules and
     scope rules (tree_rules) are those of `tree` itself, so a receipt written in a worktree and checked at finish on
     the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build,
-    gate-lib-runner-run-tools)."""
+    gate-lib-runner-run-tools). game: only the paths that reach that game (buildstamp.path_games; a scenario its own)."""
     import buildstamp
-    modules = buildstamp.build_modules(tree=tree, cwd=cwd) if modules is None else modules
+    gmods = buildstamp.game_modules(tree, cwd)
+    modules = set().union(*gmods.values()) if modules is None else modules
     rules = tree_rules(tree, cwd)
-    h = hashlib.sha256()
+    rows = []
     for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
         meta, path = line.split('\t', 1)
-        if in_scope(path, modules, rules):
+        if in_scope(path, modules, rules) and (game is None or game in buildstamp.path_games(path, gmods, rules)):
             mode, _, sha = meta.split()
-            h.update(f'{mode} {sha} {path}\n'.encode())
-    return h.hexdigest()
+            rows.append((mode, sha, path))
+    if game is not None:
+        own = _blob_games([sha for _, sha, path in rows if is_scenario(path)], cwd)
+        rows = [r for r in rows if not is_scenario(r[2]) or own[r[1]] in (game, None)]
+    return hashlib.sha256(''.join(f'{m} {s} {p}\n' for m, s, p in rows).encode()).hexdigest()
+
+
+def is_current(r, rev, game, cwd, keys=None):
+    """Receipt `r` of `game` was written on the sources of `rev`. keys: a dict that keeps the keys between calls."""
+    keys = {} if keys is None else keys
+    g = game if r.get('game_key') else None          # none: written before the keys were per game
+    if g not in keys:
+        keys[g] = key(rev, cwd, game=g)
+    return r.get('game_key' if g else 'key') == keys[g]
 
 
 def receipt_file(game, out=paths.OUT):
@@ -183,7 +220,8 @@ def receipt_file(game, out=paths.OUT):
 def write(game, results, flaky, summary, scope='all', ran=None, flaky_why=None):
     """harness.py --gate / --all: results {scenario: True/False on its first run}; flaky_why {scenario: the
     flaky.log tag of its first run's end, lowmem.flaky_tag}."""
-    data = {'game': game, 'scope': scope, 'key': key(worktree_tree()), 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+    tree = worktree_tree()
+    data = {'game': game, 'scope': scope, 'key': key(tree), 'game_key': key(tree, game=game), 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
             'head': _git('rev-parse', 'HEAD').strip(), 'summary': summary.strip(),
             'ran': sorted(ran) if ran is not None else sorted(results),
             'results': {n: 'PASS' if ok else 'FAIL' for n, ok in sorted(results.items())},
@@ -659,27 +697,31 @@ def _scenario_game(rev, path, cwd):
         return None
 
 
-def branch_modules(base, rev, cwd):
-    """The tools modules either side imports (main's `base` or the branch's `rev`): a module the branch adds, or
-    one it stops importing, still counts as a changed build input."""
+def touched_games(base, rev, games, cwd=paths.MAIN):
+    """Which of `games` (names) the diff base...rev asks a receipt for: those each in-scope path reaches. A scenario
+    file (tests/scenarios/ or the out-of-suite tests/repro/) reaches its own game, a build input the games proven to
+    read it (buildstamp.path_games), any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch.
+    Judged with the modules and scope rules of both sides: a module or run tool the branch adds or drops, or a folder
+    it adds to INPUTS, asks for a receipt (gate-lib-runner-run-tools), and a rule it narrows does not free its own
+    changes. Renames count as a delete plus an add, so a file moved out of scope still counts."""
     import buildstamp
-    return buildstamp.build_modules(tree=base, cwd=cwd) | buildstamp.build_modules(tree=rev, cwd=cwd)
-
-
-def touched_games(base, rev, games, cwd=paths.MAIN, modules=None):
-    """Which of `games` (names) the diff base...rev asks a receipt for: a scenario file (tests/scenarios/ or the
-    out-of-suite tests/repro/) its own game, any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch.
-    In scope means under either side's scope rules, as with the modules: a run tool the branch adds to RUN_TOOLS, or
-    a folder it adds to INPUTS, asks for a receipt (gate-lib-runner-run-tools)."""
-    modules = branch_modules(base, rev, cwd) if modules is None else modules
-    sides = (tree_rules(base, cwd), tree_rules(rev, cwd))
+    fork = _git('merge-base', base, rev, cwd=cwd).strip()
+    files = _git('diff', '--name-only', '--no-renames', fork, rev, cwd=cwd).splitlines()
+    sides = []
+    for tree in (base, fork, rev):
+        gmods = buildstamp.game_modules(_git('rev-parse', tree, cwd=cwd).strip(), cwd)
+        sides.append((gmods, set().union(*gmods.values()), tree_rules(tree, cwd)))
     hit = set()
-    for f in _git('diff', '--name-only', f'{base}...{rev}', cwd=cwd).split():
-        if not any(in_scope(f, modules, r) for r in sides):
+    for f in files:
+        scoped = [(gmods, rules) for gmods, modules, rules in sides if in_scope(f, modules, rules)]
+        if not scoped:
             continue
-        is_scenario = f.startswith(('tests/scenarios/', 'tests/repro/')) and f.endswith('.json')
-        g = _scenario_game(rev, f, cwd) if is_scenario else None
-        hit |= set(games) if g is None else {g} & set(games)
+        if is_scenario(f):
+            own = {_scenario_game(r, f, cwd) for r in (fork, rev) if _git('ls-tree', r, '--', f, cwd=cwd)}
+            hit |= set(games) if None in own else own
+            continue
+        for gmods, rules in scoped:
+            hit |= set(buildstamp.path_games(f, gmods, rules))
     return [g for g in games if g in hit]
 
 
@@ -710,19 +752,20 @@ def out_of_suite(rev, name, cwd):
     return None
 
 
-def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, modules=None, harness_cmd=None, history=None):
+def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_cmd=None, history=None):
     """Problems (empty: may merge) and notes for merging `rev` onto `base` (suite-gate-targeted). `out`: the
     worktree's build/ holding the receipts; `games`: names main keeps built. Every required gate scenario (smoke set,
     task verify:, branch-changed scenarios) must be present in the receipt, and every non-quarantined scenario in the
     receipt must pass. `baselines` and `history` are ignored (kept in signature for compatibility): the full suite runs
     once on main's post-merge baseline."""
-    scope = branch_modules(base, rev, cwd) if modules is None else modules
     harness_cmd = harness_cmd or (lambda g: f'tools/harness.py --gate {slug}' + ('' if g == 'ds1' else ' --' + g))
-    need = touched_games(base, rev, games, cwd, scope)
+    need = touched_games(base, rev, games, cwd)
     if not need:
         return [], ['no suite receipt needed: the branch changes no build input, test or run tool']
-    problems, notes, results = [], [], {}
-    want = key(rev, cwd, modules)
+    problems, notes, results, keys = [], [], {}, {}
+    free = [g for g in games if g not in need]
+    if free:
+        notes.append(f'no {", ".join(free)} receipt needed: no changed file reaches that game')
     fork = _git('merge-base', base, rev, cwd=cwd).strip()
     quar = _quarantine_for(base, rev, fork, cwd)
     for g in need:
@@ -732,7 +775,7 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, modules=N
         except (OSError, ValueError):
             problems.append(f'{g}: no suite receipt ({receipt_file(g, out)}): {run}')
             continue
-        if r.get('key') != want:
+        if not is_current(r, rev, g, cwd, keys):
             problems.append(f'{g}: the suite receipt of {r.get("at")} is stale (the game, tests or harness changed '
                             f'since): {run}')
             continue
@@ -794,22 +837,19 @@ def build_identity(game, base, rev, out, cwd):
     b = buildstamp._read(stamp)
     if not b:
         return {'build': None, 'state': 'none'}
-    modules, rules = buildstamp.build_modules(tree=rev, cwd=cwd), tree_rules(rev, cwd)
+    bmap, rules = buildstamp.build_map(_git('rev-parse', rev, cwd=cwd).strip(), cwd), tree_rules(rev, cwd)
     blobs = {}
     for line in _git('ls-tree', '-r', '--full-tree', rev, cwd=cwd).splitlines():
         meta, path = line.split('\t', 1)
         blobs[path] = meta.split()[2]
 
-    def is_input(p):
-        return (p.startswith(tuple(d + '/' for d in rules['INPUTS'])) and not p.startswith(buildstamp.GUI_PREFIX)
-                and not p.startswith(rules['NOT_BUILD'])
-                and (p in modules or not (p.startswith('tools/') and p.endswith('.py'))))
-    want, differ = {p: s for p, s in blobs.items() if is_input(p)}, set()
-    for files, prefix in ((b.get('files') or {}, ''), ((b.get('a') or {}).get('files') or {}, 'tools/')):
-        differ |= {p for p, s in want.items() if p.startswith(prefix) and files.get(p) != s}
+    def stage(p, deleted=False):
+        return None if p.startswith(buildstamp.GUI_PREFIX) else buildstamp.dependencies(p, bmap, rules, deleted).get(game)
+    want, differ = {p: stage(p) for p in blobs}, set()
+    for files, stages in ((b.get('files') or {}, ('a', 'b')), ((b.get('a') or {}).get('files') or {}, ('a',))):
+        differ |= {p for p, s in want.items() if s in stages and files.get(p) != blobs[p]}
         # a file only the stamp has counts when the commit deleted it, not when it is no input any more
-        differ |= {p for p in files if p.startswith(prefix) and p not in blobs
-                   and not p.startswith(buildstamp.GUI_PREFIX)}
+        differ |= {p for p in files if p not in blobs and stage(p, True) in stages}
     own = set(_git('diff', '--name-only', '--no-renames', f'{base}...{rev}', cwd=cwd).splitlines())
     return {'build': build_id(game, out), 'commit': b.get('commit'), 'stage_a_commit': (b.get('a') or {}).get('commit'),
             'gemrb': b.get('gemrb'), 'at': _mtime(stamp), 'changed': sorted(differ & own),
@@ -898,7 +938,7 @@ def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None)
         return {'needs_receipt': need, 'games': ids}, lines
 
     def gate():
-        rec, lines, want = {}, [], key(rev, cwd)
+        rec, lines, keys = {}, [], {}
         for g in games:
             p = receipt_file(g, out)
             if not os.path.exists(p):
@@ -906,7 +946,7 @@ def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None)
             shutil.copy(p, dst)
             with open(p, encoding='utf-8') as f:
                 r = json.load(f)
-            rec[g] = dict(r, current=r.get('key') == want)
+            rec[g] = dict(r, current=is_current(r, rev, g, cwd, keys))
             lines.append(f'receipt {g}: {r.get("summary")}, {r.get("at")}, scope {r.get("scope")}, '
                          + ('of this commit\'s sources' if rec[g]['current'] else 'STALE: the game, tests or harness '
                                                                                   'changed since')
@@ -1288,7 +1328,7 @@ def selftest():
         if receipt:
             with open(receipt_file('ds1', out), 'w', encoding='utf-8') as f:
                 json.dump(receipt, f)
-        probs, notes = check(main or base, rev, slug, out, ['ds1'], {'ds1': baseline}, cwd, None,
+        probs, notes = check(main or base, rev, slug, out, ['ds1'], {'ds1': baseline}, cwd,
                              history={'ds1': history or []})
         if (not probs) != ok or (has and has not in '\n'.join(probs + notes)):
             fails.append(f'{name}: expected {"merge" if ok else "refusal"}{" with " + repr(has) if has else ""}, '
@@ -1430,10 +1470,53 @@ def selftest():
         rp = _commit(sbase, {'.okf/tasks/receipt-selftest-note.md': 'docs\n',
                              'tests/repro/receipt_selftest_repro.json':
                              json.dumps({'name': 'receipt_selftest_repro', 'game': game, 'steps': []}) + '\n'}, cwd)
-        got = touched_games(sbase, rp, both, cwd, modules)
+        got = touched_games(sbase, rp, both, cwd)
         print(('ok   ' if got == want else 'FAIL ') + f'a {game} tests/repro/ scenario asks for {want} only')
         if got != want:
             fails.append(f'{game} repro scenario: expected {want}, got {got}')
+    # build-input-dependency-map: a path proven to reach one game asks for, and keys, only that game's receipt
+    ds2mod, ds1sc = 'tools/ds2music.py', existing_scenario(cwd)
+    ds2sc = next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
+                 if f.endswith('.json') and f.count('/') == 2 and _scenario_game('HEAD', f, cwd) == 'ds2')
+    text = lambda f: _git('show', f'HEAD:{f}', cwd=cwd)
+    entry1, entry2 = text('tools/build_game.py'), text('tools/build_ds2.py')
+    for name, files, want in (
+            ('a translator module', {translator: text(translator) + '# x\n'}, both),
+            ('build_game.py', {'tools/build_game.py': entry1 + '# x\n'}, both),
+            ('a module only build_ds2.py imports', {ds2mod: text(ds2mod) + '# x\n'}, ['ds2']),
+            ('that module, imported by build_game.py too',
+             {ds2mod: text(ds2mod) + '# x\n', 'tools/build_game.py': entry1 + '\nimport ds2music\n'}, both),
+            ('a new module of build_ds2.py', {'tools/receipt_selftest_ds2.py': 'X = 1\n',
+                                              'tools/build_ds2.py': entry2 + '\nimport receipt_selftest_ds2\n'}, ['ds2']),
+            ('a deleted DS2 module', {ds2mod: None}, ['ds2']),
+            ('DS1 hand edits', {'patches/ds1/areas/x.yaml': 'x\n'}, ['ds1']),
+            ('DS2 combat script', {'gemrb/baf_ds2/DSCOMBAT.baf': 'x\n'}, ['ds2']),
+            ('DS2 hand edits and a DS1 panel', {'patches/ds2/x': 'x\n', 'art/ui3d/ds1/x.png': 'x\n'}, both),
+            ('a GUIScript', {'gemrb/GUIScripts/darksun/x.py': 'x\n'}, both),
+            ('the harness', {'tools/harness.py': '# x\n'}, both),
+            ('a shared test file', {'tests/baf/x.baf': 'x\n'}, both),
+            ('a DS2 scenario', {ds2sc: '{"game": "ds2", "steps": []}\n'}, ['ds2']),
+            ('a deleted DS2 scenario', {ds2sc: None}, ['ds2']),
+            ('a DS2 scenario made a DS1 one', {ds2sc: '{"steps": []}\n'}, both),
+            ('an unreadable scenario', {ds2sc: '{'}, both),
+            ('an input moved out of scope', {ds2mod: None, '.okf/x.py': text(ds2mod)}, ['ds2']),
+            ('a workflow tool', {'tools/session.py': '# x\n'}, []),
+            ('a rule that frees its own change', {translator: '# x\n', 'tools/buildstamp.py': text('tools/buildstamp.py')
+             .replace("DS2_ONLY = (", "DS2_ONLY = ('tools/translate/', ")}, both)):
+        rev = _commit(sbase, files, cwd)
+        got = touched_games(sbase, rev, both, cwd)
+        moved = [g for g in both if key(rev, cwd, game=g) != key(sbase, cwd, game=g)]
+        # the key follows the branch's own tree, so a rule change moves it as it likes; touched_games judges both sides
+        ok = got == want and (moved == want or 'rule' in name)
+        print(('ok   ' if ok else 'FAIL ') + f'{name} asks for {want} and changes its key only')
+        if not ok:
+            fails.append(f'{name}: expected {want}, got {got}, keys changed: {moved}')
+    d2 = _commit(vnone, {ds2mod: text(ds2mod) + '# x\n'}, cwd)
+    rc_game = dict(good, key='0' * 64, game_key=key(vnone, cwd, game='ds1'))
+    expect('a DS2-only commit after the DS1 gate keeps its receipt', d2, True, rc_game, main=sbase)
+    expect('a shared commit after the DS1 gate makes it stale', _commit(d2, {translator: '# x\n'}, cwd), False, rc_game,
+           has='is stale', main=sbase)
+    assert ds1sc != ds2sc
     assert task_verify('verify: [a, "b"]\n') == (['a', 'b'], None)
     # receipt-key-tree-not-build: key() reads NOT_BUILD from the tree's own buildstamp.py, so changing NOT_BUILD on
     # main does not invalidate an older worktree's receipt.
@@ -1457,7 +1540,7 @@ def selftest():
         if path not in [p for p in _git('ls-tree', '-r', '--name-only', ruled, cwd=cwd).split()
                         if in_scope(p, modules, tree_rules(ruled, cwd))]:
             fails.append(f'{name}: the branch rule does not scope {path}')
-        if touched_games(sbase, plain, both, cwd, modules):
+        if touched_games(sbase, plain, both, cwd):
             fails.append(f'{name}: {path} is in scope without the rule (the case tests nothing)')
         expect(f'a branch adding {name} needs a receipt', ruled, False, has='no suite receipt', main=sbase)
         rc_ruled = dict(good, key=key(_git('rev-parse', f'{ruled}^{{tree}}', cwd=cwd).strip(), cwd))

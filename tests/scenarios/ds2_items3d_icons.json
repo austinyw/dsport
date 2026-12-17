@@ -17,6 +17,7 @@
     {"py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()", "time": 500},
     {"py": "icons = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in ('DI00602', 'DI00603', 'DI00840', 'DI00700', 'DI00824')}\nprint('ITEM3D icons', icons)\nassert icons['DI00602'] == 'DIXSPS', icons\nassert icons['DI00603'] == 'DIXS1S', icons\nassert icons['DI00840'] == 'DIXD3O', icons\nassert icons['DI00700'] == 'DIXBWO', icons\nassert icons['DI00824'].startswith('DIB'), icons",
      "label": "modelled DS2 items carry the rendered icon"},
+    {"py": "icons = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in ('DI00628', 'DI00680', 'DI31211', 'DI13999')}\nprint('DS icons', icons)\nassert all(i.startswith('DIB') for i in icons.values()), icons", "label": "the Pick, the Gloves and the Broken Weapon have no model and keep their DS icon (items3d-wrong-gear-model)"},
     {"py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)\nGemRB.ExecuteString('Explore()', 0)\nGemRB.ExecuteString('DropItem(\"DI00602\",[3040,300])', 1)\nGemRB.ExecuteString('DropItem(\"DI00603\",[2960,310])', 1)",
      "time": 3000},
     {"expect": "!HasItem(\"DI00602\",Player1)", "label": "double spear dropped"},

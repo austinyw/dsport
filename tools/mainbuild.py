@@ -173,12 +173,12 @@ def _next_stamp(lay=paths.DS1):
 
 
 def next_ready(lay=paths.DS1):
-    """.next holds a finished game `lay` (its stamp is written last) built from the sources as they are now."""
+    """.next holds a finished game `lay` (its stamp is written last) built from the sources of that game as they are now."""
     import buildstamp
     st = _next_stamp(lay)
     if not st or not all(os.path.isdir(os.path.join(NEXT, d)) for d in swapped(lay)):
         return False
-    return st['files'] == buildstamp.current() and st.get('a') == buildstamp._read(lay.stamp_a)
+    return not buildstamp.changed(st['files'], buildstamp.current(), lay) and st.get('a') == buildstamp._read(lay.stamp_a)
 
 
 def build(s, lay=paths.DS1):

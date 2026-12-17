@@ -567,7 +567,7 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
     its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
     for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
-    tools/ file main's Stage A read, even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
+    file main's Stage A read (buildstamp.dependencies), even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
     2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
     `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
     Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
@@ -578,13 +578,15 @@ def seed_work(wt, lay=paths.DS1, wait=120):
     import buildlock, buildstamp
     src, cmd = lay.src, _build_cmd(lay)
     fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
-    own = set(git('diff', '--name-only', fork, '--', 'tools', cwd=wt).stdout.split())
+    own = set(git('diff', '--name-only', '--no-renames', fork, '--', *buildstamp.INPUTS, cwd=wt).stdout.splitlines())
+    bmap = buildstamp.build_map() if own else None
     try:
         with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
             stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
                 return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            changed = sorted(p for p in own if p in stamp['files'])
+            changed = sorted(p for p in own if p in stamp['files'] and buildstamp.dependencies(
+                p, bmap, deleted=not os.path.exists(os.path.join(wt, p))).get(lay.name) == 'a')
             if changed:
                 return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
                         f"the first build is {cmd} ab")
@@ -668,7 +670,7 @@ def _refused_lines(problems):
 
 def gate_plan(base='main', rev='HEAD', cwd=None):
     """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
-    base...rev: a scenario file its own game, any other in-scope path every game main builds)."""
+    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds)."""
     import mainbuild
     import receipt
     games = [lay.name for lay in mainbuild.games()]

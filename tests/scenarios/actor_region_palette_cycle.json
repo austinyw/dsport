@@ -1,0 +1,19 @@
+{
+  "name": "actor_region_palette_cycle",
+  "about": "DS1 palette cycling of a region's RDAT ranges in a static actor sprite (task actor-sprite-region-cycles): DS draws placed sprites with the region's palette, so its 224-239 pixels turn with the background. actors.add_to_area passes area.cycles (sprites.BOOT_CYCLES + region_cycles) to sprites.static_bam, whose palette_cycle gives every range with a pixel in the sprite a frame on one common timeline (common_timeline). D1RG27 (region 39, ranges 224-230 delay 3 and 231-239 delay 1) places the Bridge of Memory (OJFF 1364, DS1364, 40 pixels in 224-230): its BAM loops 17 frames (one turn of 7 colours every 21 ticks at 15 fps), it had 1. The two shots land about 1.8 s apart (a shot takes some 1.2 s): with a turn of 1.13 s, shots a turn apart would catch the same frame; at 1.8 s the bridge's 224-230 pixels (the skulls' rims) show in other colours (all 16 not under the party differed, 2026-12-11).",
+  "base_fails": {
+    "lacks the 17-frame region cycle": "main cycles only 240-248 in a static actor, so the bridge's BAM has one frame"
+  },
+  "start": {
+    "area": "D1RG27",
+    "pos": [4464, 4100]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"py": "import DSHarness\nfrom ie_stats import IE_ANIMATION_ID\ngid = DSHarness.SpeakerID('DS1364')\nassert gid, 'DS1364 (Bridge of Memory) not in D1RG27'\nanim = GemRB.GetPlayerStat(gid, IE_ANIMATION_ID)\nt = GemRB.LoadTable('avatars')\nrows = [r for r in range(t.GetRowCount()) if int(t.GetRowName(r), 16) == anim]\nassert rows, 'no avatars.2da row for animation 0x%04x' % anim\nref = t.GetValue(rows[0], 0) + 'G1'\nassert GemRB.GetSprite(ref, -1, 0, 16) is not None, '%s lacks the 17-frame region cycle' % ref", "label": "the Bridge of Memory's BAM loops the region's 224-230 cycle (17 frames)"},
+    {"shot": "region_cycle_a"},
+    {"wait": 600},
+    {"shot": "region_cycle_b"}
+  ]
+}

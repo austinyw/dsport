@@ -12,9 +12,15 @@ A worktree whose Stage A was seeded from main (session.seed_work writes WORK/<ga
 id and the branch's fork point) judges Stage A against its own branch: tools/ changes main made before the fork
 do not ask for `ab`, only those the branch made since (stage-a-last-good-seed, 2026-12-12).
 
+dependencies() maps each input to the games and the stage that read it (build-input-dependency-map, 2026-12-17):
+stale() asks for a rebuild, and the suite gate (receipt.touched_games) for a receipt, only of a game the file reaches.
+What is not proven to belong to one game counts for both, what is not proven Stage B-only counts for Stage A.
+
 usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
+       buildstamp.py --deps PATH...      the games and stages each repo path reaches, one line per path
+       buildstamp.py --selftest
 """
-import hashlib, json, os, posixpath, shutil, subprocess, sys, tempfile
+import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tempfile
 
 import paths
 
@@ -23,9 +29,18 @@ import paths
 INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d')
 # folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
 SUITE_ONLY = ('tests',)
-# Suite scope rules (gate-lib-runner-run-tools): INPUTS, SUITE_ONLY, NOT_BUILD and RUN_TOOLS. receipt.key() reads
+# Data only one game's build reads, as path prefixes (build-input-dependency-map; checked with a log of every repo file
+# both builds opened, 2026-12-17). Everything else outside tools/*.py counts for both games: add a prefix here only
+# with such a proof.
+#   patches/<game>: Layout.patches; art/ui3d/<game>: ui3d.game_key; baf_ds2, parties*.txt: build_game.compile_game
+DS1_ONLY = ('patches/ds1/', 'art/ui3d/ds1/', 'gemrb/pregens/parties.txt')
+DS2_ONLY = ('patches/ds2/', 'art/ui3d/ds2/', 'gemrb/pregens/parties_ds2.txt', 'gemrb/baf_ds2/')
+# Inputs outside tools/ that Stage A reads: items.py (icons), ui3d.swap, actors.SLOTTYPE. The rest of gemrb/ and
+# patches/ is Stage B's alone.
+STAGE_A_DATA = ('art/items3d/', 'art/ui3d/', 'gemrb/override/slottype.2da')
+# Suite scope rules (gate-lib-runner-run-tools): which paths are in scope, and for which game. receipt.key() reads
 # these from the keyed tree's own copy of this file, so a branch that changes one still matches its receipt at finish.
-SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS')
+SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS', 'DS1_ONLY', 'DS2_ONLY')
 
 
 def in_top(path, inputs=None, suite_only=None):
@@ -40,6 +55,7 @@ NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1
              'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
+GAME_ENTRY = {'ds1': 'tools/build_game.py', 'ds2': 'tools/build_ds2.py'}   # build_ds2 imports build_game
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
 STAMP_A = paths.DS1.stamp_a
 STAMP_B = paths.DS1.stamp_b
@@ -68,7 +84,26 @@ def _module_file(name, base, exists):
 
 
 def _tree_files(tree, cwd):
-    """{repo path: text} of every tools/**/*.py blob of git `tree` (a tree or commit id), read in one cat-file."""
+    """{repo path: text} of every tools/**/*.py blob of git `tree` (a tree or commit id), read in one cat-file. A full
+    object id names the same files for ever, so it is read once per process."""
+    if not re.fullmatch('[0-9a-f]{40}', tree):
+        return _read_tree_files(tree, cwd)
+    if tree not in _TREE_FILES:
+        _TREE_FILES[tree] = _read_tree_files(tree, cwd)
+    return _TREE_FILES[tree]
+
+
+_TREE_FILES = {}
+
+
+@functools.lru_cache(maxsize=1024)
+def _parse(text):
+    """ast.parse(text), once per text: the module walks of both games and stages read the same files."""
+    import ast
+    return ast.parse(text)
+
+
+def _read_tree_files(tree, cwd):
     blobs = []
     for line in subprocess.run(['git', 'ls-tree', '-r', '--full-tree', tree, '--', 'tools'], cwd=cwd,
                                capture_output=True, text=True, check=True, errors='replace').stdout.splitlines():
@@ -154,7 +189,7 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
         seen.add(rel)
         base = posixpath.dirname(rel)
         try:
-            tree_ = ast.parse(read(rel), rel)
+            tree_ = _parse(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
         for node in ast.walk(tree_):
@@ -181,7 +216,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
         seen.add(rel)
         base = posixpath.dirname(rel)
         try:
-            tree_ = ast.parse(read(rel), rel)
+            tree_ = _parse(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue
         a2f, from_entry = {}, {}
@@ -203,7 +238,10 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
                     elif sub:
                         a2f[local] = sub
         defs = {n.name: n for n in tree_.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
-        q, done = list(start_fns), set()
+        # the module-level statements (constants, calls) run when the script starts, so what they name counts too
+        defs[''] = ast.Module(body=[n for n in tree_.body if not isinstance(
+            n, (ast.FunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom))], type_ignores=[])
+        q, done = [*start_fns, ''], set()
         while q:
             fn = q.pop()
             if fn in done or fn not in defs:
@@ -220,14 +258,16 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
                         fn_queue.append((from_entry[n.id][0], (from_entry[n.id][1],)))
                 elif isinstance(n, (ast.Import, ast.ImportFrom)):
                     todo.extend(_import_files(n, base, exists))
+    entries, whole = set(seen), set()
     while todo:
         rel = todo.pop()
-        if rel in seen:
+        if rel in whole or (rel in seen and rel not in entries):
             continue
+        whole.add(rel)                        # an entry script another module imports: all of it counts
         seen.add(rel)
         base = posixpath.dirname(rel)
         try:
-            tree_ = ast.parse(read(rel), rel)
+            tree_ = _parse(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue
         for node in _walk_runtime(tree_):
@@ -242,6 +282,54 @@ def _is_input(path, modules):
     if path.startswith('tools/') and path.endswith('.py'):
         return path in modules
     return True
+
+
+def game_modules(tree=None, cwd=None):
+    """{game: build_modules() of its own entry script}. build_ds2.py imports build_game.py, so DS1's are DS2's too."""
+    return {g: build_modules((entry,), tree, cwd) for g, entry in GAME_ENTRY.items()}
+
+
+def build_map(tree=None, cwd=None):
+    """{game: (its tools modules, those its Stage A runs)}: what dependencies() looks tools/*.py files up in."""
+    lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
+    return {g: (mods, stage_a_modules(lays[g], tree, cwd)) for g, mods in game_modules(tree, cwd).items()}
+
+
+def path_games(path, gmods, rules=None):
+    """The games an in-scope `path` can change: one only when proven (a DS1_ONLY / DS2_ONLY prefix, or a tools module
+    only that game's build imports), else both. gmods: game_modules(); rules: {'DS1_ONLY': ..., 'DS2_ONLY': ...}."""
+    for g in GAME_ENTRY:
+        const = g.upper() + '_ONLY'
+        if path.startswith(tuple(rules[const] if rules else globals()[const])):
+            return (g,)
+    hit = tuple(g for g in GAME_ENTRY if path in gmods[g])
+    return hit if hit and not path.startswith(tuple(rules['RUN_TOOLS'] if rules else RUN_TOOLS)) else tuple(GAME_ENTRY)
+
+
+def dependencies(path, bmap=None, rules=None, deleted=False):
+    """{game: 'a' | 'b'}: the first build stage of each game that reads repo file `path` ('a': Stage A, so Stage B after
+    it; 'b': Stage B alone); {} when no build reads it. bmap: build_map(), rules: receipt.tree_rules() of the judged tree,
+    both this checkout's by default. deleted: `path` is gone, so no import names it any more: a tools/*.py counts
+    for everything."""
+    inputs, not_build = (rules['INPUTS'], rules['NOT_BUILD']) if rules else (INPUTS, NOT_BUILD)
+    if path.startswith(tuple(not_build)) or not path.startswith(tuple(d + '/' for d in inputs)):
+        return {}
+    if path.startswith('tools/') and path.endswith('.py'):
+        if deleted:
+            return dict.fromkeys(GAME_ENTRY, 'a')
+        bmap = build_map() if bmap is None else bmap
+        return {g: 'a' if path in mods_a else 'b' for g, (mods, mods_a) in bmap.items() if path in mods}
+    stage = 'a' if path.startswith(('tools/',) + STAGE_A_DATA) else 'b'
+    return dict.fromkeys(path_games(path, {g: () for g in GAME_ENTRY}, rules), stage)
+
+
+def changed(old, new, lay, stage=None):
+    """The inputs of game `lay` that differ between two stamps' `files` ({path: blob id}; `new` is this checkout's):
+    all of them, or only those of `stage` ('a': what makes Stage A stale)."""
+    diff = _diff(old, new)
+    bmap = build_map() if diff else None
+    deps = {p: dependencies(p, bmap, deleted=p not in new).get(lay.name) for p in diff}
+    return [p for p in diff if deps[p] and stage in (None, deps[p])]
 
 
 # tools that are no build input but are only checked by running GemRB (or rendering what it shows)
@@ -360,10 +448,10 @@ def stamp_id(stamp):
     return hashlib.sha1(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def tree_blobs(commit, prefix='tools'):
-    """{path: blob id} of the files under prefix at commit."""
+def tree_blobs(commit, prefixes=INPUTS):
+    """{path: blob id} of the files under prefixes at commit."""
     out = {}
-    for line in _git('ls-tree', '-r', commit, '--', prefix).splitlines():
+    for line in _git('ls-tree', '-r', commit, '--', *prefixes).splitlines():
         meta, p = line.split('\t', 1)
         out[p] = meta.split()[2]
     return out
@@ -385,17 +473,16 @@ def seeded_own(a, cur, da, lay=paths.DS1):
 def seed_gap(lay=paths.DS1):
     """For a worktree whose Stage A is still the one seeded from main: (the seeded stamp's commit, {scenario name:
     (commit, Stage A input)}) for each scenario that a first-parent commit of main between that Stage A and the
-    branch's fork changed together with a tools/ file that Stage A read (its stamp's `files`). Such a scenario can
-    fail only because the seeded Stage A predates that tools/ change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
+    branch's fork changed together with a file that Stage A read (dependencies()). Such a scenario can
+    fail only because the seeded Stage A predates that change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
     still trusts the seed, since judging it against the fork would undo most seeds. None when not seeded, rebuilt
     since, or git cannot tell."""
     a = _read(lay.stamp_a)
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
         return None
-    mods_a = stage_a_modules(lay)
-    inputs = {p for p in a.get('files', {})
-              if p.startswith('tools/') and (not p.endswith('.py') or p in mods_a)}
+    bmap = build_map()
+    inputs = {p for p in a.get('files', {}) if dependencies(p, bmap).get(lay.name) == 'a'}
     try:   # merges diffed against their first parent: what the merge brought into main
         log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
                    f'{seed["from"]}..{seed["fork"]}')
@@ -463,11 +550,10 @@ def write_b(snap=None, lay=paths.DS1):
     _write(lay.stamp_b, dict(snap or snapshot(), a=_read(lay.stamp_a)))
 
 
-def _diff(old, new, prefix=''):
+def _diff(old, new):
     """Paths whose blob differs. A path only the old stamp has counts if it was deleted, not if it still exists but
     is no input now: a stamp written under an older input rule must not read as a change."""
-    keys = {k for k in set(old) | set(new) if k.startswith(prefix)}
-    return sorted(k for k in keys if old.get(k) != new.get(k)
+    return sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k)
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
@@ -480,13 +566,13 @@ def stale(ignore_gui=False, lay=paths.DS1):
     a = _read(lay.stamp_a)
     if not a:
         return {'stage': 'ab', 'why': 'Stage A output has no stamp (built before buildstamp.py)'}
-    da = _diff(a['files'], cur, 'tools/')
+    da = changed(a['files'], cur, lay, 'a')
     seeded = seeded_own(a, cur, da, lay) if da else None
     if seeded and seeded[1]:
         return {'stage': 'ab', 'why': f'the branch changed Stage A inputs since its fork ({seeded[0][:8]}; Stage A '
                                       f'seeded from main\'s {a["commit"]}): {_few(seeded[1])}'}
     if da and not seeded:
-        return {'stage': 'ab', 'why': f'tools changed since Stage A ({a["commit"]}): {_few(da)}'}
+        return {'stage': 'ab', 'why': f'Stage A inputs changed since Stage A ({a["commit"]}): {_few(da)}'}
     if a.get('demo') is not None and a['demo'] != demo_inputs():
         return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '
                                       f'(Stage A used {a.get("gemrb")})'}
@@ -497,7 +583,7 @@ def stale(ignore_gui=False, lay=paths.DS1):
         return {'stage': 'b', 'why': 'Stage A was rerun after the game was compiled'}
     if b.get('gemrb') and os.path.normcase(b['gemrb']) != os.path.normcase(paths.GEMRB):
         return {'stage': 'b', 'why': f'built for GemRB {b["gemrb"]}, $DS_GEMRB is now {paths.GEMRB}'}
-    db = [p for p in _diff(b['files'], cur) if not (ignore_gui and p.startswith(GUI_PREFIX))]
+    db = [p for p in changed(b['files'], cur, lay) if not (ignore_gui and p.startswith(GUI_PREFIX))]
     if db:
         return {'stage': 'b', 'why': f'sources changed since the game was built ({b["commit"]}): {_few(db)}'}
     cfg = _cfg_game(lay)
@@ -520,7 +606,68 @@ def _few(files, n=4):
     return ', '.join(files[:n]) + (f' (+{len(files) - n} more)' if len(files) > n else '')
 
 
+def selftest():
+    """dependencies(), changed() and stage_a_modules() on this checkout's files and on a small fake tree."""
+    both, bmap, fails = ('ds1', 'ds2'), build_map(), []
+
+    def case(name, got, want):
+        print(('ok   ' if got == want else 'FAIL ') + name + ('' if got == want else f': {got}, want {want}'))
+        if got != want:
+            fails.append(name)
+    a, b = dict.fromkeys(both, 'a'), dict.fromkeys(both, 'b')
+    for path, want in (('tools/build_game.py', a), ('tools/build_ds2.py', {'ds2': 'a'}), ('tools/ds2music.py', {'ds2': 'a'}),
+                       ('tools/items.py', a), ('tools/translate/driver.py', a), ('tools/portrait_genders.txt', a),
+                       ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
+                       ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
+                       ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
+                       ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
+                       ('art/ui3d/ds1/5016.png', {'ds1': 'a'}), ('art/ui3d/ds2/12001.png', {'ds2': 'a'}),
+                       ('patches/ds1/areas/D1RG02.png', {'ds1': 'b'}), ('patches/ds2/areas/x.yaml', {'ds2': 'b'}),
+                       ('patches/README.md', b), ('gemrb/baf/DSCOMBAT.baf', b), ('gemrb/baf_ds2/DSCOMBAT.baf', {'ds2': 'b'}),
+                       ('gemrb/pregens/parties.txt', {'ds1': 'b'}), ('gemrb/pregens/parties_ds2.txt', {'ds2': 'b'}),
+                       ('gemrb/override/slottype.2da', a), ('gemrb/override/script.2da', b),
+                       ('gemrb/GUIScripts/darksun/Start.py', b), ('gemrb/sprite3d.json', b)):
+        case(f'dependencies({path})', dependencies(path, bmap), want)
+    case('a deleted tools module counts for everything', dependencies('tools/gone.py', bmap, deleted=True), a)
+    missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA
+               if not p.startswith('patches/ds2/') and not os.path.exists(os.path.join(paths.CHECKOUT, p))]
+    case('every rule names a path that exists', missing, [])
+    old = {'tools/ds2music.py': '1', 'tools/pregens.py': '1', 'gemrb/baf_ds2/DSCOMBAT.baf': '1', 'tools/items.py': '1'}
+    for path, lay, stage, hit in (('tools/ds2music.py', paths.DS1, None, False), ('tools/ds2music.py', paths.DS2, 'a', True),
+                                  ('tools/pregens.py', paths.DS1, 'a', False), ('tools/pregens.py', paths.DS1, None, True),
+                                  ('gemrb/baf_ds2/DSCOMBAT.baf', paths.DS1, None, False),
+                                  ('gemrb/baf_ds2/DSCOMBAT.baf', paths.DS2, None, True), ('tools/items.py', paths.DS1, 'a', True)):
+        case(f'changed({path}, {lay.name}, {stage})', changed(old, dict(old, **{path: '2'}), lay, stage), [path] if hit else [])
+    case('changed: a deleted module', changed(dict(old, **{'tools/gone.py': '1'}), old, paths.DS1, 'a'), ['tools/gone.py'])
+    fake = {'tools/build_game.py': 'import ma, mb, mc, md, me\nX = mc.Y\ndef extract():\n    ma.f(T)\nT = md.Z\n'
+                                   'def compile_game():\n    mb.f()\n    me.f()\n',
+            'tools/build_ds2.py': 'import m2\nfrom build_game import compile_game\ndef extract():\n    m2.f()\n'}
+    fake.update({f'tools/{m}.py': '' for m in ('ma', 'mb', 'mc', 'md', 'me')}, **{'tools/m2.py': 'import build_game\n'})
+    _TREE_FILES['f' * 40] = fake
+    m = build_map('f' * 40)
+    names = lambda s: sorted(posixpath.basename(p)[:-3] for p in s)
+    case('Stage A: extract() and module-level names, not compile_game()', names(m['ds1'][1]), ['build_game', 'ma', 'mc', 'md'])
+    case('an entry script a module imports counts whole', names(m['ds2'][1]),
+         ['build_ds2', 'build_game', 'm2', 'ma', 'mb', 'mc', 'md', 'me'])
+    case('a module only build_ds2.py imports is no DS1 input', 'tools/m2.py' in m['ds1'][0], False)
+    del _TREE_FILES['f' * 40]
+    print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
+    return 1 if fails else 0
+
+
+def _print_deps(files):
+    bmap = build_map()
+    for f in files:
+        f = f.replace('\\', '/')
+        deps = dependencies(f, bmap, deleted=not os.path.exists(os.path.join(paths.CHECKOUT, f)))
+        print(f'{f}: ' + (', '.join(f'{g} stage {s}' for g, s in deps.items()) or 'no build input'))
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']:
+        sys.exit(selftest())
+    if sys.argv[1:2] == ['--deps']:
+        sys.exit(_print_deps(sys.argv[2:]))
     lay = paths.DS2 if '--ds2' in sys.argv else paths.DS1
     s = stale(lay=lay)
     if s:
