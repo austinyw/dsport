@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 0e40bcef: **951** untranslated GPL sites (no change since c21e37d4); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at bbf61781: **951** untranslated GPL sites (no change since 0e40bcef); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 0e40bcef: **3522** untranslated GPL sites (no change since c21e37d4); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1232 of 1809 tasks done (+66 done, +18 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1233 of 1809 tasks done (+67 done, +18 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -16,7 +16,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
-* [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Validate required reads, task fields and worktree setup before starting model session.](worker-automated-preflight.md) - Validate required reads, task fields and worktree setup before starting model session. (P2, M)
 * [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
 * [Seed only the game and build stage a task needs, on first build request.](worktree-lazy-seeding.md) - Seed only the game and build stage a task needs, on first build request. (P2, M)
@@ -755,6 +754,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream-PR playbook builds with tools/gemrb_build.py](upstream-pr-build-tool.md) - The upstream-PR checklist told sessions to build pr-<slug> by hand, which installs vcpkg's SDL2.dll and breaks the harness's click scenarios; point it at gemrb_build.py. (P2, S)
 * [Workers: a finish refusal after a verifier pass is not a verifier fail](verifier-gate-refusal-retry.md) - When the verifier passes and session.py finish refuses, workers.py records a verifier fail and reopens the task (53 of 69 verifier-stage failures; 15 went to needs-user). Handle the refusal by its kind instead: rerun the gate, merge main, or hand back only what a worker must fix. (P2, M)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
+* [Run builds, proofs and required gates from the supervisor using task metadata.](worker-automated-gate.md) - Run builds, proofs and required gates from the supervisor using task metadata. (P2, L)
 * [Sessions file follow-up tasks without asking](worker-followups.md) - Standing rule for every session and the unattended worker prompt: follow-up work becomes task files in the same commit, never a question; test the needs-user path of tools/workers.py. (P2, S)
 * [Record durable phase heartbeats and meaningful progress timestamps for active workers.](worker-phase-heartbeats.md) - Record durable phase heartbeats and meaningful progress timestamps for active workers. (P2, M)
 * [Worker prompt and AGENTS.md: doc lookups are not the reading to avoid](worker-prompt-doc-lookups.md) - The prompt says spend on the task not on reading and AGENTS.md says keep token use down; exempt targeted doc lookups so the cost rules stop arguing against the docs. (P2, S)
