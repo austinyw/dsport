@@ -3,7 +3,7 @@ type: task
 title: 'Claude guard: a printed string ending in "gemrb" must not read as a game launch'
 description: 'claude_guard.py blocks a harmless PowerShell status line such as "fetched: $(Test-Path build/userdir/gemrb)": launches_game takes a leading quoted string for the program being started.'
 status: draft
-task_state: open
+task_state: done
 parent: installer-test-gemrb-ship
 priority: 5
 size: S
@@ -26,3 +26,5 @@ generated:
 
 ## Done when
 `claude_guard.py --selftest` passes with the new case, and every launch case it already lists is still blocked.
+
+**Result (2026-12-17):** done. The hook passes its `tool_name` on, and for the PowerShell tool `launches_game` takes a leading quoted string as a program only after `&` or `.`; a `$(...)` inside a printed double-quoted string is still checked, since it runs. Bash and the Codex guard (shell unknown) keep the strict reading, so this status line stays blocked there. `. "D:/g/gemrb.exe"`, missed before, is now blocked in both shells. `claude_guard.py --selftest` passes: the old launch cases are still blocked, and the PowerShell ones also under the new reading. Through the real `pre` entry point the status line exits 0 for PowerShell, `& "D:/g/gemrb.exe"` exits 2.
