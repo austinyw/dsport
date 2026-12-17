@@ -1,24 +1,101 @@
 {
   "name": "item_use_rope",
-  "about": "USE trigger of an item (task gap-area-object-triggers): DS's inventory Use. D1RG08's init registers USE of the rope (DI30121; also 30106/30059) to GPL 210@0x003d. The rope's info window gets a [Use] button (itemdial.2da row DI30121, label strref 'Use', DIALOG IU30121); InventoryCommon.DialogItemWindow (patched in GUIINV.py) sets IU30121 in the user's area, and the area script runs the handler. Away from the rope it says 'You aren't standing in a place where you can use the rope.'; at the rope (cells 32-37 x 27-32) it asks 'Would you like to climb down the rope?' (S21083F0). That question is left open: at the rope spot a dialog's transition actions do not run and the dialog never ends, even when started directly (task d1rg08-rope-spot-dialog-stuck), so the scenario ends in it (a NOTE).",
+  "about": "USE trigger of an item (task gap-area-object-triggers): DS's inventory Use. D1RG08's init registers USE of the rope (DI30121; also 30106/30059) to GPL 210@0x003d. The rope's info window gets a [Use] button (itemdial.2da row DI30121, label strref 'Use', DIALOG IU30121); InventoryCommon.DialogItemWindow (patched in GUIINV.py) sets IU30121 in the user's area, and the area script runs the handler. Away from the rope it says 'You aren't standing in a place where you can use the rope.'; at the rope (cells 32-37 x 27-32) it asks 'Would you like to climb down the rope?' (S21083F0). Jumping to the rope puts Player1 in range of the slavers (DS71 INLOS, range 21), whose scene S207C5A4 ('Krarsh -- ...') starts at once: in play the party walks past them first, so the scenario plays that scene before using the rope; a use at the same moment raced it and looked like a dialog that never ends (task d1rg08-rope-spot-dialog-stuck). 'Yes' climbs the party down to D1RG2D. After the climb no dialog is open: the prisoners' out-of-sight handler in D1RG08 used to fire for the Player1 that had already left (see d1rg08_left_prisoners_quiet).",
   "start": {
     "area": "D1RG08",
     "items": [
       "DI30121"
     ]
   },
-  "watch": ["IU30121", "TU30121"],
+  "watch": [
+    "IU30121",
+    "TU30121",
+    "GF093",
+    "GF011"
+  ],
   "timeout": 60,
   "steps": [
-    {"until": "Global(\"TU30121\",\"GLOBAL\",1)", "timeout": 5000},
-    {"expect": "Global(\"TU30121\",\"GLOBAL\",1)", "label": "D1RG08 init registered the rope's USE handler"},
-    {"py": "import GUIINV, InventoryCommon\nit = GemRB.GetItem('DI30121')\nassert it['Dialog'].upper() == 'IU30121', it['Dialog']\nassert GemRB.GetString(it['DialogName']) == 'Use', it['DialogName']\nslots = [s for s in range(40) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30121']\nassert slots, 'no rope in Player1 inventory'\nitem = GemRB.GetSlotItem(1, slots[0])\nitem['Slot'] = slots[0]\nInventoryCommon.DialogItemWindow(item, 1)", "time": 500},
-    {"wait": 1500},
-    {"expect": "Global(\"IU30121\",\"MYAREA\",0)", "label": "the area's USE handler took the inventory use"},
-    {"jump": [1760, 1500]},
-    {"wait": 500},
-    {"py": "import InventoryCommon\nslots = [s for s in range(40) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30121']\nitem = GemRB.GetSlotItem(1, slots[0])\nitem['Slot'] = slots[0]\nInventoryCommon.DialogItemWindow(item, 1)", "time": 500},
-    {"dialog": "S21083F0"},
-    {"expect": "Global(\"IU30121\",\"MYAREA\",0)", "label": "at the rope, the use asks to climb down"}
+    {
+      "until": "Global(\"TU30121\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TU30121\",\"GLOBAL\",1)",
+      "label": "D1RG08 init registered the rope's USE handler"
+    },
+    {
+      "py": "import GUIINV, InventoryCommon\nit = GemRB.GetItem('DI30121')\nassert it['Dialog'].upper() == 'IU30121', it['Dialog']\nassert GemRB.GetString(it['DialogName']) == 'Use', it['DialogName']\nslots = [s for s in range(40) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30121']\nassert slots, 'no rope in Player1 inventory'\nitem = GemRB.GetSlotItem(1, slots[0])\nitem['Slot'] = slots[0]\nInventoryCommon.DialogItemWindow(item, 1)",
+      "time": 500
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S210C0B8",
+      "label": "away from the rope: 'You aren't standing in a place where you can use the rope.'"
+    },
+    {
+      "continue": true
+    },
+    {
+      "expect": "Global(\"IU30121\",\"MYAREA\",0)",
+      "label": "the area's USE handler took the inventory use"
+    },
+    {
+      "jump": [
+        1760,
+        1500
+      ]
+    },
+    {
+      "dialog": "S207C5A4",
+      "label": "the slavers' scene starts as the party comes into view"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"GF011\",\"GLOBAL\",1)",
+      "label": "the slavers' scene ran its end action"
+    },
+    {
+      "py": "import InventoryCommon\nslots = [s for s in range(40) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI30121']\nitem = GemRB.GetSlotItem(1, slots[0])\nitem['Slot'] = slots[0]\nInventoryCommon.DialogItemWindow(item, 1)",
+      "time": 500
+    },
+    {
+      "dialog": "S21083F0",
+      "label": "at the rope, the use asks to climb down"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "continue": true,
+      "label": "'You climb down the rope.' (end)"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "expect": "Global(\"GF093\",\"GLOBAL\",0)",
+      "label": "'Yes' ran its actions (GF093 = 0)"
+    },
+    {
+      "expect": "AreaCheckObject(\"D1RG2D\",Player1)",
+      "label": "'Yes' climbs the party down to D1RG2D"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "py": "from GUIDefines import *\nassert not GemRB.GetGUIFlags() & GS_DIALOG, 'a dialog is open in D1RG2D'",
+      "label": "no dialog follows the party down (D1RG08's prisoners stay quiet)"
+    }
   ]
 }

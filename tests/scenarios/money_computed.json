@@ -10,10 +10,11 @@
   "timeout": 60,
   "steps": [
     {"wait": 1000},
-    {"py": "GemRB.GameSetPartyGold(1000)\nfor r in ('DI01393', 'DI01394', 'DI01395'):\n    GemRB.CreateItem(1, r)\nGemRB.SetGlobal('L071N04', 'GLOBAL', 150)", "label": "party gold 1000, the three vases, lnum[4] of GPL 71 = 150"},
+    {"py": "GemRB.GameSetPartyGold(1000)\nfor r in ('DI01393', 'DI01394', 'DI01395'):\n    GemRB.CreateItem(1, r)", "label": "party gold 1000 and the three vases"},
     {"talk": "DS233"},
     {"say": "Pottery? What are you talking about?"},
     {"say": "I've got some broken pots...."},
+    {"py": "GemRB.SetGlobal('L071N04', 'GLOBAL', 150)", "label": "set lnum[4] of GPL 71 = 150 after talk-entry fresh_locals reset (lnum[4] = lnum[3] * 50 is untranslated)"},
     {"say": "Okay! I'll sell you my jun-- er, vases."},
     {"say": "Yes"},
     {"continue": true},

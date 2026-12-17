@@ -1,0 +1,54 @@
+{
+  "name": "atom_guard_write_once",
+  "runner": "lib",
+  "about": "instances.py atoms must not defer a write that shuts its own block's guard (task instances-atoms-queued-guard-writes). D1RG1A01's resume path at PD1RG1A01 = 4 (GF flags below) spawns one Visitor DS211 (D1C00211) and sets GF161 = 1, PD1RG1A01 = 0. Both writes used to sit in an atom block behind ActionOverride(DS206,DestroySelf()), were queued and landed a pass late, so a path with the same guard ran again and spawned a second DS211. Now they stay inline. The check: destroy one DS211, then none is left.",
+  "start": {
+    "area": "D1RG1A",
+    "globals": {
+      "PD1RG1A01": 4,
+      "GF160": 1,
+      "GF161": 0,
+      "GF168": 1,
+      "GF135": 1,
+      "GF136": 1,
+      "GF182": 0,
+      "GF137": 0,
+      "GF179": 0,
+      "GF138": 1,
+      "GN072": 0,
+      "GN035": 0
+    }
+  },
+  "watch": [
+    "PD1RG1A01",
+    "GF161",
+    "GN072",
+    "GN035"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"GF161\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "expect": "InMyArea(\"DS211\")",
+      "label": "the path spawned the Visitor"
+    },
+    {
+      "do": "ActionOverride(\"DS211\",DestroySelf())",
+      "time": 1000
+    },
+    {
+      "expect": "!InMyArea(\"DS211\")",
+      "label": "only one Visitor was spawned (the path ran once)"
+    },
+    {
+      "expect": "Global(\"PD1RG1A01\",\"GLOBAL\",0)",
+      "label": "the resume variable was reset"
+    }
+  ]
+}

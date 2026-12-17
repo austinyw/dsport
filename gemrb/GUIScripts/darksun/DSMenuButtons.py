@@ -31,7 +31,8 @@ TOP = 16               # first button's top
 ICON, GAP = 68, 6      # DSActionBar's icon size and gap (uimixui.BTN)
 SLOT_BOX = DSUIMix.SLOT_BOX
 REST_CHECKS = 15       # the stock GUI rest's RestChecks (GUICommonWindows.RealRestPress; Area 1, Scattered 2)
-BOX_BASE = 20          # the slot box under button i (a labelled button): BOX_BASE + i
+KEY_SINK = 90          # DSUIMix.KeySink
+BOX_BASE = 20         # the slot box under button i (a labelled button): BOX_BASE + i
 # (key, icon, label for a missing icon, tooltip, (module, function))
 BUTTONS = (
 	("map", 10105, "MAP", "Area map", ("GUIMA", "ToggleMapWindow")),
@@ -99,7 +100,10 @@ def Press(key):
 
 
 def _presser(key):
-	return lambda: Press(key)   # no arguments: GemRB passes a callback only as many as it takes
+	def press():   # no arguments: GemRB passes a callback only as many as it takes
+		DSUIMix.KeyFocus(ALIAS, KEY_SINK)   # the click focused the button: key releases would be lost
+		Press(key)
+	return press
 
 
 def Layout(sh):
@@ -136,6 +140,7 @@ def Open():
 	# a click on the column focuses it, and then it gets every key: pass the ones it does not use on to
 	# GameControl (keymap.2da), as DSPortraitColumn does
 	win.SetEventProxy(GUICommon.GameControl)
+	DSUIMix.KeySink(win, KEY_SINK)   # and the key releases too (arrow keys, drag-select-box-frozen)
 	Update()
 	print("[DSMenuButtons] %d buttons in %d column(s), %dx%d" % (len(BUTTONS), cols, w, sh - BOTTOM))
 	return win

@@ -403,6 +403,10 @@ REG_REGION = 4                    # gname[4], the current region: static while t
 REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
                                   # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
+# (chunk, n) -> the one constant GPL chunk `chunk` ever copies into lstr[n] (scan_constants). Only a fallback
+# for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
+# nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
+LOCAL_STR_CONST = {}
 
 
 def scan_constants(gpldata, field_types):
@@ -418,11 +422,15 @@ def scan_constants(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
-                        and ins.args[0][1] == 'gstr':
+                        and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
-                    seen.setdefault(('gstr', ins.args[0][2]), set()).add(src[1] if src[0] == 'str' else object())
+                    key = ('gstr', ins.args[0][2]) if ins.args[0][1] == 'gstr' else (tag, num, ins.args[0][2])
+                    seen.setdefault(key, set()).add(src[1] if src[0] == 'str' else object())
+    one = {k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)}
     GLOBAL_CONST.clear()
-    GLOBAL_CONST.update({k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)})
+    GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
+    LOCAL_STR_CONST.clear()
+    LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
     return dict(GLOBAL_CONST)
 
 
@@ -640,6 +648,7 @@ def name_value(v):
 
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
+RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
 
@@ -694,6 +703,22 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
         f = search_formula(e[1], env, chunk)
         return [(f, 1), (('not', f), 0)]
     return rand_alternatives(val, env, chunk, last_true, fork)   # RAND(m) (+/- c): DS2 `lnum = RAND(2) + 39`
+
+
+def rand_global_set(name, val, env, chunk, key):
+    """SET v = RAND(m) [+/- c] too wide to split on (DS1 GPL 137@0x0aaf `lnum[1] = RAND(30)`, `RAND(2) + 3`)
+    -> SetGlobalRandom(name, lo, hi) into v's global, else None. The value is unknown here (OPAQUE). Later
+    tests on v test the roll itself (`_randx<key>`, formula -> _subst_rand; call_var_set and += forget it), not
+    the global: a test is often a trigger of the same block or reply whose actions run the SetGlobalRandom
+    (S0564604: `GlobalGT(v,1)` beside `DO SetGlobalRandom(v,..)` read the old value). Every RandomNum* of one
+    script pass reads one roll, so the tests on v agree with each other; the global is the value's other uses."""
+    rl = rand_linear(val, env, chunk)
+    if not name or rl is None or rl[1] < 0:      # GemRB stores the roll unsigned: no negative range
+        return None
+    n, base = rl
+    env[key] = OPAQUE
+    env[f'_randx{key}'] = unwrap(val)
+    return f'SetGlobalRandom("{name}","GLOBAL",{base},{base + n - 1})'
 
 
 def rand_range(val):
@@ -1598,6 +1623,20 @@ def _class_mask_cmp(l, op, r, env, chunk):
     return None
 
 
+def _subst_rand(e, env, chunk):
+    """e with every variable rand_global_set left a roll for (`_randx<key>`) replaced by that RAND expression,
+    or e itself if there is none."""
+    if not isinstance(e, tuple):
+        return e
+    if e[:1] == ('var',) and e[1] != 'gname':
+        return env.get(f'_randx{var_key(e, chunk)}', e)
+    if e[:1] == ('call',):
+        return e
+    out = tuple(tuple(_subst_rand(x, env, chunk) for x in y) if isinstance(y, list) and e[0] == 'bin'
+                else _subst_rand(y, env, chunk) for y in e)
+    return out if out != e else e
+
+
 def _ability_roll_cmp(l, op, r, env, chunk):
     """`(RAND(m) +/- b) op (obj_special(0x25|0x26).<ability> +/- c)` -> deterministic CheckStatGT at the
     distribution median (`base + (n - 1) // 2`), else None."""
@@ -1744,6 +1783,10 @@ def field_obj(base, env):
 # "DSMIND" on Myself (each actor of a shared dialog keeps its own: GPL 42's two villagers), GLOBAL "MD<oid>"
 # on a named object. 0 = never written: the read then falls back to the record's mind (MINDS).
 F_MIND = ((75,), (72, 75))
+# Combat/character-only fields (item offset -1 in GPLX 1 / DS2 FNFO): DSUN.EXE returns 0 when read on a
+# non-creature (item/info-point) object (ref/opends gplx-field-map.md; DS2 25 = combat flags byte).
+CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F_MIND, *ABILITY_STAT,
+                        *F_DS2_ALLEGIANCE, ('ds2', 25)}
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 
@@ -1902,7 +1945,12 @@ def field_formula(l, op, r, env, chunk):
             raise Untranslatable(f'object identity {text}')
         return simplify(('not', f) if neg else f)
     if o[0] == 'id' and not o[2]:
-        raise Untranslatable(f'creature field of non-creature {o[1]}: {text}')
+        if path in CREATURE_ONLY_FIELDS:
+            c = static(r, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+                return ('const', _CMP[op](0, c))
+        # Non-creature item fields (e.g. DS1 .86 charges at item +0x0E) are not creature fields.
+        raise Untranslatable(f'field comparison {text}')
     c = static(r, env, chunk)
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
@@ -2163,7 +2211,8 @@ def cases_formula(e, env, chunk):
 # arguments the handler cannot change in between: constants, names and the handler's own objects
 # (gname[5] party member, gname[6]/[7] the trigger's objects); not gname[8] (OTHER), which the call itself
 # rewrites, nor NUMTONAME(gnum[n]) (GPL 3, 74: may change before the test). Task gap-cond-engine-lnum.
-CALL_VARS = ('RANGE', 'READORDERS')
+# GET_STATUS(name(-n)) too (DS1 GPL 7@0x247b, 216@0x0072: `lnum = GET_STATUS(..)`, then `lnum > 2`).
+CALL_VARS = ('RANGE', 'READORDERS', 'GET_STATUS')
 _CALL_VAR_GNAMES = (5, 6, 7)
 
 
@@ -2183,6 +2232,7 @@ def call_var_set(tgt, val, env, chunk):
         return
     key = var_key(tgt, chunk)
     env.pop(f'_callv{key}', None)
+    env.pop(f'_randx{key}', None)
     u = unwrap(val)
     if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
         return
@@ -2233,6 +2283,8 @@ def formula(e, env, chunk):
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
+            if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
+                return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
             if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
                 raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
             if v is STALE:
@@ -2284,15 +2336,42 @@ def formula(e, env, chunk):
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
                 raise Untranslatable(f'comparison {gpl_text(e)}')
+            if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
+                    and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
+                # `(a || b || c) == 0`: a && / || chain is 0 or 1 (static's ops), so the comparison is the
+                # chain itself, its negation or a constant (rgn05 GPL 88@0x034b, task gap-cond-lflag-or-chain)
+                at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+                if at0 == at1:
+                    return ('const', at0)
+                f = formula(s, env, chunk)
+                return f if at1 else simplify(('not', f))
+            if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
+                    and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
+                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
+                # (GPL 134@0x0270)
+                f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
+                            env, chunk)
+                return simplify(('not', f)) if op == '==' else f
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
                 return range_formula(s[1], op, rv, env, chunk)
+            if s[0] == 'call' and s[1].name == 'GET_STATUS' and isinstance(rv, int):
+                st = status_cmp_formula(s, op, rv, env, chunk)
+                if st is not None:
+                    return st
+            rf = rand_cmp_formula(l, op, r, env, chunk)
+            if rf is not None:
+                return rf
             rnd = _rand(l)
             if rnd and isinstance(rv, int) and op == '==':
                 if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed
                     return ('const', True)
                 return ('lit', f'RandomNum({rnd},{rv + 1})')
+            rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
+            if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
+                return rand_test(rl[0], '==', rv - rl[1])
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
@@ -2323,6 +2402,9 @@ def formula(e, env, chunk):
     if t == 'call':
         if e[1].name in BOOL_CALLS:
             return BOOL_CALLS[e[1].name](e[1], env, chunk)
+        rnd = _rand(e) if RAND_CMP else None
+        if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
+            return rand_test(rnd, '>', 0)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
 
@@ -2471,6 +2553,66 @@ def _rand(e):
     if e[0] == 'call' and e[1].name == 'RAND' and e[1].args and e[1].args[0][0] == 'num':
         return e[1].args[0][1] + 1
     return None
+
+
+def rand_test(n, op, c):
+    """`r op c` for r uniform on 0..n-1 (one RAND roll) -> RandomNum / RandomNumGT / RandomNumLT, or a
+    constant where every outcome agrees. RandomNumGT(n,k) is `roll % n > k - 1`, RandomNumLT(n,k) `< k - 1`
+    (GameScript::RandomNumGT/LT), so `r < c` is RandomNumLT(n, c + 1) and `r > c` RandomNumGT(n, c + 1)."""
+    if op == '<=':
+        op, c = '<', c + 1
+    elif op == '>=':
+        op, c = '>', c - 1
+    if op == '<':
+        return ('const', False) if c <= 0 else ('const', True) if c >= n else ('lit', f'RandomNumLT({n},{c + 1})')
+    if op == '>':
+        return ('const', True) if c < 0 else ('const', False) if c >= n - 1 else ('lit', f'RandomNumGT({n},{c + 1})')
+    eq = ('const', False) if not 0 <= c < n else ('lit', f'RandomNum({n},{c + 1})')
+    return eq if op == '==' else simplify(('not', eq))
+
+
+def rand_cmp_formula(l, op, r, env, chunk):
+    """`RAND(m) [+/- k] op x` (either side) with x a static number, or a variable whose every value is known
+    (VAR_VALUES: DS1 GPL 98@0x000b `RAND(99) < gnum[77]`, the encounter chance each MAS sets) -> formula,
+    else None. `==` stays with the switch logic in formula()."""
+    if not RAND_CMP:
+        return None
+    rl = rand_linear(l, env, chunk)
+    if rl is None:
+        rl = rand_linear(r, env, chunk)
+        if rl is None:
+            return None
+        l, op, r = r, _FLIP[op], l
+    n, base = rl
+    if op == '==' or n < 2:
+        return None
+    c = static(r, env, chunk)
+    if isinstance(c, int) and not isinstance(c, bool):
+        return rand_test(n, op, c - base)
+    u = unwrap(r)
+    vals = VAR_VALUES.get(var_key(u, chunk)) if u[0] == 'var' and u[1] in _SCAN_KINDS else None
+    if not vals or len(vals) > MAX_VAR_VALUES or env.get(var_key(u, chunk)) is OPAQUE:
+        return None
+    return simplify(('or', [('and', [_cmp(u, '==', v, chunk), rand_test(n, op, v - base)]) for v in sorted(vals)]))
+
+
+# GET_STATUS(obj): the object's condition. Every DS1 use compares it with 2/3 (`> 2` where the text says
+# the NPC was killed, `< 3` where it still acts: GPL 76@0x0100 "Thank you for ... killing Dakaren", GPL 203
+# "Loyal subjects! Kill these miserable adventurers!"), so 3 and up is dead. The port's creatures are only
+# alive or dead: alive reads as 0, dead as 3.
+STATUS_ALIVE, STATUS_DEAD = 0, 3
+
+
+def status_cmp_formula(s, op, c, env, chunk):
+    """GET_STATUS(obj) op c (c static) -> Dead(obj) / !Dead(obj) / a constant, else None."""
+    o = obj_ref(s[1].args[0], env, chunk) if s[1].args else None
+    if o is None:
+        return None
+    alive, dead = _CMP[op](STATUS_ALIVE, c), _CMP[op](STATUS_DEAD, c)
+    if alive == dead:
+        return ('const', alive)
+    f = ('lit', f'Dead({o})')
+    return f if dead else ('not', f)
 
 
 class _Simple(tuple):
@@ -2862,11 +3004,27 @@ def print_text(e, env, chunk):
     v = static(e, env, chunk)
     if isinstance(v, str):
         return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and e[1] == 'lstr' and (chunk, e[2]) in LOCAL_STR_CONST:
+        return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
     return '...'
+
+
+def print_number(e, env, chunk):
+    """A PRINT_NUMBER argument -> (text piece, token_var_or_None), or (None, None) when untranslatable.
+    Static ints inline directly; mirrored variables become <VARNAME> backed by SetTokenGlobal."""
+    e = unwrap(e)
+    v = static(e, env, chunk)
+    if isinstance(v, int) and not isinstance(v, bool):
+        return str(v), None
+    if e[0] == 'var':
+        name = var_name(e[1], e[2], chunk)
+        if name:
+            return '<' + name + '>', name
+    return None, None
 
 
 def join_text(pieces):
