@@ -86,21 +86,66 @@ def _tree_files(tree, cwd):
     return files
 
 
+def _is_non_runtime(node):
+    """True for `if __name__ == '__main__':` and `def selftest` blocks, which no build executes when importing."""
+    import ast
+    if isinstance(node, ast.FunctionDef) and node.name == 'selftest':
+        return True
+    return (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name) and node.test.left.id == '__name__')
+
+
+def _walk_runtime(node):
+    """ast.walk(node), skipping __main__ guards and selftest() helpers."""
+    import ast
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if _is_non_runtime(cur):
+            continue
+        yield cur
+        stack.extend(ast.iter_child_nodes(cur))
+
+
+def _import_files(node, base, exists):
+    """Repo paths under tools/ (including package __init__.py files) imported by an ast.Import / ast.ImportFrom."""
+    import ast
+    names = []
+    if isinstance(node, ast.Import):
+        names = [(a.name, base) for a in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        b = base
+        for _ in range(max(node.level - 1, 0)):
+            b = posixpath.dirname(b)
+        mod = node.module or ''
+        if mod:
+            names.append((mod, b))
+        names += [((mod + '.' if mod else '') + a.name, b) for a in node.names]   # from pkg import module
+    out = []
+    for name, b in names:
+        parts = name.split('.')
+        for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
+            f = _module_file('.'.join(parts[:i]), b, exists)
+            if f and f.startswith('tools/'):
+                out.append(f)
+    return out
+
+
+def _tree_reader(tree, cwd):
+    if tree is None:
+        return (lambda rel: os.path.isfile(os.path.join(paths.CHECKOUT, rel)),
+                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read())
+    files = _tree_files(tree, cwd or paths.CHECKOUT)
+    return files.__contains__, files.__getitem__
+
+
 def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     """Repo paths of the tools/*.py files the build entry points (build_game.py, build_ds2.py) import, transitively:
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
     import ast
-    if tree is None:
-        def exists(rel):
-            return os.path.isfile(os.path.join(paths.CHECKOUT, rel))
-
-        def read(rel):
-            return open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read()
-    else:
-        files = _tree_files(tree, cwd or paths.CHECKOUT)
-        exists, read = files.__contains__, files.__getitem__
+    exists, read = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
@@ -112,24 +157,82 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
             tree_ = ast.parse(read(rel), rel)
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
-        names = []
         for node in ast.walk(tree_):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                todo.extend(_import_files(node, base, exists))
+    return seen
+
+
+def stage_a_modules(lay=None, tree=None, cwd=None):
+    """Repo paths of the tools/*.py files Stage A (`extract()`) imports for `lay` (DS1, DS2, or both when None).
+    Walks only functions/classes reachable from `extract` in the entry script(s), skipping `__main__` guards and
+    `selftest()` helpers, so Stage B-only compilers (plain/baf.py, check_anims.py, resolution.py, pregens.py) and
+    the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules)."""
+    import ast
+    exists, read = _tree_reader(tree, cwd)
+    fn_queue = []
+    if lay is None or lay.name == 'ds1':
+        fn_queue.append(('tools/build_game.py', ('extract',)))
+    if lay is None or lay.name == 'ds2':
+        fn_queue.append(('tools/build_ds2.py', ('extract',)))
+    todo, seen, seen_entries = [], set(), set()
+    while fn_queue:
+        rel, start_fns = fn_queue.pop()
+        seen.add(rel)
+        base = posixpath.dirname(rel)
+        try:
+            tree_ = ast.parse(read(rel), rel)
+        except (OSError, KeyError, SyntaxError, ValueError):
+            continue
+        a2f, from_entry = {}, {}
+        for node in tree_.body:
             if isinstance(node, ast.Import):
-                names += [(a.name, base) for a in node.names]
+                for a in node.names:
+                    files = _import_files(ast.Import(names=[a]), base, exists)
+                    if files:
+                        a2f[a.asname or a.name.split('.')[0]] = files
             elif isinstance(node, ast.ImportFrom):
-                b = base
-                for _ in range(max(node.level - 1, 0)):
-                    b = posixpath.dirname(b)
                 mod = node.module or ''
-                if mod:
-                    names.append((mod, b))
-                names += [((mod + '.' if mod else '') + a.name, b) for a in node.names]   # from pkg import module
-        for name, b in names:
-            parts = name.split('.')
-            for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
-                f = _module_file('.'.join(parts[:i]), b, exists)
-                if f and f.startswith('tools/'):
-                    todo.append(f)
+                mod_files = _import_files(ast.ImportFrom(module=mod, names=[ast.alias(name='*')], level=node.level),
+                                          base, exists) if mod else []
+                for a in node.names:
+                    local = a.asname or a.name
+                    sub = _import_files(ast.ImportFrom(module=mod, names=[a], level=node.level), base, exists)
+                    if mod_files and mod_files[-1] in BUILD_ENTRIES and sub == mod_files:
+                        from_entry[local] = (mod_files[-1], a.name)
+                    elif sub:
+                        a2f[local] = sub
+        defs = {n.name: n for n in tree_.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+        q, done = list(start_fns), set()
+        while q:
+            fn = q.pop()
+            if fn in done or fn not in defs:
+                continue
+            done.add(fn)
+            for n in _walk_runtime(defs[fn]):
+                if isinstance(n, ast.Name):
+                    if n.id in defs and n.id not in done:
+                        q.append(n.id)
+                    if n.id in a2f:
+                        todo.extend(a2f[n.id])
+                    if n.id in from_entry and from_entry[n.id] not in seen_entries:
+                        seen_entries.add(from_entry[n.id])
+                        fn_queue.append((from_entry[n.id][0], (from_entry[n.id][1],)))
+                elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                    todo.extend(_import_files(n, base, exists))
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        base = posixpath.dirname(rel)
+        try:
+            tree_ = ast.parse(read(rel), rel)
+        except (OSError, KeyError, SyntaxError, ValueError):
+            continue
+        for node in _walk_runtime(tree_):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                todo.extend(_import_files(node, base, exists))
     return seen
 
 
@@ -290,7 +393,9 @@ def seed_gap(lay=paths.DS1):
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
         return None
-    inputs = {p for p in a.get('files', {}) if p.startswith('tools/')}
+    mods_a = stage_a_modules(lay)
+    inputs = {p for p in a.get('files', {})
+              if p.startswith('tools/') and (not p.endswith('.py') or p in mods_a)}
     try:   # merges diffed against their first parent: what the merge brought into main
         log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
                    f'{seed["from"]}..{seed["fork"]}')
@@ -300,7 +405,7 @@ def seed_gap(lay=paths.DS1):
     for chunk in reversed(log.split('\x00')[1:]):          # oldest first: the first commit that changed it is named
         lines = [l for l in chunk.splitlines() if l]
         commit, names = lines[0], lines[1:]
-        tools = [p for p in names if p in inputs]
+        tools = sorted((p for p in names if p in inputs), key=lambda p: (p.startswith('tools/plain/'), p))
         if not tools:
             continue
         for p in names:
