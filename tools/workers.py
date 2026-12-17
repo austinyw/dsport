@@ -303,16 +303,29 @@ def proposed_count():
         return f'? ({e})'
 
 
-def task_free(backend='claude'):
-    """(free, last output line, slug the dry run would claim or resume, or None)."""
+_refused = set()        # preflight refusals logged by this supervisor, each once
+
+
+def task_free(backend='claude', task=None):
+    """(free, last output line, slug the dry run would claim or resume, or None). TASK: ask for that task only. The
+    dry run is the preflight too (worker_preflight.py): what it refuses is logged here and no session starts on it."""
     if supervisor_stopped():  # another worker failed while this one waited for the launch lock
         return False, ['supervisor stopping'], None
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker'], cwd=MAIN,
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker',
+                        *(['--task', task] if task else [])], cwd=MAIN,
                        capture_output=True, text=True)
-    if backend == 'codex' and r.returncode and permission_failure(r.stderr or r.stdout):
-        stop_for_permission('Codex dry run', (r.stderr or r.stdout).strip()[-400:])
+    err = (r.stderr or '').splitlines()
+    for line in (x for x in err if x.startswith('PREFLIGHT ')):
+        with _lock:
+            new = line not in _refused
+            _refused.add(line)
+        if new:
+            log(line)
+    said = '\n'.join(x for x in err if not x.startswith('PREFLIGHT ')) or r.stdout or ''
+    if backend == 'codex' and r.returncode and permission_failure(said):
+        stop_for_permission('Codex dry run', said.strip()[-400:])
     m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
-    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
+    return r.returncode == 0, (r.stdout or said).strip().splitlines()[-1:] or [''], m and m.group(1)
 
 
 CLAIM_WAIT_S = 120          # longest a launched session may hold the launch lock before its claim shows
@@ -1421,6 +1434,10 @@ def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
             if _limit_until > time.time() and not (once or task):
                 continue                        # the limit was reached while this worker waited
             if task:
+                free, why, _ = task_free(backend, task)
+                if not free:
+                    log(f'w{wid} NOT-STARTED {task}: {why[0]}')
+                    return
                 ran, res = True, run_session(wid, claude, task, model, budget, verifier, backend)
             else:
                 ran, res = run_when_free(lambda: task_free(backend),
@@ -1827,6 +1844,7 @@ def selftest():
     selftest_gate()
     selftest_interrupted()
     selftest_slots()
+    selftest_preflight()
     print('workers.py selftest: ok')
 
 
@@ -1922,6 +1940,27 @@ def selftest_retry(report):
         assert hold_claim('t', 9, 0) and not hold_claim('t', 3, time.time() + 60)
 
 
+def selftest_preflight():
+    """worker-automated-preflight: task_free passes --task on, logs each refusal once and keeps the dry run's answer."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    logs, cmds, line = [], [], 'PREFLIGHT x refused: no `size:`'
+    answers = [(0, 'WOULD CLAIM y (agent claude)\n', line + '\n'), (1, '', line + '\nno free ready task\n'),
+               (1, '', 'PREFLIGHT z refused: no `size:`\nz fails the worker preflight\n')]
+
+    def run(cmd, **_kw):
+        cmds.append(cmd)
+        rc, out, err = answers.pop(0)
+        return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+    with patch.dict(globals(), log=logs.append, _refused=set(), supervisor_stopped=lambda: False), \
+            patch.object(subprocess, 'run', run):
+        assert task_free() == (True, ['WOULD CLAIM y (agent claude)'], 'y')
+        assert task_free() == (False, ['no free ready task'], None)
+        assert task_free('claude', 'z') == (False, ['z fails the worker preflight'], None)
+    assert logs == [line, 'PREFLIGHT z refused: no `size:`'], logs
+    assert '--task' not in cmds[0] and cmds[2][-2:] == ['--task', 'z'], cmds
+
+
 def selftest_slots():
     """worker-resource-scheduler: two workers with one session slot never overlap, a verifier included (it runs
     inside run_session); one waiting for a slot or for memory leaves at once when the workers are stopped."""
@@ -1949,12 +1988,14 @@ def selftest_slots():
                 t.join(15)
             return not any(t.is_alive() for t in ts)
         with patch.dict(globals(), STOP=stop, NAP_S=0.05, log=logs.append, run_session=session_run, _limit_until=0.0,
-                        task_free=lambda b: (True, ('free',), None), claim_of=lambda s: None), \
+                        task_free=lambda b, t=None: (t != 'bad', ('why',), None), claim_of=lambda s: None), \
                 patch.multiple(paths, SESSION_SLOTS_DIR=os.path.join(tmp, 'slots'), SESSION_SLOTS=1), \
                 patch.multiple(resources, available_gb=lambda: mem[0], POLL_S=0.05):
             assert ended(loops(1, 2)) and most == [1, 1], most
             mem[0] = 1.0
             assert ended(loops(1, task='t')) and len(most) == 3, logs       # a --task does not wait for memory
+            assert ended(loops(1, task='bad')) and len(most) == 3, most      # refused by the preflight: no session
+            assert 'w1 NOT-STARTED bad: why' in logs, logs
             held = loops(1)                                                 # takes the slot, waits for memory
             time.sleep(0.5)
             queued = loops(2)                                               # waits for the slot

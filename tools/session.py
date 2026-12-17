@@ -21,6 +21,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
+                     An unattended worker's start (dry run too) passes over a task that fails its preflight
+                     (worker_preflight.py: task fields, `reads:` pages, worktree and branch) and names the reasons.
+  session.py preflight [SLUG]   print what that check finds for every ready task (or one); exit 1 if anything.
   session.py gate [SLUG] [--build] [--missing]   IN THE WORKTREE, before finish: run
                      `harness.py --gate SLUG [--ds2]` for every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
@@ -63,6 +66,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskspace
 import paths
 import okf_tasks
+import worker_preflight
 import worker_run
 
 GITDIR = os.path.join(paths.MAIN, '.git')
@@ -382,9 +386,16 @@ def _start(args):
         quiet = lambda slug: worker and QUIET_TAG in tasks.get(slug, {}).get('tags', ())
         mine = lambda slug: (me is None or tasks.get(slug, {}).get('harness') in (None, me)) and not quiet(slug)
         live = lambda s, c: _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s)
+
+
+        def fit(slug):
+            """An unattended worker's preflight, for a claim or a resume: False (and why, on stderr) if it fails."""
+            return not (worker and preflight_problems(slug, claims, reg, say=True))
         if mark_suspended(claims, now) and not dry:
             save(claims)
         named = claims.get(opts.get('--task'))
+        if named and _norm(named['worktree']) in reg and not fit(opts['--task']):
+            sys.exit(f'{opts["--task"]} fails the worker preflight')
         if named and named.get('suspended') and _norm(named['worktree']) in reg and mine(opts['--task']):
             slug = opts['--task']
             if waits_on_user(named, slug) and worker:
@@ -409,14 +420,14 @@ def _start(args):
             return resume(claims, slug, now, GONE)
         if '--task' not in opts and '--new' not in opts:
             parked = sorted((c['parked'], s) for s, c in claims.items()
-                            if c.get('parked') and not c.get('suspended') and live(s, c))
+                            if c.get('parked') and not c.get('suspended') and live(s, c) and fit(s))
             if parked:                              # parked on a stop request: resume at once, oldest first
                 slug = parked[0][1]
                 if dry:
                     print(f'WOULD RESUME {slug} (parked; agent {me or "unknown"})'); return
                 return resume(claims, slug, now, 'parked')
             back = sorted((c['suspended'], s) for s, c in claims.items()
-                          if answered(c, s) and live(s, c) and not blockers(claims, s))
+                          if answered(c, s) and live(s, c) and not blockers(claims, s) and fit(s))
             if back:                                # the user answered: resume at once, oldest first
                 slug = back[0][1]
                 if dry:
@@ -425,7 +436,7 @@ def _start(args):
             orphans = sorted((worker_run.interrupted(c), now - last_activity(c), s) for s, c in claims.items()
                              if live(s, c) and not released(c, s)
                              and not (c.get('suspended') and blockers(claims, s)))
-            orphans = [o for o in orphans if o[0] or o[1] > ORPHAN_H * 3600]
+            orphans = [o for o in orphans if (o[0] or o[1] > ORPHAN_H * 3600) and fit(o[2])]
             if orphans:                             # a gone worker's claim first, then the longest idle
                 quick, age, slug = orphans[-1]
                 why = GONE if quick else f'idle {age / 3600:.1f} h'
@@ -451,6 +462,8 @@ def _start(args):
                 found = conflicts(claims, t['touches'])
                 if found:
                     sys.exit(f'{slug} touches files held by: {describe(found)}')
+                if not fit(slug):
+                    sys.exit(f'{slug} fails the worker preflight')
             else:
                 todo = [(t, conflicts(claims, t['touches'])) for t in okf_tasks.ready(tasks)
                         if t['slug'] not in claims and mine(t['slug'])]
@@ -462,7 +475,11 @@ def _start(args):
                              + (', '.join(sorted(claims)) or 'none')
                              + ''.join(f'\n  {t["slug"]} blocked by: {describe(found)}' for t, found in todo[:MAX_BLOCKED])
                              + more)
-                t = prefer_no_build(free); slug = t['slug']
+                while not fit((t := prefer_no_build(free))['slug']):
+                    free.remove(t)
+                    if not free:
+                        sys.exit('no free ready task: each one fails the worker preflight (session.py preflight)')
+                slug = t['slug']
             touches = t['touches']
         needs = [(WT_ROOT, diskspace.WORKTREE)]
         if short := diskspace.shortage(needs):
@@ -518,6 +535,29 @@ def _start(args):
                     f'the first build is {_build_cmd(lay)} ab')
         if note:
             print(note)
+
+
+def preflight_problems(slug, claims, reg, say=False):
+    """What worker_preflight finds for SLUG, as a resume when a session holds it. SAY: name it on stderr."""
+    if slug in claims:
+        found = worker_preflight.resume_problems(slug, claims[slug], git)
+    else:
+        wt = os.path.join(WT_ROOT, slug)
+        found = worker_preflight.claim_problems(slug, wt, _norm(wt) in reg, git)
+    if found and say:
+        print(f'PREFLIGHT {slug} refused: {"; ".join(found)}', file=sys.stderr)
+    return found
+
+
+def preflight(args):
+    _, pos = parse(args, positional=1 if args else 0)
+    claims, reg, tasks = load(), registered_worktrees(), okf_tasks.load()
+    if pos and pos[0] not in tasks:
+        sys.exit(f'no task {pos[0]}')
+    slugs = pos or [t['slug'] for t in okf_tasks.ready(tasks) if t['slug'] not in claims]
+    bad = [s for s in slugs if preflight_problems(s, claims, reg, say=True)]
+    print(f'preflight: {len(slugs)} task(s) checked, {len(bad)} refused')
+    sys.exit(1 if bad else 0)
 
 
 def prefer_no_build(free):
@@ -1228,6 +1268,92 @@ def missing_checks():
     return out
 
 
+def preflight_checks():
+    """The worker preflight through start() itself, on a throwaway repo: [(name, ok)]."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    out = []
+    good = ("---\ntype: task\ntitle: T\ndescription: D\ntask_state: open\npriority: 2\nsize: S\n"
+            "touches: [{0}.txt]\nreads: [page.md:2]\n---\n\n# T\n\nDo it.\n")
+    bad = {'a-field': ('description: D\n', '', 'no `description:`'),
+           'b-number': ('priority: 2', 'priority: high', "priority: 'high' is not a whole number"),
+           'c-size': ('size: S', 'size: huge', "size: 'huge'"),
+           'd-yaml': ('title: T', 'title: a: b', 'line 3: title: plain value holds'),
+           'e-body': ('Do it.\n', '', 'nothing to do'),
+           'f-read': ('page.md:2', 'gone.md', 'gone.md does not exist'),
+           'g-line': ('page.md:2', 'page.md:9', 'page.md:9 has only 2 lines'),
+           'h-draft': ('page.md:2', 'draft.md', 'draft.md is not committed')}
+    setup = {'i-branch': 'branch task/i-branch exists already', 'j-folder': 'exists but is not a worktree',
+             'k-new': 'k-new.md is not committed'}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        main, wts, cfg = (os.path.join(tmp, n) for n in ('main', 'wts', 'gitconfig'))
+        folder = os.path.join(main, '.okf', 'tasks')
+        os.makedirs(folder); os.makedirs(os.path.join(wts, 'j-folder'))
+        for p, text in ((cfg, '[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n'),
+                        (os.path.join(main, 'page.md'), 'one\ntwo\n'), (os.path.join(wts, 'j-folder', 'x'), '')):
+            with open(p, 'w', newline='\n') as f:
+                f.write(text)
+        real_git, claims = git, os.path.join(main, '.git', 'dsport-claims.json')
+
+        def g(*a, cwd=main, check=True, wsl=False):
+            return real_git(*a, cwd=cwd, check=check)
+
+        def put(slug, old='', new=''):
+            with open(os.path.join(folder, slug + '.md'), 'w', newline='\n') as f:
+                f.write(good.format(slug).replace(old, new) if old else good.format(slug))
+
+        def run(*a):
+            said, code = io.StringIO(), ''
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                try:
+                    start(list(a))
+                except SystemExit as e:
+                    code = f'EXIT {e.code}'
+            return said.getvalue() + code
+        mod = {'git': g, 'GITDIR': os.path.join(main, '.git'), 'CLAIMS': claims, 'WT_ROOT': wts, 'need_main': lambda: None,
+               'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
+               'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+        env = {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1', 'CLAUDE_HEADLESS_WORKER': '', worker_run.ENV: ''}
+        with patch.dict(os.environ, env), patch.dict(globals(), mod), \
+                patch.multiple(okf_tasks, REPO=main, TASKS=folder), patch.object(diskspace, 'free', lambda p: 100):
+            g('init', '-q', '-b', 'main')
+            for s, (old, new, _) in bad.items():
+                put(s, old, new)
+            for s in ('i-branch', 'j-folder', 'y-next', 'z-good'):
+                put(s)
+            g('add', '-A'); g('commit', '-q', '-m', 'base'); g('branch', 'task/i-branch')
+            put('k-new')
+            open(os.path.join(main, 'draft.md'), 'w').close()
+            said = run('--dry-run', '--worker')
+            for s, why in {**{s: b[2] for s, b in bad.items()}, **setup}.items():
+                line = next((x for x in said.splitlines() if x.startswith(f'PREFLIGHT {s} refused: ')), '')
+                out.append((f'preflight: {s} passed over, reason named', why in line))
+            out.append(('preflight: the dry run names the first sound task', 'WOULD CLAIM y-next' in said))
+            out.append(('preflight: --task refused, nothing claimed', 'EXIT a-field fails the worker preflight' in
+                        run('--task', 'a-field', '--worker') and not load() and not os.path.exists(os.path.join(wts, 'a-field'))))
+            said = run('--task', 'a-field', '--dry-run')
+            out.append(('preflight: an interactive start is not refused', 'WOULD CLAIM a-field' in said and 'PREFLIGHT' not in said))
+            out.append(('preflight: a worker claims what the dry run named', 'CLAIMED y-next' in run('--worker')))
+            c = load(); c['y-next']['parked'] = 1; save(c)
+            out.append(('preflight: a sound parked claim resumes', 'WOULD RESUME y-next' in run('--dry-run', '--worker')))
+            wt = os.path.join(wts, 'y-next')
+            g('checkout', '-q', '-b', 'other', cwd=wt)
+            said = run('--dry-run', '--worker')
+            out.append(('preflight: a worktree on another branch is passed over', 'is on branch other, not task/y-next' in said
+                        and 'WOULD CLAIM z-good' in said))
+            out.append(('preflight: nor resumed by name', 'EXIT y-next fails the worker preflight' in
+                        run('--task', 'y-next', '--worker') and load()['y-next'].get('parked') == 1))
+            g('checkout', '-q', '--detach', cwd=wt)
+            out.append(('preflight: a detached HEAD (a rebase cut short) resumes', 'WOULD RESUME y-next' in
+                        run('--dry-run', '--worker')))
+            g('checkout', '-q', 'task/y-next', cwd=wt); os.remove(os.path.join(wt, '.okf', 'tasks', 'y-next.md'))
+            out.append(('preflight: a worktree without a task file is passed over', 'no task file and no SESSION.md' in
+                        run('--dry-run', '--worker')))
+            put('z-good', 'size: S', 'size: huge'); g('commit', '-qam', 'break the last one')
+            out.append(('preflight: no sound task left', 'EXIT no free ready task: each one fails' in run('--dry-run', '--worker')))
+    return out
+
+
 def patch_env(run):
     from unittest.mock import patch
     return patch.dict(os.environ, {worker_run.ENV: run})
@@ -1261,7 +1387,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in conflict_checks() + suspend_checks() + missing_checks():
+    for name, ok in conflict_checks() + suspend_checks() + missing_checks() + preflight_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
@@ -1557,7 +1683,7 @@ def worktrees(args):
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
     cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild,
-            'gate': gate, 'worktrees': worktrees,
+            'gate': gate, 'worktrees': worktrees, 'preflight': preflight,
             '--selftest': lambda _: selftest()}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
