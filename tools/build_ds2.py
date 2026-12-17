@@ -47,16 +47,24 @@ MAP_BMP, MAP_FRAME, STONE = 20100, 20120, (44, 24, 220, 146)
 # gflag[442] is set, else bmp 1 (21626), with no border; no GPL ever sets gflag[442] (extract/ds2/gpl, 2026-12-11),
 # so D2RG3D keeps 21626. D2RG32's picture (21350) comes from its one whole-region border in the sub-map table.
 REGION_BMPS = {0x3D: (1,)}
+# the automap pictures 21625/21626 (region 61) and 21650/21651 (region 62) use slots 48..55, which both regions'
+# PALs (and PAL 1000) leave magenta, so DS2 draws magenta blotches there (ds2-automap-magenta-slots). The port
+# repaints them with region 63's red-brown ramp, the nearer of 58's and 63's to the pictures' surrounding colours
+# (user decision, ds2-automap-magenta-repaint, 2026-12-12: mean RGB distance per picture 63 vs 58: 31.8/17.9,
+# 25.2/37.0, 20.4/29.4, 29.6/41.5; pixel-weighted sum 43029 vs 55573)
+RAMP_FROM, RAMP = {0x3D: 0x3F, 0x3E: 0x3F}, range(48, 56)
 
 
-def submap_picture(sub, rid, sm, resource):
+def submap_picture(sub, rid, sm, resource, ramp=None):
     """Give sub-area sub (rgn2area.split_submaps) the DS2 automap picture of its sub-map sm as its minimap.
 
     The canvas is the sub-area's minimap scaled to fit the map window (areasrc.MAP_CONTROL; GemRB places the
     markers by the MOS/area ratio per axis, so any size lines up), filled with DS2's stone; the picture
-    (whole-pixel scale, aspect kept) is centred on the sub-map's rect. Quantized to the region palette.
+    is stretched (nearest) onto the sub-map's rect per axis, so the markers sit as in DS2. Quantized to the region palette.
     DS2 itself draws the picture unscaled, centred in a 186x139 box at (40, 20) of its 265x178 frame, and
     stretches the camera border rect onto the picture per axis to place the party markers (file 0x89939..0x89a9b).
+    ramp (a palette) fills the region's magenta RAMP slots for the picture (RAMP_FROM); quantizing then maps them
+    to the nearest region colour, so the area's own palette (its TIS) stays as stored.
     Returns the BMP id, or None (no picture: the sub-area keeps the map drawn from its tiles)."""
     import numpy as np
     from PIL import Image
@@ -71,6 +79,8 @@ def submap_picture(sub, rid, sm, resource):
     # region's PAL in slots 32..254 (the DOSBox captures' palettes); the pictures use 32..95 and 96..255. The
     # region's magenta (unfilled) slots fall back to PAL 1000 (D2RG3D's 48..55 stay magenta in both)
     pal = [c if r == (252, 0, 252) else r for c, r in zip(pal1000, sub.art['pal'])]
+    if ramp is not None:
+        pal = [ramp[i] if i in RAMP and c == (252, 0, 252) else c for i, c in enumerate(pal)]
     pic = dsimg.decode_upright(resource.get('BMP ', bmp))
     pim = pic.to_image(pal, transparent=0).convert('RGBA')
     stone = dsimg.decode_upright(resource.get('BMP ', MAP_FRAME)).to_image(pal1000, transparent=None) \
@@ -81,23 +91,23 @@ def submap_picture(sub, rid, sm, resource):
     rx, ry, rw, rh = sm.rect                                  # the sub-map's rect in this canvas's pixels
     bx0, by0 = (rx * T - sub.crop[0]) * k, (ry * T - sub.crop[1]) * k
     bw, bh = rw * T * k, rh * T * k
-    f = max(1, int(min(bw / pic.w, bh / pic.h)))              # whole pixels: DS2's art stays crisp
+    f = max(1, int(min(bw / pic.w, bh / pic.h)))              # the stone's whole-pixel scale
     canvas = Image.new('RGB', (cw, ch))
     tile = stone.resize((stone.width * f, stone.height * f), Image.NEAREST)
     for ty in range(0, ch, tile.height):
         for tx in range(0, cw, tile.width):
             canvas.paste(tile, (tx, ty))
-    big = pim.resize((pic.w * f, pic.h * f), Image.NEAREST)
-    px = int(min(max(bx0 + (bw - big.width) / 2, 0), max(cw - big.width, 0)))
-    py = int(min(max(by0 + (bh - big.height) / 2, 0), max(ch - big.height, 0)))
-    canvas.paste(big, (px, py), big)
+    # stretched onto the rect per axis, as DS2 maps the rect onto the picture: the party markers land where DS2
+    # puts them (the art distorts, up to ~1.8x on one axis: D2RG42's 70x181 picture on a 25x36-cell room)
+    big = pim.resize((max(1, round(bw)), max(1, round(bh))), Image.NEAREST)
+    canvas.paste(big, (round(bx0), round(by0)), big)
     ref = Image.new('P', (1, 1))
     ref.putpalette([c for rgb in sub.art['pal'] for c in rgb])
     sub.art['mini'] = np.array(canvas.quantize(palette=ref, dither=Image.Dither.NONE), np.uint8)
     return bmp
 
 
-def region_picture(area, rid, bmps, resource):
+def region_picture(area, rid, bmps, resource, ramp=None):
     """Give region area `area` the DS2 automap picture bmps (sub-map bmp indexes) on the canvas of submap_picture,
     centred on the whole region. Prints and returns the BMP id, or None (the map drawn from the tiles stays)."""
     if not bmps or resource is None:
@@ -105,7 +115,7 @@ def region_picture(area, rid, bmps, resource):
     from region import T
     x0, y0, x1, y1 = area.crop
     whole = SimpleNamespace(rect=(x0 // T, y0 // T, (x1 - x0) // T, (y1 - y0) // T), bmps=bmps)
-    bmp = submap_picture(area, rid, whole, resource)
+    bmp = submap_picture(area, rid, whole, resource, ramp)
     if bmp is not None:
         print(f'  {area.name}: region map picture BMP {bmp}')
     return bmp
@@ -129,17 +139,18 @@ def split_submaps(areas, table=None, resource=None):
         rects = [table[r][i].rect for i in idx]
         covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
         # the region area's own picture: REGION_BMPS, else a border that is the whole region (D2RG32)
+        ramp = areas[RAMP_FROM[r]].art['pal'] if RAMP_FROM.get(r) in areas else None
         bmps = REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
         if all(covers(*rc) for rc in rects):
-            region_picture(area, r, bmps, resource)
+            region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
         subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
         out += subs
         pics = []
         if resource is not None:
             by_name = {rgn2area.submap_name('D2', r, i): table[r][i] for i in idx}
-            pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource)]
-        region_picture(area, r, bmps, resource)            # after the split: the sub-areas cut the tile map
+            pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource, ramp)]
+        region_picture(area, r, bmps, resource, ramp)      # after the split: the sub-areas cut the tile map
         print(f'  {area.name}: {len(subs)} sub-areas, {len(pics)} with a DS2 map picture'
               + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
                  + (' ...' if len(lost) > 8 else '') if lost else ''))
@@ -264,7 +275,7 @@ def extract(regions=None):
         ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
-    itms, nicons = items.convert(g, recs, bino, strref)
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
