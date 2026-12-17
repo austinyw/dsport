@@ -38,4 +38,4 @@ None of the listed items shows a render of a different object, a scenario checks
 - Wyvern Hook (DS's Mace row 20) and Striker (the Club row 18) were typed right: DS icon now, the mace overlay stays as a stand-in in hand. Broken Weapon: DS icon, no overlay.
 - The name rules also fix DS2's Pick, Gloves and Broken Weapon. The other weapons' types and looks are unchanged in both games (survey diff).
 - Proof: `items3d_wrong_gear` (fails on main's game, passes here), DS2 step in `ds2_items3d_icons`.
-- Follow-ups (proposed): [items3d-missing-gear-models](/tasks/items3d-missing-gear-models.md), [items-type-by-base-row](/tasks/items-type-by-base-row.md).
+- Follow-ups (proposed): [items3d-missing-gear-models](/tasks/items3d-missing-gear-models.md), [items-type-by-base-row](/tasks/items-type-by-base-row.md), [session-low-disk-check](/tasks/session-low-disk-check.md) (D: filled up during the DS2 build).

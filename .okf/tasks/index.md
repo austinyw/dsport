@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1169 of 1794 tasks done (+3 done, +3 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1169 of 1795 tasks done (+3 done, +4 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -583,6 +583,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Art: run the softer thri-kreen ControlNet sheets](art-concept-thrikreen-softer-control-run.md) - With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body. (P8, S, from art-concept-thrikreen-softer-control)
 * [Art 3D: gear models for the pick, Wyvern Hook, Striker, gloves and broken weapons](items3d-missing-gear-models.md) - These weapons have no model of their own, so they keep the small DS sprite and, in hand, borrow an axe or mace or show nothing. (P9, M, from items3d-wrong-gear-model)
+* [Tools: check free disk space before a claim or build, and free finished proof copies](session-low-disk-check.md) - Worktrees filled D: to 0 GB and a long DS2 build failed at the end; warn or wait when space is low and delete copies nobody needs. (P4, S, from items3d-wrong-gear-model)
 
 ## Done
 
