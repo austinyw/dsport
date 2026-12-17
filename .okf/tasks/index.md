@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS1** at 61d6bc10: **951** untranslated GPL sites (no change since 39c31bc8); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1164 of 1763 tasks done (+22 done, +20 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1164 of 1763 tasks done (+1 done, +0 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -548,9 +548,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
+### upstream
+* [Upstream: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge.md) - On GemRB master Selectable::IsOverCircle leaves out the left column and top row of a circle-size-1 actor\'s own search-map tile, so clicking its Pos selects nobody. Fails talk_click_serf, talk_click_far_serf and prisoner_free there. (P5, S, from master-dialog-start)
+
 ### other
 * [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
-* [Trace creature clicks that time out on GemRB master](master-creature-click-trace.md) - Trace creature clicks that time out on GemRB master. (P5, M, from master-dialog-start)
 * [TRANSFORM of another object races the response's later actions on the new creature](transform-other-queue-order.md) - A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender's later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))). (P6, M, from transform-queue-order)
 * [Self-TRANSFORM of a multiply placed object still creates behind the response](transform-queue-order-multi.md) - instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender's new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing. (P6, M, from transform-queue-order)
 
