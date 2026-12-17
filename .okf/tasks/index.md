@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bbf61781: **951** untranslated GPL sites (no change since 0e40bcef); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 0e40bcef: **3522** untranslated GPL sites (no change since c21e37d4); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1234 of 1810 tasks done (+68 done, +19 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1235 of 1810 tasks done (+69 done, +19 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -22,7 +22,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
 * [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S)
 * [Cache individual script translations with dependency and side-effect tracking.](translation-script-cache.md) - Cache individual script translations with dependency and side-effect tracking. (P3, L)
-* [Require verifier to assess whether scenarios exercise player-visible behavior.](verifier-behavior-coverage.md) - Require verifier to assess whether scenarios exercise player-visible behavior. (P3, M)
 * [Report task duration, retries, verification results, build time and model usage trends.](worker-performance-report.md) - Report task duration, retries, verification results, build time and model usage trends. (P3, M)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
@@ -976,6 +975,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [User answers 2026-12-06 (d): promote chargen-harness-entry-points and psionics-pk-detonate-break-missile-stop](user-answers-2026-12-06d.md) - The user promoted the two proposals workers filed during the 2026-12-06 triage. (P3, XS)
 * [User answers 2026-12-07: eleven needs-user questions](user-answers-2026-12-07.md) - Record the user's answers to the needs-user list of 2026-12-06: DS2 sub-maps, FLI cinematics, DS2 heal weights, XP share, DS2 portraits, fade underflow, point overrun fold, kb-section-reader, baseline regressions, music ear check, thri-kreen review. (P3, XS)
 * [User answer 2026-12-07: the cyan DS2 faces are jann](user-answers-2026-12-07b.md) - Record the user's answer to ds2-face-portrait-palette: the cyan-skinned DS2 PORT faces are jann and meant to look that way; close it and reject ds2-cyan-faces-apply. (P3, XS)
+* [Require verifier to assess whether scenarios exercise player-visible behavior.](verifier-behavior-coverage.md) - Require verifier to assess whether scenarios exercise player-visible behavior. (P3, M)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
 * [Clicks on the upper part of an object info point do nothing](well-click-dead-zone.md) - D1RG29 well 1250 (info point Obj1250_0, poly y 3969-4137): a click at (3297, 4053) neither moves the party nor starts W1250, while (3297, 4120) works. (P3, S)
 * [Make sure Windows work correctly signs commits](windows-commit-signing.md) - Verify and fix git commit signing for Windows-side sessions (Claude Code on PowerShell CLI and session.py finish on Windows). Claude Code only — do not take in Gemini/Antigravity (WSL). (P3, S)
