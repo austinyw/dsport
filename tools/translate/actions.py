@@ -12,9 +12,9 @@ import rules
 import spells
 
 _REQ = {}
-_reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
-if os.path.exists(_reqf):
-    txt = open(_reqf, encoding='utf-8').read()
+REQUESTS = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
+if os.path.exists(REQUESTS):
+    txt = open(REQUESTS, encoding='utf-8').read()
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
         _REQ[int(m.group(1))] = (m.group(2), m.group(3))
 
