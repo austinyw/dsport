@@ -33,7 +33,7 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
-                stay and a later start resumes it as an orphan. No verdict (a crash, a limit, a malformed report):
+                stay and the next start resumes it. No verdict (a crash, a limit, a malformed report):
                 the verifier alone runs again, up to VERIFY_TRIES runs per resume (verify). Default claude (since 2026-12-05); off: the
                 worker finishes its own task.
                 gemini: the same check by Antigravity (`agy -p` in WSL, its edit and subagent tools denied,
@@ -70,6 +70,7 @@ import mainbuild  # noqa: E402
 import receipt  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
+import worker_run  # noqa: E402
 import worker_status  # noqa: E402
 from worker_result import VERIFY_CHECKS, fields_of  # noqa: E402
 
@@ -248,6 +249,7 @@ def permission_failure(message):
 def stop_for_permission(where, reason):
     _permission_failed.set()
     log(f'{where} INFRA-ERROR: no further launches in this supervisor. {reason[:400]}')
+_run = threading.local()                # .path: the record of the run this worker thread is in (worker_run.py)
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 
 
@@ -338,8 +340,46 @@ def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
         t.join()
 
 
+def current_run():
+    return getattr(_run, 'path', None)
+
+
+def run_claims():
+    """Slugs of the claims that name this thread's run."""
+    try:
+        with open(os.path.join(MAIN, '.git', 'dsport-claims.json'), encoding='utf-8') as f:
+            return [s for s, c in json.load(f).items() if current_run() and c.get('run') == current_run()]
+    except (OSError, ValueError):
+        return []
+
+
+def session_started(p):
+    """Note session process P in the run's record."""
+    if current_run():
+        try:
+            worker_run.session(current_run(), p.pid)
+        except OSError as e:
+            log(f'RUN-RECORD-ERROR {current_run()}: {e}')
+
+
+def kill_left_jobs(p):
+    """Kill the builds, suites and renders the ended session P left running in a worktree it still holds, so they do
+    not write into it beside the next session. P's handle is still open, so its pid cannot name another process."""
+    if os.name != 'nt' or not run_claims():
+        return
+    try:
+        for pid in sorted(long_jobs(p.pid, process_table())):
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True)
+            log(f'killed pid {pid} (a build, suite or render the ended session pid {p.pid} left running)')
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f'LEFT-JOBS-ERROR session pid {p.pid}: {e}')
+
+
 def child_env(role='worker'):
     env = dict(os.environ)
+    env.pop(worker_run.ENV, None)
+    if current_run():
+        env[worker_run.ENV] = current_run()     # session.py start stores it in the claim
     env['CLAUDE_WORKER_MAX_TURNS'] = str(MAX_TURNS)   # claude_guard.py warns as the session nears the cap
     env['CLAUDE_WORKER_ROLE'] = role
     for k in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'):
@@ -530,6 +570,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
+        session_started(p)
         _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
@@ -548,6 +589,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             done.set()
             with _lock:
                 _procs.discard(p)
+            kill_left_jobs(p)
     return p.returncode
 
 
@@ -572,6 +614,7 @@ def launch_gemini(prompt, out, cwd):
     with open(out, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(['wsl.exe', '-e', 'bash', '-lc', cmd], cwd=cwd, stdin=subprocess.PIPE, stdout=f,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        session_started(p)
         _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
@@ -672,7 +715,28 @@ def stop_for_budget(wid, slug, used, cap, role):
     return True
 
 
-def run_session(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
+def run_session(wid, *args, **kw):
+    """run_task under a run record: a claim still held when it returns (or when this supervisor dies) is free for
+    the next `session.py start` at once, its worktree as the session left it."""
+    _run.path = os.path.join(LOGS, 'runs', f'{os.getpid()}-w{wid}-{time.time_ns()}.json')
+    limited = False
+    try:
+        worker_run.begin(_run.path)
+        got = run_task(wid, *args, **kw)
+        limited = got[2]
+        return got
+    finally:
+        held = run_claims()
+        try:
+            worker_run.end(_run.path, bool(held), limited)
+            if held:
+                log(f'w{wid} RELEASED {", ".join(held)}: claim and worktree kept, the next start may resume it now')
+        except OSError as e:
+            log(f'w{wid} RUN-RECORD-ERROR {_run.path}: {e}')
+        _run.path = None
+
+
+def run_task(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
     """One worker session (and its verifier). SLUG: the task the dry run named, when TASK does not fix one."""
     slug, full = task or slug, budget
     if verifier and not task and slug and verify_pending(slug) and adopt(slug, claim_of(slug)):
@@ -1038,7 +1102,7 @@ def require_checks(verdict, fields):
 def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
     """Run one fresh verifier session in SLUG's worktree WT. Pass (held to its checklist by require_checks):
     session.py finish merges it. Fail (or finish refusing): the reasons go into the task file (open, or needs-user
-    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return
+    after VERIFY_FAILS) and the worktree and claim stay, so the next start resumes it. Return
     True after a judgement, False when something failed that another run would not mend, 'retry' when the run
     ended without an accepted verdict and 'limited' when the 5-hour limit rejected it."""
     full = budget
@@ -1149,6 +1213,8 @@ def adopt(slug, seen):
             claims = session.load(prune_missing=False)
             if not seen or claims.get(slug) != seen:
                 return None
+            if current_run():
+                worker_run.take(claims[slug], current_run())
             claims[slug]['adopted'] = time.time()
             session.save(claims)
             return claims[slug]
@@ -1631,6 +1697,7 @@ def selftest():
             assert go() == (True, False, False) and caps[5:] == [('worker', 10), ('verifier', 10)], caps
             assert merged == ['fail'] * 3, merged
     selftest_retry(good)
+    selftest_interrupted()
     print('workers.py selftest: ok')
 
 
@@ -1699,6 +1766,7 @@ def selftest_retry(report):
             assert '0 of 3' in ' '.join(logs) and '1 of 3' in ' '.join(logs), logs
             assert go('turns') == (False, 1, 1, [], False) and not verify_pending('t'), logs
             assert go('crash', 'crash', 'crash') == (False, 1, 3, [1, 15], False) and verify_pending('t'), logs
+            assert worker_run.interrupted(claim_of('t')) and 'RELEASED t' in logs[-1], logs  # free without an idle wait
             assert go('ok') == (True, 0, 1, [], True) and 'VERIFY-RESUME' in logs[0], logs   # no worker session
             assert 'adopted' in claim_of('t') and not verify_pending('t')
             assert go('stop') == (True, 1, 1, [1], False) and verify_pending('t'), logs
@@ -1711,6 +1779,42 @@ def selftest_retry(report):
             assert adopt('t', dict(seen, adopted=5)) is None and claim_of('t') == seen      # taken over
     with patch.dict(globals(), adopt=lambda s, c: c and c - 1, nap=lambda s: False):
         assert hold_claim('t', 9, 0) and not hold_claim('t', 3, time.time() + 60)
+
+
+def selftest_interrupted():
+    """worker-interrupted-claim-recovery: a real session process that claims a task and dies: while it runs the claim
+    is held, the build it left is killed, and the claim is free as soon as run_session returns."""
+    import tempfile
+    from unittest.mock import patch
+    if os.name != 'nt':
+        return
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        os.makedirs(os.path.join(tmp, '.git'))
+        claims, job = os.path.join(tmp, '.git', 'dsport-claims.json'), os.path.join(tmp, 'harness.py')
+        with open(job, 'w') as f:
+            f.write('import time; time.sleep(120)')
+        body = ('import json, os, subprocess, sys, time; sys.stdin.read(); sys.path.insert(0, sys.argv[1]); '
+                'import worker_run; run = os.environ["DS_WORKER_RUN"]; p = subprocess.Popen([sys.executable, sys.argv[3]]); '
+                'c = {"run": run, "worktree": sys.argv[1], "started": 1, "held": not worker_run.gone(run), "job": p.pid}; '
+                'json.dump({"t": c}, open(sys.argv[2], "w")); time.sleep(1); os._exit(3)')
+        real, logs = subprocess.Popen, []
+
+        def popen(cmd, **kw):
+            if cmd[0] == 'fake-claude':         # the base interpreter: a venv python.exe is a launcher with a child
+                cmd = [getattr(sys, '_base_executable', sys.executable), '-c', body,
+                       os.path.dirname(os.path.abspath(__file__)), claims, job]
+                kw['cwd'] = tmp
+            return real(cmd, **kw)
+        with patch.dict(globals(), MAIN=tmp, LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append), \
+                patch.object(subprocess, 'Popen', popen):
+            assert run_session(1, 'fake-claude', None, MODEL, 10) == (False, False, False), logs
+            c = claim_of('t')
+            assert c['held'] and worker_run.interrupted(c) and 'RELEASED t' in logs[-1], (c, logs)
+            assert worker_run.created(c['job']) == 0 and 'left running' in ' '.join(logs), logs
+            os.remove(claims)
+            with patch.dict(globals(), launch=lambda c, p, out, *a, **k: open(out, 'w').close() or 1):
+                run_session(1, 'fake-claude', None, MODEL, 10)
+            assert 'RELEASED' not in logs[-1] and len(os.listdir(os.path.join(tmp, 'runs'))) == 1, logs
 
 
 def main(args):
@@ -1798,7 +1902,7 @@ def main(args):
         with _lock:
             for p in _procs:
                 p.kill()
-        log('interrupted: running sessions killed (their claims are adopted later as orphans)')
+        log('interrupted: running sessions killed (the next start resumes their claims)')
     _board.close()
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     if _permission_failed.is_set():
