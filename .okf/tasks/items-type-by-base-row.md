@@ -3,12 +3,13 @@ type: task
 title: 'Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type'
 description: 'items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords.'
 status: draft
-task_state: open
+task_state: done
+verify: [items_base_row_type, ds2_items_base_row_type, items3d_wrong_gear, ds2_items3d_icons, thrown_weapon_chatkcha, ds2_thrown_weapon_dart]
 parent: items3d-wrong-gear-model
 priority: 6
 size: S
 depends_on: [/tasks/items3d-wrong-gear-model.md]
-touches: [tools/items.py]
+touches: [tools/items.py, tools/actors.py, tools/rules.py]
 tags: [items, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +31,11 @@ generated:
 
 ## Done when
 None of the listed items has a type or render of a different weapon, a scenario for each game checks them, and the gate passes.
+
+## Result (2026-12-17)
+- `item_type` decides blades by the base row: dice reaching 8 are a long sword (El's Drinker of both games, Hornblade, Life Stealer, Magic Weapon, Bloodletter, and Magma blade, which the task did not list), 1d4 stays a short sword. A missile row is a sling if blunt, thrown if it has the thrown bit or is not two-handed (Javelin, Chatchka), else a bow. DS2's thrown Daggers are daggers; Trikal and Lotulis are polearms; the Rock is a blunt weapon.
+- DS icon, no overlay: javelins, darts, nets, Rock. DS icon, stand-in overlay: Lotulis (halberd) and Life Stealer (sword; DS2 draws a scourge, but its row is the Longsword's). The Trikal takes the halberd render.
+- Darts DI00703/732 and Nets DI00708/735 have no OJFF record, so no DS icon was linked: `items.DS2_SPRITES` names their BMP. The match (2086, 2311, 2085) is read off the sprites' look and place in the series, not off a record.
+- Found on the way: the quantity of missile weapons without row flag 0x02 is an effect id, so it no longer becomes a stack or a creature's count (Net 137, +1 Chatchka 199, DS1 +1 Chatkcha 121). `thrown_weapon_chatkcha` used a stack of 5 and now throws one.
+- A before/after survey of all items of both games shows only these types changing (28 items: 2 DS1, 26 DS2). Proficiency texts in `rules.py` follow the types.
+- Follow-ups (proposed): [missile-item-effect-ids](/tasks/missile-item-effect-ids.md), [items3d-missing-gear-models-ds2](/tasks/items3d-missing-gear-models-ds2.md).

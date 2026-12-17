@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bbf61781: **951** untranslated GPL sites (no change since 0e40bcef); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at c8f86679: **3520** untranslated GPL sites (-2 since 0e40bcef); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1236 of 1811 tasks done (+70 done, +20 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1237 of 1813 tasks done (+71 done, +22 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -74,7 +74,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 gap: GPL 210 ranger-level experience roll (class-slot BITSNOOPs)](gap-ranger-tracking-award.md) - GPL 210@0x05fd-0x0742 tests obj_special(0x26).17 and the class slots .71.35-37 with mask 512 (ranger), then awards (level bonus + Wis) x 75 XP on a d20; 4 BITSNOOP sites still assumed true. (P6, S)
 * [DS1 translation gap: SETRECORD of field 67 (2 sites)](gap-setrecord-field67.md) - SETRECORD (obj 89).67 = 1 after CLONE (GPL 147@0x0137) and (obj 1234).67 = 0 on a lock (GPL 137@0x0acc): HP on a creature, unknown on an item record. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
-* [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [Psionics: Animal Affinity / Body Weaponry dice through FistStat and fistweap.2da](psionics-fist-stat-route.md) - The opcode 143 fist item is undone by every SetPlayerStat (SetupFist); try making SetupFist itself pick the power's 1d10 / 2d4 fist: gemrb.ini FistStat names a stat DSPsionics.py sets while the power is up, and a darksun fistweap.2da row per power. (P6, M)
 * [DS1: RAND with a comparison as its argument (5 sites)](rand-comparison-argument.md) - Find how DSUN.EXE evaluates `ACCUM <= RAND(4 > 2)` (the disassembler puts the comparison inside RAND) and translate the 5 sites left as "condition on command RAND". (P6, S)
@@ -518,6 +517,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [Art 3D: gear models for the javelin, darts, net, rock, Lotulis and the scourge Life Stealer (DS2)](items3d-missing-gear-models-ds2.md) - These DS2 weapons have no gear model, so they keep the small DS sprite and, in hand, show nothing or borrow a halberd or sword. (P9, M, from items-type-by-base-row)
+* [Items: the net and the magic thrown weapons have no special effect](missile-item-effect-ids.md) - The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown. (P8, M, from items-type-by-base-row)
 
 ## Done
 
@@ -1460,6 +1467,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: name the host libraries a Linux GemRB AppImage lacks](installer-gemrb-linux-host-libs.md) - After fetching or finding the AppImage, run ldd on usr/bin/gemrb and tell the player which host libraries (libasound.so.2, libjack.so.0) to install, instead of the game failing at launch. (P6, S)
 * [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Item info window on the paper pop-up](item-info-paper-frame.md) - Dress GemRB item info window (GUIINV window 5, InventoryCommon.UpdateItemDisplay) in the paper pop-up art DSPAPI / DSPAP pieces, as DS2 item pop-up (capture 019), in both games. (P6, M)
+* [Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type](items-type-by-base-row.md) - items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords. (P6, S)
 * [Art 3D: items rendered with the wrong gear model (gloves as maces, picks as swords)](items3d-wrong-gear-model.md) - Some DS1 items take a gear render that is a different kind of object: two gloves show a mace, picks and an axe show a shortsword, a hook and a rod show a mace. (P6, S)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
