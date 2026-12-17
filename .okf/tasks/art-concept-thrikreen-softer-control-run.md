@@ -3,7 +3,7 @@ type: task
 title: 'Art: run the softer thri-kreen ControlNet sheets'
 description: 'With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: art-concept-thrikreen-softer-control
