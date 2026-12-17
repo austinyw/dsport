@@ -3,7 +3,7 @@ type: task
 title: 'Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5'
 description: 'A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: installer-launchers-real-check
 priority: 2
 size: M

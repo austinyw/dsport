@@ -6,8 +6,8 @@ usage: install.py [--game ds1|ds2 | --skip ds1|ds2] [--source "<game dir>"] [--g
                   [--voices <zip>]
 
 A player runs it with no path options: the games are found (gamedirs.detect: GOG registry and default folders, then
-every Steam library), GemRB is found or fetched, the game goes to the per-user folder (paths.user_data_dir()) and a
-desktop / Start-menu shortcut is made (shortcut.py). Running it again updates the game in place; the saves
+every Steam library), GemRB is found (or fetched, once a release is new enough), the game goes to the per-user
+folder (paths.user_data_dir()) and a desktop / Start-menu shortcut is made (shortcut.py). Running it again updates the game in place; the saves
 (<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
 defaults and no shortcut is made unless --shortcut.
 
@@ -20,13 +20,15 @@ defaults and no shortcut is made unless --shortcut.
 --source   the --game install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG /
            games\Dark Sun 2 or the "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN / GAME\RAVAGER
            is used). Default: detected (gamedirs.detect); --ds2 / --ds1 too
---gemrb    a stock GemRB install, at least gemrb_fetch.MIN_GEMRB; nothing is written into it. The Windows zip folder
-           (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
+--gemrb    a GemRB install, at least gemrb_fetch.MIN_GEMRB or a newer source build (gemrb_fetch.new_enough); nothing
+           is written into it. The Windows zip folder (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
            share/gemrb), an unpacked Linux AppImage (the squashfs-root folder: AppRun, usr/) or the macOS
            gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
            Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
-           /Applications, a GemRB AppImage in ~/Applications or ~/Downloads, unpacked once), else the official GemRB release downloaded, checked against its pinned SHA-256 and
-           unpacked into the per-user folder (paths.user_data_dir()/gemrb/<version>)
+           /Applications, a GemRB AppImage in ~/Applications or ~/Downloads, unpacked once), else the official release
+           gemrb_fetch.RELEASE downloaded, checked against its pinned SHA-256 and unpacked into the per-user folder
+           (paths.user_data_dir()/gemrb/<version>). RELEASE is None until GemRB 0.9.6 is out: the install then stops
+           and says to pass --gemrb
 --no-fetch never download GemRB: without one found, say where to get it
 --gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
 --ds2      with --game ds1: optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its
