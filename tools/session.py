@@ -1,7 +1,7 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
-  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--worker] [--dry-run]
+  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini|codex] [--worker] [--dry-run]
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
@@ -13,7 +13,7 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
-                     Antigravity). Tasks tagged `needs-quiet` (no other GemRB may run) are never taken by an
+                     Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
   session.py gate [SLUG] [--build]   IN THE WORKTREE, before finish: run `harness.py --gate SLUG [--ds2]` for
@@ -243,11 +243,13 @@ def need_main():
 
 
 def agent(opts):
-    """The calling harness: 'claude' (Claude Code), 'gemini' (Antigravity) or None (unknown: no task is skipped)."""
+    """Identify the caller. An explicit selection wins over inherited environment markers."""
     if opts.get('--agent'):
         return opts['--agent']
     if os.environ.get('CLAUDECODE'):
         return 'claude'
+    if os.environ.get('CODEX_THREAD_ID'):
+        return 'codex'
     if 'ANTIGRAVITY_AGENT' in os.environ or _launched_from_wsl():
         return 'gemini'
     return None
@@ -300,7 +302,7 @@ def set_in_progress(wt, slug):
 
 def start(args):
     opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
-                    choices={'--agent': ('claude', 'gemini')})
+                    choices={'--agent': ('claude', 'gemini', 'codex')})
     if '--task' in opts and '--new' in opts:
         usage('--task and --new exclude each other')
     dry = '--dry-run' in opts
@@ -767,7 +769,15 @@ def task_state_gate(slug, c):
 
 
 def selftest():
+    from unittest.mock import patch
     fails = []
+    with patch.dict(os.environ, {'CODEX_THREAD_ID': 'test'}, clear=True):
+        if agent({}) != 'codex' or agent({'--agent': 'gemini'}) != 'gemini':
+            fails.append('Codex detection and override')
+    for reserved in ('claude', 'gemini'):
+        with patch.dict(os.environ, {}, clear=True):
+            if agent({'--agent': 'codex'}) in (None, reserved):
+                fails.append('Codex exclusion for ' + reserved)
 
     def expect(name, text, ok, has=''):
         p = task_state_problem(text, 't')
