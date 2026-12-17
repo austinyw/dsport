@@ -3,7 +3,7 @@ type: task
 title: 'Enforce project command safeguards in Codex'
 description: 'Enforce project command safeguards in Codex for dsport.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: [/tasks/codex-harness-notes.md]
@@ -15,4 +15,4 @@ generated:
   at: 2026-12-16T20:00:00Z
 ---
 
-Done when enforce project command safeguards in Codex is covered by a documented check.
+**Result** JSON parsed and adapter selftest allowed status and denied directory change, unsigned commit and visible game commands. Hook trust is per client.
