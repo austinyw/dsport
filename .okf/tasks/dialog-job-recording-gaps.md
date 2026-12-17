@@ -3,7 +3,7 @@ type: task
 title: 'Close the shared-state gaps in the dialog worker log'
 description: 'toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked.'
 status: draft
-task_state: proposed
+task_state: open
 parent: translation-incremental-cache-design
 priority: 2
 size: M

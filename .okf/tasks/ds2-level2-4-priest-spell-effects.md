@@ -49,3 +49,5 @@ Resolved 2026-12-17: merged main, kept both pitfalls entries.
 ### Finish refusal 2 (2026-12-17)
 
 Reason: REFUSED conflict .okf/project/pitfalls.md REFUSED conflict .okf/tasks/index.md ds2-level2-4-priest-spell-effects: merge conflict in .okf/project/pitfalls.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved 2026-12-17: merged main at c8f86679. The clash was only line endings beside this task's new pitfalls entry; both sides kept. Still to do: rebuild (main changed `tools/translate`), gate, finish.

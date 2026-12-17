@@ -3,7 +3,7 @@ type: task
 title: 'Tools: check free disk space before a claim or build, and free finished proof copies'
 description: 'Worktrees filled D: to 0 GB and a long DS2 build failed at the end; warn or wait when space is low and delete copies nobody needs.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: items3d-wrong-gear-model
 priority: 4
 size: S
@@ -26,3 +26,5 @@ generated:
 
 ## Done when
 A selftest covers the low-space refusal and the cleanup, and a worktree no longer keeps its proof copy after the gate.
+
+**Rejected (2026-12-17):** folded into [build-disk-space-preflight](/tasks/build-disk-space-preflight.md) (user), which now covers the claim check, the worktree list and the cleanup.

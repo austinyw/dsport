@@ -3,7 +3,7 @@ type: task
 title: 'Art: run the softer thri-kreen ControlNet sheets'
 description: 'With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 parent: art-concept-thrikreen-softer-control
@@ -32,3 +32,10 @@ generated:
 
 ## Done when
 A sheet with four arms front and back and an organic body (no tube segments) exists, or the record says at which setting the arms are lost.
+
+## Result (2026-12-17)
+Done: 12 sheets made (9-11 s each where timed) in `work/review/art-concept-sheets/`, looked at by eye.
+- **Arms**: four arms front and back in all 12, so they are not lost at any setting tried; the lowest was strength 0.4. The side view is worse than at 0.7 full length: seed 18071995 reaches forward with an extra hand or arm at every setting.
+- **Mannequin look**: not gone in any sheet. Tube limbs and segment joints stay everywhere; 0.4 softens hands and feet only. Ending the control at 0.55 or 0.6 gives almost the same picture. The ball abdomen stays on seed 18071995; seed 1066 grows a thin tail at 0.7 with an early end.
+- **Text**: seed 424242 still draws a fake caption (lower right) at every setting, and seed 1066 a fake signature at 0.4 and 0.5, despite the negative prompt.
+- **So**: softer control does not give an organic body from this blockout. The browser-Gemini turnarounds `art/turnaround_sheets/ds1_00291_thrikreen_stocky.jpg` and `_slim.jpg` already have four arms and a chitin body in four views; use one of those for image-to-mesh instead.

@@ -3,7 +3,7 @@ type: task
 title: 'Put requests.toml in the build stamp'
 description: 'translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh.'
 status: draft
-task_state: proposed
+task_state: open
 parent: translation-incremental-cache-design
 priority: 3
 size: S

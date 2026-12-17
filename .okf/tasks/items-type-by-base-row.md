@@ -3,7 +3,7 @@ type: task
 title: 'Items: named long swords and DS2 javelins, chatchkas, nets get the wrong weapon type'
 description: 'items.item_type guesses from the name, so DS2 javelins and chatchkas become bows, nets become chatkchas, and named long swords count as short swords.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items3d-wrong-gear-model
 priority: 6
 size: S
