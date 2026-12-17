@@ -4,8 +4,7 @@ import json, os, sys
 ONLY = [t for t in os.environ.get('ONLY', '').split(',') if t]   # debug: only these phases, written to build/
 
 HELPERS = r'''import GemRB, DSHarness
-START = None   # set per game below
-COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK', 'DSTCST', 'DSTWND')
+COUNTERS = ('DSTINT', 'DSTSHT', 'DSTHRD', 'DSTPOT', 'DSTHLP', 'DSTARC', 'DSTGRD', 'DSTWST', 'DSTSPR', 'DSTATK', 'DSTCST', 'DSTWND')
 def _names():
     out, miss, gid = {}, 0, 10000
     while miss < 400:
@@ -32,11 +31,11 @@ def _clear():
             GemRB.ExecuteString('DestroySelf()', gid)
 def _phase(level):
     _clear()
-    # creatures are made next to Player1: Player1 back to the start (DS1), the other PCs beside it (fights move them)
-    if START:
-        GemRB.ExecuteString('ActionOverride("%s",JumpToPoint([%d.%d]))' % ((GemRB.GetPlayerName(1, 2),) + START))
-    for pc in range(2, GemRB.GetPartySize() + 1):
-        GemRB.ExecuteString('ActionOverride("%s",JumpToObject(Player1))' % GemRB.GetPlayerName(pc, 2))
+    # creatures are made next to Player1: every PC back to where the scenario began (fights move them)
+    for pc in range(1, GemRB.GetPartySize() + 1):
+        pos = GemRB.GetGameVar('DSTP%d' % pc)      # (y << 16) | x, saved by the helpers step
+        assert pos, ('no start position', pc)
+        GemRB.ExecuteString('ActionOverride("%s",JumpToPoint([%d.%d]))' % (GemRB.GetPlayerName(pc, 2), pos & 0xFFFF, pos >> 16))
     GemRB.SetVar('Difficulty Level', level)
     for pc in range(1, GemRB.GetPartySize() + 1):
         # a Hold/Fear/Blind cast in an earlier phase: a held Player1 never runs the creation queued on it
@@ -68,15 +67,22 @@ def _new(neutral=''):     # neutral: a script name that stays neutral for now
     print('DSHARNESS made', [(g, names[g]) for g in new])
     DSHarness._G = new
     return new
+def _held(gid, res):     # how many of the item the creature carries
+    return sum(((GemRB.GetSlotItem(gid, s) or {}).get('ItemResRef', '').upper() == res) for s in GemRB.GetSlots(gid, 0x8000))
 def _show(tag):
     n = {v: GemRB.GetGameVar(v) for v in COUNTERS}
     print('DSHARNESS equipped', [(g, GemRB.GetEquippedQuickSlot(g), GemRB.GetEquippedAmmunition(g)) for g in DSHarness._G])
     print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n)
     return n
 DSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _phase, _mk, _new, _show
-DSHarness._clear, DSHarness._used = _clear, set()
+DSHarness._clear, DSHarness._used, DSHarness._held = _clear, set(), _held
+for pc in range(1, GemRB.GetPartySize() + 1):
+    GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTP%d","",Myself)' % pc, pc)
 _clear()
 print('DSHARNESS party', sorted(PARTY))'''
+
+
+LOW_HP = 200         # of 999: below tactic 9's 35 %
 
 
 def py(code, label=None, time=None):
@@ -88,10 +94,11 @@ def py(code, label=None, time=None):
     return s
 
 
-def pair(tag, level, made, post, counter, wait, label, extra='', cue=None):
+def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
     in creation order; the counter is 0 at Balanced and above 0 at `level`. cue (trigger, name): the made `name` stays
-    neutral until the trigger holds, then turns hostile."""
+    neutral until the trigger holds, then turns hostile. extra / kept: more checks at `level` / at Balanced; settle: ms
+    between the counter and the checks at `level`."""
     if ONLY and tag not in ONLY:
         return []
     lv = {3: 'Hard', 4: 'Hideous'}[level]
@@ -106,10 +113,11 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None):
                    f"[g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() == '{cue[1]}'][0])", time=time)]
     clear = [py("DSHarness._clear()", time=250)] * 6      # each pass removes one of several copies in an attack (5 at most)
     return [*clear, py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
-            py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n",
+            py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n{kept}",
                f'Balanced: {tag}: {counter} stays 0'),
             *clear, py(f"DSHarness._phase({level})", time=500), py(mk, time=2500), *run(300),
             {'until': f'GlobalGT("{counter}","GLOBAL",0)', 'timeout': wait + 4000},
+            *([{'wait': settle}] if settle else []),
             py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label)]
 
 
@@ -121,8 +129,8 @@ def scenario(game):
     gspell = 'DSSP064'      # guard: casting speed 5, cast at the nearest PC (DS1's has a short range)
     missile = 'DSSP064'     # a level-5 spell: casting speed 5, the longest casting stance
     bow, arrows = 'DI00700', 'DI00701'   # DS2 only (see the archer pair)
-    helpers = HELPERS.replace('START = None', 'START = ' + repr(None if ds2 else (1704, 408)))
-    steps = [{'wait': 1000}, py(helpers[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
+    heal = 'DI31930' if ds2 else 'DI31021'      # DS2's Heal potion, DS1's Pear (Cure Serious Wounds)
+    steps = [{'wait': 1000}, py(HELPERS[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
                                 1500)]
     # arrows in the first quiver row, the bow in the first weapon row (rows: GemRB.GetSlots; CreateItem equips),
     # then EquipRanged (queued first, before _new's ChangeEnemyAlly)
@@ -137,7 +145,16 @@ def scenario(game):
                   "\nassert n['DSTSHT'] > 0, n")
     steps += pair('helpless', 4, [(melee, '40.0')], 'GemRB.SetPlayerStat(2, 58, 1)',
                   'DSTHLP', 6000, 'Hideous: the monster attacks the held Player2 (tactic 10)')
-    if ds2:     # DS1 has no ranged weapon a script can equip: its arrows convert with no ability (ds1-arrows-ability)
+    # the carried item is the scenario's (which enemies carry one is difficulty-hideous-enemy-fruit's)
+    steps += pair('heal item', 4, [(melee, '40.0')],
+                  f"GemRB.CreateItem(G[0], '{heal}')\nassert DSHarness._held(G[0], '{heal}') == 1\n"
+                  f"GemRB.SetPlayerStat(G[0], 0, {LOW_HP})",
+                  'DSTPOT', 6000, 'Hideous: the monster at 20 % HP uses its healing item and is healed (tactic 9)',
+                  f"\nG = DSHarness._G\nhp = GemRB.GetPlayerStat(G[0], 0, 1)\nprint('DSHARNESS healed to', hp)\n"
+                  f"assert n['DSTPOT'] == 1 and DSHarness._held(G[0], '{heal}') == 0 and hp > {LOW_HP}, (n, hp)",
+                  kept=f"\nG = DSHarness._G\nhp = GemRB.GetPlayerStat(G[0], 0, 1)\nprint('DSHARNESS kept, HP', hp)\n"
+                       f"assert DSHarness._held(G[0], '{heal}') == 1 and hp <= {LOW_HP}, hp", settle=500)
+    if ds2:     # the DS1 phase is difficulty-tactic-11-ds1-archer's
         steps += pair('archer', 3, [(melee, '40.0')], archer, 'DSTARC', 6000,
                       'Hard: the archer steps back from the enemy next to it (tactic 11)')
     # no casters in the party (IE_CLASS 232 = fighter; DS2's Player1 is class 53, a caster multiclass): Hideous tactic 5
@@ -186,7 +203,8 @@ for i in range(8):
     return out
 
 
-TACTIC = {'DSTINT': '7, attack a casting PC', 'DSTHRD': '8, answer a shout', 'DSTHLP': '10, attack a held PC',
+TACTIC = {'DSTINT': '7, attack a casting PC', 'DSTHRD': '8, answer a shout', 'DSTPOT': '9, use a heal item',
+          'DSTHLP': '10, attack a held PC',
           'DSTARC': '11, archers step back', 'DSTGRD': '12, guard a casting ally',
           'DSTWST': '13, no Hold at a held PC', 'DSTSPR': '14, spread out'}
 ABOUT = {
@@ -195,15 +213,15 @@ ABOUT = {
             "once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous "
             "4), where it counts. 7 DSTINT: every PC casts Magic Missile (SpellNoDecRES) with an Animated Statue "
             "(D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; one 400 px off with visual "
-            "range 0 sees no one, hears it and answers. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four "
+            "range 0 sees no one, hears it and answers. 9 DSTPOT: a statue at 200 of 999 HP carries a Pear (DI31021, Cure Serious "
+            "Wounds): at Hideous it eats it (gone, HP up), at Balanced it keeps it. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four "
             "statues around Player1, a fifth 250 px off; the other PCs made fighters (IE_CLASS) so Hideous tactic 5 "
             "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue "
             "140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
-            "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase: DS1 arrows convert with no "
-            "ability, so no DS1 ranged weapon can be equipped (ds1-arrows-ability); tactic 9 (heal item) waits for "
-            "difficulty-hideous-enemy-fruit."),
+            "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase here (accepted by "
+            "the user, 2026-12-17): difficulty-tactic-11-ds1-archer adds it."),
     'ds2': ("DS2's DSCOMBAT has the same tactics (task difficulty-smarter-enemies-more-build): the steps of "
-            "difficulty_tactics_more in DS2's start area with DS2 creatures (melee D1C00136, Hold Monster caster D1C00160), plus "
+            "difficulty_tactics_more in DS2's start area with DS2 creatures (melee D1C00136; 9: the Heal potion DI31930; Hold Monster caster D1C00160), plus "
             "11 DSTARC: the melee creature given a bow (DI00700) and arrows (DI00701) and EquipRanged."),
 }
 for g in sys.argv[1:]:

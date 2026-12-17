@@ -313,8 +313,8 @@ SIDES = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]', '[GOODCUTOFF]'),
 #   8 call for help (Hard, Hideous): the first time a creature sees an enemy it shouts (Shout(SHOUT_ID), GemRB's
 #     fixed hearing radius); one of its side that hears it and sees no enemy walks to the shouter.
 #   9 heal item (Hideous): below POTION_PCT % HP, a creature carrying one of HEAL_ITEMS uses it on itself, once.
-#     No port item heals on use yet (DS potions and fruit convert with no ability): HEAL_ITEMS stays empty until
-#     difficulty-hideous-enemy-fruit makes them.
+#     The flag and the counter come after the use: UseItem waits while the creature's last cast or item use still
+#     fills its round (AuraPolluted), and a block that interrupts the wait must not cost it the item.
 #   10 finish the helpless (Hideous): an enemy asleep, stunned, helpless or held (StateCheck HELPLESS_STATES, stat
 #     IE_HELD) is the target before tactic 1's wounded.
 #   11 archers keep range (Hard, Hideous): with a ranged weapon equipped (IsWeaponRanged) and an enemy within
@@ -331,7 +331,10 @@ INTERRUPT_REACH = 12                        # about 4 DS cells
 CAST_STANCE = 2                             # IE_ANI_CAST (CharAnimations.h): the stance during the casting time
 SHOUT_ID = 77                               # Heard() id of tactic 8 (no other script shouts)
 POTION_PCT = 35
-HEAL_ITEMS = {'ds1': (), 'ds2': ()}         # heal-on-use item resrefs (none yet, see tactic 9)
+# items.heal_item's fruit and potions, strongest first (--selftest compares them with the item records):
+# DS1 Pears (Cure Serious, Cure Light); DS2 Heal potion, Cure Critical potion and fruit, Cure Serious potion and fruit, Cure Light potion and fruit
+HEAL_ITEMS = {'ds1': ('DI31021', 'DI31030'),
+              'ds2': ('DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
 HELPLESS_STATES = 0x29                      # STATE_SLEEP | STATE_STUNNED | STATE_HELPLESS (ie_stats.h)
 IE_HELD = 58                                # stats: set by Hold (opcodes 175, 185), not a state bit
 ARCHER_WAIT = 6
@@ -409,8 +412,8 @@ def potion_blocks(game):
     """Tactic 9: once, below POTION_PCT % HP, use a carried heal item on itself."""
     return [block([HIDEOUS, SEE_ENEMY, 'Global("DSPOT","LOCALS",0)', f'HPPercentLT(Myself,{POTION_PCT})',
                    f'HasItem("{r}",Myself)'],
-                  ['SetGlobal("DSPOT","LOCALS",1)', 'IncrementGlobal("DSTPOT","GLOBAL",1)', 'StopMoving()',
-                   f'UseItem("{r}",Myself)']) for r in HEAL_ITEMS[game]]
+                  ['StopMoving()', f'UseItem("{r}",Myself)', 'SetGlobal("DSPOT","LOCALS",1)',
+                   'IncrementGlobal("DSTPOT","GLOBAL",1)']) for r in HEAL_ITEMS[game]]
 
 
 def archer_blocks(gate):
@@ -829,6 +832,9 @@ def compare(game, sets, rng, n=40000):
 
 
 def selftest():
+    import items      # here: it needs numpy and the 3D modules, the generator does not
+    import json
+    import paths
     rng = random.Random(1)
     # Celgor's set 1 (Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) in the script's order
     compare('ds1', ([28, 46, 59, 9, 19], [9, 19], [73, 96, 98], [98], [87, 79]), rng)
@@ -901,14 +907,22 @@ def selftest():
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
-        # tactic 9 with a stand-in heal item: one gated block; tactic 13: each wasted spell is castable
+        # tactic 13: each wasted spell is castable; tactic 9: one gated block per healing item, the use before the flag,
+        # and HEAL_ITEMS is every record items.heal_item makes usable
         assert all(s in castable(game) for s in WASTED[game]), WASTED[game]
-        HEAL_ITEMS[game] = HEAL_ITEMS[game] + ('DSTEST',)
-        try:
-            pot = [b for b in baf(game).split('END\n') if 'UseItem("DSTEST",Myself)' in b]
-            assert len(pot) == 1 and HIDEOUS in pot[0], pot
-        finally:
-            HEAL_ITEMS[game] = HEAL_ITEMS[game][:-1]
+        for r in HEAL_ITEMS[game]:
+            pot = [b for b in text.split('END\n') if f'UseItem("{r}",Myself)' in b]
+            assert len(pot) == 1 and HIDEOUS in pot[0] and pot[0].index('UseItem(') < pot[0].index('SetGlobal("DSPOT"'), pot
+        recs = os.path.join(paths.DS2_RECORDS if game == 'ds2' else paths.RECORDS, 'item_records.json')
+        if os.path.exists(recs):
+            heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
+                     for r in json.load(open(recs)) if items.heal_item(r, game == 'ds2') is not None}
+            assert set(heals) == set(HEAL_ITEMS[game]), heals
+            lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
+            assert lv == sorted(lv, reverse=True), lv
+            print(f'  {game}: HEAL_ITEMS match the item records ({len(heals)})')
+        else:
+            print(f'  ({game}: no item records: HEAL_ITEMS not checked)')
         # tactic 6: with every score at weight + 1, the P blocks pick the heaviest spell (the earliest on a tie)
         w, sids = weights(game), castable(game)
         for have in ([9, 19, 28, 46, 59], [9, 19]) if game == 'ds1' else ([9, 54, 37, 29],):

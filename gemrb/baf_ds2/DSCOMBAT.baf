@@ -1236,6 +1236,104 @@ END
 
 IF
   Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31930",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31930",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31925",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31925",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31980",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31980",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31921",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31921",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31970",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31970",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31900",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31900",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31941",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31941",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
   Global("DSFLED","LOCALS",0)
   Detect(NearestEnemyOf(Myself))
   HPPercentLT(Myself,25)
