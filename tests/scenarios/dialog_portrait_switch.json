@@ -2,7 +2,9 @@
   "name": "dialog_portrait_switch",
   "about": "The dialog panel follows DS's SHOW_PIC page by page (task dialog-portrait-switch, translate/dlgportraits.py): the transition into a page casts DSPIC<id> on the owner through the instant action 414 ApplySpell. Tanelyv (DS13, D1RG2C, GPL 161) greets with his own face 120; with the healed Blind One (DS140) beside him the next page shows 85, on a transition that also has delayed actions (PlaySong, behind BreakInstants()), then 120 again. With the blind one (DS12) there, he answers with 84 between two pages of Tanelyv's. Each colour counted is in one of the three portraits only. The report's page labels of the first talk are those of the DS12 branch (s4, s89, s90): the harness evaluates Range() in the area's script context (scenario-format, Report); the shots show the engine's own pages (s5, s95, s96).",
   "base_fails": {
-    "the healed Blind One's face on his line": "main's game draws the owner's one portrait (D1P120L) on every page: SHOW_PIC 85 and 84 are not translated"
+    "expect FAIL the healed Blind One's face on his line": "main's game draws the owner's one portrait (D1P120L) on every page: SHOW_PIC 85 and 84 are not translated",
+    "expect FAIL not Tanelyv's": "main's game draws the owner's one portrait (D1P120L) on every page: SHOW_PIC 85 and 84 are not translated",
+    "expect FAIL the Blind One's face on his line": "main's game draws the owner's one portrait (D1P120L) on every page: SHOW_PIC 85 and 84 are not translated"
   },
   "start": {
     "area": "D1RG2C",
