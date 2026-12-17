@@ -1,0 +1,73 @@
+{
+  "name": "ds2_items_base_row_type",
+  "game": "ds2",
+  "about": "DS2 weapons typed by their base row (items-type-by-base-row, tools/items.py item_type / NO_MODEL / DS2_SPRITES): the Javelins and Chatchkas (missile rows without the thrown bit) are thrown weapons, not bows; the thrown Daggers are daggers; Darts and Nets show their own DS sprite, not a chatkcha; El's Drinker, Life Stealer, Magic Weapon, Bloodletter and Magma blade (1d8) are long swords; Trikal and Lotulis are polearms, the Rock a blunt weapon. Life Stealer (drawn as a scourge), the Lotulis and the Rock keep the DS icon. The Flameblade (1d4), Rainbow (a bow) and the Staff Sling keep their types. A record quantity that is an effect id (Net 137, Javelin lightning 33, +1 Chatchka 199) is no stack size; the Darts' 24 is.",
+  "base_fails": {
+    "'DI00702': 'DIXBWO'": "main shows the javelins and Chatchkas as bows, darts, nets and thrown daggers as chatkchas, the long swords, polearms and rock as shortswords",
+    "'DI00702': (15, 'BW', 104)": "main types them so too, with those overlays and proficiencies",
+    "'DI00735': 137": "main takes the Net's effect id for its stack size"
+  },
+  "start": {
+    "area": "D2RG32",
+    "pos": [
+      3000,
+      260
+    ],
+    "items": [
+      "DI00702",
+      "DI00704",
+      "DI00703",
+      "DI00735",
+      "DI00707",
+      "DI00682",
+      "DI00601",
+      "DI00600",
+      "DI08500"
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "shot": "inventory"
+    },
+    {
+      "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "time": 500
+    },
+    {
+      "py": "want = {'DI00702': 'DIB2308', 'DI00748': 'DIB2312', 'DI30023': 'DIB2036', 'DI00704': 'DIXCKS', 'DI00733': 'DIXCKS', 'DI31213': 'DIXCKS', 'DI00703': 'DIB2086', 'DI00732': 'DIB2311', 'DI00790': 'DIB2165', 'DI00791': 'DIB2199', 'DI00708': 'DIB2085', 'DI00735': 'DIB2085', 'DI00707': 'DIXDDS', 'DI00731': 'DIXDDS', 'DI00745': 'DIXDDS', 'DI00681': 'DIXS1S', 'DI00682': 'DIB2389', 'DI00684': 'DIXS1S', 'DI30037': 'DIXS1S', 'DI06979': 'DIXS1S', 'DI00600': 'DIB2390', 'DI00637': 'DIB3534', 'DI00652': 'DIB3533', 'DI00601': 'DIXHBS', 'DI00653': 'DIXHBS', 'DI08500': 'DIB3894', 'DI06976': 'DIXSSS', 'DI06981': 'DIXBWO', 'DI00706': 'DIXSLO'}\ngot = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in want}\nprint('ITEM icons', got)\nassert got == want, got",
+      "label": "icons: the render of the item's own weapon, or its DS sprite"
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    return struct.unpack_from('<H', b, 0x1C)[0], b[0x22:0x24].strip(b'\\0').decode(), b[0x31]\nwant = {'DI00702': (24, '', 106), 'DI00748': (24, '', 106), 'DI30023': (24, '', 106), 'DI00703': (24, '', 106), 'DI00732': (24, '', 106), 'DI00790': (24, '', 106), 'DI00791': (24, '', 106), 'DI00708': (24, '', 106), 'DI00735': (24, '', 106), 'DI00704': (24, 'CK', 106), 'DI00733': (24, 'CK', 106), 'DI31213': (24, 'CK', 106), 'DI00707': (16, 'DD', 96), 'DI00731': (16, 'DD', 96), 'DI00745': (16, 'DD', 96), 'DI00681': (20, 'S1', 90), 'DI00682': (20, 'S1', 90), 'DI00684': (20, 'S1', 90), 'DI30037': (20, 'S1', 90), 'DI06979': (20, 'S1', 90), 'DI00600': (30, 'HB', 99), 'DI00637': (30, 'HB', 99), 'DI00652': (30, 'HB', 99), 'DI00601': (30, 'HB', 99), 'DI00653': (30, 'HB', 99), 'DI08500': (17, '', 101), 'DI06976': (19, 'SS', 91), 'DI06981': (15, 'BW', 104), 'DI00706': (18, 'SL', 107)}\ngot = {r: hdr(r) for r in want}\nprint('ITEM type, overlay, proficiency', got)\nassert got == want, got",
+      "label": "item types, overlay codes and proficiencies"
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\nwant = {'DI00735': 1, 'DI30023': 1, 'DI31213': 1, 'DI00703': 24}\ngot = {r: struct.unpack_from('<H', open(os.path.join(d, r + '.ITM'), 'rb').read(), 0x38)[0] for r in want}\nprint('ITEM stack', got)\nassert got == want, got",
+      "label": "stack sizes"
+    },
+    {
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00702', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI00702' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nprint('combat', GemRB.GetCombatDetails(1, 0))",
+      "time": 1000,
+      "label": "Player1 wields the Javelin"
+    },
+    {
+      "shot": "hold_di00702"
+    },
+    {
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI00601', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI00601' and GemRB.GetEquippedQuickSlot(1) == slot, (got, slot)\nprint('combat', GemRB.GetCombatDetails(1, 0))",
+      "time": 1000,
+      "label": "Player1 wields the Trikal"
+    },
+    {
+      "shot": "hold_di00601"
+    }
+  ]
+}
