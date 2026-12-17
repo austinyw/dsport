@@ -6,7 +6,9 @@
   "timeout": 90,
   "steps": [
     {"do": "CreateCreature(\"D1C00220\",[1944.3768],0)", "who": 0, "time": 600},
-    {"do": "ActionOverride(\"DS220\",SetDialog(\"G2290001\"))", "who": 1, "time": 400},
+    {"until": "Exists(\"DS220\")", "timeout": 20000, "label": "Xarax is there"},
+    {"wait": 1000},
+    {"do": "ActionOverride(\"DS220\",SetDialog(\"G2290001\"))", "who": 1, "time": 1000},
     {"py": "GemRB.GameSetPartyGold(179999)", "label": "one short of 5 * 36000"},
     {"talk": "DS220", "dlg": "G2290001"},
     {"continue": true},
@@ -14,6 +16,7 @@
     {"continue": true},
     {"say": "potion of healing"},
     {"say": "Yes"},
+    {"expect": "Global(\"L229B01\",\"GLOBAL\",180000)", "label": "the total the batch question quotes (229@0x14e2)"},
     {"say": "Yes"},
     {"continue": true},
     {"expect": "Global(\"L229B00\",\"GLOBAL\",180000)", "label": "the batch price is 5 * 36000"},
