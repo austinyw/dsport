@@ -51,6 +51,9 @@ PSI_SECTYPE = 14
 # and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
 # the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
 WEAPON_PRO = ('DSPWEAPN', 200)
+# GemRB fires every melee hit with projectl.ids value 78 (ITMImporter, no MELEEHEADER_USESPROJECTILE): no area
+# projectile may have it, or each hit strikes everyone in the area (ds2-level2-4-priest-spell-effects)
+MELEE_PRO = 78
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
 DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
        'poison': 0x200000, 'magic': 0x400000, 'slashing': 0x1000000}
@@ -1101,7 +1104,7 @@ def pro_key(sid, level, game='ds1'):
 
 
 def projectiles(game='ds1'):
-    """[(name, shape, DS area, rounds, thickness)] in projectl.ids order (value = position + 1); DS2's include its monster
+    """[(name, shape, DS area, rounds, thickness)] in projectl.ids order (value: pro_value); DS2's include its monster
     powers' (MONS_AREA)."""
     out = []
     for g in [game] + (['mons'] if game == 'ds2' else []):
@@ -1112,6 +1115,11 @@ def projectiles(game='ds1'):
                 if p not in out:
                     out.append(p)
     return out
+
+
+def pro_value(i):
+    """the projectl.ids value of projectiles()[i]: from 1 up, past MELEE_PRO."""
+    return i + 1 + (i + 1 >= MELEE_PRO)
 
 
 def weapon_pro():
@@ -1161,7 +1169,7 @@ def projectile_value(sid, level, game='ds1', build=None):
     if sid not in GAMES[game][1]:
         return 1
     names = [p[0] for p in projectiles(build or ('ds1' if game == 'psi' else game))]
-    return names.index(pro_key(sid, level, game)[0]) + 2
+    return pro_value(names.index(pro_key(sid, level, game)[0])) + 1
 
 
 def resref(sid):
@@ -1260,10 +1268,10 @@ def write(ovr, strref, game='ds1'):
         open(os.path.join(ovr, resref(sid) + '.SPL'), 'wb').write(
             spl(sid, strref(table[sid][0]), strref(describe(sid, game)), game))
     rows = ['IDS V1.0']
-    for i, (name, shape, size, rounds, thick) in enumerate(projectiles(game), 1):
+    for i, (name, shape, size, rounds, thick) in enumerate(projectiles(game)):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds, thick))
-        rows.append(f'{i} {name}')
-    assert len(rows) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
+        rows.append(f'{pro_value(i)} {name}')
+    assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
@@ -1598,6 +1606,9 @@ def selftest_ds2():
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
+    used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
+    if MELEE_PRO + 1 in used or [pro_value(i) for i in (0, 76, 77)] != [1, 77, 79]:
+        bad.append('a spell uses projectl.ids 78, the melee projectile')
     if 'DSPB160' not in names or len(set(names)) != len(names) or any(len(n) > 8 for n in names):
         bad.append(f'ds2 projectiles {names}')
     if 'DSPA200' not in names or struct.unpack_from('<I', pro('A', 200), 0x200)[0] != PAF_ALLIES:
@@ -1659,7 +1670,7 @@ def selftest_ds2_walls(cat):
     def fields(sid, L):
         _, _, heads = parse(spl(sid, 1, 2, 'ds2'))
         h = heads[L - 1] if len(heads) > 1 else heads[0]
-        name, shape, size, rounds, thick = projectiles('ds2')[h[4] - 2]
+        name, shape, size, rounds, thick = {pro_value(i) + 1: p for i, p in enumerate(projectiles('ds2'))}[h[4]]
         b = pro(shape, size, rounds, thick)
         return (name, h[3], struct.unpack_from('<I', b, 0x2c)[0], *struct.unpack_from('<HH', b, 0x204), *struct.unpack_from('<H', b, 0x210),
                 b[0x216], struct.unpack_from('<H', b, 0x224)[0])
