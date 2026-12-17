@@ -6,13 +6,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ce4e651d: **951** untranslated GPL sites (no change since 61d6bc10); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1194 of 1799 tasks done (+28 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 474cc336: **951** untranslated GPL sites (no change since ce4e651d); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
+* **DS2** at 474cc336: **3522** untranslated GPL sites (no change since 582e18e9); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1195 of 1799 tasks done (+29 done, +8 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
@@ -637,6 +636,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Buffered BCS loading in GemRB](bcs-buffered-read.md) - GemRB parses BCS byte-by-byte from a FileStream; reading it into memory first cuts D1RG2A entry from 2.3 s to 0.24 s. Decide how to get the fix into the shipped engine. (P2, S)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
+* [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Check GemRB pull requests against our planned upstream patches](check-gemrb-prs.md) - Survey gemrb/gemrb open PRs and master commits since b33f0e7 for overlap with the five upstream patches dsport plans to offer. (P2, S)
 * [Claude Code hooks that enforce the worktree and signing rules](claude-guard-hooks.md) - Project hooks block cd / Set-Location and unsigned commits, and tell Claude to call EnterWorktree after session.py start prints WORKTREE. (P2, S)
