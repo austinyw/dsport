@@ -1,14 +1,15 @@
 r"""Launchers for the installed game (installer-player-defaults): each runs install.launch_argv, <gemrb binary> -c <cfg>
-or, for a Flatpak GemRB, flatpak run --filesystem=<dir>... --command=gemrb <app-id> -c <cfg>.
+or, for a Flatpak GemRB, flatpak run --filesystem=<dir>... --command=gemrb <app-id> -c <cfg>. macOS is the exception:
+GemRB's Cocoa wrapper ignores -c, so its launcher passes the cfg's settings another way (mac_settings).
 
 Windows: a .lnk on the desktop and in the Start menu (Programs), made through PowerShell's WScript.Shell.
 Linux:   a .desktop file in $XDG_DATA_HOME/applications (the menu), copied to ~/Desktop when it exists.
-macOS:   a .command script on ~/Desktop (double-click runs it in Terminal).
+macOS:   a .command script on ~/Desktop (double-click runs it in Terminal), and <cfg name>.plist beside the cfg.
 Re-running the installer overwrites them in place.
 
 usage: shortcut.py --selftest
 """
-import os, shlex, shutil, subprocess, sys, tempfile
+import os, plistlib, shlex, shutil, subprocess, sys, tempfile
 
 TITLES = {'ds1': 'Dark Sun - Shattered Lands (GemRB)', 'ds2': 'Dark Sun 2 - Wake of the Ravager (GemRB)'}
 
@@ -39,7 +40,7 @@ def desktop_quote(arg):
 
 
 def start_dir(argv):
-    """The launcher's start folder on Linux / macOS: a GemRB binary's own folder (unchanged since
+    """The launcher's start folder on Linux: a GemRB binary's own folder (unchanged since
     installer-player-defaults), else (a bare command: `flatpak run ...`) the cfg's folder, which every Flatpak
     install shares into the sandbox (install.flatpak_shares), so flatpak keeps it as the sandbox's current folder."""
     return os.path.dirname(argv[0]) or os.path.dirname(argv[-1])
@@ -52,8 +53,57 @@ def desktop_entry(title, argv):
             f'Path={start_dir(argv)}\nTerminal=false\nCategories=Game;RolePlaying;\n')
 
 
-def command_script(argv):
-    return f'#!/bin/sh\ncd {shlex.quote(start_dir(argv))} || exit 1\nexec {shlex.join(argv)}\n'
+# macOS: the gemrb binary is always the Cocoa wrapper (platforms/apple/CocoaWrapper/mac/CocoaWrapper.mm, the same code in
+# 0.9.5 and upstream master 5a9dff654), which never reads -c. It builds its config from the bundle's defaults.plist plus
+# the user's org.gemrb.gemrb defaults, and starts without its config window only when opened on a folder (the GamePath).
+MAC_DOMAIN = 'org.gemrb.gemrb'
+
+
+def mac_settings(cfg_text):
+    """The cfg's settings as the dict the Cocoa wrapper reads from its defaults domain."""
+    out = {}
+    for line in cfg_text.splitlines():
+        key, eq, value = line.partition('=')
+        key, value = key.strip(), value.strip()
+        if eq and key and not key.startswith('#'):
+            out[key] = int(value) if value.isascii() and value.isdigit() else value
+    # The wrapper flattens nested dicts over the root keys, and fills a missing AdditionalPaths.SavePath with the
+    # GamePath: a SavePath at the root would lose.
+    if 'SavePath' in out:
+        out['AdditionalPaths'] = {'SavePath': out.pop('SavePath')}
+    out.setdefault('SkipIntroVideos', False)              # a value left in the domain would skip the start menu
+    out['TerminateOnClose'] = True                        # quitting the game ends the app (and the Terminal command)
+    return out
+
+
+def write_mac_plist(cfg):
+    """Write cfg's settings as <cfg name>.plist beside it, for `defaults import`; returns (plist path, GamePath)."""
+    with open(cfg, encoding='utf-8') as f:
+        settings = mac_settings(f.read())
+    if not all(str(v).isascii() for v in (*settings.values(), *settings.get('AdditionalPaths', {}).values())):
+        print('warning: GemRB on macOS reads only ASCII paths; install to a folder without accented letters (--out)')
+    plist = os.path.splitext(cfg)[0] + '.plist'
+    with open(plist, 'wb') as f:
+        plistlib.dump(settings, f)
+    return plist, settings['GamePath']
+
+
+def mac_commands(binary, plist, game_dir):
+    """The two commands that start the game on macOS. DS1 and DS2 share the domain, so each launch imports its own
+    settings. The binary gets the folder itself, not through `open -a`: the installer's GemRB bundle is a folder
+    named by its version (gemrb/0.9.5), without .app."""
+    return [['/usr/bin/defaults', 'import', MAC_DOMAIN, plist], [binary, game_dir]]
+
+
+def command_script(binary, plist, game_dir):
+    load, run = mac_commands(binary, plist, game_dir)
+    return (f'#!/bin/sh\ncd {shlex.quote(os.path.dirname(binary))} || exit 1\n'
+            f'{shlex.join(load)} || exit 1\nexec {shlex.join(run)}\n')
+
+
+def mac_command_text(argv):
+    """The .command's text for argv ([binary, '-c', cfg]); writes the plist it imports."""
+    return command_script(argv[0], *write_mac_plist(argv[-1]))
 
 
 def unix_targets(game, home=None, platform=None, env=None):
@@ -62,7 +112,7 @@ def unix_targets(game, home=None, platform=None, env=None):
     platform = platform or sys.platform
     env = os.environ if env is None else env
     if platform == 'darwin':
-        return [(os.path.join(home, 'Desktop', TITLES[game] + '.command'), command_script)]
+        return [(os.path.join(home, 'Desktop', TITLES[game] + '.command'), mac_command_text)]
     name = f'dsport-{game}.desktop'
     apps = os.path.join(env.get('XDG_DATA_HOME') or os.path.join(home, '.local', 'share'), 'applications')
     out = [(os.path.join(apps, name), None)]
@@ -140,7 +190,7 @@ def selftest():
         assert [p for p, _ in t] == [os.path.join(home, 'xdg', 'applications', 'dsport-ds2.desktop'),
                                      os.path.join(home, 'Desktop', 'dsport-ds2.desktop')], t
         t = unix_targets('ds1', home, 'darwin', {})
-        assert t == [(os.path.join(home, 'Desktop', TITLES['ds1'] + '.command'), command_script)], t
+        assert t == [(os.path.join(home, 'Desktop', TITLES['ds1'] + '.command'), mac_command_text)], t
     e = desktop_entry(TITLES['ds1'], ['/opt/gem rb/gemrb', '-c', '/home/p/.local/share/dsport/darksun-ds1.cfg'])
     assert 'Exec="/opt/gem rb/gemrb" -c /home/p/.local/share/dsport/darksun-ds1.cfg\n' in e, e
     assert 'Path=/opt/gem rb\n' in e, e
@@ -156,10 +206,25 @@ def selftest():
             made = make('ds1', fp, dirs=[tmp])
             with open(made[0], encoding='utf-8') as f:
                 assert 'Exec=flatpak run ' in f.read(), made
-    s = command_script(['/Applications/GemRB.app/Contents/MacOS/GemRB', '-c',
-                        '/Users/p/Library/Application Support/x.cfg'])
-    assert s.endswith("exec /Applications/GemRB.app/Contents/MacOS/GemRB -c "
-                      "'/Users/p/Library/Application Support/x.cfg'\n"), s
+    sup = '/Users/p/Library/Application Support/dsport'   # macOS: the plist and the script, paths with spaces
+    s = command_script(f'{sup}/gemrb/0.9.5/Contents/MacOS/gemrb', f'{sup}/darksun-ds1.plist', f'{sup}/ds1')
+    assert s == (f"#!/bin/sh\ncd '{sup}/gemrb/0.9.5/Contents/MacOS' || exit 1\n"
+                 f"/usr/bin/defaults import org.gemrb.gemrb '{sup}/darksun-ds1.plist' || exit 1\n"
+                 f"exec '{sup}/gemrb/0.9.5/Contents/MacOS/gemrb' '{sup}/ds1'\n"), s
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = os.path.join(tmp, 'a b', 'darksun-ds1.cfg')
+        os.makedirs(os.path.dirname(cfg))
+        with open(cfg, 'w', encoding='utf-8') as f:
+            f.write(f'# note\nGameType=darksun\nGamePath={sup}/ds1\nSavePath={sup}/saves-ds1\nFullscreen=1\nWidth=1728\n')
+        text = mac_command_text([f'{sup}/gemrb', '-c', cfg])
+        plist = os.path.join(tmp, 'a b', 'darksun-ds1.plist')
+        assert shlex.quote(plist) in text and text.endswith(f"exec '{sup}/gemrb' '{sup}/ds1'\n"), text
+        with open(plist, 'rb') as f:
+            raw = f.read()
+        assert b'<key>GamePath</key>\n\t<string>' + f'{sup}/ds1</string>'.encode() in raw, raw
+        assert plistlib.loads(raw) == {
+            'GameType': 'darksun', 'GamePath': f'{sup}/ds1', 'Fullscreen': 1, 'Width': 1728, 'SkipIntroVideos': False,
+            'TerminateOnClose': True, 'AdditionalPaths': {'SavePath': f'{sup}/saves-ds1'}}, raw
     if os.name == 'nt':                                   # a real .lnk in a temp folder, read back through COM
         with tempfile.TemporaryDirectory() as tmp:
             binary, cfg = os.path.join(tmp, 'gem rb', 'gemrb.exe'), os.path.join(tmp, 'out dir', 'darksun-ds1.cfg')
