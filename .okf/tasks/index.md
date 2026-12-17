@@ -8,11 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1154 of 1755 tasks done (+12 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1155 of 1755 tasks done (+13 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
+* [Report Codex token usage and available costs](codex-usage.md) - Report Codex token usage and available costs for dsport. (P2, S)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [Installer: test bundles run the ship GemRB (master + our fixes), never 0.9.5](installer-test-gemrb-ship.md) - A test release bundle and its install point at our ship build (upstream master plus merged upstream fixes); install.py requires 0.9.6 (or a 0.9.5-git master build) and stops fetching 0.9.5. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
@@ -531,7 +531,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Blocked (waiting on another task or on worker runs)
 
-* [Report Codex token usage and available costs](codex-usage.md) - Report Codex token usage and available costs for dsport. (P2, S) - waits for [Support Codex worker and verifier sessions](codex-workers.md)
 * [Difficulty: some enemies carry healing fruit on Hideous](difficulty-hideous-enemy-fruit.md) - On Hideous, give some enemies healing fruit (the DS potions) so tactic 9 of difficulty-smarter-enemies-more-build (eat or drink a heal item when hurt) has items to use. DS1 and DS2; other levels unchanged. (P5, M) - waits for [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md)
 * [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
 * [DS2 sub-areas: what stays in the whole region areas](ds2-submap-region-remainder.md) - Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0). (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
@@ -629,6 +628,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Register the existing live GemRB server for Codex](codex-live-mcp.md) - Register the existing live GemRB server for Codex for dsport. (P2, S)
 * [Record the seven Codex integration tasks](codex-plan.md) - Record the seven Codex integration tasks for dsport. (P2, S)
 * [Detect Codex and test task restrictions](codex-session-support.md) - Detect Codex and test task restrictions for dsport. (P2, S)
+* [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
 * [Verify signed worktrees and hidden game gates for both games](codex-workflow-check.md) - Verify signed worktrees and hidden game gates for both games for dsport. (P2, S)
 * [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
 * [Concurrent builds: finish must not queue on main's rebuild](concurrent-main-rebuilds.md) - Several sessions finishing at once each wait minutes on build/.rebuild.lock; let builds run side by side and coalesce main rebuilds so finish returns quickly. (P2, M)
