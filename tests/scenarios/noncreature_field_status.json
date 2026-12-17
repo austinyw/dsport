@@ -1,0 +1,20 @@
+{
+  "name": "noncreature_field_status",
+  "about": "Creature-only fields read on a non-creature object return 0 in DSUN.EXE (task gap-cond-noncreature-fields, ref/opends gplx-field-map.md). In D1RG28's temple dialog S124E127 (owner Obj1371_0, non-creature 1371), GPL 114@0x00ea tests gname[7].73 > 2 (status down/dead); previously assumed true, which ran IncrementGlobal(\"GN085\",\"GLOBAL\",-1) after \"I do as I wish!\". Folding .73 on non-creature 1371 to 0 makes the test False so GN085 stays unchanged.",
+  "start": {
+    "area": "D1RG28",
+    "pos": [5640, 2466],
+    "pre_globals": {"GN085": 5}
+  },
+  "timeout": 45,
+  "steps": [
+    {"do": "CreateCreatureObjectOffset(\"D1NAR000\",Player1,[0.0])"},
+    {"do": "ActionOverride(Player1,StartDialogOverride(\"S124E127\",\"DSNAR000\"))"},
+    {"dialog": "S124E127"},
+    {"say": "I do as I wish!"},
+    {"continue": true},
+    {"continue": true},
+    {"expect": "Global(\"GF472\",\"GLOBAL\",1)", "label": "temple defiance branch ran"},
+    {"expect": "Global(\"GN085\",\"GLOBAL\",5)", "label": "GN085 unchanged (non-creature 1371 status reads 0, not > 2)"}
+  ]
+}

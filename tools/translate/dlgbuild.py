@@ -25,17 +25,28 @@ from translate import stores
 from plain.dsrc import immediate
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:Set|Bit)Global\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
 
 
 @functools.lru_cache(maxsize=1 << 16)
 def _sets(a):
-    """The variables one action string SetGlobals (cached: run() scans every pending action per call)."""
+    """Global targets of one action (cached: run() scans every pending action per call)."""
     return tuple(_SETGLOBAL.findall(a))
 
 
 def written(actions):
     return frozenset(m for a in actions for m in _sets(a))
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def arithmetic_target(action):
+    match = _ARITH.match(action)
+    return match[1] if match else None
+
+
+def arithmetic_writes(actions):
+    return frozenset(name for a in actions if (name := arithmetic_target(a)))
 
 
 def stale_writes(actions):
@@ -49,7 +60,7 @@ def stale_writes(actions):
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
 # an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
-GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
+GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
               'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'COMPARE', 'IFCOMPARE', 'ORELSE',
               'CMPEND', 'FIGHT'}
 MAX_STEPS = 4000
@@ -156,6 +167,7 @@ class DialogBuilder:
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
+        self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -210,8 +222,11 @@ class DialogBuilder:
             # so are string_switch choices: no token holds them at runtime
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
+            # and a known routine's result cases (core.known_routine): its variable is never written
+            # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click'))) or
+                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
+                                                                   '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -271,7 +286,7 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), not stale_writes(actions), self.in_reply())
+                   written(actions), arithmetic_writes(actions), not stale_writes(actions), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -311,7 +326,7 @@ class DialogBuilder:
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
                 addr = nxt; continue                       # END/CLOSE marker with no text before it
-            if n in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE') or (n == 'PRINT_NUMBER' and self.number_of(ins, env, chunk)[0] is not None):
                 cut = self.split_text(chunk, addr, env)
                 if cut:                                    # a sentence cut by a switch: carry it into the cases
                     env['prefix'], addr = env.get('prefix', ()) + cut[0], cut[1]; continue
@@ -378,6 +393,8 @@ class DialogBuilder:
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
+                if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
+                    addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
@@ -547,7 +564,7 @@ class DialogBuilder:
             forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
             if n == 'PRINT_STRING' and self.control(ins, {}, c):
                 work.append((c, nxt, depth)); continue
-            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL', 'FIGHT') or 'ASK_YES_NO' in txt:
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU', 'EXIT_GPL', 'FIGHT') or 'ASK_YES_NO' in txt:
                 return None, forks, reads
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if depth == 0:
@@ -600,6 +617,22 @@ class DialogBuilder:
         f = self.cond_of(cond_e, env, chunk, ins, guard=guard)
         if f[0] == 'const':
             return None
+        # GPL 159@0131 and @0182 test the new total in the same run. A trigger
+        # on the adding transition would test the old total. Resume the IF
+        # after the write, keeping the queued action order intact.
+        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions)):
+            key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+            idx = self.memo.get(key)
+            if idx is None:
+                idx = self.new_state(key, '...')
+                self.depth += 1
+                try:
+                    alts = self.branch(chunk, then_addr, else_addr, stack, env, [], cond_e, ins,
+                                       else_env=else_env, guard=guard)
+                    self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
+                finally:
+                    self.depth -= 1
+            return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
         out = []
@@ -849,6 +882,7 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
@@ -878,13 +912,14 @@ class DialogBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
+            env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
-            m = C.rand_range(val)
-            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
-                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[key] = C.OPAQUE; return
+            a = C.rand_global_set(name, val, env, chunk, key)
+            if a is not None:                         # a RAND too wide to split on: a random value, in its global
+                actions.append(a); return
             acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
@@ -903,7 +938,8 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
-        r = A.mind_actions(tgt, val, env, chunk)     # obj.75 = v: the AI disposition
+        r = (A.mind_actions(tgt, val, env, chunk)    # obj.75 = v: the AI disposition
+             or A.allegiance_field_actions(tgt, val, env, chunk, self.ctx))    # obj.74 = a: the allegiance
         if r is not None:
             actions.extend(r[0])
             if r[1]:
@@ -940,6 +976,10 @@ class DialogBuilder:
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
         no separator), so 'Do not worry, ' + name + '. Your turn' joins as written."""
         return C.print_text(e, env, chunk)
+
+    def number_of(self, ins, env, chunk):
+        """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
+        return C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
 
     # ---------------------------------------------------------------- a sentence cut by a switch
     # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the
@@ -980,6 +1020,13 @@ class DialogBuilder:
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk))
             elif n == 'PRINT_NEWLINE':
                 lines.append('\n')
+            elif n == 'PRINT_NUMBER':
+                t, tok = self.number_of(ins, env, chunk)
+                if t is None:
+                    break
+                if tok:
+                    self.num_vars.add(tok)
+                lines.append(t)
             elif n == 'ACCUM':                             # the test of an IF (G0310001's CHA roll): no effects
                 acc, acts, _ = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 if acts:
@@ -1004,6 +1051,8 @@ class DialogBuilder:
         n = ins.name
         if n == 'PRINT_STRING':
             return not self.control(ins, env, chunk)
+        if n == 'PRINT_NUMBER':
+            return self.number_of(ins, env, chunk)[0] is not None
         if n in ('LOCAL_RET', 'END_FUNCTION'):
             return bool(stack)
         if n == 'IF':
@@ -1061,6 +1110,12 @@ class DialogBuilder:
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)); addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 lines.append('\n'); addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = self.number_of(ins, env, chunk)
+                if t is not None:
+                    if tok:
+                        self.num_vars.add(tok)
+                    lines.append(t); addr = nxt; continue
             if n in NOOP:
                 self.show_pic(ins, env, chunk); addr = nxt; continue
             if n == 'SET':
@@ -1243,24 +1298,63 @@ class DialogBuilder:
         """GPL locals (lflag/lnum/lbignum) are per-call stack state, not save state: a talk handler starts
         with them at 0. They are GLOBALs here (core.var_name), so a handler run before (another object
         sharing the chunk, e.g. tied prisoner 318 -> freed 319) would leave stale values. Returns the static
-        environment (all the chunk's locals 0) and the actions that reset them at runtime."""
-        keys = set()
-        for ins in self.chunk(chunk).ins:
-            self._reads(ins.args, chunk, keys)
-        keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] == chunk)
+        environment (all the chunk's locals 0) and the actions that reset them at runtime.
+        The chunks the handler calls (CALL_GLOBAL, transitively) start a new GPL call too, so their locals
+        start at 0 as well (task ds2-talk-locals-persist: Alhena's G0560001 runs GPL 54's menu, whose exit
+        flag L054F10 = 1 from the first Goodbye ended every later talk at s0)."""
+        keys, chunks, work = set(), {chunk}, [chunk]
+        while work:
+            c = work.pop()
+            try:
+                ins_list = self.chunk(c).ins
+            except Exception:                              # a call into a chunk the game lacks
+                continue
+            for ins in ins_list:
+                self._reads(ins.args, c, keys)
+                if ins.name == 'CALL_GLOBAL':
+                    tc = C.static(ins.args[1], {}, c)
+                    if isinstance(tc, int) and tc not in chunks:
+                        chunks.add(tc); work.append(tc)
+        keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] in chunks)
         return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
 
     def keep_read_resets(self, chunk, resets):
         """Drop the entry resets (fresh_locals) of locals nothing reads at runtime: no trigger of this dialog
         and no script it calls. The resets lead the actions of the root states' transitions."""
-        used = set(re.findall(rf'"(L{chunk:03d}[FNB]\d\d)"', repr([self.roots] + [
-            [t['cond'] for t in s['trans']] for s in self.states])))
-        used |= {C.var_name(*k) for k in self.script_reads if len(k) == 3 and k[2] == chunk}
+        names = {_SETGLOBAL.match(a).group(1) for a in resets}
+        used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
+            [t['cond'] for t in s['trans']] for s in self.states]))) & names
+        used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
+
+    def separate_arithmetic_reads(self):
+        """A runtime sum cannot be carried through widening as a known value.
+        Give the queued actions a choice boundary before a dependent menu (Notaku,
+        GPL 159). Share the continue state across edges entering the same menu."""
+        bridges = {}
+        reads = {}
+        for state in self.states[:]:
+            for t in state['trans']:
+                dst = t['next']
+                if not isinstance(dst, int):
+                    continue
+                targets = arithmetic_writes(t['actions'])
+                if not targets:
+                    continue
+                if dst not in reads:
+                    reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(
+                        C.formula_text(u['cond']) for u in self.states[dst]['trans'])))
+                if targets.isdisjoint(reads[dst]):
+                    continue
+                if dst not in bridges:
+                    idx = self.new_state(('arithmetic', 0, dst, ()), '...')
+                    self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), [], dst)])
+                    bridges[dst] = idx
+                t['next'] = bridges[dst]
 
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
@@ -1299,7 +1393,18 @@ class DialogBuilder:
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
+        if self.num_vars:
+            need = [[v for v in sorted(self.num_vars) if f'<{v}>' in s['text']] for s in self.states]
+            for s in self.states:
+                for t in s['trans']:
+                    dst = t['next']
+                    if isinstance(dst, int) and need[dst]:
+                        for v in need[dst]:
+                            act = f'SetTokenGlobal("{v}","GLOBAL","{v}")'
+                            if act not in t['actions']:
+                                t['actions'].append(act)
         if resets:
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
+        self.separate_arithmetic_reads()
         return True

@@ -32,13 +32,15 @@ from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+import paths, buildlock, buildslots
 
-DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
+# 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
+# dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
+DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'rabb', 'riddler', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
-DS2_START_GOLD = 5000                                   # DS2's new-game party gold (ds2-captures.md "Default party")
+DS2_START_GOLD = 5000                                   # DS2's new-game party gold: DSUN.EXE file 0x812FF (ds2-start-hp-gold-source)
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the play cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 # The test cfg sets no DebugMode: the harness reads DT<dialog> in-engine (DSHarness), and bits 4/8/16 only grow
@@ -89,6 +91,26 @@ def pool_workers(free_gb=None):
         print(f'build pool: {n} workers, not {BUILD_WORKERS} ({free_gb:.1f} GB commit free, '
               f'{COMMIT_RESERVE_GB} GB reserved, {WORKER_PEAK_GB} GB per worker)', flush=True)
     return n
+
+
+@contextlib.contextmanager
+def build_pool(what, make):
+    """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
+    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) while the pool is open; a serial
+    run (one worker after the commit cap, or no slot in time) holds none. DS_JOBS skips the slots, as it skips
+    the commit cap."""
+    gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    hs, i = buildslots.take(what) if gated else ([], -1)
+    workers = pool_workers() if i is not None else 1
+    if workers <= 1 and i not in (None, -1):
+        buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
+        hs, i = [], -1
+    try:
+        with (make(workers) if workers > 1 else contextlib.nullcontext()) as pool:
+            yield pool
+    finally:
+        if hs:
+            buildslots.give(hs, i, what)
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
@@ -174,6 +196,7 @@ def extract(regions=None):
     uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
+    decree = cinematics.ds1_decree(DS1_DATA, bino)         # DSDECRB/S.png + DSDECREE.2da: the new-game decree page
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
@@ -204,11 +227,13 @@ def extract(regions=None):
         conv.append((name, entry))
     to_area = rgn2area.to_area
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
+    if decree and START_REGION in areas:
+        new_game_decree(src, areas[START_REGION])
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
-    itms, nicons = items.convert(g, recs, bino, strref)
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
@@ -221,10 +246,27 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
-    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
-    swap_dir(src, SRCDIR)
-    buildstamp.write_a(SOURCES)
+    with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
+        buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
+        swap_dir(src, SRCDIR)
+        buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
+
+
+NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game decree has been shown
+
+
+def new_game_decree(src, area):
+    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE, cinematics.ds1_decree;
+    ds1-decree-scroll), once. The original shows it after START GAME, before the arena. TextScreen pauses the game,
+    so the block stops the script (no Continue); the rest of the script runs once the page has closed."""
+    path = os.path.join(src, 'baf', area.name + '.baf')
+    old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
+             f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{cinematics.DECREE_TABLE}")\nEND\n\n')
+    open(path, 'w', encoding='utf-8').write(block + old)
+    area.script = area.name
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
@@ -269,9 +311,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
-    workers = pool_workers()
-    pool_cm = driver.open_pool(ctx, workers) if workers > 1 else contextlib.nullcontext()
-    with pool_cm as pool:
+    with build_pool(f'{game} Stage A', lambda n: driver.open_pool(ctx, n)) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -280,6 +320,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
             missing = []
             # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
@@ -298,6 +339,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
+            tog = sorted(getattr(ctx, 'toggle_actors', ()))
+            print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes or cycling ranges keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
@@ -398,6 +442,12 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
+        _refresh_rules()
+
+
+def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
     tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
@@ -591,6 +641,12 @@ def compile_game(lay=paths.DS1):
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
+    # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
+    # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
+    # colors.2da's TA_LB_SPOKEN tint (gemrb/gemrb#2675; a GemRB without it ignores the bit).
+    assert '[Program Options]\n' in ini, 'gem-demo.ini has no [Program Options] section'
+    ini = ini.replace('[Program Options]\n', '[Program Options]\nGUIEnhancements = 191\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
@@ -620,9 +676,7 @@ def compile_game(lay=paths.DS1):
     # (G3300001 showed "Continue" and "End dialog"; found by tools/roundtrip.py, 2026-12-08).
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
-    workers = pool_workers()
-    pool_cm = ProcessPoolExecutor(max_workers=workers) if workers > 1 else contextlib.nullcontext()
-    with pool_cm as pool:
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n)) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
                  if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
@@ -666,6 +720,11 @@ def compile_game(lay=paths.DS1):
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
+    p = os.path.join(lay.ovr, 'itemdial.2da')
+    if os.path.isfile(p):
+        text = open(p).read().replace(bafbuild.ITEM_USE_LABEL, str(strref('Use')))
+        open(p, 'w', newline='\n').write(text)
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string text as an
     # entry header ("Invalid seek position" errors). A TLK short of it (DS1) is padded with empty entries.
     strref.pad_reserved(9400)
@@ -683,8 +742,8 @@ def compile_game(lay=paths.DS1):
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
-    if lay.name == 'ds2':                  # DS2's new game: party gold 5,000 (captures "Default party"; its source,
-        struct.pack_into('<I', gam, 0x18, DS2_START_GOLD)   # exe or GPL, is not known)
+    if lay.name == 'ds2':                  # DS2's new game: party gold 5,000, set by DSUN.EXE's START GAME handler
+        struct.pack_into('<I', gam, 0x18, DS2_START_GOLD)   # (file 0x812FF; data-formats "DS2 new-game state")
     open(os.path.join(lay.ovr, 'darksun.gam'), 'wb').write(gam)
     # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
     so = os.path.join(SRC, 'override')
@@ -770,9 +829,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB_DATA}\n'
+            f'GemRBPath={paths.GEMRB_CFG_DATA}\n'      # GEMRB_DATA, or its /app path for a Flatpak GemRB
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={GEMRB_PLUGINS}\n'
+            f'PluginsPath={paths.GEMRB_CFG_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'

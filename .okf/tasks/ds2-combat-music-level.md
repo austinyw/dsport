@@ -7,7 +7,7 @@ task_state: open
 priority: 6
 size: S
 parent: ds2-music-area-wiring
-touches: [tools/translate, tests/scenarios]
+touches: [tools/translate/actions.py, tests/scenarios]
 tags: [audio, ds2]
 generated:
   by: claude-code/claude-opus-5-5

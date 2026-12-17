@@ -14,6 +14,22 @@ generated:
 ## Taking them
 The user plays the **GOG** DS1 (`E:\games\Dark Sun`, DOSBox 0.74-2.1), not the Steam copy. Ctrl+F5 in the DOSBox window saves `capture\dsun_NNN.png` there: 320x200, palette mode, the live VGA palette, so colours can be compared by index. Click into the window first; a key press while another window has focus is lost. Windows' own captures (Win+Alt+PrtScn) are scaled, blended and, with HDR on, darkened (brightest value 197): no use for colours.
 
+## CINE.GFF playback evidence (ds1-intro-cinematic)
+
+### GOG video (2026-12-17)
+
+User recording: `C:\Users\austi\Videos\2026-12-17 00-07-23.mp4` (165.9 seconds, 1920×1080 at 30 fps; audio present). Sparse frame review and the user's confirmation establish this order:
+
+- SSI / title cards, then the starfield sequence and story scroll, before the first menu. The story text is visible by about 1:24; the menu is visible by about 1:53.
+- The user selects START GAME at the menu. The decree scroll is visible by about 1:57 and remains through about 2:05; arena play is visible by about 2:20.
+- This establishes the decree as part of the new-game path after the menu, while the opening story sequence precedes it. It does not establish idle credits: the clip does not show a full menu idle cycle. Audio was present but not reviewed, and sparse frame samples do not measure exact frame pacing or opcode wait durations.
+
+GOG English, 2026-12-16. Walk each ACF from offset zero by the unsigned byte at the current offset (total record length including that byte and the next byte, opcode). All 13 streams consume exactly their resource. Opcode numbers below are decimal.
+
+- 1 carries three little-endian unsigned words (zero-based bank, frame count, bank byte length). BMA resources 2 through 12 concatenate banks. Each starts with its own u32 length and u16 frame count matching that directory. Slice each bank before calling dsimg.decode_upright with a bank-local frame index. For example BMA 9 banks start with 2, 3, 3, 3 and 24 frames. Opcode 5 occurs once per frame across all banks in each of ACF 2 through 10 and 12. ACF 11 instead has two single-frame banks and opcode 127.
+- 20 has four byte operands **red, index, blue, green** in VGA units. Apply to a persistent palette and look for 21 at batch boundaries. ACF 9 bytes [6,1542) give all 256 entries. Compared each RGB channel with capture 005's Pillow getpalette() shifted right two bits for every index used by the image. All 207 channels match, including the seal (161 through 192 match DECREE_SEAL byte for byte). ACF 5 and 10 have 22 and 58 batches respectively, so one static PAL per movie loses transitions.
+- 22 names a PAL, 40 names a slot and BMP, 100 selects tracks 26 through 29 in ACF 1, 9, 11 and 13 respectively. Candidate wait opcode 6 has a word operand (66, 60, 140 in ACF 1, 150 in 9, 40 twice in 12). Tick duration and implicit frame pacing need measurement. CSEQ 1000 is a 74-byte XMI, not a playlist of ACF IDs.
+
 ## Set of 2026-12-04
 Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
 | File | Shows |
@@ -21,7 +37,7 @@ Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
 | 000, 006 | Arena opening: herald and Gerakis lines, the gladiator pens |
 | 001, 002, 004 | SSI logo, start menu (Start game / Create characters / Load saved game / Exit to DOS) |
 | 003 | VIEW CHARACTER with an empty party (inactive character) |
-| 005 | King Tectuktitlay's decree scroll ("Let the games begin!") |
+| 005 | King Tectuktitlay's decree ("Let the games begin!"): CINE.GFF BMA 9 frame 0, shown after START GAME (tools/cinematics.ds1_decree) |
 | 007, 008, 022, 023 | Arena play: Gerakis, fight on the stone platform, bone fences |
 | 009-012 | Inventory screen of each starting PC: Gerakis, K'Ratchek, Cermak, Cilla (stats, AC, weapon damage, PSI) |
 | 013-016 | VIEW CHARACTER of each (013 Gerakis, 014 K'Ratchek, 015 Cilla, 016 Cermak; checked by scenario `ds1_default_party`): race, sex, alignment, classes, level, EXP, HP, PSI, AC, damage |

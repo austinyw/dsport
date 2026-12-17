@@ -3,7 +3,7 @@ type: task
 title: 'DS1 gap: COMPARE on the talker''s id in a shared talk dialog (GPL 187)'
 description: 'G1870250 is set on several villagers; COMPARE(obj_special(0x27).72) picks the name, portrait and lnum[1] bit per speaker, so the later BITSNOOP(gnum[118|119|116], lnum[1]) tests (4 sites) stay assumed true.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-bitsnoop-object-flags
 priority: 5
 size: S

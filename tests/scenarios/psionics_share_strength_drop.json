@@ -1,0 +1,26 @@
+{
+  "name": "psionics_share_strength_drop",
+  "about": "Share Strength dropped for want of maintenance ends its target's half too (task psionics-share-strength-drop, darksun/DSPsionics.py _track_shares / _drop_share; psionics.md 'Using a power' 5). A psionicist (pool set to 20; the check forced to pass) casts Share Strength (DSPS158: cost 6, maintenance 2) on Player2, a fighter: Player2 gets the Borrowed half (Str +3) and the timer records Player2 as the cast's target. With 1 point left the next round cannot pay the maintenance: the caster's effects end, and so does Player2's +3, back to its Strength before the cast.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS158", "DSPS167", "DSPS172"]},
+              {"name": "Brute", "race": "HUMAN", "sex": "M", "class": "FIGHTER"}]
+  },
+  "psi_check": 1,
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import GemRB, DSPsionics as P\nfrom ie_stats import IE_STR\nGemRB.SetVar('DSPsiCheck', 1)\nassert P._state(1, 'DSPS158') == (1, 1), P._state(1, 'DSPS158')\nassert (1, 'DSPS158') not in P._pending\nP.SetPSP(1, 20)\nassert P.GetPSP(1)[0] == 20, P.GetPSP(1)\nGemRB.SetVar('DSSTR2', GemRB.GetPlayerStat(2, IE_STR))\nprint('Player2 Str before', GemRB.GetPlayerStat(2, IE_STR))", "retry": 5000, "label": "Share Strength is ready and the pool holds 20"},
+    {"do": "SpellRES(\"DSPS158\",Player2)", "who": 1, "time": 500},
+    {"py": "import GemRB, DSPsionics as P\nfrom ie_stats import IE_STR\nassert GemRB.GetPlayerStat(2, IE_STR) == GemRB.GetVar('DSSTR2') + 3, GemRB.GetPlayerStat(2, IE_STR)\nassert (1, 'DSPS158') in P._kept\nassert P._given.get((1, 'DSPS158')) == 2, P._given\nassert P.GetPSP(1)[0] == 14, P.GetPSP(1)\nP.SetPSP(1, 1)", "retry": 12000, "label": "the cast paid 6, Player2 has Str +3 and is recorded as the target; the pool is set to 1"},
+    {"log": "\\[DSPsionics\\] Player1 shares Strength with Player2", "label": "the target was logged"},
+    {"py": "import GemRB, DSPsionics as P\nfrom ie_stats import IE_STR\nassert GemRB.GetPlayerStat(2, IE_STR) == GemRB.GetVar('DSSTR2'), GemRB.GetPlayerStat(2, IE_STR)\nassert P._halves(2) == 0\nassert not P._up(1, 'DSPS158')\nassert (1, 'DSPS158') not in P._kept and (1, 'DSPS158') not in P._given\nassert P.GetPSP(1)[0] == 1, P.GetPSP(1)", "retry": 15000, "label": "the maintenance (2) cannot be paid: the caster's effects ended and Player2's Strength is back"},
+    {"log": "\\[DSPsionics\\] Player1 drops DSPS158: 1 PSP cannot pay its maintenance 2", "label": "the drop was logged"},
+    {"log": "\\[DSPsionics\\] Player1's Share Strength ends on Player2", "label": "the target's half was ended"},
+    {"no_log": "Traceback", "label": "DSPsionics raised nothing"}
+  ]
+}

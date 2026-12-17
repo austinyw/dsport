@@ -3,13 +3,14 @@ type: task
 title: 'Art 3D: model D1RG02''s landmarks (tents, arch ruin, skeleton, bridge, cave mouth)'
 description: 'The pilot render keeps only terrain, cacti and boulders; model the area''s one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS''s art.'
 status: draft
-task_state: proposed
+task_state: open
 parent: area3d-pilot
 priority: 8
 size: M
-depends_on: [/tasks/area3d-pilot.md]
-touches: [tools/blender/, art/, patches/ds1/areas/]
+depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
+touches: [tools/blender/area_scene.py, tools/blender/area_kit.py, art/area3d/, patches/ds1/areas/]
 tags: [art, areas, blender, ds1]
+reads: [.okf/reference/ie-area-art.md]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T20:00:00Z

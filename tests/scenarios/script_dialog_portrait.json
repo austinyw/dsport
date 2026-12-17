@@ -1,6 +1,6 @@
 {
   "name": "script_dialog_portrait",
-  "about": "Script dialogs start on a helper owner (bafbuild.narrator_dialogs, actors.write_narrators): the dialog panel shows the DS portrait (SHOW_PIC) or, for narration, no face and no name, never Player1's. The arena opening S002E051 is narration (shot opening: no portrait). Then D1RG2A's arena script (object 2059, resume point PN2059_1 = 7 with bout state GN003 = 4, GF006 = 1) opens S00283F9 ('That's enough for me...'), which DS shows with portrait 119 (shot portrait_119: D1P119L, owner DSNAR119). The helper leaves after the dialog.",
+  "about": "Script dialogs start on a helper owner (bafbuild.narrator_dialogs, actors.write_narrators): the dialog panel shows the DS portrait (SHOW_PIC) or, for narration, no face and no name, never Player1's. The arena opening S002E051 is narration (shot opening: no portrait). Then D1RG2A's arena script (object 2059, resume point PN2059_1 = 5 (7 before ds2-bcs-shared-tail-units join cuts) with bout state GN003 = 4, GF006 = 1) opens S00283F9 ('That's enough for me...'), which DS shows with portrait 119 (shot portrait_119: D1P119L, owner DSNAR119). The helper leaves after the dialog.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -49,7 +49,7 @@
       "do": "SetGlobal(\"DSBOUT\",\"GLOBAL\",0)"
     },
     {
-      "do": "SetGlobal(\"PN2059_1\",\"GLOBAL\",7)"
+      "do": "SetGlobal(\"PN2059_1\",\"GLOBAL\",5)"
     },
     {
       "dialog": "S00283F9"

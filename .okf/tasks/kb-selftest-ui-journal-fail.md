@@ -3,12 +3,13 @@ type: task
 title: 'kb.py --selftest fails on old ui-journal-window words'
 description: 'kb.py --selftest on main prints FAIL old ui-journal-window words: no facts bullet (got 0.469, want 0); a pitfall/facts scoring check drifted, likely after a docs change.'
 status: draft
-task_state: proposed
+task_state: done
 priority: 5
 size: S
 parent: kb-section-output-size
 touches: [tools/kb.py]
 tags: [process, kb]
+verify: ['tools/kb.py --selftest']
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T12:00:00Z
@@ -26,3 +27,5 @@ generated:
 
 ## Done when
 `kb.py --selftest` passes, and the result says which of the two it was.
+
+**Result (agent, 2026-12-12):** the check was out of date, so the threshold stays as it is. The 0.469 hit is gemrb-facts.md line 123 (can a window background or button picture be scaled? No; panels are a background plus rim pieces, `DSUIMix.Frame`), added in c491ee4a (art-ui-panels, 2026-12-06), and it is a correct READ FIRST hit for UI mix journal window frame words. The selftest now checks that the hit is not the old CaseSensitive misfire (line 136) and, when there is a hit, that it is a window bullet: `kb.py --selftest` -> `selftest ok` (before: `FAIL ... got 0.469 want 0`).

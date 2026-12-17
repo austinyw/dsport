@@ -3,11 +3,12 @@ type: task
 title: 'Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)'
 description: 'Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: M
 depends_on: [/tasks/art-painted-comfyui-install.md, /tasks/art-concept-sheets.md]
-touches: [tools/blender/]
+touches: [tools/blender/mesh_to_figure.py]
+verify_none: a new dev-only Blender script (not a build input, nothing in game changes); checked by its stand-in run and sheet.png in work/review/sprite3d-image-to-mesh/
 tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,13 @@ generated:
 
 ## Done when
 The comparison sheet exists, with the time and licence of each route, and a short `needs-user` task asks which route to keep.
+
+## Progress (worker, 2026-12-12)
+- **Step 2 done**: `tools/blender/mesh_to_figure.py -- <out> (--mesh FILE.glb|.obj | --standin) [--body thrikreen] [--faces 3000] [--turn DEG]` imports a generated mesh, welds glTF's split vertices, fits it to the scripted figure's height and footprint, decimates it to the face budget, weights each vertex to its two nearest part-carrying FIGURES bones (so the bone names are render_sprites.py's own and all its keyed sequences drive it), gives each face the clown-colour role material of the scripted parts on its main bone, and renders scripted vs mesh (lit + role pass) in five poses, plus `sheet.png` and `mesh_to_figure.json` (faces, scale, seconds per step).
+- **Checked on a stand-in** (`--standin`: the scripted thri-kreen's parts joined and voxel remeshed into one surface, as an image-to-3D model returns): `work/review/sprite3d-image-to-mesh/sheet.png`, 46688 -> 3000 faces, scale 1.021, about 2 s for the whole chain plus renders (Blender 5.3). Stand, turn and walk read close to the scripted figure. Seen: thin role details (eyes metal, strap major) vanish at 3000 faces, so the role pass keeps only chitin skin and minor; and where the remesh fused the hanging arms to the torso, the attack pose stretches a web between them. A TRELLIS mesh made from an A-pose concept sheet keeps the arms apart; one made from a pose with arms down would need the arms cut free first.
+- **Steps 1 and 3 blocked** (checked 2026-12-12): ComfyUI not answering on 8188 (`art_style.py --check`), no image-to-3D node pack in `ComfyUI\custom_nodes` (only controlnet_aux, IPAdapter_plus, UltimateSDUpscale, manager), no concept sheet approved yet ([art-concept-sheets-pick](/tasks/art-concept-sheets-pick.md) and [art-concept-thrikreen-four-arms](/tasks/art-concept-thrikreen-four-arms.md) both needs-user), and the kiln route has no mesh either ([sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md) needs-user).
+
+## Open questions (user)
+1. Install an image-to-3D node pack in ComfyUI? TRELLIS v1 (MIT) is the one that fits 16 GB VRAM; Hunyuan3D 2.x only if its licence terms allow your location. Report the node pack and model file names in [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md).
+2. Approve a thri-kreen concept sheet (A-pose, arms apart), so TRELLIS gets a clean input.
+3. Then promote [sprite3d-image-to-mesh-trellis-run](/tasks/sprite3d-image-to-mesh-trellis-run.md) and have ComfyUI running before a worker claims it.

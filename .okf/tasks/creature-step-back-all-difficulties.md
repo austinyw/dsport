@@ -3,7 +3,7 @@ type: task
 title: 'Step back before a cast on every difficulty, at DS1''s StepBackRange?'
 description: 'DS1 TrySpells steps a caster back whenever its target is within StepBackRange (5 cells); the port does it only on Hard and Hideous (difficulty tactic 3) within about 2 cells. Decide whether Easy/Balanced get it and which range.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-spell-range-stepback
 priority: 7
 size: S

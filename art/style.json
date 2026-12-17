@@ -77,10 +77,99 @@
       "controlnet_strength": 0.0
     },
     "texture": {
-      "about": "sprite3d-sd-textures: painted textures over the figures' UV layouts; ControlNet union (lineart/depth) holds the layout.",
+      "about": "sprite3d-sd-textures: tools/sprite3d_paint.py paints each view of a figure (front, back, left, right from tools/blender/paint_views.py) txt2img with the union ControlNet in depth mode on the view's depth hint; render_sprites.py --paint projects the views back onto the figure. 'prompt' / 'denoise' are the older UV-texture idea, unused; the views use view_prompt after '<subject>, seen from the <view>, full body, standing, '.",
+      "view_prompt": "hand-painted fantasy RPG character, worn and dusty clothes, dirt, scuffs, cloth folds, flat even lighting, plain light grey background, {palette}",
+      "controlnet_strength": 0.8,
       "prompt": "hand-painted texture of {subject}, flat lighting, seamless, {palette}",
       "denoise": 0.55,
       "ipadapter_weight": 0.3
+    },
+    "portrait": {
+      "about": "art-portraits-comfyui: batch-convert 72x72 DSO/DS1 portraits into fluid impressionistic oil paintings via tools/art_portraits.py. Uses Real-ESRGAN x4plus pre-upscale + SDXL img2img (no Canny, which carved harsh creases) + IP-Adapter 'style transfer' + low CFG (4.5) + SDE sampler for broad sweeping impasto strokes, harmonious color planes, and soft-to-medium value transitions.",
+      "prompt": "painterly dark fantasy oil painting portrait on fine-to-medium woven canvas, broad sweeping continuous fluid impasto brush strokes, smooth harmonious color planes, soft-to-medium value transitions, natural balanced facial features, soft diffused lighting, rich warm deep umber shadows and muted earth-tone highlights, edges blended naturally into shadow, cohesive traditional museum oil portrait",
+      "negative": "harsh creases, deep wrinkles, carved shadows, harsh lines, dark outlines, ink lines, comic, gritty, rough grit, over-accentuated lips, harsh philtrum shadows, exaggerated highlights, airbrushed, plastic, glossy, 3d render, cgi, photography, photorealistic, fashion model, hyperdetailed pores, pixel art, mosaic, dither, blocky, text, watermark",
+      "sampler": "dpmpp_2m_sde",
+      "scheduler": "karras",
+      "steps": 30,
+      "cfg": 4.5,
+      "denoise": 0.62,
+      "controlnet_strength": 0.0,
+      "controlnet_end": 0.55,
+      "controlnet_type": "canny/lineart/anime_lineart/mlsd",
+      "controlnet_preprocess": "canny",
+      "canny_low": 0.15,
+      "canny_high": 0.40,
+      "ipadapter_weight": 0.45,
+      "ipadapter_weight_type": "style transfer",
+      "lora": null,
+      "lora_strength": 0.85,
+      "width": 1024,
+      "height": 1024
+    },
+    "portrait_kontext": {
+      "about": "art-portraits-kontext: local FLUX.1-Kontext-dev FP8 instruction-editing pipeline for DSO/DS1 portraits via tools/art_portraits.py --engine kontext. Reads full natural-language repaint instructions verbatim (local equivalent of Nano Banana, zero quota).",
+      "prompt": "Repaint this portrait as a painterly 1990s dark fantasy oil illustration on coarse-to-medium raw woven linen canvas with expressive flat-bristle impasto brushwork, rich deep umber shadow depth, and a muted earth-tone palette with a thin olive-ochre background wash. Use broad, sweeping, continuous impasto brush strokes that follow the natural planes and contours of the face, clothing, and background, completely ignoring the underlying low-resolution pixel grid with zero pixel-sized dabs or aliasing. Keep the exact character identity, facial proportions, expression, eye shape, nose, lip placement, colors, and soft natural philtrum shading unchanged without harsh creases, exaggerated highlights, or glossy modern CGI lighting.",
+      "negative": "",
+      "kontext_models": {
+        "unet": "flux1-dev-kontext_fp8_scaled.safetensors",
+        "clip_l": "clip_l.safetensors",
+        "t5xxl": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+        "vae": "ae.safetensors"
+      },
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 20,
+      "cfg": 1.0,
+      "guidance": 2.5,
+      "denoise": 1.0,
+      "lora": null,
+      "lora_strength": 0.85,
+      "width": 1024,
+      "height": 1024
+    },
+    "portrait_qwen": {
+      "about": "art-portraits-qwen: local Qwen-Image-Edit-2509 FP8 + Qwen2.5-VL-7B + Lightning 8-step LoRA via tools/art_portraits.py --engine qwen. Uses a real 7B vision-language encoder to read 56x56 portraits semantically and follow full natural-language brushwork instructions verbatim.",
+      "prompt": "Repaint this portrait as an expressive, loose impressionistic oil painting on fine-to-medium woven canvas using broad, sweeping, continuous flat-bristle impasto brush strokes that follow the natural planes and contours of the face, hair, clothing, and background. Completely ignore the underlying low-resolution pixel grid with zero tiny pixel-sized dabs or aliasing. Use clear harmonious color planes, soft-to-medium value transitions, and economy of detail—do NOT add extra jowls, eye bags, harsh creases, over-defined philtrum shadows, inflated lips, or modern shirts/collars. Strictly preserve the exact character identity, gender, skin hue (including fantasy colors like cyan/teal), hair color, desert fantasy clothing, squinted eye shape with clear eye whites, eyebrow shape, and mouth expression unchanged.",
+      "negative": "",
+      "qwen_models": {
+        "unet": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+        "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+        "vae": "qwen_image_vae.safetensors"
+      },
+      "lora": "Qwen-Image-Edit-2509-Lightning-8steps-V1.0-bf16.safetensors",
+      "lora_strength": 1.0,
+      "shift": 3.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 8,
+      "cfg": 1.0,
+      "denoise": 1.0,
+      "width": 1024,
+      "height": 1024
+    },
+    "turnaround_qwen": {
+      "about": "art-turnarounds-qwen: local Qwen-Image-Edit-2509 FP8 + Qwen2.5-VL-7B + Lightning 8-step LoRA turnaround sheet generator via tools/art_turnarounds.py. Converts DS1/DS2/DSO pixel sprites into 16:9 4-view @dark_fantasy_oil turnaround sheets for 3D reconstruction.",
+      "prompt_character": "Completely transform this low-resolution pixel-art sprite reference into a painterly 16:9 4-view character turnaround sheet arranged in 4 evenly spaced horizontal columns (Front | 3/4 | Left Profile facing left | Back) with generous clean margins around each view, no text, no labels, and no grid lines. Subject: {subject}. Stand the character in a relaxed A-pose with arms clearly separated from the torso so limbs never fuse, faithfully preserving the exact character identity, gender, hair color, skin tone, outfit, colors, and proportions from the reference across all 4 orthographic views. Paint in a gritty 1990s dark fantasy oil and acrylic illustration style on coarse raw-weave textured canvas with a weathered ochre-and-umber wash background, expressive loose flat-bristle brushwork, bold color blocks, rough dry-brush canvas tooth, heavy chiaroscuro lighting with deep crushed umber shadows and warm weathered ochre highlights, and lost-and-found edges. Completely eliminate all pixel blocks, pixel art, mosaic squares, and stair-stepped edges; avoid clean digital lineart, vector outlines, smooth airbrushing, or glossy modern CGI lighting.{magenta_note}",
+      "prompt_prop": "Completely transform this low-resolution pixel-art sprite reference into a painterly 16:9 4-view prop turnaround sheet arranged in 4 evenly spaced horizontal columns (Front | 3/4 | Side Profile | Back) with generous clean margins around each view, no text, no labels, and no grid lines. Subject: {subject}. Faithfully preserve the exact silhouette, contour, proportions, lean, materials, and colors from the reference, keeping them 100% consistent across all 4 orthographic views. Paint in a gritty 1990s dark fantasy oil and acrylic illustration style on coarse raw-weave textured canvas with a weathered ochre-and-umber wash background, expressive loose flat-bristle brushwork, bold color blocks, rough dry-brush canvas tooth, heavy chiaroscuro lighting with deep crushed umber shadows and warm weathered ochre highlights, and lost-and-found edges. Completely eliminate all pixel blocks, pixel art, mosaic squares, and stair-stepped edges; avoid clean digital lineart, vector outlines, smooth airbrushing, or glossy modern CGI lighting.{magenta_note}",
+      "prompt_hero_character": "Reinterpret this low-resolution retro game sprite as a realistic, full-body front-view 1990s dark fantasy oil painting of the character standing in a relaxed A-pose with arms clearly separated from the torso. Subject: {subject}. Use natural heroic human proportions, realistic face and eyes, and faithfully preserve the character's gender, hair, skin tone, outfit, colors, and gear from the sprite. Paint on a single seamless, softly mottled weathered ochre-and-umber oil wash background with rich traditional flat-bristle oil brushwork, heavy chiaroscuro lighting, deep crushed umber shadows, warm weathered ochre highlights, and painterly lost-and-found edges. Zero pixel art, zero blocky shapes, zero collage patches, zero burlap grid pattern, no text, no frame, no borders, no glossy CGI.{magenta_note}",
+      "prompt_hero_prop": "Reinterpret this low-resolution retro game sprite as a realistic, centered front-view 1990s dark fantasy oil painting of the physical object in three dimensions. Subject: {subject}. Faithfully preserve the exact silhouette, proportions, slight lean, materials, and colors from the sprite while rendering fully realistic weathered natural surface texture and three-dimensional volume. Paint on a single seamless, softly mottled weathered ochre-and-umber oil wash background with rich traditional flat-bristle oil brushwork, heavy chiaroscuro lighting, deep crushed umber shadows, warm weathered ochre highlights, and painterly lost-and-found edges. Zero pixel art, zero posterized bands, zero collage patches, zero burlap grid pattern, no text, no frame, no borders, no glossy CGI.{magenta_note}",
+      "prompt_expand": "Paint a seamless 16:9 4-view orthographic turnaround sheet of the exact {kind} shown in this image, arranged as 4 evenly spaced standing views side by side ({views}) with generous empty space between them on one continuous, unbroken weathered ochre-and-umber painterly wash background—NO vertical divider lines, NO panel frames, NO borders, NO collage squares, NO burlap grid, NO text, and NO labels. Faithfully preserve the exact silhouette, proportions, pose, materials, colors, and every visual detail across all 4 views with the exact same gritty 1990s dark fantasy oil brushwork and heavy chiaroscuro lighting.",
+      "negative": "",
+      "qwen_models": {
+        "unet": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+        "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+        "vae": "qwen_image_vae.safetensors"
+      },
+      "lora": "Qwen-Image-Edit-2509-Lightning-8steps-V1.0-bf16.safetensors",
+      "lora_strength": 1.0,
+      "shift": 3.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 8,
+      "cfg": 1.0,
+      "denoise": 1.0,
+      "width": 1344,
+      "height": 768
     }
   }
 }

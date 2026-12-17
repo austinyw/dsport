@@ -44,12 +44,18 @@ MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
+JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
+JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
+JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below this share of the best so far
+JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
+JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-5%)
+JOIN_BIG_MAX = 60
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
-             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
+             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
 # GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
@@ -115,6 +121,23 @@ def _transform_clicked_ins(i):
             and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
 
 
+def _owner_read(x):
+    """Does instruction or expression `x` read the identity (`.72`) of gname[6|7]? start_dialog seeds the
+    owner only for those, the tests it folds (GPL 114@0x004a, 122@0x025a): for a creature field of the
+    non-creature owner (still a TODO) or a plain object use (REQUEST(16, gname[7], ..) in GPL 137@0x1eaa) it
+    only made identical copies per owner (19 dialogs; S137A2F8 -> S137A2F9 broke usewith_infopoint).
+    MENU replies' texts and conditions count too."""
+    if hasattr(x, 'args'):
+        return any(_owner_read(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            _owner_read(t) or _owner_read(c) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
+                                                                                         ('special', 0x27)):
+        return C.fpath(x) == C.F_ID
+    return any(_owner_read(y) for y in x)
+
+
 class _SideAbort(Exception):
     """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
 
@@ -147,6 +170,9 @@ class InitBuilder:
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
+        self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
+        self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
+        self.cands = {}          # chunk key -> addresses where control flow can meet (join_points)
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
@@ -235,9 +261,32 @@ class InitBuilder:
             regs['_click_gname7'] = True
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
+        # an area-hosted handler (an item's PICKUP, GPL 122@0x01b6) has no IE object for gname[6]/[7] in the
+        # dialog (gname_maps): its owner's id stays them, so identity tests fold (GPL 114@0x004a, 122@0x025a).
+        # Only when the dialog can read its identity or the object itself: a creature field of the (non-creature)
+        # owner stays a TODO anyway, and a copy per owner for it made 19 dialogs (S137A2F9: usewith_infopoint)
+        if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
+            regs['_owner'] = env['_owner']
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+        ch, a = self.chunk(key), addr
+        seen_tok = set()
+        while (k2 := ch.index(a)) is not None:
+            i2 = ch.ins[k2]; n2 = i2.name
+            if n2 == 'PRINT_STRING':
+                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                    break
+            elif n2 == 'PRINT_NUMBER':
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                if tok and tok not in seen_tok:
+                    seen_tok.add(tok)
+                    actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+            elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
+                break
+            a += i2.size
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -286,6 +335,103 @@ class InitBuilder:
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
     def build_units(self, key, addr, first=0):
+        """Task ds2-bcs-shared-tail-units: every resume unit (and every split path inside one) that reaches the same
+        point walks the rest of the code again with its own splits (DS438: GPL 245's tail after each WHILE loop
+        iteration). For a big handler or init (estimate over JOIN_FROM), the walk is retried with a join at the
+        point that would save the most (the blocks below it, times 1 - 1/visits): a path that reaches it cuts
+        there (`resume: join`), so the code below is one resume unit. A join is kept only when the estimate drops
+        below JOIN_GAIN of the best so far and no TODO is added (a resumed unit loses the walk's static values:
+        an object register, a computed TELEPORT). It costs the paths through it one tick."""
+        ntodo, nmoves = len(self.todo), len(self.moves)
+        snap = self.ctx_snapshot()
+        units = self.walk_units(key, addr, first)
+        if not self.side_ifs or sum(len(ps) for _, ps in units) < 32:
+            return units
+        est = sum(bcs_estimate(ps) for _, ps in units)
+        if est < JOIN_FROM:
+            return units
+        est0 = est
+        best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits, self.below)
+        n_todo, kept, tried = len(set(self.todo[ntodo:])), frozenset(), set()
+        dialogs = set(getattr(self.ctx, 'script_dialogs', ()))
+        for i in range(JOIN_BIG_MAX):
+            big = best[0] > JOIN_BIG
+            if i >= JOIN_MAX and not big:
+                break
+            p = self.pick_join(best[5], best[6], kept | tried)
+            if p is None:
+                break
+            tried.add(p)
+            del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
+            self.joins = kept | {p}
+            units = self.walk_units(key, addr, first)
+            est = sum(bcs_estimate(ps) for _, ps in units)
+            # and the same dialog copies as the plain walk: a resumed unit starts a dialog with fewer seed values
+            # (driver.script_dialog), a new copy that may have lost a known TELEPORT destination, or another
+            # existing copy instead of the plain walk's (DS1 D1RG2A lost S002DEFB / S00283F9, verifier fail 1)
+            new_todo = len(set(self.todo[ntodo:])) - n_todo
+            new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) ^ dialogs)
+            if os.environ.get('DS_JOIN_LOG'):
+                print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
+                      f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
+            if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg:
+                kept = self.joins
+                best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits,
+                        self.below)
+        if kept and os.environ.get('DS_JOIN_LOG'):
+            print(f'  joins {key[0].strip()}{key[1]}@{addr:#06x}: {len(kept)} kept of {len(tried)}, estimate '
+                  f'{est0} -> {best[0]}', flush=True)
+        self.joins = frozenset()
+        self.units = best[1]
+        del self.todo[ntodo:]; del self.moves[nmoves:]
+        self.todo.extend(best[2]); self.moves.extend(best[3]); self.ctx_restore(best[4])
+        return self.units
+
+    def ctx_snapshot(self):
+        """The script dialogs a walk registered (driver.script_dialog), to undo a rejected join walk's."""
+        c = self.ctx
+        if not hasattr(c, 'script_dialogs'):
+            return None
+        return (dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
+                {k: set(v) for k, v in c.dialog_hosts.items()})
+
+    def ctx_restore(self, snap):
+        if snap is not None:
+            c = self.ctx
+            c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
+            c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
+
+    @staticmethod
+    def pick_join(visits, below, skip):
+        """The point a join saves the most at: the estimated bytes of the blocks below it, times 1 - 1/visits."""
+        gain = {p: b * (1 - 1 / visits[p]) for p, b in below.items() if visits[p] >= 2 and p not in skip}
+        # a (chunk key, address) group joins that point under every call stack at once (GPL 196's runner
+        # subroutines are called from several sites, 245 <-> 256 recurse): one try instead of one per stack
+        groups, size = collections.Counter(), collections.Counter()
+        for p, g in gain.items():
+            groups[p[:2]] += g; size[p[:2]] += 1
+        gain.update((q, g) for q, g in groups.items() if size[q] >= 2 and q not in skip)
+        return max(gain, key=lambda p: (gain[p], repr(p))) if gain else None
+
+    def join_points(self, key):
+        """Addresses in a chunk where control flow can meet: forward jump targets and call returns."""
+        if key not in self.cands:
+            pts = set()
+            for ins in self.chunk(key).ins:
+                n, nxt = ins.name, ins.addr + ins.size
+                if n in ('IF', 'WHILE'):
+                    pts.add(self.false_target(key, gplir.addr_of(ins.args[0])))
+                elif n in ('ELSE', 'JUMP', 'ORELSE', 'IFCOMPARE'):
+                    t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
+                    if t > ins.addr:
+                        pts.add(t)
+                elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                    pts.add(nxt)
+            self.cands[key] = pts
+        return self.cands[key]
+
+    def walk_units(self, key, addr, first=0):
+        self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, (), ())]
         if first:
             self.resume_ids[(key, addr, (), ())] = first
@@ -403,6 +549,10 @@ class InitBuilder:
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
+            if self.trail:                                # pick_join: what the points this path passed have below
+                cost = bcs_estimate(self.paths[-1:])      # (its triggers too: DS2 conditions are wide)
+                for p in set(self.trail):
+                    self.below[p] += cost
 
     PREFIX = '\x00prefix '                            # + id: a placeholder for a shared prefix's actions
 
@@ -688,7 +838,7 @@ class InitBuilder:
             if i is None:
                 return False
             ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
-            if n in ('PRINT_STRING', 'MENU'):
+            if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU'):
                 return False
             reads, writes = set(), set()
             tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
@@ -731,6 +881,13 @@ class InitBuilder:
         return True
 
     def run(self, key, addr, stack, env, path, actions, depth=0):
+        mark = len(self.trail)                            # the join points this walk passed (build_units)
+        try:
+            return self._run(key, addr, stack, env, path, actions, depth)
+        finally:
+            del self.trail[mark:]
+
+    def _run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
         steps = 0
         while True:
@@ -743,6 +900,11 @@ class InitBuilder:
             if k is None:
                 self.note(key, None, f'jump into the middle of an instruction at {addr:#x}', actions)
                 break
+            if self.side_ret is None and addr in self.join_points(key):
+                p = (key, addr, stack)
+                if (p in self.joins or p[:2] in self.joins) and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
+                    return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
+                self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
             if n in NOOP:
                 addr = nxt; continue
@@ -831,6 +993,9 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
+                                                      env):
+                addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
                     and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
                 got = self.side_call(key, ins, nxt, stack, env, path, actions)
@@ -859,33 +1024,43 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
-                env[('cmp', len(stack))] = (ins.args[0], False); env['cmp_at'] = addr; addr = nxt; continue
+                env[('cmp', len(stack))] = (ins.args[0], False, False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
-                cexpr, matched = env.get(ck, (('num', 0), False))
+                cexpr, matched, skipped = env.get(ck, (('num', 0), False, False))
                 nxt_case = gplir.addr_of(ins.args[1])
                 if matched:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
-                f = self.cond(test, env, key, ins, actions)
-                if f is None:
+                try:
+                    f = C.simplify(C.formula(test, env, self.cid(key)))
+                except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
+                except C.Untranslatable as ex:
+                    self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    env[ck] = (cexpr, False, True)
+                    addr = nxt_case; continue
                 if f[0] == 'const':
                     if f[1]:
-                        env[ck] = (cexpr, True); addr = nxt
+                        env[ck] = (cexpr, True, skipped); addr = nxt
                     else:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
-                t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
+                t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
-                addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', len(stack)), (None, False))[1] else nxt
-                continue
+                _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
+                if matched:
+                    addr = gplir.addr_of(ins.args[0]); continue
+                if skipped:
+                    self.note(key, ins, 'ORELSE skipped after untranslatable IFCOMPARE', actions)
+                    addr = gplir.addr_of(ins.args[0]); continue
+                addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
@@ -921,6 +1096,15 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 env['text'] = env.get('text', '') + '\n'; addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, cid)
+                if t is not None:
+                    if self.start_dialog(key, addr, stack, env, actions):
+                        break
+                    if tok:
+                        actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
+                    env['text'] = env.get('text', '') + t
+                    addr = nxt; continue
             if n == 'MENU':
                 if self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -1111,6 +1295,7 @@ class InitBuilder:
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
+        C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
@@ -1130,6 +1315,7 @@ class InitBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
             vk = C.var_key(tgt, cid)
+            env.pop(f'_cases{vk}', None)              # a known routine's result is overwritten
             if vk in env.get('_cellvar', {}):         # x = x +- k moves the cell; any other value forgets it
                 A._cell_shift(env, tgt, cid, A._cell_offset(val, tuple(C.unwrap(tgt)[:3])))
             cell = A.cell_var(val, env)
@@ -1142,9 +1328,9 @@ class InitBuilder:
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
-            m = C.rand_range(val)
-            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
-                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[vk] = C.OPAQUE; return
+            a = C.rand_global_set(name, val, env, cid, vk)
+            if a is not None:                         # a RAND too wide to split on: a random value, in its global
+                actions.append(a); return
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
@@ -1169,7 +1355,8 @@ class InitBuilder:
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
-        r = A.mind_actions(tgt, val, env, cid)       # obj.75 = v: the AI disposition
+        r = (A.mind_actions(tgt, val, env, cid)      # obj.75 = v: the AI disposition
+             or A.allegiance_field_actions(tgt, val, env, cid, self.ctx))      # obj.74 = a: the allegiance
         if r is not None:
             actions.extend(r[0])
             if r[1]:
@@ -1268,7 +1455,7 @@ MIN_ARMS = 4            # trigger arms a path must set before they move into a s
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
             'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
 
@@ -1658,7 +1845,11 @@ def dispatch_guard(letter, kind, rng, host):
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
             return calm + ['See(Player1)', f'Range(Player1,{r})']
-        return calm + ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+        # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
+        # running the old area while a party member is still in it, so a PC that just travelled away "left
+        # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
+        # D1RG2D, which then never ended (task d1rg08-rope-spot-dialog-stuck)
+        return calm + ['InMyArea(Player1)', 'OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
@@ -1689,6 +1880,40 @@ def fight_over_blocks(tv, rid):
              f'IF\n  CombatCounter(0)\n  Global("{seen}","GLOBAL",1)\n'
              f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",0)\nEND\n')
     return latch, reset
+
+
+def iu_var(oid):
+    """Item `oid` was used from the inventory: an area variable (MYAREA) that the item's [Use] button sets
+    (GUIINV.py) and that a USE handler of the item in this area's script takes (gap-area-object-triggers)."""
+    return f'IU{oid}'
+
+
+def item_use_reset(oid):
+    """Area block after the handlers: an inventory use of item `oid` that no registered handler took does
+    nothing (DS: no message), and must not fire a handler that this area registers later."""
+    v = iu_var(oid)
+    return (f'// inventory use of item {oid} that no handler here took\n'
+            f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
+
+
+ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
+
+
+def write_item_uses(ctx, bin_override):
+    """itemdial.2da: an item with a USE handler gets a [Use] button in its info window (GemRB's
+    InventoryCommon.DisplayItem shows the DIALOG column's button labelled by STRREF). The DIALOG value is the
+    IU<oid> variable name, which GUIINV.py's DialogItemWindow sets instead of starting a dialog."""
+    uses = sorted(getattr(ctx, 'item_uses', ()))
+    path = os.path.join(bin_override, 'itemdial.2da')
+    if not uses:
+        if os.path.exists(path):
+            os.remove(path)
+        return 0
+    rows = ['2DA V1.0', '*', ' ' * 10 + 'STRREF     DIALOG']
+    rows += [f'{C.item_res(o):<10}{ITEM_USE_LABEL:<11}{iu_var(o)}' for o in uses]
+    os.makedirs(bin_override, exist_ok=True)
+    open(path, 'w', newline='\n').write('\n'.join(rows) + '\n')
+    return len(uses)
 
 
 def death_sync_block(tv, i, dead, dh):
@@ -2248,7 +2473,9 @@ def mirror_blocks(ctx, oid):
     LOCALS of the same name that it is counted and
     adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
-    pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
+    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
     the action queue for a new block), once per crossing of a tested range.
     A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
     and a dead `other` counts as far (DS: 999)."""
@@ -2269,7 +2496,7 @@ def mirror_blocks(ctx, oid):
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
 
@@ -2477,6 +2704,7 @@ def translate_inits(ctx, regions, src_dir):
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
+    item_use_done = set()                      # (rid, item) whose inventory-use reset block is written
     arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
@@ -2638,6 +2866,16 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (-4, det))
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
+            elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
+                # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
+                # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
+                guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
+                tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
+                ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+                if (rid, oid) not in item_use_done:
+                    item_use_done.add((rid, oid))
+                    add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
+                where = f'{a.name} inventory use of item {oid}'
             else:
                 guard = dispatch_guard(letter, kind, rng, eff_host)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
@@ -2669,7 +2907,7 @@ def translate_inits(ctx, regions, src_dir):
                 hkey, order = ('sensor', (rid, oid)), DISPATCH_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-                order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
+                order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,

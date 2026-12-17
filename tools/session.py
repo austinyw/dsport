@@ -1,7 +1,7 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
-  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--worker] [--dry-run]
+  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini|codex] [--worker] [--dry-run]
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
@@ -13,13 +13,15 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
-                     Antigravity). Tasks tagged `needs-quiet` (no other GemRB may run) are never taken by an
+                     Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
   session.py gate [SLUG] [--build]   IN THE WORKTREE, before finish: run `harness.py --gate SLUG [--ds2]` for
                      every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
+                     A fail of a scenario main changed with a Stage A input after a seeded Stage A
+                     (buildstamp.seed_gap) rebuilds that game's Stage A (ab) once and gates it again.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
@@ -241,11 +243,13 @@ def need_main():
 
 
 def agent(opts):
-    """The calling harness: 'claude' (Claude Code), 'gemini' (Antigravity) or None (unknown: no task is skipped)."""
+    """Identify the caller. An explicit selection wins over inherited environment markers."""
     if opts.get('--agent'):
         return opts['--agent']
     if os.environ.get('CLAUDECODE'):
         return 'claude'
+    if os.environ.get('CODEX_THREAD_ID'):
+        return 'codex'
     if 'ANTIGRAVITY_AGENT' in os.environ or _launched_from_wsl():
         return 'gemini'
     return None
@@ -298,7 +302,7 @@ def set_in_progress(wt, slug):
 
 def start(args):
     opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
-                    choices={'--agent': ('claude', 'gemini')})
+                    choices={'--agent': ('claude', 'gemini', 'codex')})
     if '--task' in opts and '--new' in opts:
         usage('--task and --new exclude each other')
     dry = '--dry-run' in opts
@@ -359,7 +363,7 @@ def start(args):
                 if not free:
                     sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
                              'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '): ' + ', '.join(sorted(claims)))
-                t = free[0]; slug = t['slug']
+                t = prefer_no_build(free); slug = t['slug']
             touches = t['touches']
         if dry:
             print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
@@ -413,6 +417,30 @@ def start(args):
             print(note)
 
 
+def prefer_no_build(free):
+    """The task start claims from the ready free tasks (best first): free[0], unless every build-pool slot is held
+    (buildslots.busy) and free[0] is P3 or lower; then the first task whose `touches` need no build, so the worker
+    works at once instead of queueing behind the held pools (start-prefer-no-build-when-slots-busy). A task with no
+    touches counts as needing a build."""
+    first = free[0]
+    if len(free) < 2 or first['prio'] <= 2:
+        return first
+    import buildslots
+    held = buildslots.busy()
+    if held is None or held < buildslots.SLOTS:
+        return first
+    import buildstamp
+    modules = buildstamp.build_modules()
+    if first['touches'] and not buildstamp.touched_inputs(first['touches'], modules):
+        return first
+    for t in free[1:]:
+        if t['touches'] and not buildstamp.touched_inputs(t['touches'], modules):
+            print(f'PREFERRED {t["slug"]} (P{t["prio"]}, needs no build) over {first["slug"]} (P{first["prio"]}): '
+                  f'all {buildslots.SLOTS} build-pool slots are held')
+            return t
+    return first
+
+
 def print_build_need(touches, known):
     """BUILD and BASELINE lines (scoped-baseline): whether the task's `touches` need a game build and runs at all,
     and main's last `harness.py --all` result, which stands in for the session's own run before its first change."""
@@ -461,29 +489,31 @@ def _build_cmd(lay):
     return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
 
 
-def seed_work(wt, lay=paths.DS1):
-    """Copy main's Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt when the
-    worktree's sources would extract the same: every tools/ build input in main's Stage A stamp has the same blob at
-    wt's HEAD, and the GemRB demo files Stage A reads are unchanged. Then the worktree's first build is Stage B alone
-    (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1). DS2 too (ds2-main-build-baseline): main
-    builds every DS2 region, so a DS2 task tests on the full game by default. Copied, not linked: Stage A rewrites
-    some files in place (refresh_rules), which must not reach main. Skipped, never waited for, while main's build
-    lock is held. Returns a one-line note for start's output ('' for DS2 while main has no DS2 Stage A)."""
+def seed_work(wt, lay=paths.DS1, wait=120):
+    """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
+    its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
+    for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
+    tools/ file main's Stage A read, even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
+    2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
+    `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
+    Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
+    lock (buildlock.stage_a), which this copy holds too: a running rebuild of main no longer blocks the seed.
+    The GemRB demo files Stage A reads must be unchanged. Copied, not linked: Stage A rewrites some files in place
+    (refresh_rules), which must not reach main. DS2 too (ds2-main-build-baseline). Returns a one-line note for
+    start's output ('' for DS2 while main has no DS2 Stage A)."""
     import buildlock, buildstamp
     src, cmd = lay.src, _build_cmd(lay)
+    fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
+    own = set(git('diff', '--name-only', fork, '--', 'tools', cwd=wt).stdout.split())
     try:
-        with buildlock.held(paths.WORK, 'worktree seed', timeout=0):
+        with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
             stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
                 return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            head = {}
-            for line in git('ls-tree', '-r', 'HEAD', '--', 'tools', cwd=wt).stdout.splitlines():
-                meta, p = line.split('\t', 1)
-                head[p] = meta.split()[2]
-            differ = [p for p, blob in stamp['files'].items() if p.startswith('tools/') and head.get(p) != blob]
-            if differ:
-                return (f"main's {lay.name} Stage A ({stamp['commit']}) predates tools changes "
-                        f"({', '.join(differ[:3])}): the first build is {cmd} ab")
+            changed = sorted(p for p in own if p in stamp['files'])
+            if changed:
+                return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
+                        f"the first build is {cmd} ab")
             if stamp.get('demo') is not None and stamp['demo'] != buildstamp.demo_inputs():
                 return (f"main's {lay.name} Stage A used other GemRB demo files than {paths.GEMRB}: "
                         f"the first build is {cmd} ab")
@@ -491,10 +521,13 @@ def seed_work(wt, lay=paths.DS1):
             t0 = time.time()
             shutil.copytree(src, os.path.join(dst, 'src'))
             shutil.copy2(lay.stamp_a, os.path.join(dst, os.path.basename(lay.stamp_a)))
+            buildstamp._write(os.path.join(dst, buildstamp.SEED),
+                              {'a': buildstamp.stamp_id(stamp), 'from': stamp['commit'], 'fork': fork})
     except TimeoutError:
-        return f"main's Stage A is being rebuilt (build lock held), not copied: the first build is {cmd} ab"
-    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}, {time.time() - t0:.0f} s): "
-            f"build the game with {cmd} b (DS1 ~1 min), or ab after changing tools/")
+        return f"main's Stage A swap lock was held over {wait} s, not copied: the first build is {cmd} ab"
+    behind = '' if stamp['commit'] == fork[:len(stamp['commit'])] else f', fork {fork[:8]}'
+    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}{behind}, {time.time() - t0:.0f} s): "
+            f"build the game with {cmd} b (~1-1.5 min), or ab after changing a Stage A input in tools/")
 
 
 def remove_worktree(c):
@@ -605,11 +638,34 @@ def gate(args):
         cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--gate', slug] + ([] if g == 'ds1' else ['--' + g])
         print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
         if subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+            hit = _seed_gap_failed(lays[g])
+            if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
+                print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
+                      f'rebuilding Stage A ({_build_cmd(lays[g])} ab) and running the gate again', flush=True)
+                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab'],
+                                  cwd=paths.CHECKOUT).returncode:
+                    failed.append(f'{g} build')
+                    continue
+                print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
+                if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+                    continue
             failed.append(g)
     if failed:
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
     print(f'GATE {slug}: passed for {", ".join(games)}')
     finish_precheck(slug)
+
+
+def _seed_gap_failed(lay):
+    """The scenarios the last gate receipt of `lay` failed that buildstamp.seed_gap lists (main changed them with a
+    Stage A input after the seeded Stage A); [] when none, not seeded, or no receipt."""
+    import buildstamp
+    import receipt
+    try:
+        failed = json.load(open(receipt.receipt_file(lay.name), encoding='utf-8')).get('failed', [])
+    except (OSError, ValueError):
+        return []
+    return buildstamp.seed_gap_lines(failed, lay=lay)[1]
 
 
 def finish_precheck(slug):
@@ -713,7 +769,15 @@ def task_state_gate(slug, c):
 
 
 def selftest():
+    from unittest.mock import patch
     fails = []
+    with patch.dict(os.environ, {'CODEX_THREAD_ID': 'test'}, clear=True):
+        if agent({}) != 'codex' or agent({'--agent': 'gemini'}) != 'gemini':
+            fails.append('Codex detection and override')
+    for reserved in ('claude', 'gemini'):
+        with patch.dict(os.environ, {}, clear=True):
+            if agent({'--agent': 'codex'}) in (None, reserved):
+                fails.append('Codex exclusion for ' + reserved)
 
     def expect(name, text, ok, has=''):
         p = task_state_problem(text, 't')
@@ -897,6 +961,8 @@ def resume(claims, slug, now, why):
     print(f'VENV {paths.VENV}')
     print_build_need(claims[slug].get('touches', []), slug in okf_tasks.load())
     print_read_first(slug)
+    # the worktree's copy: it may hold the earlier session's progress
+    print_task_brief(paths.local_path(claims[slug]['worktree']), slug)
 
 
 def status(args):

@@ -79,3 +79,46 @@ Proof of concept from task [gemrb-library-logic-runner](/tasks/gemrb-library-log
   | `pickup_given` | 0.83 s | 0.01 s | 11.8 s |
 
   The whole batch took 12.6 s in one process, engine init included. The five harness runs took 59.9 s one after another, so the runner is about 5 times faster. Almost all of its time goes to `LoadGame` and loading the area (D1RG29 is the slowest). Ticking takes almost no time.
+
+## Live session over MCP (2026-12-12, task [gemrb-live-mcp](/tasks/gemrb-live-mcp.md))
+`logic_runner <cfg> -` is an interactive mode: commands come from stdin, every command applies at once (no `SCN`
+needed; `NEW` starts a game), and each reply ends with `RUN ready`, written after the command's GemRB log lines
+(`DrainLogs`). Batch mode is unchanged. Extra commands: `ACTORS` (one `RUN actor` line per actor of the current area:
+script name, name, position, HP, EA, general, race, class, level, state, stance, party slot, queued actions, dialog,
+override script), `ACTOR who` (that line plus AC, global id, all script slots, current action id, its locals and every
+filled inventory slot, the equipped weapon slot marked), `GLOBALS [prefix]`, `EVAL who trigger` (a trigger in the
+context of an actor or the area), `DOAS who action` (`DO` by script name) and `AREAINFO`. `who` is `0`/`area`,
+`PlayerN` or a slot number, or a script name in the current area. The action queue is reached through the same
+member-pointer trick as `guiscript` (`Scriptable::actionQueue` is protected).
+
+`tools/gemrb_mcp.py` serves it to Claude Code as the MCP server `gemrb-live` (`.mcp.json`, stdlib only, `--selftest`).
+It keeps one runner per game (`ds1`, `ds2`) on the main checkout's build, starts it on the first `load`, and stops it
+after 15 idle minutes. `mainbuild.game_running` counts a `logic_runner.exe` with a cfg under `build/` as a running game,
+so a swap waits for it. Tools: `load` (a scenario's start fields), `areainfo`, `actors`, `actor`, `globals`,
+`set_global`, `eval`, `py` (Python, below), `do`, `tick`, `until`, `restart`. When the runner dies, the reply carries the last GemRB log lines
+(for example `FillSlot(SLOT_WEAPON)` in DS1: `[Inventory/FATAL]: Invalid slot: -1!`, exit 1).
+
+Speed, same machine (2026-12-12): the windowed harness takes 7.0-11.2 s per run of `set_area_script`,
+`creature_items` and `range_creature_pair`. On the runner they take 0.2-0.5 s each, a `load` takes 0.25-0.6 s, and a
+query or a 150-tick step takes milliseconds to 0.35 s. It is for exploring, not proof: what it finds still becomes a
+scenario that the harness runs from a fresh game.
+
+Use in the first 66 worker runs (2026-12-12, [gemrb-live-usage-review](/tasks/gemrb-live-usage-review.md)): 3 calls,
+from one run (`load`, then `actors` to find which actor owns a script). The runs that skipped it needed Python
+values (combat details, class names), which the stubbed script engine can't give.
+
+Python on demand (2026-12-12, task [gemrb-live-python-eval](/tasks/gemrb-live-python-eval.md)): the runner's `PY code`
+(and `PYHEX hex`, the code as hex-encoded UTF-8, which the MCP tool sends) loads the real GUIScript plugin on first
+use with `MakePluginHolder<ScriptEngine>(IE_GUI_SCRIPT_CLASS_ID)` and `Init()`: library mode still loads every
+plugin, only `Interface::Init` skips making the engine. `lib_ticks.write_cfg` sets `GUIScriptsPath` to the build's
+`gui`/`gui-ds2`, so `Main.py` and the DS modules import. It is a side engine: `Interface::guiscript` stays the stub,
+so the core's own calls (`pcf_xp`, `LoadScreen.*`, ...) behave exactly as in batch runs and a session with `py` ticks
+as the scenarios do. The code runs as the REPL does (a trailing expression gives `RUN py <repr>`, else `RUN py ok`,
+an exception `RUN py error <traceback joined by " | ">`); the reply goes straight to fd 1, since `Main.py` sends
+`sys.stdout` to the GemRB log. Init takes 0.14-0.24 s, later calls milliseconds. Checked on the three runs that
+skipped the server: `GemRB.GetCombatDetails(1, 0)` on DS2 (ToHitStats, AC, APR), `DSRecord.Classes(1)` /
+`DSRecord.Lines(1)` on DS1, `DSPsionics.MaxPSP(1)` / `GetPSP(1)`. What breaks: creating a window
+(`GemRB.LoadWindow`, `GemRB.CreateView(id, 255, ...)`) ended the runner with 0xc0000005, so after Init the runner
+replaces those (and `EnterGame`, `QuitGame`, `LoadGame`, `SaveGame`, `SetNextScript`, which act through the
+`GameLoop` the runner never runs) with functions that raise `RuntimeError`. `DSRecord.Open(1)` now fails with that
+error instead of a crash; a non-window view (`CreateView` of a scrollbar, `Main.py`'s `SBGLOB`) still works.
