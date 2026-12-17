@@ -3,7 +3,7 @@ type: task
 title: 'Require proof reports to fail for the intended assertion and reason on baseline.'
 description: 'Require proof reports to fail for the intended assertion and reason on baseline.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 1
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Cache individual dialog translations with dependency and side-effect tracking.'
 description: 'Cache individual dialog translations with dependency and side-effect tracking.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: L

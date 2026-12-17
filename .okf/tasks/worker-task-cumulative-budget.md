@@ -3,7 +3,7 @@ type: task
 title: 'Track worker plus verifier spend across resumes against a task-level cap.'
 description: 'Track worker plus verifier spend across resumes against a task-level cap.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: M

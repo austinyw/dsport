@@ -3,7 +3,7 @@ type: task
 title: 'Run builds, proofs and required gates from the supervisor using task metadata.'
 description: 'Run builds, proofs and required gates from the supervisor using task metadata.'
 status: draft
-task_state: proposed
+task_state: open
 parent: workflow-improvement-plan
 priority: 2
 size: L
