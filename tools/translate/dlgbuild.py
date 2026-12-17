@@ -167,7 +167,7 @@ class DialogBuilder:
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
-        self.root_pics = {}         # the same for the pages a root state shows (dlgportraits.default_pic)
+        self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
 
     # ---------------------------------------------------------------- helpers
@@ -979,11 +979,11 @@ class DialogBuilder:
                 self.pics[v] = self.pics.get(v, 0) + 1
                 actions.append(portrait_action(v))
 
-    def root_pic(self, pending):
-        """A root state with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
+    def root_pic(self, idx, pending):
+        """Root state `idx` with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
         pic = next((p for p in map(portrait_of, reversed(pending)) if p), None)
         if pic:
-            self.root_pics[pic] = self.root_pics.get(pic, 0) + 1
+            self.root_pics[idx] = pic
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
@@ -1087,7 +1087,7 @@ class DialogBuilder:
         if idx is None:
             idx = self.new_state(key, C.join_text(list(pre)) or '...')
             if root:
-                self.root_pic(actions)
+                self.root_pic(idx, actions)
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
@@ -1104,7 +1104,7 @@ class DialogBuilder:
             return self.memo[key]
         idx = self.new_state(key, '')
         if carry:
-            self.root_pic(pending)
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             return self._text_state(idx, chunk, addr, stack, env, list(pending) if carry else [])
@@ -1187,7 +1187,7 @@ class DialogBuilder:
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
         if carry:
-            self.root_pic(pending)
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
@@ -1408,7 +1408,10 @@ class DialogBuilder:
                 src = self.states[tgt]
                 clone = {'text': src['text'],
                          'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
-                self.states.append(clone); tgt = len(self.states) - 1
+                self.states.append(clone)
+                if tgt in self.root_pics:
+                    self.root_pics[len(self.states) - 1] = self.root_pics[tgt]
+                tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
