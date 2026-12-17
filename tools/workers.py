@@ -140,7 +140,9 @@ FINISH_RULE = """
    `session.py gate <slug> --missing` on your last commit after you end (it builds missing or stale games, gates
    EVERY game finish wants a receipt for, proves each new scenario) and stops at the first failure. Your part is what it
    reads: the task's `verify: [scenario, ...]` or `verify_none: <reason>` line, and `base_fails` or `covers_existing`
-   in each new scenario (`harness.py --prove <name>` prints the failing lines `base_fails` must name). Still build and
+   in each new scenario (`harness.py --prove <name>` prints the failing lines `base_fails` must name). The verifier also
+   asks which expectation observes what the player notices of your change: have one (dialog, actor, HP, item, area,
+   window, ...; not just a global or a log line) and name it in the Result, or say why players notice nothing. Still build and
    run the scenarios you wrote or touched yourself: a failed gate costs a whole new session.
    After a passed gate workers.py starts a fresh verifier session in your worktree; it merges only on its pass. If the
    task file has a "Gate", "Finish" or "Verifier" section, an earlier attempt was sent back: fix every reason it
@@ -161,6 +163,14 @@ author's notes or receipts:
 - scenarios: each new or changed scenario (tests/scenarios/) exercises the changed path the way a player or
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
+- behavior: say what a player sees, hears or can do differently because of this change, then name the scenario
+  (new or existing) and the expectation in it that observes that: dialog text or choices, an actor that appears,
+  moves, fights or dies, HP, items, money, a spell effect, an area change, a window, a picture, a sound. Your own
+  run of it must pass. A global, a log line, a file's content or "the script ran" is not enough while the visible
+  result can be checked; if it cannot, say why and how the checked state leads to it. `fail` when a visible part
+  of the change is observed by nothing: no scenario, `verify_none:` on a change players notice, or a scenario that
+  would still pass with the visible result broken. `n/a` only when players notice nothing (tooling, docs, tests, a
+  refactor): the evidence says why. Judge from the diff, not from the task's word for it.
 - loosened: no expect, wait or timeout of an existing scenario was loosened or removed unless the task says
   why and what covers it now (read `git diff main...HEAD -- tests/`). Judge every line of the list
   "Expectations removed or changed, times raised" below: a line may be harmless (a stricter expect), but one
@@ -190,10 +200,11 @@ VERIFY_STRUCTURED = """Your last act is the structured result, given once: each 
 one sentence of `evidence`, the `verdict` (pass | fail) and `reasons` (on fail, what the author must fix, as one
 paragraph; on pass `none`). A pass is merged only with no check failed. If you are asked for the result while you
 wait for a background job, say in one line that you are waiting and end the turn; the job's notice wakes you."""
-VERIFY_LINES = """End with exactly these seven lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
-evidence), nothing after them. A pass is merged only with all five check lines present and none of them `fail`:
+VERIFY_LINES = """End with exactly these eight lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
+evidence), nothing after them. A pass is merged only with all six check lines present and none of them `fail`:
 check-done-when: ...
 check-scenarios: ...
+check-behavior: ...
 check-loosened: ...
 check-todo-delta: ...
 check-followups: ...
@@ -1503,11 +1514,13 @@ def selftest():
     assert f['verdict'] == 'FAIL' and f['check-done-when'].startswith('fail') and f['reasons'].endswith('{x}'), f
     # verifier-require-all-checks: verify() merges a pass only with every check answered and none failed
     good = {k: 'pass - ran it' for k in VERIFY_CHECKS}
-    good['check-scenarios'] = good['check-todo-delta'] = 'n/a - none'
+    good['check-scenarios'] = good['check-behavior'] = good['check-todo-delta'] = 'n/a - none'
     for change, verdict, want in (
             ({}, 'pass', 'merged'),
             ({'check-loosened': '`PASS` - ok'}, 'pass', 'merged'),
             ({'check-followups': None}, 'pass', 'error'),
+            ({'check-behavior': None}, 'pass', 'error'),
+            ({'check-behavior': 'fail - only a global is read'}, 'pass', 'recorded'),
             ({k: None for k in VERIFY_CHECKS}, 'pass', 'error'),
             ({'check-loosened': 'passable'}, 'pass', 'error'),
             ({'check-loosened': ''}, 'pass', 'error'),
@@ -1552,6 +1565,8 @@ def selftest():
         with patch.object(receipt, 'loosened', side_effect=RuntimeError('no main')):
             assert '(not computed, read the diff by hand: RuntimeError: no main)' in verify_prompt(wt, 'smoke', 3)
         g = verify_prompt(wt, 'smoke', 3, 'gemini')
+        for k in VERIFY_CHECKS:         # each check is explained in the prompt, and asked for where no schema does it
+            assert f'\n- {k[len("check-"):]}: ' in prompt and f'\n{k}: ...' in g, k
         assert GEMINI_NOTE.strip() in g and wsl_path(paths.VENV) in g and '{max_turns}' not in g \
             and 'capped at' not in g, g[:1200]
         # agy's stream-json result (a fail, then a cut-off run) as final_result reads it
