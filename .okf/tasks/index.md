@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 600bfadc: **951** untranslated GPL sites (no change since 64100a99); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 600bfadc: **3522** untranslated GPL sites (no change since 64100a99); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1151 of 1755 tasks done (+9 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1152 of 1755 tasks done (+10 done, +12 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Enforce project command safeguards in Codex](codex-guard.md) - Enforce project command safeguards in Codex for dsport. (P2, S)
 * [Register the existing live GemRB server for Codex](codex-live-mcp.md) - Register the existing live GemRB server for Codex for dsport. (P2, S)
 * [Support Codex worker and verifier sessions](codex-workers.md) - Support Codex worker and verifier sessions for dsport. (P2, M)
 * [Verify signed worktrees and hidden game gates for both games](codex-workflow-check.md) - Verify signed worktrees and hidden game gates for both games for dsport. (P2, S)
@@ -627,6 +626,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Check GemRB pull requests against our planned upstream patches](check-gemrb-prs.md) - Survey gemrb/gemrb open PRs and master commits since b33f0e7 for overlap with the five upstream patches dsport plans to offer. (P2, S)
 * [Claude Code hooks that enforce the worktree and signing rules](claude-guard-hooks.md) - Project hooks block cd / Set-Location and unsigned commits, and tell Claude to call EnterWorktree after session.py start prints WORKTREE. (P2, S)
+* [Enforce project command safeguards in Codex](codex-guard.md) - Enforce project command safeguards in Codex for dsport. (P2, S)
 * [Document native Codex workflow and editing rules](codex-harness-notes.md) - Document native Codex workflow and editing rules for dsport. (P2, S)
 * [Record the seven Codex integration tasks](codex-plan.md) - Record the seven Codex integration tasks for dsport. (P2, S)
 * [Detect Codex and test task restrictions](codex-session-support.md) - Detect Codex and test task restrictions for dsport. (P2, S)
