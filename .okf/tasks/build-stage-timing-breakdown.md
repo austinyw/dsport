@@ -3,7 +3,7 @@ type: task
 title: 'Measure Stage A and B subphases and report durable per-game timings.'
 description: 'Measure Stage A and B subphases and report durable per-game timings.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: workflow-improvement-plan
 priority: 1
 size: S
