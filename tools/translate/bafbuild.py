@@ -2719,6 +2719,15 @@ def translate_inits(ctx, regions, src_dir):
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
         return {o for o in ctx.creatures if C.item_res(o) is None}
 
+    def scenery_sight(letter, oid, rid):
+        # A sight/attack handler of an object that a CLONE/TRANSFORM makes a creature somewhere, but that is
+        # placed in the handler's region as scenery (ETAB, no ARE actor there): the DS<oid> creature does not
+        # exist in that region, so the handler gets a sensor host at the placement (task fire-ring-1307-sensor:
+        # D1RG1A's fire ring 1307 is a creature in regions 09/0A, its region-1A INLOS never ran)
+        a = ctx.areas.get(rid)
+        return letter in 'LA' and oid not in placed_in.get(rid, ()) and a is not None and hasattr(a, 'region') \
+            and bool(object_points(a, ctx.scale, oid))
+
     def add(d, k, entry):
         d.setdefault(k, []).append(entry)
         if made is not None:
@@ -2731,6 +2740,7 @@ def translate_inits(ctx, regions, src_dir):
         if not pending:
             # also handlers of an object that a TRANSFORM (in a dialog drained after them) gave an info point
             redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()
+                    and not scenery_sight(hk[0][0], hk[0][1], ctx.handlers[hk[0]][hk[1]][4])
                     or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host)]
             if not redo:
                 break
@@ -2754,7 +2764,8 @@ def translate_inits(ctx, regions, src_dir):
             done.add(((letter, oid), i))
             ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
             # ctx.creatures grows while handlers run (CLONE/TRANSFORM): read it live, not the set taken above
-            host = 'actor' if oid in actors or oid in creature_actors() else 'area'
+            host = 'actor' if (oid in actors or oid in creature_actors()) and not (
+                oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)) else 'area'
             made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
