@@ -382,13 +382,13 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
     # pages with another portrait than the owner's: the transition into them switches it
-    owners = {d: {chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
-    owners.update({d: {pid} for d, pid in starts.items()})
-    switched, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
+    owners.update({d: {None: pid} for d, pid in starts.items()})
+    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # a page written as literal text gets its @id
     dlgportraits.write_spells(bino, pids, pic_prefix)
-    unsure = sorted(d for d in switched if len(owners[d]) > 1)
     print(f'  {sum(switched.values())} portrait changes in {len(switched)} dialogs, {len(pids)} portraits'
-          + (f'; not set back (owners with different portraits): {unsure}' if unsure else ''))
+          + (f'; ends that keep the last one (owners with different portraits): {lost}' if lost else ''))
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():

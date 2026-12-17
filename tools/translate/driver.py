@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import stores
+from translate import dlgportraits, stores
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -64,7 +64,7 @@ class Ctx:
         self.scale = scale
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
-        self.root_pics = {}           # the same, for root states only
+        self.root_pics = {}           # dialog name -> dlgportraits.root_counts of its first pages
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
@@ -411,9 +411,16 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
 
 
 
-def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
+def root_pics(b: DialogBuilder, states):
+    """dlgportraits.root_counts of b's first pages; states: dialog_source(b), the roots first in b.roots' order."""
+    roots = list(dict.fromkeys(s for _, s in b.roots))
+    return dlgportraits.root_counts([(b.root_pics[r], dsrc._lines(s['trigger'])) for r, s in zip(roots, states)
+                                     if r in b.root_pics])
+
+
+def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
-    states = dialog_source(b)
+    states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     text = dsrc.write_d(b.name, states, ctx.tra, head)
@@ -700,7 +707,7 @@ def _worker_build_dialog(args):
                 msg = f'{name}: no text (needs BCS)'
             else:
                 states = dialog_source(b)
-                pics = (dict(b.pics), dict(b.root_pics))
+                pics = (dict(b.pics), root_pics(b, states))
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
@@ -930,10 +937,11 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         C.DIALOG_SPEAKERS = ()
     if not ok:
         stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
-    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
+    states = dialog_source(b)
+    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}', states)
     ctx.dialogs.append(name)
     if b.pics:
-        ctx.pics[name], ctx.root_pics[name] = b.pics, b.root_pics
+        ctx.pics[name], ctx.root_pics[name] = b.pics, root_pics(b, states)
     stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
     for c, a, txt, why in dict.fromkeys(b.todo):
         reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1

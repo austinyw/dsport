@@ -647,13 +647,14 @@ class ActorBuilder:
 
 def speaker_portraits(speakers, pics, root_pics):
     """{oid: PORT id} for speakers: dlgportraits.default_pic of their talk dialogs (SHOW_PIC).
-    speakers: {dialog: {oid}}; pics, root_pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
-    from translate.dlgportraits import default_pic
+    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}; root_pics: {dialog: root_counts}. Returns (chosen, {oid: {id: count}})."""
+    from translate.dlgportraits import default_pic, may_open
     seen, roots = {}, {}
     for dlg, oids in sorted(speakers.items()):
         for oid in oids:
-            for src, out in ((pics, seen), (root_pics, roots)):
-                for pid, n in src.get(dlg, {}).items():
+            first = [(pid, n) for (pid, who), n in root_pics.get(dlg, {}).items() if may_open(oid, who)]
+            for items, out in ((pics.get(dlg, {}).items(), seen), (first, roots)):
+                for pid, n in items:
                     d = out.setdefault(oid, {})
                     d[pid] = d.get(pid, 0) + n
     chosen = {oid: default_pic(d, roots.get(oid, {})) for oid, d in seen.items()}

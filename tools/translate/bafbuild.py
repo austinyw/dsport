@@ -3030,8 +3030,11 @@ def translate_inits(ctx, regions, src_dir):
 
 def narrator_choice(pics, roots, have):
     """PORT id a script dialog's helper starts with (dlgportraits.default_pic), 0 if none (narration) or no art
-    for it. pics, roots: {PORT id: count}; have: ids with a portrait image."""
-    pid = default_pic(pics, roots)
+    for it. pics: {PORT id: count}; roots: dlgportraits.root_counts; have: ids with a portrait image."""
+    first = collections.Counter()
+    for (pid, _who), n in roots.items():
+        first[pid] += n
+    pid = default_pic(pics, first)
     return pid if pid in have else 0
 
 
