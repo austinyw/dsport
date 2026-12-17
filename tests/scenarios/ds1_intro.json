@@ -1,0 +1,38 @@
+{
+  "name": "ds1_intro",
+  "about": "DS1's intro movie and its place (task ds1-intro-playback): tools/acf2mve.py writes CINE.GFF ACF 1-8 as movies/DSINTRO.mve (640x400, 100 s, paced as the GOG recording) with GSEQ 26 beside it. Start.py plays it before the first menu, once per program run; the decree movie (DSDECREE) follows only after START GAME. Shots prove the order SSI, AD&D, title; a key ends each movie. DSSHOWINTRO=1 plays them under the test cfg's SkipIntroVideos (start_menu, without it, shows the menu at once).",
+  "start": {
+    "pre_globals": {"DSSHOWINTRO": 1}
+  },
+  "movies": {
+    "DSINTRO": [{"shot": "intro_ssi", "delay": 3000}, {"shot": "intro_add", "delay": 7000},
+                {"shot": "intro_title", "delay": 15000}, {"key": "space", "delay": 1000}],
+    "DSDECREE": [{"shot": "intro_decree", "delay": 3000}, {"key": "enter", "delay": 1000}]
+  },
+  "timeout": 120,
+  "menu_steps": [
+    {"wait": 600},
+    {"py": "import Start, time\nassert GemRB.GetVar('DSINTRO') == 1, 'the intro has not played before the menu'\nassert not GemRB.GetVar('DSDECREE'), 'the decree played before the menu'\nassert Start._win['w'].GetControl(Start.START_ID).IsVisible(), 'no menu'\nt = time.time()\nStart.PlayIntro(True)\nassert time.time() - t < 1, 'the intro plays again'\nprint('[ds1_intro] menu after the intro')", "time": 200},
+    {"shot": "menu"},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"until": "Global(\"DS1DECREE\",\"GLOBAL\",1)", "timeout": 10000},
+    {"wait": 1000},
+    {"py": "assert GemRB.GetVar('DSDECREE') == 1, 'the decree has not played after START GAME'"},
+    {"log": "\\[ds1_intro\\] menu after the intro", "label": "the menu came after the intro and before the decree"},
+    {"log": "\\[TextScreen\\] movie DSINTRO ended", "label": "a key ended the intro"},
+    {"log": "\\[TextScreen\\] movie DSDECREE ended", "label": "a key ended the decree"},
+    {"shot_pixels": "intro_ssi", "rgb": [180, 180, 168], "tol": 2, "min": 10000, "label": "first the SSI card"},
+    {"shot_pixels": "intro_add", "rgb": [140, 132, 164], "tol": 2, "min": 1200, "label": "then the AD&D card in PAL 2's colours"},
+    {"shot_pixels": "intro_title", "rgb": [68, 48, 36], "tol": 1, "min": 8000, "label": "then the title card"},
+    {"shot_pixels": "intro_decree", "rgb": [252, 32, 12], "tol": 3, "min": 600, "label": "the decree after START GAME"},
+    {"log": "Found 'DSINTRO\\.mve' in 'Movies'", "label": "the movie is in the game's movies folder"},
+    {"log": "Found 'DSINTROS\\.wav' in 'Override'", "label": "mvesnd.2da names its music (GSEQ 26)"},
+    {"no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(dsintro\\.mve|dsintros|mvesnd)|MVEPlayer/(WARN|ERROR)", "label": "the MVE parses"},
+    {"do": "SetGlobal(\"DSINTRO_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSINTRO_OK\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"DSINTRO_OK\",\"GLOBAL\",1)", "label": "the game runs after the decree"}
+  ]
+}

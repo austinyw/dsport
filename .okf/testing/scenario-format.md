@@ -127,6 +127,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "input": "window",               // optional: on a dummy run DSHarness pushes the input itself (SDL events, see play-test-harness,
                                    //   "In-game input"); "window" (or DS_HARNESS_INPUT=window) keeps the driver's posted Windows
                                    //   messages, so input steps run on the hidden desktop again
+  "movies": {"DSINTRO": [{"shot": "a", "delay": 3000}, {"key": "space", "delay": 1000}]},
+                                   // optional: shots and keys during a movie that TextScreen.PlayMovie starts (Start.py's intro,
+                                   //   DSDECREE). GemRB runs no timers in a movie, so the driver gets them all before it starts,
+                                   //   each "delay" ms after the one before; the run uses window input on the hidden desktop
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},
