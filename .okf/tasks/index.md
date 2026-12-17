@@ -8,12 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1169 of 1792 tasks done (+3 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1170 of 1792 tasks done (+4 done, +1 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Measure Stage A and B subphases and report durable per-game timings.](build-stage-timing-breakdown.md) - Measure Stage A and B subphases and report durable per-game timings. (P1, S)
-* [Require proof reports to fail for the intended assertion and reason on baseline.](prove-expected-failure.md) - Require proof reports to fail for the intended assertion and reason on baseline. (P1, M)
 * [.okf/project/task-workflow.md](session-suspended-reservations.md) - .okf/project/task-workflow.md (P1, L)
 * [Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour](worker-interrupted-claim-recovery.md) - Recover a worker immediately after its process exits, preserving task work and avoiding the two-hour orphan delay. (P1, M)
 * [Compare incremental and clean generated outputs before incremental results can satisfy gates.](build-incremental-equivalence.md) - Compare incremental and clean generated outputs before incremental results can satisfy gates. (P2, L)
@@ -629,6 +628,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md) - User ear check of music-conversion-quality failed (2026-12-01): "if anything, it's worse. WAY too fast." The target is the user's Y: drive reference renders, which match what they heard on a Sound Blaster in 1993. (P1, M)
 * [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
+* [Require proof reports to fail for the intended assertion and reason on baseline.](prove-expected-failure.md) - Require proof reports to fail for the intended assertion and reason on baseline. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [Replace the old root name gemrb-win32-b33f0e7 after the rename](root-rename-paths.md) - The workspace root was renamed to D:\Downloads\gemrb; docs still named D:\Downloads\gemrb-win32-b33f0e7. (P1, S)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
