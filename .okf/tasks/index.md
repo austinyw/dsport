@@ -74,6 +74,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ship: cherry-pick the remaining merged upstream fixes (#2643, #2651, #2655, #2672, #2674, #2677, #2681, final #2653)](ship-merged-upstream-fixes-1216.md) - Seven of our merged GemRB PRs from 2026-12-07 to 2026-12-12 are not on the ship branch, and #2653 is there only in its pre-review form; bring them over and rebuild both installs. (P5, S)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Monster psionic attacks: pass the kept check roll to the psionic defence](creature-psionic-defence-roll.md) - A monster's psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check. (P6, S)
+* [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
 * [DS2: decide what follows the won ending (credits shown twice, then back to the menu?)](ds2-ending-after-credits.md) - 5.FLI is itself an animated end-credits roll; the port then shows the D2CREDIT cards for REQUEST(19, .., 0, 1) and the game goes on in the temple. Decide whether to keep both credit sequences and end the game (main menu) after them. (P6, S)
@@ -554,6 +555,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: a priest gains the next spell level's book at a level-up](ds2-priest-book-levelup.md) - DS2 fills a priest's book by rule (no SPST). Thy'rokh's level-4 page (dsun_030) appears with druid 7 after the opening battle; the port gives her no level-4 spells at that level-up. (P6, M) - waits for [DS2: effects for the party books' level 2-4 priest stubs](ds2-level2-4-priest-spell-effects.md)
 * [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S) - waits for [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
+* [Art: run the softer thri-kreen ControlNet sheets](art-concept-thrikreen-softer-control-run.md) - With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body. (P8, S) - waits for [Art: soften the thri-kreen ControlNet so the blockout mannequin look fades](art-concept-thrikreen-softer-control.md)
 * [Installer: check the Flatpak GemRB launcher on a real Flatpak](installer-gemrb-flatpak-shortcut-real-check.md) - Start the game from the .desktop launcher install.py --shortcut writes for a Flatpak GemRB, on a Linux box with Flatpak. (P8, S) - waits for [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md)
 * [Rendered sprites: run TRELLIS on the approved thri-kreen sheet and compare routes](sprite3d-image-to-mesh-trellis-run.md) - With TRELLIS installed in ComfyUI and a thri-kreen concept sheet approved, generate the mesh, fit it with tools/blender/mesh_to_figure.py, and put it next to the scripted and kiln figures on one sheet with the time and licence of each route. (P8, M) - waits for [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md)
 
@@ -566,16 +568,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Rendered sprites: image-to-3D base meshes in ComfyUI (TRELLIS)](sprite3d-image-to-mesh.md) - Turn approved concept sheets into base meshes with a local image-to-3D model in ComfyUI, clean them in Blender to fit the rig contract, render them, and compare with the scripted and kiln-built figures. (P8, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
-
-## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
-
-`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
-
-### ds1
-* [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L, from ds1-intro-cinematic)
-
-### other
-* [Art: run the softer thri-kreen ControlNet sheets](art-concept-thrikreen-softer-control-run.md) - With ComfyUI up, queue the 12 softer depth sheets (strengths 0.4 and 0.5, and 0.7 ending at 0.55 and 0.6 of the steps) and record whether four arms survive with an organic chitin body. (P8, S, from art-concept-thrikreen-softer-control)
 
 ## Done
 
