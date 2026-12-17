@@ -6,7 +6,8 @@
     "'DI00702': 'DIXBWO'": "main shows the javelins and Chatchkas as bows, darts, nets and thrown daggers as chatkchas, the long swords, polearms and rock as shortswords",
     "'DI00702': (15, 'BW', 104)": "main types them so too, with those overlays and proficiencies",
     "'DI00735': 137": "main takes the Net's effect id for its stack size",
-    "(104, 1, 4)": "main wields the Javelin with the bow proficiency"
+    "(104, 1, 4)": "main wields the Javelin with the bow proficiency",
+    "(91, 1, 10)": "main wields the Trikal with the short sword proficiency"
   },
   "start": {
     "area": "D2RG32",
