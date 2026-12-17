@@ -3,7 +3,8 @@ type: task
 title: 'GemRB master: some dialogs do not start (talk clicks, prisoner, arena)'
 description: 'On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects.'
 status: draft
-task_state: open
+task_state: done
+verify_none: Documentation and triage only. Six existing DS1 scenarios run against fade-before-install.
 priority: 5
 size: M
 depends_on: [/tasks/ds-on-gemrb-master.md]
@@ -17,6 +18,8 @@ generated:
 # GemRB master: some dialogs do not start (talk clicks, prisoner, arena)
 
 ## Goal
+**Result** (2026-12-16) — Arena passed 25/25, three creature clicks timed out and two combat reports lost names after f728a909a. See [master evidence](/reference/gemrb-reference.md#master-dialog-recheck) and proposed master-creature-click-trace and master-combat-log-names.
+
 We know why these scenarios fail on GemRB master and what it takes to make them pass there (our fix, or an upstream report), without breaking `ship-install`.
 
 ## Context

@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 39c31bc8: **951** untranslated GPL sites (no change since 600bfadc); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 582e18e9: **3522** untranslated GPL sites (no change since 600bfadc); 715 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 434, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1163 of 1761 tasks done (+21 done, +18 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1164 of 1763 tasks done (+22 done, +20 filed since 2026-12-15); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -49,7 +49,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: ATTACK/INLOS/LOOK/USE triggers on objects placed in no region (16 sites)](gap-unplaced-object-triggers.md) - What is left of the "no GemRB event for this trigger on a area" group after item USE got the inventory [Use] button. (P5, S)
 * [GET_LOS / INLOS sight beyond a creature's GemRB visual range, and the 7 non-owner GET_LOS sites](get-los-visual-range.md) - GemRB's See() caps the distance at the sender's visual range (under 12 DS cells for the Wind Druid), so GET_LOS(a, b, r) and the INLOS sight guards with r of 12 to 20 cells fire later than in DS; 7 GET_LOS sites with neither side the owner stay TODO. (P5, S)
 * [DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3](handler-1297-compare-cases.md) - GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf. (P5, M)
-* [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [ship: cherry-pick the remaining merged upstream fixes (#2643, #2651, #2655, #2672, #2674, #2677, #2681, final #2653)](ship-merged-upstream-fixes-1216.md) - Seven of our merged GemRB PRs from 2026-12-07 to 2026-12-12 are not on the ship branch, and #2653 is there only in its pre-review form; bring them over and rebuild both installs. (P5, S)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Monster psionic attacks: pass the kept check roll to the psionic defence](creature-psionic-defence-roll.md) - A monster's psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check. (P6, S)
@@ -550,6 +549,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### other
+* [Recognize Actor/COMBAT attack headers on master](master-combat-log-names.md) - Recognize Actor/COMBAT attack headers on master. (P5, M, from master-dialog-start)
+* [Trace creature clicks that time out on GemRB master](master-creature-click-trace.md) - Trace creature clicks that time out on GemRB master. (P5, M, from master-dialog-start)
 * [TRANSFORM of another object races the response's later actions on the new creature](transform-other-queue-order.md) - A TRANSFORM of an object other than the sender (and every TRANSFORM in a dialog) queues the creation on that object; the sender's later actions on the new creature in the same response can run before it exists (DS1 G1790001: 227/230/247 -> 111, then ActionOverride("DS111",Attack(Player1))). (P6, M, from transform-queue-order)
 * [Self-TRANSFORM of a multiply placed object still creates behind the response](transform-queue-order-multi.md) - instances.self_create_first leaves a self-TRANSFORM of an object placed more than once as ActionOverride on every instance, so the sender's new creature appears after the response; DS1 DS67/DS68 -> DS138 then ActionOverride("DS138",Attack(Player1)) finds nothing. (P6, M, from transform-queue-order)
 
@@ -1300,6 +1301,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Level-up: mark a PC who can level on its portrait](levelup-portrait-flag.md) - BG2 marks a portrait when its PC can level up; the port's portrait column (DSPortraitColumn replaces PortraitWindow.UpdatePortraitWindow) shows no mark, so only the record window's Level Up button tells the player. (P5, S)
 * [Linara's healing reply: check it fits every story state](linara-healing-story-gating.md) - The healing reply is added to every "What do you say?" menu of Linara's dialog; check none comes after the village falls or she turns hostile. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
+* [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)
