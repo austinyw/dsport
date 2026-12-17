@@ -3,7 +3,7 @@ type: task
 title: 'Translated TRANSFORM creates its creature after the rest of the response'
 description: 'TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response''s other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing.'
 status: draft
-task_state: needs-user
+task_state: done
 verify: [ds2_faction_staged]
 parent: ds2-faction-infighting
 priority: 6
@@ -45,6 +45,8 @@ Actions after a self-TRANSFORM on the new object take effect in a harness scenar
 ## Result
 **Result (agent, 2026-12-12):** done. `instances.self_create_first` (run on each `DS<n>.baf` before the instance expansion) turns `ActionOverride("DS<n>",CreateCreatureObjectOffset(<cre>,Myself,[0.0]))` in the object's own script into the plain create when the object is placed once, the new object is not the sender's own oid, and the new name is not itself created/destroyed by an override in that response. Count (Stage A, BAF responses with a self-TRANSFORM followed by actions on the new object): DS2 34 (DS280 -> 224, DS279 -> 223, DS5505 -> 405, DS366 -> 501 rewritten; DS365 -> 366 kept, 366 is replaced in the same response; DS139 -> 139 kept, 28), DS1 2 (DS67/DS68 -> 138, multiply placed: kept, [transform-queue-order-multi](/tasks/transform-queue-order-multi.md)). Dialog DO blocks and TRANSFORMs of other objects: [transform-other-queue-order](/tasks/transform-other-queue-order.md). Evidence: `ds2_faction_staged` now runs at DebugMode 8 and checks run.log for DS280's `createcreatureobjectoffset` before its own `changespecifics`; on the build before the change the regex finds nothing (DS280 ran ChangeEnemyAlly/ChangeSpecifics at run.log lines 1369-1387, the create at 1393; 224's own mirror applied the mark, Sender ds224), after it PASS 10/10.
 
+**TODO-site totals (`tools/todo_summary.py`, 2026-12-16, both games rebuilt after merging main):** DS1 951 -> 951, DS2 3522 -> 3522, delta 0 (main -> this branch): the pass only rewrites lines that were already translated.
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-12)
@@ -67,4 +69,4 @@ Reasons: The fix and its scenario hold up, but `tools/translate/` changed and th
 - check-todo-delta: fail - The task touches `tools/translate/` but its Result has no before/after `todo_summary.py` totals, which AGENTS.md:13 requires; my own run shows DS2 at 3984 sites both in this worktree and on main, so the change is 0.
 - check-followups: pass - `transform-queue-order-multi` (a multiply placed DS67/68 -> 138) and `transform-other-queue-order` (a dialog TRANSFORM of another object) are both `proposed` and cover cases outside this task's single-placed self-TRANSFORM "Done when".
 
-**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+**Answered (user, 2026-12-16):** fix it by hand: the totals are in the Result above.
