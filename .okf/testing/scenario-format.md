@@ -111,7 +111,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   driver places the window that far off; harness_aim_garbage, "Aim from the view estimate");
                                    //   each aimed click appends its path (mouse/topleft/view) to DSHarness.S["aims"],
                                    //   which a py step can assert (harness_aim_view)
-  "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
+  "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen); {DSPORT} in a value = this checkout's folder (ds2_import_party)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
   "debugmode": 4,                  // optional: GemRB DebugMode bits this run's log-based checks need (default 0, debugmode-flags.md);
