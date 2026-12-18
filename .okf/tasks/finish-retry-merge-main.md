@@ -3,7 +3,7 @@ type: task
 title: 'workers.py: merge main before the finish-refusal gate retry'
 description: 'When finish refuses a stale receipt because main moved during a long gate, handle_finish_refusal reruns harness.py --gate on the same unmerged worktree HEAD, so the retry passes and finish refuses again. Merge main (and rebuild what it makes stale) before the retry.'
 status: draft
-task_state: proposed
+task_state: open
 parent: worktree-partial-stage-a
 priority: 3
 size: S

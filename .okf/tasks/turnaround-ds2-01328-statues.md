@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 01328-01333 statues'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/01328.png through 01333.png (different statues — render the fallen one as upright first, separate sheet per distinct statue) into art/turnaround_sheets/ds2_01328_statue.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_01328_statue.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT, one sheet per statue: ds2_01328/01329/01330/01332/01333_statue.jpg (work/chatgpt-batch-23) and ds2_01331_statue.jpg (work/chatgpt-batch-27), 1664x936, four views, checked against the sprites.

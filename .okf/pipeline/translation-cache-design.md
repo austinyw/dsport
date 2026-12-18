@@ -48,12 +48,12 @@ SHA-256 over a canonical encoding of every part below. Canonical: dicts and sets
 
 One key can therefore have several valid results (other handler numbers). Keep up to 4 per key, newest first, and take the first that validates.
 
-Every read of shared state must be in the key or in the log. Gaps in today's log, to close **before** the first entry is stored (they also apply to today's parallel build):
+Every read of shared state must be in the key or in the log. Four gaps in the log were closed before the first entry is stored ([dialog-job-recording-gaps](/tasks/dialog-job-recording-gaps.md), 2026-12-18; they applied to the parallel build too; `tools/dialog_job_selftest.py` checks each):
 
-1. `toggle_actor` returns False when the object is not in `creatures` yet, and logs nothing. Log every call with its result and check it.
-2. `ctx.missile_to` (REQUEST 47 to 46) is set on the recording context and dropped, while the serial path keeps it for the next dialog. Reset it at each dialog's start on both paths.
-3. `core.COMPLEMENT` is filled by `exclusive_cases` and read by `simplify`, so it carries facts from one dialog into the next ones in that process; `_FORMULA_CACHE` holds results computed under it. Clear both, and `_TEXT_CACHE`, at each job's start, or prove they cannot matter. `_FORMULA_CACHE` also lets a CNF test skip the `MAX_CELL_CNF` budget.
-4. `_RecordCtx.__getattr__` passes unknown names to the worker's own `Ctx`. A new mutable field would be read stale and silently. Make it an allow-list that raises.
+1. `toggle_actor` returned False without a log entry when the object was not in `creatures` yet. Every call is now logged with its result (`('toggle_actor', oid, ok)`); `_can_commit` recomputes it from the real `ctx.creatures` plus the `creature`/`trap` entries earlier in the same log, and `_apply_log` records only the True ones.
+2. `ctx.missile_to` (REQUEST 47 to 46) was dropped with the recording context, while the serial path kept it for the next dialog and the scripts after it. Both paths now start a dialog with `(None, None)`, and `_build_one_serial` puts the caller's value back afterwards.
+3. `core.COMPLEMENT` (filled by `exclusive_cases`, read by `simplify`) carried facts from one dialog, or from the scripts built before it, into the next ones in that process; `_FORMULA_CACHE` held `simplify` results computed under it, and a cached `cnf_ok` skipped the `MAX_CELL_CNF` budget. `with core.formula_scope():` gives each dialog job (both paths) empty `COMPLEMENT`, `_FORMULA_CACHE` and `_TEXT_CACHE` and restores the caller's afterwards (the globals are rebound, not copied).
+4. `_RecordCtx.__getattr__` passed every unknown name to the worker's own `Ctx`. It now passes only the names in `driver._BASE_READS` (game data set in `Ctx.__init__` / `_init_worker`, and caches of pure functions of it) and raises `UnlistedCtxField` for any other one: not an AttributeError, so `getattr(ctx, name, default)` cannot swallow it. A new field read by dialog code must be copied into `_RecordCtx` (or logged) if the build changes it, else listed there.
 
 ## Invalidation
 

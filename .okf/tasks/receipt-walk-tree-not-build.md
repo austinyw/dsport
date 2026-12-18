@@ -3,7 +3,7 @@ type: task
 title: 'buildstamp: walk build modules with the keyed tree''s NOT_BUILD'
 description: 'receipt.key takes its scope rules from the keyed tree, but buildstamp.game_modules/build_modules walk imports (function-level ones too) with the running code''s NOT_BUILD. A branch that adds a module to NOT_BUILD and imports tools modules from it gets every receipt called stale by main''s finish.'
 status: draft
-task_state: proposed
+task_state: open
 parent: worktree-partial-stage-a
 priority: 3
 size: S
