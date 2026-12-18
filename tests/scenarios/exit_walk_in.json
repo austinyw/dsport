@@ -1,6 +1,7 @@
 {
   "name": "exit_walk_in",
   "about": "DS1 exit taken by walking in, no exit click (task ds-exit-walk-in-build): GemRB takes a travel region only for an actor ordered to use it, so each DS exit also has a walk-in proximity region (Walk<k>, bafbuild.translate_inits) running the same handler for Player1. D1RG26's hole (GPL 60@0x09bb, three boxes in a U merged into one walk-in polygon by bafbuild.merge_boxes; the exit yes_no_exit clicks) asks 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469). The party walks by a ground click past the hole (4896,3600 lies north of the boxes, so the path crosses them): the prompt opens, and after 'No' it does not open again while Player1 stays in the U (before merge_boxes, stepping from one box into the next reopened it) and the party stays in the area. 'Yes' on the same walk: exit_walk_in_yes. Ground clicks, not move/do: those run MoveToPoint through ExecuteString as an override action that the handler's ActionOverride cannot release, so a Player1 crowded off its goal kept walking and the queued dialog never started. Runs on pregen party 1.",
+  "base_fails": {"dialog did not start": "main has no walk-in regions: GemRB takes a travel region only for an actor ordered to use it, so walking past the hole opens no prompt", "not in a known dialog state": "no prompt opened, so there is no reply to choose"},
   "start": {"area": "D1RG26", "pos": [4808, 3990]},
   "timeout": 90,
   "steps": [

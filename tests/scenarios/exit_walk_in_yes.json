@@ -1,6 +1,7 @@
 {
   "name": "exit_walk_in_yes",
   "about": "DS1 exit taken by walking in, 'Yes' (task ds-exit-walk-in-build): the walk of exit_walk_in (a ground click from south of D1RG26's hole to 4896,3600, crossing its walk-in region) opens 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469), and 'Yes' takes the party down to D1RG28, as clicking the hole does (yes_no_exit). Runs on pregen party 1.",
+  "base_fails": {"dialog did not start": "main has no walk-in regions: GemRB takes a travel region only for an actor ordered to use it, so walking past the hole opens no prompt", "not in a known dialog state": "no prompt opened, so there is no reply to choose", "UNTIL timeout: AreaCheckObject(\"D1RG28\",Player1)": "no Yes, so the party never travels", "walking into the hole and answering": "no Yes, so the party stays in D1RG26"},
   "start": {"area": "D1RG26", "pos": [4808, 3990]},
   "timeout": 90,
   "steps": [
