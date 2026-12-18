@@ -1,10 +1,12 @@
 r"""Find the player's GemRB, or fetch GemRB's official release when none is new enough (installer-fetch-gemrb).
 
 The port never ships a GemRB of its own (.okf/decisions/port-decisions.md, "GemRB version"): the player runs a
-GemRB release, at least MIN_GEMRB. install.py asks find() for one; without one it downloads the release asset
-for this platform from GemRB's SourceForge release folder (GemRB's GitHub releases carry no binaries), checks
-its pinned name, size and SHA-256, and unpacks it, unchanged, into paths.user_data_dir()/gemrb/<version>.
-No GemRB folder is ever written to.
+GemRB release, at least MIN_GEMRB, or a newer source build (new_enough). install.py asks find() for one; without
+one it downloads the RELEASE asset for this platform from GemRB's SourceForge release folder (GemRB's GitHub
+releases carry no binaries), checks its pinned name, size and SHA-256, and unpacks it, unchanged, into
+paths.user_data_dir()/gemrb/<version>. While RELEASE is None (no release is new enough yet: 0.9.6 is not out)
+nothing is fetched and the installer says to pass --gemrb <folder>. No GemRB folder is ever written to.
+When 0.9.6 is out: set RELEASE and add its ASSETS row (name, size, SHA-256 of each download).
 
   gemrb_fetch.py [--find] [--fetch] [--archive FILE] [--dest DIR]   (by hand; install.py calls the functions)
   gemrb_fetch.py --selftest
@@ -24,23 +26,16 @@ import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempf
 
 import paths
 
-MIN_GEMRB = (0, 9, 5)      # the oldest release the port runs on; raise it as upstream fixes are released
-RELEASE = '0.9.5'          # the release fetched when the player has none (newest one listed in ASSETS)
+MIN_GEMRB = (0, 9, 6)      # the oldest release the port runs on; raise it as upstream fixes are released
+LAST_OLD = (0, 9, 5)       # the release before it: a source build still called this can be new enough (new_enough)
+RELEASE = None             # the release fetched when the player has none (a key of ASSETS); None: fetch nothing
 SF = 'https://downloads.sourceforge.net/project/gemrb/Releases/{ver}/{name}'
-RELEASE_PAGE = 'https://sourceforge.net/projects/gemrb/files/Releases/{ver}/'
-# per release and platform: (asset name, size, SHA-256); SourceForge's MD5s matched these downloads (2026-12-10)
-ASSETS = {
-    '0.9.5': {
-        'windows': ('gemrb-win32-v0.9.5.zip', 34082506,
-                    '356e210a5b13d81ec0c16da5081c42f9949b8bf7d46d19cf532750b4042e1243'),
-        'macos-x86_64': ('gemrb-macos-v0.9.5.tar.bz2', 14142069,
-                         '22b060e01bb4e2259cba57e8b96d1ae59383539fa66bfb32fb8368c3080d449a'),
-        'macos-arm64': ('gemrb-macos-arm64-v0.9.5.zip', 18317327,
-                        '4e3368b2e31cbd551faeb775d91c304db48f184b10492ef767623c3c8cf7cab2'),
-        'linux': ('gemrb-linux-v0.9.5.AppImage', 29215224,       # x86_64 only, as SourceForge offers no other
-                  '767e5a5b1540dd9e15455a4c2a8fc95eac83ec52134241dfcfba9557dee6b657'),
-    },
-}
+RELEASE_PAGE = 'https://sourceforge.net/projects/gemrb/files/Releases/'
+# {release: {platform_key(): (asset name, size, SHA-256)}}, platforms 'windows' (zip), 'macos-x86_64' (tar.bz2),
+# 'macos-arm64' (zip), 'linux' (the x86_64 AppImage). Empty until 0.9.6 is on SourceForge: never list a release
+# below MIN_GEMRB (installer-test-gemrb-ship, user 2026-12-12: an install on 0.9.5 tests bugs already fixed).
+ASSETS = {}
+SOURCE_STAMP = 'SOURCE.txt'    # written by gemrb_build.py into its installs: the source commit on the first line
 VERSION_RE = re.compile(rb'GemRB core version v(\d+)\.(\d+)\.(\d+)([0-9A-Za-z.+-]*)')   # Interface.cpp's log line
 
 
@@ -52,8 +47,33 @@ def platform_key():
     return 'linux'
 
 
-def fetched_root(version=RELEASE):
+def fetched_root(version):
     return os.path.join(paths.user_data_dir(), 'gemrb', version)
+
+
+def source_commit(root):
+    """The commit a gemrb_build.py install was built from (its SOURCE.txt), or None (a release has no such file)."""
+    try:
+        with open(os.path.join(root, SOURCE_STAMP), encoding='ascii', errors='replace') as f:
+            m = re.match(r'([0-9a-f]{40})(-dirty)?\s*$', f.readline())
+    except OSError:
+        return None
+    return m and m[1]
+
+
+def new_enough(root, v):
+    """Whether the GemRB at root, of version v (version_of), can run the port: MIN_GEMRB or newer, or a source
+    build newer than the LAST_OLD release but still carrying its number: upstream master ('0.9.5-git') or our
+    ship build (plain '0.9.5' plus the upstream fixes, told from the release by its SOURCE.txt)."""
+    if not v:
+        return False
+    return v[:3] >= MIN_GEMRB or v[:3] == LAST_OLD and (v[3].startswith('-git') or bool(source_commit(root)))
+
+
+def describe(root, v):
+    """'0.9.6', or '0.9.5, source build 5a5b6d48d' for a stamped one; 'of unknown version' without v."""
+    c = source_commit(root)
+    return (version_text(v) if v else 'of unknown version') + (f', source build {c[:9]}' if c else '')
 
 
 def version_text(v):
@@ -177,7 +197,7 @@ def _check(d, verbose, older):
     if not os.path.isfile(binary):
         return None
     v = version_of(d)
-    if not v or v[:3] < MIN_GEMRB:
+    if not new_enough(d, v):
         older.append((d, v, None))
         return None
     missing = lacks(d)
@@ -185,7 +205,7 @@ def _check(d, verbose, older):
         older.append((d, v, f'its data lacks {missing} (Debian and Ubuntu strip GemRB\'s demo data)'))
         return None
     if verbose:
-        print(f'gemrb: found {version_text(v)} in {d}')
+        print(f'gemrb: found {describe(d, v)} in {d}')
     return d, v
 
 
@@ -219,13 +239,14 @@ def _sha256(p):
     return h.hexdigest()
 
 
-def manual_hint(version=RELEASE):
+def manual_hint():
+    need = version_text(MIN_GEMRB)
     if platform_key() == 'linux':
-        return (f'get GemRB {version_text(MIN_GEMRB)} or newer from {RELEASE_PAGE.format(ver=version)}: put its '
-                f'AppImage in ~/Applications and run the installer again (it unpacks it), or unpack it yourself '
-                f'(--appimage-extract) and pass --gemrb <the squashfs-root folder>')
-    return (f'get GemRB {version_text(MIN_GEMRB)} or newer from {RELEASE_PAGE.format(ver=version)} (or your '
-            f'system\'s gemrb package), unpack it and run the installer again with --gemrb <its folder>')
+        return (f'get GemRB {need} or newer from {RELEASE_PAGE}: put its AppImage in ~/Applications and run the '
+                f'installer again (it unpacks it), or unpack it yourself (--appimage-extract) and pass '
+                f'--gemrb "<the squashfs-root folder>". A build of GemRB\'s current source works too')
+    return (f'get GemRB {need} or newer from {RELEASE_PAGE} (or your system\'s gemrb package), unpack it and run '
+            f'the installer again with --gemrb "<its folder>". A build of GemRB\'s current source works too')
 
 
 # Host libraries the official Linux AppImage links but does not carry (seen 2026-12-11 in bare WSL Ubuntu:
@@ -272,15 +293,19 @@ def host_libs_hint(missing):
     return '\n'.join(lines)
 
 
-def fetch(version=RELEASE, archive=None, dest=None):
-    """Download (or take `archive`), verify and unpack the official release for this platform; returns its root.
+def fetch(version=None, archive=None, dest=None):
+    """Download (or take `archive`), verify and unpack the official release (RELEASE) for this platform; returns its root.
     Exits with a clear message when there is no asset for this platform, the download fails or the file differs."""
+    version = version or RELEASE
+    if not version:
+        sys.exit(f'gemrb: no GemRB release for the installer to fetch yet (this port needs '
+                 f'{version_text(MIN_GEMRB)} or newer); ' + manual_hint())
     key = platform_key()
     asset = ASSETS.get(version, {}).get(key)
     if key == 'linux' and platform.machine().lower() not in ('x86_64', 'amd64'):
         asset = None                       # the only Linux release is an x86_64 AppImage
     if not asset:
-        sys.exit(f'gemrb: no GemRB {version} release this installer can unpack for {key}; ' + manual_hint(version))
+        sys.exit(f'gemrb: no GemRB {version} release this installer can unpack for {key}; ' + manual_hint())
     name, size, want = asset
     dest = dest or fetched_root(version)
     url = SF.format(ver=version, name=name)
@@ -298,16 +323,16 @@ def fetch(version=RELEASE, archive=None, dest=None):
                 with urllib.request.urlopen(url, timeout=60) as r, open(f, 'wb') as out:
                     shutil.copyfileobj(r, out)
             except (urllib.error.URLError, OSError) as e:
-                sys.exit(f'gemrb: download failed ({e}); ' + manual_hint(version))
+                sys.exit(f'gemrb: download failed ({e}); ' + manual_hint())
         got_size, got = os.path.getsize(f), _sha256(f)
         if (got_size, got) != (size, want):
             sys.exit(f'gemrb: {name} is {got_size} bytes, SHA-256 {got}, not the pinned {size} bytes, {want}: '
-                     f'refused. ' + manual_hint(version))
+                     f'refused. ' + manual_hint())
         if key == 'linux':                # the AppImage unpacks itself (it mounts at a random path when run)
             os.chmod(f, 0o755)
             root, err = _appimage_tree(f, tmp)
             if not root:
-                sys.exit(f'gemrb: {err}; ' + manual_hint(version))
+                sys.exit(f'gemrb: {err}; ' + manual_hint())
         else:
             unpacked = os.path.join(tmp, 'unpacked')
             _unpack(f, unpacked)
@@ -357,20 +382,21 @@ def _release_root(unpacked):
 
 def ensure(gemrb=None, allow_fetch=True, archive=None):
     """The GemRB root install.py builds for: --gemrb if given (it must be at least MIN_GEMRB), else a found
-    one, else the official release fetched into the per-user folder."""
+    one, else the official RELEASE fetched into the per-user folder (exits saying what to pass while there is
+    none to fetch)."""
     need = version_text(MIN_GEMRB)
     if gemrb:
         v = version_of(gemrb)
-        if v and v[:3] < MIN_GEMRB:
-            sys.exit(f'--gemrb {gemrb}: GemRB {version_text(v)}; this port needs GemRB {need} or newer. '
+        if v and not new_enough(gemrb, v):
+            sys.exit(f'--gemrb {gemrb}: GemRB {describe(gemrb, v)}; this port needs GemRB {need} or newer. '
                      + manual_hint())
-        print(f'gemrb: --gemrb {gemrb}: ' + (f'GemRB {version_text(v)}' if v else 'version not found'))
+        print(f'gemrb: --gemrb {gemrb}: ' + (f'GemRB {describe(gemrb, v)}' if v else 'version not found'))
         return gemrb
     root, older = find()
     if root:
         return root
     for d, v, why in older:
-        print(f'gemrb: {d} has GemRB {version_text(v) if v else "of unknown version"}; '
+        print(f'gemrb: {d} has GemRB {describe(d, v)}; '
               + (f'not used: {why}' if why else f'this port needs {need} or newer'))
     if not older:
         print(f'gemrb: no GemRB {need} or newer found')
@@ -383,12 +409,46 @@ def selftest():
     """Offline checks: version parsing, the pinned table, the zip path guard, a fake install found by find()."""
     assert VERSION_RE.search(b'xx GemRB core version v0.9.5 loading ...').groups()[:3] == (b'0', b'9', b'5')
     assert VERSION_RE.search(b'GemRB core version v0.9.5-git loading')[4] == b'-git'
-    assert RELEASE in ASSETS and all(len(h) == 64 and s > 0 for n, s, h in ASSETS[RELEASE].values())
-    assert tuple(map(int, RELEASE.split('.'))) >= MIN_GEMRB
+    assert RELEASE is None or RELEASE in ASSETS
+    for rel, assets in ASSETS.items():
+        assert tuple(map(int, rel.split('.'))) >= MIN_GEMRB, rel
+        assert all(len(h) == 64 and s > 0 for n, s, h in assets.values()), rel
     with tempfile.TemporaryDirectory() as tmp:
         os.environ['DS_USER_DIR'] = tmp
         try:
-            for ver, ok in (('0.9.4', False), ('0.9.5', True)):
+            # new_enough: a release by number; 0.9.5 only as master (-git) or with gemrb_build's commit stamp
+            stamped = os.path.join(tmp, 'stamped')
+            os.makedirs(stamped)
+            with open(os.path.join(stamped, SOURCE_STAMP), 'w') as f:
+                f.write('5a5b6d48d83bcd641179a82d52f29ab85af467c5\n\n')
+            for r, v, ok in ((tmp, (0, 9, 5, ''), False), (tmp, (0, 9, 5, '-git'), True), (tmp, (0, 9, 6, ''), True),
+                             (tmp, (0, 10, 0, ''), True), (tmp, (0, 9, 4, '-git'), False), (tmp, None, False),
+                             (stamped, (0, 9, 5, ''), True), (stamped, (0, 9, 4, ''), False)):
+                assert new_enough(r, v) is ok, (r, v)
+            assert describe(stamped, (0, 9, 5, '')) == '0.9.5, source build 5a5b6d48d'
+            # a GemRB that is too old, or no release to fetch: a message naming --gemrb, never a download
+            g = globals()
+            keep = {n: g[n] for n in ('find', 'RELEASE', 'version_of')}
+            real_open = urllib.request.urlopen
+
+            def no_net(*_a, **_k):
+                raise AssertionError('tried to download')
+            urllib.request.urlopen = no_net
+            try:
+                g['find'] = lambda verbose=True: (None, [(tmp, (0, 9, 5, ''), None)])
+                g['RELEASE'] = None
+                g['version_of'] = lambda root: (0, 9, 5, '')
+                for args in ({}, {'allow_fetch': False}, {'gemrb': tmp}):
+                    try:
+                        ensure(**args)
+                        raise AssertionError(f'0.9.5 accepted: {args}')
+                    except SystemExit as e:
+                        assert '--gemrb "<' in str(e) and '0.9.6 or newer' in str(e), e
+                assert ensure(gemrb=stamped) == stamped
+            finally:
+                g.update(keep)
+                urllib.request.urlopen = real_open
+            for ver in ('0.9.5', '0.9.6'):
                 root = os.path.join(tmp, 'gemrb', ver)
                 os.makedirs(os.path.join(root, 'GUIScripts', 'demo'))
                 os.makedirs(os.path.join(root, 'demo'))
@@ -401,8 +461,8 @@ def selftest():
                     f.write(b'\0GemRB core version v' + ver.encode() + b' loading ...\0')
                 assert version_of(root)[:3] == tuple(map(int, ver.split('.')))
             root, v = find(verbose=False)
-            assert root and root.endswith('0.9.5') and v[:3] == (0, 9, 5), (root, v)
-            core = b'\0GemRB core version v0.9.5 loading ...\0'
+            assert root and root.endswith('0.9.6') and v[:3] == (0, 9, 6), (root, v)
+            core = b'\0GemRB core version v0.9.6 loading ...\0'
             # an extracted AppImage (as unpacked 2026-12-10 from gemrb-linux-v0.9.5.AppImage): AppRun, a static
             # usr/bin/gemrb holding the version, usr/share/gemrb, no plugins folder
             app = os.path.join(tmp, 'appimage')
@@ -415,7 +475,7 @@ def selftest():
             b, p, d = paths.gemrb_layout(app)
             assert (b, p, d) == (os.path.join(app, 'AppRun'), os.path.join(app, 'usr', 'lib'),
                                  os.path.join(app, 'usr', 'share', 'gemrb')), (b, p, d)
-            assert version_of(app)[:3] == (0, 9, 5) and _check(app, False, []) == (app, version_of(app))
+            assert version_of(app)[:3] == (0, 9, 6) and _check(app, False, []) == (app, version_of(app))
             # Debian/Ubuntu's package (as unpacked from Ubuntu 26.04's 0.9.4 debs): games/gemrb, lib/gemrb, no demo
             deb = os.path.join(tmp, 'deb')
             for d in ('games', 'lib/gemrb/plugins', 'share/gemrb/GUIScripts'):
@@ -443,7 +503,7 @@ def selftest():
             assert paths.flatpak_app(files) == 'org.gemrb.gemrb' and paths.flatpak_app(deb) == ''
             assert (paths.sandbox_path(d, files), paths.sandbox_path(p, files), paths.sandbox_path(deb, files)) \
                 == ('/app/share/gemrb', '/app/lib/gemrb/plugins', deb), (d, p)
-            assert _check(files, False, []) == (files, version_of(files)) and version_of(files)[:3] == (0, 9, 5)
+            assert _check(files, False, []) == (files, version_of(files)) and version_of(files)[:3] == (0, 9, 6)
             import install, types
             out = os.path.join(tmp, 'out dir')
             lay = types.SimpleNamespace(game=os.path.join(out, 'ds1'), gui=os.path.join(out, 'GUIScripts'),
@@ -488,7 +548,7 @@ def main(argv):
     elif a.find:
         root, older = find()
         if not root:
-            print('gemrb: none found' + ''.join(f'\n  older: {d} ({version_text(v) if v else "?"})' for d, v in older))
+            print('gemrb: none found' + ''.join(f'\n  not used: {d} ({describe(d, v)}{"; " + why if why else ""})' for d, v, why in older))
             return 1
     else:
         print(ensure(archive=a.archive))

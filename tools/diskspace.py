@@ -1,0 +1,264 @@
+"""Free disk space: refuse a build or a new worktree that cannot fit, and delete finished leftovers
+(build-disk-space-preflight, 2026-12-17: D: ran full with 16 worktrees open and a DS2 Stage B failed on it after a
+77 min Stage A).
+
+  check(), refuse() exit with the free and needed GB and the size of every worktree. Never deletes anything.
+  stage_a(lay)      decorator of both extract()s: clears a dead Stage A's src.next, checks, and deletes its own
+                    src.next when it fails. stage_b does the first two for compile_game().
+  link_or_copy()    merge_patches' copy: work/<game>/merged hard-links src, so it takes no space of its own.
+  clear_prove()     session.py gate, once passed: the --prove copy of main's game.
+
+usage: diskspace.py             free space and the size of every worktree (session.py worktrees adds their claims)
+       diskspace.py --selftest
+"""
+import functools, glob, os, shutil, subprocess, sys
+
+GB = 1024 ** 3
+# what a stage writes, in GB (measured 2026-12-17)
+SRC = {'ds1': 1.7, 'ds2': 1.1}
+GAME = {'ds1': 1.6, 'ds2': 1.6}
+WORKTREE = sum(SRC.values()) + sum(GAME.values())     # a new worktree: both Stage A seeds, then both games
+MARGIN = 1.0                                          # caches, logs, saves and what other sessions write meanwhile
+GAME_DIRS = ('override', 'music', 'movies', 'sounds', 'data')     # what Stage B clears before it writes
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _parent(path):
+    """The nearest existing folder at or above path."""
+    path = os.path.abspath(path)
+    while not os.path.isdir(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+    return path
+
+
+def free(path):
+    """Free GB on the drive that holds path (which need not exist yet)."""
+    return shutil.disk_usage(_parent(path)).free / GB
+
+
+def size(path, links=True):
+    """GB of the files under path; junctions and symlinks are not followed. links=False leaves out hard-linked files
+    (it needs a slower os.stat each)."""
+    total, todo = 0, [path]
+    while todo:
+        try:
+            with os.scandir(todo.pop()) as it:
+                for e in it:
+                    try:
+                        if e.is_symlink() or getattr(e, 'is_junction', bool)():
+                            continue
+                        if e.is_dir():
+                            todo.append(e.path)
+                        elif links:
+                            total += e.stat().st_size
+                        else:
+                            st = os.stat(e.path)
+                            total += st.st_size if st.st_nlink < 2 else 0
+                    except OSError:         # deleted meanwhile
+                        pass
+        except OSError:
+            pass
+    return total / GB
+
+
+def worktree_size(wt):
+    """GB a worktree takes; its work/<game>/merged counts only where it is not hard-linked to src."""
+    merged = glob.glob(os.path.join(glob.escape(wt), 'work', '*', 'merged'))
+    return size(wt) - sum(size(m) - size(m, links=False) for m in merged)
+
+
+def worktrees():
+    """Paths of this repo's worktrees, without the main checkout (git lists it first); [] outside a git checkout."""
+    if not os.path.exists(os.path.join(CHECKOUT, '.git')):
+        return []                                         # an unpacked release
+    try:
+        r = subprocess.run(['git', '-C', CHECKOUT, 'worktree', 'list', '--porcelain'], capture_output=True, text=True)
+    except OSError:
+        return []
+    found = [line[9:].strip() for line in r.stdout.splitlines() if line.startswith('worktree ')]
+    return [os.path.normpath(w) for w in found[1:] if os.path.isdir(w)]
+
+
+def worktree_lines():
+    """One line per worktree, the largest first."""
+    sizes = sorted(((worktree_size(w), w) for w in worktrees()), reverse=True)
+    return [f'  {gb:5.1f} GB  {w}' for gb, w in sizes]
+
+
+def shortage(needs):
+    """needs: [(path, GB)]. '' when every drive has its sum plus MARGIN free, else what is free and what is needed."""
+    drives = {}
+    for path, gb in needs:
+        p = _parent(path)
+        first, total = drives.get(os.stat(p).st_dev, (p, 0))
+        drives[os.stat(p).st_dev] = (first, total + gb)
+    return '; '.join(f'{have:.1f} GB free, {gb + MARGIN:.1f} GB needed on the drive of {p}'
+                     for p, gb in drives.values() if (have := free(p)) < gb + MARGIN)
+
+
+def check(what, needs):
+    """Exit when a drive has too little free space for `what`. Deletes nothing: the user picks what to drop."""
+    if short := shortage(needs):
+        refuse(what, short)
+
+
+def refuse(what, short):
+    print(f'NO DISK SPACE for {what}: {short}. Nothing was changed.', flush=True)    # sizing takes a while
+    lines = worktree_lines()
+    sys.exit(f'{what} refused: {short}' + ('\nworktrees (session.py finish or drop removes one):\n' + '\n'.join(lines)
+                                           if lines else ''))
+
+
+def build_needs(lay, stages):
+    """[(path, GB)] that Stage 'a', 'b' or 'ab' of lay adds at its peak. Stage A writes src.next beside the old src,
+    which goes at the swap; Stage B clears the old game first. `ab` is judged as a whole before Stage A starts."""
+    src = (lay.src, SRC[lay.name])
+    if 'b' not in stages:
+        return [src]
+    game = max(0, GAME[lay.name] - sum(size(os.path.join(lay.game, d)) for d in GAME_DIRS))
+    if 'a' not in stages:
+        return [(lay.game, game)]
+    if os.stat(_parent(lay.src)).st_dev == os.stat(_parent(lay.game)).st_dev:
+        return [(lay.src, max(src[1], max(0, src[1] - size(lay.src)) + game))]
+    return [src, (lay.game, game)]
+
+
+def clear_next(lay):
+    """Delete a Stage A output that was never swapped in. The caller holds WORK's build lock, so no build writes it."""
+    shutil.rmtree(lay.src + '.next', ignore_errors=True)
+
+
+def before_build(lay, stages):
+    clear_next(lay)
+    check(f'{lay.name} Stage {" + ".join(stages.upper())}', build_needs(lay, stages))
+
+
+def stage_a(lay):
+    def wrap(extract):
+        @functools.wraps(extract)
+        def run(*a, **k):
+            before_build(lay, 'a')
+            try:
+                return extract(*a, **k)
+            except BaseException:
+                clear_next(lay)
+                raise
+        return run
+    return wrap
+
+
+def link_or_copy(src, dst):
+    """shutil.copytree's copy_function: a hard link, or a copy where the file system has none."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def clear_prove(out):
+    """Delete out/prove-base, harness.py --prove's copy of main's game. Its junctions into main's build are removed as
+    links first, its stamps before the rest: a half-deleted copy is made again. Returns the GB it held."""
+    base = os.path.join(out, 'prove-base')
+    if not os.path.isdir(base):
+        return 0
+    held = size(base)
+    for stamp in glob.glob(os.path.join(glob.escape(base), 'BUILD_STAMP*.json')):
+        os.remove(stamp)
+    for root, dirs, _ in os.walk(base):
+        for d in list(dirs):
+            p = os.path.join(root, d)
+            if os.path.isjunction(p):
+                os.rmdir(p)
+                dirs.remove(d)
+    shutil.rmtree(base, ignore_errors=True)
+    return held - size(base)
+
+
+def selftest():
+    """The real build entry points on throwaway folders with a faked free space."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    import build_ds2, build_game, paths
+    fails = []
+
+    def ok(name, good, said=''):
+        print(('ok   ' if good else 'FAIL ') + name + ('' if good else f': {said}'))
+        if not good:
+            fails.append(name)
+
+    def put(path, text='x'):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write(text)
+
+    def run(fn, *a):
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                fn(*a)
+        except (SystemExit, RuntimeError) as e:
+            return str(e)
+        return ''
+
+    def boom(*_a):
+        raise RuntimeError('boom')
+
+    me = sys.modules[__name__]
+    with tempfile.TemporaryDirectory() as tmp:
+        for lay, mod, srcdir in ((paths.DS1, build_game, 'SRCDIR'), (paths.DS2, build_ds2, 'DS2_SRCDIR')):
+            n, work = lay.name, os.path.join(tmp, lay.name, 'work')
+            at = {'src': os.path.join(work, n, 'src'), 'merged': os.path.join(work, n, 'merged'),
+                  'patches': os.path.join(tmp, n, 'patches'), 'game': os.path.join(tmp, n, 'build', n),
+                  'stamp_b': os.path.join(tmp, n, 'build', 'stamp.json')}
+            put(os.path.join(at['src'], 'game.yaml'), 'old'); put(os.path.join(at['src'], 'a', 'b.txt'), 'src')
+            put(os.path.join(at['patches'], 'a', 'b.txt'), 'patch')
+            old = [os.path.join(at['game'], 'override', 'x.cre'), at['stamp_b'], os.path.join(at['merged'], 'm')]
+            for p in old:
+                put(p)
+            kept = lambda: all(os.path.isfile(p) for p in old) and open(os.path.join(at['src'], 'game.yaml')).read() == 'old'
+            left = os.path.join(at['src'] + '.next', 'dead')
+            with patch.multiple(lay, **at), patch.object(build_game, 'WORK', work), patch.object(mod, srcdir, at['src']), \
+                    patch.object(me, 'worktrees', lambda: [os.path.join(tmp, n)]), \
+                    patch.object(build_game.portraits, 'main', boom), patch.object(build_game.buildslots, '_timer', None):
+                with patch.object(me, 'free', lambda p: 0.3):
+                    said = run(build_game.compile_game, lay)
+                    ok(f'{n} Stage B refused with the sizes, previous game kept', kept() and '0.3 GB free, 2.6 GB needed'
+                       in said and f'GB  {os.path.join(tmp, n)}' in said, said)
+                    said = run(mod.extract)
+                    ok(f'{n} Stage A refused, previous output kept', kept()
+                       and f'0.3 GB free, {SRC[n] + MARGIN:.1f} GB needed' in said, said)
+                with patch.object(me, 'free', lambda p: SRC[n] + MARGIN + 0.1):
+                    said = run(before_build, lay, 'ab')
+                    ok(f'{n} A + B refused up front when only A fits', kept() and 'refused' in said, said)
+                    put(left)
+                    said = run(mod.extract)
+                    ok(f'{n} failed Stage A deletes src.next, keeps src', said == 'boom' and kept()
+                       and not os.path.exists(at['src'] + '.next'), said)
+                count = build_game.merge_patches(lay)
+                read = lambda d: open(os.path.join(at[d], 'a', 'b.txt')).read()
+                ok(f'{n} merged links src and a patch leaves src alone', count == 1 and read('merged') == 'patch'
+                   and read('src') == 'src' and os.path.samefile(*(os.path.join(at[d], 'game.yaml')
+                                                                   for d in ('src', 'merged'))))
+                ok(f'{n} worktree size counts linked files once', round(worktree_size(os.path.join(tmp, n, '')) * GB)
+                   == round(size(os.path.join(tmp, n)) * GB) - len('old'))
+        # a rebuild over a whole game needs no new space for it
+        with patch.object(me, 'size', lambda p, **k: 1.0):
+            ok('the game Stage B clears counts as free', build_needs(paths.DS1, 'b')[0][1] == 0)
+        out, main_data = os.path.join(tmp, 'out'), os.path.join(tmp, 'main', 'data')
+        put(os.path.join(main_data, 'x.cbf')); put(os.path.join(out, 'prove-base', 'ds1', 'override', 'y'))
+        put(os.path.join(out, 'prove-base', 'BUILD_STAMP.json')); put(os.path.join(out, 'prove.json'))
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(main_data, os.path.join(out, 'prove-base', 'ds1', 'data'))
+        clear_prove(out)
+        ok('clear_prove deletes the copy only', not os.path.exists(os.path.join(out, 'prove-base'))
+           and os.path.isfile(os.path.join(main_data, 'x.cbf')) and os.path.isfile(os.path.join(out, 'prove.json')))
+    sys.exit(f'{len(fails)} selftest failure(s): {", ".join(fails)}' if fails else 0)
+
+
+if __name__ == '__main__':
+    if '--selftest' in sys.argv:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import diskspace                              # the module the builds import, not __main__
+        diskspace.selftest()
+    print(f'{free(CHECKOUT):.1f} GB free on the drive of {CHECKOUT}')
+    print('\n'.join(worktree_lines()))
