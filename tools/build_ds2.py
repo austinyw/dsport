@@ -26,7 +26,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, items, notes
+import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
@@ -290,6 +290,8 @@ def extract(regions=None):
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
+    n_items, n_spells = ds1import.write(bino, DS2_DATA, itms)   # a DS1 party's items and spells (CHARTRAN's maps)
+    print(f'  {n_items} DS1 items, {n_spells} DS1 spells for the party import')
     buildslots.phase('rules')
     # Rule tables from DS2's DSUN.EXE + RESOURCE.GFF DATA 1001 (rules.read_grid): the same as DS1's, level cap
     # included (DS2's own cap is ds2-level-cap's)
@@ -309,6 +311,11 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
     with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
+        if 'a' not in stage:                              # a worktree's first b: main's Stage A (stageseed)
+            import stageseed
+            note = stageseed.ensure_seeded(paths.DS2)
+            if note:
+                print(note)
         if stage == 'ab':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:

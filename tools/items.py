@@ -70,22 +70,30 @@ GEAR_MATERIAL = [('bone', BONE), ('tooth', BONE), ('horn', BONE), ('staff', WOOD
 # IT1R placement (+9) -> item type for non-weapons
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
 
-# hand weapons by (lower-case) name fragment, first match wins; DS1 names (IT1R survey, session 7)
+# hand weapons by (lower-case) name fragment, first match wins (both games' names); item_type decides the others, the
+# named blades, from their base row (items-type-by-base-row)
 # A glove fights hand to hand (FIST: always proficient, no overlay). A pick is a hafted head, so the axe is its
-# nearest type. Soulcrusher is the Axe's IT1R row 22 with the Great Axe's sprite.
+# nearest type. Soulcrusher is the Axe's IT1R row 22 with the Great Axe's sprite. DS2's trikal (three blades on a long
+# haft) and lotulis (a two-handed shaft with a head at each end, as the gythka) are polearms. A rock is a blunt weapon.
 FIST = 28                                          # itemtype.2da row FIST (weapon slot)
-WEAPON_NAMES = [('dagger', DAGGER), ('blade', SMSWORD), ('pick', AXE), ('glove', FIST), ('soulcrusher', AXE),
+WEAPON_NAMES = [('dagger', DAGGER), ('pick', AXE), ('glove', FIST), ('soulcrusher', AXE),
                 ('mace', MACE), ('club', MACE), ('hammer', MACE), ('shillelagh', MACE), ('broken', MACE),
-                ('great axe', AXE), ('axe', AXE), ('staff', STAFF), ('gythka', POLEARM), ('cahulak', POLEARM),
-                ('polearm', POLEARM), ('spear', SPEAR), ('sword', BGSWORD), ('draketooth', BGSWORD),
-                ('dragonsbane', BGSWORD), ('swiftbite', BGSWORD), ('dark flame', BGSWORD),
-                ('hornblade', BGSWORD), ('bloodwrath', BGSWORD)]
+                ('rock', MACE), ('axe', AXE), ('staff', STAFF), ('gythka', POLEARM), ('cahulak', POLEARM),
+                ('polearm', POLEARM), ('trikal', POLEARM), ('lotulis', POLEARM), ('spear', SPEAR), ('sword', BGSWORD)]
+LONG_SWORD_DAMAGE = 8                              # highest roll of the long sword rows (1d8); short blades roll 1d4
 
 # Weapon name fragments whose type has a gear model that is a different object (items3d-wrong-gear-model): they keep
 # the DS icon until they get a model. In hand, the hook and Striker (DS's Mace and Club rows) and the pick show their
-# type's overlay as a stand-in; a broken weapon shows none (a whole mace would look unbroken).
-NO_MODEL = ('broken', 'pick', 'hook', 'striker')
-NO_OVERLAY = ('broken',)
+# type's overlay as a stand-in; a broken weapon shows none (a whole mace would look unbroken). DS2 (items-type-by-
+# base-row): the lotulis (a short double-headed shaft) and Life Stealer (the Longsword's row, but DS2 draws a scourge)
+# keep their type's overlay too; javelins, darts, nets and the rock show none (a thrown weapon's is the chatkcha).
+NO_OVERLAY = ('broken', 'javelin', 'darts', 'net', 'rock')
+NO_MODEL = NO_OVERLAY + ('pick', 'hook', 'striker', 'lotulis', 'life stealer')
+
+# DS2 items whose OBJEX.GFF has no OJFF record, so nothing names their sprite -> the BMP that is theirs: no OJFF uses
+# it and it stands in the weapons' sprite series (plain 2075-2086, +1 2307-2327). The +1 Net has only the plain one.
+# The thrown Daggers (707, 731, 745; BMP 2083, 2310, 1167) have no OJFF either, but take the dagger render.
+DS2_SPRITES = {703: 2086, 732: 2311, 708: 2085, 735: 2085}
 
 # DS damage-type bits (+2) -> IE damage type (0x1C of the extended header)
 DS_BLUNT, DS_SLASH, DS_PIERCE = 0x08, 0x10, 0x20
@@ -112,6 +120,23 @@ WIZARD_SCROLL = 96
 # DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
 POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
 PSI_IDS = range(139, 173)
+# Weapon effect ids (task missile-item-effect-ids). After each hit DSUN.EXE's hit routine casts the attack item's
+# effect id - 1 (a castable: spell, psionic or innate power) at the creature hit, caster level 6, through the
+# castable router: DS1 file 0x58B63 reads instance byte +0x0F (0x598:0x89, ids < 0xC4), DS2 file 0x5D20D the word
+# +0x10 (0x608:0x89, ids < 0x148). Only powers with ai type 1 (data0 & 3, beneficial) also need a negative
+# byte +0x14 / +0x16; none of these is. Nothing is spent: 0x580:0xDE afterwards copies byte +0x0F back into the
+# quantity (rows without flag 0x02), which is why those records' quantity is the id. DS2's +1 Chatchka holds 199
+# (Flame Strike) as quantity but 175 at +0x10, which the exe reads. Ported here for the missile weapons that do
+# not stack; the same effect on melee weapons, bows and arrows is task weapon-effect-ids-melee. game -> {id: (name,
+# effects at caster level 6, the spell's level)}; DS1 121 and DS2 175 are not ported spells, so their effects
+# follow the DS text on the creature hit (DS1 Produce Fire's area is not kept).
+EFFECT_LEVEL = 6
+WEAPON_EFFECTS = {
+    'ds1': {121: ('Produce Fire', lambda: [spells.dmg(1, 4, 1, kind='fire')], 4)},           # "2 to 5 pts"
+    'ds2': {33: ('Lightning Bolt', lambda: spells.DS2_SPELLS[33][5](EFFECT_LEVEL), 3),
+            137: ('Hold Person', lambda: spells.DS2_SPELLS[137][5](EFFECT_LEVEL), 2),
+            175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2)},  # 2-12 + 1 a level
+}
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -213,16 +238,23 @@ def item_type(bt, name):
     if bt.placement == 11:                                   # ammunition
         return BULLET if ('stone' in n or 'bullet' in n) else BOLT if ('bolt' in n or 'quarrel' in n) else ARROW
     if bt.placement == 12:                                   # missile weapon
-        if bt.equip & 0x10:
-            return DART                                      # thrown (chatkcha)
-        return SLING if 'sling' in n else XBOW if 'crossbow' in n else BOW
+        if 'dagger' in n:
+            return DAGGER                                    # DS2's thrown Dagger
+        if bt.dmg_bits & DS_BLUNT:
+            return SLING
+        # thrown: chatkcha, darts, net; DS2's Javelin and Chatchka rows lack the thrown bit, but every bow is two-handed
+        if bt.equip & 0x10 or not bt.flags & 0x40:
+            return DART
+        return XBOW if 'crossbow' in n else BOW
     if bt.placement in PLACEMENT_TYPE:
         return PLACEMENT_TYPE[bt.placement]
     if bt.is_weapon:
         for frag, t in WEAPON_NAMES:
             if frag in n:
                 return t
-        return MACE if bt.dmg_bits & DS_BLUNT else SMSWORD
+        if bt.dmg_bits & DS_BLUNT:
+            return MACE
+        return BGSWORD if bt.dice * bt.sides >= LONG_SWORD_DAMAGE else SMSWORD
     if 'wand' in n:
         return WAND
     if 'scroll' in n:
@@ -243,6 +275,25 @@ def uses_ammo(bt):
     """A launcher: a missile weapon with the ammo bit (IT1R / 'ALL ' 4 equip 0x08). Only the bows have it, in both
     games; slings (equip 0x02) are self-contained and neither game has bullets or bolts."""
     return bt.placement == 12 and bool(bt.equip & 0x08)
+
+
+def quantity_counts(bt):
+    """False for the missile weapons that do not stack: row flag 0x02 marks the ones that do (darts, thrown daggers;
+    arrows too). On the others the record's quantity is an effect id, not a count: DS2 Javelin lightning 33 (the
+    Lightning Bolt spell), Net 137, +1 Chatchka 199, DS1 +1 Chatkcha 121."""
+    return bt.placement != 12 or bool(bt.flags & 0x02)
+
+
+def weapon_effect(bt, rec, ds2):
+    """(name, packed on-hit features) of a missile weapon that does not stack and carries a ported effect id
+    (WEAPON_EFFECTS), or None. The features target the creature hit (preset target)."""
+    if bt.placement != 12 or quantity_counts(bt):
+        return None
+    hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(rec.get('mirror' if ds2 else 'flags') or 0)
+    if hit is None:
+        return None
+    name, effects, level = hit
+    return name, [spells.feature(e, level) for e in effects()]
 
 
 def launcher_dice(types, records):
@@ -446,7 +497,8 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     return bytes(hdr) + body + fx
 
 
-def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
+def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None, on_hit=None):
+    """on_hit: the name of the weapon's effect (weapon_effect); a Net has it and no damage dice."""
     lines = []
     if scroll_sid is not None:
         sname, _, slvl = spells.SPELLS[scroll_sid][:3]
@@ -455,10 +507,13 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
     if bt.placement == 11 and launcher_of(itype):          # ammo: a shot uses the launcher's damage (launcher_dice)
         lines.append({ARROW: 'Ammunition for: Bow', BOLT: 'Ammunition for: Crossbow',
                       BULLET: 'Ammunition for: Sling'}[itype] + " (the launcher's damage)")
-    elif bt.is_weapon:
+    elif bt.is_weapon or on_hit:
         bonus = bt.mod + rec['bonus'] + material_damage(bt, rec)
-        lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
-                     + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
+        if bt.is_weapon:
+            lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
+                         + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
+        if on_hit:
+            lines.append(f'On hit: {on_hit}')
         if bt.attacks:
             lines.append(f'Attacks per round: {bt.attacks / 2:g}')
         if bt.placement in (11, 12) or bt.equip & 0x10:
@@ -618,7 +673,8 @@ def convert(game, records, out_dir, strref, report=None):
             continue
         rdff, name = rec['rdff'], rec['name'] or rec['base_name'] or f'Item {rec["rdff"]}'
         if rdff not in o.types['OJFF']:                      # DS2: some records have no sprite (703 Darts)
-            bmp, icon = None, ''
+            bmp = DS2_SPRITES.get(rdff) if ds2 else None
+            icon = bam_name(bmp) if bmp else ''
         else:
             bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
             icon = bam_name(bmp)
@@ -657,7 +713,8 @@ def convert(game, records, out_dir, strref, report=None):
         launcher = launcher_of(itype)
         ammo = bt.placement == 11 and launcher in shot       # DS1 ammo has no weapon bits, DS2's has 0x02
         hit_fx = []
-        if bt.is_weapon or ammo:
+        on_hit = weapon_effect(bt, rec, ds2)                 # the Net: no dice, only its effect
+        if bt.is_weapon or ammo or on_hit:
             # a shot's to-hit and damage are the launcher's only (DS1 612E:1359, DS2 ovr4 0x5C6FA / 0x5CE80: the
             # attack item is the hand slot's; the ammo, found by 612E:1FCF / ovr4 0x5D3BA, sets only the magic
             # level): ammo gets no to-hit or damage bonus, and the launcher's dice (GemRB rolls the ammo header's
@@ -686,7 +743,8 @@ def convert(game, records, out_dir, strref, report=None):
                             launcher if kind == 2 else 0, eflags, icon=F.resref(icon), qualifier=qualifier,
                             charges=1 if ammo else 0, depletion=2 if ammo else 0)
             brk = kind == 1 and breakable(bt, rec, ds2)
-            exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else []))
+            exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk
+                         else list(on_hit[1]) if on_hit else []))
             if brk:
                 breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
@@ -702,11 +760,12 @@ def convert(game, records, out_dir, strref, report=None):
             powers[itm_name(rdff)] = f'DSPS{pid}'
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
-        text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
+        text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
         if pid is not None:
             text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
                     + text)
-        stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
+        stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
+        stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
         unid, lore = None, 0
         if rec['bonus'] > 0:                                 # found unidentified: the base item's name and text
