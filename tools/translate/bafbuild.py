@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
+from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
@@ -3043,12 +3044,13 @@ def translate_inits(ctx, regions, src_dir):
     return out
 
 
-def narrator_choice(pics, have):
-    """PORT id a script dialog's helper shows: the one it shows most (first on a tie), 0 if none (narration)
-    or no art for it. pics: {PORT id: count}; have: ids with a portrait image. Several ids: one, as for talk
-    speakers ([Dialog portrait switching](/tasks/dialog-portrait-switch.md))."""
-    o = list(pics)
-    pid = max(o, key=lambda p: (pics[p], -o.index(p))) if o else 0
+def narrator_choice(pics, roots, have):
+    """PORT id a script dialog's helper starts with (dlgportraits.default_pic), 0 if none (narration) or no art
+    for it. pics: {PORT id: count}; roots: dlgportraits.root_counts; have: ids with a portrait image."""
+    first = collections.Counter()
+    for (pid, _who), n in roots.items():
+        first[pid] += n
+    pid = default_pic(pics, first)
     return pid if pid in have else 0
 
 
@@ -3087,9 +3089,9 @@ def narrator_dialogs(ctx, src_dir, have):
     Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
     In <src>/baf: DIALOG_START -> CreateCreatureObjectOffset(helper CRE, Player1) + StartDialogOverride(dlg,
     helper). Player1 still speaks (the replies); BeginDialog swaps nothing (Player1 is the protagonist).
-    Returns {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
+    Returns {dialog: PORT id}, {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
     import re
-    chosen = {d: narrator_choice(ctx.pics.get(d, {}), have) for d in ctx.dialog_hosts}
+    chosen = {d: narrator_choice(ctx.pics.get(d, {}), ctx.root_pics.get(d, {}), have) for d in ctx.dialog_hosts}
     start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)[ \t]*$', re.M)
 
     def sub(m):
@@ -3117,4 +3119,4 @@ def narrator_dialogs(ctx, src_dir, have):
     by_id = collections.defaultdict(list)
     for d, pid in sorted(chosen.items()):
         by_id[pid].append(d)
-    return dict(by_id), wrapped
+    return chosen, dict(by_id), wrapped
