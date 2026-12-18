@@ -160,7 +160,6 @@ def InitInventoryWindow (Window):
 		Button.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
 
 # DS2 draws the inventory figure on a cream paper sheet (captures 011-015, .okf/reference/ds2-captures.md).
-# The build writes DSINVPAP, a sheet the paper doll button's size assembled from the DSPAP pieces
 # The build writes DSINVPAP, a paper sheet assembled from the DSPAP pieces the size of the dark square the demo
 # window draws round the paper doll (tools/dialogui.py INV_PAPER_FRAME). The paper doll button (control 50,
 # 126x160 inside that square) is grown to the square and gets the sheet as its background, drawn under the
@@ -179,6 +178,9 @@ def SetPaperSheet (Window):
 	Button = Window.GetControl (50)
 	Button.SetFrame (PAPER_FRAME)
 	Button.SetBackground (PAPER_BG)
+	# CreateButton puts the legs slot at the back of the window (View::AddSubviewInFrontOfView with no sibling),
+	# so the grown sheet would hide it: move the paper doll to the back instead, behind every other control
+	Window.AddSubview (Button)
 	PaperSheet = PAPER_BG
 
 LEGS_SLOT_ID = 120 # slottype.2da row 14 (the unused 4th quiver slot), type bit 16 = LEGS (itemtype.2da)

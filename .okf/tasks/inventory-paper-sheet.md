@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: note-window-paper-frame
 priority: 7
 size: S
