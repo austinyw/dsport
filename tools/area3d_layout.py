@@ -17,6 +17,13 @@ Writes <out>/layout.npz (all arrays on the STEP px grid of screen rows):
     height  uint8  1 where the ground is raised (the footprint)
     surface uint8  terrain class of the visible surface (index into SURFACES)
 and <out>/props.json: [class, x, y, on_top] with x, y the prop's foot in 1x area pixels (screen).
+
+Other areas (task area3d-from-layout) take the generic path, driven by their AREAS profile: raised and
+floor terrain classes with reference colours (k-means on the area png), the cliff band in px, the face
+material and profile ('cliff' strata or 'wall' plumb brick) written into props.json, hole fill and
+smoothing sizes, cacti from green blobs, `sr` (raised only where <area>_sr.png blocks walking, which drops
+floor vines and stains), `floor_smooth` and `speck` (floor patches under `speck` cells join the floor
+around them). D1RG09 (wilderness) and D1RG28 (city) have profiles; a new area needs one.
 """
 import json
 import os
@@ -124,7 +131,8 @@ AREAS = {
                    cliff=64, face='cliff_face', profile='cliff', fill=200, smooth=2, cactus=True),
     'D1RG28': dict(raised={'brick_red': [(132, 48, 21), (112, 40, 17), (161, 62, 32), (116, 58, 45), (75, 36, 17)]},
                    floor={'flagstone_pink': [(193, 140, 121)], 'packed_earth': [(139, 102, 68)]},
-                   cliff=32, face='brick_red', profile='wall', fill=40, smooth=1, cactus=False, sr=True),
+                   cliff=32, face='brick_red', profile='wall', fill=40, smooth=1, cactus=False, sr=True,
+                   floor_smooth=4, speck=150),
 }
 
 
@@ -148,9 +156,15 @@ def generic(src, out, prof):
         if len(cells) < prof['fill'] and cells[:, 0].max() < gh - 1:
             raised[cells[:, 0], cells[:, 1]] = True
     top, height = top_and_footprint(raised, cliff)
-    share = np.stack([box(cls == k, 2) for k in range(len(names))])
+    share = np.stack([box(cls == k, prof.get('floor_smooth', 2)) for k in range(len(names))])
     share[:n_up] = -1
     surface = share.argmax(0).astype(np.uint8)               # the floor class around each cell
+    for k in range(n_up, len(names)):                        # specks (floor vines, cracks) join the floor around them
+        for cells in blobs((surface == k) & ~raised, 1):
+            if len(cells) < prof.get('speck', 0):
+                s = share[:, cells[:, 0], cells[:, 1]].copy()
+                s[k] = -1
+                surface[cells[:, 0], cells[:, 1]] = s.sum(1).argmax()
     surface[raised] = 0 if n_up == 1 else np.stack([box(cls == k, 2) for k in range(n_up)]).argmax(0)[raised]
     props = []
     if prof['cactus']:
