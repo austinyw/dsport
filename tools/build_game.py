@@ -426,6 +426,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
+    if ctx.no_pics:
+        print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
+              f'one face throughout): {" ".join(sorted(ctx.no_pics))}')
     # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})

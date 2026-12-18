@@ -65,6 +65,7 @@ class Ctx:
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
         self.root_pics = {}           # dialog name -> dlgportraits.root_counts of its first pages
+        self.no_pics = []             # dialogs built without portrait actions (too big with them: build_tries)
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
@@ -726,7 +727,7 @@ def _worker_build_dialog(args):
                 msg = f'{name}: no text (needs BCS)'
             else:
                 states = dialog_source(b)
-                pics = (dict(b.pics), root_pics(b, states))
+                pics = (dict(b.pics), root_pics(b, states), not b.pic_actions)
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
@@ -920,7 +921,6 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     try:
         ok = build_tries(ctx, name, item, ch, off, stack, seed, holder)
         b = holder[-1]
-        stats['no_pics'] += not b.pic_actions
     except TooBig as ex:
         b = holder[-1]
         stats['too_big'] += 1
@@ -938,6 +938,8 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         C.DIALOG_SPEAKERS = ()
     if not ok:
         stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
+    if not b.pic_actions:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
     states = dialog_source(b)
     todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}', states)
     ctx.dialogs.append(name)
@@ -1002,8 +1004,11 @@ def _drain(ctx, src_dir, stats, reasons):
             with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             ctx.dialogs.append(name)
+            pics, dropped = pics[:2], pics[2]
             if pics[0]:
                 ctx.pics[name], ctx.root_pics[name] = pics
+            if dropped:
+                stats['no_pics'] += 1; ctx.no_pics.append(name)
             stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
             for c, a, txt, why in raw_todo:
                 reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
