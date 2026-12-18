@@ -648,6 +648,9 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
+        v = static(e[1], env, chunk)
+        return UNKNOWN if v is UNKNOWN else int(not v)
     return UNKNOWN
 
 
@@ -2295,6 +2298,8 @@ def formula(e, env, chunk):
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
     t = e[0]
+    if t == 'toggle':
+        return simplify(('not', formula(e[1], env, chunk)))
     if t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
