@@ -1,30 +1,17 @@
 {
   "name": "ds2_exit_walk_in_gate",
-  "about": "DS2 exit taken by walking in, no click (task ds-exit-walk-in-build): D2RG32's south gate Exit1 (box 3360-3840 x 4608-4656, just below the new-game start) runs GPL 137@0x0c03 from its travel region and, since this task, from its walk-in proximity region Walk<k> over the same box. With the gate NPC DS52 in the area and gnum[84] bit 1 clear (new game) it says the gates are closed (S137C276, 'The gates are locked.'); 'ds2_travel' clicks it with the bit set. Here the party walks (move: MoveToPoint) into the box from the new-game start: the closed-gate dialog opens and does not reopen while the party stands there. The NPC's permission is gnum[84] bit 1 (dialog G1350001 sets it with BitGlobal 1 OR); the scenario sets it directly. Walking out and in again then asks 'A caravan is ready to leave Tyr. Do you go?' (S137850D), and 'Yes' takes the party to region 59 (D2RG3B). gnum[29] = 7: the copy-protection check passed.",
+  "about": "DS2 exit taken by walking in, no exit click (task ds-exit-walk-in-build): D2RG32's south gate Exit1 (box 3360-3840 x 4608-4656, just below the new-game start) runs GPL 137@0x0c03 from its travel region and, since this task, from its walk-in proximity region Walk<k> over the same box. With the gate NPC DS52 in the area and gnum[84] bit 1 clear (new game) it says the gates are closed (S137C276, 'The gates are locked.'). Here the party walks by a ground click from the new-game start to 3576,4700, below the box, so the path crosses it: the closed-gate message opens, and it does not reopen while the party stands at the gate. The open gate after the NPC's permission: ds2_exit_walk_in_gate_open. gnum[29] = 7: the copy-protection check passed. Ground click, not move/do: see exit_walk_in.",
   "game": "ds2",
-  "start": {
-    "area": "D2RG32",
-    "pos": [3576, 4482],
-    "globals": {"GN029": 7}
-  },
-  "watch": ["GN084"],
-  "timeout": 120,
+  "start": {"area": "D2RG32", "pos": [3576, 4482], "globals": {"GN029": 7}},
+  "timeout": 90,
   "steps": [
     {"wait": 800},
-    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the party starts in D2RG32 above the south gate"},
     {"expect": "!BitCheck(\"GN084\",\"GLOBAL\",1)", "label": "new game: no permission to pass the gate yet"},
-    {"move": [3576, 4632], "time": 1000},
-    {"dialog": "S137C276"},
+    {"click": [3576, 4700], "time": 300},
+    {"dialog": "S137C276", "timeout": 25000},
     {"continue": true},
-    {"wait": 3000},
-    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'the gate dialog reopened while the party stands in the box'", "label": "the closed-gate message does not reopen while the party stays in the box"},
-    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the closed gate keeps the party in D2RG32"},
-    {"move": [3576, 4482], "time": 4000},
-    {"do": "SetGlobal(\"GN084\",\"GLOBAL\",1)", "who": 0, "time": 300},
-    {"move": [3576, 4632], "time": 1000},
-    {"dialog": "S137850D"},
-    {"say": "Yes"},
-    {"until": "AreaCheckObject(\"D2RG3B\",Player1)", "timeout": 15000},
-    {"expect": "AreaCheckObject(\"D2RG3B\",Player1)", "label": "after the permission, walking into the gate offers the caravan and 'Yes' takes the party to D2RG3B"}
+    {"wait": 6000},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'the gate dialog reopened while the party stands in the box'", "label": "the closed-gate message does not reopen while the party stays at the gate"},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the closed gate keeps the party in D2RG32"}
   ]
 }
