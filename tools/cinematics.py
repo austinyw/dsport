@@ -10,7 +10,7 @@ are flipped vertically. GemRB reads PNG for MOS backgrounds; we write 3x (DSCIN<
 screens and 2x (DSC<n>S.png, 640x400) for smaller screens (800x600).
 
 Called by build_game.extract (Stage A); standalone: cinematics.py <DS1 dir> <out override dir>.
-DS1's decree page (CINE.GFF): ds1_decree(), also called by build_game.extract.
+DS1's CINE.GFF movies (the intro, the new-game decree): tools/acf2mve.py.
 DS2 (no CMAT/CPAL): ds2(), called by build_ds2.extract; see the DS2 notes above it.
 """
 import os, sys
@@ -41,44 +41,6 @@ def main(game_dir, out):
         written.append(cid)
     print(f'cinematics: {len(written)} CMAT/CPAL pictures ({written}) from {game_dir}')
     return written
-
-
-# DS1's decree (task ds1-decree-scroll): after START GAME the original shows King Tectuktitlay's decree ("By order
-# of the Mighty and Omnipotent King Tectuktitlay, all slaves fit to carry a sword shall fight in the arena ...",
-# parchment with a red seal; DS1 capture 005) before the arena. It is no GPL text: it is CINE.GFF BMA 9 frame 0, a
-# baked 320x200 page (frame 1 is only the torn edges; frame 0's indices equal capture 005's pixel for pixel).
-# Colours: CINE PAL 10 up to index 160; 161-192 (the seal) are zero in every PAL of every GFF, so the live VGA
-# palette of capture 005 (palette-mode PNG) gives them, as 6-bit values. Played once on a new game by the start
-# area's script (build_game.new_game_decree), as a one-row TextScreen sequence (skipped under SkipIntroVideos).
-DECREE_BMA, DECREE_PAL, DECREE_HOLD = 9, 10, 15000
-DECREE_SEAL = bytes.fromhex(   # palette indices 161-192, 6-bit RGB
-    '3f20103f190c3f11083f08033c00003a00003700003500003200003001002d010038281e36241b352219332117321f16311d14301b12'
-    '2f1a112d180f2c170e2b150d2a140b28120a281008290f072b0d062c0c052e0a042f08033106022a0401')
-DECREE_TABLE, DECREE_BIG, DECREE_SMALL = 'DSDECREE', 'DSDECRB', 'DSDECRS'
-
-
-def ds1_decree(game_dir, out):
-    """Write the decree page (DSDECRB 3x, DSDECRS 2x) and its one-row DSDECREE sequence table into out;
-    False when the game has no CINE.GFF."""
-    from PIL import Image
-    path = game_file(game_dir or '', 'CINE.GFF')
-    if not os.path.exists(path):
-        print(f'cinematics: decree skipped, no CINE.GFF in {game_dir}')
-        return False
-    cine = GFF(path)
-    raw = bytearray(cine.get('PAL ', DECREE_PAL))
-    raw[161 * 3:193 * 3] = DECREE_SEAL
-    im = dsimg.decode_upright(cine.get('BMA ', DECREE_BMA), 0, 'BMA ').to_image(dsimg.palette(raw), transparent=None)
-    im = im.convert('RGB')
-    os.makedirs(out, exist_ok=True)
-    for name, k in ((DECREE_BIG, 3), (DECREE_SMALL, 2)):
-        im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, name + '.png'))
-    w, h = im.size
-    open(os.path.join(out, DECREE_TABLE + '.2da'), 'w').write(
-        '2DA V1.0\n*\n      BIG       W    H    SMALL     W2   H2   HOLD\n'
-        f'0     {DECREE_BIG} {3 * w:<4} {3 * h:<4} {DECREE_SMALL} {2 * w:<4} {2 * h:<4} {DECREE_HOLD}\n')
-    print(f'cinematics: DS1 decree (CINE BMA {DECREE_BMA}, {w}x{h}), table {DECREE_TABLE}')
-    return True
 
 
 # DS2 (task ds2-intro-cinematic): no CINE.GFF and no CMAT; its pictures are RESOURCE.GFF BMPs.
@@ -130,4 +92,3 @@ def ds2(game_dir, out):
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2])
-    ds1_decree(sys.argv[1], sys.argv[2])

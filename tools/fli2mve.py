@@ -108,10 +108,16 @@ def _frames(fli_path):
     """Yield (pixels HxW uint8 with no 255, 255x3 palette bytes) per FLI frame."""
     import numpy as np
     for px, pal in _decode(fli_path):
-        if (px == 255).any():
-            d = ((pal[:255] - pal[255]) ** 2).sum(axis=1)
-            px = np.where(px == 255, np.uint8(int(d.argmin())), px)
-        yield px, bytes((pal[:255] >> 2).astype(np.uint8).ravel())
+        yield without_255(px, pal), bytes((pal[:255] >> 2).astype(np.uint8).ravel())
+
+
+def without_255(px, pal):
+    """px with colour 255, which MVEPlayer keeps for itself, replaced by the nearest other entry of pal (256x3)."""
+    import numpy as np
+    if not (px == 255).any():
+        return px
+    d = ((pal[:255].astype(int) - pal[255]) ** 2).sum(axis=1)
+    return np.where(px == 255, np.uint8(int(d.argmin())), px)
 
 
 def encode(fli_path: str, out_path: str, frame_ms: int = FRAME_MS, delay_ms: int = 0) -> dict:
@@ -121,8 +127,21 @@ def encode(fli_path: str, out_path: str, frame_ms: int = FRAME_MS, delay_ms: int
     im = Image.open(fli_path)
     nfr, (w, h) = im.n_frames, im.size
     im.close()
-    us = frame_ms * 1000
     lead = int(round(delay_ms / frame_ms))   # MVE has one frame time: the delay as whole black frames
+    def frames():
+        if lead:
+            black = (np.zeros((h, w), np.uint8), bytes(255 * 3))
+            for _ in range(lead):
+                yield black
+        yield from _frames(fli_path)
+    size = write_mve(frames(), w, h, frame_ms * 1000, out_path)
+    return dict(frames=nfr, lead=lead, us=frame_ms * 1000, size=size, w=w * SCALE, h=h * SCALE)
+
+
+def write_mve(frames, w: int, h: int, us: int, out_path: str) -> int:
+    """Write frames, (pixels HxW uint8 with no 255, 255x3 6-bit palette bytes) each, as an MVE at SCALE times their
+    size with us microseconds a frame; return the file's size. Also used by acf2mve.py (DS1's CINE.GFF)."""
+    import numpy as np
     W, H = w * SCALE, h * SCALE
     bw, bh = W // 8, H // 8
     out = [SIG]
@@ -134,13 +153,7 @@ def encode(fli_path: str, out_path: str, frame_ms: int = FRAME_MS, delay_ms: int
                       _seg(0x0A, struct.pack('<HHH', W, H, 0), 2), _seg(0x01)))                  # video mode
     out.append(_chunk(0, _seg(0x01)))
     prev_px, prev_pal = None, None
-    def frames():
-        if lead:
-            black = (np.zeros((h, w), np.uint8), bytes(255 * 3))
-            for _ in range(lead):
-                yield black
-        yield from _frames(fli_path)
-    for px, pal in frames():
+    for px, pal in frames:
         q = px.reshape(bh, 4, bw, 4).transpose(0, 2, 1, 3).reshape(bh * bw, 16)            # 4x4 source per block
         if prev_px is None:
             changed = np.ones(len(q), bool)
@@ -161,7 +174,7 @@ def encode(fli_path: str, out_path: str, frame_ms: int = FRAME_MS, delay_ms: int
     out.append(_chunk(5, _seg(0x00)))
     blob = b''.join(out)
     open(out_path, 'wb').write(blob)
-    return dict(frames=nfr, lead=lead, us=us, size=len(blob), w=W, h=H)
+    return len(blob)
 
 
 def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
