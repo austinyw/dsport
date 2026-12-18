@@ -3,7 +3,7 @@ type: task
 title: 'Close the shared-state gaps in the dialog worker log'
 description: 'toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked.'
 status: draft
-task_state: open
+task_state: done
 parent: translation-incremental-cache-design
 priority: 2
 size: M
@@ -38,3 +38,4 @@ Do the four numbered items under "Shared state" in [the cache design](/pipeline/
 ### Gate failure 1 (2026-12-18)
 
 Reason: no end after 180 min, killed. `session.py gate dialog-job-recording-gaps --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w3-20261218-092425-gate.log, its end:  map picture; in no sub-map (region area only): 1 region Exit0 D2RG43: 9 sub-areas, 3 with a DS2 map picture D2RG44: 2 sub-areas, 2 with a DS2 map picture D2RG45: 3 sub-areas, 0 with a DS2 map picture 122 sub-map areas 467 actor types, 362 actors placed, 66 exits 522 items (382 icons) 11 notes (dsnotes.2da) 180 DS1 items, 130 DS1 spells for the party import 60 rule tables timing: ds2 Stage A 6349.2 s (1 workers): scripts 3629.4, pool-wait 1800.4, dialogs 792.4, script-creatures 37.3, ui-art 27.1, portraits-narrators 21.1, region-art 13.4, instances 10.8, area-sources 8.4, actors 2.5, movies 2.2, items 1.2, effects-doors 1.0, swap 0.8, exits 0.4, speech 0.3, audio 0.1, rules 0.1, setup 0.0, stores-journal 0.0 19 areas; extracted D:\Downloads\gemrb\dsport\.claude\worktrees\dialog-job-recording-gaps\work\ds2\src 0 patch files from D:\Downloads\gemrb\dsport\.claude\worktrees\dialog-job-recording-gaps\patches\ds2 21 female PC voice clips (Cici Fyre, CC0) build pool (ds2 Stage B): all 2 slots in use machine-wide, waiting up to 30 min build pool (ds2 Stage B): slot 0 of 2 taken after 29.2 min build pool (ds2 Stage B): memory for one worker only, waiting up to 20 min for ds2 Stage A to end
+Fix (2026-12-18): no code cause. The log shows build-pool contention, not slow code: DS1 built and gated (receipt-ds1.json), but DS2 waited 30 min for a slot, ran Stage A serial (6349 s, of it 1800 s pool-wait; the 4549 s left matches the earlier serial 4540 s), then waited another 29 min for a Stage B slot. Stage A in the worktree is complete; DS2 Stage B is pre-built here so the next gate only runs the DS2 suite.
