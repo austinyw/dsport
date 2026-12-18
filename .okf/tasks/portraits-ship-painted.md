@@ -3,7 +3,7 @@ type: task
 title: 'Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer'
 description: 'Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art.'
 status: draft
-task_state: open
+task_state: done
 priority: 10
 size: S
 depends_on: [/tasks/portraits-local-override.md]
@@ -35,7 +35,7 @@ generated:
 - The release archive and the frozen installer contain the committed folder.
 - The scenarios in `verify` pass.
 
-**Result (2026-12-18):** done. `art/portraits-game/{ds1,ds2}/` holds the 112 + 178 L-size paintings (`portraits.py --commit-painted` rewrites it; M/S scaled from L match M/S from the originals at PSNR >= 52.7 dB, so only L is committed); `portraits.py` reads local originals, then this folder, then the GFF. With `DS_PORTRAITS` at an empty folder, the DS1 and DS2 builds both log `D1P 112/112 overridden (0 from ...empty-portraits, 112 from ...art/portraits-game/ds1)` and `D2P 178/178` likewise. The folder is in `buildstamp.INPUTS`, `make_release.TOP_DIRS` (290 files tracked, `check_contents` clean) and `freeze_installer.COPY` (copies 112 + 178); full zip/PyInstaller runs not done. Player-visible: the party portrait column shows the paintings on a fresh clone or install (`ui_portrait_column` 4/4 and `ds2_ui_portrait_column` 4/4 pass, `portraits` passes; its shot shows painted faces in the party column).
+**Result (2026-12-18):** done. `art/portraits-game/{ds1,ds2}/` holds the 112 + 178 L-size paintings (`portraits.py --commit-painted` rewrites it; M/S scaled from L match M/S from the originals at PSNR >= 52.7 dB, so only L is committed); `portraits.py` reads local originals, then this folder, then the GFF. With `DS_PORTRAITS` at an empty folder, the DS1 and DS2 builds both log `D1P 112/112 overridden (0 from ...empty-portraits, 112 from ...art/portraits-game/ds1)` and `D2P 178/178` likewise. The folder is in `buildstamp.INPUTS`, `make_release.TOP_DIRS` (290 files tracked, `check_contents` clean) and `freeze_installer.COPY` (copies 112 + 178); full zip/PyInstaller runs not done. Player-visible: the party portrait column shows the paintings on a fresh clone or install (`ui_portrait_column` 4/4 and `ds2_ui_portrait_column` 4/4 pass, `portraits` passes; its shot shows painted faces in the party column). Player-visible expect (verifier fail 1): `portraits` now reads every D1P/D2P L image in the build's override and expects 290 of them, none of them the GFF pixel art (a 3x nearest-neighbour upscale has every 3x3 block one colour; the paintings have none over half flat): `expect ok` x2 on the build; with the 290 L images swapped for `portraits.extract(..., override_root='', game_root=<empty>)` pixel art it reports `expects 1/2`, `expect FAIL every large portrait is a painting`. The committed set alone gives the same game: `portraits.extract` with `DS_PORTRAITS` at an empty folder writes all 870 D1P/D2P L/M/S bmps byte-identical (Get-FileHash) to the build's override made from the local originals.
 
 ## Gate
 
@@ -57,3 +57,5 @@ Reasons: The code and the Done-when items hold up when I run them myself. With `
 - check-loosened: n/a - The branch has no diff under tests/ and `receipt.py --loosened` found nothing, so no existing expect, wait or timeout was touched.
 - check-todo-delta: n/a - This is not a translator task: the diff touches only portraits.py, buildstamp.py, the two release tools, art/portraits-game and docs.
 - check-followups: n/a - `git diff main...HEAD --name-status -- .okf/tasks/` lists only index.md (regenerated) and this task's own file, so no new tasks were filed.
+
+Fixed (2026-12-18): `portraits` gained a py step and two expects (290 L portraits; 0 of them pixel art); it passes on the build and fails (`expects 1/2`) with pixel art swapped in. The scenario cannot pick the build's `DS_PORTRAITS`, so the committed-only proof is the byte-identical check in the Result.
