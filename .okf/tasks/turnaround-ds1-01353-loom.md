@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 01353/01354 loom'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/01353.png and 01354.png (wooden weaving loom (01353 and 01354 together)) into art/turnaround_sheets/ds1_01353_loom.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_01353_loom.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-09), 2688x1512, four views, checked against the sprite.

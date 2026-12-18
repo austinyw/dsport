@@ -58,6 +58,7 @@
 import GemRB
 import CommonTables
 import GUICommon
+import DSSlots
 from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
@@ -84,7 +85,8 @@ FAIL = "F"                        # DSPS<id>F: the power without effects, its re
 CHECK_VAR = "DSPsiCheck"          # scenarios: 1 every check passes, 2 every check fails, else rolled
 ROUND_SECS = 6                    # a round of game time (GemRB.GetGameTime seconds)
 # A PC's rank in a power, minus 1, in GLOBAL DSPR<party slot>_<power id> (unset = rank 1; keyed by party slot as
-# DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks
+# DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks. DSSlots
+# moves them with their PC when the party's slots shift (a petrified PC leaves the party).
 RANK_VAR = "DSPR%d_%d"
 MAX_RANK = 30
 ATTACK_SPLS = frozenset("DSPS%d" % i for i in (159, 160, 161, 164, 165, 170))   # tools/spells.py PSI_ATTACK
@@ -561,6 +563,7 @@ def Tick():
 			return                # EnterGame before the first area (ExecuteString needs one)
 	except RuntimeError:          # "No game loaded!": the start menu after quitting a game (the timer keeps running)
 		return
+	DSSlots.Check()
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
 		_defend(pc)
@@ -568,9 +571,12 @@ def Tick():
 	_track_shares()
 
 
-def Install():
-	"""Called by Game.EnterGame: forget the last game's state and start the timer (once per process)."""
-	global _installed
+def _rank_vars(pc):
+	return [RANK_VAR % (pc, pid) for pid in sorted({c[0] for c in Costs().values()})]
+
+
+def _forget():
+	"""Drop the slot-keyed memory: a new game, or the party's slots shifted (DSSlots)."""
 	_left.clear()
 	_pending.clear()
 	_roll.clear()
@@ -578,6 +584,16 @@ def Install():
 	_given.clear()
 	_borrowed.clear()
 	_hits.clear()
+
+
+DSSlots.Register(_rank_vars, _forget)
+
+
+def Install():
+	"""Called by Game.EnterGame: forget the last game's state and start the timer (once per process)."""
+	global _installed
+	_forget()
+	DSSlots.Reset()
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS)

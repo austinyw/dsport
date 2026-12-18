@@ -488,19 +488,22 @@ def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     return set_spl_icon(bytes(s), psi_icon(sid, game))
 
 
+FIST_DICE = (1, 2)    # FIST.ITM: (dice, sides)
 FISTS = {'DSFIST1': (1, 10), 'DSFIST2': (2, 4)}    # fistweap.2da rows 1, 2: Animal Affinity, Body Weaponry
 
 
 def write_fists(ovr):
     """The fist items gemrb/override/fistweap.2da names for the two natural-attack powers: FIST.ITM (the demo's,
-    already in ovr) with other dice."""
+    already in ovr) with other dice; and FIST.ITM itself rewritten to DS's 1d2 (FIST_DICE)."""
     fist = open(os.path.join(ovr, 'fist.itm'), 'rb').read()
     ext, n = struct.unpack_from('<IH', fist, 0x64)
     assert n == 1, f'fist.itm: {n} abilities'
-    for res, (dice, sides) in FISTS.items():
+    # FIST itself too: DS's default natural attack is 1d2 (the most common one in both games' monster records),
+    # not the demo's 1d4 (task pc-fist-1d2)
+    for res, (dice, sides) in list(FISTS.items()) + [('fist', FIST_DICE)]:
         b = bytearray(fist)
         b[ext + 0x16], b[ext + 0x18] = sides, dice
-        open(os.path.join(ovr, res + '.ITM'), 'wb').write(bytes(b))
+        open(os.path.join(ovr, res + ('.itm' if res == 'fist' else '.ITM')), 'wb').write(bytes(b))
 
 
 def compile(src, ovr, template, strref, game='ds1', figures=None):

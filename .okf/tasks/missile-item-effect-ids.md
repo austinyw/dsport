@@ -3,7 +3,7 @@ type: task
 title: 'Items: the net and the magic thrown weapons have no special effect'
 description: 'The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items-type-by-base-row
 priority: 8
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00381 giant scorpion (plus ground-burst reference)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00381_0.png, 00381_1.png, and 00381_2.png (giant scorpion; also inspect 00381_16..18 bursting out of the ground) into art/turnaround_sheets/ds1_00381_giant_scorpion.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00381_giant_scorpion.jpg` exists and passes visual inspection against `00381_0..2.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-05), 2688x1512, four views, checked against the sprite.

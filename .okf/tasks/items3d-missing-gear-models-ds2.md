@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: gear models for the javelin, darts, net, rock, Lotulis and the scourge Life Stealer (DS2)'
 description: 'These DS2 weapons have no gear model, so they keep the small DS sprite and, in hand, show nothing or borrow a halberd or sword.'
 status: draft
-task_state: proposed
+task_state: open
 parent: items-type-by-base-row
 priority: 9
 size: M
