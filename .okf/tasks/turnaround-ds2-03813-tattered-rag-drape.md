@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03813-03817 tattered rag drape with end supports'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03813.png..03815.png (drape) and 03816.png, 03817.png (supports on either end) (tattered rag drape (03813-03815) with supports on either end (03816+03817)) into art/turnaround_sheets/ds2_03813_tattered_rag_drape.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03813_tattered_rag_drape.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-34), 1680x945, four views, checked against the sprite.

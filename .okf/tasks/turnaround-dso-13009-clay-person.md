@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DSO 13009 clay person'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/cbmp/13009_*.png and extract/dso/img/resource/bmp/13009_*.png (clay person / clay golem (check both cbmp and bmp folders for best poses)) into art/turnaround_sheets/dso_13009_clay_person.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_13009_clay_person.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-35), 1664x936, four views, checked against the sprite.

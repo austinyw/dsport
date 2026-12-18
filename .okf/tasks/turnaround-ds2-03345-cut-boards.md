@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03345 pile of cut boards'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03345.png (pile of cut boards) into art/turnaround_sheets/ds2_03345_cut_boards.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -31,3 +31,6 @@ generated:
 
 ## Note
 - 2026-12-18: the sprite is 03345, not 03445 (per user; 03445 is a green ship deck or sail). Renamed from turnaround-ds2-03345-cut-boards.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-37), 1664x936, four views, checked against the sprite.

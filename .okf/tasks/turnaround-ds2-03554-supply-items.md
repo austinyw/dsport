@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03554-03559 supply items'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03554.png through 03559.png (supply items (inspect 03554..03559 and generate sheets for distinct items/piles)) into art/turnaround_sheets/ds2_03554_supply_items.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03554_supply_items.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-34), 1680x945, four views, checked against the sprite.
