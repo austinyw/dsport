@@ -3,7 +3,7 @@ type: task
 title: 'Stage B: stop queueing for a build-pool slot'
 description: 'Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: S
 depends_on: []
@@ -70,3 +70,9 @@ Reasons: The code change works. In my default runs Stage B took no slot and wait
 - check-loosened: n/a - `git diff main...HEAD --stat` shows no change under tests/, and receipt.py --loosened found nothing.
 - check-todo-delta: n/a - This is build tooling (build_pool slot and memory booking), not a ds1_/ds2_ translator or script patch.
 - check-followups: fail - The new .okf/tasks/stage-b-times-after-a-day.md step 1 ('build_times.py --stage B over builds since the merge… compare the median total, pool-wait…') is this task's own Done-when line (day of workers, pool-wait near 0, medians under 60/40 s), moved out instead of met.
+
+## Open question for the user (2026-12-18)
+Verifier fail 1 needs a choice only you can make. The code is done and passed both gates (DS1 15/15, DS2 12/12); in the verifier's default runs (no `DS_JOBS`) Stage B took no slot, waited 0.0 s, and ran DS1 54.8 s (4 workers) / DS2 35.9 s (3 workers), under the 60 s / 40 s targets. What fails is the Done-when line "build_times.py over the next day of workers", which cannot be measured before the merge.
+- **(a) recommended:** reword Done-when to "default (no DS_JOBS) builds of each game show pool-wait 0 and Stage B under 60 s (DS1) / 40 s (DS2)", record the verifier's runs above in the Result, set `task_state: done`; the day-long median stays in follow-up [stage-b-times-after-a-day](/tasks/stage-b-times-after-a-day.md) as a post-merge check (it could use `wait_runs`/`wait_since` so no worker claims it early).
+- **(b)** keep this task unmerged until a day of worker builds exists and drop the follow-up. That cannot work as written: worker builds only use the new Stage B after the merge, so the day of data never comes while it waits.
+Reply (a) or (b); with (a), the next session only edits this file and the Result.
