@@ -8,6 +8,7 @@
 #   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns). Kit abilities
 #   (CLABGLAD) are applied by GemRB.CreatePlayer itself when the CRE carries IE_KIT; calling
 #   ResolveClassAbilities here would apply them a second time (task dex-ac-table).
+# - a DS1 save's party for a DS2 game (Start.ImportSave, DSImportParty.py; task ds2-import-ds1-party),
 # - a harness scenario's custom party: a list of member specs in start "party", made into chargen drafts
 #   by DSHarness.PartyDrafts and finalized like a custom party, or
 # - Party 0, the demo's protagonist alone: harness scenarios with "party": 0 (without "party" they get
@@ -80,6 +81,9 @@ def CreateParty(party):
 def OnLoad():
 	if Start.CustomParty:
 		CreateCustomParty(Start.CustomParty)
+	elif Start.ImportSave:
+		import DSImportParty
+		print("[SetupGame] DS1 party: %d members" % DSImportParty.Create(Start.ImportSave))
 	else:
 		party = Party()
 		if isinstance(party, list):   # a harness scenario's custom party (DSHarness.PartyDrafts)

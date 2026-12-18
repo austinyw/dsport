@@ -375,7 +375,8 @@ def main(argv):
         if a.shortcut:
             import shortcut
             argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))
-            for p in shortcut.make(a.game, argv):
+            icon = shortcut.copy_icon(gamedirs.icon(a.game, data), lay.cfg)
+            for p in shortcut.make(a.game, argv, icon=icon):
                 print(f'shortcut: {p}')
 
 
