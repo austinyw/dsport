@@ -125,6 +125,7 @@ def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
+    env.pop(f'_reg{k}_near', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -388,7 +389,11 @@ def _clobber_walk(x, env):
                 v = name_value(v) if isinstance(v, tuple) else v
                 oid = v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
+            # the match nearest to a (several placements of one scenery object: scenery_cell_formula)
+            near = obj_ref(unwrap(args[0]), env, None) if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
+            if near:
+                env[f'_reg{REG_OTHER}_near'] = near
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
@@ -912,6 +917,9 @@ def presence_formula(a, b, env):
     """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
     and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
     another object X is InMyArea(X) and alive. None: not such a test."""
+    for x, y in ((a, b), (b, a)):
+        if y is not None and y not in PARTY_SIDE and scenery_of(x, env) and not scenery_of(y, env):
+            return here_formula(y)       # X is placed here for good: "both here" is "Y here" (MAS 51@0x0113)
     if b not in PARTY_SIDE:
         a, b = b, a
     if b not in PARTY_SIDE or a is None or a in PARTY_SIDE:
@@ -1050,6 +1058,10 @@ def range_formula(ins, op, n, env, chunk):
         # body acts on every copy by name, a no-op on absent ones, and a presence test forked every path of
         # the area script (D1RG1D.baf 10k -> 19k lines). One pass: bafbuild (WEND), dlgbuild (passes).
         return ('const', op in ('<', '<='))
+    if script and n >= RANGE_ABSENT and a == b and scenery_of(a, env):
+        # RANGE(copy of X, name(-X)) for a placed scenery object X (MAS 51@0x0103, 1002 in D2RG33): X is in the
+        # region for good, so a match is always found (task ds2-scenery-exists-rect)
+        return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env)
         if mirror is not None:
@@ -1190,11 +1202,56 @@ def cell_var_bounds(name):
     return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
 
 
+def _in_bounds(cell, bnd):
+    return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
+        all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
+
+
+def scenery_cell_formula(ref, dnf, env):
+    """GETXY of a scenery object (scenery_of: an info point, no actor has its name, so Exists("DS<oid>"[rect])
+    never matched; task ds2-scenery-exists-rect), its cell in one of the boxes `dnf` -> formula, else None.
+    Its placements in this region (env['_placed'](oid): DS cells) are fixed: all in -> true, none -> false.
+    Mixed: GETXY read the copy a RANGE(X, name(-oid)) found nearest to X (env['getxy_near']; D2RG33, a map
+    drawn twice side by side, places 1002 at cells x 6 and 70 and MAS 51 tests "x > 60" to learn which half the
+    party is in). When the copies differ along one axis only, the nearest copy is the one whose stretch
+    between the midpoints holds X: X in those boxes. Otherwise None."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    cells = sorted(set(env['_placed'](int(m.group(1))))) if m and '_placed' in env else []
+    if not cells:
+        return None
+    inside = [any(_in_bounds(c, bnd) for bnd in dnf) for c in cells]
+    if all(inside) or not any(inside):
+        return ('const', inside[0])
+    near = env.get('getxy_near')
+    if not near:
+        return None
+    near = 'Player1' if near in PARTY_SIDE else near      # an area script: the party moves as one
+    for k in (0, 1):
+        if len({c[1 - k] for c in cells}) != 1:
+            continue
+        xs = [c[k] for c in cells]                         # sorted, distinct along axis k
+        boxes = []
+        for i, x in enumerate(xs):
+            if not inside[i]:
+                continue
+            lo = None if i == 0 else (xs[i - 1] + x) // 2 + 1
+            hi = None if i == len(xs) - 1 else (x + xs[i + 1]) // 2
+            b = [None] * 4
+            b[2 * k], b[2 * k + 1] = lo, hi
+            boxes.append(b)
+        return in_boxes(near, boxes, env['_geom'])
+    return None
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] in AXIS:
             c = static(b, env, chunk)
+            if isinstance(c, int) and env.get('_geom') and env.get('getxy') and scenery_of(env['getxy'], env):
+                f = scenery_cell_formula(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env)
+                if f is not None:
+                    return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
