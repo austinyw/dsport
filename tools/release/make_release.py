@@ -8,6 +8,7 @@ dsport-<version>-<platform>/ with:
   tools/                    only the tools the installer runs: the import closure of ENTRIES (plus scripts they
                             start by name and the data files they name), from git-tracked files
   gemrb/                    GUIScripts, override, BAF sources and the other inputs Stage B compiles (git-tracked)
+  art/items3d/, art/portraits-game/   item icons and the painted L-size portraits Stage A reads (git-tracked)
   COPYING, LICENSES/        licences; the README's licence section is copied from README.md (the source of truth)
   README.md                 the player README (tools/release/README-player.md + that licence section)
   VERSION, MANIFEST.txt     version, commit and platform; every file's SHA-256 and size
@@ -31,7 +32,7 @@ import gemrb_fetch
 
 ENTRIES = ('install.py',)              # what install.exe runs; every other tool comes in by import or by name
 TOP_FILES = ('COPYING',)
-TOP_DIRS = ('gemrb', 'LICENSES', 'patches', 'art/items3d')   # art/items3d: item icons the install's build reads
+TOP_DIRS = ('gemrb', 'LICENSES', 'patches', 'art/items3d', 'art/portraits-game')   # item icons, painted portraits: the install's build reads them
 # Checked on the final file list (lower-cased, '/'-separated, relative to the release folder)
 FORBIDDEN_DIRS = ('.okf', 'tests', 'work', 'extract', 'ref', 'build', '.claude', '.venv', 'voices')
 FORBIDDEN_TOOLS = ('harness.py', 'session.py', 'workers.py', 'workers_api.py', 'kb.py', 'run_capture.ps1',
