@@ -7,16 +7,34 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
 import gplir
-import paths
 import rules
 import spells
 
-_REQ = {}
-_reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
-if os.path.exists(_reqf):
-    txt = open(_reqf, encoding='utf-8').read()
-    for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
-        _REQ[int(m.group(1))] = (m.group(2), m.group(3))
+# DS1 REQUEST codes: {code: (name, effect)}, for TODO texts. A copy of opends' tools/gpl-disasm/syms/requests.toml
+# (MIT; after Calvin Rodo's yuan-ti GplRequests.cs, MIT), kept here so the build reads nothing from the git-ignored
+# ref/, which no build stamp records (stamp-requests-toml).
+_REQ = {
+    1: ('REST_RAISE', 'the party rests; fallen members get up too'),
+    2: ('SET_DOOR', 'open (a = 0) or close (a = 1) the matching doors'),
+    3: ('SKILL_CHECK', 'a thief skill check: skill a, situation b'),
+    4: ('REST', 'the party rests'),
+    5: ('TOGGLE_STATE', "toggle the object's state and play its animation"),
+    6: ('CINEMATIC', 'play cinematic a; the script goes on after it'),
+    7: ('TRAP', 'a trap: item -who at (a, b), avoided or set off'),
+    8: ('RANDOM_MONSTER', "the region's random monster (a = 0), or how many of it (a != 0)"),
+    9: ('TRANSFORM', 'replace the object with OJFF a (b != 0: at its start)'),
+    10: ('BLOCK_CELL', 'cell (a, b) blocks movement'),
+    11: ('UNBLOCK_CELL', 'cell (a, b) no longer blocks movement'),
+    12: ('BLOCK_SIGHT', 'cell (a, b) blocks sight'),
+    13: ('UNBLOCK_SIGHT', 'cell (a, b) no longer blocks sight'),
+    14: ('ARENA_BOUT', 'the arena bout with Celgor at (a, b); the script goes on after it'),
+    15: ('MOVE_CURSOR', 'back to the move pointer'),
+    16: ('MUSIC_LEVEL', "the music's intensity level a"),
+    17: ('PLACE_OBJECT', 'place OJFF -who at cell (a, b)'),
+    18: ('SET_ALLEGIANCE', "the matching creatures' allegiance = a"),
+    19: ('GAME_OVER', 'the game is over'),
+    20: ('COUNT_CREATURES', 'how many creatures have an allegiance bit of a (all with 0)'),
+}
 
 # DS2 REQUEST codes (DSUN.EXE overlay 35: dispatcher +0x165, jump table +0x6c7, codes 1-53; read with
 # tools/x86dis16.py --ds2-request N; .okf/reference/ds2-request-codes.md). Codes 1-13, 15, 17-20 have DS1's arms
