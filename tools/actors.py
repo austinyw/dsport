@@ -95,6 +95,8 @@ def carried_items(builder, oid):
         rec = builder.item_recs.get(rid, {})
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
+        if bt is not None and not items.quantity_counts(bt):
+            n = rec.get('charges', 0)                        # an effect id, not a count (Net, +1 Chatkcha)
         entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
@@ -540,12 +542,12 @@ class ActorBuilder:
 
     def build(self, oid, pal=None, cycles=None):
         """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
-        cycles: that region's palette-cycling ranges (area.cycles; None: DS1's boot ranges, DS2 none)."""
+        cycles: that region's palette-cycling ranges (area.cycles; None: the game's boot ranges)."""
         if oid in self.done:
             return self.done[oid]
         pal = self.pal if pal is None else pal
         if cycles is None:
-            cycles = [] if self.g.ds2 else list(sprites.BOOT_CYCLES)
+            cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         oj = o.get('OJFF', oid)
@@ -645,16 +647,19 @@ class ActorBuilder:
             area.actors.append(act)
 
 
-def speaker_portraits(speakers, pics):
-    """{oid: PORT id} for speakers: the id their talk dialogs show most (SHOW_PIC), first reached on a tie.
-    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
-    seen = {}
+def speaker_portraits(speakers, pics, root_pics):
+    """{oid: PORT id} for speakers: dlgportraits.default_pic of their talk dialogs (SHOW_PIC).
+    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}; root_pics: {dialog: root_counts}. Returns (chosen, {oid: {id: count}})."""
+    from translate.dlgportraits import default_pic, may_open
+    seen, roots = {}, {}
     for dlg, oids in sorted(speakers.items()):
         for oid in oids:
-            for pid, n in pics.get(dlg, {}).items():
-                d = seen.setdefault(oid, {})
-                d[pid] = d.get(pid, 0) + n
-    chosen = {oid: max(d, key=lambda p, d=d, o=list(d): (d[p], -o.index(p))) for oid, d in seen.items()}
+            first = [(pid, n) for (pid, who), n in root_pics.get(dlg, {}).items() if may_open(oid, who)]
+            for items, out in ((pics.get(dlg, {}).items(), seen), (first, roots)):
+                for pid, n in items:
+                    d = out.setdefault(oid, {})
+                    d[pid] = d.get(pid, 0) + n
+    chosen = {oid: default_pic(d, roots.get(oid, {})) for oid, d in seen.items()}
     return chosen, seen
 
 
@@ -739,6 +744,46 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
         b[0x34:0x3C] = b[0x3C:0x44] = (f'{prefix}{pid:03d}L' if pid else '').encode('ascii').ljust(8, bytes(1))
         open(os.path.join(out_dir, f'D1NAR{pid:03d}.CRE'), 'wb').write(b)
     return len(ids)
+
+
+ITEM_DROP_SCRIPT, ITEM_MARK_SCRIPT = 'DSIDROP', 'DSIMARK'
+ITEM_DROP_BAF = '''// A script made a new item (CLONE/TRANSFORM of a carryable object): this helper lays it on the ground.
+IF
+  Global("DSIDROP","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSIDROP","LOCALS",1)
+    DropInventory()
+%sEND
+'''
+
+
+def write_item_drops(ab, out_dir, baf_dir, ids):
+    """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
+    DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
+    and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
+    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
+    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    named, seen = set(), set()
+    for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
+        for f in os.listdir(d):
+            t = open(os.path.join(d, f), encoding='utf-8').read()
+            named.update(map(int, re.findall(r'"DS(\d+)"', t)))
+            seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
+    for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
+        with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(ITEM_DROP_BAF % end)
+    for oid in ids:
+        rec = ab.item_recs.get(oid, {})
+        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)     # as carried_items
+        b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
+                                 script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
+                                 items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+        if oid not in seen:
+            struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
+        open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
+    return len(ids), sorted(named & set(ids))
 
 
 def set_names(path, out_dir, strref):

@@ -106,8 +106,17 @@ def EnterGame():
 
 def ToggleAlwaysRun():
 	# walk/jog toggle on the R key: override/keymap.ini binds "Toggle Always Run" to r, override/keymap.2da maps it
-	# here (GemRB's KeyMap runs it from GameControl, so only while the area view has the keyboard)
+	# here (GemRB's KeyMap runs it from GameControl, so only while the area view has the keyboard); the menu
+	# column's run button calls it too (task walk-jog-button). Says the new mode in the log and on the button.
 	GemRB.GameControlToggleAlwaysRun()
+	running = GemRB.GetVar("Always Run")
+	# GemRB.DisplayString takes a strref only, so the line goes straight into the message log (MsgSys)
+	log = GemRB.GetView("MsgSys", 0)
+	if log:
+		log.Append("\nJogging" if running else "\nWalking")   # the core's lines start with the newline too
+	print("[Game] Always Run %d" % running)
+	import DSMenuButtons
+	DSMenuButtons.UpdateRun()
 
 def GameExpansion():
 	pass

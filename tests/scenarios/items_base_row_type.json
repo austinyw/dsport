@@ -1,0 +1,55 @@
+{
+  "name": "items_base_row_type",
+  "about": "DS1 named long swords typed by their base row (items-type-by-base-row, tools/items.py item_type): +2 El's Drinker (row 47, shared with +4 Dragonsbane) and +1 Hornblade (row 97) roll 1d8, so they are long swords with the long sword render and proficiency, not short swords. +2 Terror Blade (1d4) stays a short sword, the Chatkcha thrown and the Bow a bow.",
+  "base_fails": {
+    "'DI30001': 'DIXSSS'": "main gives El's Drinker and Hornblade the shortsword render",
+    "'DI30001': (19, 'SS', 91)": "main types both as short swords, with that overlay and proficiency",
+    "(91, 1, 8)": "main wields El's Drinker with the short sword proficiency"
+  },
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI30001",
+      "DI02270",
+      "DI02605",
+      "DI02041"
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "shot": "inventory"
+    },
+    {
+      "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "time": 500
+    },
+    {
+      "py": "want = {'DI30001': 'DIXS1S', 'DI02270': 'DIXS1B', 'DI02605': 'DIXS1S', 'DI02041': 'DIXSSS', 'DI01010': 'DIXCKS', 'DI01017': 'DIXBWO'}\ngot = {r: GemRB.GetItem(r)['ItemIcon'].upper() for r in want}\nprint('ITEM icons', got)\nassert got == want, got",
+      "label": "icons: the render of the item's own weapon, or its DS sprite"
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    return struct.unpack_from('<H', b, 0x1C)[0], b[0x22:0x24].strip(b'\\0').decode(), b[0x31]\nwant = {'DI30001': (20, 'S1', 90), 'DI02270': (20, 'S1', 90), 'DI02605': (20, 'S1', 90), 'DI02041': (19, 'SS', 91), 'DI01010': (24, 'CK', 106), 'DI01017': (15, 'BW', 104)}\ngot = {r: hdr(r) for r in want}\nprint('ITEM type, overlay, proficiency', got)\nassert got == want, got",
+      "label": "item types, overlay codes and proficiencies"
+    },
+    {
+      "py": "slot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI30001', slot)\nGemRB.SetEquippedQuickSlot(1, 0)\nd = GemRB.GetCombatDetails(1, 0)\nprint('combat', d)\ngot = (d['Proficiency'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'])\nassert got == (90, 1, 8), got",
+      "time": 1000,
+      "label": "Player1 wields El's Drinker: long sword proficiency, 1d8"
+    }
+  ]
+}

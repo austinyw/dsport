@@ -25,15 +25,15 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
-from translate import dialogcache, driver, bafbuild, instances, journal, stores
-from translate.core import cre_name, effect_name, missile_name
+import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
+from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
+from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, resources
+import paths, buildlock, buildslots, diskspace, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
@@ -63,19 +63,29 @@ def pool_workers(free_gb):
     return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
 
 
+# Stage B's pool (stage-b-no-pool-slot, 2026-12-18): a small fixed pool that takes no buildslots slot, so it never
+# queues behind Stage A pools (it waited a median 209 s of DS1's 253 s for a slot). Uncontended DS_JOBS timings of
+# the whole Stage B: DS1 1 worker 67-89 s, 2 47 s, 4 38 s, 8 34 s; DS2 1 100 s, 2 43 s, 4 30 s, 8 25 s.
+STAGE_B_WORKERS = 4
+
+
 @contextlib.contextmanager
-def build_pool(what, make):
+def build_pool(what, make, slot=True, max_workers=None):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
     (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
-    commit cap, or no slot in time) holds neither. DS_JOBS skips both."""
+    commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
+    held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both."""
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    cap = min(BUILD_WORKERS, max_workers or BUILD_WORKERS)
     t0 = time.perf_counter()
-    hs, i = buildslots.take(what) if gated else ([], -1)
+    hs, i = buildslots.take(what) if gated and slot else ([], -1)
     try:
-        workers = (1 if i is None else resources.reserve_pool(what, pool_workers) if gated else BUILD_WORKERS)
-        if gated and i is not None and workers < BUILD_WORKERS:
-            print(f'build pool ({what}): {workers} workers, not {BUILD_WORKERS}: commit memory is short '
+        workers = (1 if i is None else
+                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(gb)), None if slot else 0)
+                   if gated else BUILD_WORKERS)
+        if gated and i is not None and workers < cap:
+            print(f'build pool ({what}): {workers} workers, not {cap}: commit memory is short '
                   '(tools/resources.py)', flush=True)
         buildslots.pool_opened(workers, time.perf_counter() - t0)
         if workers <= 1 and i not in (None, -1):
@@ -156,13 +166,12 @@ def read_kv(path):
 
 
 @exclusive
+@diskspace.stage_a(paths.DS1)
 def extract(regions=None):
     """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
     build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
     buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art')
-    src = SRCDIR + '.next'
-    if os.path.isdir(src):
-        shutil.rmtree(src)
+    src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
     binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
     os.makedirs(bino)
@@ -176,7 +185,8 @@ def extract(regions=None):
     uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
-    decree = cinematics.ds1_decree(DS1_DATA, bino)         # DSDECRB/S.png + DSDECREE.2da: the new-game decree page
+    # DSINTRO/DSDECREE.mve (bin/movies; Stage B: the game's movies/), their music and mvesnd.2da: CINE.GFF's movies
+    decree = acf2mve.ds1(DS1_DATA, os.path.join(src, 'bin', 'movies'), bino)
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
     buildslots.phase('audio')
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
@@ -247,14 +257,15 @@ NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game d
 
 
 def new_game_decree(src, area):
-    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE, cinematics.ds1_decree;
-    ds1-decree-scroll), once. The original shows it after START GAME, before the arena. TextScreen pauses the game,
-    so the block stops the script (no Continue); the rest of the script runs once the page has closed."""
+    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE: the movie
+    acf2mve.ds1 writes, played by TextScreen.py, which minds SkipIntroVideos; ds1-intro-playback), once. The original
+    shows it after START GAME, before the arena. TextScreen pauses the game, so the block stops the script (no
+    Continue); the rest of the script runs once the movie has ended."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
     block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
              f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{cinematics.DECREE_TABLE}")\nEND\n\n')
+             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{acf2mve.DECREE}")\nEND\n\n')
     open(path, 'w', encoding='utf-8').write(block + old)
     area.script = area.name
 
@@ -326,7 +337,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
-            for oid in sorted(ctx.creatures):
+            made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
@@ -334,7 +346,11 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
-            print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            else:              # DS2's Dustdevil 133
+                ab.build(spells.DS2_DUST_DEVIL)
+            n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
+            print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
+            print(f'  {len(ctx.creatures) - n} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
             print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
@@ -370,19 +386,27 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
     # speaker portraits: the PORT id each talk dialog shows (SHOW_PIC) -> its speaker's CRE
-    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics)
+    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics, ctx.root_pics)
     multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
     print(f'  {actors.set_portraits(bino, chosen, pic_prefix)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
     actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # script dialogs: a helper owner shows their DS portrait (or none: narration) instead of Player1's face
     have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
-    by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
+    starts, by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
     actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
     print(f'  {ab.write_psi_scripts(os.path.join(src, "baf"))} psionic pool init scripts (DSPI<set><psp>)')
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
+    # pages with another portrait than the owner's: the transition into them switches it
+    owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
+    owners.update({d: {None: pid} for d, pid in starts.items()})
+    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # a page written as literal text gets its @id
+    dlgportraits.write_spells(bino, pids, pic_prefix)
+    print(f'  {sum(switched.values())} portrait changes in {len(switched)} dialogs, {len(pids)} portraits'
+          + (f'; ends that keep the last one (owners with different portraits): {lost}' if lost else ''))
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
@@ -420,6 +444,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
+    if ctx.no_pics:
+        print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
+              f'one face throughout): {" ".join(sorted(ctx.no_pics))}')
     # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
@@ -506,17 +533,22 @@ def swap_dir(new, dest, tries=20):
 
 
 def merge_patches(lay):
-    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count."""
+    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count.
+    merged hard-links src (diskspace.link_or_copy; as a copy it took 2.8 GB per worktree for both games): Stage B only
+    reads it, and a file edited there changes src too, so hand edits belong in lay.patches."""
     if os.path.isdir(lay.merged):
         shutil.rmtree(lay.merged)
-    shutil.copytree(lay.src, lay.merged)
+    shutil.copytree(lay.src, lay.merged, copy_function=diskspace.link_or_copy)
     n = 0
     if os.path.isdir(lay.patches):
         for root, _, files in os.walk(lay.patches):
             for f in files:
                 rel = os.path.relpath(os.path.join(root, f), lay.patches)
-                os.makedirs(os.path.dirname(os.path.join(lay.merged, rel)), exist_ok=True)
-                shutil.copy2(os.path.join(root, f), os.path.join(lay.merged, rel)); n += 1
+                dst = os.path.join(lay.merged, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.exists(dst):
+                    os.remove(dst)                        # the link: copying over it would write into src
+                shutil.copy2(os.path.join(root, f), dst); n += 1
     return n
 
 
@@ -613,6 +645,7 @@ def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    diskspace.before_build(lay, 'b')                      # before anything of the previous game goes
     buildslots.stage_start(lay.name, 'B', 'merge')
     buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
@@ -679,7 +712,8 @@ def compile_game(lay=paths.DS1):
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     buildslots.phase('dialogs')
-    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n)) as pool:
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n),
+                    slot=False, max_workers=STAGE_B_WORKERS) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
                  if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
@@ -819,6 +853,7 @@ def pack_area_art(names, lay, pool=None):
 
 @exclusive
 def main(regions=None):
+    diskspace.before_build(paths.DS1, 'ab')
     extract(regions)
     compile_game()
 
@@ -846,6 +881,8 @@ def write_cfgs(lay):
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    if lay.name == 'ds2':          # a DS2 new game can take a DS1 save's party (DSImportParty.py reads these)
+        text += f'DS1GamePath={paths.DS1.game}\nDS1SavePath={paths.DS1.saves}\n'
     # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
     # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
@@ -868,6 +905,13 @@ if __name__ == '__main__':
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
         sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
+            import stageseed
+            note = stageseed.ensure_seeded(paths.DS1)
+            if note:
+                print(note)
+        if 'a' in stage and 'b' in stage:
+            diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             extract()
         if 'r' in stage:

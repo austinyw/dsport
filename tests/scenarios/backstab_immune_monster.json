@@ -1,6 +1,6 @@
 {
   "name": "backstab_immune_monster",
-  "about": "Backstab immunity on non-humanoid monsters (task monster-backstab-immunity, actors.backstab_immune): a Dark Spider (D1C00054, DS1 type 1) carries opcode 0x124 Protection:Backstab in its CRE, so stat IE_DISABLEBACKSTAB 175 is 1; a Djinn (D1C00122, humanoid) has 0. Player1 (Torvak) gets stat IE_ALWAYSBACKSTAB 192 = 1 (backstab with no invisibility or position needed, Actor::GetBackstabDamage), a x10 multiplier as a BackstabModifier effect (a SetPlayerStat on stat 56 is undone by CreateDerivedStats before the attack) luck +20 (a LuckModifier effect: no natural-1 misses, Actor::LuckyRoll, so it hits each round) and damage luck 127 (every damage die rolls its maximum, Actor::LuckyRoll). So an ordinary hit is fixed (12 here, 24 on a critical) and one that backstabs does 48 or more (Torvak's strength bonus is added after the multiplier). Player1 hits the Djinn for 40+ and the spider never. The party has 999 HP. \"Couldn't find '*.spl'\" per backstab is GemRB's harmless BackstabResRef noise (gemrb-facts).",
+  "about": "Backstab immunity on non-humanoid monsters (task monster-backstab-immunity, actors.backstab_immune): a Dark Spider (D1C00054, DS1 type 1) carries opcode 0x124 Protection:Backstab in its CRE, so stat IE_DISABLEBACKSTAB 175 is 1; a Djinn (D1C00122, humanoid) has 0. Player1 (Torvak) gets stat IE_ALWAYSBACKSTAB 192 = 1 (backstab with no invisibility or position needed, Actor::GetBackstabDamage), a x10 multiplier as a BackstabModifier effect (a SetPlayerStat on stat 56 is undone by CreateDerivedStats before the attack) luck +20 (a LuckModifier effect: no natural-1 misses, Actor::LuckyRoll, so it hits each round) and damage luck 127 (every damage die rolls its maximum, Actor::LuckyRoll). So an ordinary hit is fixed (10 here: the unarmed fist's 1d2 maximum 2 plus Torvak's strength bonus 8, task pc-fist-1d2; 20 on a critical) and one that backstabs does 28 or more (the strength bonus is added after the multiplier). Player1 hits the Djinn for 25+ and the spider never. The party has 999 HP. \"Couldn't find '*.spl'\" per backstab is GemRB's harmless BackstabResRef noise (gemrb-facts).",
   "start": {
     "area": "D1RG1D",
     "pos": [
@@ -70,7 +70,7 @@
     {
       "combat": {
         "target": "Dark Spider",
-        "min_damage": 40,
+        "min_damage": 25,
         "min_count": 0,
         "max_count": 0
       },
@@ -79,10 +79,10 @@
     {
       "combat": {
         "target": "Djinn",
-        "min_damage": 40,
+        "min_damage": 25,
         "min_count": 1
       },
-      "label": "a hit on the humanoid Djinn was multiplied (40+)"
+      "label": "a hit on the humanoid Djinn was multiplied (25+)"
     }
   ]
 }
