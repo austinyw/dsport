@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 630a18cf: **945** untranslated GPL sites (no change since 0a72bfff); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at 630a18cf: **3517** untranslated GPL sites (no change since 0775a7cf); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1429 of 1854 tasks done (+110 done, +29 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1429 of 1855 tasks done (+110 done, +30 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -17,7 +17,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
-* [Stage B: stop queueing for a build-pool slot](stage-b-no-pool-slot.md) - Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end. (P2, S)
 * [Worktrees: prefer a partial Stage A while iterating](worktree-partial-stage-a.md) - A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate. (P2, M)
 * [Time script-started dialogs apart from scripts in build_times.py](build-times-script-dialog-phase.md) - The Stage A "scripts" phase includes the dialog drains that translate_inits runs; give them their own phase so the timing report shows where the time goes. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
@@ -349,6 +348,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Stage B: stop queueing for a build-pool slot](stage-b-no-pool-slot.md) - Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end. (P2, S)
 * [Installer: Dark Sun icons on the game shortcuts](installer-shortcut-icon.md) - The desktop and Start-menu shortcuts show the GemRB icon; give each game the Dark Sun icon from the player's own GOG or Steam install (both stores ship the same .ico). (P3, S)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
@@ -369,6 +369,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### workflow
 * [Confirm the first overlapping claim pair merged after one gate each](claim-overlap-first-pair-check.md) - Once two tasks are claimed sharing a file (claims-allow-overlap), check from claims.log and the gate logs that both were claimed together and both merged after one gate each; file what broke if not. (P3, XS, from claim-conflict-metrics)
 * [session.py --selftest fails four overlap checks inside a worker](session-selftest-worker-env.md) - With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it. (P3, XS, from claim-conflict-metrics)
+* [Stage B times a day after it stopped taking a pool slot](stage-b-times-after-a-day.md) - Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve. (P3, S, from stage-b-no-pool-slot)
 
 ### other
 * [Inventory: no character figure on the paper doll](inventory-paper-doll-figure.md) - The darksun inventory window shows no figure on the paper doll in either game (harness shots of inventory_paper_sheet / ds2_inventory_paper_sheet, before and after the paper sheet); find out why and draw the PC figure on the sheet. (P6, S, from inventory-paper-sheet)
