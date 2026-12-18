@@ -2662,10 +2662,11 @@ def translate_inits(ctx, regions, src_dir):
                 facing.setdefault(tuple(r['handler'][:2]), []).append(r['poly'])
 
         def handler_script(ch, off, kind):
-            if (ch, off) not in scripts:
+            exit_head = kind != 'proximity region'     # travel and walk-in regions: EXIT_RELEASE first
+            if (ch, off, kind) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
-                h.side_ifs = kind != 'travel region'   # EXIT_RELEASE (start_head) leads the tick's first block
+                h.side_ifs = not exit_head             # EXIT_RELEASE (start_head) leads the tick's first block
                 C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
                 try:
                     hu = h.build_handler(ch, off)
@@ -2676,14 +2677,15 @@ def translate_inits(ctx, regions, src_dir):
                 # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
                 # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
                 # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
-                who = 'Player1' if kind == 'proximity region' else '[ANYONE]'
+                who = '[ANYONE]' if kind == 'travel region' else 'Player1'
                 region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
-                                              start_head=EXIT_RELEASE if kind == 'travel region' else (),
+                                              start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
                 _write(bdir, name, region_text[name])
-                scripts[(ch, off)] = name
-                todo[rid] += [(f'{name}.baf', t) for t in h.todo]
-            return scripts[(ch, off)]
+                scripts[(ch, off, kind)] = name
+                if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
+                    todo[rid] += [(f'{name}.baf', t) for t in h.todo]
+            return scripts[(ch, off, kind)]
         for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
             t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
             if t and t[0] != rid:
@@ -2693,10 +2695,24 @@ def translate_inits(ctx, regions, src_dir):
                               'script': handler_script(ch, off, 'proximity region')})
         # Exit regions: GemRB runs a travel region's script instead of travelling when it has no destination
         # (Map::UseExit, once the party is gathered); the handler's party TELEPORT then moves the party
+        # Walking into an exit: GemRB takes a travel region only for an actor ordered to use it (an exit click;
+        # gemrb-facts, "Walking into an exit never travels"), while DS runs the handler when the party steps in.
+        # So each exit also gets a proximity region over its polygon running the same handler for Player1
+        # (as the Move<k> regions), with the EXIT_RELEASE head that stops the party's walk. Proximity regions
+        # fire once per entry: after a 'No' the prompt waits until Player1 has left the box, or steps into another
+        # box of the same exit (as DS, which fires per step). Not handled yet: a party that arrives inside an
+        # exit box gets its prompt at once (task exit-walk-in-arrival; task ds-exit-walk-in-build).
+        walk_ins = []
         for r in a.regions:
             if 'handler' in r:
-                r['script'] = handler_script(*r.pop('handler'), 'travel region')
+                ch, off = r.pop('handler')[:2]
+                r['script'] = handler_script(ch, off, 'travel region')
                 r['dest_area'] = r['dest_entrance'] = ''
+                walk_ins.append((ch, off, r['poly']))
+        # named after every travel script, so those keep the names they had before walk-in regions
+        a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
+                       'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
+                      for k, (ch, off, poly) in enumerate(walk_ins)]
         n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
