@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, itertools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir, exits
+import buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
 from translate.dlgportraits import default_pic
@@ -2738,7 +2738,9 @@ def translate_inits(ctx, regions, src_dir):
             made.append((d, k, entry))
     while True:
         actors |= creature_actors()
+        buildslots.phase('script-dialogs')    # build_times.py: the drain apart from the script jobs
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
+        buildslots.phase('scripts')
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
         if not pending:
