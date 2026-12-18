@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: backstab_immune_monster, thief_stealth_backstab now fail on main'
 description: 'main''s DS1 baseline lost 2 scenario(s) that passed before; merged since: mac-launcher-app-bundle, build-disk-space-preflight, stamp-requests-toml, worker-performance-report, worker-automated-preflight, installer-shortcut-icon, psionics-fist-stat-route, ds2-level2-4-priest-spell-effects, translation-script-cache, items-type-by-base-row, ds2-import-ds1-party, worker-supervisor-claims, loot-window-ds-scrollbar, save-ston10l-warning, psionics-rank-slot-shift, diskspace-not-build-input, installer-mac-command-icon, pc-fist-1d2, ds-party-death-originals-check, ds1-carry-sum-decode.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -36,3 +36,7 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result
+
+Result: the break came from merge pc-fist-1d2 (28dfb4c8), not a flake or a bug: the unarmed PC fist went from 1d4 to 1d2, and both scenarios fight unarmed at maximum dice. Thresholds updated to the new damage: thief_stealth_backstab plain hit 2, backstab 2x2 = 4 (min_damage 5->3, backstab 8->4); backstab_immune_monster spider 10 (crit 20), Djinn backstab 28 (threshold 40->25). Both pass on this branch (7/7 and 8/8 expects). Player-visible: the combat log's backstab damage numbers (Navo -> Djinn: Hit 4; Torvak -> Djinn: Hit 28).
