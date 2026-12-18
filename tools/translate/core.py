@@ -2947,7 +2947,7 @@ def cnf_ok(f):
 
 # unsat / cnf_ok results by formula text: DialogBuilder.merge_alts asks about the same few thousand path
 # conditions hundreds of thousands of times per dialog (DS2 S0465BEF: 288,838 unsat calls, 2,291 distinct;
-# ds2-region01-dialog-cost). Both are pure functions of the formula, so the cache lives across dialogs.
+# ds2-region01-dialog-cost). simplify depends on COMPLEMENT too, so each dialog job gets its own (formula_scope).
 _FORMULA_CACHE = {}
 FORMULA_CACHE_MAX = 200000
 
@@ -2980,6 +2980,24 @@ def formula_text(f):
         _TEXT_CACHE.clear()
     _TEXT_CACHE[id(f)] = (f, t)
     return t
+
+
+class formula_scope:
+    """`with formula_scope():` one dialog job (driver._build_one_serial, driver._worker_build_dialog) runs on
+    empty COMPLEMENT, _FORMULA_CACHE and _TEXT_CACHE, and the caller's are back afterwards. COMPLEMENT
+    (exclusive_cases) changes what simplify returns and _FORMULA_CACHE keeps those results; a cached cnf_ok
+    also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
+    in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
+    def __enter__(self):
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = {}, {}, {}
+        return self
+
+    def __exit__(self, *exc):
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = self.saved
+        return False
 
 
 def _unsat(f):
