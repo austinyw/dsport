@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: S
-depends_on: []
+depends_on: [turnaround-ds1-giants-chatgpt.md]
 touches: []
 verify_none: 'dev art turnaround sheet in art/turnaround_sheets/, not a game build input'
 tags: [art, gemini-only, turnaround]
