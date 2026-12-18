@@ -1,0 +1,15 @@
+{
+  "name": "exit_walk_in_yes",
+  "about": "DS1 exit taken by walking in, 'Yes' (task ds-exit-walk-in-build): the walk of exit_walk_in (a ground click from south of D1RG26's hole to 4896,3600, crossing its walk-in region) opens 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469), and 'Yes' takes the party down to D1RG28, as clicking the hole does (yes_no_exit). Runs on pregen party 1.",
+  "start": {"area": "D1RG26", "pos": [4808, 3990]},
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"move": [4896, 3800], "time": 6000},
+    {"click": [4896, 3600], "time": 300},
+    {"dialog": "S0601469", "timeout": 25000},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D1RG28\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D1RG28\",Player1)", "label": "walking into the hole and answering 'Yes' takes the party to region 28"}
+  ]
+}

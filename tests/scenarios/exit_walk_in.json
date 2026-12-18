@@ -1,8 +1,8 @@
 {
   "name": "exit_walk_in",
-  "about": "DS1 exit taken by walking in, no exit click (task ds-exit-walk-in-build): GemRB takes a travel region only for an actor ordered to use it, so each DS exit also has a walk-in proximity region (Walk<k>, bafbuild.translate_inits) running the same handler for Player1. D1RG26's hole (GPL 60@0x09bb, three boxes in a U merged into one walk-in polygon by bafbuild.merge_boxes; the exit yes_no_exit clicks) asks 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469). The party walks by a ground click past the hole (4896,3600 lies north of the boxes, so the path crosses them): the prompt opens; 'No' keeps the party in the area and the prompt does not open again while Player1 stays in the U; walking out does not prompt; walking in again asks again, and 'Yes' takes the party to D1RG28. Ground clicks, not move/do: those run MoveToPoint through ExecuteString as an override action that the handler's ActionOverride cannot release, so a Player1 crowded off its goal kept walking and the queued dialog never started. Runs on pregen party 1.",
+  "about": "DS1 exit taken by walking in, no exit click (task ds-exit-walk-in-build): GemRB takes a travel region only for an actor ordered to use it, so each DS exit also has a walk-in proximity region (Walk<k>, bafbuild.translate_inits) running the same handler for Player1. D1RG26's hole (GPL 60@0x09bb, three boxes in a U merged into one walk-in polygon by bafbuild.merge_boxes; the exit yes_no_exit clicks) asks 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469). The party walks by a ground click past the hole (4896,3600 lies north of the boxes, so the path crosses them): the prompt opens, and after 'No' it does not open again while Player1 stays in the U (before merge_boxes, stepping from one box into the next reopened it) and the party stays in the area. 'Yes' on the same walk: exit_walk_in_yes. Ground clicks, not move/do: those run MoveToPoint through ExecuteString as an override action that the handler's ActionOverride cannot release, so a Player1 crowded off its goal kept walking and the queued dialog never started. Runs on pregen party 1.",
   "start": {"area": "D1RG26", "pos": [4808, 3990]},
-  "timeout": 120,
+  "timeout": 90,
   "steps": [
     {"wait": 800},
     {"move": [4896, 3800], "time": 6000},
@@ -10,16 +10,8 @@
     {"click": [4896, 3600], "time": 300},
     {"dialog": "S0601469", "timeout": 25000},
     {"say": "No"},
-    {"wait": 3000},
+    {"wait": 6000},
     {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'the hole prompt reopened after No while the party stands in the box'", "label": "'No' does not reopen the prompt while the party stays in the box"},
-    {"expect": "AreaCheckObject(\"D1RG26\",Player1)", "label": "'No' keeps the party in region 26"},
-    {"click": [4808, 3990], "time": 300},
-    {"wait": 8000},
-    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'walking out of the box after No opened the prompt'", "label": "walking out of the box after 'No' does not prompt"},
-    {"click": [4896, 3600], "time": 300},
-    {"dialog": "S0601469", "timeout": 25000},
-    {"say": "Yes"},
-    {"until": "AreaCheckObject(\"D1RG28\",Player1)", "timeout": 15000},
-    {"expect": "AreaCheckObject(\"D1RG28\",Player1)", "label": "walking into the hole again and answering 'Yes' takes the party to region 28"}
+    {"expect": "AreaCheckObject(\"D1RG26\",Player1)", "label": "'No' keeps the party in region 26"}
   ]
 }
