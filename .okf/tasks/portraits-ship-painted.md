@@ -3,7 +3,7 @@ type: task
 title: 'Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer'
 description: 'Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art.'
 status: draft
-task_state: done
+task_state: open
 priority: 10
 size: S
 depends_on: [/tasks/portraits-local-override.md]
@@ -36,3 +36,9 @@ generated:
 - The scenarios in `verify` pass.
 
 **Result (2026-12-18):** done. `art/portraits-game/{ds1,ds2}/` holds the 112 + 178 L-size paintings (`portraits.py --commit-painted` rewrites it; M/S scaled from L match M/S from the originals at PSNR >= 52.7 dB, so only L is committed); `portraits.py` reads local originals, then this folder, then the GFF. With `DS_PORTRAITS` at an empty folder, the DS1 and DS2 builds both log `D1P 112/112 overridden (0 from ...empty-portraits, 112 from ...art/portraits-game/ds1)` and `D2P 178/178` likewise. The folder is in `buildstamp.INPUTS`, `make_release.TOP_DIRS` (290 files tracked, `check_contents` clean) and `freeze_installer.COPY` (copies 112 + 178); full zip/PyInstaller runs not done. Player-visible: the party portrait column shows the paintings on a fresh clone or install (`ui_portrait_column` 4/4 and `ds2_ui_portrait_column` 4/4 pass, `portraits` passes; its shot shows painted faces in the party column).
+
+## Gate
+
+### Gate failure 1 (2026-12-18)
+
+Reason: `session.py gate portraits-ship-painted --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w4-20261218-005258-gate.log, its end:  hidden attack on the Djinn is a backstab, 4 x2 = 8 (PHB Table 30, thief level 2); at least one of the two expect FAIL (c) no other hit is multiplied: each attack ended his stealth report: D:\Downloads\gemrb\dsport\.claude\worktrees\portraits-ship-painted\build\harness\runs\20261218-005532-thief_stealth_backstab GATE ds2: tools\harness.py --gate portraits-ship-painted --ds2 --gate portraits-ship-painted (ds2): 13 scenario(s): ds2_area_load_screen, ds2_dscombat_draxan, ds2_faction_matrix, ds2_journal, ds2_new_game, ds2_npc_walk, ds2_pc_death, ds2_shake, ds2_spell_conditions, ds2_travel, ds2_ui_portrait_column, ds2_walk, ds2_west_gate PASS (lib) ds2_faction_matrix 0.4s PASS (lib) ds2_pc_death 0.5s PASS (lib) ds2_shake 0.5s PASS ds2_journal 7s PASS ds2_new_game 13s PASS ds2_area_load_screen 16s PASS ds2_npc_walk 17s PASS ds2_dscombat_draxan 29s PASS ds2_spell_conditions 21s PASS ds2_travel 17s PASS ds2_ui_portrait_column 15s PASS ds2_walk 15s PASS ds2_west_gate 13s 13/13 passed in 59s (-j4, 3 lib) video: 10 dummy (no window), 0 hidden desktop gate receipt: D:\Downloads\gemrb\dsport\.claude\worktrees\portraits-ship-painted\build\receipt-ds2.json GATE portraits-ship-painted: failed: ds1
