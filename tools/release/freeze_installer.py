@@ -5,7 +5,7 @@ usage: freeze_installer.py [--out DIR] [--keep-venv]
 Output (default <OUT>/release/dsport-installer-<platform>, OUT from paths.py):
   install.exe        PyInstaller one-folder bootloader (tools/release/frozen_main.py): runs tools/install.py
   _internal/         Python 3.13 runtime, the standard-library modules the tools import, numpy, Pillow
-  tools/ gemrb/ patches/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
+  tools/ gemrb/ patches/ art/items3d/ art/portraits-game/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
 One-folder, not one-file: it starts without unpacking to %TEMP% and trips fewer antivirus heuristics.
 
 Why the tools stay .py beside the exe instead of frozen into it: the build reads its own sources
