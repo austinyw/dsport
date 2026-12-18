@@ -1,0 +1,22 @@
+{
+  "name": "ds2_created_copies_attack",
+  "about": "DS2 D2RG43's init (MAS 67) creates three Greater Earth Elementals (D1C00428) at the stairs arrival and orders object 428 to attack Player1; DS addresses objects by name, so the one order reaches all three. Every created copy is named DS428 by its CRE and GemRB's name lookup reaches one actor, so before task ds2-createcreature-copy-names one elemental attacked and the DS428_2 order failed ('ActionOverride failed ... DS428_2'). Now each copy is renamed right after its create (SetScriptName: DS428, DS428_2, DS428_3; instances.name_created_copies) and the order is repeated for each: all three attack the party. The guard DS200's 'Intruders!' dialog opens on entry (the init arms it) and freezes scripts until continued.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG43",
+    "pos": [1700, 4230]
+  },
+  "timeout": 400,
+  "steps": [
+    {"dialog": "S017E7F5"},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1067)", "label": "D2RG43's init ran"},
+    {"continue": true},
+    {"expect": ["Exists(\"DS428\")", "Exists(\"DS428_2\")", "Exists(\"DS428_3\")"], "label": "the init's three elementals each carry their own name (DS428, DS428_2, DS428_3)"},
+    {"until": "Name(\"DS428\",LastAttackerOf(Player1))", "timeout": 30000},
+    {"expect": "Name(\"DS428\",LastAttackerOf(Player1))", "label": "the first elemental attacks Player1"},
+    {"until": "Name(\"DS428_2\",LastAttackerOf(Player1))", "timeout": 30000},
+    {"expect": "Name(\"DS428_2\",LastAttackerOf(Player1))", "label": "the second elemental attacks Player1"},
+    {"until": "Name(\"DS428_3\",LastAttackerOf(Player1))", "timeout": 30000},
+    {"expect": "Name(\"DS428_3\",LastAttackerOf(Player1))", "label": "the third elemental attacks Player1"}
+  ]
+}
