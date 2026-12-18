@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 9293c165: **945** untranslated GPL sites (no change since 3a1e949c); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
-* **DS2** at b9ea4c29: **3517** untranslated GPL sites (-3 since 764d0c23); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1328 of 1841 tasks done (+87 done, +25 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at e245228f: **945** untranslated GPL sites (no change since 9293c165); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at c972c5ed: **3517** untranslated GPL sites (no change since 4221a640); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1329 of 1841 tasks done (+88 done, +25 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -91,7 +91,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: the last TOGGLE_STATE sites (5)](gap-toggle-state-last.md) - REQUEST 5 on GPL 206's engine-set gname[8], GPL 83's NUMTONAME(lnum[0]) and the background copies of 1358 is still a TODO. (P7, S)
 * [DS1 translation gap: AWARD of a variable times a constant (GPL 210, 1 site)](gap-xp-award-product.md) - AWARD(gname[6], lnum[4] * 75) in GPL 210@0x06df stays untranslated. (P7, S)
 * [GPL local resets outside the unit-0 entry](handler-local-resets-nonlead.md) - After handler-local-resets-rest about 5,200 of the 11,331 local-reset lines are not leading resets of a handler unit 0 (resume units, mid-path, other script kinds); find where they are and whether any can go. (P7, S)
-* [Inventory: the paper sheet behind the paper doll](inventory-paper-sheet.md) - DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
 * [Psionics: Detonate breaks the target's most breakable item (script hook)](psionics-detonate-break-item-script.md) - DS1's Detonate breaks the target's equipped item with the lowest record +0x10 (below 6) when 1d20 < 15 - its bonus (80F5:1F4B); no GemRB opcode picks an item by such a value, so the port needs a script or GUIScript hook to do it. (P7, S)
 * [Copy walk: turn only the Castle Guards near the chain, not every copy](range-copy-walk-distance.md) - range-copy-loop runs the WHILE RANGE(other, name(-55)) < n walk as one pass over every DS55 copy; DS turns only copies chained within n cells of each other. Check in play whether far guards joining matters and, if so, limit the body to copies near the party. (P7, M)
@@ -1537,6 +1536,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Find why a click right after a save and a window open is lost](harness-lost-click-after-save.md) - In pause_save_name a Cancel click on DSSAVENAME posted 800 ms after Save game (just after a save) never reached the button; with more delay it did. (P7, S)
 * [Pin combat dice in scenarios through a GemRB seed hook](harness-rng-pin.md) - Once GemRB can be seeded (upstream-rng-seed), make the harness seed it from rng_seed so the same seed replays the same combat. (P7, M)
 * [Harness: let a talk step speak as PlayerN](harness-talk-as-pc.md) - The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc. (P7, S)
+* [Inventory: the paper sheet behind the paper doll](inventory-paper-sheet.md) - DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games. (P7, S)
 * [Loot window: DS stone scroll bars instead of the demo gold ones](loot-window-ds-scrollbar.md) - The loot window scroll bars (controls 52/53) use the demo pack gold scroll bar art. The store uses the DS stone one (DSSCRL). Give the loot window the same. (P7, S)
 * [money_computed: cover the negative CHANGE_MONEY and the AWARD of a variable through their real scripts](money-computed-real-paths.md) - Replace the raw-action steps for GPL 88 (lbignum * -1), the area sender and GPL 74 (AWARD gnum[16]) with talks or region triggers that run the translated code. (P7, S)
 * [OKF: catch task frontmatter that is not valid YAML before it is committed](okf-frontmatter-check.md) - Task files are written by hand and nine values broke YAML (unquoted ": " in verify_none, unescaped apostrophe in single-quoted titles); add a cheap check so the bundle stays conformant. (P7, S)
