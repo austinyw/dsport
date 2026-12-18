@@ -657,6 +657,43 @@ def _seed_facing(seed):
     return ({k: v for k, v in seed.items() if k != '_facing'} if f else seed), (frozenset(f) if f else None)
 
 
+def build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    """Build one dialog, less exactly each time it is too big; the last DialogBuilder goes to holder. Returns
+    build()'s result; raises TooBig when even the last try is too big. Too big: first the same try without
+    SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
+    path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
+    then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
+    independent flags fork 2^n variants)."""
+    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+             (0, True, True, True), (0, True, False, True))
+    pics = True
+    for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
+        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
+        queue = list(tries)
+        try:
+            while queue:
+                widen, collapse, forks, rand_cmp = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp):
+                    continue     # a lower widen limit would rebuild it identically and fail again
+                C.RAND_CMP = rand_cmp
+                b = DialogBuilder(ctx, name, widen, collapse)
+                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                try:
+                    return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                except TooBig as ex:
+                    if pics:
+                        pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
+                    if not forks or isinstance(ex, TooDeep):
+                        raise
+                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+            return None
+        except CellsTooBig:
+            continue
+    return None
+
+
 def _worker_build_dialog(args):
     """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
     item, snap, region = args
@@ -681,27 +718,9 @@ def _worker_build_dialog(args):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-                     (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-                     (0, True, True, True), (0, True, False, True))
-            for cells in (True, False):    # as _build_one_serial
-                moot = None
-                try:
-                    for widen, collapse, forks, rand_cmp in tries:
-                        if moot == (collapse, forks, rand_cmp):
-                            continue
-                        C.RAND_CMP = rand_cmp
-                        b = DialogBuilder(rctx, name, widen, collapse)
-                        b.fork_sets, b.cells = forks, cells
-                        try:
-                            ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                        except TooBig as ex:
-                            if not forks or isinstance(ex, TooDeep):
-                                raise
-                            moot = (collapse, forks, rand_cmp) if b.widen_moot else None
-                    break
-                except CellsTooBig:
-                    continue
+            holder = []
+            ok = build_tries(rctx, name, item, ch, off, stack, seed, holder)
+            b = holder[-1]
             if not ok:
                 status = 'no_text'
                 msg = f'{name}: no text (needs BCS)'
@@ -711,6 +730,7 @@ def _worker_build_dialog(args):
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
+            b = holder[-1]
             status = 'too_big'
             deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
             msg = (f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
@@ -896,38 +916,13 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     C.WALKER_FACING = facing
+    holder = []
     try:
-        # too big: retry with less path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50
-        # forked it into collapse=True), then without forking on text-free IFs, then without forking on
-        # SEARCH / RAND assignments (several independent flags fork 2^n variants)
-        tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-                 (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-                 (0, True, True, True), (0, True, False, True))
-        pics = True                  # SHOW_PIC portrait actions; dropped before any other precision is
-        for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-            moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-            try:
-                queue = list(tries)
-                while queue:
-                    widen, collapse, forks, rand_cmp = queue.pop(0)
-                    if moot == (collapse, forks, rand_cmp):
-                        continue     # a lower widen limit would rebuild it identically and fail again
-                    C.RAND_CMP = rand_cmp
-                    b = DialogBuilder(ctx, name, widen, collapse)
-                    b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
-                    try:
-                        ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                    except TooBig as ex:
-                        if pics:     # portrait actions keep paths apart (G0530001): the same try without them
-                            pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp))
-                            stats['no_pics'] += 1; continue
-                        if not forks or isinstance(ex, TooDeep):
-                            raise
-                        moot = (collapse, forks, rand_cmp) if b.widen_moot else None
-                break
-            except CellsTooBig:
-                continue
+        ok = build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        b = holder[-1]
+        stats['no_pics'] += not b.pic_actions
     except TooBig as ex:
+        b = holder[-1]
         stats['too_big'] += 1
         deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
         todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
