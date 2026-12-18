@@ -3,7 +3,7 @@ type: task
 title: 'Dialog portrait switching'
 description: 'Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker''s dialog uses several, not only the speaker''s main portrait.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/dialog-speaker-portraits.md]
@@ -47,3 +47,9 @@ Reasons: The branch makes DS2's G0530001 (GPL 53) exceed the dialog size budget,
 - check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the two added scenario files, with no existing scenario changed.
 - check-todo-delta: fail - The branch changes `tools/translate/` but its result line gives no before/after site totals, and `todo_summary.py` shows DS1 at 951 on both sides but DS2 rising from 3520 on main to 3526 here, with no reason stated.
 - check-followups: pass - The only task filed, `dialog-second-speaker-name` (the name printed before the text), is new scope and not part of this task's "Done when".
+
+## Finish
+
+### Finish refusal 1 (2026-12-18)
+
+Reason: onflict tools/build_game.py dialog-portrait-switch: merge conflict in .okf/tasks/index.md, tools/build_game.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/translation/translator-internals.md Auto-merging tools/actors.py Auto-merging tools/build_game.py CONFLICT (content): Merge conflict in tools/build_game.py Auto-merging tools/rules.py Auto-merging tools/translate/driver.py Automatic merge failed; fix conflicts and then commit the result.
