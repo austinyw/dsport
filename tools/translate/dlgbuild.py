@@ -22,7 +22,7 @@ import gplir
 from translate import core as C
 from translate import actions as A
 from translate import stores
-from plain.dsrc import immediate
+from plain.dsrc import immediate, portrait_action, portrait_of
 
 END = 'END'
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
@@ -167,6 +167,8 @@ class DialogBuilder:
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
+        self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
+        self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
 
     # ---------------------------------------------------------------- helpers
@@ -336,7 +338,7 @@ class DialogBuilder:
                 return [Alt(('const', True), [] if root else actions,
                             self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
             if n in NOOP:
-                self.show_pic(ins, env, chunk); addr = nxt; continue
+                self.show_pic(ins, env, chunk, actions); addr = nxt; continue
             if n == 'ACCUM' and (pay := self.pay_at_most(ch, k)):
                 var, addr = pay                            # take min(gold, var): one negative money action
                 actions.extend(A._money_computed(('bin', (var, '*', ('num', -1))), chunk))
@@ -967,13 +969,23 @@ class DialogBuilder:
         v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
         return v if v in ('END', 'CLOSE') else None
 
-    def show_pic(self, ins, env, chunk):
+    def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
-        opends asset-bindings §3). GemRB draws the speaker's own portrait, so the ids only feed the CRE."""
+        opends asset-bindings §3). It stays until the next SHOW_PIC. GemRB draws the
+        owner's own portrait: the action changes it on the way to the next page, and translate/dlgportraits.py
+        drops the changes that change nothing once each speaker's own portrait is known."""
         if ins.name == 'SHOW_PIC':
             v = C.static(ins.args[0], env, chunk)
             if isinstance(v, int) and v > 0:
                 self.pics[v] = self.pics.get(v, 0) + 1
+                if self.pic_actions:
+                    actions.append(portrait_action(v))
+
+    def root_pic(self, idx, pending):
+        """Root state `idx` with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
+        pic = next((p for p in map(portrait_of, reversed(pending)) if p), None)
+        if pic:
+            self.root_pics[idx] = pic
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
@@ -1076,6 +1088,8 @@ class DialogBuilder:
         idx = self.memo.get(key)
         if idx is None:
             idx = self.new_state(key, C.join_text(list(pre)) or '...')
+            if root:
+                self.root_pic(idx, actions)
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
@@ -1091,6 +1105,8 @@ class DialogBuilder:
         if key in self.memo:
             return self.memo[key]
         idx = self.new_state(key, '')
+        if carry:
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             return self._text_state(idx, chunk, addr, stack, env, list(pending) if carry else [])
@@ -1120,7 +1136,7 @@ class DialogBuilder:
                         self.num_vars.add(tok)
                     lines.append(t); addr = nxt; continue
             if n in NOOP:
-                self.show_pic(ins, env, chunk); addr = nxt; continue
+                self.show_pic(ins, env, chunk, post); addr = nxt; continue
             if n == 'SET':
                 if self.yes_no_set(ins):
                     break                                  # the prompt: Yes / No replies (below)
@@ -1172,6 +1188,8 @@ class DialogBuilder:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
+        if carry:
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
@@ -1392,7 +1410,10 @@ class DialogBuilder:
                 src = self.states[tgt]
                 clone = {'text': src['text'],
                          'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
-                self.states.append(clone); tgt = len(self.states) - 1
+                self.states.append(clone)
+                if tgt in self.root_pics:
+                    self.root_pics[len(self.states) - 1] = self.root_pics[tgt]
+                tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))

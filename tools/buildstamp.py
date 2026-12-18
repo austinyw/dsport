@@ -8,7 +8,7 @@ taken when it starts (before its imports), so the stamp names what the build rea
 The DS2 game (build_ds2.py) has its own pair, WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json
 (paths.Layout.stamp_a / stamp_b); write_a, write_b and stale take the layout, DS1 by default.
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
-A worktree whose Stage A was seeded from main (session.seed_work writes WORK/<game>/seed.json: the seeded stamp's
+A worktree whose Stage A was seeded from main (stageseed.seed_work writes WORK/<game>/seed.json: the seeded stamp's
 id and the branch's fork point) judges Stage A against its own branch: tools/ changes main made before the fork
 do not ask for `ab`, only those the branch made since (stage-a-last-good-seed, 2026-12-12).
 
@@ -25,8 +25,9 @@ import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tem
 import paths
 
 # art/items3d: the rendered item icons items.py reads (items3d-icons); art/ui3d: the rendered UI panels and buttons
-# the UI tools take through ui3d.swap (ui3d-panels); the rest of art/ is no build input
-INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d')
+# the UI tools take through ui3d.swap (ui3d-panels); art/portraits-game: the painted L-size portraits portraits.py
+# reads (portraits-ship-painted; both games build both sets); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d', 'art/portraits-game')
 # folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
 SUITE_ONLY = ('tests',)
 # Data only one game's build reads, as path prefixes (build-input-dependency-map; checked with a log of every repo file
@@ -35,9 +36,9 @@ SUITE_ONLY = ('tests',)
 #   patches/<game>: Layout.patches; art/ui3d/<game>: ui3d.game_key; baf_ds2, parties*.txt: build_game.compile_game
 DS1_ONLY = ('patches/ds1/', 'art/ui3d/ds1/', 'gemrb/pregens/parties.txt')
 DS2_ONLY = ('patches/ds2/', 'art/ui3d/ds2/', 'gemrb/pregens/parties_ds2.txt', 'gemrb/baf_ds2/')
-# Inputs outside tools/ that Stage A reads: items.py (icons), ui3d.swap, actors.SLOTTYPE. The rest of gemrb/ and
-# patches/ is Stage B's alone.
-STAGE_A_DATA = ('art/items3d/', 'art/ui3d/', 'gemrb/override/slottype.2da')
+# Inputs outside tools/ that Stage A reads: items.py (icons), ui3d.swap, portraits.py, actors.SLOTTYPE. The rest of
+# gemrb/ and patches/ is Stage B's alone.
+STAGE_A_DATA = ('art/items3d/', 'art/ui3d/', 'art/portraits-game/', 'gemrb/override/slottype.2da')
 # Suite scope rules (gate-lib-runner-run-tools): which paths are in scope, and for which game. receipt.key() reads
 # these from the keyed tree's own copy of this file, so a branch that changes one still matches its receipt at finish.
 SCOPE_RULES = ('INPUTS', 'SUITE_ONLY', 'NOT_BUILD', 'RUN_TOOLS', 'DS1_ONLY', 'DS2_ONLY')
@@ -50,9 +51,10 @@ def in_top(path, inputs=None, suite_only=None):
     return any(path == d or path.startswith(d + '/') for d in dirs)
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
-# under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
-NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/',
-             'tools/lib_ticks/')
+# under tools/ count, except these, which no build reads; the three .py ones are imported but do not shape the output
+# (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
+NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
+             'tools/tracy/', 'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GAME_ENTRY = {'ds1': 'tools/build_game.py', 'ds2': 'tools/build_ds2.py'}   # build_ds2 imports build_game
@@ -187,6 +189,8 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
         if rel in seen:
             continue
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
@@ -214,6 +218,8 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     while fn_queue:
         rel, start_fns = fn_queue.pop()
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
@@ -265,6 +271,8 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
             continue
         whole.add(rel)                        # an entry script another module imports: all of it counts
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
@@ -559,7 +567,13 @@ def _diff(old, new):
 
 def stale(ignore_gui=False, lay=paths.DS1):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
-    stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them)."""
+    stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
+    A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
+    if not os.path.exists(lay.src) and paths.IS_WORKTREE:
+        import stageseed
+        note = stageseed.ensure_seeded(lay)
+        if note:
+            print(note, flush=True)
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         return {'stage': 'ab', 'why': f'no Stage A output in {lay.src}'}
     cur = current()
@@ -621,6 +635,7 @@ def selftest():
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
+                       ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
                        ('art/ui3d/ds1/5016.png', {'ds1': 'a'}), ('art/ui3d/ds2/12001.png', {'ds2': 'a'}),
                        ('patches/ds1/areas/D1RG02.png', {'ds1': 'b'}), ('patches/ds2/areas/x.yaml', {'ds2': 'b'}),
                        ('patches/README.md', b), ('gemrb/baf/DSCOMBAT.baf', b), ('gemrb/baf_ds2/DSCOMBAT.baf', {'ds2': 'b'}),

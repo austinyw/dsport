@@ -18,8 +18,23 @@ import re
 
 DELIMS = ('~', '"', '%')
 _INSTANT = re.compile(
-    r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\))'
+    r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
+    r'ApplySpell\("DSPIC\d{3}",Myself\))'
 )
+_PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
+BREAK = 'BreakInstants()'
+
+
+def portrait_action(pid):
+    """The dialog's owner shows portrait `pid` from the next page on (0: none): the spell DSPIC<pid> (opcode 107,
+    translate/dlgportraits.write_spells) through the instant action 414 ApplySpell (gen_ids.py)."""
+    return f'ApplySpell("DSPIC{pid:03d}",Myself)'
+
+
+def portrait_of(action):
+    """The `pid` of a portrait_action, None for any other action."""
+    m = _PORTRAIT.fullmatch(action.strip())
+    return int(m.group(1)) if m else None
 
 
 def immediate(actions):
@@ -29,6 +44,13 @@ def immediate(actions):
     Scriptable::AddAction). The dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions
     keep the delayed default."""
     return bool(actions) and all(_INSTANT.fullmatch(a.strip()) for a in actions)
+
+
+def starts_immediate(actions):
+    """Compile with IE_DLG_IMMEDIATE? Also a portrait switch in front of delayed actions: [portrait, BreakInstants(),
+    rest] under the flag queues what GemRB queues without it, but the portrait runs before the next page shows."""
+    acts = [a.strip() for a in actions]
+    return immediate(acts[:acts.index(BREAK)] if BREAK in acts else acts)
 
 
 def quote(s: str) -> str:
@@ -355,7 +377,7 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
             trans.append({'text': sref(t['reply']) if t['reply'] is not None else None,
                           'trigger': code(t['trigger']),
                           'actions': code(t['actions']),
-                          'immediate': immediate(t['actions']),
+                          'immediate': starts_immediate(t['actions']),
                           'next': nxt})
         out.append({'text': sref(s['text']), 'trigger': code(pin_random(s['trigger']) if trace else s['trigger']),
                     'trans': trans})
