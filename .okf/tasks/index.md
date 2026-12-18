@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 15566251: **945** untranslated GPL sites (no change since c9fe750b); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at dc6a4985: **3517** untranslated GPL sites (no change since c9fe750b); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1471 of 1862 tasks done (+152 done, +37 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1471 of 1863 tasks done (+152 done, +38 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -331,6 +331,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Confirm the first overlapping claim pair merged after one gate each](claim-overlap-first-pair-check.md) - Once two tasks are claimed sharing a file (claims-allow-overlap), check from claims.log and the gate logs that both were claimed together and both merged after one gate each; file what broke if not. (P3, XS, from claim-conflict-metrics)
 * [workers.py: merge main before the finish-refusal gate retry](finish-retry-merge-main.md) - When finish refuses a stale receipt because main moved during a long gate, handle_finish_refusal reruns harness.py --gate on the same unmerged worktree HEAD, so the retry passes and finish refuses again. Merge main (and rebuild what it makes stale) before the retry. (P3, S, from worktree-partial-stage-a)
 * [Measure worktree Stage A builds after partial-by-default](partial-stage-a-usage-measure.md) - worktree-partial-stage-a made a worktree's a/ab build only its task's scenario regions. Count full vs partial Stage A builds per worktree and their time over a day of workers, against the 2026-12-17 numbers. (P3, S, from worktree-partial-stage-a)
+* [buildstamp: walk build modules with the keyed tree's NOT_BUILD](receipt-walk-tree-not-build.md) - receipt.key takes its scope rules from the keyed tree, but buildstamp.game_modules/build_modules walk imports (function-level ones too) with the running code's NOT_BUILD. A branch that adds a module to NOT_BUILD and imports tools modules from it gets every receipt called stale by main's finish. (P3, S, from worktree-partial-stage-a)
 * [session.py --selftest fails four overlap checks inside a worker](session-selftest-worker-env.md) - With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it. (P3, XS, from claim-conflict-metrics)
 * [Stage B times a day after it stopped taking a pool slot](stage-b-times-after-a-day.md) - Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve. (P3, S, from stage-b-no-pool-slot)
 

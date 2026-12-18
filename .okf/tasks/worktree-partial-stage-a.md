@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -74,6 +74,8 @@ Still open (2026-12-18, fourth session, after Finish refusal 2): again no answer
 Still open (2026-12-18, fifth session, after Gate failure 2): again no answer. Neither main's copy of this file nor stage-b-no-pool-slot (still needs-user) has one. The `open` came from the gate-failure handler. Cause of gate failure 2: the gate (log `w5-20261218-122442-gate.log`) built and passed DS1, then rebuilt DS2 Stage A (6,654.4 s, 1,800.4 s of it pool wait) from HEAD 91cf8541. During that build, at 13:50, main was merged into this branch as b5a4d33b. It used git's default message `Merge branch 'main' into ...`, so it came from neither `session.py reconcile` nor the gate itself. That merge changed DS2 Stage A inputs (`tools/build_ds2.py`, `paths.py`, `resources.py`, `translate/bafbuild.py`), so when the DS2 gate ran, the Stage A it had just built was already stale. No code in this branch is at fault. Main has moved again since (8112d245), so the next gate rebuilds both games either way. This shows how costly a full DS2 gate is (about 2 h): the less main moves during it, the better. Pick 1 or 2 above.
 
 Still open (2026-12-18, sixth session, after Finish refusal 3): again no answer (main's copy of this file and stage-b-no-pool-slot, still needs-user, have none). The `open` that resumed this session came from workers.py's refusal handler, which reran `harness.py --gate` without merging main ([finish-retry-merge-main](/tasks/finish-retry-merge-main.md)), so finish found the DS2 receipt of 15:50:38 stale again. `session.py start` merged main (70b2ec43); after it `py_compile` of the touched tools and `partialstage.py`, `buildstamp.py` and `workers.py --selftest` pass. Each such loop costs a ~2 h gate; please answer 1 or 2 above (or set this task `parked`) so workers stop reclaiming it.
+
+Still open (2026-12-18, seventh session, after Finish refusal 4): again no answer; pick 1 or 2 above. This session found the real cause of refusals 3 and 4, and it was deterministic, not main moving. Finish runs main's `receipt.check`. Main's `buildstamp.game_modules` walks every import, including ones inside functions, and main's `NOT_BUILD` does not list `partialstage.py` yet. So the walk followed `partialstage.task_scenarios`' `import receipt` and added 13 tool modules (`session.py`, `receipt.py`, `kb.py`, ...) to ds1/ds2 (82/88 modules against the branch's 69/75). Every receipt of this branch was therefore keyed `0fece0fc...` at finish against `f092d4d6...` in the worktree. The fix (commit after 288685ea) loads `receipt` with `importlib.import_module`, which the AST walk does not follow. Afterwards main's and the branch's `key(..., game='ds1')` are both `f092d4d6...`, the same as the existing receipt. Main's `receipt.check('main', <branch>, ...)` now prints `problems []`, where before it printed both "is stale" lines. `partialstage.py --selftest` passes. The walk's gap (it uses the running code's `NOT_BUILD`, not the keyed tree's) is filed as [receipt-walk-tree-not-build](/tasks/receipt-walk-tree-not-build.md).
 
 ## Finish
 
