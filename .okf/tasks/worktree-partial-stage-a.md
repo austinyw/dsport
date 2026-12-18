@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: M
 depends_on: []
