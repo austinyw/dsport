@@ -3,12 +3,13 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: note-window-paper-frame
 priority: 7
 size: S
 touches: [gemrb/GUIScripts/darksun/GUIINV.py, tools/dialogui.py, tests/scenarios]
 tags: [ui, art]
+verify: [inventory_paper_sheet, ds2_inventory_paper_sheet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T00:00:00Z
@@ -25,3 +26,5 @@ In DS2's inventory the figure stands on a cream paper sheet (captures 011-015 in
 
 ## Justification
 Listed by the user's 2026-12-04 preference as one of the three paper uses in DS2.
+
+**Result (2026-12-17):** done, for the user to judge by eye. `dialogui.frames` writes `DSINVPAP` (Stage A, both games), a 188x199 sheet from the DSPAP pieces the size of the dark square the demo window draws round the paper doll; darksun `GUIINV.SetPaperSheet` grows the paper doll button (control 50) to that square, sets the sheet as its background and moves the button to the back of the window, since `CreateButton` puts the legs slot at the back and the grown sheet hid it (seen in the first after shot). Proved: `inventory_paper_sheet` and `ds2_inventory_paper_sheet` FAIL on main's game (no `GUIINV.PAPER_BG`) and PASS on this build. Before and after shots for both games: `work/inventory-paper-sheet/` in the main checkout (DS1's sheet is pinker, its own DSPAP palette). The doll shows no PC figure in either game, before or after: follow-up [inventory-paper-doll-figure](/tasks/inventory-paper-doll-figure.md).
