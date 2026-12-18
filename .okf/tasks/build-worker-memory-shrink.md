@@ -3,7 +3,7 @@ type: task
 title: 'Shrink the Stage A pool worker start state'
 description: 'Cut the ~0.74 GB OpenBLAS thread buffers every build process commits on import of numpy (OPENBLAS_NUM_THREADS=1, per build-worker-memory-profile) so more workers fit in the commit limit: two full pools without hitting the cap, or room for a third slot.'
 status: draft
-task_state: done
+task_state: open
 priority: 2
 size: M
 depends_on: [/tasks/build-worker-memory-profile.md]
@@ -42,3 +42,9 @@ Done. `paths.py` sets `OPENBLAS_NUM_THREADS=1` with `os.environ.setdefault` (an 
 - **Machine-wide**: 66 python processes held 40.6 GB during this session, and 23 of them were over 0.7 GB. On main's code, that is ~17 GB of OpenBLAS buffers, which come back as sessions move to this code.
 - **`DS_POOL_SLOTS=3` does not fit yet; the default stays 2.** Three full pools need 47.2 GB available (16 + 24 x 1.3) plus three parents of ~4 GB. This session saw 20-23.5 GB free with two small pools running. Even with the ~17 GB saving, that is ~40 GB. The cap would keep a third pool commit-safe by giving it fewer workers. Pool-slot waits this session were 6.8, 18.5 and 28.2 min, and one 30 min timeout made a build run serial. So [build-pool-third-slot](/tasks/build-pool-third-slot.md) re-measures free commit once all workers run this code.
 - **Players notice nothing**: this is build tooling only, and the game files are byte-identical.
+
+## Gate
+
+### Gate failure 1 (2026-12-18)
+
+Reason: `session.py gate build-worker-memory-shrink --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w8-20261218-093406-gate.log, its end:  61.1, dialogs 11.4, check-anims 9.0, areas 5.6, scripts 4.4, assets 3.6, area-art-pack 2.9, merge 0.7, stores-pregens-spells 0.5, start-gui-cfg 0.1 built D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\ds2 | start area D2RG32 | cfg D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\darksun-ds2.cfg GATE ds2: tools\harness.py --gate build-worker-memory-shrink --ds2 --gate build-worker-memory-shrink (ds2): 12 scenario(s): ds2_area_load_screen, ds2_dscombat_draxan, ds2_faction_matrix, ds2_journal, ds2_new_game, ds2_npc_walk, ds2_pc_death, ds2_shake, ds2_spell_conditions, ds2_travel, ds2_walk, ds2_west_gate PASS (lib) ds2_faction_matrix 0.9s PASS (lib) ds2_pc_death 1.0s PASS (lib) ds2_shake 0.5s PASS ds2_journal 8s PASS ds2_new_game 13s PASS ds2_area_load_screen 17s PASS ds2_npc_walk 17s PASS ds2_dscombat_draxan 28s PASS ds2_travel 16s PASS ds2_spell_conditions 21s PASS ds2_west_gate 13s PASS ds2_walk 15s 12/12 passed in 58s (-j4, 3 lib) video: 9 dummy (no window), 0 hidden desktop gate receipt: D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\receipt-ds2.json GATE build-worker-memory-shrink: failed: ds1
