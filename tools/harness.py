@@ -1681,7 +1681,9 @@ def check_build(argv):
         return False
     if part is not None:
         print(f'NOTE ({LAY.name}): partial Stage A, regions {", ".join(f"{r:02X}" for r in part)} only: a scenario '
-              f'elsewhere fails; the gate builds the full one (tools/{tool} ab --full)', flush=True)
+              f'elsewhere fails, and these regions lack what other regions add (exits, cell doors other regions\' '
+              f'scripts block): rerun a fail on a full build (tools/{tool} ab --full) before debugging it; '
+              f'the gate builds the full one', flush=True)
     return True
 
 
