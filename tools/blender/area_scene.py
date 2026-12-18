@@ -50,6 +50,7 @@ CONTRAST = 0.5, 0.3                                      # share of the kit's co
 RIPPLE = 0.6                                             # ground wave patterns at this share of the kit's
 BUMP = 0.35                                              # ... and this share of its bump: softer ripples
 PATCH = 0.04, 0.25                                       # large colour patches: noise scale (/m), value spread
+FACE, WALL = 'cliff_face', False                         # props.json 'face' / 'profile': set in main
 PROP_SCALE = {'cactus': 1.6, 'boulder': 1.4}             # DS draws its scenery large next to the figures
 
 
@@ -126,13 +127,14 @@ def build_terrain(lay, mats):
     # Vertex grid on cell corners: smoothed footprint, steepened, so rims round off in plan.
     f = np.pad(height.astype(np.float32), ((0, 1), (0, 1)), mode='edge')
     f = smooth(f, 1)
-    f = np.clip((f - 0.5) * 3 + 0.5 + 0.35 * noise(f.shape, 1, 3), 0, 1)
+    f = np.clip((f - 0.5) * 3 + 0.5 + (0.0 if WALL else 0.35) * noise(f.shape, 1, 3), 0, 1)
     rim = f.copy()                            # the rim line (0.5) the cliff mesh follows
     f = np.clip((f - 0.5) * 3 + 0.5, 0, 1)    # a steep ramp: it stays hidden behind the cliff mesh
     f = f * f * (3 - 2 * f)
     z = f * lift + 0.08 * noise(f.shape, 2, 6) + 0.03 * noise(f.shape, 3, 1)
     jy, jx = np.mgrid[0:gh + 1, 0:gw + 1].astype(np.float32)
-    jx += 0.6 * noise(f.shape, 4, 5); jy += 0.4 * noise(f.shape, 5, 5)
+    if not WALL:
+        jx += 0.6 * noise(f.shape, 4, 5); jy += 0.4 * noise(f.shape, 5, 5)
     lay['_grid'] = (rim, z, jx, jy)
     wx, wy = to_world(jx * step, jy * step)
     verts = np.stack([wx, wy, z], -1).reshape(-1, 3)
@@ -145,7 +147,7 @@ def build_terrain(lay, mats):
     me.polygons.add(len(faces))
     me.polygons.foreach_set('loop_start', np.arange(0, faces.size, 4, dtype=np.int32))
     me.update(calc_edges=True)
-    names = lay['surfaces'] + ['cliff_face']
+    names = lay['surfaces'] + [FACE]
     for n in names:
         me.materials.append(mats[n])
     # Each face shows the class DS drew there on screen: a raised face appears `cliff` px higher.
@@ -256,6 +258,8 @@ def make_profile(layers=12, lip=0.9):
 
 
 PROFILE = make_profile()
+# A built wall (city areas, task area3d-from-layout): straight, plumb and even, no strata, ledges or jag.
+WALL_PROFILE = [(-0.02, 0.9, 0.0), (0.5, 0.9, 0.0), (1.0, 0.9, 0.0), (1.0, 0.4, 0.0), ('cap', -3.0, 0.0)]
 MIN_OFF = 0.8                                                        # cells: the face stays outside the hidden ramp
 
 
@@ -276,20 +280,23 @@ def build_cliffs(lay, mats, lift):
         nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-6)
         if (bilinear(rim, p[:, 0] + nrm[:, 0], p[:, 1] + nrm[:, 1]) > 0.5).mean() > 0.5:
             nrm = -nrm                                               # point the normals down the slope
-        rows = len(PROFILE)
+        prof = WALL_PROFILE if WALL else PROFILE
+        rows = len(prof)
         jag = 2.0 * noise((rows, m), 20 + n_line, 8) + 0.6 * noise((rows, m), 40 + n_line, 2)   # buttresses, gullies
         ledge = np.clip(noise((28, m), 60 + n_line, 14)[[0, 27]] * 2.5, 0, 1)  # where each ledge shows
         base = len(verts)
         out_prev = None
-        for r, row in enumerate(PROFILE):
+        for r, row in enumerate(prof):
             if row[0] == 'cap':
                 t, off, zz = 1.0, np.full(m, row[1]), None
+            elif WALL:
+                t, off = row[0], np.full(m, row[1])
             elif row[0] == 'ledge':
                 k = 0 if row[1] < 0.6 else 1
                 t, off = row[1], out_prev - row[2] * ledge[k]   # a shelf where the face steps back
             else:
                 t, off = row[0], row[1] + row[2] * jag[r]
-                if r and PROFILE[r - 1][0] == 'ledge':
+                if r and prof[r - 1][0] == 'ledge':
                     off = np.minimum(off, out_prev)
             if row[0] != 'cap':
                 off = np.maximum(off, MIN_OFF)
@@ -299,7 +306,7 @@ def build_cliffs(lay, mats, lift):
             if row[0] == 'cap':
                 zz = bilinear(z, gi, gj) + 0.02
             else:
-                zz = t * lift + 0.06 * jag[r] + (0.03 * rng.standard_normal(m) if 0 < t < 1 else 0)
+                zz = t * lift + (np.zeros(m) if WALL else 0.06 * jag[r] + (0.03 * rng.standard_normal(m) if 0 < t < 1 else 0))
             verts.extend(np.stack([wx, wy, zz], 1).tolist())
             if r:
                 a = base + (r - 1) * m + np.arange(m); b = base + r * m + np.arange(m)
@@ -321,7 +328,7 @@ def build_cliffs(lay, mats, lift):
             F = F[:, ::-1]
     me = bpy.data.meshes.new('cliffs')
     me.from_pydata(V.tolist(), [], F.tolist())
-    me.materials.append(mats['cliff_face'])
+    me.materials.append(mats[FACE])
     me.materials.append(mats[lay['surfaces'][lay['_top']]])
     me.polygons.foreach_set('material_index', fmat)
     me.update()
@@ -334,7 +341,7 @@ def build_cliffs(lay, mats, lift):
 def scatter_rocks(feet, kit_objs, mats):
     """Fallen rock along the cliff foot: small kit boulders in the cliff's own material."""
     src = kit_objs.get('prop_boulder')
-    if src is None or not feet:
+    if src is None or not feet or WALL:
         return 0
     rng = np.random.default_rng(13)
     count = 0
@@ -385,14 +392,16 @@ def main():
     lay = dict(np.load(os.path.join(LAYOUT, 'layout.npz')))
     meta = json.load(open(os.path.join(LAYOUT, 'props.json')))
     lay['surfaces'] = meta['surfaces']
-    want_m = set(meta['surfaces']) | {'cliff_face'}
+    global FACE, WALL
+    FACE, WALL = meta.get('face', 'cliff_face'), meta.get('profile') == 'wall'
+    want_m = set(meta['surfaces']) | {FACE, 'cliff_face'}
     want_o = {'prop_' + p[0] for p in meta['props']} | {'prop_boulder'}
     with bpy.data.libraries.load(KIT, link=False) as (src, dst):
         dst.materials = [m for m in src.materials if m.removeprefix('mat_') in want_m]
         dst.objects = [o for o in src.objects if o in want_o]
     mats = {m.name.removeprefix('mat_'): m for m in dst.materials}
     for name, m in mats.items():
-        tune_material(m, name != 'cliff_face')
+        tune_material(m, name != FACE)
     kit_objs = {o.name: o for o in dst.objects}
     ob, lift = build_terrain(lay, mats)
     feet = build_cliffs(lay, mats, lift)
