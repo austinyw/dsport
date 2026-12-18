@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: done
+task_state: open
 parent: note-window-paper-frame
 priority: 7
 size: S
@@ -36,3 +36,16 @@ Listed by the user's 2026-12-04 preference as one of the three paper uses in DS2
 Reason: REFUSED receipt-stale ds1 REFUSED verify-missing inventory_paper_sheet inventory-paper-sheet: merge refused (nothing merged), the suite gate (finish-suite-gate): ds1: the suite receipt of 2026-12-17 21:07:24 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate inventory-paper-sheet` in the worktree (after its build), commit, then finish again verify: inventory_paper_sheet is in no receipt of ds1, ds2 (a scenario of an untouched game, or misspelt?)
 
 Fixed (2026-12-18): rebuilt DS1 in the worktree and reran `harness.py --gate inventory-paper-sheet`: 20/20 PASS, `inventory_paper_sheet` among them (fresh `build/receipt-ds1.json`); the DS2 receipt already holds `ds2_inventory_paper_sheet` PASS.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-18)
+
+Reasons: The visible result is not observed by either scenario. inventory_paper_sheet and ds2_inventory_paper_sheet assert only that DSINVPAP exists, that the global GUIINV.PaperSheet (set in code whether or not SetBackground worked) equals PAPER_BG, and that control 50's frame equals PAPER_FRAME. So they would still pass if the sheet were not drawn, or if the `Window.AddSubview(Button)` z-order fix were removed and the grown sheet covered the legs slot again (the bug the author saw in the first after shot). Fix: add `shot_pixels` expects after the "shot" step in both scenarios (the harness supports them: tools/harness.py:533, example in tests/scenarios/dialog_spoken_reply_dim.json). One should count the sheet's cream colour inside PAPER_FRAME, so it fails on main. Another should count a colour of the legs slot's own art inside its rect, so it fails if the paper doll is drawn over it. Then rerun the gate for DS1 and DS2 and the prove runs, and commit.
+
+- check-done-when: pass - I reran `harness.py --gate inventory-paper-sheet` on the DS1 build, which matches the commit: 20/20 passed in 153s, `inventory_paper_sheet` PASS, and it wrote a fresh build/receipt-ds1.json, so the earlier STALE and 'in no receipt' gate lines no longer apply. `harness.py --ds2 ds2_inventory_paper_sheet` also PASSED. In both of my shots a cream DSINVPAP sheet sits behind the paper doll, in the dark square between the equipment slots.
+- check-scenarios: pass - Both new scenarios open the inventory through `GUIINV.OpenInventoryWindow()`, the same GUI handler the inventory button calls, not a raw engine `do` or a test helper. Their asserts read state the change itself sets (the control 50 frame, `GUIINV.PaperSheet`), not values the scenario wrote.
+- check-behavior: fail - Players now see a cream paper sheet behind the inventory paper doll, with the legs slot still visible in front of it; my shots show both. But neither scenario checks anything on screen. They assert only `HasResource`, the global `PaperSheet` (set in code right after `SetBackground` succeeds or fails) and the button frame, so both would still pass if the background failed to draw or if the `Window.AddSubview(Button)` reordering were removed and the sheet hid the legs slot. The harness already supports a `shot_pixels` expect (tools/harness.py:533, used in dialog_spoken_reply_dim.json) that could check both.
+- check-loosened: pass - `git diff main...HEAD -- tests/` adds only two new scenario files and edits no existing scenario, and `receipt.py --loosened` found nothing.
+- check-todo-delta: n/a - The diff changes the GUIINV.py GUI script and the dialogui.py art tool, not a ds1_*/ds2_* translator or script patches.
+- check-followups: pass - The one task filed, inventory-paper-doll-figure, covers the PC figure that is missing on main too (before and after). It is not part of this task's paper-sheet goal.
