@@ -12,6 +12,10 @@
       "time": 300,
       "label": "party 999 HP; Player1's kept roll forced to 1; Player2 Wis 8, never saves vs spells"
     },
+    {"do": "JumpToPoint([3576.4482])", "who": 1},
+    {"do": "JumpToPoint([3676.4482])", "who": 2},
+    {"do": "JumpToPoint([3076.4482])", "who": 3},
+    {"do": "JumpToPoint([3076.4562])", "who": 4, "time": 500, "label": "Player2 east of Player1, Player3 and Player4 far west, out of the Blast's cone"},
     {"py": "import GemRB\nassert GemRB.GetPlayerStat(2, 162, 1) == 1, GemRB.GetPlayerStat(2, 162, 1)\nassert GemRB.GetPlayerStat(1, 163, 1) == 1, GemRB.GetPlayerStat(1, 163, 1)", "retry": 3000, "label": "Player2's defence is Wis 8 - 7 = 1; Player1's kept roll is 1"},
     {"do": "ForceSpellRES(\"DSMN300\",Player2)", "who": 1},
     {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') > 0, 'Psionic Blast did not land'", "retry": 10000, "label": "defence 1 against roll 1: the Blast lands (DSMN300H's Paralyzed on Player2)"},
@@ -25,7 +29,7 @@
     {"py": "import GemRB\nprint('Blast effects on Player2 after one cast at 11%:', GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H'))\nGemRB.RemoveEffects(2, 'DSMN300H')\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00414\",Player1,0,0,0)')", "time": 1500, "label": "spawn a Magma Golem next to Player1"},
     {"expect": "Exists(\"DS414\")", "label": "the Magma Golem is there"},
     {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') == 0", "label": "no Blast effect on Player2 before the golem's cast"},
-    {"py": "import GemRB\nGemRB.ExecuteString('ActionOverride(\"DS414\",ForceSpellRES(\"DSMN300\",Player2))')", "time": 300, "label": "the golem casts DSMN300 at Player2"},
+    {"do": "ActionOverride(\"DS414\",ForceSpellRES(\"DSMN300\",Player2))", "label": "the golem casts DSMN300 at Player2"},
     {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') > 0, 'the monster Blast did not land'", "retry": 10000, "label": "a monster's roll counts as 19: against defence 18 the golem's Blast lands"},
     {"no_log": "Traceback", "label": "DSPsionics raised nothing"}
   ]
