@@ -306,7 +306,7 @@ def build_cliffs(lay, mats, lift):
             if row[0] == 'cap':
                 zz = bilinear(z, gi, gj) + 0.02
             else:
-                zz = t * lift + (0 if WALL else 0.06 * jag[r] + (0.03 * rng.standard_normal(m) if 0 < t < 1 else 0))
+                zz = t * lift + (np.zeros(m) if WALL else 0.06 * jag[r] + (0.03 * rng.standard_normal(m) if 0 < t < 1 else 0))
             verts.extend(np.stack([wx, wy, zz], 1).tolist())
             if r:
                 a = base + (r - 1) * m + np.arange(m); b = base + r * m + np.arange(m)

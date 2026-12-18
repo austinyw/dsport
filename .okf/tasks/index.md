@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at e1d19083: **3520** untranslated GPL sites (no change since 27f444fe); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1299 of 1820 tasks done (+133 done, +29 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at e245228f: **945** untranslated GPL sites (no change since 9293c165); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at 4221a640: **3517** untranslated GPL sites (no change since b9ea4c29); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1299 of 1822 tasks done (+0 done, +2 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -417,7 +417,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Turnaround sheet: DSO 20013 thri-kreen](turnaround-dso-20013-thrikreen.md) - Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20013.png (thri-kreen (DSO race pose series 20000-20013; four arms separated in A-pose, abdomen on back)) into art/turnaround_sheets/dso_20013_thrikreen.jpg. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
-* [Art 3D: generate each area's Blender scene from the DS tile layout](area3d-from-layout.md) - Turn an area's DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot. (P8, M)
 * [Art 3D: model D1RG02's landmarks (tents, arch ruin, skeleton, bridge, cave mouth)](area3d-pilot-landmarks.md) - The pilot render keeps only terrain, cacti and boulders; model the area's one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS's art. (P8, M)
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M)
 * [Palette cycles in DS1 creature sprites](creature-sprite-palette-cycles.md) - DS1 creature BAMs (TYPE 21) cycle no palette range; check which creature frames use cycling colours (224-239, 240-248, 1-15) and whether that explains the region 07 capture. (P8, M)
@@ -461,9 +460,18 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Push and open the PR: GemRB: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge-submit.md) - The user pushes pr-isover-tile-edge and opens the issue and PR prepared by upstream-isover-tile-edge; a short session records the links. (P5, XS)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
+* [Art 3D: generate each area's Blender scene from the DS tile layout](area3d-from-layout.md) - Turn an area's DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot. (P8, M)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Art 3D: build the D1RG09 and D1RG28 renders into DS1](area3d-apply-from-layout.md) - Once the user approves the area3d-from-layout renders, apply them to DS1 with area3d_apply.py (palette, door tiles, minimap) as the pilot did for D1RG02. (P8, S, from area3d-from-layout)
+* [Art 3D: straight city walls and clean floor edges from the layout](area3d-city-walls-straight.md) - In D1RG28 the rendered brick walls wave along DS's dithered rim and the earth-path patches have blocky 4 px-cell edges; straighten wall lines and smooth floor class edges in the script. (P9, S, from area3d-from-layout)
 
 ## Done
 
