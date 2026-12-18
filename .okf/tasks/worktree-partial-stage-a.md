@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -80,3 +80,7 @@ Reason: --gate retry failed for ds1,ds2 (originally:  (nothing merged), the suit
 ### Gate failure 1 (2026-12-18)
 
 Reason: `session.py gate worktree-partial-stage-a --missing` exit 3, output in D:\Downloads\gemrb\dsport\work\worker-logs\w5-20261218-101130-gate.log, its end: GATE worktree-partial-stage-a: merging main failed: Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging tools/build_game.py CONFLICT (content): Merge conflict in tools/build_game.py Automatic merge failed; fix conflicts and then commit the result. RECONCILE FIRST: in the worktree run `git merge main`, resolve .okf/tasks/index.md, tools/build_game.py, commit, then run the gate again
+
+### Finish refusal 2 (2026-12-18)
+
+Reason: after --gate retry, finish refused:  is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-18 12:22:37 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a --ds2` in the worktree (after its build), commit, then finish again
