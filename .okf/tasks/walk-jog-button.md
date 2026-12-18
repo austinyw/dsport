@@ -3,7 +3,7 @@ type: task
 title: 'Walk/jog button and feedback'
 description: 'Show the walk/jog state on screen (a button or a message) besides the R key.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: S
 depends_on: [/tasks/walk-jog-toggle.md]
