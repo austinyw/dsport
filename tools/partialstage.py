@@ -29,7 +29,11 @@ def task_slug():
 
 def task_scenarios(slug):
     """(verify: names of the task, scenario names the branch adds or edits)."""
-    import receipt
+    # Not `import receipt`: buildstamp's AST import walk follows function-level imports, and main's buildstamp
+    # (before this file is in its NOT_BUILD) would then add receipt's whole import tree (session.py, ...) to the
+    # build modules, so finish keyed every receipt of this branch differently from the worktree (always stale).
+    import importlib
+    receipt = importlib.import_module('receipt')
     verify = []
     try:
         verify = receipt.task_verify(open(os.path.join(paths.CHECKOUT, '.okf', 'tasks', slug + '.md'),
