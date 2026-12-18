@@ -3,7 +3,7 @@ type: task
 title: 'Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer'
 description: 'Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 10
 size: S
 depends_on: [/tasks/portraits-local-override.md]
