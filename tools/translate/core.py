@@ -329,7 +329,8 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                     cache[ck] = (True, False)
                     local[(cid, start)] = (True, False, False)
                     return True, False, False
-                cr, cret, ccyc = walk(ins.args[1][1], gplir.addr_of(ins.args[0]), nxt_active)
+                cr, cret, ccyc = walk(ins.args[1][1], call_entry(ins.args[1][1], gplir.addr_of(ins.args[0])),
+                                      nxt_active)
                 if cr:
                     cache[ck] = (True, False)
                     local[(cid, start)] = (True, False, False)
@@ -2190,6 +2191,21 @@ def _party_hurt():
 
 
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
+
+
+# Global calls whose walk starts later in the callee: (game, chunk, address) -> the address walked instead.
+# DS1 GPL 98@0x0001 is the region-entry random encounter: `IF RAND(99) < gnum[77]` picks monsters from a
+# per-region table, counts and spawn cells with RANDs and CLONEs NUMTONAME(lnum[1]) in a retry WHILE. Forked
+# statically it never reaches a CLONE (the monster is a runtime value), yet grew the region BAFs 6.7 -> 10.2 MB,
+# spread the MAS inits over ~1,000 more ticks of resume units and set gflag[189] (monsters about) with none
+# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0)
+# until a compact runtime form exists ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
+CALL_ENTRY = {('ds1', 98, 0x0001): 0x0280}
+
+
+def call_entry(tchunk, addr):
+    """Where the walk of CALL_GLOBAL(@addr, tchunk) starts (CALL_ENTRY), normally addr."""
+    return CALL_ENTRY.get((GAME, tchunk, addr), addr)
 
 
 def known_routine(tchunk, addr, env):
