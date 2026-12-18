@@ -8,6 +8,7 @@ dsport-<version>-<platform>/ with:
   tools/                    only the tools the installer runs: the import closure of ENTRIES (plus scripts they
                             start by name and the data files they name), from git-tracked files
   gemrb/                    GUIScripts, override, BAF sources and the other inputs Stage B compiles (git-tracked)
+  art/items3d/, art/portraits-game/   item icons and the painted L-size portraits Stage A reads (git-tracked)
   COPYING, LICENSES/        licences; the README's licence section is copied from README.md (the source of truth)
   README.md                 the player README (tools/release/README-player.md + that licence section)
   VERSION, MANIFEST.txt     version, commit and platform; every file's SHA-256 and size
