@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -53,3 +53,12 @@ Reasons: The mechanism works and I checked it myself. A DS1 `a 27` built one reg
 - check-loosened: n/a - The branch changes nothing under tests/, and `receipt.py --loosened` lists nothing.
 - check-todo-delta: n/a - This is a build-workflow task. It changes no translator (tools/ds1_*/ds2_*) or script patches.
 - check-followups: fail - Of the three tasks filed, partial-stage-a-cross-region and ds2-partial-scripts-phase are new scope. But .okf/tasks/partial-stage-a-usage-measure.md says itself that it exists because the parent's "Done when" asks for these numbers, so it carries part of this task's own Done when rather than new scope.
+
+## Open question (needs-user, 2026-12-18)
+
+The verifier passed every mechanism check (partial build, serial no-pool, gate refusal, `ab --full` gate paths) and failed only the last Done when line: "The Result gives full vs partial Stage A builds per worktree over the next day of workers". Those numbers cannot exist before this branch is merged: workers only build partial once `partialstage.py` is on main, and the verifier will not let the follow-up [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md) carry part of this task's Done when. No worker session can close this alone. Please pick one:
+
+1. **Change this task's Done when** (recommended): drop the last line here; the post-merge measurement becomes [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md)'s own requirement (promote it once this merges). Then set `task_state: open` here and the next worker sets `done` with the Result as it is.
+2. **Merge without the verifier** by hand (`session.py finish worktree-partial-stage-a`), then let this task stay open until a later session adds the day's numbers to its Result.
+
+Tried: nothing more can be measured in this worktree; its own builds (DS1 region 27: 42.8 s / 44.9 s partial vs 1,088.6 s full median) are already in the Result. Note: `work/ds1/src` here holds the verifier's partial region-27 Stage A; a gate or finish rebuilds it with `ab --full`.
