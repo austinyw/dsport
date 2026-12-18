@@ -4,7 +4,7 @@ title: 'Profile a Stage A pool worker: what fills its ~2 GB'
 description: 'Each Stage A pool worker grows from ~0.8 GB to ~2.1 GB commit, which caps two DS2 pools at the machine limit. Measure what the start size and the growth are made of, to decide between shrinking the start state and recycling workers.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: S
 depends_on: []
 touches: [.okf/pipeline/translation-cache-design.md]

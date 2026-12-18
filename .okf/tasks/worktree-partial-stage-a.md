@@ -4,7 +4,7 @@ title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: []
 touches: [tools/build_game.py, tools/build_ds2.py, tools/session.py, AGENTS.md, .okf/project/task-workflow.md]

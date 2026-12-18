@@ -4,7 +4,7 @@ title: 'Stage B: stop queueing for a build-pool slot'
 description: 'Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: S
 depends_on: []
 touches: [tools/build_game.py, tools/buildslots.py, tools/resources.py]

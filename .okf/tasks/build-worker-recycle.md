@@ -4,7 +4,7 @@ title: 'Recycle Stage A pool workers before they grow to peak'
 description: 'If build-worker-memory-profile shows workers grow from ~0.8 to ~2 GB by accumulating per-job state, restart each after N jobs (or clear the state) so the peak per worker drops.'
 status: draft
 task_state: open
-priority: 5
+priority: 2
 size: S
 depends_on: [/tasks/build-worker-memory-profile.md]
 touches: [tools/translate/driver.py, tools/resources.py]
