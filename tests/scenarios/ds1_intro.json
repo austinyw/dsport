@@ -21,8 +21,8 @@
   },
   "movies": {
     "DSINTRO": [{"shot": "intro_ssi", "delay": 3000}, {"shot": "intro_add", "delay": 7000},
-                {"shot": "intro_title", "delay": 15000}, {"key": "space", "delay": 1000}],
-    "DSDECREE": [{"shot": "intro_decree", "delay": 3000}, {"key": "enter", "delay": 1000}]
+                {"shot": "intro_title", "delay": 15000}, {"key": "esc", "delay": 1000}],
+    "DSDECREE": [{"shot": "intro_decree", "delay": 3000}, {"key": "esc", "delay": 1000}]
   },
   "timeout": 120,
   "menu_steps": [
@@ -35,6 +35,7 @@
   "steps": [
     {"until": "Global(\"DS1DECREE\",\"GLOBAL\",1)", "timeout": 10000},
     {"wait": 1000},
+    {"no_log": "Esc caught: pause menu|DSPauseMenu.*open", "label": "Esc skips both films without opening the pause menu"},
     {"py": "assert GemRB.GetVar('DSDECREE') == 1, 'the decree has not played after START GAME'"},
     {"log": "\\[ds1_intro\\] menu after the intro", "label": "the menu came after the intro and before the decree"},
     {"log": "\\[TextScreen\\] movie DSINTRO ended after [1-5]?\\d s", "label": "a key ended the intro early (under 60 s of its 100 s)"},

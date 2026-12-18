@@ -143,9 +143,17 @@ def StartTextScreen():
 		GemRB.GamePause(0, 3)
 		return
 
-	if name in MOVIES:   # GemRB runs no game loop during a movie, so there is nothing to disable
+	if name in MOVIES:
 		if not _Skipped(name):
-			PlayMovie(name)
+			# GAMEWIN's pause hotkey otherwise intercepts Esc before the movie.
+			gamewin = GemRB.GetView("GAMEWIN")
+			if gamewin:
+				gamewin.SetDisabled(True)
+			try:
+				PlayMovie(name)
+			finally:
+				if gamewin:
+					gamewin.SetDisabled(False)
 		GemRB.GamePause(0, 3)
 		return
 
