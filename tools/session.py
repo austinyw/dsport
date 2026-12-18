@@ -831,18 +831,19 @@ def gate(args):
     print(f'GATE {slug}: receipts needed for {", ".join(gated) or "no game"}'
           + (f'; proofs: {", ".join(proofs)}' if proofs else ''), flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
-    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g]) for g in games}
+    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True) for g in games}   # no partial Stage A
+    full = lambda st: [st] + (['--full'] if 'a' in st else [])   # a worktree's a/ab is partial without it
     if not (opts.get('--build') or missing) and any(stale.values()):
         for g, s in stale.items():
             if s:
                 print(f'GATE {g}: build missing or stale ({s["why"]})\n  build: & "{paths.VENV}" '
-                      f'tools/{_build_cmd(lays[g])} {s["stage"]}   (or: session.py gate {slug} --build)')
+                      f'tools/{_build_cmd(lays[g])} {" ".join(full(s["stage"]))}   (or: session.py gate {slug} --build)')
         sys.exit(2)
     failed = []
     for g in games:
         if stale[g]:
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
-            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), stale[g]['stage']],
+            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), *full(stale[g]['stage'])],
                                cwd=paths.CHECKOUT)
             if r.returncode:
                 failed.append(f'{g} build')
@@ -855,8 +856,8 @@ def gate(args):
             hit = _seed_gap_failed(lays[g])
             if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
-                      f'rebuilding Stage A ({_build_cmd(lays[g])} ab) and running the gate again', flush=True)
-                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab'],
+                      f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
+                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab', '--full'],
                                   cwd=paths.CHECKOUT).returncode:
                     failed.append(f'{g} build')
                     continue
@@ -1358,7 +1359,7 @@ def missing_checks():
     proof = 'new scenario n1 has no prove entry (x): run it'
     out = []
 
-    def case(name, checks, want, stale=(), rcs=(), dirty='', has='', plan=('ds1', 'ds2')):
+    def case(name, checks, want, stale=(), rcs=(), dirty='', has='', plan=('ds1', 'ds2'), stage='b'):
         checks, rcs, ran, freed = [list(c) for c in checks], list(rcs), [], []
 
         def run(cmd, **_kw):
@@ -1369,8 +1370,8 @@ def missing_checks():
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
                         merge_main_for_gate=lambda *a, **k: None), \
-                patch.object(buildstamp, 'stale', lambda ignore_gui, lay:
-                             {'why': 'old', 'stage': 'b'} if lay.name in stale else None), \
+                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, full=False:
+                             {'why': 'old', 'stage': stage} if lay.name in stale else None), \
                 patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
                 patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):
             try:
@@ -1388,6 +1389,8 @@ def missing_checks():
                                              []], [g2, pr])
     case('a proof without an entry runs twice', [[proof], [proof], []], [pr, pr], rcs=(2, 0))
     case('a failed gate stops before the proof', [[none('ds2'), proof]], [g2], rcs=(1,), has='failed: ds2')
+    case('a stale Stage A is built full (no partial)', [[none('ds2')], []], ['build_ds2.py ab --full', g2],
+         stale=('ds2',), stage='ab')
     case('a failed build is not gated', [[none('ds2')]], ['build_ds2.py b'], stale=('ds2',), rcs=(1,), has='ds2 build')
     case('a failed proof', [[proof]], [pr], rcs=(1,), has='proof of n1')
     case('a bad proof result is not run again', [["new scenario n1 passes on main's game"]], [], has='would still refuse')
