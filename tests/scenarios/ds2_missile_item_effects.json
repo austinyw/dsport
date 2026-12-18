@@ -3,9 +3,12 @@
   "game": "ds2",
   "about": "DS2 missile weapons whose record quantity is an effect id (task missile-item-effect-ids, tools/items.py WEAPON_EFFECTS): DSUN.EXE (file 0x5D20D) casts item word +0x10 minus 1 at the creature hit, level 6, after every hit. Player1 throws at a hostile Draxan (D1C00208, a person) made immune to physical damage (resist 100), easy to hit (AC 20), bad at saves and given 999 HP, so any HP it loses is the effect's: +1 Chatchka DI31213 (Focus Heat, word +0x10 = 175; its quantity 199 is not what the exe reads) and Javelin lightning DI30023 (Lightning Bolt, 33) each take HP; the Net DI00708 (Hold Person, 137; no damage dice, so before this it had no ability and could not be thrown) holds it.",
   "base_fails": {
-    "Focus Heat: the Draxan lost no HP": "main's +1 Chatchka has no on-hit effect, so the physically immune Draxan keeps its 999 HP",
-    "Lightning Bolt: the Draxan lost no HP": "main's Javelin lightning has no on-hit effect",
-    "the Net has a thrown ability": "main's Net has no ability header (no damage dice)"
+    "UNTIL timeout: HPLT(\"DS208\",999)": "main's +1 Chatchka and Javelin lightning have no on-hit effect, so the physically immune Draxan keeps its 999 HP",
+    "expect FAIL Focus Heat: the Draxan lost HP": "main's +1 Chatchka has no on-hit effect",
+    "expect FAIL Lightning Bolt: the Draxan lost HP": "main's Javelin lightning has no on-hit effect",
+    "FAIL   {\"step\": 14, \"msg\": \"py: AssertionError: the Net has a thrown ability (at <string>:7)\"}": "main's Net has no ability header (no damage dice)",
+    "UNTIL timeout: CheckStat(\"DS208\",1,58)": "main's Net cannot be thrown, so nothing holds the Draxan",
+    "expect FAIL Hold Person: the Net holds the Draxan (IE_HELD; opcode 185 sets no STATE_HELPLESS)": "the same"
   },
   "timeout": 150,
   "steps": [
@@ -20,32 +23,32 @@
       "label": "the Draxan: immune to physical damage, AC 20, save vs spell 25, 999 HP"
     },
     {"do": "Attack(\"DS208\")", "who": 1},
-    {"wait": 9000},
+    {"until": "HPLT(\"DS208\",999)", "timeout": 30000},
     {"do": "ClearActions(Myself)", "who": 1},
+    {"expect": "HPLT(\"DS208\",999)", "label": "Focus Heat: the Draxan lost HP"},
     {
-      "py": "import builtins\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(builtins.drax, IE_HITPOINTS)\nprint('[ds2_missile_item_effects] Focus Heat: Draxan HP 999 ->', hp)\nassert hp < 999, 'Focus Heat: the Draxan lost no HP'\nGemRB.SetPlayerStat(builtins.drax, IE_HITPOINTS, 999)\nbuiltins.arm('DI30023')",
+      "py": "import builtins\nfrom ie_stats import *\nGemRB.SetPlayerStat(builtins.drax, IE_HITPOINTS, 999)\nbuiltins.arm('DI30023')",
       "time": 500,
-      "label": "the +1 Chatchka's Focus Heat burned the Draxan; Player1 takes the Javelin lightning (DI30023)"
+      "label": "the Draxan back to 999 HP; Player1 takes the Javelin lightning (DI30023)"
     },
+    {"expect": "!HPLT(\"DS208\",999)", "label": "the Draxan is back at 999 HP"},
     {"do": "Attack(\"DS208\")", "who": 1},
-    {"wait": 9000},
+    {"until": "HPLT(\"DS208\",999)", "timeout": 30000},
     {"do": "ClearActions(Myself)", "who": 1},
+    {"expect": "HPLT(\"DS208\",999)", "label": "Lightning Bolt: the Draxan lost HP"},
     {
-      "py": "import builtins\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(builtins.drax, IE_HITPOINTS)\nprint('[ds2_missile_item_effects] Lightning Bolt: Draxan HP 999 ->', hp)\nassert hp < 999, 'Lightning Bolt: the Draxan lost no HP'\nbuiltins.arm('DI00708')",
+      "py": "import builtins\nbuiltins.arm('DI00708')",
       "time": 500,
-      "label": "the Javelin's Lightning Bolt struck the Draxan; Player1 takes the Net (DI00708)"
+      "label": "Player1 takes the Net (DI00708)"
     },
     {
       "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nb = open(os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override', 'DI00708.ITM'), 'rb').read()\nn = struct.unpack_from('<H', b, 0x68)[0]\nkind = b[struct.unpack_from('<I', b, 0x64)[0]] if n else None\nprint('[ds2_missile_item_effects] Net headers', n, 'kind', kind)\nassert n == 1 and kind == 2, 'the Net has a thrown ability'",
       "label": "the Net has a thrown ability"
     },
     {"do": "Attack(\"DS208\")", "who": 1},
-    {"wait": 9000},
+    {"until": "CheckStat(\"DS208\",1,58)", "timeout": 30000},
     {"do": "ClearActions(Myself)", "who": 1},
-    {
-      "py": "import builtins\nfrom ie_stats import *\nst = GemRB.GetPlayerStat(builtins.drax, IE_STATE_ID)\nprint('[ds2_missile_item_effects] Net: Draxan state 0x%x' % st)\nassert st & 0x20, 'Hold Person: the Draxan is not held'",
-      "label": "the Net's Hold Person holds the Draxan (STATE_HELPLESS)"
-    },
+    {"expect": "CheckStat(\"DS208\",1,58)", "label": "Hold Person: the Net holds the Draxan (IE_HELD; opcode 185 sets no STATE_HELPLESS)"},
     {"combat": {"target": "Draxan", "min_count": 3}, "label": "Player1 threw at the Draxan"}
   ]
 }

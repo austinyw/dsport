@@ -1,28 +1,26 @@
 {
   "name": "missile_item_effects",
-  "about": "DS1's +1 Chatkcha DI02646, whose record quantity 121 is an effect id (task missile-item-effect-ids, tools/items.py WEAPON_EFFECTS): DSUN.EXE (file 0x58B63) casts item byte +0x0F minus 1 at the creature hit, level 6, after every hit: Produce Fire (2-5 fire damage). Player1 throws it at a hostile Dark Spider (D1C00054) made immune to physical damage (resist 100), easy to hit (AC 20) and given 999 HP, so any HP it loses is Produce Fire's.",
+  "about": "DS1's +1 Chatkcha DI02646, whose record quantity 121 is an effect id (task missile-item-effect-ids, tools/items.py WEAPON_EFFECTS): DSUN.EXE (file 0x58B63) casts item byte +0x0F minus 1 at the creature hit, level 6, after every hit: Produce Fire (2-5 fire damage). Player1 throws it at a hostile Visitor (D1C00208, a Draxan in DS2; no regeneration, unlike the Dark Spider D1C00054, whose opcode 98 healed the 3 fire damage back) made immune to physical damage (resist 100), easy to hit (AC 20) and given 999 HP, so any HP it loses is Produce Fire's.",
   "base_fails": {
-    "Produce Fire: the Dark Spider lost no HP": "main's +1 Chatkcha has no on-hit effect, so the physically immune spider keeps its 999 HP"
+    "UNTIL timeout: HPLT(\"DS208\",999)": "main's +1 Chatkcha has no on-hit effect, so the physically immune Visitor keeps its 999 HP",
+    "expect FAIL Produce Fire: the Visitor lost HP": "the same: no fire damage on a hit"
   },
   "timeout": 90,
   "steps": [
     {"wait": 500},
     {
-      "py": "from ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI02646', w, 1)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00054\",Player1,[120.0])')",
+      "py": "from ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI02646', w, 1)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00208\",Player1,[120.0])')",
       "time": 800,
-      "label": "Player1 holds the +1 Chatkcha (DI02646); party 999 HP; a hostile Dark Spider spawns"
+      "label": "Player1 holds the +1 Chatkcha (DI02646); party 999 HP; a hostile Visitor spawns"
     },
     {
-      "py": "import builtins, DSHarness\nfrom ie_stats import *\ngid = DSHarness.SpeakerID('DS54')\nassert gid, 'Dark Spider not found'\nbuiltins.spider = gid\nfor st, v in ((IE_RESISTSLASHING, 100), (IE_RESISTCRUSHING, 100), (IE_RESISTPIERCING, 100), (IE_RESISTMISSILE, 100), (IE_ARMORCLASS, 20), (IE_MAXHITPOINTS, 999), (IE_HITPOINTS, 999)):\n    GemRB.SetPlayerStat(gid, st, v)",
-      "label": "the Dark Spider: immune to physical damage, AC 20, 999 HP"
+      "py": "import builtins, DSHarness\nfrom ie_stats import *\ngid = DSHarness.SpeakerID('DS208')\nassert gid, 'Visitor not found'\nbuiltins.drax = gid\nfor st, v in ((IE_RESISTSLASHING, 100), (IE_RESISTCRUSHING, 100), (IE_RESISTPIERCING, 100), (IE_RESISTMISSILE, 100), (IE_ARMORCLASS, 20), (IE_MAXHITPOINTS, 999), (IE_HITPOINTS, 999)):\n    GemRB.SetPlayerStat(gid, st, v)",
+      "label": "the Visitor: immune to physical damage, AC 20, 999 HP"
     },
-    {"do": "Attack(\"DS54\")", "who": 1},
-    {"wait": 9000},
+    {"do": "Attack(\"DS208\")", "who": 1},
+    {"until": "HPLT(\"DS208\",999)", "timeout": 30000},
     {"do": "ClearActions(Myself)", "who": 1},
-    {
-      "py": "import builtins\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(builtins.spider, IE_HITPOINTS)\nprint('[missile_item_effects] Produce Fire: Dark Spider HP 999 ->', hp)\nassert hp < 999, 'Produce Fire: the Dark Spider lost no HP'",
-      "label": "the +1 Chatkcha's Produce Fire burned the Dark Spider"
-    },
-    {"combat": {"target": "Dark Spider", "min_count": 1}, "label": "Player1 threw at the Dark Spider"}
+    {"expect": "HPLT(\"DS208\",999)", "label": "Produce Fire: the Visitor lost HP"},
+    {"combat": {"target": "Visitor", "min_count": 1}, "label": "Player1 threw at the Visitor"}
   ]
 }
