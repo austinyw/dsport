@@ -11,12 +11,15 @@
 # a load view, one save at a time (task start-menu-load-game). "Options" (a text button beside the stone ones:
 # DS1's menu has none) turns it into the display options, the same settings as the Esc menu's Options view
 # (DSOptions; task options-menu-start-screen): Mode switches fullscreen, Scale steps the stored height.
+# In DS2 "Next party" goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
+# CHARTRAN.EXE; DSImportParty, task ds2-import-ds1-party); SetupGame.py reads Start.ImportSave.
 import GemRB
 from GUIDefines import *
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
 Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
 CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
+ImportSave = None          # GAM path of the DS1 save whose party starts a DS2 game (DSImportParty)
 
 START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID, OPTIONS_ID = 0, 1, 2, 5, 8   # the DS1 menu (start.chu) + Options
 NEXT_ID, BEGIN_ID, BACK_ID = 4, 6, 7                     # the party picker
@@ -70,6 +73,9 @@ def OnLoad():
 def LoadStartWindow():
 	win = _win["w"] = GemRB.LoadWindow(0, "START", WINDOW_CENTER)
 	win.AddAlias("WIN_START")                # harness "press" steps find the window by this name
+	# smaller than the screen: without the flag WindowManager draws a STON10* stone frame around it,
+	# art Dark Sun lacks ("Couldn't find 'STON10L'"; save-ston10l-warning)
+	win.SetFlags(WF_BORDERLESS, OP_OR)
 	return win
 
 
@@ -128,7 +134,17 @@ def NextScale():
 	ShowOptions(None if ok else "Cannot store settings")
 
 
+# the picker's parties: the rows of dsparty.2da, then (DS2) one per DS1 save that holds a readable party
+Imports = []               # [(save name, GAM path, members)]
+ImportIdx = None           # the Imports entry shown, None = the pregen party Party
+
+
 def ShowParties():
+	global Party, Imports, ImportIdx
+	import DSImportParty
+	Party = min(Party, GemRB.LoadTable("dsparty").GetRowCount())   # DS2 has one party, its default party
+	Imports = [(n, g, m) for n, g in DSImportParty.Saves() for m in [DSImportParty.Members(g)] if m]
+	ImportIdx = None
 	_ShowPicker("Next party", NextParty, "Begin", BeginPregen)
 	ShowParty()
 
@@ -176,13 +192,27 @@ def LoadSave():
 
 
 def NextParty():
-	global Party
-	Party = Party % GemRB.LoadTable("dsparty").GetRowCount() + 1
+	global Party, ImportIdx
+	count = GemRB.LoadTable("dsparty").GetRowCount()
+	if ImportIdx is not None and ImportIdx + 1 < len(Imports):
+		ImportIdx += 1
+	elif ImportIdx is None and Party == count and Imports:
+		ImportIdx = 0
+	else:
+		ImportIdx = None
+		Party = Party % count + 1
 	ShowParty()
 
 
 def ShowParty():
 	win = _win["w"]
+	if ImportIdx is not None:
+		import DSImportParty
+		name, _gam, members = Imports[ImportIdx]
+		win.GetControl(TITLE_ID).SetText("Dark Sun 1: %s" % name)
+		for i in range(4):
+			win.GetControl(LINE_ID + i).SetText(DSImportParty.Describe(members[i]) if i < len(members) else "")
+		return
 	parties, members = GemRB.LoadTable("dsparty"), GemRB.LoadTable("dspregen")
 	win.GetControl(TITLE_ID).SetText("%d. %s" % (Party, GemRB.GetString(parties.GetValue(str(Party), "NAME_REF"))))
 	lines = [GemRB.GetString(members.GetValue(r, 2)) for r in range(members.GetRowCount())
@@ -192,8 +222,9 @@ def ShowParty():
 
 
 def BeginPregen():
-	global CustomParty
+	global CustomParty, ImportSave
 	CustomParty = None
+	ImportSave = None if ImportIdx is None else Imports[ImportIdx][1]
 	NewGame()
 
 
@@ -213,8 +244,9 @@ def ReturnFromCharGen():
 
 
 def BeginCustomParty(drafts):
-	global CustomParty
+	global CustomParty, ImportSave
 	CustomParty = list(drafts)
+	ImportSave = None
 	win = _win.pop("w", None)
 	if win:
 		win.Close()
