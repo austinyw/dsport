@@ -23,5 +23,5 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-isover-tile-edge` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
-1. Rebase `pr-isover-tile-edge` (D:\Downloads\gemrb\gemrb-wt\pr-isover-tile-edge, one commit) onto current `upstream/master`, push it to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\pr-isover-tile-edge.md` ("Issue" part), then the PR from its "PR" part with `Fixes #<issue>`, then put the PR number into the issue's last line.
+1. User runs `pwsh -File "D:\Downloads\gemrb\pr-text\submit-2026-12-18.ps1"`. Signed 583b63806 was current on master 5a9dff654 at preparation. The script checks upstream, pushes, opens and cross-links both submissions. Look in `pr-text\.submit-2026-12-18\state.json` for progress and `result.txt` for numbers.
 2. A short session checks both against the draft and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
