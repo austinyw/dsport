@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 01899 dead body'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/01899.png (dead body) into art/turnaround_sheets/ds1_01899_dead_body.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_01899_dead_body.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-13), 2688x1512, four views, checked against the sprite. Looser than the sprite: the outstretched arm points sideways rather than past the head, the pose shifts between side-lying and flat on the back, and the blood is at the waist; accepted by the user.
