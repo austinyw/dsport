@@ -3,7 +3,7 @@ type: task
 title: 'DS1: play the CINE.GFF sequences in the observed GOG order'
 description: 'Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds1-intro-cinematic
 depends_on: [/tasks/ds1-intro-cinematic.md]
 priority: 6
@@ -29,9 +29,7 @@ Use [the ACF notes](/reference/ds1-captures.md) and the parent playback check to
 
 **Dismissal proof (2026-12-17, after verifier fail 1):** `TextScreen.PlayMovie` logs how long the movie ran, and the scenarios require under 60 s of the intro's 100.5 s and under 25 s of the decree's 45.1 s. With the keys: pass, 11/11 and 7/7. Copies without one key each fail on that check alone: `ds1_intro` without the DSINTRO key 10/11 (ran 100 s), without the DSDECREE key 10/11 (45 s), `ds1_decree` without its key 6/7 (45 s).
 
-## Handoff (2026-12-18)
-
-User chose to fix Esc for both opening films. Main merged in 70a3c0a3. In 606687c4 the decree disables GAMEWIN around PlayMovie and restores it in finally. ds1_intro now sends Esc during both films and checks for no pause menu alongside the elapsed-time bounds. ds1_decree still checks Enter. This fix is unverified. DS1 Stage A finished, then the user requested a pause while Stage B waited for a build slot. Gate stopped. Resume with `tools/session.py gate ds1-intro-playback --build --missing` and inspect the new proof and both game reports. Earlier receipts predate the Esc change.
+**Esc fix (2026-12-18, after verifier fail 2):** `TextScreen.StartTextScreen` disables GAMEWIN around `PlayMovie` and re-enables it in `finally`, so the `DSEscGuard` pause hotkey no longer takes Esc before the movie window gets it. `ds1_intro` now sends Esc in both films. On a fresh worktree build it passes 12/12: the intro ended after 26 s and the decree after 4 s, and the run.log has no "Esc caught: pause menu" or "DSPauseMenu open". Before the fix, Esc ran the decree its full 45 s and opened the pause menu (verifier fail 2), so this run would have failed both the "under 25 s" check and the `no_log` check. `ds1_decree` (Enter) passes 7/7 in 15 s. `--prove ds1_intro`: OK (main 2/12 FAIL, this build 12/12 PASS). What players notice: Esc or any other key closes both opening films at once and leaves them at the menu or in the arena, with no pause menu.
 
 ## Verifier
 
