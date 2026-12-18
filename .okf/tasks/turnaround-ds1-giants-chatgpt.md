@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheets: DS1 giants and half-giants in ChatGPT'
 description: 'Gemini failed the acromegaly look on 01781 male giant, 02072 half-giant male and 02074 half-giant woman (ordinary muscular people every try); the user makes these three in ChatGPT instead, from work/chatgpt-giants/.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ Browser Gemini (`@dark_fantasy_sprite`) drew these as ordinary muscular people w
 
 ## Then (Claude)
 Match each result by eye, check it against the sprite and the acromegaly rule, copy it to `art/turnaround_sheets/` under the sheet task's file name, mark that task done with a result line, and mark this one done when all three are filed.
+
+## Result
+- Done (2026-12-18): the user made all three in ChatGPT (1672x941 PNG, saved as JPG); the user found them "MUCH better" than Gemini, and they show the acromegaly look (long faces, heavy jaws, huge hands and feet). Filed under the three sheet tasks.
