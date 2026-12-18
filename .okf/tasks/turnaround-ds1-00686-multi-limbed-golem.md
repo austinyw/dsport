@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00686/00687 multi-limbed multi-faced stone golem'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00686_*.png and 00687_*.png (multi-limbed, multi-faced stone golem) into art/turnaround_sheets/ds1_00686_multi_limbed_golem.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00686_multi_limbed_golem.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-05), 2688x1512, four views, checked against the sprite. One head with faces on the front and both sides, four arms, three legs; the back view shows the back of the head with no fourth face.

@@ -3,7 +3,7 @@ type: task
 title: 'Dialog portrait switching'
 description: 'Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker''s dialog uses several, not only the speaker''s main portrait.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/dialog-speaker-portraits.md]

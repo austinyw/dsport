@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00636 and 00637 rugs'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00636.png and 00637.png (two different rugs (separate sheets ds2_00636_rug.jpg and ds2_00637_rug.jpg)) into art/turnaround_sheets/ds2_00636_rug.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00636_rug.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-19), 2688x1512, four views, checked against the sprite. The striped rug is ds2_00637_rug.jpg, from the same batch.

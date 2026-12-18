@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 01691 red slaad'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/01691_0.png, 01691_1.png, 01691_2.png (red slaad) into art/turnaround_sheets/ds1_01691_red_slaad.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_01691_red_slaad.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-14), 2688x1512, four views, checked against the sprite. Third try, following the 5e slaad art the user chose (work/gemini-web/refs/01691_red_slaad_look.jpg), in red.

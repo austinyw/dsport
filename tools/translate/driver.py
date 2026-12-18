@@ -288,9 +288,10 @@ class Ctx:
         return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
-        """CRE resref for object `oid`, recorded so the build writes that CRE."""
+        """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
+        that lays it on the ground (actors.write_item_drops), never a creature that looks like the item."""
         self.creatures.add(oid)
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         """CRE resref of the helper creature for trap object `oid` (REQUEST 7), recorded so the build writes it
@@ -634,7 +635,7 @@ class _RecordCtx:
     def creature(self, oid):
         self.creatures.add(oid)
         self._log.append(('creature', oid, None))
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         self.creatures.add(oid)

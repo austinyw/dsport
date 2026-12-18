@@ -3,10 +3,10 @@ type: task
 title: 'Turnaround sheet: DS2 00598 male half-giant'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00598_*.png (male half-giant) into art/turnaround_sheets/ds2_00598_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
-depends_on: []
+depends_on: [turnaround-giants-chatgpt-2.md]
 touches: []
 verify_none: 'dev art turnaround sheet in art/turnaround_sheets/, not a game build input'
 tags: [art, gemini-only, turnaround, ds2]
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00598_creature.jpg` exists and passes visual inspection against `00598_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-giants-2), 1672x941, four views, checked against the sprite. The same half-giant as dso_20008_halfgiant_male (same sheet, per the user).

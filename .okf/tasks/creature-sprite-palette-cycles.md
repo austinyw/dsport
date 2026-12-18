@@ -3,7 +3,7 @@ type: task
 title: 'Palette cycles in DS1 creature sprites'
 description: 'DS1 creature BAMs (TYPE 21) cycle no palette range; check which creature frames use cycling colours (224-239, 240-248, 1-15) and whether that explains the region 07 capture.'
 status: draft
-task_state: proposed
+task_state: open
 parent: actor-sprite-region-cycles
 priority: 8
 size: M

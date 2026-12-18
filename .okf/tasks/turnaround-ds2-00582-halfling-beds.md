@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00582-00588 halfling beds'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00582.png through 00588.png (different halfling beds (inspect 00582..00588 and make one sheet per distinct bed)) into art/turnaround_sheets/ds2_00582_halfling_bed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00582_halfling_bed.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-18), 2688x1512, four views, checked against the sprite.

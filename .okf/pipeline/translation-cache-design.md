@@ -30,12 +30,12 @@ SHA-256 over a canonical encoding of every part below. Canonical: dicts and sets
 | Code | blob ids of `buildstamp.build_modules(('tools/translate/driver.py',))`, plus the cache module, Python's full version | any of the 30 files can change a result |
 | Game data | `game`; SHA-256 of GPLDATA.GFF, (SEG)OBJEX.GFF and DS2's RESOURCE.GFF | chunks, `scan_*` tables, `no_ojff`, `missile_fx` |
 | Records | SHA-256 of `item_records.json` and `monsters.json`; `item_types` when it is a list | `C.ITEMS`, `ITEM_NAMES`, `MINDS` |
-| Reference file | SHA-256 of `paths.REF/opends/.../requests.toml`, or "absent" | `actions._REQ` reads it at import for TODO texts; `ref/` is git-ignored, so **no build stamp sees it** |
 | Worker setup | the rest of `_init_worker`'s arguments: areas (name, crop), doors, scale, audio, sound prefix, toggle sets | computed from areas and art, so a change to `rgn2area.py` or `doors.py` output shows here |
 | Job | the whole queue item (chunk, offset, stack, gname, name, region, seed with `_facing`) and the effective region | the job itself |
 | Own state | `owner`; this dialog's `speakers` and `dialog_hosts`; `stores` | read while building, not logged |
 
-- The first six parts are the same for every job of a build: hash them once into a *build prefix*.
+- The first five parts are the same for every job of a build: hash them once into a *build prefix*.
+- Stage A reads nothing from the git-ignored `ref/`, which no build stamp sees: the REQUEST names (`actions._REQ`) are a table in the code since [stamp-requests-toml](/tasks/stamp-requests-toml.md). Keep it so.
 - Read the code hashes **before** importing the translator, as `buildstamp.snapshot()` does. A file edited mid-build must not be stored under its new hash.
 - Hash file contents, never mtimes or a commit id: worktrees and dirty trees are normal here.
 - Do not hash the whole `_snapshot(ctx)`. One new handler number would then miss every later dialog.
@@ -81,7 +81,7 @@ Required cases, DS1 and DS2, before `on` can be anyone's default:
 | warm, pool of 8 and `DS_JOBS=1` | same tree from both |
 | a change outside the closure (`bafbuild.py`) that renumbers handlers or strings | same tree as clean; failed validations rebuilt |
 | a change inside the closure (`core.py`) | zero hits |
-| one changed byte in each key part (data, records, `requests.toml`, an area crop, a seed) | zero hits for the jobs it covers |
+| one changed byte in each key part (data, records, an area crop, a seed) | zero hits for the jobs it covers |
 | a truncated and a bit-flipped entry | miss, same tree |
 | a build killed while writing; two worktrees writing at once | no bad entry, same trees |
 | a reverted change | hits again, same tree |
@@ -97,3 +97,22 @@ A throwaway probe ran a full DS1 Stage A with one worker process and built each 
 - **Failed validations** in this clean build: 21 of 1,457, among them `S028D6DB` (30 s) and `S021693A` (29 s), which are built twice today. Storing the validated rebuild as a variant saves that too.
 - **Cost**: 559 s of job time; the 10 slowest dialogs take 84% (`S02448AC` 97 s, `S024B5FA` 93 s, `S0244654` 91 s). Hits on those few matter more than the hit rate. They also bound the three drain waves.
 - **Value**: of main's 305 first-parent commits since 2026-12-03 that touch a Stage A module, 111 (36%) touch no file of the code closure and could hit fully. The other 194 miss everything; the most frequent are `core.py` (44), `actions.py` (38), `spells.py` (36), `dlgbuild.py` (27) and `items.py` (25). Splitting what the translator needs out of `spells.py` and `items.py` is the cheapest way to more hits.
+
+## Scripts: measured, not built (2026-12-17)
+
+[translation-script-cache](/tasks/translation-script-cache.md) measured what caching `InitBuilder` jobs (`build`, `build_handler`, calls) could save. A throwaway probe wrapped each job in a full serial Stage A (`DS_JOBS=1`, main 87bf9133) to time it and list the `Ctx` names it touched.
+
+| | DS1 | DS2 |
+|---|---|---|
+| Stage A wall time | 803 s | 4,343 s |
+| `translate_inits` (the `scripts` phase of `build_times.py`) | 607 s | 3,460 s |
+| dialog drains, all phases | 537 s | 3,926 s |
+| script jobs | 1,675 jobs, 146 s | 2,291 jobs, 286 s |
+| by kind | 32 inits 118 s, 1,413 handlers 27 s, 230 calls 2 s | 19 inits 65 s, 1,586 handlers 159 s, 686 calls 63 s |
+| slowest 10 / 50 jobs | 71% / 98% | 72% / 98% |
+| `units_baf` | 0.8 s | 1.1 s |
+
+- **The `scripts` phase is mostly dialogs.** About 3/4 of it (DS1) and over 9/10 (DS2) is `driver.drain` of the dialogs that handlers start, which the dialog job cache already covers. Script jobs themselves are 18% (DS1) and 7% (DS2) of Stage A.
+- **Fewer hits than dialogs.** The script closure (`build_modules` of `driver.py` plus `bafbuild.py`) is 39 files, against the dialog closure's 30. It adds `bafbuild.py`, `instances.py`, `actors.py`, `pregens.py`, `difficulty.py`, `dscombat.py`, `rearattack.py`, `exits.py` and `ds1_parsers.py`. Of main's 272 first-parent commits since 2026-12-03 that touch a Stage A module, 61 (22%) leave it alone, against 114 (42%) for the dialog closure; `bafbuild.py` alone is in 41. So the expected saving is about 0.22 x 146 s = 32 s per DS1 rebuild and 63 s per DS2 rebuild.
+- **What a job reads and writes**, beyond what a dialog job does: `script_dialog` (writes `queue`, `script_dialogs`, `requested`, `dialog_hosts`), `range_mirror` (writes `range_mirrors`; reads `creatures`, `templates` and the placements), `owner` and `_actor_ids` (written on every job), `missile_to` (DS2), `clock`, `sensed`, `transformed`, `click_host`, `usewith_first`, `allegiances` and `in_dialog`. Each must be a logged call with a checked return value, or a recorded read, as `dialogcache.Reads` does for dialogs.
+- **What is not a job.** `translate_inits` itself keeps a lot of loop state that decides how a handler is hosted (`area_hosted` and its redo, `via_host`, `pickup_done`, `fight_over_done`, `arm_blocks`). A cached result would replace only the `InitBuilder` call, whose inputs then include the `host`, `owner`, `gname` and `click_owner` the loop picked.

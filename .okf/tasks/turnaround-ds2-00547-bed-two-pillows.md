@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00547 bed with two pillows'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00547.png (bed with two pillows) into art/turnaround_sheets/ds2_00547_bed_two_pillows.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00547_bed_two_pillows.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-18), 2688x1512, four views, checked against the sprite.

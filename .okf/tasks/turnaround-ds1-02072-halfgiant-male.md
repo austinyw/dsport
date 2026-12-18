@@ -3,10 +3,10 @@ type: task
 title: 'Turnaround sheet: DS1 02072 half-giant male'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/02072_0.png, 02072_1.png, 02072_2.png (half-giant male) into art/turnaround_sheets/ds1_02072_halfgiant_male.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
-depends_on: []
+depends_on: [turnaround-ds1-giants-chatgpt.md]
 touches: []
 verify_none: 'dev art turnaround sheet in art/turnaround_sheets/, not a game build input'
 tags: [art, gemini-only, turnaround]
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_02072_halfgiant_male.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-giants, after Gemini failed the acromegaly look twice), 1672x941, four views, checked against the sprite.

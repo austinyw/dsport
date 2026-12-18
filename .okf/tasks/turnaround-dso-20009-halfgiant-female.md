@@ -3,10 +3,10 @@ type: task
 title: 'Turnaround sheet: DSO 20009 half-giant female'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20009.png (half-giant female (DSO race pose series 20000-20013)) into art/turnaround_sheets/dso_20009_halfgiant_female.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
-depends_on: []
+depends_on: [turnaround-giants-chatgpt-2.md]
 touches: []
 verify_none: 'dev art turnaround sheet in art/turnaround_sheets/, not a game build input'
 tags: [art, gemini-only, turnaround, dso]
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_20009_halfgiant_female.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-giants-2), 1672x941, four views, checked against the sprite.

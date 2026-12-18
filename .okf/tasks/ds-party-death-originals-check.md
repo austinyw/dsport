@@ -3,7 +3,7 @@ type: task
 title: 'Party death: what DS1/DS2 show when every PC dies (user play)'
 description: 'A user play of DS1 and DS2 (DOSBox) to see the originals'' game-over screen and text, and whether an all-unconscious party ends the game; the port''s rule and text are its own choice until then.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: ds-party-death-followup
 priority: 8
 size: S
@@ -31,3 +31,15 @@ The manuals state no game-over rule and show no death screen, so the port's "You
 
 ## Done when
 The "Game over" row says what the originals do (or the user keeps the port's choice), and the scenarios pass.
+
+## Capture finding (2026-12-18)
+
+User reports return to main menu and approves keeping Load and Main menu choices. Use the original picture if available. DS2 capture `E:/games/Dark Sun 2/capture/dsun_036.png` shows the blade and “YOUR PARTY HAS BEEN DEFEATED”. RESOURCE.GFF BMP 10004, frame 0 decoded upright, matches 27,179 of 27,300 palette indices at (68,24), 182 by 150. PAL 1000 matches all 52 used colours within 3 per channel. DS1 has its own 182 by 150 version at the same ID with a different palette. Extract from each install at build time. UI and tests still pending. The capture does not establish the all-unconscious rule.
+
+## Open questions (agent, 2026-12-17)
+Unattended worker session: nothing can be checked without the user's DOSBox play, so no code changed. For the user, in DS1 and in DS2:
+1. When every PC dies, what does the game show: a death screen (its text and choices), a cutscene, or does it go straight back to the main menu?
+2. When every PC is unconscious (0 to -9 HP) and nobody is left standing, does the game end at once, or does it go on (for example, until a PC bleeds out or an enemy finishes them)?
+3. Or: keep the port's choice ("Your party has perished." with Load game / Main menu / Exit game; ends only when every PC is dead).
+
+Hint from the DS2 exe, not a substitute for the play: REQUEST 19 GAME_OVER with b = 0 (a scripted death) takes a "death path" that tears the world down, copies DARKSAVE.GFF over DARKRUN.GFF and goes straight to the main menu with no screen of its own ([ds2-request-codes](/reference/ds2-request-codes.md), line 34). Whether an all-PC death in combat takes the same path is not decoded.

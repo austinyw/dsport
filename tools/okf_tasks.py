@@ -93,6 +93,19 @@ def yaml_issues(fm_text, first_line=2):
     return out
 
 
+def _int(fm, key, default):
+    """A whole-number field; a bad value counts as DEFAULT (load() lists it), so one task file cannot stop every start."""
+    v = _scalar(fm.get(key, ''))
+    return int(v) if v.isdigit() else default
+
+
+def int_issues(fm_text, first_line=2):
+    """(line number, message) for each priority / wait_runs that is not a whole number."""
+    return [(first_line + i, f'{k.group(1)}: {_scalar(k.group(2))!r} is not a whole number')
+            for i, line in enumerate(fm_text.splitlines())
+            if (k := re.match(r'^(priority|wait_runs):\s*(\S.*)$', line)) and not _scalar(k.group(2)).isdigit()]
+
+
 def load():
     tasks = {}
     for f in sorted(os.listdir(TASKS)):
@@ -112,15 +125,15 @@ def load():
         tags = _list(fm.get('tags', '[]'))
         tasks[slug] = {
             'slug': slug, 'title': _scalar(fm.get('title', slug)), 'desc': _scalar(fm.get('description', '')),
-            'state': _scalar(fm.get('task_state', 'open')), 'prio': int(_scalar(fm.get('priority', '2')) or 2),
+            'state': _scalar(fm.get('task_state', 'open')), 'prio': _int(fm, 'priority', 2),
             'size': _scalar(fm.get('size', 'M')),
             'deps': [os.path.basename(d)[:-3] for d in _list(fm.get('depends_on', '[]'))],
             'touches': _list(fm.get('touches', '[]')),
             'reads': _list(fm.get('reads', '[]')),
             'harness': _harness(tags), 'tags': tags, 'parent': par, 'at': at.group(1) if at else '',
-            'wait_runs': int(_scalar(fm.get('wait_runs', '0')) or 0),
+            'wait_runs': _int(fm, 'wait_runs', 0),
             'wait_since': _scalar(fm.get('wait_since', '')),
-            'yaml': yaml_issues(m.group(1)) if m else [],
+            'yaml': yaml_issues(m.group(1)) + int_issues(m.group(1)) if m else [],
         }
     return tasks
 
@@ -185,7 +198,7 @@ def check(tasks):
     errs += [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
     errs += [f'{s}: reads path {r} does not exist' for s, t in tasks.items() for r in t['reads']
              if not os.path.isfile(read_path(r)[0])]
-    errs += [f'.okf/tasks/{s}.md:{n}: frontmatter is not valid YAML: {msg}' for s, t in tasks.items()
+    errs += [f'.okf/tasks/{s}.md:{n}: bad frontmatter: {msg}' for s, t in tasks.items()
              for n, msg in t.get('yaml', ())]
     seen, stack = set(), set()
 
@@ -357,7 +370,9 @@ def selftest():
            if len(yaml_issues(line)) != want]
     if yaml_issues('a: 1\nb: x: y', 2) != [(3, 'b: plain value holds ": " (quote the value)')]:
         bad.append('line number')
-    print('okf_tasks selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(cases) + 1} checks)')
+    if int_issues("priority: high\nwait_runs: '3'\nsize: M") != [(2, "priority: 'high' is not a whole number")]:
+        bad.append('whole numbers')
+    print('okf_tasks selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(cases) + 2} checks)')
     return 1 if bad else 0
 
 
