@@ -1,0 +1,83 @@
+{
+  "name": "item_ground_drop",
+  "about": "An item a script makes away from the player lies on the ground (task ds2-item-clone-potion-delivery, actors.write_item_drops). The init of D1RG09 (MAS 9@0x000f) CLONEs the grapes 31018 at cell (39, 81) when GF245 and GF318 are set: the helper D1I31018 drops DI31018 there and goes, and Player1 opens the pile and takes them. Before, a creature that looked like grapes stood there and nothing could be taken. The bag of sand 1397 is looked for by name (DS97: Exists, Range), so its helper stays as an invisible place mark.",
+  "base_fails": {
+    "the helper is gone": "main creates the creature D1C31018 (script name DS31018), which stays",
+    "UNTIL timeout: PartyHasItem(\"DI31018\")": "main puts no item on the ground",
+    "the party picked up the grapes": "main puts no item on the ground",
+    "the bag of sand keeps a place mark": "main has no helper CRE D1I01397",
+    "\"step\": 7, \"msg\": \"py: RuntimeError: No current container! (at <string>:1)\"": "main puts no pile there, so the click opens no container"
+  },
+  "start": {
+    "area": "D1RG09",
+    "pos": [
+      1990,
+      3912
+    ],
+    "pre_globals": {
+      "GF747": 0,
+      "GF245": 1,
+      "GF339": 1,
+      "GF338": 1,
+      "GF317": 0,
+      "GF318": 1,
+      "GF493": 1
+    }
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "Global(\"DS_AREA\",\"GLOBAL\",1009)",
+      "timeout": 20000,
+      "label": "the area init ran"
+    },
+    {
+      "until": "Global(\"GF747\",\"GLOBAL\",1)",
+      "timeout": 10000,
+      "label": "its grapes branch ran"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "!Exists(\"DS31018\")",
+      "label": "the helper is gone"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI31018\")",
+      "label": "the grapes are not in the pack yet"
+    },
+    {
+      "shot": "grapes"
+    },
+    {
+      "click": [
+        1896,
+        3912
+      ],
+      "time": 4000
+    },
+    {
+      "py": "GemRB.ChangeContainerItem(0, 0, 1)",
+      "retry": 8000,
+      "time": 500
+    },
+    {
+      "until": "PartyHasItem(\"DI31018\")",
+      "timeout": 5000
+    },
+    {
+      "expect": "PartyHasItem(\"DI31018\")",
+      "label": "the party picked up the grapes"
+    },
+    {
+      "do": "CreateCreature(\"D1I01397\",[2040.3912],0)",
+      "who": 0,
+      "time": 1500
+    },
+    {
+      "expect": "Exists(\"DS1397\")",
+      "label": "the bag of sand keeps a place mark"
+    }
+  ]
+}

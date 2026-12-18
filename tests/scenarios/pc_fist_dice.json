@@ -1,0 +1,12 @@
+{
+  "name": "pc_fist_dice",
+  "about": "An unarmed human PC fights with FIST.ITM at 1d2, DS's default natural attack (the most common one in both games' monster records), not the demo's 1d4 (task pc-fist-1d2; tools/pregens.py write_fists). Reads the cached weapon's dice, which attacks roll (GetCombatDetails), and the fist slot's item.",
+  "base_fails": {"\"step\": 1, \"msg\": \"py: AssertionError: ('FIST', 10, 1, 4, 0)": "main's FIST.ITM is the demo's 1d4"},
+  "start":{"area": "D1RG02", "pos": [2611, 3080], "pre_globals": {"DS_AREA": 1042}, "party": [{"name": "Bare", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10]}]},
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import GemRB\nd = GemRB.GetCombatDetails(1, 0)\nf = GemRB.GetSlotItem(1, 0)['ItemResRef'].upper(), d['Slot'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'], d['DamageBonus']\nprint('unarmed', f)\nassert f[:4] == ('FIST', 10, 1, 2), f", "retry": 5000, "label": "the unarmed human PC's attack is FIST, 1d2"},
+    {"no_log": "Traceback", "label": "no script error"}
+  ]
+}

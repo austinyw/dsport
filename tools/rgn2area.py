@@ -422,8 +422,10 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                     if abs(oid) in actor_ids and x0 <= x < x1 and y0 <= y < y1]
     a.region = r
     a.crop = (x0, y0, x1, y1)
-    # DS1 palette cycling: the boot ranges and the region's RDAT ranges (sprites.region_cycles); DS2 arms none
-    a.cycles = list(sprites.BOOT_CYCLES) + sprites.region_cycles(game.resource, rid) if tag == 'D1' else []
+    # palette cycling: DS1's boot ranges and the region's RDAT ranges (sprites.region_cycles); DS2's boot
+    # ranges and its per-region slot 5 (sprites.ds2_cycles)
+    a.cycles = (list(sprites.BOOT_CYCLES) + sprites.region_cycles(game.resource, rid) if tag == 'D1'
+                else sprites.ds2_cycles(rid))
     add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr, r.gmap) for wname, grp, _cells in door_groups]
