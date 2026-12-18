@@ -39,6 +39,10 @@ def cre_name(oid):
     return f'D1C{oid:05d}'         # CRE of object `oid` (built by actors.ActorBuilder.build)
 
 
+def drop_name(oid):
+    return f'D1I{oid:05d}'         # CRE of the helper that lays a new item `oid` on the ground (actors.write_item_drops)
+
+
 def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
@@ -58,6 +62,11 @@ ITEM_NAMES = {}        # item object id -> its name (for reply texts)
 def item_res(oid):
     """Item object id -> its ITM resref (tools/items.py naming), or None if it is no converted item."""
     return f'DI{oid:05d}' if oid in ITEMS else None
+
+
+def made_name(oid):
+    """The CRE a script creates for a new object `oid` (CLONE/TRANSFORM)."""
+    return drop_name(oid) if oid in ITEMS else cre_name(oid)
 
 
 def unwrap(e):
