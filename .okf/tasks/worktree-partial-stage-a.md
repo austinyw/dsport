@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -61,7 +61,11 @@ The verifier passed every mechanism check (partial build, serial no-pool, gate r
 1. **Change this task's Done when** (recommended): drop the last line here; the post-merge measurement becomes [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md)'s own requirement (promote it once this merges). Then set `task_state: open` here and the next worker sets `done` with the Result as it is.
 2. **Merge without the verifier** by hand (`session.py finish worktree-partial-stage-a`), then let this task stay open until a later session adds the day's numbers to its Result.
 
-Tried: nothing more can be measured in this worktree; its own builds (DS1 region 27: 42.8 s / 44.9 s partial vs 1,088.6 s full median) are already in the Result. Note: `work/ds1/src` here holds the verifier's partial region-27 Stage A; a gate or finish rebuilds it with `ab --full`.
+Tried: nothing more can be measured in this worktree; its own builds (DS1 region 27: 42.8 s / 44.9 s partial vs 1,088.6 s full median) are already in the Result.
+
+Still open (2026-12-18, resumed session): no answer to the choice above was found (main's copy of this file and the worker logs have none). The `task_state: open` came from workers.py's automatic finish refusal (below), not from the user. Pick 1 or 2.
+
+About Finish refusal 1: after the needs-user session, workers.py gated (`receipts needed for no game`) and ran `finish` itself (a needs-user commit is merged without a verifier). Finish then found the DS1 receipt stale, most likely because main moved between the gate and finish. Its `--gate` retry runs main's workers.py, which predates this branch: it does not know the `PARTIAL BUILD` refusal and never rebuilds with `--full`, so on the verifier's partial region-27 DS1 src the retry could only fail. This bootstrap problem ends once this branch is merged. In this session `build_game.py ab --full` rebuilt DS1 in full (exit 0; Stage A waited 17.3 min for a pool slot, Stage B 65.0 s, 32 areas). Afterwards `buildstamp.stale(full=True)` is `None` for ds1 and ds2, and `receipt.check('main', <branch>, ...)` now reports no problem for ds1 or ds2.
 
 ## Finish
 
