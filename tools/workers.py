@@ -865,11 +865,13 @@ def run_task(wid, claude, task, model, budget, verifier=False, backend='claude',
             or ' '.join(l.strip() for l in text)[-400:]
         if label == 'INVALID-RESULT':
             tail = f'[{"; ".join(errors)[:300]}] {tail}'
+        if not tail.startswith('slug: '):           # worker_report.py takes the task from `: slug: <slug>`
+            tail = f'slug: {slug} | {tail}'
         log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
             f'{usage_text(res)}: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
-        log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
+        log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: slug: {slug} | see {out}')
     if label == 'PARKED':
         park(wid, slug)
     elif ok and label == 'DONE' and verifier:
