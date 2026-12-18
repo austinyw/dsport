@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 9293c165: **945** untranslated GPL sites (no change since 3a1e949c); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at b9ea4c29: **3517** untranslated GPL sites (-3 since 764d0c23); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1324 of 1830 tasks done (+16 done, +10 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1325 of 1830 tasks done (+17 done, +10 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -419,7 +419,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art 3D: gear models for the pick, Wyvern Hook, Striker, gloves and broken weapons](items3d-missing-gear-models.md) - These weapons have no model of their own, so they keep the small DS sprite and, in hand, borrow an axe or mace or show nothing. (P9, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
 * [Before release: refactor the translated scripts to be smaller](translated-scripts-shrink.md) - Go through the BAF/BCS and dialogs the translator emits for DS1 and DS2 and make them smaller (fewer repeated blocks, shared helpers, tighter conditions) without changing behaviour. One of the last optimisations before release. (P9, L)
-* [Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer](portraits-ship-painted.md) - Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art. (P10, S)
 
 ## Blocked (waiting on another task or on worker runs)
 
@@ -1779,6 +1778,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS)
 * [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
 * [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
+* [Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer](portraits-ship-painted.md) - Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art. (P10, S)
 
 ## Rejected
 
