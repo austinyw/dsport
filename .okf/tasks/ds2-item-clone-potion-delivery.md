@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Xarax hands over creatures instead of the ordered potions (CLONE of an item, GPL 229)'
 description: 'GPL 229 delivers a finished order by CLONEing the potion item at the speaker and GIVEing it; the port writes CreateCreatureObjectOffset("D1C31930",..), so a paid order puts no potion in the inventory.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 parent: gap-cond-money-batch-multiply
@@ -38,3 +38,9 @@ A batch costs up to 180,000 and the player gets nothing for it.
 
 ## Done when
 A DS2 scenario collects a finished order (GN112 = 1, GN113 = 0, GF506 = 1) and finds the potions in the inventory, and no `CreateCreature` of a carryable item is left in the built dialogs.
+
+## Finish
+
+### Finish refusal 1 (2026-12-17)
+
+Reason: REFUSED conflict tools/build_game.py ds2-item-clone-potion-delivery: merge conflict in tools/build_game.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging tools/actors.py Auto-merging tools/build_game.py CONFLICT (content): Merge conflict in tools/build_game.py Automatic merge failed; fix conflicts and then commit the result.
