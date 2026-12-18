@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at e1d19083: **3520** untranslated GPL sites (no change since 27f444fe); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1308 of 1820 tasks done (+142 done, +29 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1308 of 1821 tasks done (+142 done, +30 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -413,7 +413,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art 3D: the plants D1RG02's render leaves out](area3d-pilot-plants.md) - The pilot render places only cacti (138, found by colour) and boulders; D1RG02's other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout. (P8, M)
 * [Palette cycles in DS1 creature sprites](creature-sprite-palette-cycles.md) - DS1 creature BAMs (TYPE 21) cycle no palette range; check which creature frames use cycling colours (224-239, 240-248, 1-15) and whether that explains the region 07 capture. (P8, M)
 * [Dagolar killed by the Device of Tectuktitlay counts as dead](dagolar-device-death-var.md) - When the Device of Tectuktitlay dissolves Dagolar (DestroySelf), set his death var too, so the Draj rumours and any later check see him dead. (P8, S)
-* [Decode the DS1 carry-check sum and the +0x0e word](ds1-carry-sum-decode.md) - Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight. (P8, S)
 * [DS2 AI: an aim rule for any-side buffs (Haste), if a creature should cast them](ds2-ai-any-side-buff-aim.md) - The DSCOMBAT AI never casts an any-side buff (shape O, DS2 Haste 30): DSUN.EXE weighs it 0 and its 480 px circle is wider than a creature's sight. If new content (adventure series) gives a creature Haste to use, it needs a real aim rule, e.g. cast at an ally with no enemy within Range 30 of it. (P8, S)
 * [DS2: Anti Magic Shell and Disjunction (condition 4)](ds2-anti-magic-shell.md) - Port DS2 spells 69 Anti Magic Shell and 108 Mordenkainen's Disjunction (effect byte 4, condition 4), with DSUN's rule that a shelled attacker loses its weapon enchantment to-hit and either side shelled loses the damage enchantment. (P8, M)
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
@@ -452,9 +451,17 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GemRB: a click on a small creature standing on its tile edge selects nobody](upstream-isover-tile-edge-submit.md) - The user pushes pr-isover-tile-edge and opens the issue and PR prepared by upstream-isover-tile-edge; a short session records the links. (P5, XS)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
 * [Party death: what DS1/DS2 show when every PC dies (user play)](ds-party-death-originals-check.md) - A user play of DS1 and DS2 (DOSBox) to see the originals' game-over screen and text, and whether an all-unconscious party ends the game; the port's rule and text are its own choice until then. (P8, S)
+* [Decode the DS1 carry-check sum and the +0x0e word](ds1-carry-sum-decode.md) - Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight. (P8, S)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Remove the DS1 weight refusal to match the shipped DSUN.EXE (if the user chooses)](ds1-carry-refusal-drop.md) - DS1 computes its "Too heavy a load to carry" load as min(weights) - body weight, which is never positive, so it never refuses an item; drop DSCarry.py's refusal if the user wants the port to match. (P7, S, from ds1-carry-sum-decode)
 
 ## Done
 
