@@ -1,0 +1,51 @@
+{
+  "name": "ds2_missile_item_effects",
+  "game": "ds2",
+  "about": "DS2 missile weapons whose record quantity is an effect id (task missile-item-effect-ids, tools/items.py WEAPON_EFFECTS): DSUN.EXE (file 0x5D20D) casts item word +0x10 minus 1 at the creature hit, level 6, after every hit. Player1 throws at a hostile Draxan (D1C00208, a person) made immune to physical damage (resist 100), easy to hit (AC 20), bad at saves and given 999 HP, so any HP it loses is the effect's: +1 Chatchka DI31213 (Focus Heat, word +0x10 = 175; its quantity 199 is not what the exe reads) and Javelin lightning DI30023 (Lightning Bolt, 33) each take HP; the Net DI00708 (Hold Person, 137; no damage dice, so before this it had no ability and could not be thrown) holds it.",
+  "base_fails": {
+    "Focus Heat: the Draxan lost no HP": "main's +1 Chatchka has no on-hit effect, so the physically immune Draxan keeps its 999 HP",
+    "Lightning Bolt: the Draxan lost no HP": "main's Javelin lightning has no on-hit effect",
+    "the Net has a thrown ability": "main's Net has no ability header (no damage dice)"
+  },
+  "timeout": 150,
+  "steps": [
+    {"wait": 500},
+    {
+      "py": "import builtins\nfrom ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nbuiltins.wslot = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\ndef arm(res):\n    if GemRB.GetSlotItem(1, builtins.wslot):\n        GemRB.RemoveItem(1, builtins.wslot)\n    GemRB.CreateItem(1, res, builtins.wslot, 1)\n    GemRB.SetEquippedQuickSlot(1, 0)\nbuiltins.arm = arm\narm('DI31213')\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00208\",Player1,[120.0])')",
+      "time": 800,
+      "label": "Player1 holds the +1 Chatchka (DI31213); party 999 HP; a hostile Draxan spawns"
+    },
+    {
+      "py": "import builtins, DSHarness\nfrom ie_stats import *\ngid = DSHarness.SpeakerID('DS208')\nassert gid, 'Draxan not found'\nbuiltins.drax = gid\nfor st, v in ((IE_RESISTSLASHING, 100), (IE_RESISTCRUSHING, 100), (IE_RESISTPIERCING, 100), (IE_RESISTMISSILE, 100), (IE_ARMORCLASS, 20), (IE_SAVEVSSPELL, 25), (IE_MAXHITPOINTS, 999), (IE_HITPOINTS, 999)):\n    GemRB.SetPlayerStat(gid, st, v)",
+      "label": "the Draxan: immune to physical damage, AC 20, save vs spell 25, 999 HP"
+    },
+    {"do": "Attack(\"DS208\")", "who": 1},
+    {"wait": 9000},
+    {"do": "ClearActions(Myself)", "who": 1},
+    {
+      "py": "import builtins\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(builtins.drax, IE_HITPOINTS)\nprint('[ds2_missile_item_effects] Focus Heat: Draxan HP 999 ->', hp)\nassert hp < 999, 'Focus Heat: the Draxan lost no HP'\nGemRB.SetPlayerStat(builtins.drax, IE_HITPOINTS, 999)\nbuiltins.arm('DI30023')",
+      "time": 500,
+      "label": "the +1 Chatchka's Focus Heat burned the Draxan; Player1 takes the Javelin lightning (DI30023)"
+    },
+    {"do": "Attack(\"DS208\")", "who": 1},
+    {"wait": 9000},
+    {"do": "ClearActions(Myself)", "who": 1},
+    {
+      "py": "import builtins\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(builtins.drax, IE_HITPOINTS)\nprint('[ds2_missile_item_effects] Lightning Bolt: Draxan HP 999 ->', hp)\nassert hp < 999, 'Lightning Bolt: the Draxan lost no HP'\nbuiltins.arm('DI00708')",
+      "time": 500,
+      "label": "the Javelin's Lightning Bolt struck the Draxan; Player1 takes the Net (DI00708)"
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nb = open(os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override', 'DI00708.ITM'), 'rb').read()\nn = struct.unpack_from('<H', b, 0x68)[0]\nkind = b[struct.unpack_from('<I', b, 0x64)[0]] if n else None\nprint('[ds2_missile_item_effects] Net headers', n, 'kind', kind)\nassert n == 1 and kind == 2, 'the Net has a thrown ability'",
+      "label": "the Net has a thrown ability"
+    },
+    {"do": "Attack(\"DS208\")", "who": 1},
+    {"wait": 9000},
+    {"do": "ClearActions(Myself)", "who": 1},
+    {
+      "py": "import builtins\nfrom ie_stats import *\nst = GemRB.GetPlayerStat(builtins.drax, IE_STATE_ID)\nprint('[ds2_missile_item_effects] Net: Draxan state 0x%x' % st)\nassert st & 0x20, 'Hold Person: the Draxan is not held'",
+      "label": "the Net's Hold Person holds the Draxan (STATE_HELPLESS)"
+    },
+    {"combat": {"target": "Draxan", "min_count": 3}, "label": "Player1 threw at the Draxan"}
+  ]
+}
