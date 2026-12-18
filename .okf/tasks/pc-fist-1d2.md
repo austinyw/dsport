@@ -3,12 +3,13 @@ type: task
 title: 'A PC''s plain fist does 1d2, as in DS, not the demo''s 1d4'
 description: 'The port''s FIST.ITM is the GemRB demo''s (1d4 crushing); DS''s natural attack of an ordinary character is 1d2. Write FIST.ITM with DS''s dice in both builds.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: psionics-fist-stat-route
 priority: 6
 size: S
 depends_on: []
 touches: [tools/pregens.py, tests/scenarios]
+verify: [pc_fist_dice, psionics_natural_attack_dice]
 tags: [ds1, ds2, combat, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
