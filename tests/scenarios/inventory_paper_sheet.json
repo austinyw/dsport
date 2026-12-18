@@ -1,6 +1,6 @@
 {
   "name": "inventory_paper_sheet",
-  "about": "Inventory paper sheet (task inventory-paper-sheet), DS1. DS2 draws the inventory figure on a cream paper sheet (captures 011-015). The inventory is opened as a player does (GUIINV.OpenInventoryWindow); the paper doll button (control 50) has the background DSINVPAP, a paper sheet its size assembled from the DSPAP pieces (tools/dialogui.py), grown from 126x160 to the dark square round it (188x199) and drawn under the doll animation. The shot shows it.",
+  "about": "Inventory paper sheet (task inventory-paper-sheet), DS1. DS2 draws the inventory figure on a cream paper sheet (captures 011-015). The inventory is opened as a player does (GUIINV.OpenInventoryWindow); the paper doll button (control 50) has the background DSINVPAP, a paper sheet its size assembled from the DSPAP pieces (tools/dialogui.py), grown from 126x160 to the dark square round it (188x199), drawn under the doll animation and moved behind the other controls, so the legs slot at its bottom stays visible. The shot shows both.",
   "start": {
     "area": "D1RG0F",
     "pos": [
