@@ -380,6 +380,20 @@ def HasMenuSteps():
 		return False
 
 
+def WantsIntro():
+	"""Start.py: does the scenario play the start menu's intro movie (pre_globals DSSHOWINTRO, as TextScreen.py's)?
+	No game is loaded at the menu, so the scenario file is asked."""
+	return S.get("phase") == "menu" and bool(S["sc"].get("start", {}).get("pre_globals", {}).get("DSSHOWINTRO"))
+
+
+def MovieStarts(name):
+	"""TextScreen.PlayMovie: a movie blocks the game, our timer too, so the scenario's "movies": {name: [{"shot": ..},
+	{"key": ..}]} go to the driver beforehand; each waits its "delay" ms after the one before (harness.py runs such a scenario with window input)."""
+	for ev in S.get("sc", {}).get("movies", {}).get(name, []):
+		kind = "shot" if "shot" in ev else "key"
+		Emit(kind, delay=ev.get("delay", 300), **({"name": ev["shot"]} if kind == "shot" else {"key": ev["key"]}))
+
+
 def StartMenu():
 	"""Run scenario menu_steps on the Start / CharGen screens before Game.EnterGame(). Back on the start
 	menu after a "to_menu" step: run the scenario's return_steps instead (e.g. load the save); the in-game

@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00780 human man'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00780_*.png (human man) into art/turnaround_sheets/ds2_00780_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00780_creature.jpg` exists and passes visual inspection against `00780_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-21), 1672x941, four views, checked against the sprite. ChatGPT gave him pointed elf ears (he is human); accepted by the user.
