@@ -39,6 +39,10 @@ def cre_name(oid):
     return f'D1C{oid:05d}'         # CRE of object `oid` (built by actors.ActorBuilder.build)
 
 
+def drop_name(oid):
+    return f'D1I{oid:05d}'         # CRE of the helper that lays a new item `oid` on the ground (actors.write_item_drops)
+
+
 def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
@@ -58,6 +62,11 @@ ITEM_NAMES = {}        # item object id -> its name (for reply texts)
 def item_res(oid):
     """Item object id -> its ITM resref (tools/items.py naming), or None if it is no converted item."""
     return f'DI{oid:05d}' if oid in ITEMS else None
+
+
+def made_name(oid):
+    """The CRE a script creates for a new object `oid` (CLONE/TRANSFORM)."""
+    return drop_name(oid) if oid in ITEMS else cre_name(oid)
 
 
 def unwrap(e):
@@ -1239,6 +1248,14 @@ def _arith_only(e):
     return all(_arith_only(x) for x in items[::2]) and all(o in ('+', '-', '*', '/') for o in items[1::2])
 
 
+def batch_factor(ins, chunk):
+    # GPL 229 selects a fresh unit price before each optional batch. Only this
+    # audited site is one-shot: a multiplier in a loop needs a closure instead.
+    if chunk == 229 and ins.name == 'LONG*=' and ins.addr == 0x1511 and \
+            ins.args[0][:3] == ('var', 'lbignum', 0) and unwrap(ins.args[1]) == ('num', 5):
+        return 5
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
@@ -1250,6 +1267,7 @@ def scan_var_values(gpldata, field_types):
     value of u (task gap-cond-money-runtime-var)."""
     import gplir
     seen, bad, steps, derived = {}, set(), {}, {}
+    batches = {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1274,6 +1292,8 @@ def scan_var_values(gpldata, field_types):
                         derived.setdefault(k, []).append((v, srcs.pop(), cid))
                     else:
                         bad.add(k)
+                elif factor := batch_factor(ins, cid):
+                    batches[var_key(t, cid)] = factor
                 elif ins.name.endswith('='):
                     st = _guarded_step(ins_list, i, t)
                     if st:
@@ -1282,6 +1302,11 @@ def scan_var_values(gpldata, field_types):
                         bad.add(var_key(t, cid))
     # SET(v, expr of one variable u) (DS2 GPL 230@0x1624 price = lnum[5] * 6000): v also holds expr at every
     # value of u, once u's own set is final (u has no derived SETs or steps of its own left to resolve)
+    for k, factor in batches.items():
+        if k in derived or k in steps or k not in seen:
+            bad.add(k)
+        else:
+            seen[k].update({x * factor for x in seen[k]})
     pending = set(derived)
     while pending:
         ready = [k for k in pending if all(u not in pending and u not in steps and u not in bad and u in seen

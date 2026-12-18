@@ -27,13 +27,13 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
-from translate.core import cre_name, effect_name, missile_name
+from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots
+import paths, buildlock, buildslots, diskspace, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
@@ -53,67 +53,43 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
-# Free-commit cap (build-pool-commit-cap): each pool worker peaks at about WORKER_PEAK_GB of commit (DS2
-# workers measured 0.8 GB at start, 1.2-2.1 GB in the dialog drains, 2026-12-11), and COMMIT_RESERVE_GB
-# stays free for harness gemrb.exe runs (commit exhaustion kills them with 0xC0000409).
-WORKER_PEAK_GB = 2.0
-COMMIT_RESERVE_GB = 16
 
 
-def free_commit_gb():
-    """Free commit memory (GlobalMemoryStatusEx ullAvailPageFile) in GB, or None off Windows."""
-    if os.name != 'nt':
-        return None
-    import ctypes
-
-    class MEMORYSTATUSEX(ctypes.Structure):
-        _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + [
-            (n, ctypes.c_ulonglong) for n in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile',
-                                              'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
-                                              'ullAvailExtendedVirtual')]
-    st = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-        return None
-    return st.ullAvailPageFile / 2**30
-
-
-def pool_workers(free_gb=None):
-    """Workers for a Stage A pool, read when the pool opens: BUILD_WORKERS, lowered so that the workers'
-    peak commit plus COMMIT_RESERVE_GB fits in the free commit. DS_JOBS overrides (no memory cap)."""
-    if 'DS_JOBS' in os.environ:
-        return BUILD_WORKERS
-    if free_gb is None:
-        free_gb = free_commit_gb()
+def pool_workers(free_gb):
+    """Workers for a pool with free_gb of commit memory available (None: unknown): BUILD_WORKERS, lowered so that
+    the workers' peak commit plus the reserve for harness runs fits (build-pool-commit-cap, tools/resources.py)."""
     if free_gb is None:
         return BUILD_WORKERS
-    n = max(1, min(BUILD_WORKERS, int((free_gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
-    if n < BUILD_WORKERS:
-        print(f'build pool: {n} workers, not {BUILD_WORKERS} ({free_gb:.1f} GB commit free, '
-              f'{COMMIT_RESERVE_GB} GB reserved, {WORKER_PEAK_GB} GB per worker)', flush=True)
-    return n
+    return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
 
 
 @contextlib.contextmanager
 def build_pool(what, make):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
-    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) while the pool is open; a serial
-    run (one worker after the commit cap, or no slot in time) holds none. DS_JOBS skips the slots, as it skips
-    the commit cap."""
+    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
+    (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
+    commit cap, or no slot in time) holds neither. DS_JOBS skips both."""
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
     t0 = time.perf_counter()
     hs, i = buildslots.take(what) if gated else ([], -1)
-    waited = time.perf_counter() - t0
-    workers = pool_workers() if i is not None else 1
-    buildslots.pool_opened(workers, waited)
-    if workers <= 1 and i not in (None, -1):
-        buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
-        hs, i = [], -1
     try:
+        workers = (1 if i is None else resources.reserve_pool(what, pool_workers) if gated else BUILD_WORKERS)
+        if gated and i is not None and workers < BUILD_WORKERS:
+            print(f'build pool ({what}): {workers} workers, not {BUILD_WORKERS}: commit memory is short '
+                  '(tools/resources.py)', flush=True)
+        buildslots.pool_opened(workers, time.perf_counter() - t0)
+        if workers <= 1 and i not in (None, -1):
+            buildslots.give(hs, i, what, 'cap')        # serial: leave the slot to a build that can use it
+            hs, i = [], -1
         with (make(workers) if workers > 1 else contextlib.nullcontext()) as pool:
             yield pool
     finally:
+        resources.release_pool()
         if hs:
             buildslots.give(hs, i, what)
+
+
+
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
@@ -180,13 +156,12 @@ def read_kv(path):
 
 
 @exclusive
+@diskspace.stage_a(paths.DS1)
 def extract(regions=None):
     """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
     build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
     buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art')
-    src = SRCDIR + '.next'
-    if os.path.isdir(src):
-        shutil.rmtree(src)
+    src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
     binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
     os.makedirs(bino)
@@ -350,7 +325,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
-            for oid in sorted(ctx.creatures):
+            made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
@@ -358,12 +334,16 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
-            print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            else:              # DS2's Dustdevil 133
+                ab.build(spells.DS2_DUST_DEVIL)
+            n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
+            print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
+            print(f'  {len(ctx.creatures) - n} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
             print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
             if ab.pal_clash:
-                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
+                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes or cycling ranges keep the first region\'s')
             print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
             buildslots.phase('stores-journal')
             # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
@@ -474,16 +454,16 @@ def refresh_rules():
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
     dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
-    tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
+    Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
         sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
-    changed = buildstamp._diff(stamp['files'], SOURCES['files'], 'tools/')
+    changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'tools changed besides rules.py since Stage A: {", ".join(other)}: run build_game.py ab')
+        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
         sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
     bino = os.path.join(SRCDIR, 'bin', 'override')
@@ -530,17 +510,22 @@ def swap_dir(new, dest, tries=20):
 
 
 def merge_patches(lay):
-    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count."""
+    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count.
+    merged hard-links src (diskspace.link_or_copy; as a copy it took 2.8 GB per worktree for both games): Stage B only
+    reads it, and a file edited there changes src too, so hand edits belong in lay.patches."""
     if os.path.isdir(lay.merged):
         shutil.rmtree(lay.merged)
-    shutil.copytree(lay.src, lay.merged)
+    shutil.copytree(lay.src, lay.merged, copy_function=diskspace.link_or_copy)
     n = 0
     if os.path.isdir(lay.patches):
         for root, _, files in os.walk(lay.patches):
             for f in files:
                 rel = os.path.relpath(os.path.join(root, f), lay.patches)
-                os.makedirs(os.path.dirname(os.path.join(lay.merged, rel)), exist_ok=True)
-                shutil.copy2(os.path.join(root, f), os.path.join(lay.merged, rel)); n += 1
+                dst = os.path.join(lay.merged, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.exists(dst):
+                    os.remove(dst)                        # the link: copying over it would write into src
+                shutil.copy2(os.path.join(root, f), dst); n += 1
     return n
 
 
@@ -637,6 +622,7 @@ def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    diskspace.before_build(lay, 'b')                      # before anything of the previous game goes
     buildslots.stage_start(lay.name, 'B', 'merge')
     buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
@@ -843,6 +829,7 @@ def pack_area_art(names, lay, pool=None):
 
 @exclusive
 def main(regions=None):
+    diskspace.before_build(paths.DS1, 'ab')
     extract(regions)
     compile_game()
 
@@ -870,6 +857,8 @@ def write_cfgs(lay):
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    if lay.name == 'ds2':          # a DS2 new game can take a DS1 save's party (DSImportParty.py reads these)
+        text += f'DS1GamePath={paths.DS1.game}\nDS1SavePath={paths.DS1.saves}\n'
     # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
     # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
@@ -892,6 +881,8 @@ if __name__ == '__main__':
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
         sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' in stage and 'b' in stage:
+            diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             extract()
         if 'r' in stage:

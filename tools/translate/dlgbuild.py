@@ -926,6 +926,9 @@ class DialogBuilder:
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
+            acts = A.runtime_copy(ins, env, chunk)
+            if acts is not None:                      # v = u * k at run time (GPL 229 order)
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
