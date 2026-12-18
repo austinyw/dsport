@@ -324,6 +324,40 @@ def describe(found):
     return '; '.join(f'{s} ({", ".join(shared)})' for s, shared in found.items())
 
 
+# claim-conflict-metrics: claim overlap events for tools/conflict_report.py, one line each in the main checkout's
+# work/worker-logs/claims.log: `<date> <time> <KIND> <slug> <other> <path,path>`. BLOCKED: a ready task refused for
+# files HOLDER holds (seen by every start, dry runs too: workers poll with them; the same line at most once per
+# BLOCKED_EVERY_MIN, so the report adds up the gaps between sightings). SHARED: a claim made sharing files with a
+# holder. GATE-MERGED / GATE-CONFLICT: the gate merged a moved main into the branch (other = `main`, paths = the
+# conflicting files or `-`).
+CLAIMS_LOG = os.path.join(paths.MAIN, 'work', 'worker-logs', 'claims.log')
+BLOCKED_EVERY_MIN = 5
+
+
+def log_claim_event(kind, slug, found, now=None):
+    """Append one claims.log line per holder in FOUND ({holder: [paths]}); never fails the caller."""
+    now = now or time.time()
+    lines = [f'{kind} {slug} {other} {",".join(p) or "-"}' for other, p in found.items()]
+    try:
+        os.makedirs(os.path.dirname(CLAIMS_LOG), exist_ok=True)
+        recent = set()
+        if kind == 'BLOCKED' and os.path.exists(CLAIMS_LOG):
+            with open(CLAIMS_LOG, 'rb') as f:
+                f.seek(max(0, os.path.getsize(CLAIMS_LOG) - 32768))
+                for old in f.read().decode('utf-8', 'replace').splitlines():
+                    try:
+                        at = time.mktime(time.strptime(old[:19], '%Y-%m-%d %H:%M:%S'))
+                    except ValueError:
+                        continue
+                    if now - at < BLOCKED_EVERY_MIN * 60:
+                        recent.add(old[20:])
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now))
+        with open(CLAIMS_LOG, 'a', encoding='utf-8') as f:
+            f.writelines(f'{stamp} {x}\n' for x in lines if x not in recent)
+    except OSError:
+        pass
+
+
 def need_main():
     if _is_wsl():
         sys.exit('on WSL, run mutating session.py commands with Windows Python so git worktrees and claims keep '
@@ -496,6 +530,7 @@ def _start(args):
                 shared = conflicts(claims, t['touches'])
                 found = blocking(shared, tasks, slug)
                 if found:
+                    log_claim_event('BLOCKED', slug, found)
                     sys.exit(f'{slug} touches files held by: {describe(found)}')
                 if not fit(slug):
                     sys.exit(f'{slug} fails the worker preflight')
@@ -503,6 +538,9 @@ def _start(args):
                 todo = [(t, conflicts(claims, t['touches'])) for t in okf_tasks.ready(tasks)
                         if t['slug'] not in claims and mine(t['slug'])]
                 todo = [(t, both, blocking(both, tasks, t['slug'])) for t, both in todo]
+                for t, _, found in todo:
+                    if found:
+                        log_claim_event('BLOCKED', t['slug'], found)
                 # a task sharing no file first among the same priority: workers spread out when they can
                 free = sorted((t for t, both, found in todo if not found),
                               key=lambda t: (t['prio'], bool(conflicts(claims, t['touches']))))
@@ -563,6 +601,7 @@ def _start(args):
             save(claims)
     print(f'CLAIMED {slug}' + (f': {tasks[slug]["title"]}' if slug in tasks else ' (new task: write its file)'))
     print_shared(shared)
+    log_claim_event('SHARED', slug, shared)
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
     print_build_need(touches, slug in tasks)
@@ -749,6 +788,7 @@ def merge_main_for_gate(slug, cwd=None):
                  'branch before it runs; --no-merge skips that)')
     note, bad = reconcile(cwd, slug, 'main', why='before its gate', wip=False)
     print(f'GATE {slug}: {note}', flush=True)
+    log_claim_event('GATE-CONFLICT' if bad else 'GATE-MERGED', slug, {'main': list(bad)})
     if bad:
         print(f'RECONCILE FIRST: in the worktree run `git merge main`, resolve {", ".join(bad)}, commit, '
               f'then run the gate again', flush=True)
@@ -1450,8 +1490,27 @@ def patch_env(run):
     return patch.dict(os.environ, {worker_run.ENV: run})
 
 
+def claims_log_checks():
+    """log_claim_event: a line per holder, BLOCKED repeated only after BLOCKED_EVERY_MIN, SHARED always: [(name, ok)]."""
+    t0 = time.mktime((2026, 12, 18, 10, 0, 0, 0, 0, -1))
+    log_claim_event('BLOCKED', 'a', {'h': ['x.py', 'y.py'], 'g': ['z.py']}, t0)
+    log_claim_event('BLOCKED', 'a', {'h': ['x.py', 'y.py']}, t0 + 60)
+    log_claim_event('BLOCKED', 'a', {'h': ['x.py', 'y.py']}, t0 + 6 * 60)
+    log_claim_event('SHARED', 'b', {'h': ['x.py']}, t0 + 7 * 60)
+    log_claim_event('SHARED', 'b', {'h': ['x.py']}, t0 + 7 * 60)
+    log_claim_event('GATE-MERGED', 'b', {'main': []}, t0 + 8 * 60)
+    got = open(CLAIMS_LOG, encoding='utf-8').read().splitlines()
+    want = ['2026-12-18 10:00:00 BLOCKED a h x.py,y.py', '2026-12-18 10:00:00 BLOCKED a g z.py',
+            '2026-12-18 10:06:00 BLOCKED a h x.py,y.py', '2026-12-18 10:07:00 SHARED b h x.py',
+            '2026-12-18 10:07:00 SHARED b h x.py', '2026-12-18 10:08:00 GATE-MERGED b main -']
+    return [('claims.log: BLOCKED throttled, SHARED and GATE lines written', got == want)]
+
+
 def selftest():
     from unittest.mock import patch
+    import tempfile
+    global CLAIMS_LOG
+    CLAIMS_LOG = os.path.join(tempfile.mkdtemp(), 'claims.log')     # start() and gates below never touch the real one
     fails = []
     with patch.dict(os.environ, {'CODEX_THREAD_ID': 'test'}, clear=True):
         if agent({}) != 'codex' or agent({'--agent': 'gemini'}) != 'gemini':
@@ -1478,7 +1537,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
