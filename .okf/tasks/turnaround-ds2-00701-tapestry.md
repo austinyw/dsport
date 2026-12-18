@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00701 tapestry'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00701.png (tapestry) into art/turnaround_sheets/ds2_00701_tapestry.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00701_tapestry.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/gemini-web/batch-20), 1672x941, four views, checked against the sprite. ChatGPT wove a tree into the centre, where the sprite has only a faint swirl.
