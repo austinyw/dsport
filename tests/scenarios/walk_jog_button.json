@@ -6,6 +6,12 @@
     "pos": [3012, 4150],
     "pre_globals": {"DS_AREA": 1042}
   },
+  "base_fails": {
+    "the column has the run button": "main's menu column has 8 buttons and no run button",
+    "'run' is not in list": "main's DSMenuButtons has no 'run' key",
+    "no control 8 in DSMENU": "main's column has no 9th button to press",
+    "end: press failed": "the scenario stops at that press on main"
+  },
   "watch": ["TK2014"],
   "timeout": 60,
   "steps": [
