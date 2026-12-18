@@ -3,7 +3,7 @@ type: task
 title: 'DS2: Cursed and Slowed to-hit penalties as the exe has them'
 description: 'DS2.EXE''s to-hit function gives a Cursed attacker -1 and a Slowed one -4; the port gives -2 (Heat Exhaustion) and -4 (Bestow Curse) for Cursed and only GemRB''s slow for Slowed.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-level2-4-priest-spell-effects
 priority: 7
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Installer: Dark Sun icon on the macOS .command launcher'
 description: 'Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-shortcut-icon
 priority: 8
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: the DS1 wizard spells DS2 shares but does not build yet'
 description: 'An imported DS1 preserver loses known spells DS2 has (Color Spray, Enlarge, Shield, ...) because the DS2 build writes no SPL for them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-import-ds1-party
 priority: 6
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Time script-started dialogs apart from scripts in build_times.py'
 description: 'The Stage A "scripts" phase includes the dialog drains that translate_inits runs; give them their own phase so the timing report shows where the time goes.'
 status: draft
-task_state: proposed
+task_state: open
 parent: translation-script-cache
 priority: 3
 size: S

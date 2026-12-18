@@ -3,7 +3,7 @@ type: task
 title: 'Changing the disk space check should not ask for a full Stage A'
 description: 'tools/diskspace.py never shapes a build''s output, but it counts as a Stage A input, so any edit to it costs a full rebuild of both games.'
 status: draft
-task_state: proposed
+task_state: open
 parent: build-disk-space-preflight
 priority: 4
 size: S
