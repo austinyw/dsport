@@ -542,12 +542,12 @@ class ActorBuilder:
 
     def build(self, oid, pal=None, cycles=None):
         """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
-        cycles: that region's palette-cycling ranges (area.cycles; None: DS1's boot ranges, DS2 none)."""
+        cycles: that region's palette-cycling ranges (area.cycles; None: the game's boot ranges)."""
         if oid in self.done:
             return self.done[oid]
         pal = self.pal if pal is None else pal
         if cycles is None:
-            cycles = [] if self.g.ds2 else list(sprites.BOOT_CYCLES)
+            cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
         self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         oj = o.get('OJFF', oid)
