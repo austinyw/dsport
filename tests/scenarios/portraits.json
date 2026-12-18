@@ -1,6 +1,6 @@
 {
   "name": "portraits",
-  "about": "Both portrait sets load in the DS1 game: PICTURES.2DA lists D1P (DS1 GPLDATA PORT, 32x32 flipped upright) and D2P (DS2, 72x72) rows, and their L/M/S images load as button pictures (SetPicture raises if a resource is missing). The shot shows a DS1 and a DS2 large portrait side by side.",
+  "about": "Both portrait sets load in the DS1 game: PICTURES.2DA lists D1P (DS1 GPLDATA PORT, 32x32 flipped upright) and D2P (DS2, 72x72) rows, and their L/M/S images load as button pictures (SetPicture raises if a resource is missing). The shot shows a DS1 and a DS2 large portrait side by side. The py step checks every D1P/D2P L image in the build's override: none may be the 3x nearest-neighbour GFF pixel art (more than half its 3x3 blocks one colour), so a build without the painted portraits (local originals or the committed art/portraits-game) fails.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -12,6 +12,18 @@
   "steps": [
     {
       "wait": 800
+    },
+    {
+      "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef flat(p):\n  b = open(p, 'rb').read()\n  off, w, h, n = struct.unpack_from('<I', b, 10)[0], struct.unpack_from('<i', b, 18)[0], abs(struct.unpack_from('<i', b, 22)[0]), struct.unpack_from('<H', b, 28)[0] // 8\n  st = (w * n + 3) & ~3\n  rows = [b[off + y * st: off + y * st + w * n] for y in range(h)]\n  k = f = 0\n  for y in range(0, h - 2, 3):\n    for x in range(0, (w - 2) * n, 3 * n):\n      a = rows[y][x:x + 3 * n]\n      k += 1\n      f += a == a[:n] * 3 and a == rows[y + 1][x:x + 3 * n] == rows[y + 2][x:x + 3 * n]\n  return f / k\nnames = sorted(x for x in os.listdir(d) if x[:3] in ('D1P', 'D2P') and x.endswith('L.bmp'))\npix = [x for x in names if flat(os.path.join(d, x)) > 0.5]\nprint('[portraits] L portraits', len(names), 'pixel art (3x3 blocks flat)', len(pix), pix[:5])\nGemRB.SetGlobal('PORTRAITS_L', 'GLOBAL', len(names))\nGemRB.SetGlobal('PORTRAITS_PIXELART', 'GLOBAL', len(pix))",
+      "time": 400
+    },
+    {
+      "expect": "Global(\"PORTRAITS_L\",\"GLOBAL\",290)",
+      "label": "112 DS1 + 178 DS2 large portraits are in the build"
+    },
+    {
+      "expect": "Global(\"PORTRAITS_PIXELART\",\"GLOBAL\",0)",
+      "label": "every large portrait is a painting, none the GFF pixel art scaled 3x (each 3x3 block one colour): what the party column shows"
     },
     {
       "py": "t = GemRB.LoadTable('PICTURES')\nrows = [t.GetRowName(i) for i in range(t.GetRowCount())]\nassert any(r.startswith('D1P') for r in rows), 'no DS1 rows'\nassert any(r.startswith('D2P') for r in rows), 'no DS2 rows'\nw = GemRB.LoadWindow(9, 'GUIINV', 0)\nw.SetSize(480, 240)\nfor c in range(4):\n  if w.GetControl(c): w.GetControl(c).SetVisible(False)\nfor i, base in enumerate(['D1P001', 'D2P001']):\n  for j, s in enumerate('SML'):\n    b = w.CreateButton(9100 + i * 3 + j, 12 + i * 240, 12, 216, 216)\n    b.SetFlags(3, 0)\n    b.SetPicture(base + s)\nw.ShowModal(0)",
