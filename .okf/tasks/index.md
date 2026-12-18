@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 3a1e949c: **945** untranslated GPL sites (no change since d3e46000); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
-* **DS2** at 764d0c23: **3520** untranslated GPL sites (no change since e1d19083); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1311 of 1826 tasks done (+1 done, +0 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 9293c165: **945** untranslated GPL sites (no change since 3a1e949c); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at b9ea4c29: **3517** untranslated GPL sites (-3 since 764d0c23); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1311 of 1825 tasks done (+1 done, -1 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -463,9 +463,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [Repaint magenta-slot pixels of DS2 object sprites when baking area backgrounds](ds2-object-magenta-repaint-impl.md) - If the user chooses "repaint" in ds2-object-magenta-repaint: remap object-sprite pixels that fall in a magenta slot of the region PAL to the nearest non-magenta colour while baking, so the TIS, minimaps and doors canvas no longer show magenta dots. (P9, S, from ds2-object-magenta-repaint)
-
-### workflow
-* [buildstamp selftest: build_ds2.py and ds2music.py count as DS1 Stage B inputs](buildstamp-selftest-ds2-deps.md) - buildstamp.py --selftest fails 3 checks on main: dependencies(tools/build_ds2.py) and (tools/ds2music.py) give ds1 b, want only ds2 a. (P3, S, from worktree-lazy-seeding)
 
 ### other
 * [Remove the DS1 weight refusal to match the shipped DSUN.EXE (if the user chooses)](ds1-carry-refusal-drop.md) - DS1 computes its "Too heavy a load to carry" load as min(weights) - body weight, which is never positive, so it never refuses an item; drop DSCarry.py's refusal if the user wants the port to match. (P7, S, from ds1-carry-sum-decode)
