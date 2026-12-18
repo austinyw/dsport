@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at e1d19083: **3520** untranslated GPL sites (no change since 27f444fe); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1308 of 1820 tasks done (+142 done, +29 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 3a1e949c: **945** untranslated GPL sites (no change since d3e46000); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at 764d0c23: **3520** untranslated GPL sites (no change since e1d19083); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1309 of 1821 tasks done (+143 done, +30 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -419,7 +419,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 Fire Shield: port the melee return (attackers take their damage again as fire)](ds2-fire-shield-return.md) - DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold. (P8, M)
 * [DS2 background palette cycling (boot 1..31 and the per-region slot 5)](ds2-palette-cycling.md) - rgn2area gives DS2 areas no palette cycles (DS1 only); DSUN.EXE arms five boot cycles in 1..31 and a per-region cycle for regions 55, 58, 60, 61, 62, 63. (P8, S)
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
-* [Items: the net and the magic thrown weapons have no special effect](missile-item-effect-ids.md) - The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
 * [Art 3D: read each mesa's face height from the DS area instead of a fixed 64 px](area3d-mesa-face-height.md) - tools/area3d_layout.py lifts every mesa by DS's 64 px face; measure each footprint's south face in the area png and lift it by its own height. (P9, S)
 * [Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds](ds2-object-magenta-repaint.md) - Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them. (P9, S)
@@ -455,6 +454,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Items: melee weapons, bows and arrows ignore their effect id](weapon-effect-ids-melee.md) - DSUN.EXE casts every attack item's effect id at the creature hit; the port does it only for the non-stacking missile weapons, so the Terror Blade, Blackmace, Life Stealer, magic bows and DS2's special arrows hit without their effect. (P5, M, from missile-item-effect-ids)
 
 ## Done
 
@@ -1724,6 +1730,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: desktop launcher for a Flatpak GemRB](installer-gemrb-flatpak-shortcut.md) - install.py makes no shortcut when the GemRB is a Flatpak; write a .desktop entry whose Exec is the flatpak run command. (P8, S)
 * [Art 3D: render item icons and ground sprites from the gear models](items3d-icons.md) - Render inventory icons and ground (dropped) sprites for DS1 items from the Blender gear models, so items match the rendered figures that carry them. (P8, M)
 * [Art 3D: rendered item icons for DS2 items](items3d-icons-ds2.md) - Give DS2 items of a modelled type the art/items3d renders (inventory and ground icons), as DS1 has since items3d-icons. (P8, S)
+* [Items: the net and the magic thrown weapons have no special effect](missile-item-effect-ids.md) - The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown. (P8, M)
 * [Combat: GemRB looks up '*.spl' when Navo (DS1 default party) hits](navo-hit-star-spl.md) - On a hit by Navo (Player3 of the DS1 default party), GemRB logs \"Couldn't find '*.spl'\" right after two \"Couldn't find 'DPC00.2da'\" lookups. Find what asks for spell '*' and fix the data, or show it is harmless and say why. (P8, S)
 * [Palette cycling of 224-239 (and 1-15)](palette-cycling-224-239.md) - The DS1 capture shows 224-231 and 232-239 cycling too; only the fire ramp 240-248 cycles in the port. (P8, M)
 * [Ranged attacks: apply the material to-hit penalty once (launcher or ammo)](ranged-material-to-hit-once.md) - GemRB adds a launcher's and its ammo's to-hit; DSUN calls its material to-hit function once per attack. Check which item DS1/DS2 pass for a shot and keep the penalty on that one only. (P8, S)
