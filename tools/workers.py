@@ -89,6 +89,14 @@ LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build)\.py\b', re.
 # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs); at 150 three sessions were killed
 # mid-task (2026-12-04). claude_guard.py's post hook tells the session when 40 and 15 turns are left.
 MAX_TURNS = 220
+# worker-blocking-wait (2026-12-17): ending the turn to wait on a background job no longer works under `claude -p`
+# with a schema: the CLI injects "[structured-output-enforce] You MUST call the StructuredOutput tool" and the
+# session obeys with a premature `parked` (w2/w3, 22:49-22:52). So a session never ends its turn while it waits.
+WAIT_RULE = ("Never end your turn while a build, suite or other job is running: in this mode an ended turn ends "
+             "the session, and a message then demanding the structured result is no reason to report early. Wait "
+             "in the foreground instead: run a job that ends within 10 minutes as a foreground call with timeout "
+             "600000; start a longer one in the background with its output in a file, then wait with foreground "
+             "calls of `Start-Sleep 300` (timeout 600000), reading the file's tail after each, until it ends.")
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
 that is already claimed for you, then stop. workers.py, which started you, has done the start of AGENTS.md's session
 loop and does its end: never run `session.py start`, `finish`, `park`, `drop` or `gate`, and never merge.
@@ -139,8 +147,7 @@ Do not start a second task. Your last act is the structured result, given once: 
 needs-user | failed | parked; parked: only when the guard hook said the user stopped the workers or the turns are
 running out, and you wrote SESSION.md: workers.py commits what is left as WIP), `why` (one sentence), `proposed` (new task
 slugs) and `consulted` (doc paths and kb.py queries you used). workers.py checks it against a schema and acts on
-it, so never report an outcome you have not reached: if you are asked for the result while you wait for a
-background job, say in one line that you are waiting and end the turn; the job's notice wakes you.
+it, so never report an outcome you have not reached. {WAIT_RULE}
 
 `session.py start` printed:
 {{start}}"""
@@ -200,8 +207,7 @@ game before you run on it:
 {ending}"""
 VERIFY_STRUCTURED = """Your last act is the structured result, given once: each `check-*` with its `status` (pass, fail or n/a) and
 one sentence of `evidence`, the `verdict` (pass | fail) and `reasons` (on fail, what the author must fix, as one
-paragraph; on pass `none`). A pass is merged only with no check failed. If you are asked for the result while you
-wait for a background job, say in one line that you are waiting and end the turn; the job's notice wakes you."""
+paragraph; on pass `none`). A pass is merged only with no check failed. """ + WAIT_RULE
 VERIFY_LINES = """End with exactly these eight lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
 evidence), nothing after them. A pass is merged only with all six check lines present and none of them `fail`:
 check-done-when: ...
