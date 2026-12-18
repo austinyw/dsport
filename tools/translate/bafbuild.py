@@ -139,15 +139,6 @@ def _owner_read(x):
     return any(_owner_read(y) for y in x)
 
 
-def _calls(x, name):
-    """Every nested call of command `name` in expression (or argument list) `x`, as its instruction."""
-    if hasattr(x, 'args'):
-        return ([x] if x.name == name else []) + _calls(x.args, name)
-    if isinstance(x, (list, tuple)):
-        return [c for y in x for c in _calls(y, name)]
-    return []
-
-
 class _SideAbort(Exception):
     """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
 
@@ -305,18 +296,13 @@ class InitBuilder:
         chunks it returns into): e.g. GPL 195@0x03d8 sets gnum[120..122] to a destination, then opens a
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
-        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k). Also the operands of a
-        STRING_COMPARE: DS2 GPL 96/81/327 copy a letter into lstr[0] before CALL_LOCAL, and the dialog the
-        routine opens picks its passage by STRING_COMPARE(lstr[0], "x") (GPL 96@0x02e6, @0x09c7)."""
+        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
-                elif ins.name == 'ACCUM':
-                    for call in _calls(ins.args, 'STRING_COMPARE'):
-                        DialogBuilder._reads(call.args, c, reads)
                 elif ins.name == 'SET' and len(ins.args) == 2:
                     e = C.unwrap(ins.args[1])
                     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in C.BIT_MODES and C.unwrap(e[1][0]) == ins.args[0]:
