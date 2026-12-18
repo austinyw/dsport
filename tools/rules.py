@@ -115,16 +115,16 @@ DS2_START_LEVELS = (7, 6)
 # PROF_STAT); weapprof.2da ID = the proficiency stat. Preservers keep the 2e wizard weapon list.
 WEAPON_PROFS = [   # row, stat, name, description, preserver may use
     ('LONG_SWORD', 90, 'Long Sword', 'Long blades: swords, the draketooth and other great blades.', 0),
-    ('SHORT_SWORD', 91, 'Short Sword', 'Short blades and picks.', 0),
-    ('AXE', 92, 'Axe', 'Axes, from hand axes to the great axe.', 0),
+    ('SHORT_SWORD', 91, 'Short Sword', 'Short blades.', 0),
+    ('AXE', 92, 'Axe', 'Axes, from hand axes to the great axe, and picks.', 0),
     ('DAGGER', 96, 'Dagger', 'Daggers and knives.', 1),
     ('SPEAR', 98, 'Spear', 'Spears.', 0),
     ('POLEARM', 99, 'Polearm', 'Polearms: the gythka, the cahulak and their kin.', 0),
-    ('BLUNT', 101, 'Blunt Weapons', 'Maces, clubs, hammers and gloves.', 0),
+    ('BLUNT', 101, 'Blunt Weapons', 'Maces, clubs and hammers.', 0),
     ('QUARTERSTAFF', 102, 'Quarterstaff', 'The staff.', 1),
     ('CROSSBOW', 103, 'Crossbow', 'Crossbows.', 0),
     ('BOW', 104, 'Bow', 'Bows.', 0),
-    ('THROWN', 106, 'Thrown Weapons', 'Darts and the chatkcha.', 1),
+    ('THROWN', 106, 'Thrown Weapons', 'Darts, javelins, nets and the chatkcha.', 1),
     ('SLING', 107, 'Sling', 'Slings.', 1),
 ]
 # 2e PHB slots: initial, levels per new slot, star cap (weapprof.2da class columns: fighters may specialise and
