@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 01269 jann woman chained to post (and empty post)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/01269*.png (jann woman chained to post; last frame is the empty post without the jann (generate matching sheets for chained jann and empty post)) into art/turnaround_sheets/ds2_01269_jann_chained_post.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_01269_jann_chained_post.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-22), 1672x941, four views, checked against the sprite. ChatGPT gave her long loose auburn hair instead of the purple hood and cloak; accepted by the user.
