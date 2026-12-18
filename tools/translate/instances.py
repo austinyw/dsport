@@ -445,13 +445,14 @@ def _name_copies(acts, counts, placed):
 
 
 def area_placements(src):
-    """{area name: {oid: placements}} from <src>/areas/*.yaml (the actors list)."""
+    """{area script name: {oid: placements}} from <src>/areas/*.yaml (the actors list)."""
     out = {}
     for p in glob.glob(os.path.join(src, 'areas', '*.yaml')):
         with open(p, encoding='utf-8') as f:
             t = f.read()
         sec = t.split('\nactors:', 1)[1].split('\nregions:', 1)[0] if '\nactors:' in t else ''
-        out[os.path.splitext(os.path.basename(p))[0].upper()] = collections.Counter(
+        s = re.search(r'^script: "(\w+)"', t, re.M)          # DS2: D24300.yaml holds area script D2RG43
+        out[(s.group(1) if s else os.path.splitext(os.path.basename(p))[0]).upper()] = collections.Counter(
             int(m) for m in re.findall(r'^\s*- \{"oid": (\d+)', sec, re.M))
     return out
 
@@ -508,7 +509,7 @@ def _expand_chunk(args):
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
         n = expand_text(t, counts, kind, stem=stem,
-                        placed=(script_area(stem, areas) or collections.Counter()) if kind == 'baf' else None)
+                        placed=script_area(stem, areas) if kind == 'baf' else None)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
