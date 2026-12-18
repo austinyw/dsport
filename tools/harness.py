@@ -800,7 +800,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
-    cfg += [f'{k}={v}' for k, v in over.items()]
+    cfg += [f'{k}={v}'.replace('{DSPORT}', DSPORT) for k, v in over.items()]   # a folder of this checkout
     if slot is not None:
         for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
             os.makedirs(os.path.join(cur, sub))
@@ -993,7 +993,8 @@ def log_errors(path, show_all=False):
     return c, tb
 
 
-RE_ATTACK = re.compile(r'\[Actor/DEBUG\]: Performattack for (.+?), target is: (.+)')
+# 0.9.5 logs the attack header on DEBUG, master on COMBAT (upstream f728a909a)
+RE_ATTACK = re.compile(r'\[Actor/(?:DEBUG|COMBAT)\]: Performattack for (.+?), target is: (.+)')
 RE_RESULT = re.compile(r'\[Attack/COMBAT\]: .*?\[([^\]]+)\]')
 RE_DAMAGE = re.compile(r'\[Actor/COMBAT\]: (\d+) (.+?) damage taken\.')
 RE_IMMUNE = re.compile(r'\[Actor/COMBAT\]: is immune to damage type (.+?) from (.+?)\.')
