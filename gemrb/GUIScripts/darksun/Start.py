@@ -11,10 +11,14 @@
 # a load view, one save at a time (task start-menu-load-game). "Options" (a text button beside the stone ones:
 # DS1's menu has none) turns it into the display options, the same settings as the Esc menu's Options view
 # (DSOptions; task options-menu-start-screen): Mode switches fullscreen, Scale steps the stored height.
+#
+# Before the first menu the intro movie plays (DSINTRO: CINE.GFF ACF 1-8, tools/acf2mve.py; task ds1-intro-playback),
+# once per program run, any key ends it; not with SkipIntroVideos. DS2 has no such movie here (TextScreen D2INTRO).
 # In DS2 "Next party" goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
 # CHARTRAN.EXE; DSImportParty, task ds2-import-ds1-party); SetupGame.py reads Start.ImportSave.
 import GemRB
 from GUIDefines import *
+from ie_restype import RES_MVE
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
 Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
@@ -64,10 +68,21 @@ def OnLoad():
 		GemRB.SetVar("DSOpenLoad", 0)
 		if GemRB.GetSaveGames():
 			ShowSaves()
-	GemRB.LoadMusicPL("theme.mus")
-	if menu_harness:
+	if menu_harness:   # its timer waits for the movie; StartMenu first, since it empties the events file
 		import DSHarness
 		DSHarness.StartMenu()
+	PlayIntro(menu_harness)
+	GemRB.LoadMusicPL("theme.mus")
+
+
+def PlayIntro(menu_harness):
+	skip = GemRB.GetVar("SkipIntroVideos")
+	if menu_harness:   # the test cfg always sets SkipIntroVideos: the scenario asks for the intro (start.pre_globals)
+		import DSHarness
+		skip = not DSHarness.WantsIntro()
+	if not skip and GemRB.HasResource("DSINTRO", RES_MVE):
+		import TextScreen
+		TextScreen.PlayMovie("DSINTRO", 0)
 
 
 def LoadStartWindow():

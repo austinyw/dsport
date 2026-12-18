@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
+import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -175,7 +175,8 @@ def extract(regions=None):
     uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
-    decree = cinematics.ds1_decree(DS1_DATA, bino)         # DSDECRB/S.png + DSDECREE.2da: the new-game decree page
+    # DSINTRO/DSDECREE.mve (bin/movies; Stage B: the game's movies/), their music and mvesnd.2da: CINE.GFF's movies
+    decree = acf2mve.ds1(DS1_DATA, os.path.join(src, 'bin', 'movies'), bino)
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
     buildslots.phase('audio')
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
@@ -246,14 +247,15 @@ NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game d
 
 
 def new_game_decree(src, area):
-    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE, cinematics.ds1_decree;
-    ds1-decree-scroll), once. The original shows it after START GAME, before the arena. TextScreen pauses the game,
-    so the block stops the script (no Continue); the rest of the script runs once the page has closed."""
+    """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE: the movie
+    acf2mve.ds1 writes, played by TextScreen.py, which minds SkipIntroVideos; ds1-intro-playback), once. The original
+    shows it after START GAME, before the arena. TextScreen pauses the game, so the block stops the script (no
+    Continue); the rest of the script runs once the movie has ended."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
     block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
              f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{cinematics.DECREE_TABLE}")\nEND\n\n')
+             f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{acf2mve.DECREE}")\nEND\n\n')
     open(path, 'w', encoding='utf-8').write(block + old)
     area.script = area.name
 
