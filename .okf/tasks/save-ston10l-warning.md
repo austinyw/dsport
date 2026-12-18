@@ -3,11 +3,12 @@ type: task
 title: 'Saving or loading warns: STON10L not found'
 description: 'Every save/load logs a ResourceManager warning for the missing image STON10L.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSUIMix.py, gemrb/GUIScripts/darksun/LoadScreen.py]
+touches: [gemrb/GUIScripts/darksun/Start.py]
+verify: [load_game, start_from_save, save_fixture, start_menu_options]
 tags: [saves, gui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,6 @@ Found in task harness-start-from-save (2026-12-02): the run logs of `load_game`,
 
 ## Depends on
 - Nothing: this task can start now.
+
+## Result
+Done 2026-12-17. The warning came from the start menu, not the save itself: `load_game` logged it right after `to_menu` showed START.chu again (run.log: `theme.mus` loaded, then `Searching for 'STON10L'`). `WindowManager::DrawWindows` draws the STON frame around any visible window that is not `Borderless` and smaller than the screen, and the Start window lacked the flag. `Start.LoadStartWindow` now sets `WF_BORDERLESS` (like LoadScreen and DSUIMix). After the fix `load_game`, `start_from_save`, `save_fixture`, `start_menu_options`, `pause_save_name`, `merchant_store` and `options_display` all PASS with no STON10L line (before: `load_game` logged `1x Couldn't find 'STON10L'`).

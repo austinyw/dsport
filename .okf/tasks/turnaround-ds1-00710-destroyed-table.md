@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00710 destroyed table'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00710.png (destroyed table (distinct from 00715)) into art/turnaround_sheets/ds1_00710_destroyed_table.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00710_destroyed_table.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-06), 2688x1512, four views, checked against the sprite.
