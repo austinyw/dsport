@@ -19,6 +19,7 @@ Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the
 """
 import json, os, shutil, sys
 from types import SimpleNamespace
+import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
 from gff import game_file
 
 from region import Game, Region
@@ -311,6 +312,11 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
     with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
+        if 'a' not in stage:                              # a worktree's first b: main's Stage A (stageseed)
+            import stageseed
+            note = stageseed.ensure_seeded(paths.DS2)
+            if note:
+                print(note)
         if stage == 'ab':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
