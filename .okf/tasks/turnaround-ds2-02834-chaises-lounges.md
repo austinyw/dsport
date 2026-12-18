@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02834-02842 chaises and lounge chairs'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/02834.png through 02842.png (chaises and lounge chairs (inspect 02834..02842 and generate sheets per distinct piece)) into art/turnaround_sheets/ds2_02834_chaise.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02834_chaise.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-32), 1664x936, four views, checked against the sprite.

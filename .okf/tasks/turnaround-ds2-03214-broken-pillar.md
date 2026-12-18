@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03214-03216 broken pillar'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03214.png, 03215.png, 03216.png (broken pillar (03214-03216)) into art/turnaround_sheets/ds2_03214_broken_pillar.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03214_broken_pillar.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-33), 1664x936, four views, checked against the sprite.

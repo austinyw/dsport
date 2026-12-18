@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03414-03416 shelves of potions/vials'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03414.png, 03415.png, 03416.png (shelves of potions/vials) into art/turnaround_sheets/ds2_03414_potion_shelves.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03414_potion_shelves.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-33), 1664x936, four views, checked against the sprite.

@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03001-03003 stone coffin (states)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03001.png, 03002.png, 03003.png (stone coffin in various states (closed/open/damaged — generate matching sheets)) into art/turnaround_sheets/ds2_03001_stone_coffin.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03001_stone_coffin.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-32), 1664x936, four views, checked against the sprite.

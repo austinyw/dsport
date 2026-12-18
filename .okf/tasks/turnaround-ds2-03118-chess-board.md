@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03118/03119 chess board (empty and with pieces)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03118.png (empty) and 03119.png (with pieces) (chess board empty (03118) and with pieces on it (03119) — generate matching pair) into art/turnaround_sheets/ds2_03118_chess_board.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03118_chess_board.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-32), 1664x936, four views, checked against the sprite.
