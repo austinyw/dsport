@@ -397,7 +397,8 @@ class DialogBuilder:
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
                 if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
-                stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
+                stack = push(stack, (chunk, nxt)); chunk = tchunk
+                addr = C.call_entry(tchunk, gplir.addr_of(ins.args[0])); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     return [Alt(('const', True), actions, END)]

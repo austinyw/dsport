@@ -54,6 +54,7 @@ def in_top(path, inputs=None, suite_only=None):
 # under tools/ count, except these, which no build reads; the three .py ones are imported but do not shape the output
 # (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
+             'tools/partialstage.py',     # picks the regions of a partial Stage A, which its stamp names
              'tools/tracy/', 'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
@@ -550,8 +551,14 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
-def write_a(snap=None, lay=paths.DS1):
-    _write(lay.stamp_a, dict(snap or snapshot()))
+def write_a(snap=None, lay=paths.DS1, partial=None):
+    """partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
+    _write(lay.stamp_a, dict(snap or snapshot(), **({'partial': list(partial)} if partial is not None else {})))
+
+
+def partial_regions(lay=paths.DS1):
+    """The region ids of `lay`'s Stage A when it is partial, else None."""
+    return (_read(lay.stamp_a) or {}).get('partial')
 
 
 def write_b(snap=None, lay=paths.DS1):
@@ -565,10 +572,20 @@ def _diff(old, new):
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
-def stale(ignore_gui=False, lay=paths.DS1):
+def stale(ignore_gui=False, lay=paths.DS1, full=False):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
+    full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`.
     A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
+    s = _stale(ignore_gui, lay)
+    part = partial_regions(lay) if full else None
+    if part is not None and not (s and s['stage'] == 'ab'):
+        return {'stage': 'ab', 'why': f'Stage A is partial (regions {", ".join(f"{r:02X}" for r in part)}): '
+                                      'the gate needs the full Stage A (--full)'}
+    return s
+
+
+def _stale(ignore_gui, lay):
     if not os.path.exists(lay.src) and paths.IS_WORKTREE:
         import stageseed
         note = stageseed.ensure_seeded(lay)
@@ -633,6 +650,7 @@ def selftest():
                        ('tools/items.py', a), ('tools/translate/driver.py', a), ('tools/portrait_genders.txt', a),
                        ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
+                       ('tools/partialstage.py', {}),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
                        ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
