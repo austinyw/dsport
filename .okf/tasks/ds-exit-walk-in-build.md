@@ -36,5 +36,9 @@ At the exit just below the DS2 new-game start (D2RG32), the original does not as
 ## Done when
 A scenario walks the party (`move`, no click) into a DS1 exit and one into a DS2 exit and each gets its exit prompt or travels; a No does not reopen the prompt; walking into the D2RG32 exit shows the closed-gate message before the NPC's permission and the normal exit after it; and the click scenarios (`yes_no_exit`, `exit_side_effects`, `ds2_exit_d2rg01`) still pass.
 
-## Progress (agent, 2026-12-18, parked)
-Walk-in regions are built (`bafbuild.translate_inits`, `Walk<k>`); scenarios `exit_walk_in` and `ds2_exit_walk_in_gate` are written but not passing yet: the walk-in prompt opens only in some runs (the handler runs, its `StartDialogOverride` is lost). Arrival protection is split off to [exit-walk-in-arrival](/tasks/exit-walk-in-arrival.md). Details and next steps: `SESSION.md` in the worktree.
+## Progress (agent, 2026-12-18)
+- Walk-in regions (`bafbuild.translate_inits`, `Walk<k>`): the touching boxes of one exit are merged into one polygon (`bafbuild.merge_boxes`), since GemRB counts an actor in one trap at a time and a step from one box into the next was a new entry that reopened the prompt after a No (D1RG26's hole, three boxes in a U).
+- The "prompt opens only some of the time" of the parked session was the test's walk: with the harness `move`/`do MoveToPoint` running, Player1 kept walking after the region's `ActionOverride` and the queued `StartDialogOverride` never ran (DebugMode 8 trace). The scenarios walk by a ground `click` past the exit (pitfalls.md).
+- DS1: `exit_walk_in` (walk in, prompt, No, no reopen for 6 s) and `exit_walk_in_yes` (walk in, Yes, D1RG28) pass twice each and are proven on main's game; `yes_no_exit` and `exit_side_effects` still pass.
+- DS2: `ds2_exit_walk_in_gate` (closed gate: S137C276, no reopen) and `ds2_exit_walk_in_gate_open` (gnum[84] bit 1 set at the start: S137850D, Yes, D2RG3B) written; see the Result for their runs. The permission is set as a global, not by talking to the NPC.
+- A second walk-in in the same run proved unreliable to script (Player1 can stop wedged at the hole's rim; a click far off screen after a dialog lands on Player1), so No and Yes are separate scenarios.
