@@ -8,7 +8,7 @@ taken when it starts (before its imports), so the stamp names what the build rea
 The DS2 game (build_ds2.py) has its own pair, WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json
 (paths.Layout.stamp_a / stamp_b); write_a, write_b and stale take the layout, DS1 by default.
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
-A worktree whose Stage A was seeded from main (session.seed_work writes WORK/<game>/seed.json: the seeded stamp's
+A worktree whose Stage A was seeded from main (stageseed.seed_work writes WORK/<game>/seed.json: the seeded stamp's
 id and the branch's fork point) judges Stage A against its own branch: tools/ changes main made before the fork
 do not ask for `ab`, only those the branch made since (stage-a-last-good-seed, 2026-12-12).
 
@@ -566,7 +566,13 @@ def _diff(old, new):
 
 def stale(ignore_gui=False, lay=paths.DS1):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
-    stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them)."""
+    stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
+    A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
+    if not os.path.exists(lay.src) and paths.IS_WORKTREE:
+        import stageseed
+        note = stageseed.ensure_seeded(lay)
+        if note:
+            print(note, flush=True)
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         return {'stage': 'ab', 'why': f'no Stage A output in {lay.src}'}
     cur = current()
