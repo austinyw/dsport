@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00849 creature 00849'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00849_*.png (creature 00849) into art/turnaround_sheets/ds2_00849_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00849_creature.jpg` exists and passes visual inspection against `00849_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-13), 2688x1512, four views, checked against the sprite. The DS2 psurlon is the same creature as ds1_01907_psurlon (worm head with a lamprey mouth, shaggy grey body, long thin arms): same sheet.
