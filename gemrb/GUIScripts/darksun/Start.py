@@ -73,6 +73,9 @@ def OnLoad():
 def LoadStartWindow():
 	win = _win["w"] = GemRB.LoadWindow(0, "START", WINDOW_CENTER)
 	win.AddAlias("WIN_START")                # harness "press" steps find the window by this name
+	# smaller than the screen: without the flag WindowManager draws a STON10* stone frame around it,
+	# art Dark Sun lacks ("Couldn't find 'STON10L'"; save-ston10l-warning)
+	win.SetFlags(WF_BORDERLESS, OP_OR)
 	return win
 
 
