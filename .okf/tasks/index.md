@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at e1d19083: **3520** untranslated GPL sites (no change since 27f444fe); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1242 of 1816 tasks done (+76 done, +25 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 9293c165: **945** untranslated GPL sites (no change since 3a1e949c); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at b9ea4c29: **3517** untranslated GPL sites (-3 since 764d0c23); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1242 of 1816 tasks done (+1 done, +0 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 

@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: open
+task_state: done
 parent: note-window-paper-frame
 priority: 7
 size: S
@@ -34,3 +34,5 @@ Listed by the user's 2026-12-04 preference as one of the three paper uses in DS2
 ### Finish refusal 1 (2026-12-17)
 
 Reason: REFUSED receipt-stale ds1 REFUSED verify-missing inventory_paper_sheet inventory-paper-sheet: merge refused (nothing merged), the suite gate (finish-suite-gate): ds1: the suite receipt of 2026-12-17 21:07:24 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate inventory-paper-sheet` in the worktree (after its build), commit, then finish again verify: inventory_paper_sheet is in no receipt of ds1, ds2 (a scenario of an untouched game, or misspelt?)
+
+Fixed (2026-12-18): rebuilt DS1 in the worktree and reran `harness.py --gate inventory-paper-sheet`: 20/20 PASS, `inventory_paper_sheet` among them (fresh `build/receipt-ds1.json`); the DS2 receipt already holds `ds2_inventory_paper_sheet` PASS.
