@@ -4,7 +4,7 @@ title: 'Shrink the Stage A pool worker start state'
 description: 'Cut what each spawned Stage A worker loads (per build-worker-memory-profile) so more workers fit in the commit limit: two full pools without hitting the cap, or room for a third slot.'
 status: draft
 task_state: open
-priority: 4
+priority: 2
 size: M
 depends_on: [/tasks/build-worker-memory-profile.md]
 touches: [tools/translate/driver.py, tools/resources.py, tools/buildslots.py]
