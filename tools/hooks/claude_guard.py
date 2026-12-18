@@ -67,10 +67,9 @@ STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to s
             'main checkout), so builds, test runs and renders are refused; a run that just died was killed for this '
             'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
             'worktree root (what is done, what the last run showed, the exact next step); 2) stop your background '
-            'tasks (TaskStop) and ExitWorktree with keep; 3) in the main checkout run '
-            '`.venv/Scripts/python.exe tools/session.py park <slug>` (commits the uncommitted work as a signed WIP '
-            'commit and marks the claim parked); 4) end the session with your closing lines, `outcome: parked`. Do NOT '
-            'run session.py finish or drop: the next `session.py start` resumes the parked task from SESSION.md.')
+            'tasks (TaskStop); 3) end the session with outcome `parked`: workers.py then commits the uncommitted work '
+            'as a WIP commit and parks the claim, and the next start resumes it from SESSION.md. Do NOT run '
+            'session.py finish, drop or park.')
 
 
 def main_checkout():
@@ -357,11 +356,10 @@ def turn_nudge(used, cap, role):
         return [('turns:warn', head + 'Plan to end within the next ~20 turns: commit your work now, keep SESSION.md '
                  'current, and drop anything the task\'s "Done when" does not need. If it cannot be done in time, '
                  'file the rest as a follow-up task or save it for the next session (park, when this budget runs out).')]
-    return [('turns:last', head + 'Stop the task now and save it: 1) if it is done and committed, finish as the '
+    return [('turns:last', head + 'Stop the task now and save it: 1) if it is done and committed, end as the '
              'prompt says; 2) otherwise write SESSION.md in the worktree root (what is done, what the last run '
-             'showed, the exact next step), stop background tasks (TaskStop), ExitWorktree with keep, and in the '
-             'main checkout run `.venv/Scripts/python.exe tools/session.py park <slug>` (signed WIP commit, claim '
-             'parked; the next start resumes it); 3) end with your closing lines, `outcome: parked`, '
+             'showed, the exact next step), stop background tasks (TaskStop); 3) end with outcome `parked` (workers.py '
+             'commits the rest as WIP and parks the claim; the next start resumes it), '
              '`why: out of turns: <what is left>`.')]
 
 
