@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: done
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -40,3 +40,16 @@ Evidence: DS1 `ab` in this worktree picked region 27: Stage A-partial 42.8 s ser
 Limits found: a partial region is not the full build's region (exits to unbuilt regions and cell doors from other regions' scripts are left out): `actor_region_palette_cycle` (PASS in main's baseline) fails on the region-27 partial at `start.pos [4464, 4100] is not a free walkable point`; the NOTE, AGENTS.md and the pitfall say to rerun a fail on `ab --full` before debugging ([partial-stage-a-cross-region](/tasks/partial-stage-a-cross-region.md)). DS2's scripts phase dominates a partial and region 3E ran >10 min, once ending with exit -1 ([ds2-partial-scripts-phase](/tasks/ds2-partial-scripts-phase.md)). The per-worktree full vs partial count over a day of workers cannot be taken in this session: [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md).
 
 Players notice nothing: build tooling only, the shipped (full) build is unchanged.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-18)
+
+Reasons: The mechanism works and I checked it myself. A DS1 `a 27` built one region, ran serial with no pool slot and took 44.9 s. `harness.py --gate` then refused the partial src with exit 2, even with `--stale-ok`. The session.py and workers.py gate paths rebuild with `ab --full`. The task still fails because its Done when ends with "The Result gives full vs partial Stage A builds per worktree over the next day of workers (worker logs or build_times.py) against the numbers above." The Result does not give those numbers. It moves them to the follow-up task partial-stage-a-usage-measure, which says itself that it exists because the parent's Done when asks for them. A follow-up may not carry part of a task's own Done when. These numbers can only exist after the change is merged and workers have run on it for a day. So the author should either have the user change this task's Done when, making the post-merge measurement a separate requirement that partial-stage-a-usage-measure owns, or keep the task open until the measurement is in the Result. Note: my check left a partial DS1 Stage A (region 27) in this worktree's work/ds1/src. A gate or finish here will rebuild it with `ab --full`.
+
+- check-done-when: fail - Most of the task works. In this worktree, `build_game.py a 27` built only that region and printed `build pool (ds1 Stage A): serial, no pool slot` and `ds1 Stage A-partial 44.9 s`. Then `harness.py --gate worktree-partial-stage-a --stale-ok` was refused with `PARTIAL BUILD (ds1): Stage A is partial (regions 27)` and exit 2. `partialstage.py --selftest` passed, and the session.py and workers.py gate paths now pass `ab --full`. But the last Done when line (the Result gives full vs partial Stage A builds per worktree over the next day of workers) is not met: the Result moves it to partial-stage-a-usage-measure.
+- check-scenarios: n/a - `git diff main...HEAD --stat` shows no file under tests/scenarios/, and the task names no verify: scenario.
+- check-behavior: n/a - The diff only touches build and gate tooling (partialstage.py, buildstamp, build_game/build_ds2, harness check_build, session/workers) and docs. The shipped build is a full build, which `--full` and the gate still produce, so players see no change.
+- check-loosened: n/a - The branch changes nothing under tests/, and `receipt.py --loosened` lists nothing.
+- check-todo-delta: n/a - This is a build-workflow task. It changes no translator (tools/ds1_*/ds2_*) or script patches.
+- check-followups: fail - Of the three tasks filed, partial-stage-a-cross-region and ds2-partial-scripts-phase are new scope. But .okf/tasks/partial-stage-a-usage-measure.md says itself that it exists because the parent's "Done when" asks for these numbers, so it carries part of this task's own Done when rather than new scope.
