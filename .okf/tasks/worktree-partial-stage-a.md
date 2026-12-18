@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -92,3 +92,7 @@ Reason: after --gate retry, finish refused:  is stale (the game, tests or harnes
 ### Gate failure 2 (2026-12-18)
 
 Reason: `session.py gate worktree-partial-stage-a --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w5-20261218-122442-gate.log, its end:  D:\Downloads\gemrb\dsport\.claude\worktrees\worktree-partial-stage-a\work\ds2\merged\baf 467 CRE names compiled 141 areas from D:\Downloads\gemrb\dsport\.claude\worktrees\worktree-partial-stage-a\work\ds2\merged\areas packed area art into 141 BIFC archives compiled 11 stores 4 pregens 99 DS2 creature spells 16 DS2 monster powers dialog.tlk: 13738 strings anims: every creature animation has all its stance BAMs timing: ds2 Stage B 101.5 s (1 workers): dialogs 40.1, scripts 18.0, areas 14.2, area-art-pack 12.9, check-anims 8.3, assets 5.2, merge 2.0, stores-pregens-spells 0.7, start-gui-cfg 0.1, pool-wait 0.0 built D:\Downloads\gemrb\dsport\.claude\worktrees\worktree-partial-stage-a\build\ds2 | start area D2RG32 | cfg D:\Downloads\gemrb\dsport\.claude\worktrees\worktree-partial-stage-a\build\darksun-ds2.cfg GATE ds2: tools\harness.py --gate worktree-partial-stage-a --ds2 STALE BUILD (ds2): Stage A inputs changed since Stage A (91cf8541): tools/build_ds2.py, tools/paths.py, tools/resources.py, tools/translate/bafbuild.py rebuild: D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe tools/build_ds2.py ab --full (or pass --stale-ok to run anyway) GATE worktree-partial-stage-a: failed: ds2
+
+### Finish refusal 3 (2026-12-18)
+
+Reason: after --gate retry, finish refused:  is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-18 15:50:38 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a --ds2` in the worktree (after its build), commit, then finish again
