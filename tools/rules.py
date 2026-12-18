@@ -159,7 +159,7 @@ def spl(effects, target=1, timing=1):
     param2)], each permanent (`timing` 1, or 9 = permanent after death for passive kit abilities so opcode 0
     modifies Generic AC once instead of mutating Base AC) on the caster (feature target 1), or with `target` 2 on
     the preset target: a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the
-    creature named. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    creature named. An effect's 4th element is its resource. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
     import struct
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
@@ -172,8 +172,8 @@ def spl(effects, target=1, timing=1):
     struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
     struct.pack_into('<H', ext, 0x10, 1)                      # level required
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b'', 0, 0, 0, 0)
-                     for op, p1, p2 in effects)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b''.join(res), 0, 0, 0, 0)
+                     for op, p1, p2, *res in effects)
     return bytes(hdr + ext) + feats
 
 # thief skills (BG2 skills.2da layout; BG2 points: 40 at level 1, 25 per level). DS1 has no detect illusion or
