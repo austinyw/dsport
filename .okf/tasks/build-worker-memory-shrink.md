@@ -3,11 +3,11 @@ type: task
 title: 'Shrink the Stage A pool worker start state'
 description: 'Cut the ~0.74 GB OpenBLAS thread buffers every build process commits on import of numpy (OPENBLAS_NUM_THREADS=1, per build-worker-memory-profile) so more workers fit in the commit limit: two full pools without hitting the cap, or room for a third slot.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/build-worker-memory-profile.md]
-touches: [tools/paths.py, tools/resources.py]
+touches: [tools/paths.py, tools/resources.py, tools/build_ds2.py]
 tags: [build, memory]
 verify_none: Build tooling; proof is identical Stage A output (byte compare of WORK/<game>/src against a build before the change) plus the commit numbers.
 ---
@@ -27,3 +27,18 @@ The start state is OpenBLAS, not translator data: `import numpy` (via `items.py`
 - Stage A output for DS1 and DS2 is byte-identical to the build before the change (diff `WORK/<game>/src` of two builds from the same commit's inputs).
 - Peak commit per worker is measured again and `resources.WORKER_PEAK_GB` updated; the Result says how many workers two DS2 pools now get with the 16 GB reserve, and whether `DS_POOL_SLOTS=3` now fits (if so, raise the default and say so).
 - DS1 and DS2 gate builds pass.
+
+## Result (2026-12-18)
+
+Done. `paths.py` sets `OPENBLAS_NUM_THREADS=1` with `os.environ.setdefault` (an explicit value still wins); `build_game.py` loads `paths` before numpy through `buildstamp`, and `build_ds2.py` now imports `paths` first (`rgn2area` loaded numpy before it). Spawned pool workers inherit the setting. No tool needs threaded BLAS: the only matrix products are 3-vector luminance dots (`sprite3d_paint.py`, `ui3d.py`), and Blender scripts run in Blender's own Python.
+
+- **Byte-identical Stage A**: `build_game.py a` and `build_ds2.py a` from this commit, once with `OPENBLAS_NUM_THREADS=32` (the old default on this 32-thread machine) and once without it. `diff -rq` of `work/<game>/src` finds no difference: DS1 5,866 files, DS2 8,131 files.
+- **Start state**: process commit after `from translate import driver` is 760 MB with 32 threads and 21 MB with 1.
+- **Peak commit per process**: the build's process tree was polled every 0.3 s through `resources.process_info`.
+  - DS1 (old run: 4 workers; new run: 3): workers 2.35-2.55 -> 1.67-1.87 GB, parent 4.73 -> 4.02 GB.
+  - DS2 (old run: 2 workers; new run: 4): workers 2.02-2.07 -> 0.94-1.31 GB, parent 4.19 -> 3.53 GB.
+- **`resources.WORKER_PEAK_GB` 2.0 -> 1.3**: the DS2 peak, the same basis as the 2026-12-11 value. DS1 workers run about 0.5 GB over it, as they ran over 2.0 before (2.55), and the 16 GB reserve absorbs that. `COMMIT_RESERVE_GB` stays 16; parents drop ~0.7 GB inside it. The selftest now pins 2.0, which its numbers assume (`resources.py --selftest` passes).
+- **Two DS2 pools**: a pool gets `(available - 16) // peak` workers, at most 8. Two full 8-worker pools now need 36.8 GB of available commit (16 + 2 x 8 x 1.3), down from 48 GB. At the 20.2 GB free seen during this session, a new pool gets 3 workers instead of 2. A full pool now needs 26.4 GB available instead of 32 GB.
+- **Machine-wide**: 66 python processes held 40.6 GB during this session, and 23 of them were over 0.7 GB. On main's code, that is ~17 GB of OpenBLAS buffers, which come back as sessions move to this code.
+- **`DS_POOL_SLOTS=3` does not fit yet; the default stays 2.** Three full pools need 47.2 GB available (16 + 24 x 1.3) plus three parents of ~4 GB. This session saw 20-23.5 GB free with two small pools running. Even with the ~17 GB saving, that is ~40 GB. The cap would keep a third pool commit-safe by giving it fewer workers. Pool-slot waits this session were 6.8, 18.5 and 28.2 min, and one 30 min timeout made a build run serial. So [build-pool-third-slot](/tasks/build-pool-third-slot.md) re-measures free commit once all workers run this code.
+- **Players notice nothing**: this is build tooling only, and the game files are byte-identical.
