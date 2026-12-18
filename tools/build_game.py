@@ -879,6 +879,11 @@ if __name__ == '__main__':
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
         sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
+            import stageseed
+            note = stageseed.ensure_seeded(paths.DS1)
+            if note:
+                print(note)
         if 'a' in stage and 'b' in stage:
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
