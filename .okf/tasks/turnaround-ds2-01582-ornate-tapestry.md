@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 01582 tapestry in ornate frame'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/01582.png (tapestry in ornate frame) into art/turnaround_sheets/ds2_01582_ornate_tapestry.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_01582_ornate_tapestry.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/chatgpt-batch-24), 2688x1512, four views, checked against the sprite. Of the two made (Gemini and ChatGPT), the Gemini one: it keeps the sprite's straight bottom bar.
