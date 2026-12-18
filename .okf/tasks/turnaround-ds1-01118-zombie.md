@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 01118 zombie'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/01118_0.png, 01118_1.png, 01118_2.png (zombie) into art/turnaround_sheets/ds1_01118_zombie.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_01118_zombie.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-08), 2688x1512, four views, checked against the sprite.
