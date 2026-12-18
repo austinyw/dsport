@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00628-00630 herbalist stations'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00628.png, 00629.png, 00630.png (herbalist stations (inspect and generate a sheet for each distinct station)) into art/turnaround_sheets/ds2_00628_herbalist_station.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00628_herbalist_station.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-19), 2688x1512, four views, checked against the sprite. One sheet per distinct station: 00629 and 00630 are ds2_00629_herbalist_station.jpg and ds2_00630_herbalist_station.jpg, from the same batch.

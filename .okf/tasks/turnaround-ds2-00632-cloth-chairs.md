@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00632_cloth_chair.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Redo (user, 2026-12-18)
+The batch 19 sheet had the wrong shape: the sprite is a wide, low, box-shaped armchair with solid board sides and a four-slat back. Redone at the end of the next batch.

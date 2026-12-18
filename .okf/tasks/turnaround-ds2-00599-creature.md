@@ -31,4 +31,4 @@ generated:
 - `art/turnaround_sheets/ds2_00599_creature.jpg` exists and passes visual inspection against `00599_*.png` and `@dark_fantasy_oil`.
 
 ## Redo (user, 2026-12-18)
-The batch 17 sheet was rejected: Gemini added bronze shoulder guards and bracers the sprite does not have. Redone at the end of batch 19.
+The batch 17 sheet was rejected: Gemini added bronze shoulder guards and bracers the sprite does not have. Batch 19 redo rejected too: too little clothing (the sprite's dark brown torso and legs are a leather bodysuit, not skin). Redone at the end of the next batch.

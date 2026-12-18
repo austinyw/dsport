@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00631 dresser (closed and open)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00631_*.png (dresser, closed and open (generate matching closed and open sheets)) into art/turnaround_sheets/ds2_00631_dresser_closed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00631_dresser_closed.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-19), 2688x1512, four views, checked against the sprite. The open dresser is ds2_00631_dresser_open.jpg, from the same batch.
