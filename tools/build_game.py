@@ -852,6 +852,8 @@ def write_cfgs(lay):
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    if lay.name == 'ds2':          # a DS2 new game can take a DS1 save's party (DSImportParty.py reads these)
+        text += f'DS1GamePath={paths.DS1.game}\nDS1SavePath={paths.DS1.saves}\n'
     # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
     # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
