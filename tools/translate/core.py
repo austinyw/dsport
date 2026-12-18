@@ -2192,6 +2192,16 @@ def _party_hurt():
 
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
 
+# Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
+# DS1 GPL 74@0x016a is the cull loop: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname[8], 255,
+# 99, 99); gnum[62]++ }`, all copies of object gnum[4] off the map, counted in gnum[62]. Its RANGE on a runtime
+# name was never translated (the body was skipped in every dialog call and script unit), so the port culls
+# nothing; the count stays what the caller set (0: every caller resets it first). `gnum[62] != 0` is then false
+# (GPL 114@0x0a76: no gflag[429], no respawn of three more copies of object 156 next to the ones never culled)
+# and `gnum[85|95] -= gnum[62]` subtracts 0 from the creature count the port takes as 0 (actions.COUNT_CREATURES).
+# Task gap-cull-count-gnum62; translating the cull itself is task ds1-cull-loop-runtime.
+NOOP_ROUTINES = {('ds1', 74, 0x016a)}
+
 
 # Global calls whose walk starts later in the callee: (game, chunk, address) -> the address walked instead.
 # DS1 GPL 98@0x0001 is the region-entry random encounter: `IF RAND(99) < gnum[77]` picks monsters from a
@@ -2211,8 +2221,10 @@ def call_entry(tchunk, addr):
 def known_routine(tchunk, addr, env):
     """CALL_GLOBAL(@addr, tchunk) of a KNOWN_ROUTINES entry: the callee is not run; each variable it sets becomes
     OPAQUE (never written as an IE global) with its value cases under env['_cases<key>'] (cases_formula).
-    -> True when handled."""
+    A NOOP_ROUTINES call is skipped with env unchanged. -> True when handled."""
     rid = (GAME, tchunk, addr)
+    if rid in NOOP_ROUTINES:
+        return True
     if rid not in KNOWN_ROUTINES:
         return False
     for key in KNOWN_ROUTINES[rid]():
