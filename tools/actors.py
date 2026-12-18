@@ -743,6 +743,46 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
     return len(ids)
 
 
+ITEM_DROP_SCRIPT, ITEM_MARK_SCRIPT = 'DSIDROP', 'DSIMARK'
+ITEM_DROP_BAF = '''// A script made a new item (CLONE/TRANSFORM of a carryable object): this helper lays it on the ground.
+IF
+  Global("DSIDROP","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSIDROP","LOCALS",1)
+    DropInventory()
+%sEND
+'''
+
+
+def write_item_drops(ab, out_dir, baf_dir, ids):
+    """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
+    DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
+    and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
+    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
+    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    named, seen = set(), set()
+    for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
+        for f in os.listdir(d):
+            t = open(os.path.join(d, f), encoding='utf-8').read()
+            named.update(map(int, re.findall(r'"DS(\d+)"', t)))
+            seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
+    for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
+        with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(ITEM_DROP_BAF % end)
+    for oid in ids:
+        rec = ab.item_recs.get(oid, {})
+        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)     # as carried_items
+        b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
+                                 script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
+                                 items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+        if oid not in seen:
+            struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
+        open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
+    return len(ids), sorted(named & set(ids))
+
+
 def set_names(path, out_dir, strref):
     """Stage B: names.yaml -> the name strrefs (0x08, 0x0C) of <out_dir>/<CRE>.CRE; strref: @id -> strref."""
     from plain import areasrc
