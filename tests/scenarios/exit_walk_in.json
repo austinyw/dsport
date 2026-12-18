@@ -1,0 +1,79 @@
+{
+  "name": "exit_walk_in",
+  "about": "DS1 exit taken by walking in, no click (task ds-exit-walk-in-build): GemRB takes a travel region only for an actor ordered to use it, so each DS exit also has a walk-in proximity region (Walk<k>, bafbuild.translate_inits) over the same polygon that runs the same handler for Player1. D1RG26's hole (GPL 60@0x09bb, three boxes, the exit yes_no_exit clicks) asks 'A hole in the ground leads down into darkness. Do you wish to enter?' (S0601469). The party walks (move: MoveToPoint, no exit order) into the box: the prompt opens; 'No' keeps the party there and the prompt does not open again while it stands in the box; walking out and back in asks again, and 'Yes' takes the party to D1RG28. Runs on pregen party 1.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [
+      4808,
+      3990
+    ]
+  },
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "move": [
+        4896,
+        3800
+      ],
+      "time": 6000
+    },
+    {
+      "py": "import DSHarness\nassert not DSHarness.InDialog(), 'a dialog opened before the party walked into the hole'"
+    },
+    {
+      "move": [
+        4896,
+        3672
+      ],
+      "time": 1000
+    },
+    {
+      "dialog": "S0601469"
+    },
+    {
+      "say": "No"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "py": "import DSHarness\nassert not DSHarness.InDialog(), 'the hole prompt reopened after No while the party stands in the box'",
+      "label": "'No' does not reopen the prompt while the party stays in the box"
+    },
+    {
+      "expect": "AreaCheckObject(\"D1RG26\",Player1)",
+      "label": "'No' keeps the party in region 26"
+    },
+    {
+      "move": [
+        4808,
+        3990
+      ],
+      "time": 4000
+    },
+    {
+      "move": [
+        4896,
+        3672
+      ],
+      "time": 1000
+    },
+    {
+      "dialog": "S0601469"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "until": "AreaCheckObject(\"D1RG28\",Player1)",
+      "timeout": 15000
+    },
+    {
+      "expect": "AreaCheckObject(\"D1RG28\",Player1)",
+      "label": "walking into the hole again and answering 'Yes' takes the party to region 28"
+    }
+  ]
+}
