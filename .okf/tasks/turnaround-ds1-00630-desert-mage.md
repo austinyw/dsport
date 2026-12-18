@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00630 desert mage (unarmed)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00630_0.png, 00630_1.png, and 00630_2.png (desert mage, without the dagger) into art/turnaround_sheets/ds1_00630_desert_mage.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00630_desert_mage.jpg` exists and passes visual inspection against `00630_0..2.png` (without the dagger) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini (work/gemini-web/batch-03), 2720x1530, four views, checked against the sprite.

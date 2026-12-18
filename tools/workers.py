@@ -9,10 +9,12 @@ Usage (from the main checkout, in a plain PowerShell window, not inside a Claude
   .venv/Scripts/python.exe tools/worker_status.py [--watch]   what every worker is doing now
 
 Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
-`needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, run
-`claude -p <prompt> --permission-mode auto --output-format stream-json --verbose` in the main checkout. That session does one
-task through the AGENTS.md session loop (start, work, finish; a blocker becomes task_state: needs-user)
-and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
+`needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, it claims
+it (`session.py start`: claim, branch, worktree) and runs `claude -p --permission-mode auto --output-format
+stream-json --verbose` in that worktree with what start printed in its prompt. The session only does the work, commits
+it and reports; workers.py acts on the report: done is gated, verified and merged (`session.py finish`), needs-user is
+gated and merged, parked is parked (`session.py park`), anything else keeps claim and worktree for the next start.
+Every task starts with an empty context (the /clear of the manual loop). Nothing free:
 sleep --idle-min minutes and look again. A failed run backs off 1 min, then 15 min for each further failure
 in a row. Every wait ends within 5 s of the stop file appearing.
 
@@ -29,13 +31,14 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
   --task SLUG   one worker runs exactly that task once (a test or a hand-picked task)
-  --verifier V  claude: a worker whose task ends `done` does not finish; a fresh verifier session (same
+  --verifier V  claude: a worker whose task ends `done` does not finish; workers.py gates its commit (gate_work:
+                builds, gates, proofs; a failure goes under "## Gate", task_state open), then a fresh verifier session (same
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
-                stay and a later start resumes it as an orphan. No verdict (a crash, a limit, a malformed report):
-                the verifier alone runs again, up to VERIFY_TRIES runs per resume (verify). Default claude (since 2026-12-05); off: the
-                worker finishes its own task.
+                stay and the next start resumes it. No verdict (a crash, a limit, a malformed report):
+                the verifier alone runs again, up to VERIFY_TRIES runs per resume (verify). Default claude (since
+                2026-12-05); off: workers.py gates and merges a done task without one (land).
                 gemini: the same check by Antigravity (`agy -p` in WSL, its edit and subagent tools denied,
                 stopped after AGY_TIMEOUT_MIN; no dollar figure, summary.log shows its tokens).
   --selftest    check the verdict parsing and the task-file update in a throwaway repo
@@ -45,13 +48,14 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
 Stop: create work/workers.stop in the main checkout; workers exit after their current task (the file is
 removed on the next launch). Within NAP_S of it each worker kills the builds, suites and renders its own
 session started (kill_jobs_on_stop), and the guard hook refuses new ones, so a session mid-task writes
-SESSION.md, keeps its worktree, runs `session.py park <slug>` (WIP commit, claim parked) and ends with
-`outcome: parked` (logged PARKED); the next `session.py start` resumes a parked task first. Ctrl+C kills the
-running sessions at once: their claims and SESSION.md stay, and a later `start` adopts them after 2 h idle.
+SESSION.md and ends with `outcome: parked` (logged PARKED); workers.py runs `session.py park` (WIP commit, claim
+parked); the next `session.py start` resumes a parked task first. Ctrl+C kills the running
+sessions at once; their claims and SESSION.md stay, and the next `start` resumes them.
 Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
 is the result), work/worker-logs/summary.log and phases-<start>-<pid>.log (each worker's phases, heartbeats and
 last progress, kept after the run: worker_status.py --history).
 """
+import contextlib
 import json
 import math
 import os
@@ -65,10 +69,14 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
+import buildlock  # noqa: E402
 import codex_limits  # noqa: E402
+import mainbuild  # noqa: E402
 import receipt  # noqa: E402
+import resources  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
+import worker_run  # noqa: E402
 import worker_status  # noqa: E402
 from worker_result import VERIFY_CHECKS, fields_of  # noqa: E402
 
@@ -81,14 +89,23 @@ LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build)\.py\b', re.
 # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs); at 150 three sessions were killed
 # mid-task (2026-12-04). claude_guard.py's post hook tells the session when 40 and 15 turns are left.
 MAX_TURNS = 220
+# worker-blocking-wait (2026-12-17): ending the turn to wait on a background job no longer works under `claude -p`
+# with a schema: the CLI injects "[structured-output-enforce] You MUST call the StructuredOutput tool" and the
+# session obeys with a premature `parked` (w2/w3, 22:49-22:52). So a session never ends its turn while it waits.
+WAIT_RULE = ("Never end your turn while a build, suite or other job is running: in this mode an ended turn ends "
+             "the session, and a message then demanding the structured result is no reason to report early. Wait "
+             "in the foreground instead: run a job that ends within 10 minutes as a foreground call with timeout "
+             "600000; start a longer one in the background with its output in a file, then wait with foreground "
+             "calls of `Start-Sleep 300` (timeout 600000), reading the file's tail after each, until it ends.")
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
-through the AGENTS.md session loop, then stop.
-1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
-   non-zero because another session claimed the task first, run it again (at most 3 times). If it says no
-   task is free (or it cannot be claimed), stop at once with slug `none`, outcome `no-task` and the reason as `why`.
-   Then call EnterWorktree with the printed WORKTREE path, and open the READ FIRST pages start printed
+that is already claimed for you, then stop. workers.py, which started you, has done the start of AGENTS.md's session
+loop and does its end: never run `session.py start`, `finish`, `park`, `drop` or `gate`, and never merge.
+1. {{where}}
+   It is the worktree of your task, on its own branch; work, build, test and commit only there.
+   What `session.py start` printed for it is at the end of this prompt. Open its READ FIRST pages
    (with the `kb.py --section` command each line prints) before your first edit. Its TASK block is your
    task file minus reference sections: don't read the task file whole, open a cut section by its line.
+   A RESUME line means an earlier session worked here: read SESSION.md, if there is one, and `git status` first.
 2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
    .okf/project/task-workflow.md and working-rules.md only when a step needs them. On the first failing
    build, test or scenario run: `tools/kb.py --src pitfalls <scenario name or error words>` before debugging.
@@ -97,15 +114,21 @@ through the AGENTS.md session loop, then stop.
    need a harness scenario as proof.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
-   task_state: needs-user, regenerate the board, commit, and finish as below.
+   task_state: needs-user, regenerate the board, commit, and end as below with outcome `needs-user`.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself"), with
    `task_state: proposed` and `parent: <this task's slug>`: the user promotes it before anyone claims it.
    Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2) with the tag
-   `suite-fix`; `session.py finish` turns any other `open` task your branch adds into `proposed`.
-5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
-   `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
-   do what it says in the worktree and finish again; never pass `--force` (the user's alone).{{finish_rule}}
+   `suite-fix`; the merge turns any other `open` task your branch adds into `proposed`.
+5. End: commit everything, stop every background task (TaskStop) and give the result. For outcome `done` set
+   `task_state: done` (and a Result line) in the task file first. workers.py then runs `session.py gate <slug>
+   --missing` on your last commit (it builds missing or stale games, gates EVERY game the merge wants a receipt
+   for, proves each new scenario) and stops at the first failure; a needs-user commit goes through the same gate. Your
+   part is what it reads: the task's `verify: [scenario, ...]` or `verify_none: <reason>` line, and `base_fails` or
+   `covers_existing` in each new scenario (`harness.py --prove <name>` prints the failing lines `base_fails` must
+   name). Still build and run the scenarios you wrote or touched yourself: a failed gate costs a whole new session.
+   If the task file has a "Gate", "Finish" or "Verifier" section, an earlier attempt was sent back: fix every
+   reason it lists first (a merge conflict: `git merge main` here, resolve, retest, commit).{{finish_rule}}
 6. Don't spawn subagents (blocked here). /code-review is allowed only as `/code-review medium <target>`,
    level and target always typed, at most once per task and only when the task asks for a review (an
    upstream PR task always does); never low/high/xhigh/max/ultra (one max review cost more than ten
@@ -121,24 +144,18 @@ through the AGENTS.md session loop, then stop.
    pipe command output through Select-String or `Select-Object -Last N`; send build and test output to a
    file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. Your last act is the structured result, given once: `slug`, `outcome` (done |
-needs-user | failed | parked | no-task; parked: only when the guard hook said the user stopped the workers or the
-turns are running out, and you saved WIP and ended without finish), `why` (one sentence), `proposed` (new task
+needs-user | failed | parked; parked: only when the guard hook said the user stopped the workers or the turns are
+running out, and you wrote SESSION.md: workers.py commits what is left as WIP), `why` (one sentence), `proposed` (new task
 slugs) and `consulted` (doc paths and kb.py queries you used). workers.py checks it against a schema and acts on
-it, so never report an outcome you have not reached: if you are asked for the result while you wait for a
-background job, say in one line that you are waiting and end the turn; the job's notice wakes you."""
+it, so never report an outcome you have not reached. {WAIT_RULE}
+
+`session.py start` printed:
+{{start}}"""
 
 FINISH_RULE = """
-   EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Set `task_state: done`
-   (and a Result line) in the task file and commit it, commit everything,
-   pass the suite gate's receipt check yourself if the task touches the game or its tests: run
-   `session.py gate <slug> --build` in your worktree on the final commit. It gates EVERY game finish wants a
-   receipt for (a scenario file: its own game; any other changed tool or build input: DS1 and DS2, even for a
-   "DS2 task"), building a missing or stale game first, and ends with finish's own check on the committed HEAD
-   (the task's `verify: [...]` or `verify_none: <reason>` line, a `harness.py --prove <name>` entry for each new
-   scenario): until it prints "finish precheck passed", you are not done. Then stop background tasks,
-   ExitWorktree with keep, and end.
-   workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
-   file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
+   After a passed gate a done task goes to a fresh verifier session in your worktree; it is merged only on its pass. The
+   verifier asks which expectation observes what the player notices of your change: have one (dialog, actor, HP, item,
+   area, window, ...; not just a global or a log line) and name it in the Result, or say why players notice nothing."""
 
 VERIFY_PROMPT = """You are the VERIFIER of a task another session says is done. Nobody reads this session while it
 runs. Your working directory is that task's git worktree (branch task/{slug}); main is the `main` branch. You
@@ -155,6 +172,14 @@ author's notes or receipts:
 - scenarios: each new or changed scenario (tests/scenarios/) exercises the changed path the way a player or
   the game does (talk, click, key press, or the translated script firing), not a raw `do` of the engine
   action or a test helper, and no expect only reads back a value the scenario itself set. `n/a` without one.
+- behavior: say what a player sees, hears or can do differently because of this change, then name the scenario
+  (new or existing) and the expectation in it that observes that: dialog text or choices, an actor that appears,
+  moves, fights or dies, HP, items, money, a spell effect, an area change, a window, a picture, a sound. Your own
+  run of it must pass. A global, a log line, a file's content or "the script ran" is not enough while the visible
+  result can be checked; if it cannot, say why and how the checked state leads to it. `fail` when a visible part
+  of the change is observed by nothing: no scenario, `verify_none:` on a change players notice, or a scenario that
+  would still pass with the visible result broken. `n/a` only when players notice nothing (tooling, docs, tests, a
+  refactor): the evidence says why. Judge from the diff, not from the task's word for it.
 - loosened: no expect, wait or timeout of an existing scenario was loosened or removed unless the task says
   why and what covers it now (read `git diff main...HEAD -- tests/`). Judge every line of the list
   "Expectations removed or changed, times raised" below: a line may be harmless (a stricter expect), but one
@@ -172,18 +197,22 @@ The task file (.okf/tasks/{slug}.md):
 {stat}
 Expectations removed or changed, times raised in existing scenarios (`tools/receipt.py --loosened`):
 {loosened}
-Suite receipts in build/ (the author's, for orientation only):
-{receipts}
+Evidence workers.py collected from this worktree just before you started (files: build/verify-evidence/, details in
+evidence.json). Trust it for what it identifies: the commit, whether the build and receipts belong to it, the diff; don't
+collect those again. Its runs are the author's or workers.py's gate: a PASS there does not answer a check, your own run does. Explain
+every STALE, UNCOMMITTED, NOT COLLECTED, "gate problem" or failure line, or fail the task for it; rebuild a stale
+game before you run on it:
+{evidence}
 
 {ending}"""
 VERIFY_STRUCTURED = """Your last act is the structured result, given once: each `check-*` with its `status` (pass, fail or n/a) and
 one sentence of `evidence`, the `verdict` (pass | fail) and `reasons` (on fail, what the author must fix, as one
-paragraph; on pass `none`). A pass is merged only with no check failed. If you are asked for the result while you
-wait for a background job, say in one line that you are waiting and end the turn; the job's notice wakes you."""
-VERIFY_LINES = """End with exactly these seven lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
-evidence), nothing after them. A pass is merged only with all five check lines present and none of them `fail`:
+paragraph; on pass `none`). A pass is merged only with no check failed. """ + WAIT_RULE
+VERIFY_LINES = """End with exactly these eight lines (each check: `pass`, `fail` or `n/a`, then ` - ` and one sentence of
+evidence), nothing after them. A pass is merged only with all six check lines present and none of them `fail`:
 check-done-when: ...
 check-scenarios: ...
+check-behavior: ...
 check-loosened: ...
 check-todo-delta: ...
 check-followups: ...
@@ -215,6 +244,8 @@ VERIFY_TRIES = 3        # verifier runs without a verdict before the worker move
 ADOPT_S = 1800          # a claim waiting for its next verifier run is refreshed this often (session.ORPHAN_H is 2 h)
 # endings that say the session used up its own cap: another run would meet the same cap, so it is not retried
 CAP_SUBTYPES = ('error_max_turns', 'error_max_budget_usd', 'print_timeout')
+GATE_MAX_MIN = 180      # gate_work gives up on a hung gate: two full builds, gates and proofs, with waits for slots, take far less
+GATE_TAIL = 1200        # characters of a failed gate's output that go into the task file
 NAP_S = 5               # waits poll the stop file this often
 # Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
@@ -243,6 +274,7 @@ def permission_failure(message):
 def stop_for_permission(where, reason):
     _permission_failed.set()
     log(f'{where} INFRA-ERROR: no further launches in this supervisor. {reason[:400]}')
+_run = threading.local()                # .path: the record of the run this worker thread is in (worker_run.py)
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 
 
@@ -279,16 +311,29 @@ def proposed_count():
         return f'? ({e})'
 
 
-def task_free(backend='claude'):
-    """(free, last output line, slug the dry run would claim or resume, or None)."""
+_refused = set()        # preflight refusals logged by this supervisor, each once
+
+
+def task_free(backend='claude', task=None):
+    """(free, last output line, slug the dry run would claim or resume, or None). TASK: ask for that task only. The
+    dry run is the preflight too (worker_preflight.py): what it refuses is logged here and no session starts on it."""
     if supervisor_stopped():  # another worker failed while this one waited for the launch lock
         return False, ['supervisor stopping'], None
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker'], cwd=MAIN,
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', backend, '--worker',
+                        *(['--task', task] if task else [])], cwd=MAIN,
                        capture_output=True, text=True)
-    if backend == 'codex' and r.returncode and permission_failure(r.stderr or r.stdout):
-        stop_for_permission('Codex dry run', (r.stderr or r.stdout).strip()[-400:])
+    err = (r.stderr or '').splitlines()
+    for line in (x for x in err if x.startswith('PREFLIGHT ')):
+        with _lock:
+            new = line not in _refused
+            _refused.add(line)
+        if new:
+            log(line)
+    said = '\n'.join(x for x in err if not x.startswith('PREFLIGHT ')) or r.stdout or ''
+    if backend == 'codex' and r.returncode and permission_failure(said):
+        stop_for_permission('Codex dry run', said.strip()[-400:])
     m = re.search(r'^WOULD (?:CLAIM|RESUME) (\S+)', r.stdout or '', re.M)
-    return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or [''], m and m.group(1)
+    return r.returncode == 0, (r.stdout or said).strip().splitlines()[-1:] or [''], m and m.group(1)
 
 
 CLAIM_WAIT_S = 120          # longest a launched session may hold the launch lock before its claim shows
@@ -298,7 +343,7 @@ _launch_lock = threading.Lock()
 def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
     """Check for a free task and launch a session for it, one worker at a time (workers-claim-race).
 
-    The lock is held from CHECK until the launched session's claim on the slug shows (CLAIM(slug) differs from
+    The lock is held from CHECK until RUN's claim (claim_task) on the slug shows (CLAIM(slug) differs from
     before the launch: a new claim, or a resume's `adopted`), the session ends, or WAIT_S passes. Without it
     every waiting worker's dry run saw the same freed task free and launched a session; all but one ended
     NO-TASK. Returns (True, RUN(slug)'s result) or (False, CHECK's output line)."""
@@ -333,8 +378,46 @@ def run_when_free(check, run, claim, wait_s=CLAIM_WAIT_S, poll_s=2.0):
         t.join()
 
 
+def current_run():
+    return getattr(_run, 'path', None)
+
+
+def run_claims():
+    """Slugs of the claims that name this thread's run."""
+    try:
+        with open(os.path.join(MAIN, '.git', 'dsport-claims.json'), encoding='utf-8') as f:
+            return [s for s, c in json.load(f).items() if current_run() and c.get('run') == current_run()]
+    except (OSError, ValueError):
+        return []
+
+
+def session_started(p):
+    """Note session process P in the run's record."""
+    if current_run():
+        try:
+            worker_run.session(current_run(), p.pid)
+        except OSError as e:
+            log(f'RUN-RECORD-ERROR {current_run()}: {e}')
+
+
+def kill_left_jobs(p):
+    """Kill the builds, suites and renders the ended session P left running in a worktree it still holds, so they do
+    not write into it beside the next session. P's handle is still open, so its pid cannot name another process."""
+    if os.name != 'nt' or not run_claims():
+        return
+    try:
+        for pid in sorted(long_jobs(p.pid, process_table())):
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True)
+            log(f'killed pid {pid} (a build, suite or render the ended session pid {p.pid} left running)')
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f'LEFT-JOBS-ERROR session pid {p.pid}: {e}')
+
+
 def child_env(role='worker'):
     env = dict(os.environ)
+    env.pop(worker_run.ENV, None)
+    if current_run():
+        env[worker_run.ENV] = current_run()     # session.py start stores it in the claim
     env['CLAUDE_WORKER_MAX_TURNS'] = str(MAX_TURNS)   # claude_guard.py warns as the session nears the cap
     env['CLAUDE_WORKER_ROLE'] = role
     for k in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'):
@@ -482,14 +565,11 @@ def watch(path=None):
 
 
 def codex_prompt(prompt):
-    prompt = prompt.replace('If it exits', 'If permission is denied, request automatic review for the '
-                            'same project operation. If still blocked, end with outcome infra-error and '
-                            'the permission failure as why, not no-task. If it exits', 1)
-    prompt = prompt.replace('session.py start', 'session.py start --agent codex --worker', 1)
-    prompt = prompt.replace('call EnterWorktree with', 'set command workdir to')
-    prompt = prompt.replace(' (TaskStop)', '').replace('ExitWorktree with keep', 'release worktree handles')
+    prompt = prompt.replace(' (TaskStop)', ' and release worktree handles')
     prompt = re.sub(r'(?ms)^6\. Don.*?^   keep each call small\.', '6. Work alone. Keep calls small.', prompt)
-    return 'Follow CODEX.md. Work unattended with no subagents.\n' + prompt
+    return ('Follow CODEX.md. Work unattended with no subagents. If permission is denied, request automatic review for '
+            'the same project operation. If still blocked, end with outcome infra-error and the permission failure '
+            'as why.\n' + prompt)
 
 
 def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', backend='claude'):
@@ -525,6 +605,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             command, cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
+        session_started(p)
         _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
@@ -543,6 +624,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker', b
             done.set()
             with _lock:
                 _procs.discard(p)
+            kill_left_jobs(p)
     return p.returncode
 
 
@@ -567,6 +649,7 @@ def launch_gemini(prompt, out, cwd):
     with open(out, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(['wsl.exe', '-e', 'bash', '-lc', cmd], cwd=cwd, stdin=subprocess.PIPE, stdout=f,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        session_started(p)
         _board.update(pid=p.pid)
         with _lock:
             _procs.add(p)
@@ -647,9 +730,9 @@ def session_budget(slug, budget):
     return task_spend.allowance(budget, cap, used), used, cap
 
 
-def settle_spend(wid, out, slug, role, cap, budget, no_task=False):
+def settle_spend(wid, out, slug, role, cap, budget):
     """Book the ended session OUT in the ledger and log the task's running total."""
-    slug, usd = task_spend.settle(LOGS, out, slug, cap, no_task)
+    slug, usd = task_spend.settle(LOGS, out, slug, cap)
     if slug:
         _, used, task_cap = session_budget(slug, budget)
         total = f', task total ${used:.2f} of ${task_cap:g}' if claim_of(slug) else ' (claim released)'
@@ -667,12 +750,78 @@ def stop_for_budget(wid, slug, used, cap, role):
     return True
 
 
-def run_session(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
-    """One worker session (and its verifier). SLUG: the task the dry run named, when TASK does not fix one."""
+def run_session(wid, *args, **kw):
+    """run_task under a run record: a claim still held when it returns (or when this supervisor dies) is free for
+    the next `session.py start` at once, its worktree as the session left it."""
+    _run.path = os.path.join(LOGS, 'runs', f'{os.getpid()}-w{wid}-{time.time_ns()}.json')
+    limited = False
+    try:
+        worker_run.begin(_run.path)
+        got = run_task(wid, *args, **kw)
+        limited = got[2]
+        return got
+    finally:
+        held = run_claims()
+        try:
+            worker_run.end(_run.path, bool(held), limited)
+            if held:
+                log(f'w{wid} RELEASED {", ".join(held)}: claim and worktree kept, the next start may resume it now')
+        except OSError as e:
+            log(f'w{wid} RUN-RECORD-ERROR {_run.path}: {e}')
+        _run.path = None
+
+
+CLAIM_MIN = 15              # `session.py start` (worktree, Stage A seed) may take this long
+
+
+def claim_task(wid, backend, task=None):
+    """worker-supervisor-claims: claim (or resume) a task for this worker's run and make its worktree. TASK: that one
+    only; else whatever `session.py start` picks under its own lock, so a task lost since the dry run costs nothing.
+    Returns (slug, worktree, what start printed), or (None, whether no task was free, None) when nothing was claimed."""
+    _board.set('claiming', 'session.py start', slug=task)
+    cmd = [paths.VENV, SESSION, 'start', '--agent', backend, '--worker', *(['--task', task] if task else [])]
+    try:
+        r = subprocess.run(cmd, cwd=MAIN, env=dict(child_env(), PYTHONIOENCODING='utf-8'), capture_output=True,
+                           text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL,
+                           timeout=CLAIM_MIN * 60)
+        rc, out, err = r.returncode, r.stdout or '', r.stderr or ''
+    except (OSError, subprocess.SubprocessError) as e:
+        rc, out, err = 1, '', f'{type(e).__name__}: {e}'
+    slug = re.search(r'^(?:CLAIMED|RESUME) ([\w.-]+)', out, re.M)
+    wt = re.search(r'^WORKTREE (.+?)\s*$', out, re.M)
+    wt = wt and paths.local_path(wt.group(1))
+    if rc == 0 and slug and wt and os.path.isdir(wt):
+        log(f'w{wid} {slug.group(0)}: {wt}')
+        return slug.group(1), wt, out.strip()
+    err = '\n'.join(x for x in err.splitlines() if not x.startswith('PREFLIGHT '))   # the dry run logged these
+    why = ' '.join((err or out).split())[-400:]
+    none = bool(re.search(r'no free ready task| is held by | touches files held by', why))
+    log(f'w{wid} {"NO-TASK" if none else "CLAIM-FAILED"}{" " + task if task else ""}: {why}')
+    if backend == 'codex' and permission_failure(why):
+        stop_for_permission(f'w{wid} claim', why)
+    return None, none, None
+
+
+def worker_prompt(start, wt, budget, verifier, backend):
+    """The worker's prompt. What start printed goes in last: it holds task text, which no replace may touch."""
+    where = f'Your working directory is {wt}.'
+    if backend == 'codex':
+        where = f'Set command workdir to {wt} for every command.'
+    prompt = (PROMPT.replace('{where}', where).replace('{budget}', f'{budget:g}')
+              .replace('{finish_rule}', FINISH_RULE if verifier else ''))
+    return (codex_prompt(prompt) if backend == 'codex' else prompt).replace('{start}', start)
+
+
+def run_task(wid, claude, task, model, budget, verifier=False, backend='claude', slug=None):
+    """Claim one task, run its worker session in its worktree, then act on the report: verify, land or park. SLUG: the
+    task the dry run named, when TASK does not fix one. Returns (ok, nothing was free, 5-hour limit hit)."""
     slug, full = task or slug, budget
     if verifier and not task and slug and verify_pending(slug) and adopt(slug, claim_of(slug)):
         log(f'w{wid} VERIFY-RESUME {slug}: done and unchanged, only its verdict is missing; no worker session')
         return verify(wid, claude, slug, model, full, verifier), False, False
+    slug, wt, start = claim_task(wid, backend, task)
+    if not slug:
+        return wt, wt, False
     budget, used, cap = session_budget(slug, full)
     if budget is None:
         return stop_for_budget(wid, slug, used, cap, 'worker'), False, False
@@ -680,31 +829,27 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
         log(f'w{wid} {slug}: ${used:.2f} of ${cap:g} task budget spent, this session gets ${budget:g}')
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
-    prompt = (PROMPT.replace('{start_args}', f' --task {task}' if task else '').replace('{budget}', f'{budget:g}')
-              .replace('{finish_rule}', FINISH_RULE if verifier else ''))
+    prompt = worker_prompt(start, wt, budget, verifier, backend)
     t0 = time.time()
-    if backend == 'codex':
-        prompt = codex_prompt(prompt)
-    _board.set('working', log=out, slug=task)
+    _board.set('working', log=out, slug=slug)
     task_spend.begin(LOGS, out, slug, 'worker', budget)
-    rc = launch(claude, prompt, out, MAIN, model, budget, DISALLOWED, backend=backend)
-    try:
-        no_task = worker_result.read(final_result(out))[0].get('outcome') == 'no-task'
-    except (OSError, ValueError):
-        no_task = False
-    settle_spend(wid, out, slug, 'worker', budget, full, no_task)
+    # Codex may write in its start folder only, and a worktree's commits go to main's .git: it starts in main
+    rc = launch(claude, prompt, out, MAIN if backend == 'codex' else wt, model, budget, DISALLOWED, backend=backend)
+    settle_spend(wid, out, slug, 'worker', budget, full)
     if rc == PERMISSION_EXIT and _permission_failed.is_set():
         return False, False, False
     if backend == 'codex' and rc in (codex_limits.LIMIT_EXIT, codex_limits.ACCOUNTING_EXIT):
         return False, False, False
     mins = (time.time() - t0) / 60
-    text, label, fields, none = [], 'ERROR', {}, False
+    text, label, fields = [], 'ERROR', {}
     limited = note_limit(out)
     try:
         res = final_result(out)
         text = (res.get('result') or '').strip().splitlines()
         ok = rc == 0 and not res.get('is_error')
-        fields, errors = worker_result.read(res, task=task)
+        fields, errors = worker_result.read(res, task=slug)
+        if not errors and fields['outcome'] == 'no-task':
+            errors = [f'no-task, but {slug} was claimed for it']
         outcome = '' if errors else fields['outcome'].upper()
         if backend == 'codex' and outcome != 'DONE' and permission_failure(' '.join(text)):
             stop_for_permission(f'w{wid}', ' '.join(text))
@@ -719,7 +864,6 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
             label, ok = 'INVALID-RESULT' if fields else 'NO-SUMMARY', False
         else:
             label = outcome
-            none = outcome == 'NO-TASK'             # the session claimed nothing: not a finished task
             ok = outcome != 'INFRA-ERROR'
         if label in ('ERROR', 'FAILED', 'NO-SUMMARY', 'INVALID-RESULT') and os.path.exists(STOP):
             label, ok = 'PARKED?', True             # ended after the stop request: check its SESSION.md
@@ -727,14 +871,73 @@ def run_session(wid, claude, task, model, budget, verifier=False, backend='claud
             or ' '.join(l.strip() for l in text)[-400:]
         if label == 'INVALID-RESULT':
             tail = f'[{"; ".join(errors)[:300]}] {tail}'
+        if not tail.startswith('slug: '):           # worker_report.py takes the task from `: slug: <slug>`
+            tail = f'slug: {slug} | {tail}'
         log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
             f'{usage_text(res)}: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
-        log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
-    if ok and verifier and label == 'DONE':
-        ok = verify(wid, claude, fields['slug'], model, full, verifier) and ok
-    return ok, ok and none, limited
+        log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: slug: {slug} | see {out}')
+    if label == 'PARKED':
+        park(wid, slug)
+    elif ok and label == 'DONE' and verifier:
+        ok = verify(wid, claude, slug, model, full, verifier)
+    elif ok and label in ('DONE', 'NEEDS-USER'):
+        ok = land(wid, slug, label.lower(), out)
+    return ok, False, limited
+
+
+def park(wid, slug):
+    """Park SLUG for a session that ended `parked` (`session.py park`: WIP commit, claim marked)."""
+    c = claim_of(slug)
+    if not c or c.get('parked'):            # a worktree older than worker-supervisor-claims: its guard hook said park
+        return
+    r = subprocess.run([paths.VENV, SESSION, 'park', slug], cwd=MAIN, capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    said = ' '.join(((r.stdout or '') + (r.stderr or '')).split())[-300:]
+    log(f'w{wid} {said}' if r.returncode == 0 else f'w{wid} PARK-ERROR {slug}: {said}')
+
+
+def land(wid, slug, outcome, out):
+    """Gate and merge SLUG's finished work without a verifier: a `needs-user` task, or a `done` one with --verifier off.
+    A failed gate or refused merge goes into the task file, state open, for the next session. With the stop file there
+    no gate runs: what merges without one does, the rest keeps its claim. False when nothing was settled."""
+    c = claim_of(slug)
+    if not c:
+        log(f'w{wid} MERGE-SKIPPED {slug}: no claim left')
+        return True
+    wt = paths.local_path(c['worktree'])
+    try:
+        if outcome == 'done' and flip_done_state(wt, slug):
+            log(f'w{wid} STATE-FLIPPED {slug}: the worker said done but left task_state: in-progress; set done')
+        m = re.search(r'(?m)^task_state:[ \t]*[\'"]?([\w-]+)', _git(wt, 'show', f'HEAD:.okf/tasks/{slug}.md').stdout or '')
+        if not m or m.group(1) != outcome:      # e.g. a blocked task must not reach main as done
+            why = f'the session reported {outcome}, but the committed task_state is {m.group(1) if m else "missing"}'
+            log(f'w{wid} MERGE-REFUSED {slug}: {why}  ({out})')
+            record_finish_refusal(wt, slug, why)
+            return True
+        why = '' if os.path.exists(STOP) else gate_work(wid, slug, wt)
+        if why:
+            record_finish_refusal(wt, slug, why, 'Gate', 'failure', 'gate failed')
+            return True
+    except (OSError, RuntimeError) as e:
+        log(f'w{wid} MERGE-ERROR {slug}: {e}')
+        return False
+    return merge(wid, slug, wt, 'MERGED', outcome, out)
+
+
+def merge(wid, slug, wt, label, cost, out):
+    """Merge SLUG with session.py finish and log LABEL; a refusal is retried or recorded (handle_finish_refusal)."""
+    _board.set('merging', 'for session.py finish', log=out, slug=slug)
+    rc, said = _default_run_finish(slug)
+    if rc == 0:
+        log(f'w{wid} {label} {slug} {cost}: merged  ({out})')
+        return True
+    if label == 'MERGED' and os.path.exists(STOP):
+        log(f'w{wid} MERGE-PENDING {slug}: stop requested, finish refused: {" ".join(said.split())[-300:]}')
+        return True
+    _board.set('gating again', 'for the checks finish asked for', log=out, slug=slug)
+    return handle_finish_refusal(wid, slug, wt, cost, out, said, log_fn=log)[1]
 
 
 def claim_of(slug):
@@ -763,20 +966,23 @@ def loosened_text(wt):
     return '\n'.join(lines) or '(none found)'
 
 
+def evidence_text(wt, slug):
+    """receipt.evidence of the branch in WT (build identity, receipts, scenario reports, diff) for the verifier's
+    prompt, collected by this checkout's code. A failure is said there, never passed off as clean."""
+    try:
+        return receipt.evidence(slug, [lay.name for lay in mainbuild.games()], cwd=wt)
+    except Exception as e:
+        return f'NOT COLLECTED, check the build, receipts and reports by hand: {type(e).__name__}: {e}'
+
+
 def verify_prompt(wt, slug, budget, kind='claude'):
-    """The verifier's prompt: the checklist, the task file, the branch's diffstat, its loosened_text and the author's receipts
+    """The verifier's prompt: the checklist, the task file, the branch's diffstat, its loosened_text and evidence_text
     (KIND gemini: the VENV as a WSL path, agy's time limit instead of the turn and dollar caps, GEMINI_NOTE)."""
     with open(os.path.join(wt, '.okf', 'tasks', slug + '.md'), encoding='utf-8') as f:
         task = f.read().strip()
     stat = _git(wt, 'diff', 'main...HEAD', '--stat').stdout.strip() or '(no changes)'
-    receipts = []
-    for game in ('ds1', 'ds2'):
-        p = os.path.join(wt, 'build', f'receipt-{game}.json')
-        if os.path.exists(p):
-            with open(p, encoding='utf-8') as f:
-                receipts.append(f'{game}: ' + f.read().strip()[:600])
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
-              'stat': stat, 'loosened': loosened_text(wt), 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
+              'stat': stat, 'loosened': loosened_text(wt), 'evidence': evidence_text(wt, slug), 'task': task}
     prompt = VERIFY_PROMPT.replace('{ending}', VERIFY_LINES if kind == 'gemini' else VERIFY_STRUCTURED)
     if kind == 'codex':
         prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}: ', '')
@@ -800,31 +1006,34 @@ def parse_refused(text):
     return out
 
 
-def record_finish_refusal(wt, slug, reason):
-    """Write a finish refusal into the task file under "## Finish" (NOT "## Verifier"), set task_state to open
-    (never escalated to needs-user by count), and commit it on the task branch."""
+def record_finish_refusal(wt, slug, reason, section='Finish', what='refusal', subject='finish refused'):
+    """Write a finish refusal (or a failed gate, SECTION 'Gate') into the task file under "## Finish" (NOT
+    "## Verifier"), set task_state to open (never escalated to needs-user by count: the task budget ends it), and
+    commit that file alone on the task branch."""
     p = os.path.join(wt, '.okf', 'tasks', slug + '.md')
     with open(p, encoding='utf-8', newline='') as f:
         body = f.read()
     nl = '\r\n' if '\r\n' in body else '\n'
-    n = len(re.findall(r'(?m)^### Finish refusal ', body)) + 1
+    n = len(re.findall(rf'(?m)^### {section} {what} ', body)) + 1
     body = re.sub(r'(?m)^task_state: \S+', 'task_state: open', body, count=1)
-    entry = [f'### Finish refusal {n} ({time.strftime("%Y-%m-%d")})', '', f'Reason: {reason}']
-    if not re.search(r'(?m)^## Finish\s*$', body):
-        body = body.rstrip() + nl + nl + '## Finish'
+    entry = [f'### {section} {what} {n} ({time.strftime("%Y-%m-%d")})', '', f'Reason: {reason}']
+    if not re.search(rf'(?m)^## {section}\s*$', body):
+        body = body.rstrip() + nl + nl + f'## {section}'
     body = body.rstrip() + nl + nl + nl.join(entry).rstrip() + nl
     with open(p, 'w', encoding='utf-8', newline='') as f:
         f.write(body)
     _git(wt, 'add', f'.okf/tasks/{slug}.md')
-    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: finish refused ({n}), task_state open')
+    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: {subject} ({n}), task_state open',
+             '--', f'.okf/tasks/{slug}.md')
     if c.returncode:
         raise RuntimeError(f'commit in {wt}: {(c.stderr or c.stdout).strip()}')
     return 'open'
 
 
 def _default_run_finish(slug):
+    env = dict(os.environ, CLAUDE_HEADLESS_WORKER='1')      # finish files a worker's follow-ups `proposed`
     r = subprocess.run([paths.VENV, SESSION, 'finish', slug], cwd=MAIN, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace')
+                       encoding='utf-8', errors='replace', env=env)
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
@@ -869,7 +1078,7 @@ def _default_run_scenario(wt, game, scenario):
 def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
                           run_finish=_default_run_finish, run_gate=_default_run_gate,
                           run_scenario=_default_run_scenario, log_fn=log):
-    """Handle a session.py finish refusal after a verifier pass (verifier-gate-refusal-retry).
+    """Handle a session.py finish refusal (verifier-gate-refusal-retry).
     Never records a verifier fail or escalates to needs-user. Returns (label, ok)."""
     refused = parse_refused(first_output)
     kinds = {k for k, _ in refused}
@@ -926,6 +1135,65 @@ def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
         return 'VERIFY-ERROR', False
     log_fn(f'w{wid} FINISH-REFUSED {slug} {cost}: {summary[:300]}  ({out})')
     return 'FINISH-REFUSED', True
+
+
+def gate_work(wid, slug, wt):
+    """worker-automated-gate: the builds, gates and proofs finish will ask for, run here on the worker's last commit
+    before a verifier is paid for (`session.py gate SLUG --missing` of the worktree; what is already good is not run
+    again). '' when passed, the reason when not, None when the stop file ended it."""
+    tool = os.path.join(wt, 'tools', 'session.py')
+    with open(tool, encoding='utf-8') as f:     # a worktree forked before --missing existed has only --build
+        flag = '--missing' if "'--missing'" in f.read() else '--build'
+    out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-gate.log')
+    _board.set('gating', 'builds, gates and proofs', slug=slug)
+    t0 = fresh = time.time()
+    why = None
+    with open(out, 'w', encoding='utf-8') as f:
+        p = subprocess.Popen([paths.VENV, tool, 'gate', slug, flag], cwd=wt, stdin=subprocess.DEVNULL, stdout=f,
+                             stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8'))
+        with _lock:
+            _procs.add(p)
+        try:
+            while p.poll() is None:
+                try:
+                    p.wait(NAP_S)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                late = time.time() - t0 > GATE_MAX_MIN * 60
+                if late or os.path.exists(STOP):
+                    why = f'no end after {GATE_MAX_MIN} min, killed. ' if late else None
+                    kill_tree(p)
+                    if not late:
+                        log(f'w{wid} GATE-STOPPED {slug}: stop requested  ({out})')
+                        return None
+                elif time.time() - fresh > ADOPT_S:
+                    fresh = time.time()
+                    adopt(slug, claim_of(slug))
+        finally:
+            if p.poll() is None:
+                kill_tree(p)
+            with _lock:
+                _procs.discard(p)
+    mins = (time.time() - t0) / 60
+    if p.returncode == 0 and not why:
+        log(f'w{wid} GATE-PASSED {slug} {mins:.1f} min  ({out})')
+        return ''
+    if os.path.exists(STOP) and not why:        # Ctrl+C or the stop file took its children first
+        log(f'w{wid} GATE-STOPPED {slug}: stop requested  ({out})')
+        return None
+    with open(out, encoding='utf-8', errors='replace') as f:
+        tail = ' '.join(f.read().split())[-GATE_TAIL:]
+    log(f'w{wid} GATE-FAILED {slug} {mins:.1f} min, exit {p.returncode}: {tail[-300:]}  ({out})')
+    return f'{why or ""}`session.py gate {slug} {flag}` exit {p.returncode}, output in {out}, its end: {tail}'
+
+
+def kill_tree(p):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+    else:
+        p.kill()
+    p.wait()
 
 
 def flip_done_state(wt, slug):
@@ -1030,7 +1298,7 @@ def require_checks(verdict, fields):
 def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
     """Run one fresh verifier session in SLUG's worktree WT. Pass (held to its checklist by require_checks):
     session.py finish merges it. Fail (or finish refusing): the reasons go into the task file (open, or needs-user
-    after VERIFY_FAILS) and the worktree and claim stay, so a later start resumes it as an orphan. Return
+    after VERIFY_FAILS) and the worktree and claim stay, so the next start resumes it. Return
     True after a judgement, False when something failed that another run would not mend, 'retry' when the run
     ended without an accepted verdict and 'limited' when the 5-hour limit rejected it."""
     full = budget
@@ -1087,14 +1355,7 @@ def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
         verdict = 'fail'
         reasons += f' [workers.py: the verifier left tracked files changed: {" ".join(dirty)[:200]}]'
     if verdict == 'pass':
-        _board.set('merging', 'for session.py finish', log=out, slug=slug)
-        rc_f, out_f = _default_run_finish(slug)
-        if rc_f == 0:
-            log(f'w{wid} VERIFIED {slug} {cost}: merged  ({out})')
-            return True
-        _board.set('gating again', 'for the checks finish asked for', log=out, slug=slug)
-        _, ok = handle_finish_refusal(wid, slug, wt, cost, out, out_f)
-        return ok
+        return merge(wid, slug, wt, 'VERIFIED', cost, out)
     try:
         state = record_fail(wt, slug, reasons, checks)
     except (OSError, RuntimeError) as e:
@@ -1141,6 +1402,8 @@ def adopt(slug, seen):
             claims = session.load(prune_missing=False)
             if not seen or claims.get(slug) != seen:
                 return None
+            if current_run():
+                worker_run.take(claims[slug], current_run())
             claims[slug]['adopted'] = time.time()
             session.save(claims)
             return claims[slug]
@@ -1159,14 +1422,15 @@ def hold_claim(slug, c, until):
 
 
 def verify(wid, claude, slug, model, budget, kind='claude'):
-    """Have SLUG's finished work judged (verify_once), running the verifier alone again when it ends without a
+    """Gate SLUG's finished work (gate_work; a failure sends it back without a verifier), then have it judged
+    (verify_once), running the verifier alone again when it ends without a
     verdict (worker-verification-retry): up to VERIFY_TRIES runs, after the backoff of a failed run or, for
     Claude, the 5-hour limit's reset. Until a judgement a marker in LOGS says the verdict is missing, so after
     the last try, a stop or a killed supervisor the next resume runs the verifier, not the worker
     (verify_pending). Return False only when no judgement was recorded, so the worker backs off."""
     c = claim_of(slug)
     if not c:
-        log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left (the author ran finish itself)')
+        log(f'w{wid} VERIFY-SKIPPED {slug}: no claim left')
         return True
     wt = paths.local_path(c['worktree'])
     try:
@@ -1177,6 +1441,21 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
     mark, tries = branch_mark(wt), 0
     with open(pending_path(slug), 'w', encoding='utf-8') as f:
         json.dump({'started': c.get('started'), 'mark': mark}, f)
+    if not os.path.exists(STOP):
+        try:
+            why = gate_work(wid, slug, wt)
+            if why:
+                clear_pending(slug)
+                record_finish_refusal(wt, slug, why, 'Gate', 'failure', 'gate failed')
+                return True                 # back to a worker with the reason; no verifier was paid for
+        except (OSError, RuntimeError) as e:
+            log(f'w{wid} GATE-ERROR {slug}: {e}')
+            return False
+        c = claim_of(slug)                  # refreshed during a long gate
+        if not c:
+            clear_pending(slug)
+            log(f'w{wid} VERIFY-SKIPPED {slug}: its claim was released during the gate')
+            return True
     while not os.path.exists(STOP):
         got = verify_once(wid, claude, slug, wt, model, budget, kind)
         if supervisor_stopped():
@@ -1217,6 +1496,26 @@ def worker(wid, claude, idle, once, task, model, budget, verifier, backend='clau
         _board.set('stopped')
 
 
+@contextlib.contextmanager
+def session_slot(wid, picked=False):
+    """Hold one of the machine-wide session slots (tools/resources.py) for one task: its worker, its verifier and
+    their retries, so finished work never queues behind a new task. Then wait, for a while, until new work has
+    memory to run in (not for a --task the user PICKED). Yields False when the workers were stopped first."""
+    def stopped():
+        return os.path.exists(STOP) or supervisor_stopped()
+    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS) >= paths.SESSION_SLOTS:
+        _board.set('waiting', f'for one of {paths.SESSION_SLOTS} session slots (DS_SESSION_SLOTS)')
+    with buildlock.slot(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS, NAP_S, stop=stopped) as got:
+        if got is not None and not picked:
+            free = resources.available_gb()
+            if free is not None and free < resources.SESSION_FLOOR_GB:
+                log(f'w{wid} waiting for memory: {free:.1f} GB available, {resources.SESSION_FLOOR_GB} needed')
+                _board.set('waiting', 'for memory to start a task',
+                           until=time.time() + resources.SESSION_WAIT_MIN * 60)
+                resources.wait_memory(resources.SESSION_FLOOR_GB, resources.SESSION_WAIT_MIN * 60, stopped)
+        yield got is not None and not stopped()
+
+
 def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
@@ -1227,13 +1526,25 @@ def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
             _board.set('waiting', 'for the 5-hour limit to reset', until=_limit_until)
             nap(hold)
             continue
+        with session_slot(wid, bool(task)) as go:
+            if not go:
+                continue                        # stopped while waiting
+            if _limit_until > time.time() and not (once or task):
+                continue                        # the limit was reached while this worker waited
+            if task:
+                free, why, _ = task_free(backend, task)
+                if not free:
+                    log(f'w{wid} NOT-STARTED {task}: {why[0]}')
+                    return
+                ran, res = True, run_session(wid, claude, task, model, budget, verifier, backend)
+            else:
+                ran, res = run_when_free(lambda: task_free(backend),
+                                         lambda slug: run_session(wid, claude, None, model, budget, verifier,
+                                                                  backend, slug),
+                                         claim_of)
         if task:
-            ok, none, limited = run_session(wid, claude, task, model, budget, verifier, backend)
+            ok, none, limited = res
         else:
-            ran, res = run_when_free(lambda: task_free(backend),
-                                     lambda slug: run_session(wid, claude, None, model, budget, verifier, backend,
-                                                              slug),
-                                     claim_of)
             if not ran:
                 log(f'w{wid} idle: {res[0]}')
                 if once:
@@ -1255,7 +1566,7 @@ def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
             _board.set('backing off', f'after {fails} failed run(s)', until=time.time() + wait * 60)
             nap(wait * 60)
         elif none:
-            _board.set('idle', 'the session found no task to claim', until=time.time() + idle * 60)
+            _board.set('idle', 'the task was taken before it could be claimed', until=time.time() + idle * 60)
             nap(idle * 60)
     log(f'w{wid} stopped')
 
@@ -1278,11 +1589,13 @@ def selftest():
             return 0
 
         with patch.dict(globals(), launch=replay):
-            answer = 'NO TASK\nwhy: another session claimed the task first'
-            assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (True, True, False)
+            answer = 'slug: t\noutcome: failed\nwhy: Permission denied creating .git/index.lock'
+            taken = ('t', tmp, 'CLAIMED t')
+            with patch.dict(globals(), claim_task=lambda *a: (None, True, None)):       # lost the race: idle, no session
+                assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (True, True, False)
             assert not supervisor_stopped()
-            answer = 'NO TASK\nwhy: Permission denied creating .git/dsport-claims.lock'
-            assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (False, False, False)
+            with patch.dict(globals(), claim_task=lambda *a: taken):
+                assert run_session(1, None, None, MODEL, BUDGET, backend='codex') == (False, False, False)
             assert _permission_failed.is_set()
             assert not run_when_free(lambda: task_free('codex'), None, None)[0]
         _permission_failed.clear()
@@ -1295,9 +1608,15 @@ def selftest():
                 assert '--dangerously-bypass-approvals-and-sandbox' not in cmd
     assert permission_failure('Git claim lock creation was denied and the escalation request failed.')
     assert permission_failure('PermissionError: [WinError 5] Access is denied')
-    prompt = codex_prompt(PROMPT.replace('{finish_rule}', FINISH_RULE))
-    assert 'start --agent codex --worker' in prompt and 'EnterWorktree' not in prompt
-    assert 'ExitWorktree' not in prompt and 'killed at' not in prompt and 'finish precheck' in prompt
+    start = 'CLAIMED t\nTASK {budget} {where} (TaskStop)'
+    for backend in ('claude', 'codex'):
+        prompt = worker_prompt(start, 'D:\\w\\t', 7.5, 'claude', backend)
+        assert prompt.endswith(start) and 'EnterWorktree' not in prompt and 'ExitWorktree' not in prompt, prompt
+        head = prompt[:-len(start)]
+        assert 'D:\\w\\t' in head and '--missing' in head and 'fresh verifier' in head and '{' not in head, head
+        assert ('killed at' in head and '$7.5' in head) == (backend == 'claude'), head
+        assert ('Set command workdir' in head and 'infra-error' in head) == (backend == 'codex'), head
+    assert 'verifier session' not in worker_prompt(start, 'wt', 7, None, 'claude')
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, 'events.jsonl')
         with open(path, 'w', encoding='utf-8') as out:
@@ -1318,11 +1637,13 @@ def selftest():
     assert f['verdict'] == 'FAIL' and f['check-done-when'].startswith('fail') and f['reasons'].endswith('{x}'), f
     # verifier-require-all-checks: verify() merges a pass only with every check answered and none failed
     good = {k: 'pass - ran it' for k in VERIFY_CHECKS}
-    good['check-scenarios'] = good['check-todo-delta'] = 'n/a - none'
+    good['check-scenarios'] = good['check-behavior'] = good['check-todo-delta'] = 'n/a - none'
     for change, verdict, want in (
             ({}, 'pass', 'merged'),
             ({'check-loosened': '`PASS` - ok'}, 'pass', 'merged'),
             ({'check-followups': None}, 'pass', 'error'),
+            ({'check-behavior': None}, 'pass', 'error'),
+            ({'check-behavior': 'fail - only a global is read'}, 'pass', 'recorded'),
             ({k: None for k in VERIFY_CHECKS}, 'pass', 'error'),
             ({'check-loosened': 'passable'}, 'pass', 'error'),
             ({'check-loosened': ''}, 'pass', 'error'),
@@ -1336,6 +1657,7 @@ def selftest():
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), VERIFY_TRIES=1, log=logs.append,
                 claim_of=lambda s: {'worktree': tmp},
+                gate_work=lambda *a: '',
                 flip_done_state=lambda *a: None, verify_prompt=lambda *a: '', launch=lambda *a, **k: 0,
                 note_limit=lambda o: None, final_result=lambda o: {'result': answer},
                 _git=lambda *a: subprocess.CompletedProcess(a, 0, '', ''),
@@ -1355,12 +1677,19 @@ def selftest():
         prompt = verify_prompt(wt, 'smoke', 3)
         assert '# Smoke {stat}' in prompt and '(no changes)' in prompt and '{slug}' not in prompt, prompt[-400:]
         assert '--loosened`):\n(none found)\n' in prompt and '{loosened}' not in prompt, prompt[-900:]
+        head = _git(wt, 'rev-parse', 'HEAD').stdout.strip()
+        assert f'commit: {head}' in prompt and '{evidence}' not in prompt, prompt[-1800:]
+        assert os.path.exists(os.path.join(wt, 'build', 'verify-evidence', 'evidence.json'))
+        with patch.object(receipt, 'evidence', side_effect=OSError('locked')):
+            assert 'reports by hand: OSError: locked' in verify_prompt(wt, 'smoke', 3)
         with patch.object(receipt, 'loosened', lambda *a, **k: ['f: removed: x'] * (LOOSENED_MAX + 2)):
             text = verify_prompt(wt, 'smoke', 3)
             assert text.count('f: removed: x') == LOOSENED_MAX and '(2 more: run' in text, text[-900:]
         with patch.object(receipt, 'loosened', side_effect=RuntimeError('no main')):
             assert '(not computed, read the diff by hand: RuntimeError: no main)' in verify_prompt(wt, 'smoke', 3)
         g = verify_prompt(wt, 'smoke', 3, 'gemini')
+        for k in VERIFY_CHECKS:         # each check is explained in the prompt, and asked for where no schema does it
+            assert f'\n- {k[len("check-"):]}: ' in prompt and f'\n{k}: ...' in g, k
         assert GEMINI_NOTE.strip() in g and wsl_path(paths.VENV) in g and '{max_turns}' not in g \
             and 'capped at' not in g, g[:1200]
         # agy's stream-json result (a fail, then a cut-off run) as final_result reads it
@@ -1542,14 +1871,15 @@ def selftest():
     worker_result.selftest()
     good = {'slug': 't', 'outcome': 'done', 'why': 'ok', 'proposed': [], 'consulted': []}
     for change, task, label, want in (
-            ({}, None, 'DONE', (True, False, False)),
+            ({}, 't', 'DONE', (True, False, False)),
             ({'outcome': 'failed'}, None, 'FAILED', (True, False, False)),
             ({'outcome': 'needs-user'}, None, 'NEEDS-USER', (True, False, False)),
             ({'outcome': 'infra-error'}, None, 'INFRA-ERROR', (False, False, False)),
-            ({'slug': 'none', 'outcome': 'no-task'}, 't', 'NO-TASK', (True, True, False)),
+            ({'slug': 'none', 'outcome': 'no-task'}, 't', 'INVALID-RESULT', (False, False, False)),
             ({'outcome': 'done-ish'}, None, 'INVALID-RESULT', (False, False, False)),
             ({'slug': 'none'}, None, 'INVALID-RESULT', (False, False, False)),
-            ({}, 'other', 'INVALID-RESULT', (False, False, False)),
+            ({'slug': 'other'}, None, 'INVALID-RESULT', (False, False, False)),
+            ({'outcome': 'parked'}, None, 'PARKED', (True, False, False)),
             (None, None, 'NO-SUMMARY', (False, False, False))):
         late = {'type': 'result', 'result': 'The late job is done too.', 'num_turns': 1, 'total_cost_usd': 1}
         first = dict(late, structured_output={**good, **change}) if change is not None else late
@@ -1558,13 +1888,16 @@ def selftest():
             with open(args[2], 'w', encoding='utf-8') as stream:
                 stream.write(json.dumps(first) + '\n' + json.dumps(late) + '\n')
             return 0
-        verified, logs = [], []
+        verified, landed, logs = [], [], []
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=replay_report,
+                claim_task=lambda *a: ('t', tmp, 'CLAIMED t'), park=lambda wid, slug: landed.append('park'),
+                land=lambda wid, slug, outcome, out: landed.append(outcome) or True,
                 verify=lambda wid, claude, slug, *a: verified.append(slug) or True):
             got = run_session(1, None, task, MODEL, BUDGET, 'claude')
         assert got == want and logs[-1].startswith(f'w1 {label} '), (change, got, logs)
         assert verified == (['t'] if label == 'DONE' else []), (change, verified)
+        assert landed == {'NEEDS-USER': ['needs-user'], 'PARKED': ['park']}.get(label, []), (change, landed)
     # worker-task-cumulative-budget: worker, verifier and resumed sessions share one cap, then the user is asked
     task_spend.selftest()
     with tempfile.TemporaryDirectory() as tmp:
@@ -1592,7 +1925,8 @@ def selftest():
         tick = iter(range(100))
         real = time.strftime
         with patch.dict(globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=paid,
-                        TASK_BUDGET=None, claim_of=lambda s: {'worktree': wt, 'started': 1} if s == 't' else None,
+                        claim_task=lambda *a: ('t', wt, 'CLAIMED t'),
+                        TASK_BUDGET=None, gate_work=lambda *a: '', claim_of=lambda s: {'worktree': wt, 'started': 1} if s == 't' else None,
                         verify_prompt=lambda *a: '', flip_done_state=lambda *a: None,
                         record_fail=lambda *a: merged.append('fail') or 'open',
                         _git=lambda w, *a: subprocess.CompletedProcess(a, 0, '', '') if a[0] == 'status'
@@ -1618,6 +1952,11 @@ def selftest():
             assert go() == (True, False, False) and caps[5:] == [('worker', 10), ('verifier', 10)], caps
             assert merged == ['fail'] * 3, merged
     selftest_retry(good)
+    selftest_gate()
+    selftest_interrupted()
+    selftest_slots()
+    selftest_preflight()
+    selftest_claims()
     print('workers.py selftest: ok')
 
 
@@ -1639,7 +1978,7 @@ def selftest_retry(report):
             assert _git(wt, *a).returncode == 0, a
         claims = os.path.join(tmp, '.git', 'dsport-claims.json')
         runs, roles, logs, waits, merged, clock = [], [], [], [], [], iter(range(1000))
-        real = time.strftime
+        real, gates = time.strftime, []
 
         def session_run(claude, prompt, out, cwd, *a, role='worker', **_kw):
             roles.append(role)
@@ -1661,11 +2000,19 @@ def selftest_retry(report):
                 f.writelines(json.dumps(e) + '\n' for e in lines)
             return 0 if how in ('ok', 'malformed') else 1
 
+        def claimed(*_a):
+            c = adopt('t', claim_of('t'))
+            c.pop('interrupts', None)               # one claim serves every case: not a worker that died that often
+            session.save({'t': c})
+            return 't', wt, 'CLAIMED t'
+
         def waited(slug, c, until):
             waits.append(round((until - time.time()) / 60))
             return bool(adopt(slug, c))
         with patch.dict(globals(), MAIN=tmp, LOGS=tmp, STOP=stop, log=logs.append, launch=session_run,
+                        claim_task=claimed,
                         hold_claim=waited, verify_prompt=lambda *a: '', _limit_until=0.0,
+                        gate_work=lambda *a: gates.pop(0) if gates else '',
                         _default_run_finish=lambda s: (merged.append(s) or 0, '')), \
                 patch.multiple(session, CLAIMS=claims, LOCK=claims + '.lock'), \
                 patch.object(time, 'strftime', lambda f, *a: f'{next(clock)}' if f == '%Y%m%d-%H%M%S' else real(f, *a)):
@@ -1686,6 +2033,7 @@ def selftest_retry(report):
             assert '0 of 3' in ' '.join(logs) and '1 of 3' in ' '.join(logs), logs
             assert go('turns') == (False, 1, 1, [], False) and not verify_pending('t'), logs
             assert go('crash', 'crash', 'crash') == (False, 1, 3, [1, 15], False) and verify_pending('t'), logs
+            assert worker_run.interrupted(claim_of('t')) and 'RELEASED t' in logs[-1], logs  # free without an idle wait
             assert go('ok') == (True, 0, 1, [], True) and 'VERIFY-RESUME' in logs[0], logs   # no worker session
             assert 'adopted' in claim_of('t') and not verify_pending('t')
             assert go('stop') == (True, 1, 1, [1], False) and verify_pending('t'), logs
@@ -1694,10 +2042,231 @@ def selftest_retry(report):
             assert not verify_pending('t')                                  # changed work goes to a worker
             assert go('dirty') == (False, 1, 1, [], False) and not verify_pending('t'), logs
             _git(wt, 'checkout', '-q', '--', '.')
+            # worker-automated-gate: a stopped gate waits for the next resume, a failed one costs no verifier
+            gates[:] = [None]
+            open(stop, 'w').close()
+            assert verify(1, None, 't', MODEL, 10) and gates and verify_pending('t') and not roles[2:], logs
+            os.remove(stop)
+            gates[:] = ['ds1 failed']
+            assert go() == (True, 0, 0, [], False) and not verify_pending('t'), logs
+            with open(os.path.join(wt, '.okf', 'tasks', 't.md')) as f:
+                text = f.read()
+            assert 'task_state: open' in text and '## Gate\n\n### Gate failure 1 (' in text, text
+            assert 'Reason: ds1 failed' in text and not _git(wt, 'status', '--porcelain').stdout, text
             seen = claim_of('t')
             assert adopt('t', dict(seen, adopted=5)) is None and claim_of('t') == seen      # taken over
     with patch.dict(globals(), adopt=lambda s, c: c and c - 1, nap=lambda s: False):
         assert hold_claim('t', 9, 0) and not hold_claim('t', 3, time.time() + 60)
+
+
+def selftest_preflight():
+    """worker-automated-preflight: task_free passes --task on, logs each refusal once and keeps the dry run's answer."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    logs, cmds, line = [], [], 'PREFLIGHT x refused: no `size:`'
+    answers = [(0, 'WOULD CLAIM y (agent claude)\n', line + '\n'), (1, '', line + '\nno free ready task\n'),
+               (1, '', 'PREFLIGHT z refused: no `size:`\nz fails the worker preflight\n')]
+
+    def run(cmd, **_kw):
+        cmds.append(cmd)
+        rc, out, err = answers.pop(0)
+        return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+    with patch.dict(globals(), log=logs.append, _refused=set(), supervisor_stopped=lambda: False), \
+            patch.object(subprocess, 'run', run):
+        assert task_free() == (True, ['WOULD CLAIM y (agent claude)'], 'y')
+        assert task_free() == (False, ['no free ready task'], None)
+        assert task_free('claude', 'z') == (False, ['z fails the worker preflight'], None)
+    assert logs == [line, 'PREFLIGHT z refused: no `size:`'], logs
+    assert '--task' not in cmds[0] and cmds[2][-2:] == ['--task', 'z'], cmds
+
+
+def selftest_slots():
+    """worker-resource-scheduler: two workers with one session slot never overlap, a verifier included (it runs
+    inside run_session); one waiting for a slot or for memory leaves at once when the workers are stopped."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        stop, seen, most, mem, logs = os.path.join(tmp, 'stop'), [], [], [99.0], []
+
+        def session_run(wid, *a):
+            seen.append(wid)
+            most.append(len(seen))
+            time.sleep(0.4)
+            seen.remove(wid)
+            return True, False, False
+
+        def loops(*wids, task=None):
+            ts = [threading.Thread(target=work_loop, args=(w, None, 1, True, task, MODEL, 10, 'claude', 'claude'),
+                                   daemon=True) for w in wids]
+            for t in ts:
+                t.start()
+            return ts
+
+        def ended(ts):
+            for t in ts:
+                t.join(15)
+            return not any(t.is_alive() for t in ts)
+        with patch.dict(globals(), STOP=stop, NAP_S=0.05, log=logs.append, run_session=session_run, _limit_until=0.0,
+                        task_free=lambda b, t=None: (t != 'bad', ('why',), None), claim_of=lambda s: None), \
+                patch.multiple(paths, SESSION_SLOTS_DIR=os.path.join(tmp, 'slots'), SESSION_SLOTS=1), \
+                patch.multiple(resources, available_gb=lambda: mem[0], POLL_S=0.05):
+            assert ended(loops(1, 2)) and most == [1, 1], most
+            mem[0] = 1.0
+            assert ended(loops(1, task='t')) and len(most) == 3, logs       # a --task does not wait for memory
+            assert ended(loops(1, task='bad')) and len(most) == 3, most      # refused by the preflight: no session
+            assert 'w1 NOT-STARTED bad: why' in logs, logs
+            held = loops(1)                                                 # takes the slot, waits for memory
+            time.sleep(0.5)
+            queued = loops(2)                                               # waits for the slot
+            time.sleep(0.5)
+            assert held[0].is_alive() and queued[0].is_alive() and len(most) == 3, logs
+            open(stop, 'w').close()
+            assert ended(held + queued) and len(most) == 3 and 'waiting for memory' in ' '.join(logs), logs
+
+
+def selftest_gate():
+    """gate_work with a stand-in session.py: passed, failed with its output, an older worktree, hung and stopped."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        tool, stop, logs = os.path.join(tmp, 'tools', 'session.py'), os.path.join(tmp, 'stop'), []
+        os.makedirs(os.path.dirname(tool))
+
+        def go(body, **more):
+            with open(tool, 'w') as f:
+                f.write('import sys, time\n' + body)
+            with patch.dict(globals(), LOGS=tmp, STOP=stop, NAP_S=0.2, log=logs.append, **more):
+                return gate_work(1, 't', tmp)
+        assert go("assert sys.argv[1:] == ['gate', 't', '--missing']") == '' and 'GATE-PASSED t' in logs[-1], logs
+        assert go("assert sys.argv[1:] == ['gate', 't', '--build']") == '', logs     # forked before --missing
+        why = go("print('x' * 5000); sys.exit('GATE t: failed: ds1')")
+        assert 'exit 1' in why and why.endswith('GATE t: failed: ds1') and len(why) < GATE_TAIL + 400, why
+        t0 = time.time()
+        assert go('time.sleep(60)', GATE_MAX_MIN=0.01).startswith('no end after'), logs
+        open(stop, 'w').close()
+        assert go('time.sleep(60)') is None and 'GATE-STOPPED t' in logs[-1], logs
+        assert time.time() - t0 < 30 and not _procs, 'left running'
+
+
+def selftest_interrupted():
+    """worker-interrupted-claim-recovery: a real session process that claims a task and dies: while it runs the claim
+    is held, the build it left is killed, and the claim is free as soon as run_session returns."""
+    import tempfile
+    from unittest.mock import patch
+    if os.name != 'nt':
+        return
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        os.makedirs(os.path.join(tmp, '.git'))
+        claims, job = os.path.join(tmp, '.git', 'dsport-claims.json'), os.path.join(tmp, 'harness.py')
+        with open(job, 'w') as f:
+            f.write('import time; time.sleep(120)')
+        body = ('import json, os, subprocess, sys, time; sys.stdin.read(); sys.path.insert(0, sys.argv[1]); '
+                'import worker_run; run = os.environ["DS_WORKER_RUN"]; p = subprocess.Popen([sys.executable, sys.argv[3]]); '
+                'c = {"run": run, "worktree": sys.argv[1], "started": 1, "held": not worker_run.gone(run), "job": p.pid}; '
+                'json.dump({"t": c}, open(sys.argv[2], "w")); time.sleep(1); os._exit(3)')
+        real, logs = subprocess.Popen, []
+
+        def popen(cmd, **kw):
+            if cmd[0] == 'fake-claude':         # the base interpreter: a venv python.exe is a launcher with a child
+                cmd = [getattr(sys, '_base_executable', sys.executable), '-c', body,
+                       os.path.dirname(os.path.abspath(__file__)), claims, job]
+                kw['cwd'] = tmp
+            return real(cmd, **kw)
+        with patch.dict(globals(), MAIN=tmp, LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append,
+                        claim_task=lambda *a: ('t', tmp, 'CLAIMED t')), patch.object(subprocess, 'Popen', popen):
+            assert run_session(1, 'fake-claude', None, MODEL, 10) == (False, False, False), logs
+            c = claim_of('t')
+            assert c['held'] and worker_run.interrupted(c) and 'RELEASED t' in logs[-1], (c, logs)
+            assert worker_run.created(c['job']) == 0 and 'left running' in ' '.join(logs), logs
+            os.remove(claims)
+            with patch.dict(globals(), launch=lambda c, p, out, *a, **k: open(out, 'w').close() or 1):
+                run_session(1, 'fake-claude', None, MODEL, 10)
+            assert 'RELEASED' not in logs[-1] and len(os.listdir(os.path.join(tmp, 'runs'))) == 1, logs
+
+
+def selftest_claims():
+    """worker-supervisor-claims: the real session.py in a throwaway main (tools/ copied, one text file per task):
+    run_session claims, starts the session in the new worktree, and merges, gates, sends back or parks by its report."""
+    import tempfile
+    from unittest.mock import patch
+    here = os.path.dirname(os.path.abspath(__file__))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        main_dir, cfg, stop = os.path.join(tmp, 'main'), os.path.join(tmp, 'gitconfig'), os.path.join(tmp, 'stop')
+        tasks = os.path.join(main_dir, '.okf', 'tasks')
+        os.makedirs(tasks)
+        shutil.copytree(here, os.path.join(main_dir, 'tools'), ignore=lambda d, names: [
+            n for n in names if not (n.endswith('.py') or n == 'hooks')])
+        venv = os.path.join(main_dir, '.venv', 'Scripts', 'python.exe')
+        os.makedirs(os.path.dirname(venv))
+        open(venv, 'w').close()                 # the preflight looks for it; nothing here runs it
+        with open(cfg, 'w') as f:
+            f.write('[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n')
+        with open(os.path.join(main_dir, '.gitignore'), 'w') as f:
+            f.write('.claude/\n.venv/\nSESSION.md\nwork/\nbuild/\n__pycache__/\n')
+        for n, slug in enumerate(('a-done', 'b-asks', 'c-lies', 'd-parks', 'e-verified'), 1):
+            with open(os.path.join(tasks, slug + '.md'), 'w', newline='\n') as f:
+                f.write(f'---\ntype: task\ntitle: T\ndescription: D\ntask_state: open\npriority: {n}\nsize: S\n'
+                        f'touches: [{slug}.txt]\nverify_none: a text file\n---\n\n# T\n\nWrite {{budget}}.\n')
+        logs, seen, plan = [], [], {}
+
+        def agent(claude, prompt, out, cwd, *a, **_kw):
+            slug = os.path.basename(cwd)
+            seen.append((slug, prompt))
+            state, outcome = plan[slug]
+            with open(os.path.join(cwd, slug + '.txt'), 'w') as f:
+                f.write('work')
+            p = os.path.join(cwd, '.okf', 'tasks', slug + '.md')
+            with open(p, encoding='utf-8') as f:
+                body = f.read()
+            assert claim_of(slug)['run'] == current_run() and ('RESUME' in prompt or 'task_state: in-progress' in body), body
+            with open(p, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(re.sub(r'(?m)^task_state: \S+', f'task_state: {state}', body, count=1))
+            if outcome != 'parked':
+                _git(cwd, 'add', '-A')
+                assert _git(cwd, 'commit', '-qm', slug).returncode == 0
+            with open(out, 'w', encoding='utf-8') as f:
+                json.dump(dict(type='result', result='', total_cost_usd=0.1, structured_output=dict(
+                    slug=slug, outcome=outcome, why='x', proposed=[], consulted=[])), f)
+            return 0
+
+        def in_main(slug):
+            shown = _git(main_dir, 'show', f'HEAD:.okf/tasks/{slug}.md').stdout
+            return re.search(r'(?m)^task_state: (\S+)', shown).group(1), os.path.exists(
+                os.path.join(main_dir, slug + '.txt'))
+
+        def go(slug, state, outcome, verifier=None):
+            plan[slug] = state, outcome
+            logs.clear()
+            return run_session(1, None, None, MODEL, 10, verifier, slug=slug)
+        with patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1'}), \
+                patch.object(paths, 'VENV', sys.executable), patch.dict(
+                    globals(), MAIN=main_dir, SESSION=os.path.join(main_dir, 'tools', 'session.py'), LOGS=tmp,
+                    STOP=stop, log=logs.append, launch=agent):
+            subprocess.run([sys.executable, 'tools/okf_tasks.py'], cwd=main_dir, capture_output=True)     # the board
+            for a in (('init', '-q', '-b', 'main'), ('add', '-A'), ('commit', '-qm', 'base')):
+                assert _git(main_dir, *a).returncode == 0, a
+            done = (True, False, False)
+            assert go('a-done', 'in-progress', 'done') == done, logs            # --verifier off
+            assert in_main('a-done') == ('done', True) and not claim_of('a-done'), logs
+            assert 'GATE-PASSED a-done' in ' '.join(logs) and 'MERGED a-done' in ' '.join(logs), logs
+            start = seen[0][1].split('`session.py start` printed:\n')[1]
+            assert start.startswith('CLAIMED a-done') and 'Write {budget}.' in start, start
+            assert go('b-asks', 'needs-user', 'needs-user', 'claude') == done, logs     # merged, no verifier
+            assert in_main('b-asks') == ('needs-user', True) and not claim_of('b-asks'), logs
+            assert go('c-lies', 'done', 'needs-user', 'claude') == done, logs   # said one thing, committed another
+            assert in_main('c-lies') == ('open', False) and claim_of('c-lies'), logs
+            assert go('c-lies', 'needs-user', 'failed') == done and 'RESUME c-lies' in seen[-1][1], logs  # kept, resumed
+            assert in_main('c-lies') == ('open', False) and claim_of('c-lies'), logs
+            assert go('d-parks', 'in-progress', 'parked', 'claude') == done and claim_of('d-parks')['parked'], logs
+            assert 'wip(d-parks)' in _git(main_dir, 'log', '-1', '--format=%s', 'task/d-parks').stdout, logs
+            assert go('d-parks', 'done', 'done') == done and in_main('d-parks') == ('done', True), logs
+            with patch.dict(globals(), verify=lambda wid, c, slug, *a: merge(wid, slug, claim_of(slug)['worktree'],
+                                                                             'VERIFIED', '', '')):
+                assert go('e-verified', 'done', 'done', 'claude') == done, logs
+            assert in_main('e-verified') == ('done', True) and 'VERIFIED e-verified' in ' '.join(logs), logs
+            n = len(seen)
+            assert go('e-verified', 'done', 'done') == (True, True, False) and len(seen) == n, logs   # none free
+            assert 'NO-TASK' in logs[0], logs
 
 
 def main(args):
@@ -1785,7 +2354,7 @@ def main(args):
         with _lock:
             for p in _procs:
                 p.kill()
-        log('interrupted: running sessions killed (their claims are adopted later as orphans)')
+        log('interrupted: running sessions killed (the next start resumes their claims)')
     _board.close()
     log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     if _permission_failed.is_set():

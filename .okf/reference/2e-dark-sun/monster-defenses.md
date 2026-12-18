@@ -175,7 +175,7 @@ DS2 code = the special-defense byte (decoded in "DS2 codes in DS2.EXE" above). A
 | Psurlon | see DS1 (MC2 p83) | no |
 | No 2e entry: Snappersaw, Brainsniffer, Mordenk's Sword (a spell), Rybochka (16), Scout (12) | — | — |
 
-The named NPCs of race 12 (Aravinda, Elovan, Kell, Verini, ...) are people of DS2's monster races, not monsters; they take nothing here. So are the other named race-12/15/0 records with no 2e stat block (Ptar and Ptar's Friend, Garzak, Asim Drac, Treasure Guard, Jestris, the special-attack-15 group Brotel/Fori/Galinix/Xarax/Zydeko/...), and Thy-rohk (race 8) takes the thri-kreen row.
+The named NPCs of race 12 (Aravinda, Elovan, Kell, Verini, ...) are DS2's verini (intelligent amphibians, strings @386; Aravinda is a pyreen), not monsters with a stat block; they take nothing here. So are the other named race-12/15/0 records with no 2e stat block (Ptar and Ptar's Friend, Garzak, Asim Drac, Treasure Guard, Jestris, the special-attack-15 group Brotel/Fori/Galinix/Xarax/Zydeko/...), and Thy-rohk (race 8) takes the thri-kreen row.
 
 **Coverage check (2026-12-10, after verifier fail 1):** every DS1 record with no class (the monsters: 30 names in `extract/ds1/records/monsters.json`) is in the DS1 table; Otyugh had been missed and is now in it. The classed DS1 records are people, except the -tunk! spiders (race 10, type 5: dark spider row) and Skull Elder (race 9: undead row). DS2: every record of race 0, 8, 9, 12, 14, 15, 16 was read by name; the monsters are in the DS2 table, the rest are the named NPCs above.
 

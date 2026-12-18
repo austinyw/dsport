@@ -65,6 +65,7 @@ from plain import dsrc
 
 import paths
 import buildlock
+import resources
 from paths import CHECKOUT as DSPORT, GEMRB
 CUR = os.path.join(paths.HARNESS, 'current')
 
@@ -729,11 +730,16 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     """_run inside one of the machine-wide GemRB slots (buildlock.slot, paths.GEMRB_SLOTS): every harness.py in
     every worktree waits there, so all sessions together run at most that many GemRB instances. The wait does
     not count against the timeout; one of over a second is reported as a note. Manual, keep-open and
-    foreground runs (a visible window the user watches) do not wait."""
+    foreground runs (a visible window the user watches) do not wait. With its slot it also waits, for at most
+    resources.GEMRB_WAIT_S, while the machine is short of commit memory, which would kill GemRB at once."""
     if keep_open or sc.get('manual') or not background:
         return _run(sc, keep_open, background, cur, slot)
     with buildlock.slot(paths.GEMRB_SLOTS_DIR, paths.GEMRB_SLOTS) as waited:
+        short = resources.wait_memory(resources.GEMRB_FLOOR_GB, resources.GEMRB_WAIT_S)
         events, rc, secs = _run(sc, keep_open, background, cur, slot)
+    if short >= 1:
+        events.append({'ev': 'note', 'msg': f'waited {short:.0f} s for {resources.GEMRB_FLOOR_GB} GB of commit memory '
+                       '(tools/resources.py)', 't': 0})
     if waited >= 1:
         events.append({'ev': 'note', 'msg': f'waited {waited:.0f} s for a GemRB slot '
                        f'({paths.GEMRB_SLOTS} machine-wide, DS_GEMRB_SLOTS)', 't': 0})
@@ -796,7 +802,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
-    cfg += [f'{k}={v}' for k, v in over.items()]
+    cfg += [f'{k}={v}'.replace('{DSPORT}', DSPORT) for k, v in over.items()]   # a folder of this checkout
     if slot is not None:
         for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
             os.makedirs(os.path.join(cur, sub))
@@ -990,7 +996,8 @@ def log_errors(path, show_all=False):
     return c, tb
 
 
-RE_ATTACK = re.compile(r'\[Actor/DEBUG\]: Performattack for (.+?), target is: (.+)')
+# 0.9.5 logs the attack header on DEBUG, master on COMBAT (upstream f728a909a)
+RE_ATTACK = re.compile(r'\[Actor/(?:DEBUG|COMBAT)\]: Performattack for (.+?), target is: (.+)')
 RE_RESULT = re.compile(r'\[Attack/COMBAT\]: .*?\[([^\]]+)\]')
 RE_DAMAGE = re.compile(r'\[Actor/COMBAT\]: (\d+) (.+?) damage taken\.')
 RE_IMMUNE = re.compile(r'\[Actor/COMBAT\]: is immune to damage type (.+?) from (.+?)\.')

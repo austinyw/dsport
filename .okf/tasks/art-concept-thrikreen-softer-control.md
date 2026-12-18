@@ -3,7 +3,7 @@ type: task
 title: 'Art: soften the thri-kreen ControlNet so the blockout mannequin look fades'
 description: 'Try depth strength 0.4-0.5 or an earlier ControlNet end on the four-arm blockout, plus a text/doodle negative, and keep four arms front and back with an organic chitin body instead of tube limbs.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: S
 parent: art-concept-thrikreen-four-arms-run
@@ -36,3 +36,6 @@ A sheet with four arms front and back and an organic body (no tube segments) exi
 
 ## Open questions (user)
 1. Start ComfyUI (`run_nvidia_gpu.bat`), then either promote [art-concept-thrikreen-softer-control-run](/tasks/art-concept-thrikreen-softer-control-run.md) for a worker while the server is up, or run its three commands yourself from the main checkout (12 sheets; the last run took 10-100 s a sheet).
+
+## Result (2026-12-17)
+Done: the user started ComfyUI and the 12 sheets were made. Four arms hold down to strength 0.4, but the mannequin look stays at every setting: see [art-concept-thrikreen-softer-control-run](/tasks/art-concept-thrikreen-softer-control-run.md). The Gemini thri-kreen turnarounds replace these sheets as the concept.

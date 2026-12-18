@@ -3,12 +3,12 @@ type: task
 title: 'macOS launcher: feed GemRB the game settings through its defaults, not -c'
 description: 'GemRB on macOS (Cocoa wrapper, every version) ignores argv, so the .command launcher must import the game settings into the org.gemrb.gemrb defaults and open the app on the game folder; also fix the "zsh: no such file or directory" the .command gives.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: installer-launchers-real-check
 priority: 2
 size: M
-depends_on: []
-touches: [tools/shortcut.py, tools/install.py]
+depends_on: [/tasks/mac-gemrb-ship-build.md, /tasks/mac-launcher-app-bundle.md]
+touches: [tools/shortcut.py, tools/install.py, .okf/project/platform-support.md]
 tags: [installer, macos]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +29,15 @@ generated:
 
 ## Done when
 Selftest passes; the user double-clicks each `.command` on the Mac and the game opens at its start menu (needs a working macOS GemRB: [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md)).
+
+## Result (2026-12-17): written, waiting for the Mac
+- Upstream master (5a9dff654) has no `-c` / argv support in the Cocoa wrapper (its code is as in 0.9.5), so the launcher does it: `shortcut.write_mac_plist` writes `<cfg name>.plist` beside the cfg, the `.command` runs `/usr/bin/defaults import org.gemrb.gemrb <plist>` and then `<gemrb binary> <GamePath>`. `open -a` was not used: the installer's bundle folder is `gemrb/0.9.5`, without `.app`. `install.py` prints the same commands on macOS.
+- Checked on Windows: `shortcut.py --selftest` passes (plist text and script, paths with spaces). Throwaway check: the `.command` made from main's real `build/darksun-ds1.cfg`, in a folder `a b (c)`, run by `sh` with stub `defaults` and `gemrb`: exit 0, `defaults` got 3 arguments and `gemrb` got the one folder. Merging the plist over 0.9.5's `defaults.plist` the way the wrapper does gives all 14 cfg settings unchanged.
+- Not checked: anything on a real Mac. The cause of the `zsh: no such file or directory` was not found, and nothing here is known to fix it.
+
+## Open for the user
+**Wait for [mac-launcher-app-bundle](/tasks/mac-launcher-app-bundle.md)** (user, 2026-12-17): it replaces the `.command` files with `.app` launchers and rewrites these steps.
+
+Needs a GemRB that starts on the Mac ([mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md)) and an install made with this change (run the installer again on the Mac).
+1. Double-click `Dark Sun - Shattered Lands (GemRB).command`, then the DS2 one, then DS1 again: does each open its own game at the start menu, with no GemRB launcher window to click through?
+2. If `zsh: no such file or directory` is still there: the full line (which path it names) and the rest of the Terminal window's text.

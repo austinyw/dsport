@@ -43,4 +43,23 @@ Test bundle `gemrb-build\launcher-check\dsport-0.0.0-launchertest-windows.zip` (
 2. **Linux**: not tried.
 3. **macOS** (15.6.1 arm64): install finished (`launcher-check\mac_install.log`), but the `.command` gives `zsh: no such file or directory`; its `exec` line by hand opens GemRB's Cocoa launcher window, which ignores `-c` (the wrapper ignores argv on every version), and Launch fails because the official 0.9.5 arm64 build cannot load SDLAudio (Homebrew sdl2_mixer, built for macOS 26) or Python ("Missing GUI Script Engine"). Fix tasks: [mac-launcher-cocoa-defaults](/tasks/mac-launcher-cocoa-defaults.md), [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md).
 
-Stays `needs-user` until the re-check on ship builds after those tasks land.
+Stays `needs-user`: see "Still open" at the end.
+
+## Re-check on Windows (2026-12-17, after installer-test-gemrb-ship)
+The stale `gemrb\0.9.5` in `%LOCALAPPDATA%\Dark Sun for GemRB` is deleted, so the shortcuts of the 2026-12-12 install do not start until the installer runs again. Build a test bundle, then run the command its README opens with:
+
+```powershell
+cd D:\Downloads\gemrb\dsport
+.\.venv\Scripts\python.exe tools\release\make_release.py 0.0.0-shiptest --test-gemrb D:\Downloads\gemrb\gemrb-build\ship-install
+Expand-Archive build\release\dsport-0.0.0-shiptest-windows.zip build\release\unpacked -Force
+& "build\release\unpacked\dsport-0.0.0-shiptest-windows\install.exe" --gemrb "D:\Downloads\gemrb\gemrb-build\ship-install"
+```
+
+Then start a game from its desktop shortcut: does switching fullscreen on and off keep the mouse where it was? Saves are kept.
+
+**Answer (user, 2026-12-17): passed.** After the install step, started from a shortcut, the mouse stays where it should when switching between windowed and fullscreen. The user did not say which game or which shortcut (desktop or Start menu). The install was on ship: `darksun-ds1.cfg` and `darksun-ds2.cfg` in `%LOCALAPPDATA%\Dark Sun for GemRB` (written 12:30 and 13:07 that day) both have `GemRBPath=D:\Downloads\gemrb\gemrb-build\ship-install`.
+
+## Still open
+- **Windows**: nothing.
+- **Linux** (question 2 above): not tried; the only check left in this task.
+- **macOS** (question 3): moved to [mac-launcher-cocoa-defaults](/tasks/mac-launcher-cocoa-defaults.md), which asks it again for the rewritten launcher once [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md) is done.
