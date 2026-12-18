@@ -518,6 +518,25 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     _WCTX = w
 
 
+class UnlistedCtxField(Exception):
+    """A dialog job read a Ctx field _RecordCtx neither copies nor lists in _BASE_READS. Not an AttributeError,
+    so getattr(ctx, name, default) cannot swallow it."""
+
+
+# Ctx fields and methods a dialog job may read from the worker's own Ctx (_WCTX): set once in Ctx.__init__ /
+# _init_worker from the game data, or caches of pure functions of it (chunks, doors, register analysis). The
+# shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
+# other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
+_BASE_READS = frozenset({
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'templates', 'transformed',
+    'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
+    '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
+    '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
+    'chunk', 'has_region', 'region_area', 'point', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
+    'song_for_track',
+})
+
+
 class _RecordCtx:
     """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
     def __init__(self, base, snap, region):
@@ -540,12 +559,18 @@ class _RecordCtx:
         self.bout_regions = set()
         self.opened_stores = set()
         self.click_host = {}          # actions._transform_clicked
+        self.missile_to = (None, None)   # REQUEST 47 -> 46 inside this dialog only (_build_one_serial)
         self._log = []
         self._tra_list = []
         self._tra_seen = {}
 
     def __getattr__(self, name):
-        return getattr(self._base, name)
+        if name in _BASE_READS:
+            return getattr(self._base, name)
+        if name.startswith('__'):
+            raise AttributeError(name)
+        raise UnlistedCtxField(f'dialog job read Ctx.{name}: copy it into _RecordCtx (or log it) if the build '
+                               f'changes it, else list it in driver._BASE_READS')
 
     def song_for_level(self, level):
         trk = self._base.region_tracks.get(self.region)
@@ -606,8 +631,7 @@ class _RecordCtx:
     def toggle_actor(self, oid):
         pics, placed = self._base.toggle_sets()
         ok = oid in pics and (oid in placed or oid in self.creatures)
-        if ok:
-            self._log.append(('toggle_actor', oid, None))
+        self._log.append(('toggle_actor', oid, ok))    # a False reads creatures too: _can_commit checks both
         return ok
 
     def cell_door(self, r, x, y):
@@ -699,6 +723,11 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
 
 def _worker_build_dialog(args):
     """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
+    with C.formula_scope():          # as _build_one_serial
+        return _worker_job(args)
+
+
+def _worker_job(args):
     item, snap, region = args
     enabled = gc.isenabled()
     gc.disable()
@@ -788,8 +817,15 @@ def _can_commit(ctx, log):
     walks = {}
     calls = None
     call_names = None
+    made = set()                  # creature / trap oids the log adds before a later toggle_actor reads them
     for kind, args, expected in log:
-        if kind == 'entity_handler':
+        if kind in ('creature', 'trap'):
+            made.add(args)
+        elif kind == 'toggle_actor':
+            pics, placed = ctx.toggle_sets()
+            if (args in pics and (args in placed or args in ctx.creatures or args in made)) != expected:
+                return False
+        elif kind == 'entity_handler':
             letter, oid, ch, off, rng, hkind, reg = args
             key = (letter, oid)
             hs = handlers.get(key)
@@ -860,7 +896,7 @@ def _apply_log(ctx, log, tra_list, deltas):
             if not hasattr(ctx, 'toggles'):
                 ctx.toggles = set()
             ctx.toggles.add(args)
-        elif kind == 'toggle_actor':
+        elif kind == 'toggle_actor' and _expected:
             if not hasattr(ctx, 'toggle_actors'):
                 ctx.toggle_actors = set()
             ctx.toggle_actors.add(args)
@@ -900,6 +936,22 @@ def _apply_log(ctx, log, tra_list, deltas):
 
 
 def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
+    """Build one dialog in this process. Like a pool job (_RecordCtx) it starts with no PROJECTILE_TARGET
+    (missile_to) and its own formula state (core.formula_scope), and leaves both of ctx's as they were, so
+    the scripts and dialogs built after it see the same state on the serial and the pooled path."""
+    had, prev = 'missile_to' in vars(ctx), vars(ctx).get('missile_to')
+    ctx.missile_to = (None, None)
+    try:
+        with C.formula_scope():
+            _build_one(ctx, item, src_dir, stats, reasons, todo_lines)
+    finally:
+        if had:
+            ctx.missile_to = prev
+        else:
+            del ctx.missile_to
+
+
+def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
     if len(item) == 2:
         (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
         what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
