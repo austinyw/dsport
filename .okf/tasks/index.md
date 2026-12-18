@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 9293c165: **945** untranslated GPL sites (no change since 3a1e949c); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at b9ea4c29: **3517** untranslated GPL sites (-3 since 764d0c23); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1323 of 1829 tasks done (+4 done, +4 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1324 of 1830 tasks done (+5 done, +5 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -1247,6 +1247,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S)
 * [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S)
 * [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
+* [Record games 3+ music segment decisions](music-segments-decisions.md) - Record the user's choices for music-combat-segments-games3plus. (P5, XS)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
 * [Options menu: a Dark Sun options panel with rows](options-menu-ds-panel.md) - Replace the placeholder Options view (the pause window's four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog). (P5, M)
 * [Options panel: sound and music volume rows](options-sound-volume-rows.md) - Fill two of the options panel's empty rows with the sound-effects and music volumes (GemRB variables stored in the cfg), DS1's two slider rows. (P5, S)
