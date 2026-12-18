@@ -27,7 +27,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
-from translate.core import cre_name, effect_name, missile_name
+from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
@@ -323,7 +323,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
-            for oid in sorted(ctx.creatures):
+            made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
@@ -333,7 +334,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                     ab.build(oid)
             else:              # DS2's Dustdevil 133
                 ab.build(spells.DS2_DUST_DEVIL)
-            print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
+            print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
+            print(f'  {len(ctx.creatures) - n} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
             print(f'  {sum(ab.build_toggled(o) for o in tog)} of {len(tog)} toggled actors with a second animation')
@@ -852,6 +855,8 @@ def write_cfgs(lay):
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    if lay.name == 'ds2':          # a DS2 new game can take a DS1 save's party (DSImportParty.py reads these)
+        text += f'DS1GamePath={paths.DS1.game}\nDS1SavePath={paths.DS1.saves}\n'
     # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
     # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
