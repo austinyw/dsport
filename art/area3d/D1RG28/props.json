@@ -1,0 +1,10 @@
+{
+"surfaces": [
+"brick_red",
+"flagstone_pink",
+"packed_earth"
+],
+"props": [],
+"face": "brick_red",
+"profile": "wall"
+}
