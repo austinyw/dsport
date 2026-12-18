@@ -33,6 +33,7 @@ ONE_TICK = {
     'AddGlobals', 'GlobalSubGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
     'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal',
     'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
+    'SetScriptName',
 }
 DEFER_DIRECT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|OpenDoor|CloseDoor)\(')
 DEFER_OVERRIDE = re.compile(r'^ActionOverride\("DS\d+",(?:Attack|DestroySelf)\(')
@@ -44,7 +45,7 @@ MAX_ATOM_VARS = 4
 
 def expand_line(line, counts):
     m = FIRST_ARG.match(line)
-    if not m or int(m.group(2)) not in counts:
+    if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
         return [line]
     oid = int(m.group(2))
     return [line] + [f'{m.group(1)}"DS{oid}_{k}"{m.group(3)}' for k in range(2, counts[oid] + 1)]
@@ -372,7 +373,88 @@ def _sender_copy_blocks(block, own, names):
     return out + block[:first] + block[after:]
 
 
-def expand_text(text, counts, kind, stem=''):
+PLAIN_CREATE = re.compile(r'^(\s*)CreateCreature(?:ObjectOffset|ImpassableAllowOverlap)?\("D1C(\d{5})"')
+
+
+def _name(oid, k):
+    return f'DS{oid}' if k == 1 else f'DS{oid}_{k}'      # = actors.instance_name
+
+
+def name_created_copies(text, counts, kind, placed=None):
+    """An action list that creates the same CRE more than once (D2RG43's init: three D1C00428) gets one script
+    name per copy, as placements do: every created copy is named DS<oid> by its CRE, and GemRB's object lookup
+    by name reaches one actor only, so the original's one order to all of object 428 reached one copy. Right
+    after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
+    area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
+    copy), and every later line of the list whose first argument is "DS<oid>" is repeated for the created names
+    the instance expansion (counts) does not reach. Creates inside an ActionOverride run on another queue, after
+    the list, and are left alone (task ds2-createcreature-copy-names)."""
+    if 'CreateCreature' not in text:
+        return text
+    placed = placed or {}
+    lines, out, acts = text.split('\n'), [], None
+    for line in lines:
+        s = line.strip()
+        if acts is None:
+            out.append(line)
+            if (kind == 'baf' and s.startswith('RESPONSE #')) or \
+                    (kind != 'baf' and 'DO ~' in line and not re.search(r'DO ~.*~', line)):
+                acts = []
+            continue
+        if (kind == 'baf' and s == 'END') or (kind != 'baf' and s.startswith('~')):
+            out += _name_copies(acts, counts, placed) + [line]
+            acts = None
+        else:
+            acts.append(line)
+    if acts is not None:
+        out += acts
+    return '\n'.join(out)
+
+
+def _name_copies(acts, counts, placed):
+    n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
+    multi = {oid for oid, c in n.items() if c > 1}
+    if not multi:
+        return acts
+    made, out = collections.Counter(), []
+    for line in acts:
+        out.append(line)
+        c = PLAIN_CREATE.match(line)
+        if c and int(c.group(2)) in multi:
+            oid = int(c.group(2))
+            made[oid] += 1
+            k = placed.get(oid, 0) + made[oid]
+            if k > 1:
+                out.append(f'{c.group(1)}SetScriptName("DS{oid}","{_name(oid, k)}")')
+            continue
+        f = FIRST_ARG.match(line)
+        if f and made[int(f.group(2))] and f.group(1).strip() != 'SetScriptName(':
+            oid = int(f.group(2))
+            out += [f'{f.group(1)}"{_name(oid, j)}"{f.group(3)}'
+                    for j in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made[oid] + 1)]
+    return out
+
+
+def area_placements(src):
+    """{area name: {oid: placements}} from <src>/areas/*.yaml (the actors list)."""
+    out = {}
+    for p in glob.glob(os.path.join(src, 'areas', '*.yaml')):
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        sec = t.split('\nactors:', 1)[1].split('\nregions:', 1)[0] if '\nactors:' in t else ''
+        out[os.path.splitext(os.path.basename(p))[0].upper()] = collections.Counter(
+            int(m) for m in re.findall(r'^\s*- \{"oid": (\d+)', sec, re.M))
+    return out
+
+
+def script_area(stem, areas):
+    """The area whose own (D2RG43) or region (D2RG4305) script `stem` is, or None."""
+    s = stem.upper()
+    return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
+
+
+def expand_text(text, counts, kind, stem='', placed=None):
+    text = name_created_copies(text, counts, kind, placed)
     text = _expand_text(text, counts, kind, stem)
     return sender_copy_first(text, counts, stem) if kind == 'baf' else text
 
@@ -410,13 +492,13 @@ def _expand_text(text, counts, kind, stem):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
-    paths, counts, kind = args
+    paths, counts, kind, areas = args
     added = 0
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
-        n = expand_text(t, counts, kind, stem=stem)
+        n = expand_text(t, counts, kind, stem=stem, placed=script_area(stem, areas) if kind == 'baf' else None)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -427,12 +509,13 @@ def _expand_chunk(args):
 def expand_sources(src, counts, pool=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped)."""
     added = 0
+    areas = area_placements(src)
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind))
+            added += _expand_chunk((paths, counts, kind, areas))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas) for i in range(0, len(paths), step)]
             added += sum(pool.map(_expand_chunk, chunks))
     return added
