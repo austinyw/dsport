@@ -1,6 +1,6 @@
 {
   "name": "ui_menu_buttons",
-  "about": "The menu button column of the UI mix (task ui-menu-buttons): darksun/DSMenuButtons.py puts a 120 px DS stone column on the left edge above the bottom panel, one DS1 ICON button per game window (map, journal, inventory, record, spells, psionics, options, rest). On pregen party 1 in the arena, real presses open and close the area map, the inventory, the character record and the psionics chooser, open the game menu (closed by its Resume button) and rest the party; the journal and spellbook buttons are disabled until their windows exist (tasks ui-journal-window, ui-spellbook-windows).",
+  "about": "The menu button column of the UI mix (task ui-menu-buttons): darksun/DSMenuButtons.py puts a 120 px DS stone column on the left edge above the bottom panel, one DS1 ICON button per game window (map, journal, inventory, record, spells, psionics, options, rest, run: walk/jog, scenario walk_jog_button). On pregen party 1 in the arena, real presses open and close the area map, the inventory, the character record and the psionics chooser, open the game menu (closed by its Resume button) and rest the party; the journal and spellbook buttons are disabled until their windows exist (tasks ui-journal-window, ui-spellbook-windows).",
   "start": {
     "area": "D1RG2A",
     "pos": [1416, 312],
@@ -9,7 +9,7 @@
   "timeout": 120,
   "steps": [
     {"wait": 1500},
-    {"log": "\\[DSMenuButtons\\] 8 buttons in [12] column\\(s\\)", "label": "DSUIMix.Install opened the column"},
+    {"log": "\\[DSMenuButtons\\] 9 buttons in [12] column\\(s\\)", "label": "DSUIMix.Install opened the column"},
     {"py": "import DSMenuButtons as M, DSPortraitColumn as P\nfrom GUIDefines import *\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nwin = GemRB.GetView('DSMENU')\nf = win.GetFrame()\ncols, w = M.Layout(H)\nassert (f['x'], f['y'], f['w'], f['h']) == (0, 0, w, H - M.BOTTOM), f\nm = GemRB.GetView('MSGWIN').GetFrame()\nassert m['y'] >= f['h'], ('column over the bottom panel', f, m)\np = GemRB.GetView('PORTWIN').GetFrame()\nassert f['x'] + f['w'] <= p['x'], ('column under the portraits', f, p)\nlast = M.Button('rest').GetFrame()\nassert last['y'] + last['h'] <= f['h'] - 24, ('rest button off the column', last, f)\nimport importlib.util\nfor key in M.KEYS:\n\tmissing = key in ('journal', 'spells') and importlib.util.find_spec({'journal': 'DSJournal', 'spells': 'DSSpellbook'}[key]) is None\n\tassert (M.Handler(key) is None) == missing, (key, M.Handler(key))\n\tassert bool(M.Button(key).Flags & IE_GUI_VIEW_DISABLED) == missing, (key, 'disabled state')\nassert M.Layout(720) == (2, 2 * M.ICON + M.GAP + 48), M.Layout(720)\nassert M.Layout(1080) == (1, M.COL_W), M.Layout(1080)\nprint('[ui_menu_buttons] column', f, 'flags', [M.Button(k).Flags for k in M.KEYS])"},
     {"shot": "ui_menu_buttons", "label": "a stone column on the left edge from the top down to the bottom panel, eight DS1 stone icon buttons, two per row on the harness's 720 px screen (one per row from 1080): map (maze), journal (open book, greyed while no journal window), inventory (bag), record (figure), spells (hooded caster, disabled while no spellbook window), psionics (head with a gold circlet), options (red sliders) and an empty slot box labelled REST"},
     {"press": ["DSMENU", 0], "time": 1000},
