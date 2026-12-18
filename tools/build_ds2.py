@@ -240,8 +240,11 @@ def extract(regions=None):
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
     partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
+    every = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     if regions is None:                                    # start region first, as build_game does
-        regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
+        regions = every
+    else:                                                  # in the full build's order (translation order)
+        regions = [r for r in every if r in regions] + [r for r in regions if r not in every]
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # as build_game.extract: demo strings + ours
     recs = items.load_records(os.path.join(DS2_RECORDS, 'item_records.json'), g)
     item_types = items.base_types(g)
@@ -271,7 +274,8 @@ def extract(regions=None):
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
-                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS)
+                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS,
+                                  every=every, prior=DS2_SRCDIR)
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:
