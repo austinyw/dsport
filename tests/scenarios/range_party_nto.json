@@ -1,6 +1,6 @@
 {
   "name": "range_party_nto",
-  "about": "RANGE between the party and a creature, the owner neither side (task range-mirror-native-nto): the look handler of info point 1292 (GPL 47@0x09d3, D1RG271A) tests RANGE(gname[5], name(-235)) < 10. It now compiles to InMyArea(\"DS235\") !StateCheck(\"DS235\",2048) NextTriggerObject(\"DS235\") Range(Player1,27): the Zombie DS235 is the Sender of the Range (GemRB #2616, on ship-install), so no DSRG mirror global is kept any more (tasks range-party-distance, range-mirror-stale-count). With GN042 = 3 and the Zombie moved within 9 DS cells of the info point, clicking it opens the near narration S047A7BD (far: S0471D78). Stock 0.9.5 dropped NextTriggerObject and read Range(\"DS235\",27) from the info point.",
+  "about": "RANGE between the party and a creature, the owner neither side (task range-mirror-native-nto): the look handler of info point 1292 (GPL 47@0x09d3, D1RG271A) tests RANGE(gname[5], name(-235)) < 10. It now compiles to InMyArea(\"DS235\") !StateCheck(\"DS235\",2048) NextTriggerObject(\"DS235\") Range(Player1,27): the Zombie DS235 is the Sender of the Range (GemRB #2616, on ship-install), so no DSRG mirror global is kept any more (tasks range-party-distance, range-mirror-stale-count). With GN042 = 3 and the Zombie moved next to the info point (it then walks on, towards the party), clicking it opens the near narration S047A7BD (far: S0471D78). On main the Zombie's own script still counts it in the mirror global DSRG235_27.",
   "start": {
     "area": "D1RG27",
     "pos": [3128, 2490],
