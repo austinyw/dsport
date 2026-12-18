@@ -63,19 +63,29 @@ def pool_workers(free_gb):
     return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
 
 
+# Stage B's pool (stage-b-no-pool-slot, 2026-12-18): a small fixed pool that takes no buildslots slot, so it never
+# queues behind Stage A pools (it waited a median 209 s of DS1's 253 s for a slot). Uncontended DS_JOBS timings of
+# the whole Stage B: DS1 1 worker 67-89 s, 2 47 s, 4 38 s, 8 34 s; DS2 1 100 s, 2 43 s, 4 30 s, 8 25 s.
+STAGE_B_WORKERS = 4
+
+
 @contextlib.contextmanager
-def build_pool(what, make):
+def build_pool(what, make, slot=True, max_workers=None):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
     (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
-    commit cap, or no slot in time) holds neither. DS_JOBS skips both."""
+    commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
+    held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both."""
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    cap = min(BUILD_WORKERS, max_workers or BUILD_WORKERS)
     t0 = time.perf_counter()
-    hs, i = buildslots.take(what) if gated else ([], -1)
+    hs, i = buildslots.take(what) if gated and slot else ([], -1)
     try:
-        workers = (1 if i is None else resources.reserve_pool(what, pool_workers) if gated else BUILD_WORKERS)
-        if gated and i is not None and workers < BUILD_WORKERS:
-            print(f'build pool ({what}): {workers} workers, not {BUILD_WORKERS}: commit memory is short '
+        workers = (1 if i is None else
+                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(gb)), None if slot else 0)
+                   if gated else BUILD_WORKERS)
+        if gated and i is not None and workers < cap:
+            print(f'build pool ({what}): {workers} workers, not {cap}: commit memory is short '
                   '(tools/resources.py)', flush=True)
         buildslots.pool_opened(workers, time.perf_counter() - t0)
         if workers <= 1 and i not in (None, -1):
@@ -700,7 +710,8 @@ def compile_game(lay=paths.DS1):
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     buildslots.phase('dialogs')
-    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n)) as pool:
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n),
+                    slot=False, max_workers=STAGE_B_WORKERS) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
                  if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
