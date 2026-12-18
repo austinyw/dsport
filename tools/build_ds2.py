@@ -19,6 +19,7 @@ Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the
 """
 import json, os, shutil, sys
 from types import SimpleNamespace
+import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
 from gff import game_file
 
 from region import Game, Region
