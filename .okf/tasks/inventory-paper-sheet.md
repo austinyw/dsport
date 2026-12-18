@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: done
+task_state: open
 parent: note-window-paper-frame
 priority: 7
 size: S
@@ -50,3 +50,7 @@ Reasons: The visible result is not observed by either scenario. inventory_paper_
 - check-todo-delta: n/a - The diff changes the GUIINV.py GUI script and the dialogui.py art tool, not a ds1_*/ds2_* translator or script patches.
 - check-followups: pass - The one task filed, inventory-paper-doll-figure, covers the PC figure that is missing on main too (before and after). It is not part of this task's paper-sheet goal.
 Fixed (2026-12-18): both scenarios now end with two `shot_pixels` expects on the shot: the cream sheet in PAPER_FRAME (fails on main, now in `base_fails`) and the legs slot's black icon (fails with the z-order line removed). `--prove` OK for both; `harness.py --gate inventory-paper-sheet` 20/20 PASS (DS1) and 14/14 PASS (DS2).
+
+### Finish refusal 2 (2026-12-18)
+
+Reason: REFUSED receipt-stale ds1 REFUSED verify-missing inventory_paper_sheet inventory-paper-sheet: merge refused (nothing merged), the suite gate (finish-suite-gate): ds1: the suite receipt of 2026-12-18 01:33:02 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate inventory-paper-sheet` in the worktree (after its build), commit, then finish again verify: inventory_paper_sheet is in no receipt of ds1, ds2 (a scenario of an untouched game, or misspelt?)
