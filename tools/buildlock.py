@@ -77,7 +77,7 @@ STAGE_A = '.stage-a.lock'
 
 def stage_a(folder, what='Stage A swap', timeout=None, out=sys.stdout):
     """Hold `folder`/.stage-a.lock (stage-a-last-good-seed, 2026-12-12): taken only while a build swaps its finished
-    Stage A output and stamp into WORK/<game> (or refresh_rules rewrites them in place), and by session.seed_work
+    Stage A output and stamp into WORK/<game> (or refresh_rules rewrites them in place), and by stageseed.seed_work
     while it copies them. A seed then never copies a half-swapped Stage A, yet no longer waits out the whole build
     (.build.lock), which held it off in 135 of 351 worker sessions."""
     return held(folder, what, out=out, timeout=timeout, name=STAGE_A)

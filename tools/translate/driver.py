@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import actions, dialogcache, stores
+from translate import dialogcache, dlgportraits, stores
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -65,6 +65,8 @@ class Ctx:
         self.scale = scale
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
+        self.root_pics = {}           # dialog name -> dlgportraits.root_counts of its first pages
+        self.no_pics = []             # dialogs built without portrait actions (too big with them: build_tries)
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
@@ -287,9 +289,10 @@ class Ctx:
         return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
-        """CRE resref for object `oid`, recorded so the build writes that CRE."""
+        """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
+        that lays it on the ground (actors.write_item_drops), never a creature that looks like the item."""
         self.creatures.add(oid)
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         """CRE resref of the helper creature for trap object `oid` (REQUEST 7), recorded so the build writes it
@@ -411,9 +414,16 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
 
 
 
-def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
+def root_pics(b: DialogBuilder, states):
+    """dlgportraits.root_counts of b's first pages; states: dialog_source(b), the roots first in b.roots' order."""
+    roots = list(dict.fromkeys(s for _, s in b.roots))
+    return dlgportraits.root_counts([(b.root_pics[r], dsrc._lines(s['trigger'])) for r, s in zip(roots, states)
+                                     if r in b.root_pics])
+
+
+def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
-    states = dialog_source(b)
+    states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     text = dsrc.write_d(b.name, states, ctx.tra, head)
@@ -636,7 +646,7 @@ class _RecordCtx:
     def creature(self, oid):
         self.creatures.add(oid); self._made.add(oid)
         self._log.append(('creature', oid, None))
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         self.creatures.add(oid); self._made.add(oid)
@@ -658,6 +668,43 @@ def _seed_facing(seed):
     `== 1/7/2/6` tests after the prompt call fold false as they do in the handler)."""
     f = seed.get('_facing') if seed else None
     return ({k: v for k, v in seed.items() if k != '_facing'} if f else seed), (frozenset(f) if f else None)
+
+
+def build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    """Build one dialog, less exactly each time it is too big; the last DialogBuilder goes to holder. Returns
+    build()'s result; raises TooBig when even the last try is too big. Too big: first the same try without
+    SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
+    path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
+    then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
+    independent flags fork 2^n variants)."""
+    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+             (0, True, True, True), (0, True, False, True))
+    pics = True
+    for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
+        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
+        queue = list(tries)
+        try:
+            while queue:
+                widen, collapse, forks, rand_cmp = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp):
+                    continue     # a lower widen limit would rebuild it identically and fail again
+                C.RAND_CMP = rand_cmp
+                b = DialogBuilder(ctx, name, widen, collapse)
+                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                try:
+                    return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                except TooBig as ex:
+                    if pics:
+                        pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
+                    if not forks or isinstance(ex, TooDeep):
+                        raise
+                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+            return None
+        except CellsTooBig:
+            continue
+    return None
 
 
 def _worker_build_dialog(args, base=None):
@@ -689,36 +736,19 @@ def _worker_build_dialog(args, base=None):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-                     (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-                     (0, True, True, True), (0, True, False, True))
-            for cells in (True, False):    # as _build_one_serial
-                moot = None
-                try:
-                    for widen, collapse, forks, rand_cmp in tries:
-                        if moot == (collapse, forks, rand_cmp):
-                            continue
-                        C.RAND_CMP = rand_cmp
-                        b = DialogBuilder(rctx, name, widen, collapse)
-                        b.fork_sets, b.cells = forks, cells
-                        try:
-                            ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                        except TooBig as ex:
-                            if not forks or isinstance(ex, TooDeep):
-                                raise
-                            moot = (collapse, forks, rand_cmp) if b.widen_moot else None
-                    break
-                except CellsTooBig:
-                    continue
+            holder = []
+            ok = build_tries(rctx, name, item, ch, off, stack, seed, holder)
+            b = holder[-1]
             if not ok:
                 status = 'no_text'
                 msg = f'{name}: no text (needs BCS)'
             else:
                 states = dialog_source(b)
-                pics = dict(b.pics) if b.pics else {}
+                pics = (dict(b.pics), root_pics(b, states), not b.pic_actions)
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
+            b = holder[-1]
             status = 'too_big'
             deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
             msg = (f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
@@ -765,8 +795,7 @@ def open_cache(ctx):
     if mode == 'off' or dialogcache.code_edited():
         return False
     gpl_path, item_types, records, areas, *rest = _worker_args(ctx)
-    files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json'),
-             actions.REQUESTS]                             # read at import, for TODO texts; git-ignored
+    files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json')]
     for name in ('OBJEX.GFF' if ctx.game == 'ds2' else 'SEGOBJEX.GFF', 'RESOURCE.GFF'):   # no_ojff, missile_fx
         files.append(gff.game_file(os.path.dirname(gpl_path), name))
     if isinstance(item_types, str):
@@ -949,32 +978,12 @@ def _build_on(ctx, item, src_dir, stats, reasons, todo_lines):
         C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     C.WALKER_FACING = facing
+    holder = []
     try:
-        # too big: retry with less path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50
-        # forked it into collapse=True), then without forking on text-free IFs, then without forking on
-        # SEARCH / RAND assignments (several independent flags fork 2^n variants)
-        tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-                 (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-                 (0, True, True, True), (0, True, False, True))
-        for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-            moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-            try:
-                for widen, collapse, forks, rand_cmp in tries:
-                    if moot == (collapse, forks, rand_cmp):
-                        continue     # a lower widen limit would rebuild it identically and fail again
-                    C.RAND_CMP = rand_cmp
-                    b = DialogBuilder(ctx, name, widen, collapse)
-                    b.fork_sets, b.cells = forks, cells
-                    try:
-                        ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                    except TooBig as ex:
-                        if not forks or isinstance(ex, TooDeep):
-                            raise
-                        moot = (collapse, forks, rand_cmp) if b.widen_moot else None
-                break
-            except CellsTooBig:
-                continue
+        ok = build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        b = holder[-1]
     except TooBig as ex:
+        b = holder[-1]
         stats['too_big'] += 1
         deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
         todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
@@ -990,10 +999,13 @@ def _build_on(ctx, item, src_dir, stats, reasons, todo_lines):
         C.DIALOG_SPEAKERS = ()
     if not ok:
         stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
-    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
+    if not b.pic_actions:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
+    states = dialog_source(b)
+    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}', states)
     ctx.dialogs.append(name)
     if b.pics:
-        ctx.pics[name] = b.pics
+        ctx.pics[name], ctx.root_pics[name] = b.pics, root_pics(b, states)
     stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
     for c, a, txt, why in dict.fromkeys(b.todo):
         reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
@@ -1022,8 +1034,11 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     ctx.dialogs.append(name)
-    if pics:
-        ctx.pics[name] = pics
+    pics, dropped = pics[:2], pics[2]
+    if pics[0]:
+        ctx.pics[name], ctx.root_pics[name] = pics
+    if dropped:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
     stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
     for c, a, txt, why in raw_todo:
         reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
