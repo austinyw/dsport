@@ -348,6 +348,19 @@ def selftest():
         os.remove(os.path.join(d, 'b.jsonl'))               # a deleted log keeps its usage
         assert read() == recs
     assert len(recs) == 13, len(recs)
+    # the supervisor claims now, so a session log has no CLAIMED line: workers.py writes the slug in the summary line
+    claimed = [
+        '2026-12-17 10:00:00 w1 ERROR 3 min, exit 1, no JSON result: slug: e | see' + tail % 'e.jsonl',
+        '2026-12-17 10:10:00 w1 NO-SUMMARY 5.0 min, 4 turns, $0.75: slug: ns | I stopped' + tail % 'n.jsonl',
+        '2026-12-17 10:20:00 w1 INVALID-RESULT 5.0 min, 4 turns, $0.75: slug: i | [no outcome] slug: i' + tail % 'i.jsonl']
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'e.jsonl'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps(usage(2)) + '\n')
+        with open(os.path.join(d, 'summary.log'), 'w', encoding='utf-8') as f:
+            f.write('\n'.join(claimed) + '\n')
+        got = add_usage(read_summary(os.path.join(d, 'summary.log')), d, os.path.join(d, 'cache.json'))
+    assert [(r['label'], r['slug'], r['usd']) for r in got] == \
+        [('ERROR', 'e', 2), ('NO-SUMMARY', 'ns', .75), ('INVALID-RESULT', 'i', .75)], got
     build = lambda day, total: {'time': f'{day}T10:00:00', 'game': 'ds1', 'stage': 'A', 'total': total}
     builds = [build('2026-12-02', 60), build('2026-12-02', 180), dict(build('x', 1))]
     one, two, three = trends(recs, builds)

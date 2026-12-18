@@ -1,26 +1,26 @@
 {
   "name": "thrown_weapon_chatkcha",
   "covers_existing": "DS1 DSUN.EXE (0x58C8F / 612E:1FCF) only consumes ammo when IT1R equip & 0x08 (bows), never thrown weapons (equip 0x12); items.py already keeps charges=0 on thrown headers",
-  "about": "DS1 thrown weapon (Chatkcha DI02646, IT1R 48 equip 0x12) stays unconsumed per throw (task thrown-weapons-never-used-up), matching DS1 DSUN.EXE 0x58C8F (612E:1FCF): find_and_consume_ammo tests only equip & 0x08 (bows) and returns 999 without calling consume_item (0x58D61) for any other weapon. Equips a stack of 5 Chatkchas on Player1, attacks a Dark Spider (D1C00054, DS54), verifies at least one attack landed, and checks that all 5 Chatkchas remain.",
+  "about": "DS1 thrown weapon (Chatkcha DI02646, IT1R 48 equip 0x12) stays unconsumed per throw (task thrown-weapons-never-used-up), matching DS1 DSUN.EXE 0x58C8F (612E:1FCF): find_and_consume_ammo tests only equip & 0x08 (bows) and returns 999 without calling consume_item (0x58D61) for any other weapon. Equips one +1 Chatkcha (it does not stack: items.quantity_counts) on Player1, attacks a Dark Spider (D1C00054, DS54), verifies at least one attack landed, and checks that the Chatkcha remains.",
   "timeout": 90,
   "steps": [
     {"wait": 500},
     {
-      "py": "import builtins\nfrom ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nbuiltins.thrown_slot = weapon\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI02646', weapon, 5)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)",
-      "label": "equip 5 Chatkchas (DI02646) in Player1's weapon slot; party 999 HP"
+      "py": "import builtins\nfrom ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nbuiltins.thrown_slot = weapon\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI02646', weapon, 1)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)",
+      "label": "equip a Chatkcha (DI02646, does not stack) in Player1's weapon slot; party 999 HP"
     },
     {"wait": 300},
     {
-      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nassert it and it['Usages0'] == 5, 'expected 5 Chatkchas before attack, got %s' % (it,)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00054\",Player1,[120.0])')",
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nassert it and it['Usages0'] == 1, 'expected 1 Chatkcha before attack, got %s' % (it,)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00054\",Player1,[120.0])')",
       "time": 800,
-      "label": "confirm 5 Chatkchas and spawn a hostile Dark Spider"
+      "label": "confirm the Chatkcha and spawn a hostile Dark Spider"
     },
     {"do": "Attack(\"DS54\")", "who": 1},
     {"wait": 9000},
     {"do": "ClearActions(Myself)", "who": 1},
     {
-      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nleft = it['Usages0'] if it else 0\nprint('[thrown_weapon_chatkcha] chatkcha stack 5 -> %d' % left)\nassert left == 5, 'thrown Chatkcha should stay unconsumed as in DSUN (5 -> %d)' % left",
-      "label": "all 5 Chatkchas remain after throwing"
+      "py": "import builtins\nit = GemRB.GetSlotItem(1, builtins.thrown_slot)\nleft = it['Usages0'] if it else 0\nprint('[thrown_weapon_chatkcha] chatkcha stack 1 -> %d' % left)\nassert left == 1, 'thrown Chatkcha should stay unconsumed as in DSUN (1 -> %d)' % left",
+      "label": "the Chatkcha remains after throwing"
     },
     {"combat": {"target": "Dark Spider", "min_count": 1}, "label": "Player1 threw at the Dark Spider"}
   ]

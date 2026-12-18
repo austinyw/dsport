@@ -202,10 +202,19 @@ PC_FIGURES = 14                 # animation IDs rules.PC_ANIM_BASE + figure (rul
 # at 0x348:0x25d..0x262, which match RESOURCE.GFF RDAT <region id> bytes 0-5: two (first, count, delay*10)
 # records, count 0 = slot stopped (region_cycles; region 07: 224-231 and 232-239, delay 2). GemRB BAMs have
 # no palette cycling, so the pixels of a range get one frame per ramp step, played at GemRB's 15 fps
-# (cycle_steps). DS2 arms no cycle (no static StartCycle call): no frames there.
+# (cycle_steps). DS2 (same StartCycle, file 0x2cee7) arms its own ranges: DS2_BOOT_CYCLES (file 0x69cf5, slots
+# 0-4, all delay 1; no 240-248 fire cycle) and one slot-5 range per region from the switch at file 0x68bee (keys
+# at cs:0x553, segment base file 0x68850; DS2_REGION_CYCLES): every other region calls StopCycle(5).
 TICK_HZ, ANIM_FPS = 18.2, 15
 BOOT_CYCLES = ((1, 5, 2), (6, 5, 2), (11, 5, 1), (240, 9, 2))
 FIRE_FIRST, FIRE_COUNT, FIRE_DELAY = 240, 9, 2
+DS2_BOOT_CYCLES = ((1, 5, 1), (6, 5, 1), (11, 5, 1), (16, 8, 1), (24, 8, 1))
+DS2_REGION_CYCLES = {55: (48, 5, 2), 58: (56, 8, 2), 60: (32, 5, 2), 61: (40, 8, 2), 62: (40, 8, 2), 63: (40, 8, 2)}
+
+
+def ds2_cycles(rid: int) -> list:
+    """The (first, count, delay) ranges a DS2 region runs: the boot slots 0-4 and its slot-5 range, if any."""
+    return list(DS2_BOOT_CYCLES) + ([DS2_REGION_CYCLES[rid]] if rid in DS2_REGION_CYCLES else [])
 
 
 def region_cycles(resource, rid: int) -> list:
