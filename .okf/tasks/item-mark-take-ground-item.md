@@ -3,7 +3,7 @@ type: task
 title: 'Scripts that remove a dropped item leave the pile behind (DestroySelf of an item place mark)'
 description: 'An item a script CLONEs onto the ground and later destroys by name (ActionOverride("DS1397",DestroySelf()), DS2 3016/3017/30050) only removes its invisible place mark D1I<oid>; the ITM stays in the ground pile.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: ds2-item-clone-potion-delivery

@@ -3,7 +3,7 @@ type: task
 title: 'Remove the DS1 weight refusal to match the shipped DSUN.EXE (if the user chooses)'
 description: 'DS1 computes its "Too heavy a load to carry" load as min(weights) - body weight, which is never positive, so it never refuses an item; drop DSCarry.py''s refusal if the user wants the port to match.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: ds1-carry-sum-decode
 priority: 7
 size: S

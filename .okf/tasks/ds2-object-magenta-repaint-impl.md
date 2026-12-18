@@ -3,7 +3,7 @@ type: task
 title: 'Repaint magenta-slot pixels of DS2 object sprites when baking area backgrounds'
 description: 'If the user chooses "repaint" in ds2-object-magenta-repaint: remap object-sprite pixels that fall in a magenta slot of the region PAL to the nearest non-magenta colour while baking, so the TIS, minimaps and doors canvas no longer show magenta dots.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-object-magenta-repaint
 priority: 9
 size: S

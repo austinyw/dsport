@@ -3,7 +3,7 @@ type: task
 title: 'Decode the DS1 carry-check sum and the +0x0e word'
 description: 'Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds-carry-refusal
 priority: 8
 size: S
@@ -37,3 +37,6 @@ The sum and the +0x0e word are named in [Character rules](/gameplay/character-ru
 
 ## Open question (user)
 Keep the port's refusal (DS1's intended rule, as `ds-carry-refusal` shipped it) or remove it to match the shipped DS1, which never refuses an item for weight (the max-press speed halving in `strmod.2da` would then be the only weight effect)? Optional check before deciding: in DS1 under DOSBox, load one PC past its max press (STR 10: 115 lb) by picking up heavy items; if the pickup is never refused, the decode holds. Follow-up for the removal: [ds1-carry-refusal-drop](/tasks/ds1-carry-refusal-drop.md) (proposed). No code changed here.
+
+## Answer (user, 2026-12-17)
+- Keep the refusal: the party should have a weight limit. [ds1-carry-refusal-drop](/tasks/ds1-carry-refusal-drop.md) rejected; `DSCarry.py` and `carry_refusal` stay as they are.

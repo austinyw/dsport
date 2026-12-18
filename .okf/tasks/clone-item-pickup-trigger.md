@@ -3,7 +3,7 @@ type: task
 title: 'PICKUP handlers of items a script drops (CLONE then CREATE_PICKUP_TRIGGER)'
 description: 'DS1 GPL 41@0x03dc CLONEs the horn 30113 at (43, 71), then registers its PICKUP handler; PICKUP detectors exist only for ARE piles (rgn2area.pickup_ids), not for the ground pile a D1I helper drops.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: ds2-item-clone-potion-delivery

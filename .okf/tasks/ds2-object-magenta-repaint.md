@@ -3,7 +3,7 @@ type: task
 title: 'Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds'
 description: 'Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-tile-minimap-magenta
 priority: 9
 size: S
@@ -32,3 +32,6 @@ A worker claimed this task after the bulk promotion of 2026-12-14 (`62d24c20`), 
 Please answer one of:
 - **Keep** (faithful to DS2): close this task as done with "keep"; the proposed [ds2-object-magenta-repaint-impl](/tasks/ds2-object-magenta-repaint-impl.md) is dropped.
 - **Repaint**: promote [ds2-object-magenta-repaint-impl](/tasks/ds2-object-magenta-repaint-impl.md) (the remap in the bake step, with a scenario that checks no magenta-slot pixel is left in the affected areas' TIS), and close this task.
+
+## Answer (user, 2026-12-17)
+- Repaint. [ds2-object-magenta-repaint-impl](/tasks/ds2-object-magenta-repaint-impl.md) promoted to open.
