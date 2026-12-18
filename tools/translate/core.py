@@ -2490,9 +2490,23 @@ def orders_formula(ins, op, c, env, chunk):
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set
 # together at startup), 2 CD audio only, 0 none. The port ships the SPCH lines (build_ds2.speech_lines): 1.
 DS2_CD_SPEECH = 1
+def string_compare_formula(ins, env, chunk):
+    """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
+    known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
+    called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
+    untranslatable (the exe's case rule is not traced)."""
+    a, b = (static(x, env, chunk) for x in ins.args[:2])
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b:
+            return ('const', True)
+        if a.lower() != b.lower():
+            return ('const', False)
+    raise Untranslatable('condition on command STRING_COMPARE')
+
+
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
-              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula}
+              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula, 'STRING_COMPARE': string_compare_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
