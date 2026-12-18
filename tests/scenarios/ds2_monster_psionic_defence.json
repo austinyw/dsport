@@ -1,42 +1,142 @@
 {
   "name": "ds2_monster_psionic_defence",
-  "about": "DS2's monster Psionic Blast (DSMN300, element 0x400) meets the psionic defence (task ds2-monster-psionic-defence; psionics.md 'DS2 monster powers and the psionic defence'; DS2.EXE runs the defence ovr7 file 0x61E94 from the resistances routine for an element-0x400 effect). DSMN300.SPL is spells.psi_defence_fx's chain, its Paralyzed in DSMN300H. The party gets 999 HP and Player2 save vs spells 99 (never saves, so a landing always shows). Player1's kept roll is forced to 1 (GLOBAL DSPsiRoll). Player2 Wis 8 (defence 1): Player1's Blast lands (land stat SCRIPTINGSTATE21 on the caster 99, DSMN300H's effect on Player2). Player2 Wis 25 (defence 18): the land chance against roll 1 is 1 - (17/18)^2 = 11% (stat 10). Last, a Magma Golem (a monster: its roll stat 0 counts as 19) casts the Blast at Player2 with defence 18 <= 19: it lands.",
+  "about": "A DS2 monster's Psionic Blast meets the psionic defence through the game's own path (task ds2-monster-psionic-defence; psionics.md 'DS2 monster powers and the psionic defence'; DS2.EXE runs the defence ovr7 file 0x61E94 from the resistances routine for an element-0x400 effect). Special-attack code 12 gives a creature the catalogue's MONS300 (spells.MONS_OWN), memorised once (actors.mons_powers); DSCOMBAT's DS2 power block casts DSMN300 at the nearest enemy and adds 1 to GLOBAL DSM300. DSMN300.SPL is spells.psi_defence_fx's chain, its Paralyzed in DSMN300H; a monster's kept roll counts as 19. The party gets 999 HP, Player2 save vs spells 99 (a landing always shows) and Wis 8, Player3/4 stay far west. First D1C00527 (hostile, code 12) is created east of Player2 with defence 1: the Blast lands (DSMN300H on Player2) and DSPsionics sees the attack mark. Then Player2 gets its Wis back (Wis 8 caps its PSP at 3), learns Tower of Iron Will at rank 30 and keeps it up (defence 33, psionics.md 'Port psionic defence'), D1C00528 casts: DSPsionics sees the attack met defence 33 and the mode pays its 6 PSP again.",
   "game": "ds2",
   "base_fails": {
-    "py: AssertionError: Psionic Blast did not land": "main's DSMN300 holds the Paralyzed itself and has no defence chain, so no DSMN300H is ever cast and the caster's land stat stays 0",
-    "py: AssertionError: 0": "main's DSMN300 has no bridge, so the caster's land stat (SCRIPTINGSTATE21) stays 0",
-    "py: AssertionError: the monster Blast did not land": "main's golem Blast puts its Paralyzed from DSMN300 itself, never DSMN300H",
-    "expect FAIL DSPsionics saw the attack mark on Player2": "main's DSMN300 sets no attack mark (SCRIPTINGSTATE22)"
+    "py: AssertionError: Psionic Blast did not land": "main's DSMN300 holds the Paralyzed itself and has no defence chain, so no DSMN300H lands",
+    "expect FAIL DSPsionics saw the attack mark on Player2": "main's DSMN300 sets no attack mark (SCRIPTINGSTATE22)",
+    "py: AssertionError: Tower of Iron Will is not up": "main's Paralyzed comes from DSMN300, not DSMN300H, so removing DSMN300H leaves Player2 held and it cannot cast the mode",
+    "expect FAIL the second monster's Blast met Player2's defence 33": "no attack mark on main",
+    "expect FAIL the monster's attack charged the defence mode's cost again": "no attack mark and no mode up on main",
+    "py: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'": "the mode step failed on main before it stored Player2's PSP"
   },
-  "timeout": 150,
+  "timeout": 180,
   "steps": [
-    {"wait": 500},
-    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
-    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
     {
-      "py": "import GemRB\nfrom ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.SetVar('DSPsiRoll', 1)\nGemRB.SetPlayerStat(2, IE_WIS, 8)\nGemRB.SetPlayerStat(2, IE_SAVEVSSPELL, 99)",
-      "time": 300,
-      "label": "party 999 HP; Player1's kept roll forced to 1; Player2 Wis 8, never saves vs spells"
+      "wait": 500
     },
-    {"do": "JumpToPoint([3576.4482])", "who": 1},
-    {"do": "JumpToPoint([3676.4482])", "who": 2},
-    {"do": "JumpToPoint([3076.4482])", "who": 3},
-    {"do": "JumpToPoint([3076.4562])", "who": 4, "time": 500, "label": "Player2 east of Player1, Player3 and Player4 far west, out of the Blast's cone"},
-    {"py": "import GemRB\nassert GemRB.GetPlayerStat(2, 162, 1) == 1, GemRB.GetPlayerStat(2, 162, 1)\nassert GemRB.GetPlayerStat(1, 163, 1) == 1, GemRB.GetPlayerStat(1, 163, 1)", "retry": 3000, "label": "Player2's defence is Wis 8 - 7 = 1; Player1's kept roll is 1"},
-    {"do": "ForceSpellRES(\"DSMN300\",Player2)", "who": 1},
-    {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') > 0, 'Psionic Blast did not land'", "retry": 10000, "label": "defence 1 against roll 1: the Blast lands (DSMN300H's Paralyzed on Player2)"},
-    {"py": "import GemRB\nassert GemRB.GetPlayerStat(1, 176) == 99, GemRB.GetPlayerStat(1, 176)", "label": "the bridge wrote the land chance 100% (stat 99) on the caster"},
-    {"log": "\\[DSPsionics\\] Player2 met 1 psionic attack\\(s\\) with defence 1", "timeout": 6000, "label": "DSPsionics saw the attack mark on Player2"},
-    {"py": "import GemRB\nfrom ie_stats import IE_WIS\nGemRB.RemoveEffects(2, 'DSMN300H')\nGemRB.SetPlayerStat(2, IE_WIS, 25)", "time": 300},
-    {"py": "import GemRB\nassert GemRB.GetPlayerStat(2, 162, 1) == 18, GemRB.GetPlayerStat(2, 162, 1)\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') == 0", "retry": 3000, "label": "Player2's defence is Wis 25 - 7 = 18, no Blast effect left"},
-    {"wait": 1500},
-    {"do": "ForceSpellRES(\"DSMN300\",Player2)", "who": 1},
-    {"py": "import GemRB\nassert GemRB.GetPlayerStat(1, 176) == 10, GemRB.GetPlayerStat(1, 176)", "retry": 10000, "label": "defence 18 against roll 1: the land chance is 11% (stat 10)"},
-    {"py": "import GemRB\nprint('Blast effects on Player2 after one cast at 11%:', GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H'))\nGemRB.RemoveEffects(2, 'DSMN300H')\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00414\",Player1,0,0,0)')", "time": 1500, "label": "spawn a Magma Golem next to Player1"},
-    {"expect": "Exists(\"DS414\")", "label": "the Magma Golem is there"},
-    {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') == 0", "label": "no Blast effect on Player2 before the golem's cast"},
-    {"do": "ActionOverride(\"DS414\",ForceSpellRES(\"DSMN300\",Player2))", "label": "the golem casts DSMN300 at Player2"},
-    {"py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') > 0, 'the monster Blast did not land'", "retry": 10000, "label": "a monster's roll counts as 19: against defence 18 the golem's Blast lands"},
-    {"no_log": "Traceback", "label": "DSPsionics raised nothing"}
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "log": "\\[DSPsionics\\] installed",
+      "label": "Game.EnterGame installed DSPsionics"
+    },
+    {
+      "py": "import GemRB\nfrom ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.SetVar('DSWIS2', GemRB.GetPlayerStat(2, IE_WIS, 1))\nGemRB.SetPlayerStat(2, IE_WIS, 8)\nGemRB.SetPlayerStat(2, IE_SAVEVSSPELL, 99)",
+      "time": 300,
+      "label": "party 999 HP; Player2 Wis 8, never saves vs spells"
+    },
+    {
+      "do": "JumpToPoint([3576.4482])",
+      "who": 1
+    },
+    {
+      "do": "JumpToPoint([3676.4482])",
+      "who": 2
+    },
+    {
+      "do": "JumpToPoint([3076.4482])",
+      "who": 3
+    },
+    {
+      "do": "JumpToPoint([3076.4562])",
+      "who": 4,
+      "time": 500,
+      "label": "Player2 east of Player1, Player3 and Player4 far west"
+    },
+    {
+      "py": "import GemRB\nassert GemRB.GetPlayerStat(2, 162, 1) == 1, GemRB.GetPlayerStat(2, 162, 1)\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') == 0",
+      "retry": 3000,
+      "label": "Player2's defence is Wis 8 - 7 = 1, no Blast on it yet"
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00527\",Player2,[150.0])",
+      "who": 2,
+      "time": 1000
+    },
+    {
+      "until": "Allegiance(\"DS527\",ENEMY)",
+      "timeout": 5000
+    },
+    {
+      "until": "Allegiance(\"DS527\",ENEMY)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Allegiance(\"DS527\",ENEMY)",
+      "label": "D1C00527 (special-attack code 12, DSMN300 memorised) is hostile"
+    },
+    {
+      "until": "GlobalGT(\"DSM300\",\"GLOBAL\",0)",
+      "timeout": 30000
+    },
+    {
+      "expect": "Global(\"DSM300\",\"GLOBAL\",1)",
+      "label": "DSCOMBAT's power block cast the monster's Psionic Blast (DSMN300) once"
+    },
+    {
+      "py": "import GemRB\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') > 0, 'Psionic Blast did not land'",
+      "retry": 10000,
+      "label": "defence 1 against the monster's roll 19: the Blast lands (DSMN300H's Paralyzed on Player2)"
+    },
+    {
+      "shot": "ds2_monster_psionic_defence"
+    },
+    {
+      "log": "\\[DSPsionics\\] Player2 met 1 psionic attack\\(s\\) with defence 1",
+      "timeout": 6000,
+      "label": "DSPsionics saw the attack mark on Player2"
+    },
+    {
+      "do": "ActionOverride(\"DS527\",DestroySelf())",
+      "time": 500
+    },
+    {
+      "py": "import GemRB, DSPsionics as P\nfrom ie_stats import IE_WIS\nGemRB.SetPlayerStat(2, IE_WIS, GemRB.GetVar('DSWIS2'))\nGemRB.RemoveEffects(2, 'DSMN300H')\nGemRB.LearnSpell(2, 'DSPS163')\nP.SetRank(2, 'DSPS163', 30)\nP.SetPSP(2, 40)",
+      "time": 300,
+      "label": "Player2's Wis back (its PSP maximum with it), Tower of Iron Will learnt at rank 30, 40 PSP"
+    },
+    {
+      "do": "ForceSpellRES(\"DSPS163\",Myself)",
+      "who": 2
+    },
+    {
+      "py": "import GemRB, DSPsionics as P\nassert P._up(2, 'DSPS163'), 'Tower of Iron Will is not up'\nassert P.Defence(2) == (33, 'DSPS163'), (P.Defence(2), P.GetPSP(2), P.Rank(2, 'DSPS163'), P._known_powers(2))\nassert GemRB.GetPlayerStat(2, 162, 1) == 33, GemRB.GetPlayerStat(2, 162, 1)\nassert GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H') == 0\nGemRB.SetVar('DSPSP2', P.GetPSP(2)[0])",
+      "retry": 8000,
+      "label": "Tower of Iron Will up: Player2's defence is rank 30 + cost 6 / 2 = 33"
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00528\",Player2,[150.0])",
+      "who": 2,
+      "time": 1000
+    },
+    {
+      "expect": "Allegiance(\"DS528\",ENEMY)",
+      "label": "D1C00528 (code 12) is hostile"
+    },
+    {
+      "until": "GlobalGT(\"DSM300\",\"GLOBAL\",1)",
+      "timeout": 30000
+    },
+    {
+      "log": "\\[DSPsionics\\] Player2 met 1 psionic attack\\(s\\) with defence 33",
+      "timeout": 6000,
+      "label": "the second monster's Blast met Player2's defence 33 (land chance 1 - (14/33)^2)"
+    },
+    {
+      "log": "\\[DSPsionics\\] Player2's DSPS163 pays 6 PSP again",
+      "label": "the monster's attack charged the defence mode's cost again"
+    },
+    {
+      "py": "import GemRB, DSPsionics as P\nassert P.GetPSP(2)[0] <= GemRB.GetVar('DSPSP2') - 6, (P.GetPSP(2), GemRB.GetVar('DSPSP2'))\nprint('Blast effects on Player2 at defence 33:', GemRB.CountEffects(2, '', -1, -1, '', 'DSMN300H'))",
+      "retry": 3000,
+      "label": "Player2's PSP dropped by the mode's cost"
+    },
+    {
+      "no_log": "Traceback",
+      "label": "DSPsionics raised nothing"
+    }
   ]
 }
