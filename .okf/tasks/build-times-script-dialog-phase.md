@@ -3,7 +3,7 @@ type: task
 title: 'Time script-started dialogs apart from scripts in build_times.py'
 description: 'The Stage A "scripts" phase includes the dialog drains that translate_inits runs; give them their own phase so the timing report shows where the time goes.'
 status: draft
-task_state: open
+task_state: done
 parent: translation-script-cache
 priority: 3
 size: S
@@ -25,3 +25,6 @@ In `bafbuild.translate_inits`, switch to a `script-dialogs` phase around `driver
 
 ## Done when
 A DS1 and a DS2 Stage A each log a `script-dialogs` phase, and `scripts` holds only the script jobs (DS1 about 150 s serial).
+
+## Result
+Result (2026-12-18): `translate_inits` books each `driver.drain` to a `script-dialogs` phase and returns to `scripts` after it. Worktree Stage A builds logged: DS1 (serial) `script-dialogs` 428.9 s, `scripts` 145.4 s (probe: 146 s of script jobs); DS2 (3 workers) `script-dialogs` 1,413.6 s, `scripts` 278.6 s (probe: 286 s). `build_times.py --game ds2` lists both. Players notice nothing: build timing only, no game output changes. Docs: working-rules.md Building, translation-cache-design.md.
