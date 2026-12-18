@@ -50,9 +50,10 @@ def in_top(path, inputs=None, suite_only=None):
     return any(path == d or path.startswith(d + '/') for d in dirs)
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
-# under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
-NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/',
-             'tools/lib_ticks/')
+# under tools/ count, except these, which no build reads; the three .py ones are imported but do not shape the output
+# (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
+NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
+             'tools/tracy/', 'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GAME_ENTRY = {'ds1': 'tools/build_game.py', 'ds2': 'tools/build_ds2.py'}   # build_ds2 imports build_game
@@ -187,6 +188,8 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
         if rel in seen:
             continue
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
@@ -214,6 +217,8 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     while fn_queue:
         rel, start_fns = fn_queue.pop()
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
@@ -265,6 +270,8 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
             continue
         whole.add(rel)                        # an entry script another module imports: all of it counts
         seen.add(rel)
+        if rel.startswith(NOT_BUILD):
+            continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
             tree_ = _parse(read(rel))
