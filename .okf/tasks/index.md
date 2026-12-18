@@ -8,12 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e245228f: **945** untranslated GPL sites (no change since 9293c165); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at c972c5ed: **3517** untranslated GPL sites (no change since 4221a640); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1425 of 1850 tasks done (+106 done, +25 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1426 of 1852 tasks done (+107 done, +27 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Profile a Stage A pool worker: what fills its ~2 GB](build-worker-memory-profile.md) - Each Stage A pool worker grows from ~0.8 GB to ~2.1 GB commit, which caps two DS2 pools at the machine limit. Measure what the start size and the growth are made of, to decide between shrinking the start state and recycling workers. (P2, S)
-* [Report claim waits, merge conflicts and re-gate cost per day](claim-conflict-metrics.md) - A small report from summary.log, the claims file history and worker logs: how long ready tasks waited on overlapping claims, how many finishes hit a conflict, and what resolving and re-gating cost (minutes, $). Gives claims-allow-overlap its before/after numbers. (P2, S)
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
@@ -369,6 +368,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [Items: melee weapons, bows and arrows ignore their effect id](weapon-effect-ids-melee.md) - DSUN.EXE casts every attack item's effect id at the creature hit; the port does it only for the non-stacking missile weapons, so the Terror Blade, Blackmace, Life Stealer, magic bows and DS2's special arrows hit without their effect. (P5, M, from missile-item-effect-ids)
 
+### workflow
+* [Confirm the first overlapping claim pair merged after one gate each](claim-overlap-first-pair-check.md) - Once two tasks are claimed sharing a file (claims-allow-overlap), check from claims.log and the gate logs that both were claimed together and both merged after one gate each; file what broke if not. (P3, XS, from claim-conflict-metrics)
+* [session.py --selftest fails four overlap checks inside a worker](session-selftest-worker-env.md) - With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it. (P3, XS, from claim-conflict-metrics)
+
 ### other
 * [Inventory: no character figure on the paper doll](inventory-paper-doll-figure.md) - The darksun inventory window shows no figure on the paper doll in either game (harness shots of inventory_paper_sheet / ds2_inventory_paper_sheet, before and after the paper sheet); find out why and draw the PC figure on the sheet. (P6, S, from inventory-paper-sheet)
 * [Art 3D: build the D1RG09 and D1RG28 renders into DS1](area3d-apply-from-layout.md) - Once the user approves the area3d-from-layout renders, apply them to DS1 with area3d_apply.py (palette, door tiles, minimap) as the pilot did for D1RG02. (P8, S, from area3d-from-layout)
@@ -456,6 +459,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Map changed files to games and build stages, then gate only proven dependencies.](build-input-dependency-map.md) - Map changed files to games and build stages, then gate only proven dependencies. (P2, L)
 * [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Check GemRB pull requests against our planned upstream patches](check-gemrb-prs.md) - Survey gemrb/gemrb open PRs and master commits since b33f0e7 for overlap with the five upstream patches dsport plans to offer. (P2, S)
+* [Report claim waits, merge conflicts and re-gate cost per day](claim-conflict-metrics.md) - A small report from summary.log, the claims file history and worker logs: how long ready tasks waited on overlapping claims, how many finishes hit a conflict, and what resolving and re-gating cost (minutes, $). Gives claims-allow-overlap its before/after numbers. (P2, S)
 * [Claims: let tasks share files, merge main before the final gate](claims-allow-overlap.md) - Overlapping touches no longer block a claim (a warning instead), except for generated files and needs-quiet tasks; a session merges main into its worktree before the final gate so the gate runs once on merged code instead of finish refusing and the worker re-gating. (P2, M)
 * [Claude Code hooks that enforce the worktree and signing rules](claude-guard-hooks.md) - Project hooks block cd / Set-Location and unsigned commits, and tell Claude to call EnterWorktree after session.py start prints WORKTREE. (P2, S)
 * [Enforce project command safeguards in Codex](codex-guard.md) - Enforce project command safeguards in Codex for dsport. (P2, S)
