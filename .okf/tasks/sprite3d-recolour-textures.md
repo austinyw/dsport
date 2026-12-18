@@ -6,7 +6,7 @@ status: draft
 task_state: later
 priority: 7
 size: L
-depends_on: []
+depends_on: [/tasks/sprite3d-sheet-model-pipeline.md]
 touches: []
 verify_none: art tooling and review shots only; no build input changes until a figure is called final
 tags: [art, sprites, blender]
@@ -20,7 +20,7 @@ generated:
 **Why (user, 2026-12-18):** the last 73 open turnaround tasks were closed without sheets: each has the same outline as a sprite that has one (`work/gemini-web/tools/outlines.py`), in other colours. "We'll just need a separate texture mesh on those models": the variant's model is the base model's mesh with its own texture.
 
 ## Blocked on
-A base model for each sheet below. No task makes models from the turnaround sheets yet; the only meshes so far are the two thri-kreen pilots ([sprite3d-image-to-mesh-trellis-run](/tasks/sprite3d-image-to-mesh-trellis-run.md), Pixal3D multi-view in ComfyUI, texture from the sheet). Start a group as soon as its base model exists.
+A base model for each sheet below. Models come from [sprite3d-sheet-model-pipeline](/tasks/sprite3d-sheet-model-pipeline.md) and the `sprite3d-models-*` batches; the only meshes so far are the two thri-kreen pilots ([sprite3d-image-to-mesh-trellis-run](/tasks/sprite3d-image-to-mesh-trellis-run.md), Pixal3D multi-view in ComfyUI, texture from the sheet). Start a group as soon as its base model exists.
 
 ## Approach (suggested)
 - The base and variant sprites share their outline frame for frame, so pair their pixels: each base colour maps to the variant colour at the same place. Cluster the pairs (Lab) into a small palette map per figure (skin, hair, cloth, metal...).
