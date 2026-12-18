@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00624/00625 magic circle'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00624.png and 00625.png (magic circle (00624 + 00625 together)) into art/turnaround_sheets/ds2_00624_magic_circle.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00624_magic_circle.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-18), 2688x1512, four views, checked against the sprite.

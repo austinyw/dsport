@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00599 female elf'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00599_*.png (female elf) into art/turnaround_sheets/ds2_00599_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00599_creature.jpg` exists and passes visual inspection against `00599_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-17), 2688x1512, four views, checked against the sprite. Gemini added bronze shoulder guards and bracers that the sprite does not clearly show.

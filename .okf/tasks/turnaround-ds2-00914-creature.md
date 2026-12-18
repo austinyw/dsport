@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00914 beasthead giant'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00914_*.png (beasthead giant) into art/turnaround_sheets/ds2_00914_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: [turnaround-giants-chatgpt-3.md]
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00914_creature.jpg` exists and passes visual inspection against `00914_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-giants-3), 1672x941, four views, checked against the sprite.

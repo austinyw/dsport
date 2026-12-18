@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheets: DS2 beasthead giants in ChatGPT'
 description: 'The two DS2 beasthead giants (00914 wolf head, 01412 boar head) go to ChatGPT like the other giants; the user makes them from work/chatgpt-giants-3/.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ The other giant tasks: 00692 female half-giant is the DSO 20009 character and sh
 
 ## Then (Claude)
 Match, check against the sprite, file with `file_batch.py` (EXTRA list), mark both sheet tasks done, then this one.
+
+## Result
+- Done (2026-12-18): both beasthead giants made in ChatGPT and filed (00914 wolf head, 01412 boar head).
