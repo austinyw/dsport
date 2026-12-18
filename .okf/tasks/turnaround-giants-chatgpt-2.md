@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheets: DS2/DSO giants and half-giants in ChatGPT'
 description: 'Gemini cannot draw giants (ordinary muscular people every try); ChatGPT did the DS1 three well. The user makes the DS2 and DSO giants and half-giants in ChatGPT from work/chatgpt-giants-2/.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -30,3 +30,6 @@ Browser Gemini drew every giant and half-giant as an ordinary muscular person; C
 
 ## Then (Claude)
 Match each result by eye, check it against the sprite and the acromegaly rule, file it with `file_batch.py` (EXTRA list), mark each sheet task done, then this one.
+
+## Result
+- Done (2026-12-18): all filed from ChatGPT. The user made 00598 and 20008 once (the same half-giant), so both tasks share that sheet; the empty chair is ds2_02783_giant_chair_empty.jpg.
