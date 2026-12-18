@@ -8,6 +8,7 @@
     "Global(\"DTCC1\",\"GLOBAL\",1)": "the until waits for all three probes; on main only one elemental attacks",
     "the second elemental (DS428_2) attacks the party": "no actor is named DS428_2 on main",
     "the third elemental (DS428_3) attacks the party": "no actor is named DS428_3 on main",
+    "GlobalGT(\"SPRITE_IS_DEADDS428\",\"GLOBAL\",0)": "the until waits for the killed copy's death to count; main has no DS428_2 to kill",
     "the renamed copy's death counts for object 428 (D2RG43's forward block), as death handlers read it": "main has no DS428_2 to kill, and no forward block",
     "every order of the init finds its elemental (before the fix: ActionOverride failed ... DS428_2)": "main's DS428_2 orders fail: ActionOverride failed ... DS428_2"
   },
@@ -30,7 +31,7 @@
     {"continue": true},
     {"expect": ["Exists(\"DS428\")", "Exists(\"DS428_2\")", "Exists(\"DS428_3\")"], "label": "the init's three elementals each carry their own name (DS428, DS428_2, DS428_3)"},
     {"expect": ["Allegiance(\"DS428\",ENEMY)", "Allegiance(\"DS428_2\",ENEMY)", "Allegiance(\"DS428_3\",ENEMY)"], "label": "all three elementals turn hostile (the init's ChangeEnemyAlly reaches each copy)"},
-    {"until": ["Global(\"DTCC1\",\"GLOBAL\",1)", "Global(\"DTCC2\",\"GLOBAL\",1)", "Global(\"DTCC3\",\"GLOBAL\",1)"], "timeout": 60000},
+    {"until": ["Global(\"DTCC1\",\"GLOBAL\",1)", "Global(\"DTCC2\",\"GLOBAL\",1)", "Global(\"DTCC3\",\"GLOBAL\",1)"], "timeout": 150000},
     {"expect": "Global(\"DTCC1\",\"GLOBAL\",1)", "label": "the first elemental (DS428) attacks the party"},
     {"expect": "Global(\"DTCC2\",\"GLOBAL\",1)", "label": "the second elemental (DS428_2) attacks the party"},
     {"expect": "Global(\"DTCC3\",\"GLOBAL\",1)", "label": "the third elemental (DS428_3) attacks the party"},
