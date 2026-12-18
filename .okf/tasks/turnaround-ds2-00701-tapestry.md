@@ -30,4 +30,4 @@ generated:
 - `art/turnaround_sheets/ds2_00701_tapestry.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
 
 ## Result
-- Done (2026-12-18): made by the user in ChatGPT (work/gemini-web/batch-20), 1672x941, four views, checked against the sprite. ChatGPT wove a tree into the centre, where the sprite has only a faint swirl.
+- Done (2026-12-18): made by the user in ChatGPT (work/gemini-web/batch-20), 1672x941, four views, checked against the sprite. The tree in the centre matches the sprite (it reads as a tree in game too; user, 2026-12-18).

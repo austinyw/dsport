@@ -30,4 +30,4 @@ generated:
 - `art/turnaround_sheets/ds2_00719_female_merchant.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
 
 ## Result
-- Done (2026-12-18): made by the user in ChatGPT (work/gemini-web/batch-20), 1672x941, four views, checked against the sprite. ChatGPT gave her dark braided hair; the sprite shows a shaved head.
+- Done (2026-12-18): made by the user in ChatGPT (work/gemini-web/batch-20), 1672x941, four views, checked against the sprite. ChatGPT gave her dark braided hair where the sprite shows a shaved head; kept on purpose (user, 2026-12-18): image models give bald women male faces, which is what the first try did.
