@@ -215,6 +215,8 @@ def frames(game_dir, out_dir, scale=SCALE):
     if scale == SCALE and 'DSPAP' in scaled:
         assemble(scaled['DSPAP'], *ITEM_INFO_SIZE).save(os.path.join(out_dir, ITEM_INFO_REF.lower() + '.png'))
         written.append(ITEM_INFO_REF)
+        assemble(scaled['DSPAP'], *INV_PAPER_FRAME[2:]).save(os.path.join(out_dir, INV_PAPER_REF.lower() + '.png'))
+        written.append(INV_PAPER_REF)
     return written
 
 
@@ -224,6 +226,13 @@ def frames(game_dir, out_dir, scale=SCALE):
 # that size. gemrb/GUIScripts/darksun/DSItemInfo.py sets it.
 ITEM_INFO_REF = 'DSITEMI'
 ITEM_INFO_SIZE = (513, 481)
+
+# The inventory's paper sheet (task inventory-paper-sheet): DS2 draws the figure on a cream paper sheet (captures
+# 011-015). DSINVPAP is a sheet assembled from the DSPAP pieces the size of the dark square the demo GUIINV.chu
+# window 2 (800x600) draws round the paper doll: x, y, w, h in the window, measured on a shot.
+# gemrb/GUIScripts/darksun/GUIINV.py moves the paper doll button (control 50) onto it and sets it as its background.
+INV_PAPER_REF = 'DSINVPAP'
+INV_PAPER_FRAME = (305, 71, 188, 199)
 
 
 # The loot window (task loot-window-bone-frame): GemRB's container window (Container.py, GUIW window 8) shows the
