@@ -55,6 +55,7 @@ TERRAIN = [
     ('farm_soil', 'D1RG26', (96, 48, 32), (164, 104, 64), (200, 132, 80), 'furrows', 0.95, 0.5, 'tilled fields, D1RG26'),
     ('flagstone_blue', 'D1RG0D', (84, 84, 116), (120, 120, 152), (140, 140, 170), 'flags', 0.8, 0.4, 'city floors, D1RG0D'),
     ('flagstone_green', 'D1RG2D', (110, 140, 120), (168, 184, 172), (190, 204, 192), 'flags', 0.8, 0.4, 'temple floors, D1RG2C/2D'),
+    ('flagstone_pink', 'D1RG28', (150, 100, 88), (193, 140, 121), (222, 172, 152), 'flags', 0.8, 0.4, 'city floors, D1RG28'),
     ('stone_grey', 'D1RG27', (76, 64, 44), (108, 92, 80), (168, 140, 140), 'flags', 0.85, 0.5, 'stone streets, D1RG27'),
     ('mudbrick', 'D1RG1F', (120, 60, 50), (200, 130, 100), (240, 170, 130), 'bricks', 0.9, 0.5, 'ruin and house walls, D1RG0F/1F'),
     ('brick_red', 'D1RG28', (90, 30, 20), (160, 64, 40), (196, 96, 64), 'bricks', 0.9, 0.5, 'city walls, D1RG28'),

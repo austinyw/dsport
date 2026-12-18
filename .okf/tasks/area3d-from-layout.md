@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: generate each area''s Blender scene from the DS tile layout'
 description: 'Turn an area''s DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: M
 depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
