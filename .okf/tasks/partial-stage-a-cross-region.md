@@ -3,7 +3,7 @@ type: task
 title: 'Partial Stage A: build its regions as the full build does'
 description: 'A partial Stage A leaves out what other regions add to its regions (exits to unbuilt regions, cell doors other regions'' scripts block), so its doors, search map and script numbers differ from the full build and scenarios that pass on main fail on it. Make a partial region match the full build''s.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: worktree-partial-stage-a
 priority: 2
 size: M
