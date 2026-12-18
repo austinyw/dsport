@@ -434,7 +434,7 @@ def phase_of(w, log, jobs):
         doing = 'gating' if 'gate' in kinds else 'testing' if 'test' in kinds else 'building'
     else:
         cmds = ' '.join(t['cmd'] for t in log['open'])
-        if phase == 'working' and not log['slug']:
+        if phase == 'working' and not (w.get('slug') or log['slug']):     # the supervisor claims before the session
             doing = 'claiming'
         elif re.search(RUN + r'session\.py["\']?\s+(finish|park)\b', cmds):
             doing = 'finishing'
@@ -595,6 +595,11 @@ def selftest():
         # two messages at 4 + 20 (100k cache reads at 0.2) + 8 per mille = 0.032 each, plus a little output
         assert log['estimated'] and 0.064 < log['cost'] < 0.066, log
         assert phase_of(dict(phase='working'), log, []) == ('reading', 'on the model')
+        # the supervisor claims now: a session log without a CLAIMED line reads or edits its entry's task
+        unclaimed = read_log(write('n.jsonl', first[2:]))
+        assert not unclaimed['slug'], unclaimed
+        assert phase_of(dict(phase='working', slug='my-task'), unclaimed, []) == ('reading', 'on the model')
+        assert phase_of(dict(phase='working'), unclaimed, [])[0] == 'claiming'
         # a result's cost is exact; a background task stays open until its notification
         bg = first + [dict(type='result', total_cost_usd=0.5), use('t3', 'm3', 'Edit', file_path='f'), done('t3', 'ok'),
                       use('t4', 'm4', 'Bash', command='python tools/harness.py --all', description='Run the suite'),

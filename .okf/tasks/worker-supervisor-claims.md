@@ -3,12 +3,12 @@ type: task
 title: 'Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.'
 description: 'Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.'
 status: draft
-task_state: open
+task_state: done
 parent: workflow-improvement-plan
 priority: 2
 size: L
 depends_on: []
-touches: [tools/workers.py, tools/session.py, tools/hooks/claude_guard.py, AGENTS.md, .okf/project/task-workflow.md]
+touches: [tools/workers.py, tools/worker_status.py, tools/worker_report.py, tools/session.py, tools/hooks/claude_guard.py, AGENTS.md, .okf/project/task-workflow.md]
 verify_none: Tooling and process changes only. Add focused automated checks when claimed.
 tags: [workflow, automation]
 generated:
@@ -30,6 +30,8 @@ with a stand-in for the model: done merged, needs-user merged, a report that dis
 back, failed kept and resumed, parked and resumed, verified merge, nothing free. `claude_guard.py --selftest` passes.
 Not checked: a live model session, since a worker may not start a nested `claude -p`. Players notice nothing (tooling).
 Running supervisors keep the old code until they are restarted.
+
+**Result, verifier fail 1 fixed (2026-12-17)** `worker_status.py` `phase_of` takes the task from the supervisor entry's slug, so a session without a `CLAIMED` line reads or edits instead of claiming; `workers.py` writes `slug: <slug>` in every worker summary line (ERROR with no JSON result, NO-SUMMARY, INVALID-RESULT), so `worker_report.py` counts their dollars for the task. Checked: new selftest cases with logs that have no `CLAIMED` line; `worker_status.py`, `worker_report.py` and `workers.py --selftest` all pass.
 
 ## Verifier
 
