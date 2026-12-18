@@ -772,7 +772,8 @@ class InitBuilder:
         saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
         self.paths, self.side_ret = [], ret
         try:
-            self.run(tkey, gplir.addr_of(ins.args[0]), ret, dict(env), path, [])
+            start = gplir.addr_of(ins.args[0])
+            self.run(tkey, C.call_entry(t, start) if ins.name == 'CALL_GLOBAL' else start, ret, dict(env), path, [])
             rets = self.paths
         except _SideAbort:
             rets = None
@@ -871,7 +872,8 @@ class InitBuilder:
                     if not isinstance(v, int):
                         return False
                     t = ('GPL ', v)
-                succ = [(t, gplir.addr_of(ins.args[0]), stk + ((k, nx),))]
+                start = gplir.addr_of(ins.args[0])
+                succ = [(t, C.call_entry(v, start) if n == 'CALL_GLOBAL' else start, stk + ((k, nx),))]
             elif n in ('LOCAL_RET', 'END_FUNCTION'):
                 succ = [(*stk[-1], stk[:-1])] if stk else []
             elif n == 'EXIT_GPL':
@@ -1012,7 +1014,8 @@ class InitBuilder:
                     self.note(key, ins, 'computed global call', actions); addr = nxt; continue
                 if len(stack) >= MAX_CALLS:
                     self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
-                stack = stack + ((key, nxt),); key = ('GPL ', t); addr = gplir.addr_of(ins.args[0]); continue
+                stack = stack + ((key, nxt),); key = ('GPL ', t); addr = C.call_entry(t, gplir.addr_of(ins.args[0]))
+                continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     break
