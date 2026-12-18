@@ -1,6 +1,6 @@
 {
   "name": "inventory_paper_sheet",
-  "about": "Inventory paper sheet (task inventory-paper-sheet), DS1. DS2 draws the inventory figure on a cream paper sheet (captures 011-015). The inventory is opened as a player does (GUIINV.OpenInventoryWindow); the paper doll button (control 50) has the background DSINVPAP, a paper sheet its size assembled from the DSPAP pieces (tools/dialogui.py), grown from 126x160 to the dark square round it (188x199), drawn under the doll animation and moved behind the other controls, so the legs slot at its bottom stays visible. The shot shows both.",
+  "about": "Inventory paper sheet (task inventory-paper-sheet), DS1. DS2 draws the inventory figure on a cream paper sheet (captures 011-015). The inventory is opened as a player does (GUIINV.OpenInventoryWindow); the paper doll button (control 50) has the background DSINVPAP, a paper sheet its size assembled from the DSPAP pieces (tools/dialogui.py), grown from 126x160 to the dark square round it (188x199), drawn under the doll animation and moved behind the other controls, so the legs slot at its bottom stays visible. The shot shows both. Rects are in screen pixels of the 1280x720 test screen (the window sits at x 240): the sheet is PAPER_FRAME at [545, 71, 188, 199], its cream ~(246,191,148) (main draws the dark stone square there, ~(73,65,60)); the legs slot's black item-slot icon lies in [624, 205, 36, 35] (~235 black pixels before and after), which the sheet would hide if it were drawn in front of the slot.",
   "start": {
     "area": "D1RG0F",
     "pos": [
@@ -9,7 +9,10 @@
     ]
   },
   "timeout": 60,
-  "base_fails": {"module 'GUIINV' has no attribute 'PAPER_BG'": "main has no paper sheet behind the paper doll (GUIINV.PAPER_BG, DSINVPAP)"},
+  "base_fails": {
+    "module 'GUIINV' has no attribute 'PAPER_BG'": "main has no paper sheet behind the paper doll (GUIINV.PAPER_BG, DSINVPAP)",
+    "the cream paper sheet is drawn behind the paper doll": "main draws the dark stone square behind the paper doll, no cream sheet"
+  },
   "steps": [
     {
       "wait": 500
@@ -25,6 +28,38 @@
     },
     {
       "shot": "inventory_paper_sheet"
+    },
+    {
+      "shot_pixels": "inventory_paper_sheet",
+      "rgb": [
+        246,
+        191,
+        148
+      ],
+      "rect": [
+        545,
+        71,
+        188,
+        199
+      ],
+      "min": 10000,
+      "label": "the cream paper sheet is drawn behind the paper doll"
+    },
+    {
+      "shot_pixels": "inventory_paper_sheet",
+      "rgb": [
+        0,
+        0,
+        0
+      ],
+      "rect": [
+        624,
+        205,
+        36,
+        35
+      ],
+      "min": 150,
+      "label": "the legs slot's icon stays visible in front of the sheet"
     }
   ]
 }
