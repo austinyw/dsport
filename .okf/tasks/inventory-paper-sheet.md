@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: the paper sheet behind the paper doll'
 description: 'DS2 draws its inventory figure on a parchment sheet (captures 011-015); try the paper pieces behind the darksun inventory window paper doll in both games.'
 status: draft
-task_state: open
+task_state: done
 parent: note-window-paper-frame
 priority: 7
 size: S
@@ -27,7 +27,7 @@ In DS2's inventory the figure stands on a cream paper sheet (captures 011-015 in
 ## Justification
 Listed by the user's 2026-12-04 preference as one of the three paper uses in DS2.
 
-**Result (2026-12-17):** done, for the user to judge by eye. `dialogui.frames` writes `DSINVPAP` (Stage A, both games), a 188x199 sheet from the DSPAP pieces the size of the dark square the demo window draws round the paper doll; darksun `GUIINV.SetPaperSheet` grows the paper doll button (control 50) to that square, sets the sheet as its background and moves the button to the back of the window, since `CreateButton` puts the legs slot at the back and the grown sheet hid it (seen in the first after shot). Proved: `inventory_paper_sheet` and `ds2_inventory_paper_sheet` FAIL on main's game (no `GUIINV.PAPER_BG`) and PASS on this build. Before and after shots for both games: `work/inventory-paper-sheet/` in the main checkout (DS1's sheet is pinker, its own DSPAP palette). The doll shows no PC figure in either game, before or after: follow-up [inventory-paper-doll-figure](/tasks/inventory-paper-doll-figure.md).
+**Result (2026-12-17):** done, for the user to judge by eye. `dialogui.frames` writes `DSINVPAP` (Stage A, both games), a 188x199 sheet from the DSPAP pieces the size of the dark square the demo window draws round the paper doll; darksun `GUIINV.SetPaperSheet` grows the paper doll button (control 50) to that square, sets the sheet as its background and moves the button to the back of the window, since `CreateButton` puts the legs slot at the back and the grown sheet hid it (seen in the first after shot). Proved: `inventory_paper_sheet` and `ds2_inventory_paper_sheet` FAIL on main's game (no `GUIINV.PAPER_BG`) and PASS on this build. What the player sees is observed on the shot (`shot_pixels`, verifier fail 1): the sheet's cream inside PAPER_FRAME's screen rect [545, 71, 188, 199] (>= 10000 px; 0 on main, ~18000 / ~17000 after in DS1 / DS2), and the legs slot's black icon in [624, 205, 36, 35] (>= 150 px; ~235 after; FAILS with the `Window.AddSubview (Button)` line removed, checked by hand). Before and after shots for both games: `work/inventory-paper-sheet/` in the main checkout (DS1's sheet is pinker, its own DSPAP palette). The doll shows no PC figure in either game, before or after: follow-up [inventory-paper-doll-figure](/tasks/inventory-paper-doll-figure.md).
 
 ## Finish
 
@@ -49,3 +49,4 @@ Reasons: The visible result is not observed by either scenario. inventory_paper_
 - check-loosened: pass - `git diff main...HEAD -- tests/` adds only two new scenario files and edits no existing scenario, and `receipt.py --loosened` found nothing.
 - check-todo-delta: n/a - The diff changes the GUIINV.py GUI script and the dialogui.py art tool, not a ds1_*/ds2_* translator or script patches.
 - check-followups: pass - The one task filed, inventory-paper-doll-figure, covers the PC figure that is missing on main too (before and after). It is not part of this task's paper-sheet goal.
+Fixed (2026-12-18): both scenarios now end with two `shot_pixels` expects on the shot: the cream sheet in PAPER_FRAME (fails on main, now in `base_fails`) and the legs slot's black icon (fails with the z-order line removed). `--prove` OK for both; `harness.py --gate inventory-paper-sheet` 20/20 PASS (DS1) and 14/14 PASS (DS2).
