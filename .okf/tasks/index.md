@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bda5519e: **945** untranslated GPL sites (no change since 630a18cf); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
-* **DS2** at 630a18cf: **3517** untranslated GPL sites (no change since 0775a7cf); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1431 of 1857 tasks done (+112 done, +32 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 15566251: **945** untranslated GPL sites (no change since c9fe750b); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS2** at dc6a4985: **3517** untranslated GPL sites (no change since c9fe750b); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
+* **Progress**: 1431 of 1858 tasks done (+112 done, +33 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -22,7 +22,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
 * [DS1: check the region-entry random encounters (GPL 98) now that they run](ds1-region-random-encounters.md) - GPL 98 (called by region MAS inits, `RAND(99) < gnum[77]`) was skipped until gap-cond-get-status; check what its translated blocks spawn and that they behave, and why each region BAF grew ~200-290 KB. (P4, M)
-* [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [DS1 translation gap: gname[12]/gname[8] left by an earlier script (runtime OTHER registers)](gap-cond-other1-runtime.md) - Identity tests of gname[12] (SET_OTHER) and gname[8] whose value comes from another handler or a short-circuited engine call: track the register in a runtime global instead of assuming true. (P4, M)
@@ -348,6 +347,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Stage B: stop queueing for a build-pool slot](stage-b-no-pool-slot.md) - Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end. (P2, S)
 * [Installer: Dark Sun icons on the game shortcuts](installer-shortcut-icon.md) - The desktop and Start-menu shortcuts show the GemRB icon; give each game the Dark Sun icon from the player's own GOG or Steam install (both stores ship the same .ico). (P3, S)
+* [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
@@ -363,6 +363,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [DS1: play the ending and the credits from CINE.GFF (ACF 11-13)](ds1-ending-cinematic.md) - The won game shows a placeholder text panel (DSCIN100). CINE.GFF holds the real ending (ACF 11-12) and the credits (ACF 13), which tools/acf2mve.py can render once their last opcodes are timed. (P6, M, from ds1-intro-playback)
 * [Items: melee weapons, bows and arrows ignore their effect id](weapon-effect-ids-melee.md) - DSUN.EXE casts every attack item's effect id at the creature hit; the port does it only for the non-stacking missile weapons, so the Terror Blade, Blackmace, Life Stealer, magic bows and DS2's special arrows hit without their effect. (P5, M, from missile-item-effect-ids)
+
+### ds2
+* [DS2 D2RG33 init: resume point 9 of PD2RG33 is never entered](ds2-rg33-resume-9-unreachable.md) - The D2RG33 area script has 40+ blocks at resume point 9 (the slavers turning hostile, 1002 half-of-map tests), entered only from resume points 2 and 13, which nothing sets. Find why the WHILE/loop entry in MAS 51 / GPL 27 is lost and make the loop reachable. (P3, M, from ds2-scenery-exists-rect)
 
 ### workflow
 * [Confirm the first overlapping claim pair merged after one gate each](claim-overlap-first-pair-check.md) - Once two tasks are claimed sharing a file (claims-allow-overlap), check from claims.log and the gate logs that both were claimed together and both merged after one gate each; file what broke if not. (P3, XS, from claim-conflict-metrics)
