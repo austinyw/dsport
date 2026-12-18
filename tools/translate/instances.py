@@ -387,8 +387,9 @@ def name_created_copies(text, counts, kind, placed=None):
     after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
     area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
     copy), and every later line of the list whose first argument is "DS<oid>" is repeated for the created names
-    the instance expansion (counts) does not reach. Creates inside an ActionOverride run on another queue, after
-    the list, and are left alone (task ds2-createcreature-copy-names)."""
+    the instance expansion (counts) does not reach. Only an oid the list orders after its create is renamed: a
+    renamed copy dies into SPRITE_IS_DEADDS<oid>_k, which the death handlers do not count. Creates inside an
+    ActionOverride run on another queue, after the list, and are left alone (task ds2-createcreature-copy-names)."""
     if 'CreateCreature' not in text:
         return text
     placed = placed or {}
@@ -411,9 +412,17 @@ def name_created_copies(text, counts, kind, placed=None):
     return '\n'.join(out)
 
 
+def _ordered_after(acts, oid):
+    """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
+    first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
+    return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid for s in acts[first + 1:])
+
+
 def _name_copies(acts, counts, placed):
     n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
-    multi = {oid for oid, c in n.items() if c > 1}
+    # only copies the list orders afterwards: a renamed copy's death counts in SPRITE_IS_DEADDS<oid>_k, not in the
+    # SPRITE_IS_DEADDS<oid> a death handler counts (D2RG4502's three umber hulks 404, ds2_fight_over)
+    multi = {oid for oid, c in n.items() if c > 1 and _ordered_after(acts, oid)}
     if not multi:
         return acts
     made, out = collections.Counter(), []
