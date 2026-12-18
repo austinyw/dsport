@@ -10,11 +10,14 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      No option: resume a parked worktree (session.py park), else a suspended one the user answered,
                      else an orphaned one (its worker's process is gone, see worker_run.py; any other
                      session: idle > 2 h), else claim the first
-                     ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
+                     ready task (okf_tasks order) that no session holds. Sharing `touches` with a held task does not
+                     block a claim (claims-allow-overlap): start prints `SHARED <path> with <slug>`, the picker takes
+                     a non-sharing task before a sharing one of the same priority, and gate merges main first. Only
+                     EXCLUSIVE paths (regenerated files) and any path of a needs-quiet task still refuse a claim.
                      Suspended: a claim whose worktree committed task_state: needs-user and sat idle 15 min keeps its
                      worktree and slug but releases its `touches`. Set task_state: open in the worktree's task file to
-                     answer it; the resume waits until no held task overlaps, then merges main into the branch first.
-                     --task: that task (refused if held or overlapping; resumes a parked, suspended or interrupted
+                     answer it; the resume waits until no held task blocks it, then merges main into the branch first.
+                     --task: that task (refused if held or blocked; resumes a parked, suspended or interrupted
                      worker's claim, and an unanswered one only in an interactive session); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
@@ -24,7 +27,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      An unattended worker's start (dry run too) passes over a task that fails its preflight
                      (worker_preflight.py: task fields, `reads:` pages, worktree and branch) and names the reasons.
   session.py preflight [SLUG]   print what that check finds for every ready task (or one); exit 1 if anything.
-  session.py gate [SLUG] [--build] [--missing]   IN THE WORKTREE, before finish: run
+  session.py gate [SLUG] [--build] [--missing] [--no-merge]   IN THE WORKTREE, before finish: merge main into
+                     the branch first (tracked changes must be committed; a conflict is aborted and printed as
+                     RECONCILE FIRST, exit 3: resolve it with `git merge main`, commit, gate again), then run
                      `harness.py --gate SLUG [--ds2]` for every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
@@ -281,9 +286,37 @@ def conflicts(claims, touches, skip=None):
     return {s: shared for s, shared in both.items() if shared}
 
 
+# claims-allow-overlap (user, 2026-12-18): sharing a touched file with a held task no longer refuses a claim. Most
+# edits to one file touch different lines; a conflict costs a merge and one gate (gate merges main first), while a
+# refusal kept a ready task waiting for the holder's whole run, and touches were guesses that never prevented the
+# conflicts anyway (58 conflict lines in summary.log with file claims in place). These paths still refuse: files
+# tools/gen_ids.py regenerates whole, where a merged pair of regenerations is neither task's output.
+EXCLUSIVE = ('gemrb/override/action.ids', 'gemrb/override/trigger.ids', 'gemrb/override/object.ids',
+             'gemrb/override/svtriobj.ids')
+
+
+def _exclusive(path):
+    return any(path == e or path.startswith(e + '/') or e.startswith(path + '/') for e in EXCLUSIVE)
+
+
+def blocking(found, tasks, slug=None):
+    """The part of conflicts() FOUND that refuses a claim of SLUG: EXCLUSIVE paths, and every shared path when SLUG or
+    the holder is tagged needs-quiet (it wants the machine and its files to itself)."""
+    quiet = lambda s: QUIET_TAG in tasks.get(s, {}).get('tags', ())
+    out = {s: shared if quiet(slug) or quiet(s) else [p for p in shared if _exclusive(p)] for s, shared in found.items()}
+    return {s: shared for s, shared in out.items() if shared}
+
+
+def print_shared(found):
+    """SHARED lines for a claim that shares files with held tasks: finish may meet a conflict there."""
+    for s, shared in found.items():
+        for p in shared:
+            print(f'SHARED {p} with {s}')
+
+
 def blockers(claims, slug):
-    """conflicts() of suspended claim SLUG: while there are any, it cannot take its files back."""
-    return conflicts(claims, claims[slug]['touches'], slug)
+    """What still refuses suspended claim SLUG its files back (blocking conflicts): it waits while there are any."""
+    return blocking(conflicts(claims, claims[slug]['touches'], slug), okf_tasks.load(), slug)
 
 
 def describe(found):
@@ -448,7 +481,7 @@ def _start(args):
             slug = opts['--new']
             if slug in tasks or slug in claims:
                 sys.exit(f'{slug} exists already: use --task')
-            touches = []
+            touches, shared = [], {}
         else:
             if '--task' in opts:
                 slug = opts['--task']
@@ -460,7 +493,8 @@ def _start(args):
                     sys.exit(f'{slug} is tagged {t["harness"]}-only; this session is {me} (--agent overrides detection)')
                 if slug in claims:
                     sys.exit(f'{slug} is held by {claims[slug]["worktree"]}')
-                found = conflicts(claims, t['touches'])
+                shared = conflicts(claims, t['touches'])
+                found = blocking(shared, tasks, slug)
                 if found:
                     sys.exit(f'{slug} touches files held by: {describe(found)}')
                 if not fit(slug):
@@ -468,25 +502,31 @@ def _start(args):
             else:
                 todo = [(t, conflicts(claims, t['touches'])) for t in okf_tasks.ready(tasks)
                         if t['slug'] not in claims and mine(t['slug'])]
-                free = [t for t, found in todo if not found]
+                todo = [(t, both, blocking(both, tasks, t['slug'])) for t, both in todo]
+                # a task sharing no file first among the same priority: workers spread out when they can
+                free = sorted((t for t, both, found in todo if not found),
+                              key=lambda t: (t['prio'], bool(conflicts(claims, t['touches']))))
                 if not free:
+                    todo = [x for x in todo if x[2]]
                     more = f'\n  and {len(todo) - MAX_BLOCKED} more' if len(todo) > MAX_BLOCKED else ''
-                    sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
+                    sys.exit(f'no free ready task for agent {me or "unknown"} (all held, blocked or for the other '
                              'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '); held: '
                              + (', '.join(sorted(claims)) or 'none')
-                             + ''.join(f'\n  {t["slug"]} blocked by: {describe(found)}' for t, found in todo[:MAX_BLOCKED])
-                             + more)
+                             + ''.join(f'\n  {t["slug"]} blocked by: {describe(found)}'
+                                       for t, _, found in todo[:MAX_BLOCKED]) + more)
                 while not fit((t := prefer_no_build(free))['slug']):
                     free.remove(t)
                     if not free:
                         sys.exit('no free ready task: each one fails the worker preflight (session.py preflight)')
                 slug = t['slug']
+                shared = conflicts(claims, t['touches'])
             touches = t['touches']
         needs = [(WT_ROOT, diskspace.WORKTREE)]
         if short := diskspace.shortage(needs):
             raise LowDisk(slug, short)
         if dry:
             print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
+            print_shared(shared)
             print_read_first(slug); return
         wt = os.path.join(WT_ROOT, slug)
         if os.path.isdir(wt) and _norm(wt) not in reg and not os.listdir(wt):
@@ -522,6 +562,7 @@ def _start(args):
             claims[slug].pop('creating', None)
             save(claims)
     print(f'CLAIMED {slug}' + (f': {tasks[slug]["title"]}' if slug in tasks else ' (new task: write its file)'))
+    print_shared(shared)
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
     print_build_need(touches, slug in tasks)
@@ -696,6 +737,24 @@ def gate_plan(base='main', rev='HEAD', cwd=None):
     return receipt.touched_games(base, rev, games, cwd=cwd or paths.CHECKOUT)
 
 
+def merge_main_for_gate(slug, cwd=None):
+    """claims-allow-overlap: before a gate, merge main into the branch, so the gate runs once on what finish will merge
+    (tasks may share files now, so main often moved under them). Tracked changes must be committed first; a conflict
+    is aborted and the gate stops (exit 3) with RECONCILE FIRST for the session to resolve, then gate again."""
+    cwd = cwd or paths.CHECKOUT
+    if not git('merge-base', '--is-ancestor', 'main', 'HEAD', cwd=cwd, check=False).returncode:
+        return
+    if git('status', '--porcelain', '--untracked-files=no', cwd=cwd).stdout.strip():
+        sys.exit(f'GATE {slug}: uncommitted changes to tracked files: commit them first (gate merges main into the '
+                 'branch before it runs; --no-merge skips that)')
+    note, bad = reconcile(cwd, slug, 'main', why='before its gate', wip=False)
+    print(f'GATE {slug}: {note}', flush=True)
+    if bad:
+        print(f'RECONCILE FIRST: in the worktree run `git merge main`, resolve {", ".join(bad)}, commit, '
+              f'then run the gate again', flush=True)
+        sys.exit(3)
+
+
 def gate(args):
     """session.py gate [SLUG] [--build]: run `harness.py --gate SLUG [--ds2]` for every game the branch touches
     (gate_plan), in this checkout. A game whose build is missing or stale is built first with --build
@@ -703,13 +762,16 @@ def gate(args):
     --missing (worker-automated-gate; workers.py's own gate, implies --build): run only what finish's check still
     lacks on the committed HEAD: the games without a good receipt, then the proofs of the branch's new scenarios."""
     import buildstamp
-    opts, pos = parse(args, flags=('--build', '--missing'), positional=1 if any(not a.startswith('-') for a in args) else 0)
+    opts, pos = parse(args, flags=('--build', '--missing', '--no-merge'),
+                      positional=1 if any(not a.startswith('-') for a in args) else 0)
     slug = pos[0] if pos else ''
     if not slug:
         br = git('rev-parse', '--abbrev-ref', 'HEAD', cwd=paths.CHECKOUT).stdout.strip()
         slug = br[len('task/'):] if br.startswith('task/') else ''
     if not slug:
         usage('no slug given and the branch is not task/<slug>')
+    if not opts.get('--no-merge'):
+        merge_main_for_gate(slug)
     games = gate_plan()
     if not games:
         print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
@@ -921,36 +983,57 @@ def task_state_gate(slug, c):
 
 
 def conflict_checks():
-    """start() names the task that holds the files and the shared paths, not every held task: [(name, ok)]."""
+    """start() with tasks sharing files (claims-allow-overlap): a shared path is claimed with SHARED lines; an EXCLUSIVE
+    path or a needs-quiet holder refuses, naming the holder and the blocking paths only: [(name, ok)]."""
+    import contextlib, io
     from unittest.mock import patch
-    task = lambda s, *touches: {'slug': s, 'touches': list(touches), 'title': s, 'tags': (), 'harness': None}
+    task = lambda s, *touches, prio=2, tags=(): {'slug': s, 'touches': list(touches), 'title': s, 'tags': tags,
+                                                 'harness': None, 'prio': prio}
     claims = {'holder': {'worktree': 'w1', 'touches': ['tools/a.py', 'tools/sub', 'tests/scenarios']},
               'second': {'worktree': 'w2', 'touches': ['docs/x.md']},
               'bystander': {'worktree': 'w3', 'touches': ['other.py']}}
-    tasks = {t['slug']: t for t in (task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'),
-                                    task('two', 'docs', 'tools/sub/b.py'))}
+    tasks = {}
 
     def run(*a):
+        buf = io.StringIO()
         try:
-            start(['--dry-run', '--agent', 'claude', *a])
+            with contextlib.redirect_stdout(buf):
+                start(['--dry-run', '--agent', 'claude', *a])
         except SystemExit as e:
             return str(e.code)
-        return ''
+        return buf.getvalue()
+
+    def given(*ts):
+        tasks.clear(); tasks.update({t['slug']: t for t in ts})
 
     mod = {'load': lambda *a, **k: claims, 'registered_worktrees': lambda: set(), 'mark_suspended': lambda *a: [],
-           'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+           'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0],
+           'EXCLUSIVE': ('docs/x.md',)}
     with patch.dict(globals(), mod), patch.object(okf_tasks, 'load', lambda: tasks), \
-            patch.object(okf_tasks, 'ready', lambda t: list(t.values())):
-        out = [('conflict: --task names the holder and the shared file only',
-                run('--task', 'one') == 'one touches files held by: holder (tools/a.py)'),
-               ('conflict: every holder, and the inner path of a folder overlap',
-                run('--task', 'two') == 'two touches files held by: holder (tools/sub/b.py); second (docs/x.md)')]
+            patch.object(okf_tasks, 'ready', lambda t: sorted(t.values(), key=lambda x: (x['prio'], x['slug']))):
+        given(task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'), task('two', 'docs', 'tools/sub/b.py'))
+        out = [('overlap: --task claims a shared file and names it',
+                run('--task', 'one').splitlines()[:2] == ['WOULD CLAIM one (agent claude)', 'SHARED tools/a.py with holder']),
+               ('overlap: an exclusive path refuses, naming only the blocking path',
+                run('--task', 'two') == 'two touches files held by: second (docs/x.md)')]
+        given(task('one', 'tools/a.py'), task('three', 'new.py'))
+        out.append(('overlap: the picker takes a non-sharing task of the same priority first',
+                    run().startswith('WOULD CLAIM three')))
+        given(task('one', 'tools/a.py'), task('three', 'new.py', prio=3))
+        out.append(('overlap: a higher priority sharing task still goes before a lower free one',
+                    run().startswith('WOULD CLAIM one') and 'SHARED tools/a.py with holder' in run()))
+        given(task('one', 'tools/a.py'), task('holder', 'tools/a.py', tags=(QUIET_TAG,)))
+        out.append(('overlap: a needs-quiet holder blocks every shared path',
+                    run('--task', 'one') == 'one touches files held by: holder (tools/a.py)'))
+        given(task('one', 'tools/a.py', tags=(QUIET_TAG,)))
+        out.append(('overlap: a needs-quiet task is blocked by any shared path',
+                    run('--task', 'one') == 'one touches files held by: holder (tools/a.py)'))
+        given(task('two', 'docs/x.md'), task('four', 'docs'))
         lines = run().splitlines()
-        out.append(('conflict: no free task lists what blocks each ready one', lines[0].startswith('no free ready task')
-                    and lines[1:] == ['  one blocked by: holder (tools/a.py)',
-                                      '  two blocked by: holder (tools/sub/b.py); second (docs/x.md)']))
+        out.append(('overlap: no free task lists what blocks each ready one', lines[0].startswith('no free ready task')
+                    and lines[1:] == ['  four blocked by: second (docs/x.md)', '  two blocked by: second (docs/x.md)']))
         with patch.dict(globals(), MAX_BLOCKED=1):
-            out.append(('conflict: a long list is cut', run().splitlines()[2:] == ['  and 1 more']))
+            out.append(('overlap: a long list is cut', run().splitlines()[2:] == ['  and 1 more']))
     return out
 
 
@@ -977,7 +1060,7 @@ def suspend_checks():
         claims = os.path.join(main, '.git', 'dsport-claims.json')
 
         def tasks():
-            return {s: {'slug': s, 'touches': ['a.txt'], 'title': s, 'tags': (), 'harness': None} for s in ('s', 'n')}
+            return {s: {'slug': s, 'touches': ['a.txt'], 'title': s, 'tags': (), 'harness': None, 'prio': 2} for s in ('s', 'n')}
 
         def run(*a):
             buf = io.StringIO()
@@ -992,7 +1075,8 @@ def suspend_checks():
                worker_run.ENV: ''}
         mod = {'git': g, 'GITDIR': os.path.join(main, '.git'), 'CLAIMS': claims, 'WT_ROOT': wts, 'need_main': lambda: None,
                'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
-               'print_task_brief': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+               'print_task_brief': lambda *a: None, 'prefer_no_build': lambda f: f[0],
+               'EXCLUSIVE': ('a.txt',)}               # these checks are about held files: keep a.txt exclusive
         with patch.dict(os.environ, env), patch.dict(globals(), mod), patch.object(okf_tasks, 'load', tasks), \
                 patch.object(okf_tasks, 'ready', lambda t: list(t.values())), \
                 patch.object(diskspace, 'free', lambda p: 100), patch.object(diskspace, 'worktrees', lambda: [main]):
@@ -1167,6 +1251,62 @@ def interrupt_checks(run, g, wt, runs):
     return out
 
 
+def gate_merge_checks():
+    """merge_main_for_gate on a throwaway repo and worktree: up to date, clean merge, uncommitted refusal, and a
+    conflict aborted with RECONCILE FIRST and exit 3: [(name, ok)]."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        main, wt, cfg = (os.path.join(tmp, n) for n in ('main', 'wt', 'gitconfig'))
+        os.makedirs(main)
+        with open(cfg, 'w') as f:                   # throwaway commits: no user config, so no signing key needed
+            f.write('[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n')
+        real_git = git
+
+        def g(*a, cwd=main, check=True, wsl=False):
+            return real_git(*a, cwd=cwd, check=check)
+
+        def put(root, rel, text):
+            with open(os.path.join(root, rel), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+
+        def run():
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    merge_main_for_gate('t', cwd=wt)
+            except SystemExit as e:
+                return buf.getvalue() + f'EXIT {e.code}'
+            return buf.getvalue()
+
+        with patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1'}), \
+                patch.dict(globals(), {'git': g}):
+            g('init', '-q', '-b', 'main')
+            put(main, 'a.txt', 'a1\nshared\na3\n'); put(main, 'b.txt', 'b\n')
+            g('add', '-A'); g('commit', '-q', '-m', 'base')
+            g('worktree', 'add', '-q', '-b', 'task/t', wt, 'HEAD')
+            put(wt, 'a.txt', 'a1\nshared\nTASK\n'); g('commit', '-qam', 'task', cwd=wt)
+            out.append(('gate merge: main not moved: nothing merged, no output', run() == ''))
+            put(main, 'a.txt', 'MAIN\nshared\na3\n'); g('commit', '-qam', 'other task, same file')
+            put(wt, 'a.txt', 'a1\nshared\nTASK edited\n')
+            out.append(('gate merge: uncommitted tracked changes refuse', 'uncommitted changes' in run()
+                        and 'EXIT' in run()))
+            g('commit', '-qam', 'more', cwd=wt)
+            r = run()
+            out.append(('gate merge: other lines of a shared file merge cleanly', 'main merged into the branch' in r
+                        and open(os.path.join(wt, 'a.txt')).read() == 'MAIN\nshared\nTASK edited\n'))
+            put(main, 'b.txt', 'main\n'); g('commit', '-qam', 'conflicting')
+            put(wt, 'b.txt', 'task\n'); g('commit', '-qam', 'task b', cwd=wt)
+            r = run()
+            out.append(('gate merge: a conflict is aborted, RECONCILE FIRST, exit 3', 'RECONCILE FIRST' in r
+                        and 'b.txt' in r and r.endswith('EXIT 3')
+                        and open(os.path.join(wt, 'b.txt')).read() == 'task\n'
+                        and not g('diff', '--name-only', '--diff-filter=U', cwd=wt).stdout))
+            g('worktree', 'remove', '--force', wt)
+    return out
+
+
 def missing_checks():
     """gate --missing with receipt.check, builds and runs replaced: what it runs, in which order, and when nothing."""
     import contextlib
@@ -1187,7 +1327,8 @@ def missing_checks():
         code, text = '', io.StringIO()
         with patch.dict(globals(), gate_plan=lambda: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
-                        git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: []), \
+                        git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
+                        merge_main_for_gate=lambda *a, **k: None), \
                 patch.object(buildstamp, 'stale', lambda ignore_gui, lay:
                              {'why': 'old', 'stage': 'b'} if lay.name in stale else None), \
                 patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
@@ -1337,7 +1478,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in conflict_checks() + suspend_checks() + missing_checks() + preflight_checks():
+    for name, ok in conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
@@ -1496,16 +1637,16 @@ def park(args):
     print(f'PARKED {slug}: {note}; {sm}; the next start resumes it')
 
 
-def reconcile(wt, slug, ref):
-    """Merge main (REF) into a suspended worktree's branch: its files were free for other tasks meanwhile. Commits an
-    uncommitted answer first. Returns (note, conflicting files); a conflict is aborted, for the session to resolve."""
-    if git('status', '--porcelain', cwd=wt).stdout.strip():
+def reconcile(wt, slug, ref, why='resumed after suspension', wip=True):
+    """Merge main (REF) into a worktree's branch: a suspended one (its files were free for other tasks meanwhile;
+    WIP: commit an uncommitted answer first) or one about to gate. Returns (note, conflicting files); a conflict is
+    aborted, for the session to resolve."""
+    if wip and git('status', '--porcelain', cwd=wt).stdout.strip():
         git('add', '-A', cwd=wt)
         git('commit', '-q', '-m', f'wip({slug}): worktree state at resume', cwd=wt)
     if not git('merge-base', '--is-ancestor', ref, 'HEAD', cwd=wt, check=False).returncode:
         return 'already up to date with main', []
-    r = git('merge', '--no-edit', '-m', f'Merge main into task/{slug} (resumed after suspension)', ref, cwd=wt,
-            check=False)
+    r = git('merge', '--no-edit', '-m', f'Merge main into task/{slug} ({why})', ref, cwd=wt, check=False)
     if not r.returncode:
         return 'main merged into the branch', []
     bad = git('diff', '--name-only', '--diff-filter=U', cwd=wt, check=False).stdout.splitlines()
