@@ -1037,7 +1037,7 @@ def _default_run_finish(slug):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
-STALE_RE = re.compile(r'STALE BUILD \((\w+)\).*?rebuild: .*?tools[\\/](build_\w+\.py) (ab|b)\b', re.S)
+STALE_RE = re.compile(r'(?:STALE|PARTIAL) BUILD \((\w+)\).*?rebuild: .*?tools[\\/](build_\w+\.py) (ab|b)\b', re.S)
 
 
 def stale_rebuild(output):
@@ -1059,7 +1059,8 @@ def _default_run_gate(wt, slug, game, run=subprocess.run):
     rebuild = stale_rebuild(text) if r.returncode else None
     if not rebuild:
         return r.returncode, text
-    b = run([paths.VENV, os.path.join(wt, 'tools', rebuild[0]), rebuild[1]], cwd=wt, capture_output=True,
+    full = ['--full'] if 'a' in rebuild[1] else []          # a worktree's a/ab alone is partial (partialstage.py)
+    b = run([paths.VENV, os.path.join(wt, 'tools', rebuild[0]), rebuild[1], *full], cwd=wt, capture_output=True,
             text=True, encoding='utf-8', errors='replace')
     if b.returncode:
         return b.returncode, text + f'\n{rebuild[0]} {rebuild[1]} failed: ' + ((b.stdout or '') + (b.stderr or ''))[-400:]
@@ -1827,7 +1828,8 @@ def selftest():
         return run, calls
     run, calls = fake([R(2, stale_out), R(0), R(0, 'gate ok')])
     assert _default_run_gate('wt', 's', 'ds2', run=run) == (0, 'gate ok')
-    assert calls == ['harness.py --gate s --ds2', 'build_ds2.py ab', 'harness.py --gate s --ds2'], calls
+    assert calls == ['harness.py --gate s --ds2', 'build_ds2.py ab --full', 'harness.py --gate s --ds2'], calls
+    assert stale_rebuild('PARTIAL BUILD (ds1): x\n  rebuild: v tools/build_game.py ab --full   (or') == ('build_game.py', 'ab')
     run, calls = fake([R(2, stale_out), R(1, 'boom')])
     rc, text = _default_run_gate('wt', 's', 'ds2', run=run)
     assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
