@@ -1768,8 +1768,9 @@ def walk_in_facing(area, scale, polys, handler=None):
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
-    of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
-    box or none: the facing tests stay TODO). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    of those. All of `polys` (one handler's boxes) together -> frozenset of directions (all 8 for a squarish
+    box: a test the directions do not decide becomes a runtime IsRotation test, core.walker_facing_formula), or
+    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
     x0, y0, x1, y1 = area.crop
@@ -1782,8 +1783,8 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:
-            return None
+        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
+            return frozenset(range(8)) if C.GAME == 'ds2' else None
         dirs |= d
     return frozenset(dirs) or None
 
