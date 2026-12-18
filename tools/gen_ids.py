@@ -90,7 +90,12 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  # GemRB ChangeStat (IWD; Actions.cpp): sets (Add 0) or adds to (Add 1) an actor's base stat; it
                  # takes its target itself. GPL REQUEST 5 on an actor adds -0x8000 to its animation id (stat 205):
                  # GemRB masks the id to 16 bits, so that flips to its toggled picture and back (actions.py)
-                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)'}
+                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)',
+                 # ApplySpell by resref under an id of its own (160 holds BG2's ApplySpell(O,I) and ApplySpellRES):
+                 # it is in instant.ids, so a dialog's portrait switch (plain/dsrc.portrait_action) runs before the
+                 # next page shows, while ApplySpellRES stays a queued action everywhere. GemRB looks a name up
+                 # from the end of the table, so "ApplySpell(" finds this line.
+                 414: 'ApplySpell(S:RES*,O:Target*)'}
 
 
 def triggers():
