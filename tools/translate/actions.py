@@ -398,6 +398,14 @@ def _axis_offset(e, k, env, chunk):
     return d
 
 
+def _at_player(x, y, env, chunk):
+    """The player whose own cell (x, y) is (GETXY of them, or the event cell), else None."""
+    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0:
+        who = _getxy(env) or 'Player1'
+        return who if who in ('Player1', 'LastTalkedToBy') else None
+    return None
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
     """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object (or Player1 for the event
     cell when gname[1]/[2] is used directly), or a constant cell."""
@@ -770,13 +778,17 @@ def is_count_creatures(e):
 def set_call(val, env, chunk, ctx):
     """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
     tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    SET v = GIVE(n, ..): the items are given and v = n, since GIVE never fails in the port (accum_effects), so a
+    `v != n` branch that CLONEs the rest at the taker's feet folds away (GPL 229@0x15ae, Xarax's potions).
     -> (static value, actions, todo reason) or None when `val` is no such call."""
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
-    if e[0] != 'call' or e[1].name != 'CLONE':
+    if e[0] != 'call' or e[1].name not in ('CLONE', 'GIVE'):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
+    if e[1].name == 'GIVE':
+        return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
     return (None if why else 1), acts, why
 
 
@@ -977,6 +989,11 @@ def map_action(ins, env, chunk, ctx):
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        if C.item_res(oid) and oid not in getattr(ctx, 'no_ojff', ()):
+            who = _at_player(ins.args[2], ins.args[3], env, chunk)
+            if who:                         # a new item at the player's own cell: into the pack (or at the feet)
+                C.set_register(env, C.REG_OTHER, None)
+                return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
