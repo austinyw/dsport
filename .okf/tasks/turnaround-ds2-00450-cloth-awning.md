@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00450 cloth awning'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00450.png (cloth awning) into art/turnaround_sheets/ds2_00450_cloth_awning.jpg.'
 status: draft
-task_state: done
+task_state: open
 priority: 7
 size: S
 depends_on: []
@@ -29,5 +29,5 @@ generated:
 ## Done when
 - `art/turnaround_sheets/ds2_00450_cloth_awning.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
 
-## Result
-- Done (2026-12-18): made by the user in browser Gemini (work/gemini-web/batch-17), 2688x1512, four views, checked against the sprite. Painted with four poles where the sprite shows two.
+## Redo (user, 2026-12-18)
+The batch 17 sheet was rejected: Gemini painted four poles where the sprite has two. Redone at the end of batch 19.
