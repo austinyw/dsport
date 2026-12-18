@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 00987 female half-giant'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/00987_0.png, 00987_1.png, 00987_2.png (female half-giant) into art/turnaround_sheets/ds1_00987_female_halfgiant.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_00987_female_halfgiant.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-17): made by the user in browser Gemini, alone in a fresh chat after four batch tries (work/gemini-web/solo-00987), 2688x1512, four views, checked against the sprite. Heavier and broader than a human, but short of the acromegaly look asked for (long oval face, oversized hands); the user accepted it as the best Gemini would give.

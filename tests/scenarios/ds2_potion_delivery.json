@@ -1,0 +1,33 @@
+{
+  "name": "ds2_potion_delivery",
+  "game": "ds2",
+  "about": "Xarax (DS220, G2290001) hands over a finished order (task ds2-item-clone-potion-delivery, actions.set_call): GN112 = 1 (potion of healing, object 31930), GN113 = 0 (no hours left), GF506 = 1 (a batch of five). GPL 229@0x15ae does lnum[5] = GIVE(5, potion, gname[5], 9999) and CLONEs at the player's feet only what did not fit. Before, the assignment had no mapping and the CLONE made five creatures that look like the potion. The order record is cleared, so a second talk gives nothing more.",
+  "base_fails": {
+    "five potions of healing in the pack": "main has no mapping for SET(lnum[5], GIVE(..)) (229@0x15ae) and creates five creatures D1C31930 instead",
+    "still five after a second talk": "main never gives a potion",
+    "no creature stands in for a potion": "main creates D1C31930 (script name DS31930) at the player's feet"
+  },
+  "start": {"area": "D2RG3D", "pos": [1944, 3820], "globals": {"GF505": 1, "GF506": 1, "GN112": 1, "GN113": 0}},
+  "timeout": 90,
+  "steps": [
+    {"do": "CreateCreature(\"D1C00220\",[1944.3768],0)", "who": 0, "time": 600},
+    {"until": "Exists(\"DS220\")", "timeout": 20000, "label": "Xarax is there"},
+    {"wait": 1000},
+    {"do": "ActionOverride(\"DS220\",SetDialog(\"G2290001\"))", "who": 1, "time": 1000},
+    {"expect": "!PartyHasItem(\"DI31930\")", "label": "no potion of healing yet"},
+    {"talk": "DS220", "dlg": "G2290001"},
+    {"continue": true},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"wait": 1000},
+    {"expect": "NumItemsParty(\"DI31930\",5)", "label": "five potions of healing in the pack"},
+    {"expect": "!Exists(\"DS31930\")", "label": "no creature stands in for a potion"},
+    {"expect": "Global(\"GN112\",\"GLOBAL\",0)", "label": "the order record is cleared"},
+    {"talk": "DS220", "dlg": "G2290001"},
+    {"continue": true},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"wait": 1000},
+    {"expect": "NumItemsParty(\"DI31930\",5)", "label": "still five after a second talk"}
+  ]
+}

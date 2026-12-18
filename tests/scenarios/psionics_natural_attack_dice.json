@@ -6,7 +6,7 @@
   "timeout": 150,
   "steps": [
     {"wait": 800},
-    {"py": "import GemRB, DSPsionics as P, DSHarness\nGemRB.SetVar('DSPsiCheck', 1)\nassert P._state(1, 'DSPS145') == (1, 1) and P._state(1, 'DSPS151') == (1, 1)\nP.SetPSP(1, 60)\ndef fist():\n    d = GemRB.GetCombatDetails(1, 0)\n    return GemRB.GetSlotItem(1, 0)['ItemResRef'].upper(), d['Slot'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'], d['DamageBonus']\nDSHarness._fist = fist\nDSHarness._armed = None\nDSHarness._bare = fist()\nprint('unarmed', DSHarness._bare)\nassert DSHarness._bare[:4] == ('FIST', 10, 1, 4), DSHarness._bare", "retry": 5000, "label": "the psionicist is unarmed: FIST 1d4; both powers ready"},
+    {"py": "import GemRB, DSPsionics as P, DSHarness\nGemRB.SetVar('DSPsiCheck', 1)\nassert P._state(1, 'DSPS145') == (1, 1) and P._state(1, 'DSPS151') == (1, 1)\nP.SetPSP(1, 60)\ndef fist():\n    d = GemRB.GetCombatDetails(1, 0)\n    return GemRB.GetSlotItem(1, 0)['ItemResRef'].upper(), d['Slot'], d['HitHeaderNumDice'], d['HitHeaderDiceSides'], d['DamageBonus']\nDSHarness._fist = fist\nDSHarness._armed = None\nDSHarness._bare = fist()\nprint('unarmed', DSHarness._bare)\nassert DSHarness._bare[:3] == ('FIST', 10, 1), DSHarness._bare", "retry": 5000, "label": "the psionicist is unarmed: FIST (1d2, scenario pc_fist_dice); both powers ready"},
     {"press": ["DSMENU", 2], "time": 800},
     {"press": ["WIN_INV", 30], "time": 500},
     {"py": "assert GemRB.IsDraggingItem(), 'no item picked up'"},
@@ -31,7 +31,7 @@
     {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('club put away', f, P.GetPSP(1))\nassert f == ('DSFIST1', 10, 1, 10, DSHarness._bare[4]), (f, DSHarness._bare, DSHarness._armed)", "retry": 3000, "label": "unarmed under Animal Affinity: 1d10, no flat bonus"},
     {"py": "import DSPsionics as P\nP.SetPSP(1, 0)", "time": 200, "label": "the pool is empty: the maintenance cannot be paid"},
     {"log": "\\[DSPsionics\\] Player1 drops DSPS145", "label": "DSPsionics ended Animal Affinity"},
-    {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('Animal Affinity ended', f, P.GetPSP(1))\nassert f == DSHarness._bare, (f, DSHarness._bare, DSHarness._armed)", "retry": 12000, "label": "FIST 1d4 again"},
+    {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('Animal Affinity ended', f, P.GetPSP(1))\nassert f == DSHarness._bare, (f, DSHarness._bare, DSHarness._armed)", "retry": 12000, "label": "FIST again"},
     {"py": "import DSPsionics as P\nP.SetPSP(1, 60)", "time": 1500},
     {"press": ["MSGWIN", 104], "time": 500},
     {"py": "import DSActionBar\nprint('shown', DSActionBar.Shown)\nassert DSActionBar.Shown[1][0].startswith('DSPS151') and DSActionBar.Shown[1][2], DSActionBar.Shown", "label": "the chooser's button 1 is Body Weaponry, usable"},
@@ -49,7 +49,7 @@
     {"log": "\\[DSPsionics\\] Player1 drops DSPS151", "label": "DSPsionics ended Body Weaponry"},
     {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('Body Weaponry ended', f, P.GetPSP(1))\nassert f == ('DSFIST1', 10, 1, 10, DSHarness._bare[4]), (f, DSHarness._bare, DSHarness._armed)", "retry": 12000, "label": "Body Weaponry ended first: Animal Affinity's 1d10"},
     {"log": "\\[DSPsionics\\] Player1 drops DSPS145.*", "label": "DSPsionics ended Animal Affinity"},
-    {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('both ended', f, P.GetPSP(1))\nassert f == DSHarness._bare, (f, DSHarness._bare, DSHarness._armed)", "retry": 12000, "label": "both ended: FIST 1d4 again"},
+    {"py": "import DSHarness, DSPsionics as P\nf = DSHarness._fist()\nprint('both ended', f, P.GetPSP(1))\nassert f == DSHarness._bare, (f, DSHarness._bare, DSHarness._armed)", "retry": 12000, "label": "both ended: FIST again"},
     {"no_log": "Traceback", "label": "no script error"}
   ]
 }

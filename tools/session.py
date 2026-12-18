@@ -5,8 +5,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
-                     the task's `reads:`, then concept, GemRB bundle and pitfalls matches). Copies main's Stage A
-                     output into it when the sources match (seed_work), so its first build is build_game.py b.
+                     the task's `reads:`, then concept, GemRB bundle and pitfalls matches). Main's Stage A output of a
+                     game is copied in on its first build or stale check (ensure_seeded), so that build is b.
                      No option: resume a parked worktree (session.py park), else a suspended one the user answered,
                      else an orphaned one (its worker's process is gone, see worker_run.py; any other
                      session: idle > 2 h), else claim the first
@@ -65,6 +65,7 @@ import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskspace
 import paths
+import stageseed
 import okf_tasks
 import worker_preflight
 import worker_run
@@ -526,15 +527,8 @@ def _start(args):
     print_build_need(touches, slug in tasks)
     print_read_first(slug)
     print_task_brief(wt, slug)
-    for lay in (paths.DS1, paths.DS2):
-        try:
-            note = seed_work(wt, lay)
-        except Exception as e:                      # a failed copy only costs the full build it would have saved
-            shutil.rmtree(os.path.join(wt, 'work', lay.name), ignore_errors=True)
-            note = (f'{lay.name} Stage A not seeded from main ({type(e).__name__}: {e}): '
-                    f'the first build is {_build_cmd(lay)} ab')
-        if note:
-            print(note)
+    print('SEED on first build: build_game.py / build_ds2.py b (or the first harness.py / session.py gate check) '
+          "copies main's Stage A of that game into work/<game>/src, so the first build is b (~1-1.5 min)")
 
 
 def preflight_problems(slug, claims, reg, say=False):
@@ -628,51 +622,7 @@ def print_task_brief(wt, slug):
         print(f'TASK brief unavailable ({type(e).__name__}: {e}): read {rel}')
 
 
-def _build_cmd(lay):
-    return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
-
-
-def seed_work(wt, lay=paths.DS1, wait=120):
-    """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
-    its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
-    for DS2). Seeded whenever the branch's own changes since its fork point (none, for a new worktree) touch no
-    file main's Stage A read (buildstamp.dependencies), even when main's Stage A predates HEAD's tools/ (stage-a-last-good-seed,
-    2026-12-12): WORK/<game>/seed.json records the seeded stamp and the fork, and buildstamp.stale() then asks for
-    `ab` only once the branch itself changes a Stage A input. Main's rebuild after the merge stays the check for
-    Stage A changes merged meanwhile. Builds write Stage A into src.next and swap it in under WORK's short Stage A
-    lock (buildlock.stage_a), which this copy holds too: a running rebuild of main no longer blocks the seed.
-    The GemRB demo files Stage A reads must be unchanged. Copied, not linked: Stage A rewrites some files in place
-    (refresh_rules), which must not reach main. DS2 too (ds2-main-build-baseline). Returns a one-line note for
-    start's output ('' for DS2 while main has no DS2 Stage A)."""
-    import buildlock, buildstamp
-    src, cmd = lay.src, _build_cmd(lay)
-    fork = git('merge-base', 'HEAD', 'main', cwd=wt).stdout.strip() or git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
-    own = set(git('diff', '--name-only', '--no-renames', fork, '--', *buildstamp.INPUTS, cwd=wt).stdout.splitlines())
-    bmap = buildstamp.build_map() if own else None
-    try:
-        with buildlock.stage_a(paths.WORK, 'worktree seed', timeout=wait):
-            stamp = buildstamp._read(lay.stamp_a)
-            if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
-                return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
-            changed = sorted(p for p in own if p in stamp['files'] and buildstamp.dependencies(
-                p, bmap, deleted=not os.path.exists(os.path.join(wt, p))).get(lay.name) == 'a')
-            if changed:
-                return (f"the branch changed Stage A inputs since its fork ({', '.join(changed[:3])}): "
-                        f"the first build is {cmd} ab")
-            if stamp.get('demo') is not None and stamp['demo'] != buildstamp.demo_inputs():
-                return (f"main's {lay.name} Stage A used other GemRB demo files than {paths.GEMRB}: "
-                        f"the first build is {cmd} ab")
-            dst = os.path.join(wt, 'work', lay.name)
-            t0 = time.time()
-            shutil.copytree(src, os.path.join(dst, 'src'))
-            shutil.copy2(lay.stamp_a, os.path.join(dst, os.path.basename(lay.stamp_a)))
-            buildstamp._write(os.path.join(dst, buildstamp.SEED),
-                              {'a': buildstamp.stamp_id(stamp), 'from': stamp['commit'], 'fork': fork})
-    except TimeoutError:
-        return f"main's Stage A swap lock was held over {wait} s, not copied: the first build is {cmd} ab"
-    behind = '' if stamp['commit'] == fork[:len(stamp['commit'])] else f', fork {fork[:8]}'
-    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}{behind}, {time.time() - t0:.0f} s): "
-            f"build the game with {cmd} b (~1-1.5 min), or ab after changing a Stage A input in tools/")
+_build_cmd = stageseed.build_cmd
 
 
 def remove_worktree(c):
@@ -1042,7 +992,7 @@ def suspend_checks():
                worker_run.ENV: ''}
         mod = {'git': g, 'GITDIR': os.path.join(main, '.git'), 'CLAIMS': claims, 'WT_ROOT': wts, 'need_main': lambda: None,
                'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
-               'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+               'print_task_brief': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
         with patch.dict(os.environ, env), patch.dict(globals(), mod), patch.object(okf_tasks, 'load', tasks), \
                 patch.object(okf_tasks, 'ready', lambda t: list(t.values())), \
                 patch.object(diskspace, 'free', lambda p: 100), patch.object(diskspace, 'worktrees', lambda: [main]):
@@ -1312,7 +1262,7 @@ def preflight_checks():
             return said.getvalue() + code
         mod = {'git': g, 'GITDIR': os.path.join(main, '.git'), 'CLAIMS': claims, 'WT_ROOT': wts, 'need_main': lambda: None,
                'LOCK': claims + '.lock', 'print_build_need': lambda *a: None, 'print_read_first': lambda *a: None,
-               'print_task_brief': lambda *a: None, 'seed_work': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
+               'print_task_brief': lambda *a: None, 'prefer_no_build': lambda f: f[0]}
         env = {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1', 'CLAUDE_HEADLESS_WORKER': '', worker_run.ENV: ''}
         with patch.dict(os.environ, env), patch.dict(globals(), mod), \
                 patch.multiple(okf_tasks, REPO=main, TASKS=folder), patch.object(diskspace, 'free', lambda p: 100):
