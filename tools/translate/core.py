@@ -111,6 +111,9 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+# Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
+# identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
+OTHER1_GLOBAL = 'DS_OTHER1'
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
 # that the RANGE before it found). BITSNOOP is computed in the VM (ref/opends gpl-opcodes, DS1 handler at file
@@ -1256,6 +1259,59 @@ def batch_factor(ins, chunk):
         return 5
 
 
+OTHER1_IDS = {}     # chunk id -> ids that chunk's SET_OTHER(name(-n)) writes (scan_other1_ids)
+
+
+def scan_other1_ids(gpldata, field_types):
+    """OTHER1_IDS: for each GPL/MAS chunk the objects its SET_OTHER(name(-n)) calls (also inside ACCUM)
+    put in gname[12]; a field test of gname[12] with no static value tries each (other1_formula)."""
+    import gplir
+    OTHER1_IDS.clear()
+
+    def walk(x, ids):
+        if hasattr(x, 'args'):
+            a = unwrap(x.args[0]) if x.name == 'SET_OTHER' and x.args else None
+            if a and a[0] == 'name' and a[1] > 0:
+                ids.add(a[1])
+            for y in x.args:
+                walk(y, ids)
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                walk(y, ids)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            ids = set()
+            walk(ins_list, ids)
+            if ids:
+                OTHER1_IDS[num if tag == 'GPL ' else 1000 + num] = ids
+
+
+def other1_formula(l, op, r, env, chunk):
+    """A test of gname[12] (SET_OTHER's object) that no static value reaches: an earlier script set it
+    (GPL 138's doors call GPL 137@0x11a9, which asks `!= name(-29)`). DSUN.EXE keeps gname[12] across
+    handlers, the port in the global OTHER1_GLOBAL (actions SET_OTHER). An identity test reads the global;
+    another field is tried for each object the chunk's SET_OTHERs name (OTHER1_IDS), else None."""
+    v = (lambda i: ('lit', f'Global("{OTHER1_GLOBAL}","GLOBAL",{i})'))
+    if fpath(l) == F_ID:
+        r = unwrap(r)
+        if r[0] != 'name' or op not in ('==', '!='):
+            return None
+        return v(r[1]) if op == '==' else ('not', v(r[1]))
+    ids = sorted(OTHER1_IDS.get(chunk, ()))
+    if not ids or len(ids) > 8:
+        return None
+    alts = []
+    for i in ids:
+        e2 = dict(env)
+        set_register(e2, REG_OTHER1, f'"{obj_script_name(i)}"', i)
+        alts.append(simplify(('and', [v(i), field_formula(l, op, r, e2, chunk)])))
+    return simplify(('or', alts))
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
@@ -1947,6 +2003,10 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
+        f = other1_formula(l, op, r, env, chunk)
+        if f is not None:
+            return f
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
