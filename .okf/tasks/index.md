@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 764d0c23: **3520** untranslated GPL sites (no change since e1d19083); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1310 of 1824 tasks done (+144 done, +33 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1310 of 1825 tasks done (+144 done, +34 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -420,7 +420,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Items: the net and the magic thrown weapons have no special effect](missile-item-effect-ids.md) - The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown. (P8, M)
 * [Psionics: Share Strength's Borrowed half as its own SPL, and targets outside the party](psionics-share-strength-own-half.md) - A Share Strength drop ends every DSPS158 effect on its target (its own Lent half too, if it shares Strength as well) and cannot reach a target outside the party; a separate SPL for the Borrowed half would fix the first. (P8, S)
 * [Art 3D: read each mesa's face height from the DS area instead of a fixed 64 px](area3d-mesa-face-height.md) - tools/area3d_layout.py lifts every mesa by DS's 64 px face; measure each footprint's south face in the area png and lift it by its own height. (P9, S)
-* [Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds](ds2-object-magenta-repaint.md) - Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them. (P9, S)
 * [Art 3D: tell apart items that share a gear model](items3d-icon-variety.md) - Every DS1 sword (or mace, or helm) now shows one rendered icon; give unique and magic items a look of their own so they stay recognisable in the inventory. (P9, M)
 * [Art 3D: gear models for the pick, Wyvern Hook, Striker, gloves and broken weapons](items3d-missing-gear-models.md) - These weapons have no model of their own, so they keep the small DS sprite and, in hand, borrow an axe or mace or show nothing. (P9, M)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
@@ -453,6 +452,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Decode the DS1 carry-check sum and the +0x0e word](ds1-carry-sum-decode.md) - Decode DSUN.EXE module 24 segtab 0x18:0x344 and the char record word +0x0e used by the "Too heavy a load to carry" check, and confirm DSCarry.py compares the same weight. (P8, S)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
 * [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S)
+* [Decide: keep or repaint the magenta pixels of DS2 object sprites baked into area backgrounds](ds2-object-magenta-repaint.md) - Nine shared OJFF sprites use a palette slot that is magenta in the region they sit in (D2RG36 115 px, D2RG3D 29, D2RG3A 5, D2RG38/39/3E/32 1-3); DS2 shows them magenta too. The user decides whether the port keeps or repaints them. (P9, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -461,6 +461,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [PICKUP handlers of items a script drops (CLONE then CREATE_PICKUP_TRIGGER)](clone-item-pickup-trigger.md) - DS1 GPL 41@0x03dc CLONEs the horn 30113 at (43, 71), then registers its PICKUP handler; PICKUP detectors exist only for ARE piles (rgn2area.pickup_ids), not for the ground pile a D1I helper drops. (P5, S, from ds2-item-clone-potion-delivery)
+
+### ds2
+* [Repaint magenta-slot pixels of DS2 object sprites when baking area backgrounds](ds2-object-magenta-repaint-impl.md) - If the user chooses "repaint" in ds2-object-magenta-repaint: remap object-sprite pixels that fall in a magenta slot of the region PAL to the nearest non-magenta colour while baking, so the TIS, minimaps and doors canvas no longer show magenta dots. (P9, S, from ds2-object-magenta-repaint)
 
 ### other
 * [Remove the DS1 weight refusal to match the shipped DSUN.EXE (if the user chooses)](ds1-carry-refusal-drop.md) - DS1 computes its "Too heavy a load to carry" load as min(weights) - body weight, which is never positive, so it never refuses an item; drop DSCarry.py's refusal if the user wants the port to match. (P7, S, from ds1-carry-sum-decode)
