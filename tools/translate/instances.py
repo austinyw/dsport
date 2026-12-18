@@ -390,9 +390,9 @@ def name_created_copies(text, counts, kind, placed=None):
     the instance expansion (counts) does not reach. Only an oid the list orders after its create is renamed: a
     renamed copy dies into SPRITE_IS_DEADDS<oid>_k, which the death handlers do not count. Creates inside an
     ActionOverride run on another queue, after the list, and are left alone (task ds2-createcreature-copy-names)."""
-    if 'CreateCreature' not in text:
+    if kind != 'baf' or placed is None or 'CreateCreature' not in text:
+        # a dialog's area (its placements) is unknown: a name could clash with a placed copy's
         return text
-    placed = placed or {}
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
         s = line.strip()
@@ -507,7 +507,8 @@ def _expand_chunk(args):
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
-        n = expand_text(t, counts, kind, stem=stem, placed=script_area(stem, areas) if kind == 'baf' else None)
+        n = expand_text(t, counts, kind, stem=stem,
+                        placed=(script_area(stem, areas) or collections.Counter()) if kind == 'baf' else None)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -527,4 +528,45 @@ def expand_sources(src, counts, pool=None):
             step = max(1, (len(paths) + 31) // 32)
             chunks = [(paths[i:i + step], counts, kind, areas) for i in range(0, len(paths), step)]
             added += sum(pool.map(_expand_chunk, chunks))
+    return added + forward_copy_deaths(src, areas)
+
+
+RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')
+
+
+def death_forward_blocks(names):
+    """BAF blocks that add each death of a renamed created copy (SPRITE_IS_DEADDS428_2) to its object's death
+    variable (SPRITE_IS_DEADDS428), which death handlers, Dead("DS428") and bout counts read: as DS2 counts by
+    object id. DSDF<name> counts the deaths already forwarded. Continue(): the blocks after still run."""
+    out = []
+    for oid, name in sorted(names):
+        dv, seen = f'SPRITE_IS_DEAD{name}', f'DSDF{name[2:]}'
+        out += ['IF', f'  GlobalsGT("{dv}","{seen}")', 'THEN', '  RESPONSE #100',
+                f'    IncrementGlobal("{seen}","GLOBAL",1)', f'    IncrementGlobal("SPRITE_IS_DEADDS{oid}","GLOBAL",1)',
+                '    Continue()', 'END', '']
+    return out
+
+
+def forward_copy_deaths(src, areas):
+    """Prepend death_forward_blocks to each area's own script for the copies its scripts rename -> lines added."""
+    per_area = collections.defaultdict(set)
+    for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
+        stem = os.path.splitext(os.path.basename(p))[0].upper()
+        area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
+        if area:
+            with open(p, encoding='utf-8') as f:
+                per_area[area] |= {(int(o), n) for o, n in RENAMED.findall(f.read())}
+    added = 0
+    for area, names in per_area.items():
+        p = os.path.join(src, 'baf', f'{area}.baf')
+        if not names or not os.path.exists(p):
+            continue
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        if '"DSDF' in t:
+            continue                        # forwarded already (a rerun on the same sources)
+        blocks = death_forward_blocks(names)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(blocks) + '\n' + t)
+        added += len(blocks)
     return added
