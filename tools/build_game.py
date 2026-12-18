@@ -33,7 +33,7 @@ from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, resources
+import paths, buildlock, buildslots, diskspace, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
@@ -156,13 +156,12 @@ def read_kv(path):
 
 
 @exclusive
+@diskspace.stage_a(paths.DS1)
 def extract(regions=None):
     """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
     build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
     buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art')
-    src = SRCDIR + '.next'
-    if os.path.isdir(src):
-        shutil.rmtree(src)
+    src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
     binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
     os.makedirs(bino)
@@ -332,6 +331,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
                 for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
                     ab.build(oid)
+            else:              # DS2's Dustdevil 133
+                ab.build(spells.DS2_DUST_DEVIL)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
@@ -504,17 +505,22 @@ def swap_dir(new, dest, tries=20):
 
 
 def merge_patches(lay):
-    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count."""
+    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count.
+    merged hard-links src (diskspace.link_or_copy; as a copy it took 2.8 GB per worktree for both games): Stage B only
+    reads it, and a file edited there changes src too, so hand edits belong in lay.patches."""
     if os.path.isdir(lay.merged):
         shutil.rmtree(lay.merged)
-    shutil.copytree(lay.src, lay.merged)
+    shutil.copytree(lay.src, lay.merged, copy_function=diskspace.link_or_copy)
     n = 0
     if os.path.isdir(lay.patches):
         for root, _, files in os.walk(lay.patches):
             for f in files:
                 rel = os.path.relpath(os.path.join(root, f), lay.patches)
-                os.makedirs(os.path.dirname(os.path.join(lay.merged, rel)), exist_ok=True)
-                shutil.copy2(os.path.join(root, f), os.path.join(lay.merged, rel)); n += 1
+                dst = os.path.join(lay.merged, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.exists(dst):
+                    os.remove(dst)                        # the link: copying over it would write into src
+                shutil.copy2(os.path.join(root, f), dst); n += 1
     return n
 
 
@@ -611,6 +617,7 @@ def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    diskspace.before_build(lay, 'b')                      # before anything of the previous game goes
     buildslots.stage_start(lay.name, 'B', 'merge')
     buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
@@ -817,6 +824,7 @@ def pack_area_art(names, lay, pool=None):
 
 @exclusive
 def main(regions=None):
+    diskspace.before_build(paths.DS1, 'ab')
     extract(regions)
     compile_game()
 
@@ -844,6 +852,8 @@ def write_cfgs(lay):
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    if lay.name == 'ds2':          # a DS2 new game can take a DS1 save's party (DSImportParty.py reads these)
+        text += f'DS1GamePath={paths.DS1.game}\nDS1SavePath={paths.DS1.saves}\n'
     # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
     # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
     # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
@@ -866,6 +876,8 @@ if __name__ == '__main__':
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
         sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' in stage and 'b' in stage:
+            diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             extract()
         if 'r' in stage:
