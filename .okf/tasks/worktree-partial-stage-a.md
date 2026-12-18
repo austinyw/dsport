@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -62,3 +62,9 @@ The verifier passed every mechanism check (partial build, serial no-pool, gate r
 2. **Merge without the verifier** by hand (`session.py finish worktree-partial-stage-a`), then let this task stay open until a later session adds the day's numbers to its Result.
 
 Tried: nothing more can be measured in this worktree; its own builds (DS1 region 27: 42.8 s / 44.9 s partial vs 1,088.6 s full median) are already in the Result. Note: `work/ds1/src` here holds the verifier's partial region-27 Stage A; a gate or finish rebuilds it with `ab --full`.
+
+## Finish
+
+### Finish refusal 1 (2026-12-18)
+
+Reason: --gate retry failed for ds1,ds2 (originally:  (nothing merged), the suite gate (finish-suite-gate): ds1: the suite receipt of 2026-12-18 08:44:57 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), c)
