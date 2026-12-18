@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 764d0c23: **951** untranslated GPL sites (no change since e1d19083); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
-* **DS2** at e1d19083: **3520** untranslated GPL sites (no change since 27f444fe); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1308 of 1821 tasks done (+142 done, +30 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 764d0c23: **3520** untranslated GPL sites (no change since e1d19083); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
+* **Progress**: 1309 of 1823 tasks done (+143 done, +32 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -21,7 +21,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
 * [DS1: check the region-entry random encounters (GPL 98) now that they run](ds1-region-random-encounters.md) - GPL 98 (called by region MAS inits, `RAND(99) < gnum[77]`) was skipped until gap-cond-get-status; check what its translated blocks spawn and that they behave, and why each region BAF grew ~200-290 KB. (P4, M)
-* [DS2: Xarax hands over creatures instead of the ordered potions (CLONE of an item, GPL 229)](ds2-item-clone-potion-delivery.md) - GPL 229 delivers a finished order by CLONEing the potion item at the speaker and GIVEing it; the port writes CreateCreatureObjectOffset("D1C31930",..), so a paid order puts no potion in the inventory. (P4, S)
 * [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
@@ -460,8 +459,12 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
+### ds1
+* [PICKUP handlers of items a script drops (CLONE then CREATE_PICKUP_TRIGGER)](clone-item-pickup-trigger.md) - DS1 GPL 41@0x03dc CLONEs the horn 30113 at (43, 71), then registers its PICKUP handler; PICKUP detectors exist only for ARE piles (rgn2area.pickup_ids), not for the ground pile a D1I helper drops. (P5, S, from ds2-item-clone-potion-delivery)
+
 ### other
 * [Remove the DS1 weight refusal to match the shipped DSUN.EXE (if the user chooses)](ds1-carry-refusal-drop.md) - DS1 computes its "Too heavy a load to carry" load as min(weights) - body weight, which is never positive, so it never refuses an item; drop DSCarry.py's refusal if the user wants the port to match. (P7, S, from ds1-carry-sum-decode)
+* [Scripts that remove a dropped item leave the pile behind (DestroySelf of an item place mark)](item-mark-take-ground-item.md) - An item a script CLONEs onto the ground and later destroys by name (ActionOverride("DS1397",DestroySelf()), DS2 3016/3017/30050) only removes its invisible place mark D1I<oid>; the ITM stays in the ground pile. (P5, S, from ds2-item-clone-potion-delivery)
 
 ## Done
 
@@ -987,6 +990,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: Haste hits any side in its area (book rule), and the AI never casts it](ds2-haste-any-side.md) - DS2 DSSP030 Haste explodes through DSPA160, an allies-only circle; the book (PHB p307) hastes 1 creature/level in the area, any side. Needs a new circle shape (everyone, caster included) and dscombat aiming that does not haste the enemy. (P4, S)
 * [DS2: a Draxan created at Hideous stays idle](ds2-hideous-draxan-idle.md) - A hostile DS2 Draxan created next to the party with the slider at Hideous (4) did nothing for 10 s; created at Balanced it fights at once. Find out why and check tactic 6 (best spell) on DS2. (P4, M)
 * [DS2 handlers guarded by InMyArea of an info-point object never run](ds2-info-point-object-guard.md) - Translated handlers that act on a non-actor object (an info point, e.g. object 1014 in D2RG32) get InMyArea("DS1014") / !StateCheck guards, which are always false since no actor has that name; D2RG3202 (GPL 301) never fires. Drop or replace the guard for objects placed as info points. (P4, S)
+* [DS2: Xarax hands over creatures instead of the ordered potions (CLONE of an item, GPL 229)](ds2-item-clone-potion-delivery.md) - GPL 229 delivers a finished order by CLONEing the potion item at the speaker and GIVEing it; the port writes CreateCreatureObjectOffset("D1C31930",..), so a paid order puts no potion in the inventory. (P4, S)
 * [DS2 region 37 loop dialogs build tens of MB](ds2-loop-dialogs-size.md) - After the loop cut, G2540001 (63 MB, 16427 transitions), G2560001 (6 MB) and G25600B9 (3.6 MB) still fork on guard IFs inside the GPL 256/245 loop even in collapse mode. (P4, M)
 * [DS2 dialogs through the GPL 256/245 loop are TOO BIG](ds2-loop-dialogs-too-deep.md) - G2560001 and 87 script dialogs of region 37 run into a loop (GPL 256@0x38d via 245@0x511..0x680) that branches each pass; the dialog builder stops at MAX_NEST and leaves them untranslated. (P4, M)
 * [DS2 music from the CD tracks](ds2-music-director.md) - Play DS2's CD tracks in the port as the original does: exploration and combat pools from DJ.DAT, region 1's own track, and the FLI cinematics' tracks. (P4, M)
