@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00953/00954 mine cart'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/00953.png and 00954.png (mine cart (00953 + 00954; may mirror for the other half)) into art/turnaround_sheets/ds2_00953_mine_cart.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00953_mine_cart.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-21), 1664x936, four views, checked against the sprite.
