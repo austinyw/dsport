@@ -3,7 +3,7 @@ type: task
 title: 'Seed only the game and build stage a task needs, on first build request.'
 description: 'Seed only the game and build stage a task needs, on first build request.'
 status: draft
-task_state: open
+task_state: done
 parent: workflow-improvement-plan
 priority: 2
 size: M
