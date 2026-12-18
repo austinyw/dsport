@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -72,6 +72,8 @@ About Finish refusal 1: after the needs-user session, workers.py gated (`receipt
 Still open (2026-12-18, fourth session, after Finish refusal 2): again no answer (main's copy of this file has none; the `open` came from workers.py's refusal handler). Cause of refusal 2: the gate (log `w5-20261218-101305-gate.log`) ran 127 min (DS2 Stage A 6,152.9 s, 1,800.5 s of it pool wait) and passed both games at 12:20:19; meanwhile main merged dialog-portrait-switch (676d4a70, 12:01:37), so finish at 12:22 found both receipts stale. workers.py's `handle_finish_refusal` then reran `harness.py --gate` in the worktree without merging main first, so the retry gated the same old HEAD and finish refused again. `session.py start` has now merged main (1625b61e), so the next gate keys the right tree. The retry gap is filed as [finish-retry-merge-main](/tasks/finish-retry-merge-main.md). Pick 1 or 2 above.
 
 Still open (2026-12-18, fifth session, after Gate failure 2): again no answer. Neither main's copy of this file nor stage-b-no-pool-slot (still needs-user) has one. The `open` came from the gate-failure handler. Cause of gate failure 2: the gate (log `w5-20261218-122442-gate.log`) built and passed DS1, then rebuilt DS2 Stage A (6,654.4 s, 1,800.4 s of it pool wait) from HEAD 91cf8541. During that build, at 13:50, main was merged into this branch as b5a4d33b. It used git's default message `Merge branch 'main' into ...`, so it came from neither `session.py reconcile` nor the gate itself. That merge changed DS2 Stage A inputs (`tools/build_ds2.py`, `paths.py`, `resources.py`, `translate/bafbuild.py`), so when the DS2 gate ran, the Stage A it had just built was already stale. No code in this branch is at fault. Main has moved again since (8112d245), so the next gate rebuilds both games either way. This shows how costly a full DS2 gate is (about 2 h): the less main moves during it, the better. Pick 1 or 2 above.
+
+Still open (2026-12-18, sixth session, after Finish refusal 3): again no answer (main's copy of this file and stage-b-no-pool-slot, still needs-user, have none). The `open` that resumed this session came from workers.py's refusal handler, which reran `harness.py --gate` without merging main ([finish-retry-merge-main](/tasks/finish-retry-merge-main.md)), so finish found the DS2 receipt of 15:50:38 stale again. `session.py start` merged main (70b2ec43); after it `py_compile` of the touched tools and `partialstage.py`, `buildstamp.py` and `workers.py --selftest` pass. Each such loop costs a ~2 h gate; please answer 1 or 2 above (or set this task `parked`) so workers stop reclaiming it.
 
 ## Finish
 
