@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -64,6 +64,8 @@ The verifier passed every mechanism check (partial build, serial no-pool, gate r
 Tried: nothing more can be measured in this worktree; its own builds (DS1 region 27: 42.8 s / 44.9 s partial vs 1,088.6 s full median) are already in the Result.
 
 Still open (2026-12-18, resumed session): no answer to the choice above was found (main's copy of this file and the worker logs have none). The `task_state: open` came from workers.py's automatic finish refusal (below), not from the user. Pick 1 or 2.
+
+Still open (2026-12-18, third session, after Gate failure 1): again no answer (main's copy of this file has none; `task_state: open` came from the gate failure). This session fixed the gate's cause, the merge conflict with main: `build_pool` now takes main's `slot`/`max_workers` (Stage B, stage-b-no-pool-slot) and this branch's `serial`; the board was regenerated. `py_compile`, `partialstage.py --selftest` and `buildstamp.py --selftest` pass after the merge. The same Done-when question is open on [stage-b-no-pool-slot](/tasks/stage-b-no-pool-slot.md); one answer can settle both.
 
 About Finish refusal 1: after the needs-user session, workers.py gated (`receipts needed for no game`) and ran `finish` itself (a needs-user commit is merged without a verifier). Finish then found the DS1 receipt stale, most likely because main moved between the gate and finish. Its `--gate` retry runs main's workers.py, which predates this branch: it does not know the `PARTIAL BUILD` refusal and never rebuilds with `--full`, so on the verifier's partial region-27 DS1 src the retry could only fail. This bootstrap problem ends once this branch is merged. In this session `build_game.py ab --full` rebuilt DS1 in full (exit 0; Stage A waited 17.3 min for a pool slot, Stage B 65.0 s, 32 areas). Afterwards `buildstamp.stale(full=True)` is `None` for ds1 and ds2, and `receipt.check('main', <branch>, ...)` now reports no problem for ds1 or ds2.
 
