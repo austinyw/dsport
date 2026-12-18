@@ -53,6 +53,7 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
+SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer translates serial, taking no pool slot
 
 
 def pool_workers(free_gb):
@@ -64,11 +65,18 @@ def pool_workers(free_gb):
 
 
 @contextlib.contextmanager
-def build_pool(what, make):
+def build_pool(what, make, serial=False):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
     (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
-    commit cap, or no slot in time) holds neither. DS_JOBS skips both."""
+    commit cap, or no slot in time) holds neither. DS_JOBS skips both. serial: run serial at once, taking no slot
+    (a partial Stage A of a few regions: waiting for a slot and starting the pool cost more than it saves)."""
+    if serial:
+        print(f'build pool ({what}): serial, no pool slot (partial Stage A of {SERIAL_REGIONS} regions or fewer)',
+              flush=True)
+        buildslots.pool_opened(1, 0.0)
+        yield None
+        return
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
     t0 = time.perf_counter()
     hs, i = buildslots.take(what) if gated else ([], -1)
@@ -187,6 +195,7 @@ def extract(regions=None):
     avatars = []                                           # our avatars.2da rows; Stage B adds the demo's (AVATAR_ROWS)
     # areas, actors, exits
     ab = actors.ActorBuilder(g, RECORDS, bino, strref, avatars)
+    partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
     if regions is None:                                    # all real regions, start region first
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     conv, areas = [], {}
@@ -211,7 +220,8 @@ def extract(regions=None):
         areas[r] = area
         conv.append((name, entry))
     to_area = rgn2area.to_area
-    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
+    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks),
+                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS)
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
@@ -238,7 +248,7 @@ def extract(regions=None):
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES)
+        buildstamp.write_a(SOURCES, partial=partial)
     buildslots.stage_done()
     print('extracted', SRCDIR)
 
@@ -261,7 +271,7 @@ def new_game_decree(src, area):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1'):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
@@ -304,7 +314,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
-    with build_pool(f'{game} Stage A', lambda n: driver.open_pool(ctx, n)) as pool:
+    with build_pool(f'{game} Stage A', lambda n: driver.open_pool(ctx, n), serial=serial) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -879,7 +889,10 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
-        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
+        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb (a, ab: then hex region ids or --full)')
+    rest = sys.argv[2:]
+    if rest and 'a' not in stage:
+        sys.exit('region ids and --full are for Stage A only')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
             import stageseed
@@ -889,7 +902,8 @@ if __name__ == '__main__':
         if 'a' in stage and 'b' in stage:
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
-            extract()
+            import partialstage                           # a worktree: the task's scenario regions, unless --full
+            extract(partialstage.plan(rest, 'ds1', START_REGION))
         if 'r' in stage:
             refresh_rules()
         if 'b' in stage:
