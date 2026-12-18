@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -98,3 +98,7 @@ Reason: `session.py gate worktree-partial-stage-a --missing` exit 1, output in D
 ### Finish refusal 3 (2026-12-18)
 
 Reason: after --gate retry, finish refused:  is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-18 15:50:38 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a --ds2` in the worktree (after its build), commit, then finish again
+
+### Finish refusal 4 (2026-12-18)
+
+Reason: after --gate retry, finish refused:  is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-18 15:54:51 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a --ds2` in the worktree (after its build), commit, then finish again
