@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 3a1e949c: **945** untranslated GPL sites (no change since d3e46000); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at 764d0c23: **3520** untranslated GPL sites (no change since e1d19083); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1319 of 1825 tasks done (+153 done, +34 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1320 of 1826 tasks done (+1 done, +1 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -428,7 +428,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [macOS launcher: an .app with the Dark Sun icon instead of the .command file](mac-launcher-app-bundle.md) - On macOS the installer writes a small .app bundle per game (Info.plist, launch script, .icns from the player's own store icon) in place of the .command script, so the launcher has an icon and opens no Terminal window. (P2, S) - waits for [Installer: Dark Sun icons on the game shortcuts](installer-shortcut-icon.md)
 * [macOS launcher: feed GemRB the game settings through its defaults, not -c](mac-launcher-cocoa-defaults.md) - GemRB on macOS (Cocoa wrapper, every version) ignores argv, so the .command launcher must import the game settings into the org.gemrb.gemrb defaults and open the app on the game folder; also fix the "zsh: no such file or directory" the .command gives. (P2, M) - waits for [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md), [macOS launcher: an .app with the Dark Sun icon instead of the .command file](mac-launcher-app-bundle.md)
 * [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md) - Implement the content-addressed dialog job cache (DS_TRANSLATE_CACHE=off|on|verify, default off) to the rules of the cache design. (P2, L) - waits for [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md)
-* [Cache individual script translations with dependency and side-effect tracking.](translation-script-cache.md) - Cache individual script translations with dependency and side-effect tracking. (P3, L) - waits for [Cache individual dialog translations with dependency and side-effect tracking.](translation-dialog-cache.md)
 * [Difficulty: some enemies carry healing fruit on Hideous](difficulty-hideous-enemy-fruit.md) - On Hideous, give some enemies healing fruit (the DS potions) so tactic 9 of difficulty-smarter-enemies-more-build (eat or drink a heal item when hurt) has items to use. DS1 and DS2; other levels unchanged. (P5, M) - waits for [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md)
 * [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
 * [DS2 sub-areas: what stays in the whole region areas](ds2-submap-region-remainder.md) - Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0). (P5, M) - waits for [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md)
@@ -446,7 +445,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: trial blender-kiln as the image-to-model route](sprite3d-kiln-trial.md) - Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size. (P7, M)
 * [Party death: what DS1/DS2 show when every PC dies (user play)](ds-party-death-originals-check.md) - A user play of DS1 and DS2 (DOSBox) to see the originals' game-over screen and text, and whether an all-unconscious party ends the game; the port's rule and text are its own choice until then. (P8, S)
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M)
-* [Installer: Dark Sun icon on the macOS .command launcher](installer-mac-command-icon.md) - Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon. (P8, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Done
@@ -1262,6 +1260,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Receipt key uses tree's own buildstamp.NOT_BUILD](receipt-key-tree-not-build.md) - receipt.key() hashed in-scope files using main's buildstamp.NOT_BUILD instead of the checked tree's own buildstamp.py, invalidating receipts made in older worktrees whenever main adds a path to NOT_BUILD. (P5, S)
 * [Release zip: build the player package from the repo](release-zip.md) - A script builds the player release from this repo: the standalone installer, gemrb/ (GUIScripts, override, BAF sources), committed art, the converted CC0 voices, licences and a player README; no .okf, tests or harness. (P5, M)
 * [User checks the desktop-derived play resolution in fullscreen](resolution-default-user-check.md) - The play cfg now gets the desktop aspect at height 768 (2730x768 on a 5120x1440 desktop); the user checks GUI size and map view in fullscreen and picks the height or Fullscreen default. (P5, S)
+* [Record script cache and Mac icon decisions](resolve-cache-icon-decisions.md) - Close two pending questions answered by the user. (P5, XS)
 * [Rest healing: decode what a DS1 rest heals, then let the user pick the port's rest healing](rest-healing-ds1-decode.md) - The port rests only at fire rings and inns but still heals the party to full (GemRB RestParty). DS1 casts the party's cure spells on rest; whether it also heals HP on its own is not decoded. Decode the DSUN.EXE rest handler and put the choice to the user. (P5, M)
 * [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P5, S)
 * [spell_area_line_cone: Cone of Cold misses Player2 under -j4 load](spell-area-cone-flaky.md) - spell_area_line_cone failed once in --all -j4 on 2026-12-03 (passed on rerun): "Cone of Cold missed Player2, in front of the caster" (step 21). (P5, S)
@@ -1773,4 +1772,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-76 rejected proposals (`task_state: rejected`).
+78 rejected proposals (`task_state: rejected`).

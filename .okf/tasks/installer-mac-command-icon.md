@@ -3,7 +3,7 @@ type: task
 title: 'Installer: Dark Sun icon on the macOS .command launcher'
 description: 'Give the .command files on the macOS desktop the game icon as a custom Finder icon; they show the plain script icon.'
 status: draft
-task_state: needs-user
+task_state: rejected
 parent: installer-shortcut-icon
 priority: 8
 size: S
@@ -26,6 +26,8 @@ generated:
 
 ## Done when
 - On a real Mac, Finder shows the two icons on the desktop after the installer ran, and the `.command` files still start the games.
+
+User decision (2026-12-18) — Reject the .command icon task. The .app bundle supersedes it.
 
 ## Open for the user (2026-12-17)
 **Recommendation: reject this task as superseded by [mac-launcher-app-bundle](/tasks/mac-launcher-app-bundle.md).** That open task records your decision of 2026-12-17 to replace the `.command` launcher with an `.app` "before the Mac retest, so the launcher is checked once", and the `.app` carries the icon itself (`CFBundleIconFile`, an `.icns` in `Contents/Resources`). An icon on the `.command` would be deleted with the `.command` and would add one more untested step to the Mac check. Set `task_state: rejected` if you agree; promote it again only if the `.app` route is dropped.
