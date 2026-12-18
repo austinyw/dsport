@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 01170-01172 scrolls and bookcase'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/01170.png, 01171.png, 01172.png (scrolls and bookcase (01170, 01171, 01172)) into art/turnaround_sheets/ds2_01170_scroll_bookcase.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_01170_scroll_bookcase.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in browser Gemini (work/chatgpt-batch-22), 2688x1512, four views, checked against the sprite. The other two bookcases of the task are ds2_01171_bookcase.jpg and ds2_01172_bookcase.jpg, from the same batch.
