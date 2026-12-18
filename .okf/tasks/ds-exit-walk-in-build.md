@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: build the walk-in trigger'
 description: 'After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds-exit-walk-in-trigger
 priority: 4
 size: M
@@ -35,3 +35,6 @@ At the exit just below the DS2 new-game start (D2RG32), the original does not as
 
 ## Done when
 A scenario walks the party (`move`, no click) into a DS1 exit and one into a DS2 exit and each gets its exit prompt or travels; a No does not reopen the prompt; walking into the D2RG32 exit shows the closed-gate message before the NPC's permission and the normal exit after it; and the click scenarios (`yes_no_exit`, `exit_side_effects`, `ds2_exit_d2rg01`) still pass.
+
+## Progress (agent, 2026-12-18, parked)
+Walk-in regions are built (`bafbuild.translate_inits`, `Walk<k>`); scenarios `exit_walk_in` and `ds2_exit_walk_in_gate` are written but not passing yet: the walk-in prompt opens only in some runs (the handler runs, its `StartDialogOverride` is lost). Arrival protection is split off to [exit-walk-in-arrival](/tasks/exit-walk-in-arrival.md). Details and next steps: `SESSION.md` in the worktree.
