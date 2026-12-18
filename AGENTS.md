@@ -16,7 +16,7 @@ This file is the one read every session needs (plus `CODEX.md`, `CLAUDE.md` or `
 ## Session loop
 1. **Start**, in the main checkout: `.venv/Scripts/python.exe tools/session.py start` (`--task <slug>` if the user named one, `--new <slug>` for new work: then write its task file). Never pick a task by hand. A non-zero exit usually means another session won the claim: run it again. It prints:
    - `WORKTREE <path>`: work only there (`CLAUDE.md` / `GEMINI.md` say how to enter it). `VENV <path>`: the Python to use.
-   - `BUILD needed (touches ...)` / `BUILD not needed` / `BUILD unknown`: build the worktree's game (`tools/build_game.py`, stage per `SEEDED`) only if needed; when the work turns out to need it, add the path to `touches` and build.
+   - `BUILD needed (touches ...)` / `BUILD not needed` / `BUILD unknown`: build the worktree's game (`tools/build_game.py b`: its first run seeds main's Stage A, see `SEED`/`SEEDED`; `ab` when it says so) only if needed; when the work turns out to need it, add the path to `touches` and build.
    - `BASELINE ...`: main's last `harness.py --all` (information on what currently passes/fails on main). `BASELINE DS2 ...` is the same for `harness.py --all --ds2` on main's full DS2 build.
    - `READ FIRST <path>[:line] - <title>` (up to four): the task's own `reads:`, then matching concepts, GemRB bundle pages and pitfalls. Open them before your first edit.
    - `RESUME <slug>`: an orphaned, parked or answered needs-user worktree; continue from its `SESSION.md`. If `RECONCILE FIRST` is printed, run `git merge main` in the worktree and resolve before anything else.
