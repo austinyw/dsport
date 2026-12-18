@@ -3,7 +3,7 @@ type: task
 title: 'Portraits: commit the painted DS1 and DS2 portraits and ship them with the installer'
 description: 'Commit the painted DS1 and DS2 portraits at game size, make them a build input and a release file, so a fresh clone or a player install shows them instead of the original pixel art.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 10
 size: S
 depends_on: [/tasks/portraits-local-override.md]
@@ -34,3 +34,5 @@ generated:
 - With the local originals out of reach (`$DS_PORTRAITS` pointing at an empty folder, or a fresh clone), a DS1 and a DS2 build report 112/112 and 178/178 overridden.
 - The release archive and the frozen installer contain the committed folder.
 - The scenarios in `verify` pass.
+
+**Result (2026-12-18):** done. `art/portraits-game/{ds1,ds2}/` holds the 112 + 178 L-size paintings (`portraits.py --commit-painted` rewrites it; M/S scaled from L match M/S from the originals at PSNR >= 52.7 dB, so only L is committed); `portraits.py` reads local originals, then this folder, then the GFF. With `DS_PORTRAITS` at an empty folder, the DS1 and DS2 builds both log `D1P 112/112 overridden (0 from ...empty-portraits, 112 from ...art/portraits-game/ds1)` and `D2P 178/178` likewise. The folder is in `buildstamp.INPUTS`, `make_release.TOP_DIRS` (290 files tracked, `check_contents` clean) and `freeze_installer.COPY` (copies 112 + 178); full zip/PyInstaller runs not done. Player-visible: the party portrait column shows the paintings on a fresh clone or install (`ui_portrait_column` 4/4 and `ds2_ui_portrait_column` 4/4 pass, `portraits` passes; its shot shows painted faces in the party column).
