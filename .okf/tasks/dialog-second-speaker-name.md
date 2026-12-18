@@ -3,7 +3,7 @@ type: task
 title: "Second speaker's name in a dialog"
 description: "Show the name of the character whose face the dialog panel shows, not always the dialog owner's, when a second character answers."
 status: draft
-task_state: proposed
+task_state: open
 parent: dialog-portrait-switch
 priority: 5
 size: M

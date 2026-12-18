@@ -3,7 +3,7 @@ type: task
 title: 'DS2 partial Stage A: the scripts phase takes minutes for one region'
 description: 'A one-region DS2 Stage A spends most of its time in the scripts phase (bafbuild.translate_inits, no pool): 284 of 347 s for region 32, and over 10 min for region 3E, whose first run ended with exit -1 and no traceback after the dialogs phase. Find what it does for regions that are not built and cut it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: worktree-partial-stage-a
 priority: 3
 size: M
