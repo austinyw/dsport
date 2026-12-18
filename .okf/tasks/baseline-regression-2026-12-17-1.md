@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: backstab_immune_monster, thief_stealth_backstab now fail on main'
 description: 'main''s DS1 baseline lost 2 scenario(s) that passed before; merged since: mac-launcher-app-bundle, build-disk-space-preflight, stamp-requests-toml, worker-performance-report, worker-automated-preflight, installer-shortcut-icon, psionics-fist-stat-route, ds2-level2-4-priest-spell-effects, translation-script-cache, items-type-by-base-row, ds2-import-ds1-party, worker-supervisor-claims, loot-window-ds-scrollbar, save-ston10l-warning, psionics-rank-slot-shift, diskspace-not-build-input, installer-mac-command-icon, pc-fist-1d2, ds-party-death-originals-check, ds1-carry-sum-decode.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: S
 depends_on: []
