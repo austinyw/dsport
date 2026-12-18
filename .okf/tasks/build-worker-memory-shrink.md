@@ -3,7 +3,7 @@ type: task
 title: 'Shrink the Stage A pool worker start state'
 description: 'Cut the ~0.74 GB OpenBLAS thread buffers every build process commits on import of numpy (OPENBLAS_NUM_THREADS=1, per build-worker-memory-profile) so more workers fit in the commit limit: two full pools without hitting the cap, or room for a third slot.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/build-worker-memory-profile.md]
@@ -48,3 +48,5 @@ Done. `paths.py` sets `OPENBLAS_NUM_THREADS=1` with `os.environ.setdefault` (an 
 ### Gate failure 1 (2026-12-18)
 
 Reason: `session.py gate build-worker-memory-shrink --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w8-20261218-093406-gate.log, its end:  61.1, dialogs 11.4, check-anims 9.0, areas 5.6, scripts 4.4, assets 3.6, area-art-pack 2.9, merge 0.7, stores-pregens-spells 0.5, start-gui-cfg 0.1 built D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\ds2 | start area D2RG32 | cfg D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\darksun-ds2.cfg GATE ds2: tools\harness.py --gate build-worker-memory-shrink --ds2 --gate build-worker-memory-shrink (ds2): 12 scenario(s): ds2_area_load_screen, ds2_dscombat_draxan, ds2_faction_matrix, ds2_journal, ds2_new_game, ds2_npc_walk, ds2_pc_death, ds2_shake, ds2_spell_conditions, ds2_travel, ds2_walk, ds2_west_gate PASS (lib) ds2_faction_matrix 0.9s PASS (lib) ds2_pc_death 1.0s PASS (lib) ds2_shake 0.5s PASS ds2_journal 8s PASS ds2_new_game 13s PASS ds2_area_load_screen 17s PASS ds2_npc_walk 17s PASS ds2_dscombat_draxan 28s PASS ds2_travel 16s PASS ds2_spell_conditions 21s PASS ds2_west_gate 13s PASS ds2_walk 15s 12/12 passed in 58s (-j4, 3 lib) video: 9 dummy (no window), 0 hidden desktop gate receipt: D:\Downloads\gemrb\dsport\.claude\worktrees\build-worker-memory-shrink\build\receipt-ds2.json GATE build-worker-memory-shrink: failed: ds1
+
+Fixed (2026-12-18): DS1 failed only on `clone_getxy_dialog`, the main-wide regression filed as baseline-regression-2026-12-18-1 and fixed on main (441c092e, the scenario now expects the wine bottles in the pack). Merged main into this branch, rebuilt DS1 and ran `harness.py clone_getxy_dialog`: PASS (both expects ok). This task's change was not the cause; DS2's 12 gate scenarios had already passed.
