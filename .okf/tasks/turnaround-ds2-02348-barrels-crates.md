@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02348/2353-2356/2361-2362 barrels and crates'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/02348.png, 02353.png..02356.png, 02361.png, 02362.png (barrels and crates (inspect and generate sheets for each distinct barrel/crate group)) into art/turnaround_sheets/ds2_02348_barrels_crates.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02348_barrels_crates.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-27), 1664x936, four views, checked against the sprite.
