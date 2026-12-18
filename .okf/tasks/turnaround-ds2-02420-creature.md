@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02420 creature 02420'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02420_*.png (creature 02420) into art/turnaround_sheets/ds2_02420_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02420_creature.jpg` exists and passes visual inspection against `02420_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-26), 1672x941, four views, checked against the sprite. Painted with a tall blue fez, purple shirt and baggy purple trousers instead of a hood and long robe; it fits the sprite's blue cap shape.
