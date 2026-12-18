@@ -32,6 +32,10 @@ The manuals state no game-over rule and show no death screen, so the port's "You
 ## Done when
 The "Game over" row says what the originals do (or the user keeps the port's choice), and the scenarios pass.
 
+## Capture finding (2026-12-18)
+
+User reports return to main menu and approves keeping Load and Main menu choices. Use the original picture if available. DS2 capture `E:/games/Dark Sun 2/capture/dsun_036.png` shows the blade and “YOUR PARTY HAS BEEN DEFEATED”. RESOURCE.GFF BMP 10004, frame 0 decoded upright, matches 27,179 of 27,300 palette indices at (68,24), 182 by 150. PAL 1000 matches all 52 used colours within 3 per channel. DS1 has its own 182 by 150 version at the same ID with a different palette. Extract from each install at build time. UI and tests still pending. The capture does not establish the all-unconscious rule.
+
 ## Open questions (agent, 2026-12-17)
 Unattended worker session: nothing can be checked without the user's DOSBox play, so no code changed. For the user, in DS1 and in DS2:
 1. When every PC dies, what does the game show: a death screen (its text and choices), a cutscene, or does it go straight back to the main menu?

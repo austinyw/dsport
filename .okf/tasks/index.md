@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at e245228f: **945** untranslated GPL sites (no change since 9293c165); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
+* **DS1** at 0a72bfff: **945** untranslated GPL sites (no change since e245228f); 194 conditions assumed true, 221 bodies skipped. Biggest: assignment not expressible 282, condition: lnum[N] holds a value the engine computed 101, condition: comparison (...) 61.
 * **DS2** at c972c5ed: **3517** untranslated GPL sites (no change since 4221a640); 713 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 416.
-* **Progress**: 1426 of 1852 tasks done (+107 done, +27 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1427 of 1853 tasks done (+108 done, +28 filed since 2026-12-17); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -57,7 +57,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ship: cherry-pick the remaining merged upstream fixes (#2643, #2651, #2655, #2672, #2674, #2677, #2681, final #2653)](ship-merged-upstream-fixes-1216.md) - Seven of our merged GemRB PRs from 2026-12-07 to 2026-12-12 are not on the ship branch, and #2653 is there only in its pre-review form; bring them over and rebuild both installs. (P5, S)
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S)
 * [Monster psionic attacks: pass the kept check roll to the psionic defence](creature-psionic-defence-roll.md) - A monster's psionic-element attack counts its kept roll as 19 in the psionic defence, because its d20 (LOCALS DSPSR) cannot reach the SPL; passing it by ChangeStat in the GENERAL check script stalled the check. (P6, S)
-* [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
 * [DS2 build: the DS1 wizard spells DS2 shares but does not build yet](ds2-ds1-import-missing-spells.md) - An imported DS1 preserver loses known spells DS2 has (Color Spray, Enlarge, Shield, ...) because the DS2 build writes no SPL for them. (P6, M)
@@ -366,6 +365,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### ds1
+* [DS1: play the ending and the credits from CINE.GFF (ACF 11-13)](ds1-ending-cinematic.md) - The won game shows a placeholder text panel (DSCIN100). CINE.GFF holds the real ending (ACF 11-12) and the credits (ACF 13), which tools/acf2mve.py can render once their last opcodes are timed. (P6, M, from ds1-intro-playback)
 * [Items: melee weapons, bows and arrows ignore their effect id](weapon-effect-ids-melee.md) - DSUN.EXE casts every attack item's effect id at the creature hit; the port does it only for the non-stacking missile weapons, so the Terror Blade, Blackmace, Life Stealer, magic bows and DS2's special arrows hit without their effect. (P5, M, from missile-item-effect-ids)
 
 ### workflow
@@ -1287,6 +1287,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 default party: PSP maximum 39 52 31 37](ds1-default-party-psp.md) - Once the PSP pool exists, give DS1's default party the captured PSI maxima (parties.txt party 6 `psp`) and check them in ds1_default_party. (P6, S)
 * [DS1 default party: capture the spell books and psionic lists not yet seen](ds1-default-party-uncaptured-books.md) - Only Cilla's mage/cleric level 1 and K'Ratchek's Metabolic list were captured. Capture the other USE lists (K'Ratchek druid and other disciplines, Cermak's mage book, every member's psionic lists) and add them to party 6. (P6, S)
 * [DS1: the intro cinematic from CINE.GFF](ds1-intro-cinematic.md) - The port plays none of DS1's intro (CINE.GFF BMA 2-12 animations, ACF 1-13 sequences, BMP 1-12 stills and text cards, CSEQ 1000 music). Decode the ACF sequences and play the intro on the start menu / a new game, as cinematics.ds2 does for DS2. (P6, L)
+* [DS1: play the CINE.GFF sequences in the observed GOG order](ds1-intro-playback.md) - Use the GOG timing check and decoded ACF bank directory to build and play the DS1 intro. (P6, L)
 * [DS1 PC attacks per round: Gerakis's 1.5x (gladiator 3/2)](ds1-pc-attacks-per-round.md) - DS1 shows Gerakis (gladiator 3) at 1.5 attacks; his record stores attack halves 3 (K'Ratchek 3, Cermak 2, Cilla 2). GemRB gives every PC 1 attack from its weapon-style table, overriding the CRE byte. (P6, S)
 * [DS1: do wizards copy scrolls, and does INT cap the spell level?](ds1-scroll-learning-int.md) - No converted DS1 scroll carries opcode 147 and intmod.2da is the GemRB demo stub, so scroll learning and the INT spell-level check never run. Find the DS1 rule; if DS1 has scroll copying, convert it and give intmod.2da real values. (P6, M)
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S)
