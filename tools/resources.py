@@ -4,14 +4,15 @@ Counts, each a set of OS locks a dead process gives back:
   sessions  paths.SESSION_SLOTS   worker + verifier sessions of every workers.py (DS_SESSION_SLOTS). A worker holds its
                                   slot from before it looks for a task until that task's verifier is done, so a
                                   verifier never queues behind new work.
-  pools     buildslots.SLOTS      build process pools (DS_POOL_SLOTS)
+  pools     buildslots.SLOTS      Stage A build process pools (DS_POOL_SLOTS); Stage B pools take no slot, only memory
   gemrb     paths.GEMRB_SLOTS     hidden GemRB instances (DS_GEMRB_SLOTS)
 
 Commit memory is what they all share. available_gb() is the free commit minus what open build pools have reserved but
 not used yet (workers start at ~0.03 GB and grow to WORKER_PEAK_GB over minutes), so whoever asks next does not count
 the same memory again:
   a pool     leaves COMMIT_RESERVE_GB; with room for one worker only it waits up to POOL_WAIT_MIN for another open
-             pool to end (a serial DS2 Stage A takes about 48 min, one with 8 workers about 8), then runs serial
+             pool to end (a serial DS2 Stage A takes about 48 min, one with 8 workers about 8), then runs serial;
+             a Stage B pool (at most 4 workers) does not wait: it runs serial at once (about 1.5 min)
   a GemRB    waits up to GEMRB_WAIT_S while under GEMRB_FLOOR_GB (commit exhaustion kills it with 0xC0000409)
   a worker   starts no new task while under SESSION_FLOOR_GB, up to SESSION_WAIT_MIN
 Every memory wait has an end: a wrong reading slows work down but never stops it.
