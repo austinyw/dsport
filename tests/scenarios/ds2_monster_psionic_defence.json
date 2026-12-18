@@ -2,6 +2,12 @@
   "name": "ds2_monster_psionic_defence",
   "about": "DS2's monster Psionic Blast (DSMN300, element 0x400) meets the psionic defence (task ds2-monster-psionic-defence; psionics.md 'DS2 monster powers and the psionic defence'; DS2.EXE runs the defence ovr7 file 0x61E94 from the resistances routine for an element-0x400 effect). DSMN300.SPL is spells.psi_defence_fx's chain, its Paralyzed in DSMN300H. The party gets 999 HP and Player2 save vs spells 99 (never saves, so a landing always shows). Player1's kept roll is forced to 1 (GLOBAL DSPsiRoll). Player2 Wis 8 (defence 1): Player1's Blast lands (land stat SCRIPTINGSTATE21 on the caster 99, DSMN300H's effect on Player2). Player2 Wis 25 (defence 18): the land chance against roll 1 is 1 - (17/18)^2 = 11% (stat 10). Last, a Magma Golem (a monster: its roll stat 0 counts as 19) casts the Blast at Player2 with defence 18 <= 19: it lands.",
   "game": "ds2",
+  "base_fails": {
+    "py: AssertionError: Psionic Blast did not land": "main's DSMN300 holds the Paralyzed itself and has no defence chain, so no DSMN300H is ever cast and the caster's land stat stays 0",
+    "py: AssertionError: 0": "main's DSMN300 has no bridge, so the caster's land stat (SCRIPTINGSTATE21) stays 0",
+    "py: AssertionError: the monster Blast did not land": "main's golem Blast puts its Paralyzed from DSMN300 itself, never DSMN300H",
+    "expect FAIL DSPsionics saw the attack mark on Player2": "main's DSMN300 sets no attack mark (SCRIPTINGSTATE22)"
+  },
   "timeout": 150,
   "steps": [
     {"wait": 500},
