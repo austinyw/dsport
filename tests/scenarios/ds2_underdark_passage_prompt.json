@@ -1,0 +1,19 @@
+{
+  "name": "ds2_underdark_passage_prompt",
+  "about": "D2RG3A's passage Exit2 (info point script D2RG3A05, GPL 96@0x01b3: STRING_COPY(lstr[0], \"b\"), CALL_LOCAL 0x028d) opens the passage prompt. GPL 96@0x02e6 tests STRING_COMPARE(lstr[0], \"x\"), TOGGLE_ACCUM, IF: 'Enter the passageway?' for every passage but the exit one (\"x\", D2RG3A0E), which asks 'Leave the underdark?'. Before ds2-translator-gaps the STRING_COMPARE was untranslatable (body skipped) and TOGGLE_ACCUM had no mapping, so all twelve passage scripts started dialogs that ask 'Leave the underdark?' (main: D2RG3A05 starts S096E97F). Now D2RG3A05 starts S0969024, whose s0 says 'Enter the passageway?' with Yes/No. The scenario runs D2RG3A05's last two actions (the dialog creature and StartDialogOverride) because walking into Exit2 does not run the script yet (task ds2-underdark-passage-walk-in).",
+  "base_fails": {"dialog did not start": "main has no S0969024: its D2RG3A05 starts S096E97F, which asks 'Leave the underdark?'", "not in a known dialog state": "no dialog is open on main, so the No reply cannot be chosen"},
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3A"
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"do": "CreateCreatureObjectOffset(\"D1NAR000\",Player1,[0.0])", "who": 1, "time": 500},
+    {"do": "ActionOverride(Player1,StartDialogOverride(\"S0969024\",\"DSNAR000\"))"},
+    {"dialog": "S0969024"},
+    {"say": "No"},
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG3A\")", "label": "D2RG3A05's prompt S0969024 ('Enter the passageway?') opened, and No kept the party in D2RG3A"}
+  ]
+}
