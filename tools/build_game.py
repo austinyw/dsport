@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
-from translate import driver, bafbuild, instances, journal, stores
+from translate import driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -384,19 +384,27 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
     # speaker portraits: the PORT id each talk dialog shows (SHOW_PIC) -> its speaker's CRE
-    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics)
+    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics, ctx.root_pics)
     multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
     print(f'  {actors.set_portraits(bino, chosen, pic_prefix)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
     actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # script dialogs: a helper owner shows their DS portrait (or none: narration) instead of Player1's face
     have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
-    by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
+    starts, by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
     actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
     print(f'  {ab.write_psi_scripts(os.path.join(src, "baf"))} psionic pool init scripts (DSPI<set><psp>)')
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
+    # pages with another portrait than the owner's: the transition into them switches it
+    owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
+    owners.update({d: {None: pid} for d, pid in starts.items()})
+    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # a page written as literal text gets its @id
+    dlgportraits.write_spells(bino, pids, pic_prefix)
+    print(f'  {sum(switched.values())} portrait changes in {len(switched)} dialogs, {len(pids)} portraits'
+          + (f'; ends that keep the last one (owners with different portraits): {lost}' if lost else ''))
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
@@ -434,6 +442,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
+    if ctx.no_pics:
+        print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
+              f'one face throughout): {" ".join(sorted(ctx.no_pics))}')
     # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
