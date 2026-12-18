@@ -3,7 +3,7 @@ type: task
 title: 'Items: the net and the magic thrown weapons have no special effect'
 description: 'The record quantity of the DS2 Net, Javelin lightning and the +1 Chatchkas is an effect id that the port ignores, so a net does nothing when thrown.'
 status: draft
-task_state: open
+task_state: done
 parent: items-type-by-base-row
 priority: 8
 size: M
@@ -28,7 +28,7 @@ generated:
 Each item's id is explained in the item concept, and a scenario per game shows the effect of a hit.
 
 ## Result
-Done 2026-12-17. DSUN.EXE casts the item's effect id - 1 at the creature hit (caster level 6) after every hit; DS1 +1 Chatkcha 121 = Produce Fire, DS2 Javelin lightning 33 = Lightning Bolt, Nets 137 = Hold Person, DS2 +1 Chatchka word +0x10 175 = Focus Heat (explained in item-conversion.md, Quantity). `tools/items.py` `WEAPON_EFFECTS` puts them on the thrown header, adds an "On hit:" line to the item text, and gives the Net a 0d0 thrown header. What the player notices: a creature hit by these weapons loses HP to fire or lightning beyond the weapon damage, and a thrown Net holds a person. Scenarios `missile_item_effects` (DS1: a physically immune Visitor loses HP to a +1 Chatkcha) and `ds2_missile_item_effects` (DS2: the Draxan loses HP to the +1 Chatchka and the Javelin, then the Net holds it, IE_HELD) pass and are proven against main. Melee weapons, bows and arrows: proposed [weapon-effect-ids-melee](/tasks/weapon-effect-ids-melee.md).
+Done 2026-12-17. DSUN.EXE casts the item's effect id - 1 at the creature hit (caster level 6) after every hit; DS1 +1 Chatkcha 121 = Produce Fire, DS2 Javelin lightning 33 = Lightning Bolt, Nets 137 = Hold Person, DS2 +1 Chatchka word +0x10 175 = Focus Heat (explained in item-conversion.md, Quantity). `tools/items.py` `WEAPON_EFFECTS` puts them on the thrown header, adds an "On hit:" line to the item text, and gives the Net a 0d0 thrown header. What the player notices: a creature hit by these weapons loses HP to fire or lightning beyond the weapon damage, and a thrown Net holds a person. Scenarios `missile_item_effects` (DS1: a physically immune Visitor loses HP to a +1 Chatkcha) and `ds2_missile_item_effects` (DS2: the Draxan loses HP to the +1 Chatchka and the Javelin, then the Net holds it, IE_HELD) pass and are proven against main. After verifier fail 1 (2026-12-18) both also read the item descriptions players see in the inventory ('On hit: Produce Fire' on DI02646; 'On hit: Focus Heat / Lightning Bolt / Hold Person' on DI31213, DI30023, DI00708), and the DS2 one orders the netted Draxan, with Player1 walked up to it, to walk 150 px away: it stays put and nobody loses HP for 5 s (on main it walks off and hits Player1). Re-proven against main on 2026-12-18. The DS1 description check runs last: put first it moved the attack late enough that a dialog in D1RG2A blocked it. Melee weapons, bows and arrows: proposed [weapon-effect-ids-melee](/tasks/weapon-effect-ids-melee.md).
 
 ## Verifier
 
