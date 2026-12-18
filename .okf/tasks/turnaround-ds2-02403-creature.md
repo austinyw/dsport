@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02403 creature 02403'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/02403_*.png (creature 02403) into art/turnaround_sheets/ds2_02403_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02403_creature.jpg` exists and passes visual inspection against `02403_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-25), 1664x936, four views, checked against the sprite.
