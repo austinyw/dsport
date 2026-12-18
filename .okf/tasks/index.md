@@ -8,14 +8,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e1d19083: **951** untranslated GPL sites (no change since 27f444fe); 195 conditions assumed true, 222 bodies skipped. Biggest: assignment not expressible 285, condition: lnum[N] holds a value the engine computed 103, condition: comparison (...) 61.
 * **DS2** at 27f444fe: **3520** untranslated GPL sites (no change since c8f86679); 714 conditions assumed true, 667 bodies skipped. Biggest: assignment not expressible 951, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 417.
-* **Progress**: 1244 of 1820 tasks done (+78 done, +29 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1245 of 1820 tasks done (+79 done, +29 filed since 2026-12-16); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Close the shared-state gaps in the dialog worker log](dialog-job-recording-gaps.md) - toggle_actor misses, missile_to, COMPLEMENT and unknown Ctx fields reach a dialog job without being logged or reset; close them so a replayed result is always checked. (P2, M)
 * [Installer (macOS): find the Homebrew libraries GemRB links and install the missing ones](installer-gemrb-macos-brew-deps.md) - Official macOS GemRB builds link Homebrew libraries by absolute /opt/homebrew/opt/<formula> paths (Python, SDL2_mixer, freetype, libpng, libvorbis) and need the macOS version they were built for; install.py reads the bundle load commands, brew-installs missing formulas, and checks the macOS version. (P2, M)
 * [macOS: a ship GemRB build for testing on the Mac](mac-gemrb-ship-build.md) - The official 0.9.5 arm64 macOS release cannot start on the test Mac (built for macOS 26, links Homebrew sdl2_mixer, no Python GUI engine); give the user a script that builds ship on the Mac with Homebrew, for the installer to use with --gemrb. (P2, M)
-* [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
 * [Seed only the game and build stage a task needs, on first build request.](worktree-lazy-seeding.md) - Seed only the game and build stage a task needs, on first build request. (P2, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
@@ -775,6 +774,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Coordinate workers, builds, harness slots and verifiers through shared resource limits.](worker-resource-scheduler.md) - Coordinate workers, builds, harness slots and verifiers through shared resource limits. (P2, L)
 * [Use structured worker result output and validate it before routing outcomes.](worker-structured-results.md) - Use structured worker result output and validate it before routing outcomes. (P2, M)
 * [Unattended worker supervisor](worker-supervisor.md) - tools/workers.py runs N headless Claude Code sessions that each take one task off the board, then exit, in a loop. (P2, S)
+* [Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor.](worker-supervisor-claims.md) - Move task claim, worktree setup, finish and merge orchestration from model prompts to supervisor. (P2, L)
 * [Track worker plus verifier spend across resumes against a task-level cap.](worker-task-cumulative-budget.md) - Track worker plus verifier spend across resumes against a task-level cap. (P2, M)
 * [Workers: tell headless sessions their turn count before the cap kills them](worker-turn-warning.md) - claude -p --max-turns kills a session at the cap without telling it how many turns it used; warn it through the guard hook and raise the cap. (P2, S)
 * [Retry transient verifier failures without rerunning implementation.](worker-verification-retry.md) - Retry transient verifier failures without rerunning implementation. (P2, M)
