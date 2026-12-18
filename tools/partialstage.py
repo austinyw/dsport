@@ -2,9 +2,9 @@
 
 A full Stage A takes ~18 min (DS1) / ~39 min (DS2) with its pool wait, a partial one (named regions only) ~1 / ~5 min.
 In a worktree, `build_game.py a|ab` and `build_ds2.py a|ab` with no region ids build only the regions the claimed
-task's scenarios load: the `area` of each `verify:` scenario of that game, plus each scenario of that game the branch
-adds or edits (committed since its fork from main, or uncommitted). A scenario with no `area` starts a new game, so it
-adds the start region. `--full` (or no such scenario, or the main checkout) builds every region.
+task's scenarios load: every area a `verify:` scenario of that game names (start.area, a step's area), plus those of
+each scenario of that game the branch adds or edits (committed since its fork from main, or uncommitted). A scenario
+with no start.area starts a new game, so it adds the start region. `--full` (or no such scenario, or the main checkout) builds every region.
 
 The stamp of a partial Stage A names its regions (buildstamp.write_a `partial`): harness.py runs on it, but the gate
 (harness.py --gate, session.py gate) refuses it and builds the full Stage A (`--full`) first.
@@ -46,18 +46,29 @@ def task_scenarios(slug):
     return verify, edited
 
 
-def scenario_region(name, game, start_region):
-    """Region id of suite scenario NAME when it is of `game` (start_region when it names no area), else None."""
+def _areas(v):
+    """Every string in the JSON value v that is an area name (start.area, a step's area or exit target)."""
+    if isinstance(v, str):
+        return [v] if AREA.match(v) else []
+    if isinstance(v, dict):
+        v = list(v.values())
+    return [a for x in v for a in _areas(x)] if isinstance(v, list) else []
+
+
+def scenario_regions(name, game, start_region):
+    """Region ids suite scenario NAME loads when it is of `game` (every area name in it; the start region when it
+    has no start.area, as it starts a new game), else []."""
     try:
         sc = json.load(open(os.path.join(paths.CHECKOUT, 'tests', 'scenarios', name + '.json'), encoding='utf-8'))
     except (OSError, ValueError):
-        return None
+        return []
     if not isinstance(sc, dict) or sc.get('game', 'ds1') != game:
-        return None
-    m = AREA.match(str(sc.get('area') or ''))
-    if not sc.get('area'):
-        return start_region
-    return int(m.group(2), 16) if m and f'ds{m.group(1)}' == game else None
+        return []
+    tag = game[2]
+    out = [int(a[4:], 16) for a in _areas(sc) if a[1] == tag]
+    if not (sc.get('start') or {}).get('area'):
+        out.append(start_region)
+    return list(dict.fromkeys(out))
 
 
 def pick(game, start_region):
@@ -70,8 +81,7 @@ def pick(game, start_region):
     verify, edited = task_scenarios(slug)
     used = {}
     for n in dict.fromkeys(verify + edited):
-        r = scenario_region(n, game, start_region)
-        if r is not None:
+        for r in scenario_regions(n, game, start_region):
             used.setdefault(r, []).append(n)
     if not used:
         return None, f'no {game} scenario in {slug}\'s verify: or the branch\'s scenario edits: full Stage A'
@@ -105,6 +115,8 @@ def selftest():
         if got != want:
             fails.append(name)
     case('area match', AREA.match('D1RG2A').group(2), '2A')
+    case('areas in a scenario', _areas({'about': 'D1RG01 text', 'start': {'area': 'D1RG27'}, 'steps': [{'to': 'D2RG32'}]}),
+         ['D1RG27', 'D2RG32'])
     case('plan ids', plan(['2a', '42'], 'ds1', 0x2A), [0x2A, 0x42])
     case('plan --full', plan(['--full'], 'ds1', 0x2A), None)
     try:
