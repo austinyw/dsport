@@ -421,11 +421,20 @@ def root_pics(b: DialogBuilder, states):
                                      if r in b.root_pics])
 
 
+def _thin_other1(states):
+    """C.drop_dead_other1 on every transition's actions, before write_d merges equal transitions."""
+    for s in states:
+        for t in s['trans']:
+            if t.get('actions'):
+                t['actions'] = C.drop_dead_other1(t['actions'])
+
+
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
     states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    _thin_other1(states)
     text = dsrc.write_d(b.name, states, ctx.tra, head)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -1052,6 +1061,7 @@ def _drain(ctx, src_dir, stats, reasons):
                             t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
             todo = [todo_line(name, *t) for t in raw_todo]
             head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+            _thin_other1(states)
             text = dsrc.write_d(name, states, ctx.tra, head)
             note_cells(ctx, name, text, eff_reg)
             os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)

@@ -1291,6 +1291,26 @@ def scan_other1_ids(gpldata, field_types):
                 OTHER1_IDS[num if tag == 'GPL ' else 1000 + num] = ids
 
 
+def drop_dead_other1(acts):
+    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger reads it, and none is evaluated
+    before the list ends unless an action between starts a dialog or a script (S1943EE6 SET_OTHERs 7 objects
+    in each of its 900 transitions)."""
+    if not isinstance(acts, list):
+        return acts
+    pre = f'SetGlobal("{OTHER1_GLOBAL}",'
+    out, later = [], False
+    for a in reversed(acts):
+        if a.startswith(pre):
+            if later:
+                continue
+            later = True
+        elif 'Dialog' in a or 'Script' in a or 'Execute' in a:
+            later = False
+        out.append(a)
+    out.reverse()
+    return out
+
+
 def other1_formula(l, op, r, env, chunk):
     """A test of gname[12] (SET_OTHER's object) that no static value reaches: an earlier script set it
     (GPL 138's doors call GPL 137@0x11a9, which asks `!= name(-29)`). DSUN.EXE keeps gname[12] across
