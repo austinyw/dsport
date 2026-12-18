@@ -1,0 +1,24 @@
+{
+  "name": "range_party_nto",
+  "about": "RANGE between the party and a creature, the owner neither side (task range-mirror-native-nto): the look handler of info point 1292 (GPL 47@0x09d3, D1RG271A) tests RANGE(gname[5], name(-235)) < 10. It now compiles to InMyArea(\"DS235\") !StateCheck(\"DS235\",2048) NextTriggerObject(\"DS235\") Range(Player1,27): the Zombie DS235 is the Sender of the Range (GemRB #2616, on ship-install), so no DSRG mirror global is kept any more (tasks range-party-distance, range-mirror-stale-count). With GN042 = 3 and the Zombie moved within 9 DS cells of the info point, clicking it opens the near narration S047A7BD (far: S0471D78). Stock 0.9.5 dropped NextTriggerObject and read Range(\"DS235\",27) from the info point.",
+  "start": {
+    "area": "D1RG27",
+    "pos": [3128, 2490],
+    "pre_globals": {"GN042": 3}
+  },
+  "watch": ["TK1292", "GN040", "DSRG235_27"],
+  "base_fails": {
+    "expect FAIL the Zombie's script keeps no mirror global": "main still counts the Zombie in DSRG235_27 (bafbuild.mirror_blocks) once the party is near it"
+  },
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"TK1292\",\"GLOBAL\",1)", "timeout": 10000},
+    {"expect": "Global(\"TK1292\",\"GLOBAL\",1)", "label": "D1RG27's init registered the look handler of info point 1292"},
+    {"expect": "Exists(\"DS235\")", "label": "Zombie DS235 is in the area"},
+    {"jump": [1000, 2210]},
+    {"do": "ActionOverride(\"DS235\",JumpToPoint([1060.2300]))", "who": 1, "time": 1500},
+    {"expect": "Global(\"DSRG235_27\",\"MYAREA\",0)", "label": "the Zombie's script keeps no mirror global"},
+    {"click": [784, 2245]},
+    {"dialog": "S047A7BD"}
+  ]
+}

@@ -1,22 +1,23 @@
 {
   "name": "range_creature_pair",
-  "runner": "lib",
-  "about": "RANGE between two creatures, neither the owner (task range-creature-pair): the lever handler D1RG1D11 (GPL 17@0x035e, RANGE(gname[8], name(-55)) < 10 after gname[8] became the Wyvern 260) reads GlobalGT(\"DSRG55_27_260\",\"MYAREA\",0), which the Castle Guard DS55's own script keeps (bafbuild.mirror_blocks with Range(\"DS260\",27)): 0 while no guard is within 9 DS cells of the Wyvern DS260, 1 once a guard stands next to it, 0 again when the Wyvern dies (a dead other side counts as far). Before, the body was a TODO (RANGE between objects the owner is not one of).",
+  "about": "RANGE between two creatures, neither the owner (tasks range-creature-pair, range-mirror-native-nto): the lever handler D1RG1D11 (GPL 17@0x035e, RANGE(gname[8], name(-55)) < 10 after gname[8] became the Wyvern 260) measures from the Castle Guard DS55 with NextTriggerObject(\"DS55\") Range(\"DS260\",27), both present and alive. Far case: no guard near the Wyvern, so the negated test (OR of !InMyArea, StateCheck dead and NextTriggerObject(\"DS55\") !Range(\"DS260\",27)) holds and pulling the lever opens door DR2181 and turns the Wyverns hostile (EA 255); the near branch turns the Castle Guards hostile instead (already hostile here) and leaves the Wyverns as they are. Before the mirror global (task range-creature-pair) the body was a TODO.",
   "start": {
     "area": "D1RG1D",
     "pos": [4000, 2700]
   },
-  "timeout": 60,
+  "watch": ["TU2268", "GF095"],
+  "timeout": 90,
   "steps": [
+    {"until": "Global(\"TU2268\",\"GLOBAL\",1)", "timeout": 10000},
     {"expect": "Exists(\"DS260\")", "label": "Wyvern DS260 is in the area"},
-    {"expect": "Exists(\"DS55_6\")", "label": "Castle Guard DS55_6 is in the area"},
-    {"wait": 1000},
-    {"expect": "Global(\"DSRG55_27_260\",\"MYAREA\",0)", "label": "no guard near the Wyvern: count 0"},
-    {"do": "ActionOverride(\"DS55_6\",JumpToPoint([4600.840]))", "who": 1, "time": 500},
-    {"until": "GlobalGT(\"DSRG55_27_260\",\"MYAREA\",0)", "timeout": 5000},
-    {"expect": "Global(\"DSRG55_27_260\",\"MYAREA\",1)", "label": "guard next to the Wyvern: count 1"},
-    {"do": "ActionOverride(\"DS260\",Kill(Myself))", "who": 1, "time": 500},
-    {"until": "Global(\"DSRG55_27_260\",\"MYAREA\",0)", "timeout": 5000},
-    {"expect": "Global(\"DSRG55_27_260\",\"MYAREA\",0)", "label": "dead Wyvern counts as far: back to 0"}
+    {"expect": "Exists(\"DS55\")", "label": "Castle Guard DS55 is in the area"},
+    {"expect": "!Allegiance(\"DS260\",255)", "label": "the Wyvern is not hostile before the lever"},
+    {"jump": [3960, 1010]},
+    {"click": [4005, 954]},
+    {"until": "Global(\"GF095\",\"GLOBAL\",1)", "timeout": 40000},
+    {"expect": "Global(\"GF095\",\"GLOBAL\",1)", "label": "the lever handler ran"},
+    {"until": "Allegiance(\"DS260\",255)", "timeout": 5000},
+    {"expect": "Allegiance(\"DS260\",255)", "label": "far branch: the Wyvern turned hostile"},
+    {"expect": "Global(\"DSRG55_27_260\",\"MYAREA\",0)", "label": "the guard's script keeps no mirror global"}
   ]
 }
