@@ -1445,7 +1445,7 @@ def drop_dead_sets(acts):
             if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
                 continue
         out.append(a)
-    return out
+    return C.drop_dead_other1(out)
 
 
 # a trigger arm: SetGlobal, or a USEWITH registration's bit OR (actions.usewith_bit: BitGlobal mode 2)
