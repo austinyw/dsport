@@ -517,10 +517,14 @@ def _expand_chunk(args):
     return added
 
 
-def expand_sources(src, counts, pool=None):
-    """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped)."""
+def expand_sources(src, counts, pool=None, areas=None):
+    """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
+    `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
     added = 0
-    areas = area_placements(src)
+    if areas is not None:
+        areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
+    else:
+        areas = area_placements(src)
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
