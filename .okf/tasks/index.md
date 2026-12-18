@@ -98,7 +98,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Let bursts and lines hit their own caster, as in DS1](spell-area-hits-caster.md) - DS1 spares only a cone caster; the port sets PSF_IGNORE_CENTER on every area PRO. Drop it on bursts and lines once the creature AI stops aiming area spells at its own feet. (P7, S)
 * [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M)
 * [Rendered sprites: grime 0.5 as the default look](sprite3d-grime-default.md) - The user picked grime 0.5 for the rendered figures: make it the default of render_sprites.py --grime, re-render the human and thri-kreen BAMs with it and check them in the sprite3d pilot scenarios. (P7, S)
-* [Rendered sprites: own textures for the 73 recoloured figures and props](sprite3d-recolour-textures.md) - Seventy-three DS1/DS2/DSO sprites are recolours of a shape that has a turnaround sheet. They get no sheet of their own; their 3D models reuse the base model's mesh with a texture of their own colours, taken from the sprite pair. (P7, L)
 * [Rendered sprites: rig the two generated thri-kreen meshes at their own joints](sprite3d-thrikreen-mesh-rig.md) - The Pixal3D stocky and slim thri-kreen meshes look right at rest but tear on the scripted figure's bones; place the bones at each mesh's own joints, keep the bone names, and carry the eyes and wristbands into the colour roles. (P7, M)
 * [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S)
 * [Art 3D: model D1RG02's landmarks (tents, arch ruin, skeleton, bridge, cave mouth)](area3d-pilot-landmarks.md) - The pilot render keeps only terrain, cacti and boulders; model the area's one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS's art. (P8, M)
@@ -165,6 +164,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Re-measure free commit for a third build pool slot](build-pool-third-slot.md) - Once every worker runs with OPENBLAS_NUM_THREADS=1, re-measure free commit under normal load and decide whether DS_POOL_SLOTS defaults to 3. (P3, S, from build-worker-memory-shrink)
 * [Art 3D: build the D1RG09 and D1RG28 renders into DS1](area3d-apply-from-layout.md) - Once the user approves the area3d-from-layout renders, apply them to DS1 with area3d_apply.py (palette, door tiles, minimap) as the pilot did for D1RG02. (P8, S, from area3d-from-layout)
 * [Art 3D: straight city walls and clean floor edges from the layout](area3d-city-walls-straight.md) - In D1RG28 the rendered brick walls wave along DS's dithered rim and the earth-path patches have blocky 4 px-cell edges; straighten wall lines and smooth floor class edges in the script. (P9, S, from area3d-from-layout)
+
+## Later (epics)
+
+* [Rendered sprites: own textures for the 73 recoloured figures and props](sprite3d-recolour-textures.md) - Seventy-three DS1/DS2/DSO sprites are recolours of a shape that has a turnaround sheet. They get no sheet of their own; their 3D models reuse the base model's mesh with a texture of their own colours, taken from the sprite pair. (P7, L)
 
 ## Done
 

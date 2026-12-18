@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: own textures for the 73 recoloured figures and props'
 description: 'Seventy-three DS1/DS2/DSO sprites are recolours of a shape that has a turnaround sheet. They get no sheet of their own; their 3D models reuse the base model''s mesh with a texture of their own colours, taken from the sprite pair.'
 status: draft
-task_state: open
+task_state: later
 priority: 7
 size: L
 depends_on: []
