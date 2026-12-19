@@ -3,7 +3,7 @@ type: task
 title: 'DS2 Exists("DS<oid>"[rect]) on a scenery object is always false'
 description: 'Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-info-point-object-guard
 priority: 4
 size: S
@@ -41,3 +41,5 @@ D2RG33's 1002 box tests fold to constants for its placement, and a scenario show
 - Forcing `SetGlobal("PD2RG33","GLOBAL",9)` after the init (GF005 = 1, GF126 = GF333 = 0, GN085 = 24576) with the party in the right half ([3176, 2502]) or the left one ([360, 2952]) gave the same result for every probe (DS166/167/169/171/200/201/204/205/168/172/164/2200 present, DS171 still neutral, IXD2RG33_0 != 4), so no player-visible difference could be shown. Note: `Exists(Player1[rect])` in a scenario `expect` is useless (the text parser drops the rectangle; it passed at x = 360).
 - Decide: accept the static proof (built BAF diff above) and close this with `verify_none`, moving the scenario to the follow-up once resume point 9 is reachable; or keep it open until then.
 
+## User answer (2026-12-18)
+Accepted the static proof (user): closed with `verify_none` (built BAF: no `"DS1002"[rect]` left, 22 lines folded to `Exists(Player1[1824.0.6144.4704])`). The scenario showing the right-half branch moves to [ds2-rg33-resume-9-unreachable](/tasks/ds2-rg33-resume-9-unreachable.md), whose Done when already asks for it.

@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: straight city walls and clean floor edges from the layout'
 description: 'In D1RG28 the rendered brick walls wave along DS''s dithered rim and the earth-path patches have blocky 4 px-cell edges; straighten wall lines and smooth floor class edges in the script.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: area3d-from-layout
 priority: 9
 size: S
@@ -29,3 +29,6 @@ Built walls read wrong when they wave: `art/area3d/D1RG28/shots/crop_after.jpg` 
 
 ## Done when
 D1RG28's walls run straight and its path edges are soft in a before/after crop, other areas unchanged.
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.

@@ -3,11 +3,13 @@ type: task
 title: 'Stage B times a day after it stopped taking a pool slot'
 description: 'Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve.'
 status: draft
-task_state: proposed
+task_state: open
 parent: stage-b-no-pool-slot
 priority: 3
+wait_runs: 30
+wait_since: '2026-12-18 09:48:27'
 size: S
-depends_on: [stage-b-no-pool-slot]
+depends_on: [/tasks/stage-b-no-pool-slot.md]
 touches: [tools/build_game.py, tools/resources.py]
 tags: [build, workflow]
 verify_none: Build timing, which no harness scenario shows; the proof is build_times.py numbers.
