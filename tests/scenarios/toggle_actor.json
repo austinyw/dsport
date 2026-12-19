@@ -1,6 +1,6 @@
 {
   "name": "toggle_actor",
-  "about": "REQUEST 5 (TOGGLE_STATE) on an actor (task gap-toggle-state-rest): object 1308 in D1RG05, the 'slight movement beneath the sand' that GPL 154 CLONEs, toggles itself when the party comes in sight (INLOS handler GPL 154@0x01b1 -> REQUEST(5, name(-1308))). The translator writes ChangeStat(Myself,205,-32768,1): its animation id (0x7000 + n) flips to the toggled picture 0x8000 above (actors.ActorBuilder.build_toggled), stored as a value negative as signed so GemRB never clamps it. Before, the toggle was a TODO and the sand never changed. A second toggle can't be shown here: 1308 TRANSFORMs into 162 right after (GPL 154@0x01ef).",
+  "about": "REQUEST 5 (TOGGLE_STATE) on an actor (task gap-toggle-state-rest): object 1308 in D1RG05, the 'slight movement beneath the sand' that GPL 154 CLONEs, toggles itself when the party comes in sight (INLOS handler GPL 154@0x01b1 -> REQUEST(5, name(-1308))). The translator writes ChangeStat(Myself,205,-32768,1): its animation id (0x7000 + n) flips to the toggled picture 0x8000 above (actors.ActorBuilder.build_toggled), stored as a value negative as signed so GemRB never clamps it. Before, the toggle was a TODO and the sand never changed. A second toggle can't be shown here: 1308 TRANSFORMs into 162 right after (GPL 154@0x01ef). The first step stops D1RG05's region-entry encounter (MAS 5 rolls GPL 98 at chance 100 on entry, task ds1-encounter-runtime-form): its hostile Mastyrials attacked the party and made the toggle fail or run twice.",
   "start": {
     "area": "D1RG05",
     "pos": [1260, 4164],
@@ -9,6 +9,7 @@
   "watch": ["TL1308"],
   "timeout": 60,
   "steps": [
+    {"do": "SetGlobal(\"DS_ENCP\",\"GLOBAL\",0)", "who": 0},
     {"wait": 1000},
     {"do": "CreateCreatureObjectOffset(\"D1C01308\",Player1,[60.0])", "who": 1, "time": 500},
     {"expect": "Exists(\"DS1308\")", "label": "the sand-ripple creature 1308 is there"},
