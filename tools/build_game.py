@@ -30,7 +30,7 @@ from translate import driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution, check_anims, sprite3d
+import rgn2area, resolution, check_anims, sprite3d, crossregion
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, resources
@@ -208,8 +208,11 @@ def extract(regions=None):
     # areas, actors, exits
     ab = actors.ActorBuilder(g, RECORDS, bino, strref, avatars)
     partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
+    every = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     if regions is None:                                    # all real regions, start region first
-        regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
+        regions = every
+    else:                                                  # in the full build's order (translation order)
+        regions = [r for r in every if r in regions] + [r for r in regions if r not in every]
     conv, areas = [], {}
     recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(g.gpldata, recs)
@@ -233,7 +236,8 @@ def extract(regions=None):
         conv.append((name, entry))
     to_area = rgn2area.to_area
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks),
-                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS)
+                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS,
+                                  every=every, prior=SRCDIR)
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
@@ -283,7 +287,8 @@ def new_game_decree(src, area):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
+                   every=None, prior=None):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
@@ -291,21 +296,35 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
     serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
     partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
+    every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
+    fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
+    crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
     -> (ctx, number of exits)"""
     buildslots.phase('exits')
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
     to_area = rgn2area.to_area
+    every = list(areas) if every is None else every
+    partial = set(areas) != set(every)
+    facts = crossregion.load(prior) if partial and prior else None
+    if partial:
+        print(f'  partial Stage A: cross-region facts from {prior}' if facts else
+              f'  partial Stage A: no {crossregion.NAME} in {prior} (no full Stage A behind it): other regions\' '
+              f'creatures, handlers, cell doors and strings.tra ids are left out (build `--full` for them)')
     n_exits = 0
-    for r, a in areas.items():
+    tag = next(iter(areas.values())).name[:2]                  # D1 / D2 (rgn2area.area_name)
+    for r in every:                                            # the full build's order, so entrances keep theirs
+        a = areas.get(r)
         for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
-            if dr not in areas:
+            if dr not in every or (a is None and dr not in areas):
                 continue
-            d = areas[dr]
+            d = areas.get(dr)                                  # None: a region this partial build leaves out
             ent = f'E{tx:03d}_{ty:03d}'
-            if ent not in [e[0] for e in d.entrances]:
+            if d is not None and ent not in [e[0] for e in d.entrances]:
                 d.entrances.append((ent,) + to_area(d, tx * 16 + 8, ty * 16 + 8) + (0,))
+            if a is None:
+                continue
             p0 = to_area(a, bx * 16, by * 16); p1 = to_area(a, (bx + bw) * 16, (by + bh) * 16)
             # a box outside the crop clamps to a line on its edge; GemRB asserts on an empty bounding box
             # (Polygon.cpp), so keep at least one DS cell of it inside the area
@@ -320,14 +339,18 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             p0, p1 = tuple(p0), tuple(p1)
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
-                              'dest_area': d.name, 'dest_entrance': ent,
+                              'dest_area': rgn2area.area_name(tag, dr), 'dest_entrance': ent,
                               'handler': handler})   # bafbuild scripts it (and pops this key)
             n_exits += 1
     buildslots.phase('dialogs')
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
-    ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
+    actor_facts = crossregion.collect_actors(areas) if not partial else None
+    tra = dsrc.TraTable.read(os.path.join(prior, 'text', 'strings.tra')) if facts else None   # main's @ids first
+    ctx = driver.Ctx(g.gpldata, areas, S, tra=tra, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
+    if facts:
+        crossregion.preload(ctx, facts, set(areas))
     with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
                     serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
@@ -464,6 +487,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
               f'one face throughout): {" ".join(sorted(ctx.no_pics))}')
     # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
+    if partial:
+        if facts:
+            crossregion.add_cells(ctx, facts, set(areas))
+            crossregion.write(src, facts)                      # carried forward: the next partial build reads it
+    else:
+        crossregion.write(src, crossregion.collect(ctx, actor_facts))
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
     for r, cells in cell_doors.items():
