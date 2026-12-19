@@ -1,0 +1,22 @@
+{
+  "name": "getparty_name_list",
+  "about": "Madame Larissa's greeting (G0260001 s2, GPL 26@0x00dc) names the talker's companions: a GETPARTY loop prints each living member's name but the talker's (26@0x0108: `gname[8].19 != gname[5].19 && gname[8].73 == 1`). The port unrolls the loop per party slot (dlgbuild.names_members): a page per companion, its name a <DSPCNAMEn> token that SetTokenObject fills on the way in, guarded by Exists/!IsGabber/alive (task gap-cond-other1-runtime). Before, the test was assumed true and the name printed as '...'. Player1 talks, so the first companion page names Player2.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [952, 2418],
+    "pre_globals": {"GF123": 0, "GF182": 1, "GF179": 1, "GF138": 1, "GF143": 0}
+  },
+  "base_fails": {
+    "the first companion page names Player2": "main prints the member's name as '...' and never sets DSPCNAME2"
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"talk": "DS102", "dlg": "G0260001"},
+    {"continue": true},
+    {
+      "py": "tok = GemRB.GetToken('DSPCNAME2')\nname = GemRB.GetPlayerName(2)\nassert name and tok == name, ('DSPCNAME2', repr(tok), 'Player2', repr(name))\nprint('companion page names Player2: %r' % tok)",
+      "label": "the first companion page names Player2"
+    }
+  ]
+}
