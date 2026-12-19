@@ -3,13 +3,13 @@ type: task
 title: 'Party death: what DS1/DS2 show when every PC dies (user play)'
 description: 'A user play of DS1 and DS2 (DOSBox) to see the originals'' game-over screen and text, and whether an all-unconscious party ends the game; the port''s rule and text are its own choice until then.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds-party-death-followup
 priority: 8
 size: S
 depends_on: [/tasks/ds-party-death-followup.md]
-touches: [gemrb/GUIScripts/darksun/DSDeathScreen.py, .okf/decisions/port-decisions.md]
-tags: [ds1, ds2, gui, needs-user]
+touches: [gemrb/GUIScripts/darksun/DSDeathScreen.py, .okf/decisions/port-decisions.md, tools/build_game.py, tools/build_ds2.py]
+tags: [ds1, ds2, gui]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12T12:00:00Z
@@ -30,7 +30,10 @@ The manuals state no game-over rule and show no death screen, so the port's "You
 - Agent: adjust `DSDeathScreen.TITLE`, its buttons, or the protagonist mode / `PartyDead` rule to match, update the "Game over" row and the scenarios `party_death_screen`, `ds2_party_death_screen`, `death_unconscious_band`.
 
 ## Done when
-The "Game over" row says what the originals do (or the user keeps the port's choice), and the scenarios pass.
+The death screen shows the original picture (RESOURCE.GFF BMP 10004, each game's own copy, extracted from the player's install at build time, never committed) with the port's rule and buttons kept; the "Game over" row in port-decisions.md says so; `party_death_screen`, `ds2_party_death_screen` and `death_unconscious_band` pass and assert the picture is shown.
+
+## User answer (2026-12-19)
+The originals (DS2 capture `E:/games/Dark Sun 2/capture/dsun_036.png`) show the bloody blade with "YOUR PARTY HAS BEEN DEFEATED", then go straight to the main menu. Keep the port's choice (its rule: the game ends only when every PC is dead; its Load game / Main menu / Exit choices), but show the original image too. The picture has its caption drawn in, so the port's own title line is not shown a second time. The all-unconscious rule stays the port's choice (the capture does not show it).
 
 ## Capture finding (2026-12-18)
 
