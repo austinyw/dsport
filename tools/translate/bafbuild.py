@@ -587,6 +587,11 @@ class InitBuilder:
         been changed by another run of the same chunk meanwhile."""
         if self.side_ret is not None:
             raise _SideAbort
+        if C.simplify(path) == ('const', False):
+            # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
+            # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
+            # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
+            return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165
