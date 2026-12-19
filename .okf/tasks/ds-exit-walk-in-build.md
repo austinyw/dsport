@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: build the walk-in trigger'
 description: 'After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games.'
 status: draft
-task_state: done
+task_state: open
 parent: ds-exit-walk-in-trigger
 priority: 4
 size: M
@@ -45,3 +45,9 @@ A scenario walks the party (`move`, no click) into a DS1 exit and one into a DS2
 - A second walk-in in the same run proved unreliable to script (Player1 can stop wedged at the hole's rim; a click far off screen after a dialog lands on Player1), so No and Yes are separate scenarios.
 
 **Result (agent, 2026-12-18):** walking Player1 into a DS1 or DS2 exit now runs that exit's own handler through a `Walk<k>` proximity region, once per entry: the player sees the exit's prompt (DS1 D1RG26 hole: 'No' does not reopen it, 'Yes' travels to D1RG28) or, at D2RG32's south gate, 'The gates are locked.' (S137C276) before the gate NPC's permission and the caravan prompt S137850D after it ('Yes' travels to D2RG3B). Observed by the dialogs opening and the area changing in the verify scenarios. Open: a party that arrives inside an exit box gets its prompt at once ([exit-walk-in-arrival](/tasks/exit-walk-in-arrival.md)).
+
+## Gate
+
+### Gate failure 1 (2026-12-18)
+
+Reason: `session.py gate ds-exit-walk-in-build --missing` exit 3, output in D:\Downloads\gemrb\dsport\work\worker-logs\w2-20261218-190248-gate.log, its end: GATE ds-exit-walk-in-build: merging main failed: Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging tools/translate/bafbuild.py Automatic merge failed; fix conflicts and then commit the result. RECONCILE FIRST: in the worktree run `git merge main`, resolve .okf/project/pitfalls.md, commit, then run the gate again
