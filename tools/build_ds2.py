@@ -160,6 +160,8 @@ def split_submaps(areas, table=None, resource=None):
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
 NEW_GAME_INTRO = 'DS2INTRO'                                # the global that shows the intro story once per new game
+NEW_GAME_MUSIC = 'DS2STARTMUS'                             # the global that starts the area's song after the intro
+INTRO_PLAYLIST = 'ds2fli1'                                 # the opening cinematic's CD track 37 (1.FLI), under the intro
 
 
 def intr_lines(bino):
@@ -187,15 +189,25 @@ def speech_lines(bino):
     return ids
 
 
-def new_game_line(src, area, line=True):
+def new_game_line(src, area, line=True, song_idx=None):
     """Prepend to the start area's script: the intro story (TextScreen D2INTRO, cinematics.ds2; ds2-intro-cinematic),
     then INTR49, DS2's new-game line (area-transition-screens; only with the CD image), each once. TextScreen pauses
-    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed."""
+    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed.
+    With song_idx ({playlist: songlist row}): the intro plays INTRO_PLAYLIST (the opening cinematic's track), and
+    the area's own day song starts once it has closed, when the player gets control (ds2-new-game-start-music:
+    GemRB starts the area song at load, so before this it already played under the intro and simply went on)."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    music = song_idx is not None and INTRO_PLAYLIST in song_idx and area.songs and area.songs[0]
     block = (f'// DS2 new game: the intro story once (ds2-intro-cinematic)\nIF\n'
              f'  Global("{NEW_GAME_INTRO}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n    TextScreen("D2INTRO")\nEND\n\n')
+             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n'
+             + (f'    PlaySong({song_idx[INTRO_PLAYLIST]})\n' if music else '') +
+             f'    TextScreen("D2INTRO")\nEND\n\n')
+    if music:
+        block += (f'// DS2 new game: the area\'s song once the intro has closed (ds2-new-game-start-music)\nIF\n'
+                  f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                  f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
     if line:
         block += (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
                   f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
@@ -279,7 +291,7 @@ def extract(regions=None):
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:
-        new_game_line(src, areas[START_REGION], line=49 in intr)
+        new_game_line(src, areas[START_REGION], line=49 in intr, song_idx=song_idx)
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas')
