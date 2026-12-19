@@ -22,7 +22,7 @@ import gplir
 from translate import core as C
 from translate import actions as A
 from translate import stores
-from plain.dsrc import immediate, portrait_action, portrait_of
+from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
@@ -555,11 +555,14 @@ class DialogBuilder:
         for s in self.states:
             for t in s['trans']:
                 dst = t['next']
-                if isinstance(dst, int):
-                    for n in need[dst]:
-                        act = f'SetTokenObject("{C.PARTY_NAME_TOKEN}{n}",Player{n})'
-                        if act not in t['actions']:
-                            t['actions'].append(act)
+                if isinstance(dst, int) and need[dst]:
+                    # first, and before a BreakInstants() when the rest is delayed: compiled IE_DLG_IMMEDIATE
+                    # (dsrc.starts_immediate), so the token is set before the next page's text expands
+                    toks = [f'SetTokenObject("{C.PARTY_NAME_TOKEN}{n}",Player{n})' for n in need[dst]]
+                    rest = [a for a in t['actions'] if a not in toks]
+                    if rest and rest[0] == BREAK:
+                        rest = rest[1:]
+                    t['actions'] = toks + ([BREAK] if rest and not immediate(rest) else []) + rest
 
     def names_members(self, chunk, ins):
         """Is `ins` (it = GETPARTY(it)) the head of a loop whose body, up to its WEND, prints the member's
@@ -571,8 +574,9 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return False
-            if x.name == 'PRINT_STRING' and f'obj_special(0x{0x20 + C.REG_OTHER:x}).{C.PLAYER_NAME_FIELD})' in \
-                    C.instr_text(x):
+            if x.name == 'PRINT_STRING' and any(
+                    a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
+                    for a in map(C.unwrap, x.args)):
                 return True
         return False
 
@@ -1475,6 +1479,6 @@ class DialogBuilder:
         self.party_name_tokens()
         if resets:
             self.keep_read_resets(chunk, resets)
-        stores.scribe_replies(self)                       # Algernon's identify reply (task identify-algernon-scribe)
+        stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         return True
