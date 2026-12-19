@@ -877,6 +877,12 @@ class DialogBuilder:
         vs = {C.var_key(v, chunk): v for v in C._vars_in(val)}
         if not name or len(vs) != 1 or C.unwrap(val)[0] != 'bin':
             return False
+        ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
+        while k is not None and k < len(ch.ins) and ch.ins[k].name in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            k += 1                                         # only a value the page goes on to print
+        nx = ch.ins[k] if k is not None and k < len(ch.ins) else None
+        if nx is None or nx.name != 'PRINT_NUMBER' or C.unwrap(nx.args[-1]) != tgt:
+            return False
         (k, u), = vs.items()
         vals = C.VAR_VALUES.get(k)
         if k in env or not vals or len(vals) > C.MAX_VAR_VALUES:
