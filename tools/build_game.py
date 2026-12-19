@@ -181,10 +181,12 @@ def read_kv(path):
 
 @exclusive
 @diskspace.stage_a(paths.DS1)
-def extract(regions=None):
+def extract(regions=None, reason=None):
     """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
     build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
-    buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art')
+    buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art',   # reason: partialstage.reason
+                           reason=reason or ('direct' if regions is None else 'partial'),
+                           regions=None if regions is None else [f'{r:02X}' for r in regions])
     src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
     binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
@@ -991,7 +993,8 @@ if __name__ == '__main__':
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(rest, 'ds1', START_REGION))
+            regions = partialstage.plan(rest, 'ds1', START_REGION)
+            extract(regions, partialstage.reason(rest, regions))
         if 'r' in stage:
             refresh_rules()
         if 'b' in stage:

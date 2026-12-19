@@ -120,6 +120,22 @@ def plan(argv, game, start_region):
     return regions
 
 
+GATE_ENV = 'DSPORT_BUILD_REASON'   # session.py gate sets it to 'gate' on the builds it starts
+
+
+def reason(argv, regions):
+    """Why this Stage A builds what it builds, for its build-times.jsonl row (build_times.py --by-reason):
+    `gate` (session.py gate's build), `partial` (regions named or picked), `main` (the main checkout),
+    `full-flag` (`--full` given), or `no-verify-scenario` (a worktree whose task names no scenario of the game)."""
+    if os.environ.get(GATE_ENV) == 'gate':
+        return 'gate'
+    if regions is not None:
+        return 'partial'
+    if not paths.IS_WORKTREE:
+        return 'main'
+    return 'full-flag' if '--full' in argv else 'no-verify-scenario'
+
+
 def selftest():
     fails = []
 
@@ -138,6 +154,21 @@ def selftest():
         case('ids and --full refused', False, True)
     except SystemExit:
         case('ids and --full refused', True, True)
+    env, wt = os.environ.pop(GATE_ENV, None), paths.IS_WORKTREE
+    try:
+        paths.IS_WORKTREE = True
+        case('reason partial', reason([], [0x2A]), 'partial')
+        case('reason full-flag', reason(['--full'], None), 'full-flag')
+        case('reason no scenario', reason([], None), 'no-verify-scenario')
+        paths.IS_WORKTREE = False
+        case('reason main', reason([], None), 'main')
+        os.environ[GATE_ENV] = 'gate'
+        case('reason gate', reason(['--full'], None), 'gate')
+    finally:
+        paths.IS_WORKTREE = wt
+        os.environ.pop(GATE_ENV, None)
+        if env is not None:
+            os.environ[GATE_ENV] = env
     return not fails
 
 

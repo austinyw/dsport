@@ -65,7 +65,7 @@ class StageTimer:
 
     def __init__(self, game, stage, clock=time.perf_counter):
         self.game, self.stage, self.clock = game, stage, clock
-        self.phases, self.workers, self.name = {}, 1, None
+        self.phases, self.workers, self.name, self.extra = {}, 1, None, {}
         self.t = clock()
 
     def phase(self, name):
@@ -84,16 +84,18 @@ class StageTimer:
         return {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(),
                 'tree': os.path.basename(paths.CHECKOUT), 'game': self.game, 'stage': self.stage,
                 'workers': self.workers, 'total': round(sum(self.phases.values()), 2),
-                'phases': {k: round(v, 2) for k, v in self.phases.items()}}
+                'phases': {k: round(v, 2) for k, v in self.phases.items()}, **self.extra}
 
 
 _timer = None            # the stage this process is building; None outside a build (phase() is then a no-op)
 
 
-def stage_start(game, stage, name):
-    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing."""
+def stage_start(game, stage, name, **extra):
+    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing. `extra` goes
+    into the record as is (Stage A: `reason`, partialstage.reason, and a partial one's `regions`)."""
     global _timer
     _timer = StageTimer(game, stage)
+    _timer.extra = {k: v for k, v in extra.items() if v is not None}
     _timer.phase(name)
 
 
