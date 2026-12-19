@@ -1,0 +1,44 @@
+{
+  "name": "temple_item_redropped",
+  "about": "PICKUP of a copy a script drops beside an item's ARE piles (task clone-item-pickup-trigger). Temple item 1254 lies in D1RG28 as ARE piles PK1254_1-3; its PICKUP handler (GPL 122@0x0199) opens the priest's 'Return that item! How dare you steal from this temple?!' (S122FDE9). 'I apologize' takes it and CLONEs it back on the altar at a random cell (GPL 122@0x02be: x 117-119, y 51-52; L122N00/N01), where GemRB makes a pile with no PK name. Before, only the ARE piles had detectors (Contains), so taking the put-back copy again went unnoticed; now an item a script CLONEs also fires when the party's count of it rises (bafbuild.pickup_detectors, PH1254). The scenario gives Player1 the item (the count detector opens the dialog: a stand-in for the first theft), apologizes, then takes the put-back copy from the ground: the priest's dialog opens again.",
+  "base_fails": {
+    "UNTIL timeout: Global(\"PH1254\",\"GLOBAL\",1)": "main has no count detector beside the ARE piles: gaining the item sets nothing",
+    "\"step\": 5, \"msg\": \"dialog did not start\"": "main opens no dialog when the party gains the item outside a pile",
+    "\"step\": 6, \"msg\": \"not in a known dialog state\"": "no dialog on main, so no 'I apologize'",
+    "\"step\": 7, \"msg\": \"not in a known dialog state\"": "no dialog on main",
+    "the priest took the item": "no dialog on main, so the item stays in the pack",
+    "the item was put back on the altar": "no dialog on main, so nothing is put back",
+    "\"step\": 13, \"msg\": \"py: RuntimeError: No current container!": "main puts nothing back, so there is no pile at the (unset) cell",
+    "\"step\": 16, \"msg\": \"dialog did not start\"": "main has no detector for the put-back copy"
+  },
+  "start": {
+    "area": "D1RG28",
+    "pos": [5688, 2640],
+    "globals": {
+      "GN090": 0,
+      "PH1254": 0,
+      "PK1254": 0
+    }
+  },
+  "watch": ["TP1254", "PK1254", "PH1254", "L122N00", "L122N01"],
+  "timeout": 120,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "Global(\"TP1254\",\"GLOBAL\",1)", "label": "the area init registered the PICKUP handler"},
+    {"expect": "!PartyHasItem(\"DI01254\")", "label": "no temple item before"},
+    {"do": "CreateItem(\"DI01254\",0,0,0)", "who": 1, "time": 500},
+    {"until": "Global(\"PH1254\",\"GLOBAL\",1)", "timeout": 8000},
+    {"dialog": "S122FDE9", "label": "the priest asks for the item back"},
+    {"say": "I apologize"},
+    {"continue": true},
+    {"wait": 2500},
+    {"expect": "!PartyHasItem(\"DI01254\")", "label": "the priest took the item"},
+    {"expect": "Global(\"PH1254\",\"GLOBAL\",0)", "label": "the party count went back to 0"},
+    {"expect": "!Global(\"L122N00\",\"GLOBAL\",0)", "label": "the item was put back on the altar"},
+    {"py": "x = GemRB.GetGameVar('L122N00') * 48 + 24; y = GemRB.GetGameVar('L122N01') * 48 + 24; GemRB.ExecuteString('JumpToPoint([%d.%d])' % (x, y), 1)", "time": 1000},
+    {"py": "GemRB.ChangeContainerItem(1, 0, 1)", "retry": 8000, "time": 500},
+    {"until": "PartyHasItem(\"DI01254\")", "timeout": 5000},
+    {"expect": "PartyHasItem(\"DI01254\")", "label": "the party took the put-back item from the ground"},
+    {"dialog": "S122FDE9", "label": "taking the put-back item again: the priest asks for it back again"}
+  ]
+}

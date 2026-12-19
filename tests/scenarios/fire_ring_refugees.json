@@ -1,6 +1,6 @@
 {
   "name": "fire_ring_refugees",
-  "about": "INLOS of the D1RG1A fire ring (object 1307, GPL 28@0x051c; .okf/tasks/fire-ring-1307-sensor.md). 1307 is a created creature in D1RG09/D1RG0A but scenery in D1RG1A, so its region-1A sight handler needs a sensor host (Sensor1307) there. Starting at the area entry with TL1307 = 1 and GF138 = 0, the refugees stay away; standing by the ring fires the handler: it clears TL1307, creates DS208/DS209 and sets GF164.",
+  "about": "INLOS of the D1RG1A fire ring (object 1307, GPL 28@0x051c; .okf/tasks/fire-ring-1307-sensor.md). 1307 is a created creature in D1RG09/D1RG0A but scenery in D1RG1A, so its region-1A sight handler needs a sensor host (Sensor1307) there. Starting at the area entry with TL1307 = 1 and GF138 = 0, the refugees stay away; standing by the ring fires the handler: it clears TL1307, creates DS208/DS209 and sets GF164. TL205 = 0: object 205's own sight handler (narrator dialog S0300D85, Range 30) also fires at the jump point, and when its script pass comes first its dialog freezes scripts until the dialog step, so the ring's handler waits (baseline-regression-2026-12-19-1).",
   "base_fails": {
     "UNTIL timeout: Exists(\"DS208\")": "main hosts the ring's INLOS on DS1307, a creature that never exists in D1RG1A, so nothing sees the party",
     "the ring's sensor saw Player1: DS208 created": "the handler never runs, so it creates no refugee",
@@ -20,7 +20,8 @@
     "globals": {
       "TL1307": 1,
       "GF138": 0,
-      "GF164": 0
+      "GF164": 0,
+      "TL205": 0
     }
   },
   "watch": [
@@ -65,9 +66,6 @@
     {
       "expect": "Global(\"GF164\",\"GLOBAL\",1)",
       "label": "the GF138 = 0 path ran (GF164 = 1)"
-    },
-    {
-      "dialog": "G0330001"
     }
   ]
 }

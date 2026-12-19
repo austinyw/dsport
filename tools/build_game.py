@@ -239,6 +239,9 @@ def extract(regions=None):
         areas[r] = area
         conv.append((name, entry))
     to_area = rgn2area.to_area
+    if START_REGION in areas:                               # no walk-in exit region at the start slots (bafbuild)
+        sa = areas[START_REGION]
+        sa.arrivals = start_slots(sa.sr, *to_area(sa, *START_PX))
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks),
                                   serial=partial is not None and len(partial) <= SERIAL_REGIONS,
                                   every=every, prior=SRCDIR)
@@ -892,10 +895,10 @@ def start_slots(sr_png, ex, ey):
     cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
     (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
     never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
-    (party-member-vanishes)."""
+    (party-member-vanishes). `sr_png`: the area's _sr.png, or its search map as an array (area.sr, Stage A)."""
     from PIL import Image
     import numpy as np
-    sr = np.array(Image.open(sr_png))
+    sr = np.array(Image.open(sr_png)) if isinstance(sr_png, str) else np.asarray(sr_png)
     cys, cxs = np.where((sr == 1) | (sr == 3))
     px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
     slots = []

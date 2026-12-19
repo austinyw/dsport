@@ -1,15 +1,12 @@
 {
   "name": "use_register_other",
-  "about": "gname[8] in an object-trigger handler is the object the trigger fired on (task gap-cond-register-is-object; yuan-ti dsun-exe-reference 'Trigger lists': the checks put the target in 37B7:0003 = gname[8]). D1RG28's init registers one USE handler (GPL 124@0x0ded) on 15 wheels; it does SET_OTHER(gname[8]) and switches on gname[12] to pick the wheel. Before, gname[8] was unknown, every case body was skipped and a click on a wheel did nothing; now each wheel's copy knows its object: the broken wheel 1311 (no other party nearby) prints 'The wheel is broken.' (dialog S1248710). GF434 = 1 keeps the Worshipper DS63 (within 6 DS cells of the start) from greeting on sight (S127D5F5): since task range-mirror-native-nto his script has no RANGE mirror blocks to run first, so the greeting opened before D1RG28's init and held it.",
+  "about": "gname[8] in an object-trigger handler is the object the trigger fired on (task gap-cond-register-is-object; yuan-ti dsun-exe-reference 'Trigger lists': the checks put the target in 37B7:0003 = gname[8]). D1RG28's init registers one USE handler (GPL 124@0x0ded) on 15 wheels; it does SET_OTHER(gname[8]) and switches on gname[12] to pick the wheel. Before, gname[8] was unknown, every case body was skipped and a click on a wheel did nothing; now each wheel's copy knows its object: the broken wheel 1311 (no other party nearby) prints 'The wheel is broken.' (dialog S1248710).",
   "start": {
     "area": "D1RG28",
     "pos": [
       2264,
       2960
-    ],
-    "pre_globals": {
-      "GF434": 1
-    }
+    ]
   },
   "watch": [
     "TU1311",
