@@ -34,3 +34,5 @@ generated:
 5. **Plugin cost**: keep blender-kiln and the blender MCP server on (every session and worker pays for them), or switch them off again until the next kiln task?
 
 Answers become tasks (or none); a "yes" to 1 or 3 means render_sprites.py takes the kilnkreen figure from kiln_trial.py into its own FIGURES.
+
+**User (2026-12-18):** not sure about the first route (the kiln remake of the scripted figure); asked for the second test, kiln building from the turnaround sheet: [sprite3d-kiln-sheet-fidelity](/tasks/sprite3d-kiln-sheet-fidelity.md).
