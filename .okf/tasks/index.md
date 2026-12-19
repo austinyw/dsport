@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e6eec993: **906** untranslated GPL sites (no change since becccdd9); 193 conditions assumed true, 218 bodies skipped. Biggest: assignment not expressible 252, condition: lnum[N] holds a value the engine computed 100, condition: comparison (...) 59.
 * **DS2** at 1a6631b9: **3511** untranslated GPL sites (no change since becccdd9); 711 conditions assumed true, 665 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 414.
-* **Progress**: 1671 of 1911 tasks done (+1 done, +7 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1672 of 1914 tasks done (+2 done, +10 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -25,7 +25,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [session.py --selftest fails four overlap checks inside a worker](session-selftest-worker-env.md) - With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it. (P3, XS)
 * [Stage B times a day after it stopped taking a pool slot](stage-b-times-after-a-day.md) - Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve. (P3, S)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
-* [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
 * [DS1: translate the cull loop GPL 74@0x016a (remove every copy of object gnum[4])](ds1-cull-loop-runtime.md) - GPL 74@0x016a teleports every copy of object gnum[4] to region 255 and counts them in gnum[62]. The port runs it as nothing (core.NOOP_ROUTINES), so scene-clearing culls in GPL 114/191/193-200 never happen. (P4, M)
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
@@ -175,6 +174,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [DS exits: no walk-in prompt for a party that arrives inside an exit box](exit-walk-in-arrival.md) - Walk-in exit regions fire on Entered(Player1), which GemRB also raises when the party arrives (TELEPORT, loaded save) inside the box. DS fires move triggers per step, so an arrival does not fire. Suppress the arrival case. (P4, M, from ds-exit-walk-in-build)
+* [Party position checks are always true in area and region scripts](rect-checks-in-area-scripts.md) - GemRB ignores an object rectangle (Player1[l.t.r.b], [PC][rect], LastTrigger[rect]) when the script runs on a non-actor, so every translated GETXY/box test in an area or region script, and every such scenario expect (evaluated on the area), passes whatever the position. Translate them to a check that works there. (P2, M, from ds-exit-walk-in-build)
+
+### ds2
+* [Harness: a ground click below the D2RG32 gate runs the exit](harness-click-d2rg32-exit.md) - Find why a harness ground click from below D2RG32's south gate runs the travel region Exit1's script (an exit click) on main's game, and whether a player's click does the same. (P4, S, from ds-exit-walk-in-build)
 
 ### other
 * [Re-measure free commit for a third build pool slot](build-pool-third-slot.md) - Once every worker runs with OPENBLAS_NUM_THREADS=1, re-measure free commit under normal load and decide whether DS_POOL_SLOTS defaults to 3. (P3, S, from build-worker-memory-shrink)
@@ -692,6 +698,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Recount guard doc-nudge follow-through after the firmer wording](docs-hook-nudges-recount.md) - After about 30 more worker sessions, count source-area and pitfall nudges in transcripts and how many were followed by a Read of the named page, to see whether the firmer wording from docs-hook-nudges-adoption helped. (P4, S)
 * [Document the local GemRB repo at ..\gemrb](document-gemrb-repo.md) - Note in project/agent docs that the local GemRB git repo lives at ..\gemrb, where we can inspect upstream code when needed and stage commits to turn into MRs. (P4, S)
 * [Turn on dimmed dialog replies in the port](ds-dim-spoken-choices-enable.md) - With #2675 on ship (ship-dim-spoken-choices), add bit 128 to the GUIEnhancements value build_game.write_cfgs writes and a TA_LB_SPOKEN tint row to our override colors.2da, with a scenario. (P4, S)
+* [DS exits: build the walk-in trigger](ds-exit-walk-in-build.md) - After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games. (P4, M)
 * [DS exits: travel when the party walks in, as in the original](ds-exit-walk-in-trigger.md) - GemRB travel regions only fire for an actor ordered to use the exit (a click), so walking onto a DS exit does nothing. Decide whether to match the original (walk-in starts the exit handler), e.g. a party-only proximity trigger over each exit polygon that runs the same handler, and build it with a walk-in scenario. (P4, M)
 * [DS1 exits: follow handler calls as DS2 does](ds1-exits-follow-calls.md) - exits.handler_teleport(follow=True) finds 28 more DS1 exits (handlers whose party TELEPORT sits past a branch or in a CALL_LOCAL); DS1 now uses it too: 78 exits. (P4, S)
 * [DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)](ds1-faction-hostility.md) - DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over. (P4, M)
