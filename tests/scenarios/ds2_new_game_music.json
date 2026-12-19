@@ -1,0 +1,29 @@
+{
+  "name": "ds2_new_game_music",
+  "about": "DS2 new-game music (task ds2-new-game-start-music; build_ds2.new_game_line): GemRB starts the start area's song (D2RG32: ds2x05, CD track 17) when the area loads, before the start script opens the intro story (TextScreen D2INTRO), so the same track played under the intro and simply went on once the player had control: the user heard the intro's music where the game's should start. Now the intro block plays ds2fli1 (CD track 37, the opening cinematic 1.FLI's track) under the stills, and a block after it starts the area's own song (PlaySong ds2x05: track 17) once the intro has closed. The original picks the start region's exploration song with its DJ (mode 1): region 0x32 has no DJ.DAT record, so a class-1 pool song (tracks 12-18, 20, 21); the port's fixed pool choice for it is track 17 (ds2music: 0x32 % 9). The game is started from the start menu, so its theme.mus (track 02) plays first, as for a player.",
+  "game": "ds2",
+  "timeout": 60,
+  "audio": true,
+  "base_fails": {
+    "expect FAIL the intro story plays the opening cinematic's music, CD track 37 (ds2fli1)": "main plays no song for the intro: the area's ds2x05 (track 17), started at area load, runs under it",
+    "expect FAIL once the intro has closed and the player has control, the start area's own song plays: ds2x05, CD track 17": "main loads ds2x05 only at area load, before the intro, and never starts it again after the intro",
+    "expect FAIL the start script's music block ran once": "main's start script has no music block"
+  },
+  "start": {"pre_globals": {"DSSHOWINTRO": 1}},
+  "menu_steps": [
+    {"wait": 1500},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 1500},
+    {"log": "MUSImporter.*Playing .*DS2.DS2T02", "label": "the start menu played its title music, track 02"},
+    {"py": "import TextScreen\nassert TextScreen.IsOpen(), 'the intro story is open'"},
+    {"log": "(?s)Loading [^\\n]*ds2fli1\\.mus[^\\n]*\\n[^\\n]*Playing [^\\n]*DS2.DS2T37.*\\[TextScreen\\] show D2INTRO", "label": "the intro story plays the opening cinematic's music, CD track 37 (ds2fli1)"},
+    {"key": "esc"},
+    {"wait": 1500},
+    {"py": "import TextScreen\nassert not TextScreen.IsOpen(), 'the intro story closed'"},
+    {"log": "(?s)\\[TextScreen\\] close D2INTRO.*Loading [^\\n]*ds2x05\\.mus[^\\n]*\\n[^\\n]*Playing [^\\n]*DS2.DS2T17", "label": "once the intro has closed and the player has control, the start area's own song plays: ds2x05, CD track 17"},
+    {"expect": "Global(\"DS2STARTMUS\",\"GLOBAL\",1)", "label": "the start script's music block ran once"}
+  ]
+}
