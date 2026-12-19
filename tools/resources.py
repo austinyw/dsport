@@ -12,7 +12,8 @@ not used yet (workers start at ~0.03 GB and grow to WORKER_PEAK_GB over minutes)
 the same memory again:
   a pool     leaves COMMIT_RESERVE_GB; with room for one worker only it waits up to POOL_WAIT_MIN for another open
              pool to end (a serial DS2 Stage A takes about 48 min, one with 8 workers about 8), then runs serial;
-             a Stage B pool (at most 4 workers) does not wait: it runs serial at once (about 1.5 min)
+             a Stage B pool (at most 4 workers) leaves only STAGE_B_RESERVE_GB and does not wait: with room for one
+             worker it runs serial at once (about 1.5 min)
   a GemRB    waits up to GEMRB_WAIT_S while under GEMRB_FLOOR_GB (commit exhaustion kills it with 0xC0000409)
   a worker   starts no new task while under SESSION_FLOOR_GB, up to SESSION_WAIT_MIN
 Every memory wait has an end: a wrong reading slows work down but never stops it.
@@ -28,6 +29,9 @@ import buildlock, paths
 WORKER_PEAK_GB = 1.3        # commit of one pool worker at its peak: DS2 dialog drains, 2.0 measured 2026-12-11, 1.31
                             # since paths.py sets OPENBLAS_NUM_THREADS=1 (DS1 workers: 1.67-1.87; 2026-12-18)
 COMMIT_RESERVE_GB = 16      # a pool leaves this much for harness GemRB runs and build parents
+STAGE_B_RESERVE_GB = 8      # a Stage B pool (at most 4 workers, ~1 min) leaves this much: with two 8-worker Stage A
+                            # pools open, 10.7-12.2 GB was left after their reservations while free commit never fell
+                            # under 25.7 GB, so 16 kept 2/3 of Stage B builds serial (stage-b-times-after-a-day)
 GEMRB_FLOOR_GB, GEMRB_WAIT_S = 4, 300
 SESSION_FLOOR_GB, SESSION_WAIT_MIN = 8, 30
 POOL_WAIT_MIN = 20
