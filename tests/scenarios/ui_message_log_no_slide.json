@@ -1,0 +1,18 @@
+{
+  "name": "ui_message_log_no_slide",
+  "about": "New lines in the bottom message log appear in place, not sliding up from below the panel (task ds-message-window-slide-in). Cause: GemRB's TextArea::AppendText scrolls an AutoScroll text area to its new bottom with a 500 ms ScrollView animation; DSDialogUI.Install now cancels that animation every frame (a no-op relative Scroll), so the log jumps to the new bottom as the originals do. The py step appends a magenta marker line and five more to MsgSys and takes in-game shots every 40 ms through the animation: in each shot the marker is either not drawn yet (the first frame after the append) or at its final rows.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "base_fails": {"the marker line slid": "main keeps GemRB's 500 ms animated autoscroll, so the new lines are drawn below their final rows for most of the animation"},
+  "steps": [
+    {"wait": 1500},
+    {"py": "import DSHarness as H\nmsg = GemRB.GetView('MSGWIN')\nta = GemRB.GetView('MsgSys', 0)\nassert msg and ta, 'no message log'\nf = msg.GetFrame()\nt = ta.GetFrame()\nH.S['slide_rect'] = (f['x'] + t['x'], f['y'] + t['y'], t['w'], t['h'])\nta.Append('\\n[color=ff00ff]MMMMMMMMMMMMMMMM marker MMMMMMMMMMMMMMMM[/color]\\n' + '\\n'.join('filler line %d' % i for i in range(5)))\nH.QueueRaw([(40 if i else 0, 'shot', 'slide_%02d' % i) for i in range(13)] + [(800, 'shot', 'slide_end')])", "time": 2000},
+    {"py": "import DSHarness as H, os, struct\nx, y, w, h = H.S['slide_rect']\ndef marker(name):\n\twith open(os.path.join(H.DIR, 'shots', name + '.bgra'), 'rb') as fh:\n\t\td = fh.read()\n\tW, Ht = struct.unpack('<ii', d[:8])\n\trows = []\n\tfor r in range(y, min(y + h, Ht)):\n\t\to = 8 + (r * W + x) * 4\n\t\trow = d[o:o + w * 4]\n\t\tif any(rd > 180 and b > 180 and g < 90 for b, g, rd in zip(row[0::4], row[1::4], row[2::4])):\n\t\t\trows.append(r)\n\treturn (rows[0], rows[-1]) if rows else None\nend = marker('slide_end')\nassert end, 'no magenta marker line in the log after the animation time'\nseen = [(i, marker('slide_%02d' % i)) for i in range(13)]\nbad = [(i, m) for i, m in seen if m and m != end]\nassert not bad, 'the marker line slid: final rows %r, frames drawn elsewhere %r' % (end, bad)\nassert any(m for i, m in seen), 'the marker never showed in the 500 ms after the append'\nH.Emit('note', msg='marker rows: end %r, frames %r' % (end, seen))", "retry": 3000},
+    {"shot": "ui_message_log_no_slide", "label": "the bottom log with the magenta 'MMMM marker MMMM' line and five 'filler line' lines under it, at the panel's bottom, the earlier lines above"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}

@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, itertools, os, re, sys
+import collections, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import buildslots, gpl, gplir, exits
 from translate import core as C
@@ -1844,8 +1844,9 @@ def walk_in_facing(area, scale, polys, handler=None):
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
-    of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
-    box or none: the facing tests stay TODO). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    of those. All of `polys` (one handler's boxes) together -> frozenset of directions (all 8 for a squarish
+    box: a test the directions do not decide becomes a runtime IsRotation test, core.walker_facing_formula), or
+    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
     x0, y0, x1, y1 = area.crop
@@ -1858,9 +1859,26 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:
-            return None
+        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
+            return frozenset(range(8)) if C.GAME == 'ds2' else None
         dirs |= d
+    return frozenset(dirs) or None
+
+
+def click_facing(area, polys):
+    """DS2 USE/LOOK handlers can test the clicker's facing too (field 32; GPL 218@0x0a1d, the D2RG3E tapestry,
+    exits unless it faces N/NE/NW). A click walks the clicker to the info point's use point (use_point), and it
+    acts facing the object: the direction (0-7 clockwise from north) from each box's use point to the box's
+    centre, all of `polys` together -> frozenset, or None (no box, or DS1, which has no facing field)."""
+    if C.GAME != 'ds2' or not polys:
+        return None
+    dirs = set()
+    for p in polys:
+        ux, uy = use_point(area, p)
+        xs, ys = [q[0] for q in p], [q[1] for q in p]
+        dx, dy = (min(xs) + max(xs)) / 2 - ux, (min(ys) + max(ys)) / 2 - uy
+        if dx or dy:
+            dirs.add(round(math.degrees(math.atan2(dx, -dy)) / 45) % 8)
     return frozenset(dirs) or None
 
 
@@ -3041,7 +3059,12 @@ def translate_inits(ctx, regions, src_dir):
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
-            hu = h.build_handler(ch, off)
+            if click:                             # the clicker stands at the use point facing the object
+                C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
+            try:
+                hu = h.build_handler(ch, off)
+            finally:
+                C.WALKER_FACING, C.CLICK_FACING = None, False
             var = A.trig_check(letter, oid, i + 1)
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')

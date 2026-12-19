@@ -93,7 +93,10 @@ _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
 	"right": (0x4000004F, 79), "left": (0x40000050, 80), "down": (0x40000051, 81), "up": (0x40000052, 82)}
 _SDL_KEYS.update({chr(c): (c, 4 + c - 97) for c in range(97, 123)})                  # a-z (task ui-hotkeys)
 _SDL_KEYS.update({"f%d" % n: (0x40000039 + n, 57 + n) for n in range(1, 11)})       # F1-F10
+_SDL_KEYS.update({str(n): (48 + n, 29 + n) for n in range(1, 10)})                  # top-row 1-9
+_SDL_KEYS.update({"kp%d" % n: (0x40000058 + n, 88 + n) for n in range(1, 10)})     # keypad 1-9 (NumLock held)
 KMOD_LCTRL = 0x40
+KMOD_NUM = 0x1000   # SDLVideoDriver::ProcessEvent maps keypad digits to 1-9 only with NumLock on
 _inq = []          # [due time, action, arg] in order; one at a time
 _in_timer = []     # one repeating per-frame timer for the whole run
 _sdl = []          # (SDL2 CDLL, ctypes module)
@@ -192,6 +195,8 @@ def _Shot(name):
 def _KeyActs(name, t):
 	"""Actions for a key press at t ("ctrl+x": left Ctrl held around it; GemRB reads SDL_GetModState)."""
 	acts = []
+	if name.startswith("kp"):
+		return [(t, "mod", KMOD_NUM), (t, "kdown", name), (t + 0.1, "kup", name), (t + 0.15, "mod", 0)]
 	if name.startswith("ctrl+"):
 		acts += [(t, "mod", KMOD_LCTRL), (t, "kdown", "ctrl")]
 		name = name[5:]
