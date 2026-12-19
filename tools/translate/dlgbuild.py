@@ -354,13 +354,14 @@ class DialogBuilder:
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'WHILE' and f == ('const', True):
-                    if (chunk, addr, stack) in passes:
+                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
                         # step up to MAX_STEPS with the body's actions each time.
                         self.note(chunk, ins, 'loop condition assumed true: one pass')
                         addr = tgt; continue
-                    passes.add((chunk, addr, stack))
+                    passes.add(pk)
                 if n == 'WHILE' and f != ('const', False):
                     written, forks, reads = self.silent_body(chunk, nxt, addr, tgt)
                     if written is not None and (forks or f[0] != 'const'):
@@ -545,6 +546,35 @@ class DialogBuilder:
         elif isinstance(x, list):
             for y in x:
                 DialogBuilder._reads(y, c, out)
+
+    def party_name_tokens(self):
+        """A state that prints a GETPARTY loop member's name (<DSPCNAMEn>, core.print_text): every transition
+        into it first sets the token to PlayerN's name (SetTokenObject, instant: before the text expands)."""
+        tok = re.compile(r'<' + C.PARTY_NAME_TOKEN + r'(\d)>')
+        need = [sorted(set(tok.findall(s['text']))) for s in self.states]
+        for s in self.states:
+            for t in s['trans']:
+                dst = t['next']
+                if isinstance(dst, int):
+                    for n in need[dst]:
+                        act = f'SetTokenObject("{C.PARTY_NAME_TOKEN}{n}",Player{n})'
+                        if act not in t['actions']:
+                            t['actions'].append(act)
+
+    def names_members(self, chunk, ins):
+        """Is `ins` (it = GETPARTY(it)) the head of a loop whose body, up to its WEND, prints the member's
+        name (`PRINT_STRING(.., obj_special(0x28).19)`)?"""
+        ch = self.chunk(chunk)
+        k = next((i for i, x in enumerate(ch.ins) if x is ins), None)
+        if k is None:
+            return False
+        for x in ch.ins[k + 1:k + 40]:
+            if x.name == 'WEND':
+                return False
+            if x.name == 'PRINT_STRING' and f'obj_special(0x{0x20 + C.REG_OTHER:x}).{C.PLAYER_NAME_FIELD})' in \
+                    C.instr_text(x):
+                return True
+        return False
 
     def silent_body(self, chunk, start, head, exit_addr):
         """Walk a WHILE body from `start` (back edges to `head`, exits to `exit_addr`), following calls.
@@ -908,7 +938,21 @@ class DialogBuilder:
             # looped on itself for ever, waiting for a flag only its host script (frozen by the dialog) sets
             key = C.var_key(tgt, chunk)
             done = f'_getparty_{key}'
-            if env.get(done):
+            if self.names_members(chunk, ins):
+                # a loop that prints its member's name (GPL 26@0x00dc, Larissa's "your companions..."): one pass
+                # per slot, gname[8] = PlayerN (core.PARTY_SLOTS), its name a token SetTokenObject fills
+                # (party_name_tokens); DSUN.EXE's GETPARTY yields only members, so a slot test of the body also
+                # needs Exists (core.field_formula, `_reg8_slot`), then the end (9999)
+                n = env.get(f'{C.PARTY_SLOT_KEY}{key}', 0) + 1
+                env[f'{C.PARTY_SLOT_KEY}{key}'] = n
+                if n <= len(C.PARTY_SLOTS):
+                    env[key] = n
+                    C.set_register(env, C.REG_OTHER, f'Player{C.PARTY_SLOTS[n - 1]}')
+                    env[f'_reg{C.REG_OTHER}_slot'] = True
+                    return
+                C.set_register(env, C.REG_OTHER, None)
+                v = 9999
+            elif env.get(done):
                 v = 9999
             else:
                 env[done] = True; env[key] = C.OPAQUE; return
@@ -1428,8 +1472,9 @@ class DialogBuilder:
                             act = f'SetTokenGlobal("{v}","GLOBAL","{v}")'
                             if act not in t['actions']:
                                 t['actions'].append(act)
+        self.party_name_tokens()
         if resets:
             self.keep_read_resets(chunk, resets)
-        stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
+        stores.scribe_replies(self)                       # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
         return True

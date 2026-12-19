@@ -129,6 +129,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
+    env.pop(f'_reg{k}_slot', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -1826,6 +1827,20 @@ def has_condition_formula(ins, env, chunk):
     return ('lit', f'StateCheck({who},{bit})')
 
 
+PARTY_SLOT_KEY = '_getparty_n_'    # dlgbuild: the slot a GETPARTY name loop is at, per loop variable
+
+
+def party_slots_of(env):
+    """The GETPARTY name loops' slots in `env` (dlgbuild: a WHILE pass per slot)."""
+    return tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith(PARTY_SLOT_KEY)))
+
+
+def party_slot_ref(base, env):
+    """obj_special(base) is gname[8] at a GETPARTY name loop's slot: its `PlayerN`, else None."""
+    k = base[1] - 0x20 if base[0] == 'special' else None
+    return env.get(f'_reg{k}') if k is not None and env.get(f'_reg{k}_slot') else None
+
+
 def party_member_reg(e, env):
     """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
     e = unwrap(e)
@@ -2048,6 +2063,26 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), fpath(l)
+    slot = party_slot_ref(l[1], env)
+    if slot:
+        # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
+        # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
+        if path == (PLAYER_NAME_FIELD,) and op in ('==', '!=') and r[0] == 'field' and fpath(r) == path:
+            ro = field_obj(r[1], env)
+            if ro is not None and ro[0] == 'ref' and ro[1] == slot:
+                f = ('const', True)
+            elif ro is not None and ro[0] == 'ref' and ro[1] == 'LastTalkedToBy':
+                f = ('lit', f'IsGabber({slot})')       # the dialog's PC speaker (Triggers.cpp IsGabber)
+            elif ro is not None and ro[0] == 'ref' and re.fullmatch(r'Player\d', ro[1]):
+                f = ('const', False)
+            else:
+                raise Untranslatable(f'name comparison {text}')
+            f = ('not', f) if op == '!=' else f
+        else:
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
+            if f is None:
+                return None
+        return simplify(('and', [('lit', f'Exists({slot})'), f]))
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -3218,7 +3253,13 @@ def print_text(e, env, chunk):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
+    slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
+    if slot:
+        return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
+
+
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
 
 
 def print_number(e, env, chunk):
