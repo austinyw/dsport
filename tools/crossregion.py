@@ -5,11 +5,14 @@ A region's area depends on what the other regions add to it: their exits' entran
 for every region, translate_game), the creatures their scripts CLONE/TRANSFORM (an object that is a creature
 somewhere runs as an actor, not as an info point), the objects they place as actors, the info points a TRANSFORM
 clicks through (ctx.click_host), the hidden cell doors their BLOCK/UNBLOCK_CELL add, and the strings.tra ids
-(first-use order over all regions). A full Stage A writes these into <src>/cross_region.json; a partial Stage A
+(first-use order over all regions). Its scripts depend on more (partial-stage-a-scripts): the calls of script
+dialogs that other regions start but that run in its scripts, the scenery doors other scripts toggle, the objects
+placed more than once elsewhere (name-wide actions), and the creatures known when bafbuild translated it. A full Stage A writes these into <src>/cross_region.json; a partial Stage A
 reads them from the Stage A it replaces (main's seed or an earlier build), preloads them and carries the file
 forward. Facts from a seed older than the branch's translator changes are that seed's: rebuild `--full` when
 the change itself is what other regions add.
 """
+import ast
 import json
 import os
 
@@ -35,6 +38,20 @@ def collect(ctx, actors):
         'handlers': [[letter, oid, [list(h) for h in hs]] for (letter, oid), hs in ctx.handlers.items()],
         'cell_doors': cells(getattr(ctx, 'cell_doors', {})),
         'cell_sights': cells(getattr(ctx, 'cell_sights', {})),
+        # objects placed more than once in an area (actors.instance_counts): instances.expand_sources repeats a
+        # name-wide action on each copy, also in a built region's script that names an object placed elsewhere
+        # scenery doors a REQUEST 5 toggles (driver.Ctx.toggle): their area script gets bafbuild.toggle_blocks
+        'toggles': sorted(getattr(ctx, 'toggles', ())),
+        'instances': {f'{o:d}': n for o, n in sorted(getattr(ctx, 'instance_counts', {}).items())},
+        # per region, the creatures not yet known when bafbuild translated its init and move-trigger scripts
+        # (a dialog drained later CLONEs them): a partial Stage A leaves them out there, as the full build did
+        'late_creatures': {f'{r:d}': sorted(set(ctx.creatures) - c)
+                           for r, c in sorted(getattr(ctx, 'inits_creatures', {}).items()) if set(ctx.creatures) - c},
+        # script dialogs' calls (driver.Ctx.dialog_call, GLOBAL) with their hosts: a dialog that another region's
+        # script starts can host its calls in a built region (bafbuild.dialog_calls); repr, as keys hold tuples
+        'calls': [repr((key, c['var'], dlg, sorted(ctx.dialog_hosts[dlg], key=repr)))
+                  for key, c in ctx.dialog_calls.items() if c['scope'] == 'GLOBAL'
+                  for dlg in sorted(c['dialogs']) if ctx.dialog_hosts.get(dlg)],
     }
 
 
@@ -65,6 +82,19 @@ def preload(ctx, facts, built):
     ctx.foreign_handlers = {((letter, oid), i) for letter, oid, hs in facts.get('handlers', ())
                             for i, h in enumerate(hs) if h[4] not in built}
     ctx.outside_actors = frozenset(o for r, oids in facts['actors'].items() if int(r) not in built for o in oids)
+    ctx.preloaded_creatures = frozenset(facts['creatures'])
+    if facts.get('toggles'):
+        if not hasattr(ctx, 'toggles'):
+            ctx.toggles = set()
+        ctx.toggles.update(facts['toggles'])
+    ctx.late_creatures = {int(r): frozenset(c) for r, c in facts.get('late_creatures', {}).items()}
+    # the calls of dialogs hosted in a built region: [(call key, var, dialog, hosts in built regions)]
+    ctx.foreign_calls = []
+    for text in facts.get('calls', ()):
+        key, var, dlg, hosts = ast.literal_eval(text)
+        hosts = {tuple(h) for h in hosts if h[2] in built}
+        if hosts:
+            ctx.foreign_calls.append((key, var, dlg, hosts))
 
 
 def add_cells(ctx, facts, built):
