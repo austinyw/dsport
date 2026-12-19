@@ -1,0 +1,37 @@
+{
+  "name": "clone_pickup_horn",
+  "about": "PICKUP handler of an item a script drops (task clone-item-pickup-trigger). In D1RG1F the script dialog S041F236 (GPL 41@0x032c, 'Run! The wyverns!') CLONEs the horn 30113 at cell (43, 71) and registers its PICKUP handler (GPL 41@0x03ea, handler @0x0027). The CLONE becomes the helper D1I30113, which drops DI30113 in a ground pile and goes (actors.write_item_drops); the pile is made at runtime, so the area's detector for this item is the 'not on this map' one (PartyHasItem edge, PH30113). Player1 clicks the pile and takes the horn: the handler sets GF200, which makes GPL 40's talker (G0400001) drop 'You can take that horn to the serpent tree...'. In-sight greetings of the init (TL73-75) are cleared.",
+  "covers_existing": "the translation already handles this: bafbuild.pickup_detectors falls back to the PartyHasItem detector when the item has no ARE pile, and S041F236 sets TP30113; this scenario proves it on the real drop-and-pick-up path",
+  "start": {
+    "area": "D1RG1F",
+    "pos": [2040, 3432],
+    "globals": {
+      "TL73": 0,
+      "TL74": 0,
+      "TL75": 0,
+      "GF200": 0,
+      "PH30113": 0,
+      "PK30113": 0
+    }
+  },
+  "watch": ["TP30113", "PK30113", "PH30113", "GF200"],
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "!PartyHasItem(\"DI30113\")", "label": "no horn before"},
+    {"do": "StartDialogOverride(\"S041F236\",Player1)", "who": 1, "time": 500},
+    {"dialog": "S041F236"},
+    {"continue": true},
+    {"wait": 2000},
+    {"expect": "!Exists(\"DS30113\")", "label": "the drop helper is gone"},
+    {"expect": "Global(\"TP30113\",\"GLOBAL\",1)", "label": "the PICKUP handler is registered"},
+    {"expect": "Global(\"GF200\",\"GLOBAL\",0)", "label": "handler not run before the pickup"},
+    {"click": [2088, 3432], "time": 4000},
+    {"py": "GemRB.ChangeContainerItem(0, 0, 1)", "retry": 8000, "time": 500},
+    {"until": "PartyHasItem(\"DI30113\")", "timeout": 5000},
+    {"expect": "PartyHasItem(\"DI30113\")", "label": "the party picked up the horn from the ground"},
+    {"until": "Global(\"GF200\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"GF200\",\"GLOBAL\",1)", "label": "the horn's PICKUP handler ran (GF200: GPL 40 no longer offers the horn)"},
+    {"expect": "Global(\"PK30113\",\"GLOBAL\",0)", "label": "pending pickup cleared"}
+  ]
+}
