@@ -366,6 +366,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+    if prior:   # dialogs main's full Stage A built (dlgcache): a full Stage A stores them, a partial one reuses them
+        from translate import dlgcache
+        from paths import MAIN
+        ctx._dlg_cache = dlgcache.open_for(
+            ctx, buildstamp.build_modules(('tools/translate/driver.py',)), DSPORT, os.path.dirname(prior),
+            os.path.join(MAIN, 'work', game), write=not partial)
     with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
                     serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
@@ -435,6 +441,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                   f'{instances.expand_sources(src, counts, pool=pool, areas=areas.values())} action lines added for their other instances')
         finally:
             ctx._pool = None
+    if getattr(ctx, '_dlg_cache', None) is not None:
+        print(f'  {ctx._dlg_cache.summary()}')
     buildslots.phase('portraits-narrators')
     for r, a in areas.items():
         for act in a.actors:
