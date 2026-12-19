@@ -1,7 +1,7 @@
 {
   "name": "ds2_walk_anim_cycles",
   "runner": "lib",
-  "about": "Walk and jog animations (task walk-animation-glides): each party member walks (MoveToPoint, stance 10 IE_ANI_WALK) and then jogs (RunToPoint, what Always Run gives, stance 15 IE_ANI_RUN) while the logic runner counts the distinct frames its stance animation shows (ANIM op, as AdvanceAnimations draws it). The party figures are avatars.2da TYPE 21 (AddTwoFiles5Suffix): WALK is g1 cycles 0-8 (4-6 frames), RUN falls to the default 1-frame cycles 18-26, so a jogging figure glided; compile_game's stances.2da maps RUN to WALK for every animation the port adds. DS2: D2RG32, the start area.",
+  "about": "Walk and jog animations (task walk-animation-glides): each party member walks (MoveToPoint, stance 10 IE_ANI_WALK) and then jogs (RunToPoint, what Always Run gives, stance 15 IE_ANI_RUN) while the logic runner counts the distinct frames its stance animation shows (ANIM op, as AdvanceAnimations draws it). The party figures are avatars.2da TYPE 21 (AddTwoFiles5Suffix): WALK is g1 cycles 0-8 (4-6 frames), RUN falls to the default 1-frame cycles 18-26, so a jogging figure glided; compile_game's stances.2da maps RUN to WALK for every animation the port adds. DS2: D2RG32, the start area; the legs are 300 px, as NPCs further west make a PC detour and still walk when the jog order comes.",
   "game": "ds2",
   "start": {
     "area": "D2RG32",
@@ -22,23 +22,8 @@
       "wait": 1000
     },
     {
-      "do": "MoveToPoint([2976.4482])",
+      "do": "MoveToPoint([3276.4482])",
       "who": 2,
-      "time": 100
-    },
-    {
-      "do": "MoveToPoint([2976.4530])",
-      "who": 3,
-      "time": 100
-    },
-    {
-      "do": "MoveToPoint([2976.4578])",
-      "who": 4,
-      "time": 100
-    },
-    {
-      "do": "MoveToPoint([2976.4434])",
-      "who": 1,
       "time": 100
     },
     {
@@ -51,6 +36,11 @@
       "label": "Player2 walking (stance 10) plays its walk cycle"
     },
     {
+      "do": "MoveToPoint([3276.4530])",
+      "who": 3,
+      "time": 100
+    },
+    {
       "anim": {
         "who": "Player3",
         "stance": 10,
@@ -60,6 +50,11 @@
       "label": "Player3 walking (stance 10) plays its walk cycle"
     },
     {
+      "do": "MoveToPoint([3276.4578])",
+      "who": 4,
+      "time": 100
+    },
+    {
       "anim": {
         "who": "Player4",
         "stance": 10,
@@ -67,6 +62,11 @@
         "min_frames": 3
       },
       "label": "Player4 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "do": "MoveToPoint([3276.4434])",
+      "who": 1,
+      "time": 100
     },
     {
       "anim": {
@@ -86,21 +86,6 @@
       "time": 100
     },
     {
-      "do": "RunToPoint([3576.4530])",
-      "who": 3,
-      "time": 100
-    },
-    {
-      "do": "RunToPoint([3576.4578])",
-      "who": 4,
-      "time": 100
-    },
-    {
-      "do": "RunToPoint([3576.4434])",
-      "who": 1,
-      "time": 100
-    },
-    {
       "anim": {
         "who": "Player2",
         "stance": 15,
@@ -108,6 +93,11 @@
         "min_frames": 3
       },
       "label": "Player2 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "do": "RunToPoint([3576.4530])",
+      "who": 3,
+      "time": 100
     },
     {
       "anim": {
@@ -119,6 +109,11 @@
       "label": "Player3 jogging (stance 15) plays its walk cycle"
     },
     {
+      "do": "RunToPoint([3576.4578])",
+      "who": 4,
+      "time": 100
+    },
+    {
       "anim": {
         "who": "Player4",
         "stance": 15,
@@ -126,6 +121,11 @@
         "min_frames": 3
       },
       "label": "Player4 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "do": "RunToPoint([3576.4434])",
+      "who": 1,
+      "time": 100
     },
     {
       "anim": {

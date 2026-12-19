@@ -29,21 +29,6 @@
       "time": 100
     },
     {
-      "do": "MoveToPoint([2412.4198])",
-      "who": 3,
-      "time": 100
-    },
-    {
-      "do": "MoveToPoint([2412.4246])",
-      "who": 4,
-      "time": 100
-    },
-    {
-      "do": "MoveToPoint([2412.4102])",
-      "who": 1,
-      "time": 100
-    },
-    {
       "anim": {
         "who": "Player2",
         "stance": 10,
@@ -51,6 +36,11 @@
         "min_frames": 3
       },
       "label": "Player2 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "do": "MoveToPoint([2412.4198])",
+      "who": 3,
+      "time": 100
     },
     {
       "anim": {
@@ -62,6 +52,11 @@
       "label": "Player3 walking (stance 10) plays its walk cycle"
     },
     {
+      "do": "MoveToPoint([2412.4246])",
+      "who": 4,
+      "time": 100
+    },
+    {
       "anim": {
         "who": "Player4",
         "stance": 10,
@@ -69,6 +64,11 @@
         "min_frames": 3
       },
       "label": "Player4 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "do": "MoveToPoint([2412.4102])",
+      "who": 1,
+      "time": 100
     },
     {
       "anim": {
@@ -88,21 +88,6 @@
       "time": 100
     },
     {
-      "do": "RunToPoint([3012.4198])",
-      "who": 3,
-      "time": 100
-    },
-    {
-      "do": "RunToPoint([3012.4246])",
-      "who": 4,
-      "time": 100
-    },
-    {
-      "do": "RunToPoint([3012.4102])",
-      "who": 1,
-      "time": 100
-    },
-    {
       "anim": {
         "who": "Player2",
         "stance": 15,
@@ -110,6 +95,11 @@
         "min_frames": 3
       },
       "label": "Player2 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "do": "RunToPoint([3012.4198])",
+      "who": 3,
+      "time": 100
     },
     {
       "anim": {
@@ -121,6 +111,11 @@
       "label": "Player3 jogging (stance 15) plays its walk cycle"
     },
     {
+      "do": "RunToPoint([3012.4246])",
+      "who": 4,
+      "time": 100
+    },
+    {
       "anim": {
         "who": "Player4",
         "stance": 15,
@@ -128,6 +123,11 @@
         "min_frames": 3
       },
       "label": "Player4 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "do": "RunToPoint([3012.4102])",
+      "who": 1,
+      "time": 100
     },
     {
       "anim": {
