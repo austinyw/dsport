@@ -77,7 +77,7 @@ MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclus
 REPLY_TAIL_TRIAL = frozenset(
     ['S137850D', 'S137850E', 'S137850F', 'S2383027', 'S0090707']
     + ['S096' + s for s in ('07F2', '10CC', '15B1', '3AA1', '4F8F', '5719', '8F55', 'A235', 'B50B', 'E97F', 'EFF1',
-                            'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') != '0' else frozenset()  # dev: 0 = off
+                            'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') == '1' else frozenset()  # opt-in: see the task's Result
 
 
 def _is_yes_no(e):
