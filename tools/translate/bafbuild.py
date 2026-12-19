@@ -97,6 +97,69 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
+def merge_boxes(polys):
+    """Polygons with the boxes that touch or overlap joined into one outline (vertex order as the input boxes:
+    top-left, top-right, bottom-right, bottom-left). Only axis-aligned rectangles are joined; any other
+    polygon, and a group whose union has a hole or a pinch point, is returned unchanged."""
+    def rect(p):
+        xs, ys = sorted({x for x, _ in p}), sorted({y for _, y in p})
+        return (xs[0], ys[0], xs[1], ys[1]) if len(p) == 4 and len(xs) == 2 and len(ys) == 2 else None
+    rects = [(rect(p), p) for p in polys]
+    out = [p for r, p in rects if not r]
+    rects = [(r, p) for r, p in rects if r]
+    # groups of rectangles that touch (union-find on overlapping closed boxes)
+    group = list(range(len(rects)))
+
+    def find(i):
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+    for i, j in itertools.combinations(range(len(rects)), 2):
+        (a0, b0, a1, b1), (c0, d0, c1, d1) = rects[i][0], rects[j][0]
+        if a0 < c1 and c0 < a1 and b0 <= d1 and d0 <= b1 or b0 < d1 and d0 < b1 and a0 <= c1 and c0 <= a1:
+            group[find(i)] = find(j)
+    members = collections.defaultdict(list)
+    for i in range(len(rects)):
+        members[find(i)].append(i)
+    for idx in sorted(members.values()):
+        if len(idx) == 1:
+            out.append(rects[idx[0]][1])
+            continue
+        rs = [rects[i][0] for i in idx]
+        xs = sorted({v for r in rs for v in (r[0], r[2])})
+        ys = sorted({v for r in rs for v in (r[1], r[3])})
+        cell = {(i, j) for i in range(len(xs) - 1) for j in range(len(ys) - 1)
+                if any(r[0] <= xs[i] and xs[i + 1] <= r[2] and r[1] <= ys[j] and ys[j + 1] <= r[3] for r in rs)}
+        # clockwise on screen (y down) boundary edges of the covered cells, start -> end
+        nxt = {}
+        for i, j in cell:
+            x0, y0, x1, y1 = xs[i], ys[j], xs[i + 1], ys[j + 1]
+            for n, e in (((i, j - 1), ((x0, y0), (x1, y0))), ((i + 1, j), ((x1, y0), (x1, y1))),
+                         ((i, j + 1), ((x1, y1), (x0, y1))), ((i - 1, j), ((x0, y1), (x0, y0)))):
+                if n not in cell:
+                    if e[0] in nxt:
+                        nxt = None
+                        break
+                    nxt[e[0]] = e[1]
+            if nxt is None:
+                break
+        loop = []
+        if nxt:
+            p = min(nxt, key=lambda q: (q[1], q[0]))        # top-left corner first, as the boxes
+            while p not in loop:
+                loop.append(p)
+                p = nxt[p]
+        if not nxt or len(loop) != len(nxt):                # a pinch point or a hole: keep the boxes
+            out += [rects[i][1] for i in idx]
+            continue
+        # drop the points in the middle of a straight side
+        out.append([q for k, q in enumerate(loop)
+                    if not (loop[k - 1][0] == q[0] == loop[(k + 1) % len(loop)][0]
+                            or loop[k - 1][1] == q[1] == loop[(k + 1) % len(loop)][1])])
+    return out
+
+
 # Invisible host actors for placed non-actor objects with INLOS/NOTINLOS/ATTACK triggers: reuse NARRATOR_ANIM
 # (1x1 transparent BAM written by actors.write_narrators), off the search map, wide visual range so See(Player1)
 # covers DS sight distances (up to 30 DS cells = 90 search-map units).
@@ -468,7 +531,7 @@ class InitBuilder:
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
-        env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
+        env0['_mirror'] = self.ctx.range_nto         # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -2476,42 +2539,6 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
-def mirror_blocks(ctx, oid):
-    """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
-    for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
-    that have Player1 within r. An area variable, not a GLOBAL: GemRB runs no script of an area without the
-    party, so a copy counted when the party leaves keeps its 1 until the party is back, and only that area's
-    readers see it (task range-mirror-stale-count). Its copies share this script, so each one notes in its own
-    LOCALS of the same name that it is counted and
-    adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
-    copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
-    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
-    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
-    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
-    the action queue for a new block), once per crossing of a tested range.
-    A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
-    and a dead `other` counts as far (DS: 999)."""
-    out = ''
-    for key in sorted(ctx.range_mirrors.get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0)):
-        r, other = key if isinstance(key, tuple) else (key, None)
-        v = C.mirror_var(oid, r, other)
-        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
-        if other is None:
-            who, near, far = 'the party', f'  Range(Player1,{r})\n', f'  !Range(Player1,{r})\n'
-        else:
-            o = f'"{C.obj_script_name(other)}"'
-            who = f'object {other}'
-            near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
-            far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
-        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
-                f'({r // 3} DS cells); read by scripts that are neither side\n'
-                f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
-                f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
-                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
-    return out
-
-
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -2674,10 +2701,11 @@ def translate_inits(ctx, regions, src_dir):
                 facing.setdefault(tuple(r['handler'][:2]), []).append(r['poly'])
 
         def handler_script(ch, off, kind):
-            if (ch, off) not in scripts:
+            exit_head = kind != 'proximity region'     # travel and walk-in regions: EXIT_RELEASE first
+            if (ch, off, kind) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
-                h.side_ifs = kind != 'travel region'   # EXIT_RELEASE (start_head) leads the tick's first block
+                h.side_ifs = not exit_head             # EXIT_RELEASE (start_head) leads the tick's first block
                 C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
                 try:
                     hu = h.build_handler(ch, off)
@@ -2688,14 +2716,15 @@ def translate_inits(ctx, regions, src_dir):
                 # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
                 # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
                 # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
-                who = 'Player1' if kind == 'proximity region' else '[ANYONE]'
+                who = '[ANYONE]' if kind == 'travel region' else 'Player1'
                 region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
-                                              start_head=EXIT_RELEASE if kind == 'travel region' else (),
+                                              start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
                 _write(bdir, name, region_text[name])
-                scripts[(ch, off)] = name
-                todo[rid] += [(f'{name}.baf', t) for t in h.todo]
-            return scripts[(ch, off)]
+                scripts[(ch, off, kind)] = name
+                if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
+                    todo[rid] += [(f'{name}.baf', t) for t in h.todo]
+            return scripts[(ch, off, kind)]
         for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
             t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
             if t and t[0] != rid:
@@ -2705,10 +2734,27 @@ def translate_inits(ctx, regions, src_dir):
                               'script': handler_script(ch, off, 'proximity region')})
         # Exit regions: GemRB runs a travel region's script instead of travelling when it has no destination
         # (Map::UseExit, once the party is gathered); the handler's party TELEPORT then moves the party
+        # Walking into an exit: GemRB takes a travel region only for an actor ordered to use it (an exit click;
+        # gemrb-facts, "Walking into an exit never travels"), while DS runs the handler when the party steps in.
+        # So each exit also gets a proximity region running the same handler for Player1 (as the Move<k>
+        # regions), with the same EXIT_RELEASE head as the travel script. Proximity regions fire once per entry:
+        # after a 'No' the prompt waits until Player1 has left the region. GemRB counts an actor in one trap at a
+        # time (IF_INTRAP, cleared once it is outside that trap's outline), so stepping from one box into a
+        # touching box is a new entry: the touching boxes of one exit become one polygon (merge_boxes; D1RG26's
+        # hole is three boxes in a U). Not handled yet: a party that arrives inside an exit box gets its prompt
+        # at once (task exit-walk-in-arrival).
+        walk_ins = collections.defaultdict(list)
         for r in a.regions:
             if 'handler' in r:
-                r['script'] = handler_script(*r.pop('handler'), 'travel region')
+                ch, off = r.pop('handler')[:2]
+                r['script'] = handler_script(ch, off, 'travel region')
                 r['dest_area'] = r['dest_entrance'] = ''
+                walk_ins[(ch, off)].append(r['poly'])
+        # named after every travel script, so those keep the names they had before walk-in regions
+        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)]
+        a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
+                       'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
+                      for k, (ch, off, poly) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
@@ -2970,15 +3016,6 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
-    # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
-    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
-    # count must not wait for a handler
-    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
-                          + ''.join(area_text.values()) + ''.join(region_text.values())))
-    for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
-        rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
-        if rs:
-            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:
