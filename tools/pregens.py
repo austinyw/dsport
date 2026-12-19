@@ -21,6 +21,7 @@ import json, os, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import rules
 import spells
+from fsnames import ci_path
 from ie import formats as F
 
 PARTY_SIZE, PSI_MAX = 4, 3
@@ -107,7 +108,7 @@ def read(path):
 
 class Rules:
     def __init__(self, ovr):
-        t = lambda n: Table(os.path.join(ovr, n + '.2DA'))
+        t = lambda n: Table(ci_path(ovr, n + '.2DA'))     # rules.write lowercases
         self.classes, self.clskills, self.xp = t('CLASSES'), t('CLSKILLS'), t('XPLEVEL')
         self.thac0, self.races, self.profs = t('THAC0'), t('RACES'), t('PROFS')
         self.profsmax, self.weapprof, self.skills = t('PROFSMAX'), t('WEAPPROF'), t('SKILLS')
@@ -116,7 +117,7 @@ class Rules:
 
     def table(self, name):
         if name not in self._t:
-            self._t[name] = Table(os.path.join(self.ovr, name.upper() + '.2DA'))
+            self._t[name] = Table(ci_path(self.ovr, name.upper() + '.2DA'))
         return self._t[name]
 
     def row_of(self, keys):
