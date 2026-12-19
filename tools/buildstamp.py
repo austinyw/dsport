@@ -169,12 +169,38 @@ def _import_files(node, base, exists):
     return out
 
 
+def scope_rules(text):
+    """The SCOPE_RULES as a buildstamp.py source `text` sets them, one AST read; a rule the text lacks or cannot
+    parse (None: no such file) takes the running code's value."""
+    import ast
+    rules = {n: globals()[n] for n in SCOPE_RULES}
+    try:
+        body = ast.parse(text).body if text is not None else []
+    except SyntaxError:
+        body = []
+    for node in body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for tgt in node.targets:
+            if isinstance(tgt, ast.Name) and tgt.id in rules:
+                try:
+                    val = ast.literal_eval(node.value)
+                except ValueError:
+                    continue
+                if isinstance(val, (tuple, list)) and all(isinstance(v, str) for v in val):
+                    rules[tgt.id] = tuple(val)
+    return rules
+
+
 def _tree_reader(tree, cwd):
+    """(exists, read, not_build) for the working tree (None) or git `tree`. not_build is the NOT_BUILD of that tree's
+    own buildstamp.py, so the module walk stops where the keyed tree says, whatever the running code's rules are: main's
+    finish and the branch's worktree then scope the same modules (receipt-walk-tree-not-build)."""
     if tree is None:
         return (lambda rel: os.path.isfile(os.path.join(paths.CHECKOUT, rel)),
-                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read())
+                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read(), NOT_BUILD)
     files = _tree_files(tree, cwd or paths.CHECKOUT)
-    return files.__contains__, files.__getitem__
+    return files.__contains__, files.__getitem__, scope_rules(files.get('tools/buildstamp.py'))['NOT_BUILD']
 
 
 def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
@@ -183,14 +209,14 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
     import ast
-    exists, read = _tree_reader(tree, cwd)
+    exists, read, not_build = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
         if rel in seen:
             continue
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
@@ -209,7 +235,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     `selftest()` helpers, so Stage B-only compilers (plain/baf.py, check_anims.py, resolution.py, pregens.py) and
     the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules)."""
     import ast
-    exists, read = _tree_reader(tree, cwd)
+    exists, read, not_build = _tree_reader(tree, cwd)
     fn_queue = []
     if lay is None or lay.name == 'ds1':
         fn_queue.append(('tools/build_game.py', ('extract',)))
@@ -219,7 +245,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     while fn_queue:
         rel, start_fns = fn_queue.pop()
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
@@ -272,7 +298,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
             continue
         whole.add(rel)                        # an entry script another module imports: all of it counts
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
