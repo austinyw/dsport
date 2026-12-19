@@ -29,6 +29,10 @@ def collect(ctx, actors):
         'actors': actors,
         'creatures': sorted(ctx.creatures),
         'click_host': {f'{k:d}': v for k, v in sorted(getattr(ctx, 'click_host', {}).items())},
+        # object trigger handlers, (letter, oid) -> [(chunk, off, rng, kind, region)]: their numbers (T<letter><oid>)
+        # and the region that hosts an info point's handler (the first to register it) are the full build's; in
+        # registration order, which bafbuild translates them in (it numbers the hosts' <AREA><nn> scripts)
+        'handlers': [[letter, oid, [list(h) for h in hs]] for (letter, oid), hs in ctx.handlers.items()],
         'cell_doors': cells(getattr(ctx, 'cell_doors', {})),
         'cell_sights': cells(getattr(ctx, 'cell_sights', {})),
     }
@@ -55,6 +59,11 @@ def preload(ctx, facts, built):
             ctx.click_host = {}
         for k, v in facts['click_host'].items():
             ctx.click_host.setdefault(int(k), v)
+    for letter, oid, hs in facts.get('handlers', ()):
+        ctx.handlers[(letter, oid)] = [tuple(h) for h in hs]
+    # handlers a region not built registered: numbered, but not translated (bafbuild.translate_inits)
+    ctx.foreign_handlers = {((letter, oid), i) for letter, oid, hs in facts.get('handlers', ())
+                            for i, h in enumerate(hs) if h[4] not in built}
     ctx.outside_actors = frozenset(o for r, oids in facts['actors'].items() if int(r) not in built for o in oids)
 
 

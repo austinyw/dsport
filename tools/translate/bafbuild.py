@@ -2706,6 +2706,7 @@ def translate_inits(ctx, regions, src_dir):
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
+    done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
