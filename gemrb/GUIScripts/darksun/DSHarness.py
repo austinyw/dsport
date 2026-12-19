@@ -1877,18 +1877,40 @@ def _Tick():
 # ---------------------------------------------------------------- option-box label sweep
 # Scenarios menu_label_fit / ds2_menu_label_fit (task ds-menu-option-text-fit): open every view of the start
 # menu, character creation (each race of each sex, every class row selected, the later steps of a draft per
-# race) and the pause menu, and collect each button label that would not fit on one line (DSTextFit.Misfits).
-LABEL_SWEEP = {"bad": [], "views": 0}
+# race) and the pause menu, and collect each button label that would not fit on one line (DSTextFit.Misfits),
+# whose centre is off its plank's centre (DSTextFit.Offcentre), or whose list row is not gold exactly when
+# selected.
+LABEL_SWEEP = {"bad": [], "offcentre": [], "colour": [], "views": 0}
+# windows whose buttons are not BTNHOR: the start menu's stones and the options panel's nine-sliced
+# DSDLGBTN stones are symmetric, so their labels are measured and centred on the whole control
+WHOLE_FACE = ("WIN_START", "DSOPTS")
 
 
 def _LabelCheck(alias, where):
-	"""Every text button of these windows is BTNHOR, measured on its plank, but the start menu's stones."""
+	"""Every text button of these windows is BTNHOR, measured on its plank, but WHOLE_FACE's stones."""
 	import DSTextFit
 	win = GemRB.GetView(alias)
 	assert win, "no window %s (%s)" % (alias, where)
-	for m in DSTextFit.Misfits(win, face=None if alias == "WIN_START" else DSTextFit.BTNHOR_FACE):
+	face = None if alias in WHOLE_FACE else DSTextFit.BTNHOR_FACE
+	for m in DSTextFit.Misfits(win, face=face):
 		LABEL_SWEEP["bad"].append((where,) + m)
+	for m in DSTextFit.Offcentre(win, face=face):
+		LABEL_SWEEP["offcentre"].append((where,) + m)
 	LABEL_SWEEP["views"] += 1
+
+
+def _RowColours(where):
+	"""Each shown list row gold exactly when its item is selected (DSTextFit.SetLabel's colour)."""
+	import DSTextFit, DSCharGenScreens as Sc
+	win, items = Sc.L["win"], Sc.L["items"]
+	top = GemRB.GetVar(Sc.SCROLL_VAR) or 0
+	for r in range(Sc.LIST_ROWS):
+		if top + r >= len(items):
+			break
+		rec = DSTextFit.Placed(win.GetControl(10 + r))
+		want = DSTextFit.GOLD if items[top + r]["selected"] else DSTextFit.WHITE
+		if not rec or rec["color"] != want:
+			LABEL_SWEEP["colour"].append((where, items[top + r]["label"], rec and rec["color"]))
 
 
 def _LabelPages(where, var, rows, n, redraw, alias):
@@ -1919,6 +1941,7 @@ def _LabelListRows(where):
 		GemRB.SetVar(Sc.SCROLL_VAR, min(i, max(0, n - Sc.LIST_ROWS)))
 		Sc.RedrawRows()
 		_LabelCheck("WIN_CG_LIST", "%s: %s" % (where, Sc.L["items"][i]["label"]))
+		_RowColours("%s: %s" % (where, Sc.L["items"][i]["label"]))
 
 
 def _LabelLaterSteps(where):
@@ -1998,6 +2021,9 @@ def LabelSweepPause():
 	DSPauseMenu.ShowOptions()
 	_LabelCheck("DSOPTS", "options panel")
 	DSOptionsPanel.Close()
+	DSPauseMenu.OpenSaveName()
+	_LabelCheck("DSSAVENAME", "save name")
+	DSPauseMenu.CloseSaveName()
 	DSPauseMenu.Close()
 
 
@@ -2006,4 +2032,6 @@ def LabelSweepResult():
 	import DSTextFit
 	print("[DSHarness] label sweep: %d views, shortened %s" % (LABEL_SWEEP["views"], sorted(DSTextFit.SHORTENED.items())))
 	assert not LABEL_SWEEP["bad"], "labels that do not fit: %s" % LABEL_SWEEP["bad"][:20]
+	assert not LABEL_SWEEP["offcentre"], "labels off their plank's centre: %s" % LABEL_SWEEP["offcentre"][:20]
+	assert not LABEL_SWEEP["colour"], "list rows not gold exactly when selected: %s" % LABEL_SWEEP["colour"][:20]
 	assert LABEL_SWEEP["views"] > 100, "only %d views checked" % LABEL_SWEEP["views"]

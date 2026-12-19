@@ -13,6 +13,7 @@
 # hint line says so), and returns to the menu; the start menu's LOAD SAVED GAME lists it. "Main menu"
 # ends the game and goes to Start; "Exit game" quits GemRB.
 import GemRB
+import DSTextFit
 from GUIDefines import *
 
 LABEL_ID = 0x10000001
@@ -144,11 +145,11 @@ def OpenSaveName():
 	_state["namewin"] = win
 	win.GetControl(LBL_SAVE_TITLE).SetText("Name the save")
 	cancel = win.GetControl(0)
-	cancel.SetText("Cancel")
+	DSTextFit.SetLabel(cancel, "Cancel")
 	cancel.OnPress(lambda: CloseSaveName())
 	cancel.MakeEscape(True)
 	ok = win.GetControl(1)
-	ok.SetText("Save")
+	DSTextFit.SetLabel(ok, "Save")
 	ok.OnPress(lambda: SaveGame())
 	ok.MakeDefault(True)
 	ed = win.GetControl(NAME_ID)

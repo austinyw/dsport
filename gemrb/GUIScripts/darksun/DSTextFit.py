@@ -72,9 +72,9 @@ def _Shown(btn, text):
 	return btn.QueryText() or ""
 
 
-def Fit(btn, text):
+def Fit(btn, text, face=BTNHOR_FACE):
 	"""text, shortened by ABBREV and as a last resort cut with "..", so btn draws it on one line."""
-	room = Room(btn)
+	room = Room(btn, face)
 	if Width(_Shown(btn, text)) <= room:
 		return text
 	short = text
@@ -87,17 +87,64 @@ def Fit(btn, text):
 	return short + ".."
 
 
-def SetLabel(btn, text, selected=False):
-	"""Set btn's label on one line (shortened if needed); selected labels are gold."""
-	shown = Fit(btn, text)
+def _Key(btn):
+	"""btn's window and control ID."""
+	win = btn.Window
+	return (getattr(win, "SCRIPT_GROUP", None), getattr(win, "ID", None), btn.ControlID)
+
+
+# (window, control ID) -> {"anchor": x, "color": GOLD/WHITE} of each label SetLabel placed (GemRB's Python
+# API cannot read a button's anchor or colour back; LabelCentre and the label sweep read them here)
+PLACED = {}
+
+
+def SetLabel(btn, text, selected=False, face=BTNHOR_FACE):
+	"""Set btn's label on one line (shortened if needed), centred on its plank (face None: on the
+	control); selected labels are gold."""
+	shown = Fit(btn, text, face)
 	if shown != text:
 		SHORTENED[text] = shown
 	btn.SetText(shown)
-	x, w = Face(btn)
+	x, w = Face(btn, face)
+	anchor = x + max(0, (w - Width(btn.QueryText() or "")) // 2)
 	btn.SetFlags(IE_GUI_BUTTON_ALIGN_LEFT | IE_GUI_BUTTON_ALIGN_ANCHOR, OP_OR)
-	btn.SetAnchor(x + max(0, (w - Width(btn.QueryText() or "")) // 2), 0)
-	btn.SetColor(GOLD if selected else WHITE)
+	btn.SetAnchor(anchor, 0)
+	color = GOLD if selected else WHITE
+	btn.SetColor(color)
+	PLACED[_Key(btn)] = {"anchor": anchor, "color": color}
 	return shown
+
+
+def Placed(btn):
+	"""What SetLabel recorded for btn, or None."""
+	return PLACED.get(_Key(btn))
+
+
+def LabelCentre(btn):
+	"""x of the centre of btn's one-line label in control coordinates, as Button::DrawLabel places it: from
+	the anchor if the button has IE_GUI_BUTTON_ALIGN_ANCHOR (a window loaded anew has not), else centred on
+	the control."""
+	rec = Placed(btn)
+	if btn.Flags & IE_GUI_BUTTON_ALIGN_ANCHOR and rec:
+		return rec["anchor"] + Width(btn.QueryText() or "") / 2.0
+	return btn.GetFrame()["w"] / 2.0
+
+
+def Offcentre(win, ids=range(200), face=BTNHOR_FACE, tolerance=2):
+	"""[(control ID, text, label centre, plank centre)] for each visible text button of win whose label's
+	centre is more than tolerance px from its plank's (face None: the control's) centre."""
+	from GUIClasses import GButton
+	from GUIDefines import IE_GUI_VIEW_INVISIBLE
+	out = []
+	for cid in ids:
+		c = win.GetControl(cid)
+		if not c or not isinstance(c, GButton) or c.Flags & IE_GUI_VIEW_INVISIBLE or not c.QueryText():
+			continue
+		x, w = Face(c, face)
+		got, want = LabelCentre(c), x + w / 2.0
+		if abs(got - want) > tolerance:
+			out.append((cid, c.QueryText(), got, want))
+	return out
 
 
 def Misfits(win, ids=range(200), face=BTNHOR_FACE):

@@ -127,12 +127,12 @@ def _OpenBase(mode, title, draft, on_done, filters):
 	win.GetControl(LBL + 0).SetText(title)
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(BackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(DonePressed)
 
 	for i in range(4):
@@ -140,7 +140,7 @@ def _OpenBase(mode, title, draft, on_done, filters):
 		if i < len(filters):
 			text, cb = filters[i]
 			fb.SetVisible(True)
-			fb.SetText(text)
+			DSTextFit.SetLabel(fb, text)
 			fb.SetValue(i)
 			fb.OnPress(cb)
 		else:
@@ -563,12 +563,12 @@ def _OpenAllocBase(mode, title, draft, on_done, actions):
 	win.GetControl(LBL + 0).SetText(title)
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(AllocBackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(AllocDonePressed)
 
 	for i in range(3):
@@ -576,7 +576,7 @@ def _OpenAllocBase(mode, title, draft, on_done, actions):
 		if i < len(actions):
 			text, cb = actions[i]
 			ab.SetVisible(True)
-			ab.SetText(text)
+			DSTextFit.SetLabel(ab, text)
 			ab.OnPress(cb)
 		else:
 			ab.SetVisible(False)
@@ -1244,33 +1244,33 @@ def OpenPortraitName(draft, on_done=None):
 	win.GetControl(LBL + 2).SetText("Name:")
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(PortraitBackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(PortraitDonePressed)
 
 	for i, (_, label) in enumerate(PORTRAIT_SERIES):
 		fb = win.GetControl(10 + i)
-		fb.SetText(label)
+		DSTextFit.SetLabel(fb, label)
 		fb.SetValue(i)
 		fb.OnPress(_PortraitFilterPressed)
 
 	b_prev = win.GetControl(13)
-	b_prev.SetText("Prev")
+	DSTextFit.SetLabel(b_prev, "Prev")
 	b_prev.OnPress(PrevPortrait)
 
 	b_next = win.GetControl(14)
-	b_next.SetText("Next")
+	DSTextFit.SetLabel(b_next, "Next")
 	b_next.OnPress(NextPortrait)
 
 	win.GetControl(LBL + 3).SetText("Voice:")
 	b_voice = win.GetControl(15)
 	b_voice.OnPress(NextVoice)
 	b_play = win.GetControl(16)
-	b_play.SetText("Play")
+	DSTextFit.SetLabel(b_play, "Play")
 	b_play.OnPress(PlayVoiceSample)
 
 	ed = win.GetControl(30)
@@ -1363,7 +1363,7 @@ def _RedrawPortrait():
 
 	voices = P["voices"]
 	b_voice = win.GetControl(15)
-	b_voice.SetText(voices[P["voice"]] if voices else "-")
+	DSTextFit.SetLabel(b_voice, voices[P["voice"]] if voices else "-")
 	b_voice.SetState(IE_GUI_BUTTON_ENABLED if len(voices) > 1 else IE_GUI_BUTTON_DISABLED)
 	win.GetControl(16).SetState(IE_GUI_BUTTON_ENABLED if voices else IE_GUI_BUTTON_DISABLED)
 
