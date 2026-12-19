@@ -1,0 +1,27 @@
+{
+  "name": "range_creature_pair_dead",
+  "about": "A dead other side counts as far (task range-mirror-native-nto; range_creature_pair's dead-Wyvern case before): the lever handler D1RG1D11 tests InMyArea(\"DS260\") !StateCheck(\"DS260\",2048) NextTriggerObject(\"DS55\") Range(\"DS260\",27). The Castle Guard DS55 is moved next to the Wyvern DS260 as in range_creature_pair_near, set neutral again, and the Wyvern is killed, so pulling lever 2268 takes the far branch: the guard stays neutral (the near branch turns it hostile).",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [4000, 2700]
+  },
+  "watch": ["TU2268", "GF095"],
+  "covers_existing": "the dead-Wyvern case range_creature_pair tested on the mirror global; main's mirror build takes the same branch",
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"TU2268\",\"GLOBAL\",1)", "timeout": 10000},
+    {"expect": "Exists(\"DS55\")", "label": "Castle Guard DS55 is in the area"},
+    {"do": "ActionOverride(\"DS55\",JumpToPoint([4600.840]))", "who": 1, "time": 1000},
+    {"do": "Kill(\"DS260\")", "time": 1000},
+    {"until": "StateCheck(\"DS260\",2048)", "timeout": 5000},
+    {"expect": "StateCheck(\"DS260\",2048)", "label": "the Wyvern is dead next to the guard"},
+    {"jump": [3960, 1010]},
+    {"do": "ChangeEnemyAlly(\"DS55\",128)", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS55\",128)", "label": "the Castle Guard is neutral before the lever (D1RG1D01 turned the guards hostile on arrival)"},
+    {"click": [4005, 954]},
+    {"until": "Global(\"GF095\",\"GLOBAL\",1)", "timeout": 40000},
+    {"expect": "Global(\"GF095\",\"GLOBAL\",1)", "label": "the lever handler ran"},
+    {"wait": 1500},
+    {"expect": "!Allegiance(\"DS55\",255)", "label": "far branch: the Castle Guard stays neutral"}
+  ]
+}
