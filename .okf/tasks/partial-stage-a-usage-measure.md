@@ -3,7 +3,7 @@ type: task
 title: 'Measure worktree Stage A builds after partial-by-default'
 description: 'worktree-partial-stage-a made a worktree''s a/ab build only its task''s scenario regions. Count full vs partial Stage A builds per worktree and their time over a day of workers, against the 2026-12-17 numbers.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: worktree-partial-stage-a
 priority: 3
 wait_runs: 30
