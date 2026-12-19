@@ -609,7 +609,7 @@ class InitBuilder:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
 
-    def cut(self, key, addr, stack, env, path, actions, why):
+    def cut(self, key, addr, stack, env, path, actions, why, keep=()):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
@@ -630,6 +630,7 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -1150,6 +1151,12 @@ class InitBuilder:
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
+                    if self.tail:
+                        # a reply tail resumes at this case, with the switch's state: re-run from COMPARE, the
+                        # first cases took the whole budget again and the unit resumed at itself (S096's
+                        # GN070 switch: unit 13 -> 13 forever, so cases 2..10 and their removals never ran)
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget',
+                                        keep=(ck, 'cmp_at'))
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
