@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, itertools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir, exits
+import buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
 from translate.dlgportraits import default_pic
@@ -530,6 +530,7 @@ class InitBuilder:
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
+        env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
@@ -835,7 +836,8 @@ class InitBuilder:
         saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
         self.paths, self.side_ret = [], ret
         try:
-            self.run(tkey, gplir.addr_of(ins.args[0]), ret, dict(env), path, [])
+            start = gplir.addr_of(ins.args[0])
+            self.run(tkey, C.call_entry(t, start) if ins.name == 'CALL_GLOBAL' else start, ret, dict(env), path, [])
             rets = self.paths
         except _SideAbort:
             rets = None
@@ -934,7 +936,8 @@ class InitBuilder:
                     if not isinstance(v, int):
                         return False
                     t = ('GPL ', v)
-                succ = [(t, gplir.addr_of(ins.args[0]), stk + ((k, nx),))]
+                start = gplir.addr_of(ins.args[0])
+                succ = [(t, C.call_entry(v, start) if n == 'CALL_GLOBAL' else start, stk + ((k, nx),))]
             elif n in ('LOCAL_RET', 'END_FUNCTION'):
                 succ = [(*stk[-1], stk[:-1])] if stk else []
             elif n == 'EXIT_GPL':
@@ -1075,7 +1078,8 @@ class InitBuilder:
                     self.note(key, ins, 'computed global call', actions); addr = nxt; continue
                 if len(stack) >= MAX_CALLS:
                     self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
-                stack = stack + ((key, nxt),); key = ('GPL ', t); addr = gplir.addr_of(ins.args[0]); continue
+                stack = stack + ((key, nxt),); key = ('GPL ', t); addr = C.call_entry(t, gplir.addr_of(ins.args[0]))
+                continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     break
@@ -2253,6 +2257,13 @@ def scenery_ids(ctx, rid):
     return cache[rid] - set(ctx.creatures) - set(getattr(ctx, 'click_host', {}).values())
 
 
+def placed_cells(a, oid):
+    """DS cells (x, y) of the ETAB placements of object `oid` in area `a` (what GETXY returns for one)."""
+    if a is None or not hasattr(a, 'region'):
+        return []
+    return [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == oid]
+
+
 def object_boxes(a, scale, oid):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop)."""
     x0, y0, x1, y1 = a.crop
@@ -2817,7 +2828,9 @@ def translate_inits(ctx, regions, src_dir):
             made.append((d, k, entry))
     while True:
         actors |= creature_actors()
+        buildslots.phase('script-dialogs')    # build_times.py: the drain apart from the script jobs
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
+        buildslots.phase('scripts')
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
         if not pending:

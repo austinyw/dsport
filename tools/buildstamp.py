@@ -54,6 +54,7 @@ def in_top(path, inputs=None, suite_only=None):
 # under tools/ count, except these, which no build reads; the three .py ones are imported but do not shape the output
 # (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
+             'tools/partialstage.py',     # picks the regions of a partial Stage A, which its stamp names
              'tools/tracy/', 'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
@@ -168,12 +169,38 @@ def _import_files(node, base, exists):
     return out
 
 
+def scope_rules(text):
+    """The SCOPE_RULES as a buildstamp.py source `text` sets them, one AST read; a rule the text lacks or cannot
+    parse (None: no such file) takes the running code's value."""
+    import ast
+    rules = {n: globals()[n] for n in SCOPE_RULES}
+    try:
+        body = ast.parse(text).body if text is not None else []
+    except SyntaxError:
+        body = []
+    for node in body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for tgt in node.targets:
+            if isinstance(tgt, ast.Name) and tgt.id in rules:
+                try:
+                    val = ast.literal_eval(node.value)
+                except ValueError:
+                    continue
+                if isinstance(val, (tuple, list)) and all(isinstance(v, str) for v in val):
+                    rules[tgt.id] = tuple(val)
+    return rules
+
+
 def _tree_reader(tree, cwd):
+    """(exists, read, not_build) for the working tree (None) or git `tree`. not_build is the NOT_BUILD of that tree's
+    own buildstamp.py, so the module walk stops where the keyed tree says, whatever the running code's rules are: main's
+    finish and the branch's worktree then scope the same modules (receipt-walk-tree-not-build)."""
     if tree is None:
         return (lambda rel: os.path.isfile(os.path.join(paths.CHECKOUT, rel)),
-                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read())
+                lambda rel: open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read(), NOT_BUILD)
     files = _tree_files(tree, cwd or paths.CHECKOUT)
-    return files.__contains__, files.__getitem__
+    return files.__contains__, files.__getitem__, scope_rules(files.get('tools/buildstamp.py'))['NOT_BUILD']
 
 
 def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
@@ -182,14 +209,14 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
     import ast
-    exists, read = _tree_reader(tree, cwd)
+    exists, read, not_build = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
         if rel in seen:
             continue
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
@@ -208,7 +235,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     `selftest()` helpers, so Stage B-only compilers (plain/baf.py, check_anims.py, resolution.py, pregens.py) and
     the other game's Stage A modules are excluded (seed-gap-stage-a-only-modules)."""
     import ast
-    exists, read = _tree_reader(tree, cwd)
+    exists, read, not_build = _tree_reader(tree, cwd)
     fn_queue = []
     if lay is None or lay.name == 'ds1':
         fn_queue.append(('tools/build_game.py', ('extract',)))
@@ -218,7 +245,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
     while fn_queue:
         rel, start_fns = fn_queue.pop()
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
@@ -271,7 +298,7 @@ def stage_a_modules(lay=None, tree=None, cwd=None):
             continue
         whole.add(rel)                        # an entry script another module imports: all of it counts
         seen.add(rel)
-        if rel.startswith(NOT_BUILD):
+        if rel.startswith(not_build):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
@@ -550,8 +577,14 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
-def write_a(snap=None, lay=paths.DS1):
-    _write(lay.stamp_a, dict(snap or snapshot()))
+def write_a(snap=None, lay=paths.DS1, partial=None):
+    """partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
+    _write(lay.stamp_a, dict(snap or snapshot(), **({'partial': list(partial)} if partial is not None else {})))
+
+
+def partial_regions(lay=paths.DS1):
+    """The region ids of `lay`'s Stage A when it is partial, else None."""
+    return (_read(lay.stamp_a) or {}).get('partial')
 
 
 def write_b(snap=None, lay=paths.DS1):
@@ -565,10 +598,20 @@ def _diff(old, new):
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
-def stale(ignore_gui=False, lay=paths.DS1):
+def stale(ignore_gui=False, lay=paths.DS1, full=False):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
+    full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`.
     A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
+    s = _stale(ignore_gui, lay)
+    part = partial_regions(lay) if full else None
+    if part is not None and not (s and s['stage'] == 'ab'):
+        return {'stage': 'ab', 'why': f'Stage A is partial (regions {", ".join(f"{r:02X}" for r in part)}): '
+                                      'the gate needs the full Stage A (--full)'}
+    return s
+
+
+def _stale(ignore_gui, lay):
     if not os.path.exists(lay.src) and paths.IS_WORKTREE:
         import stageseed
         note = stageseed.ensure_seeded(lay)
@@ -633,6 +676,7 @@ def selftest():
                        ('tools/items.py', a), ('tools/translate/driver.py', a), ('tools/portrait_genders.txt', a),
                        ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
+                       ('tools/partialstage.py', {}),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
                        ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
