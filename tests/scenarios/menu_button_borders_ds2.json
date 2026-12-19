@@ -1,0 +1,36 @@
+{
+  "name": "menu_button_borders_ds2",
+  "game": "ds2",
+  "about": "DS2 copy of menu_button_borders. Every BTNHOR text button shows its whole gold frame (task ds-menu-option-box-borders; user report 2026-12-19 'the option boxes don't have bottom or right borders'): GemRB clips a button's BAM frame to the button, and the demo's BTNHOR is 279x50, so the 24-34 px high buttons lost the frame's right and bottom edges. The build (tools/btnfit.py) cuts BTNHOR to each CHU button size (BH<www><hh>) and DSButtonFit does it for script-made buttons. Shots: start_menu (stone buttons), chargen_hub (character creation), pause_menu (the Esc menu); the gold of the bottom and right edges is counted on the chargen hub's Class button and the pause menu's Resume button.",
+  "base_fails": {
+    "py: AssertionError: no fitted BTNHOR": "main builds no BH<www><hh> BAMs (tools/btnfit.py is new)",
+    "shot chargen_hub: pixels near [235, 175, 115]": "main's chargen buttons draw BTNHOR clipped: no gold on their right and bottom edges",
+    "shot pause_menu: pixels near [235, 175, 115]": "main's pause menu buttons draw BTNHOR clipped: no gold on their right and bottom edges"
+  },
+  "start": {
+    "area": "D2RG3B",
+    "pos": [4200, 2319]
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 600},
+    {"shot": "start_menu", "label": "the start menu's stone buttons"},
+    {"press": ["WIN_START", 5]},
+    {"press": ["WIN_CG_PARTY", 20]},
+    {"shot": "chargen_hub", "label": "character creation: the hub's BTNHOR buttons"},
+    {"py": "import DSCharGen\nDSCharGen.HubBackPressed()", "time": 300},
+    {"py": "import DSCharGen\nDSCharGen.PartyBackPressed()", "time": 300},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 1500},
+    {"key": "esc", "time": 1000},
+    {"py": "import DSPauseMenu\nfrom ie_restype import RES_BAM\nassert DSPauseMenu.IsOpen(), 'menu not open'\nassert GemRB.HasResource('BH15624', RES_BAM), 'no fitted BTNHOR'", "time": 200},
+    {"shot": "pause_menu", "label": "the Esc menu's BTNHOR buttons"},
+    {"shot_pixels": "chargen_hub", "rgb": [235, 175, 115], "tol": 25, "rect": [524, 160, 1, 28], "min": 20},
+    {"shot_pixels": "chargen_hub", "rgb": [235, 175, 115], "tol": 25, "rect": [340, 188, 180, 1], "min": 40},
+    {"shot_pixels": "pause_menu", "rgb": [235, 175, 115], "tol": 25, "rect": [713, 343, 1, 17], "min": 12},
+    {"shot_pixels": "pause_menu", "rgb": [235, 175, 115], "tol": 25, "rect": [600, 361, 110, 1], "min": 20}
+  ]
+}
