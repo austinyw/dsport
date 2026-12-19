@@ -3,12 +3,12 @@ type: task
 title: 'Rendered sprites: trial blender-kiln as the image-to-model route'
 description: 'Use blender-kiln to build the thri-kreen and one gear item from images, feed the results through render_sprites.py, and compare them with the current scripted figures at game size.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/sprite3d-kiln-install.md]
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender]
+tags: [art, sprites, blender, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-08T13:00:00Z
@@ -37,3 +37,6 @@ The shots and cost notes exist, and a short `needs-user` task asks the user whet
 ## Blocked (worker, 2026-12-11)
 - An unattended worker claimed this task, but the tools it needs are still off: `claude plugin list` shows `blender-kiln@blender-kiln` 3.0.0 `Status: ✘ disabled`, and `claude mcp list` has no `blender` server. No work was started.
 - **User:** to run this trial, turn both back on (`claude plugin enable blender-kiln@blender-kiln`, `claude mcp add blender -s user -- uvx mcp-for-blender`), restart Claude, then set `task_state: open` and run it in an interactive session (the plugin costs every request, so you may prefer not to leave it on for unattended workers). Or leave it parked while the tools stay off.
+
+## Tools back on (user, 2026-12-18)
+`claude plugin list`: blender-kiln 3.0.0 enabled; `claude mcp list`: `plugin:blender-kiln:kiln-studio` and `blender` (`uvx mcp-for-blender`) both Connected. kiln-studio runs `python3`, which was the Microsoft Store stub; `python3.exe` is now a copy of Python 3.13 in `%LOCALAPPDATA%\Programs\Python\Python313`. Open again, tagged `needs-quiet` (interactive session with Blender open, as the Blocked note says).
