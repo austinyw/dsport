@@ -230,6 +230,7 @@ class InitBuilder:
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
+        self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         if gname is not None:
@@ -311,6 +312,7 @@ class InitBuilder:
         self.ctx.owner = self.owner
         if self.host in C.REGION_HOSTS:           # runs only in its own region: gname[4] (region) known
             C.GNAME_STATIC[C.REG_REGION] = self.rid
+        self.tail = False
         try:
             if stop is None:
                 return self.build_units(('GPL ', chunk), off)
@@ -318,7 +320,7 @@ class InitBuilder:
                 # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
                 # handler's end, returning through the dialog's GPL calls; no stop address
                 self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
-                stop = -1
+                stop, self.tail = -1, True
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
@@ -615,9 +617,12 @@ class InitBuilder:
             raise _SideAbort
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
-        # carried lnum counters split one handler's resume points 28 -> 165
+        # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
+        # cuts come from the branch budget, not a loop, and its end uses them (the caravan's TELEPORT(32766,
+        # lnum[5], lnum[6], lnum[7]) after 13 cuts; MAX_LOCAL_VARIANTS still bounds the split)
+        kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
-            (k, v) for k, v in env.items() if self.is_local(k) and k[0] == 'lflag' and type(v) is int))
+            (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
         if locs and (key, addr, stack, locs) not in self.resume_ids and \
                 sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
             locs = ()
