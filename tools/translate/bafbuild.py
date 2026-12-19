@@ -232,6 +232,8 @@ class InitBuilder:
         self.max_depth = MAX_DEPTH
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
+        self.todo_w = set()      # var keys TODO code writes (taint); core._vars_cmp leaves tests of them TODO
+        self.cmp_vars = set()    # var keys core._vars_cmp was asked about (build_units re-walks on a late taint)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
         self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
         self.joins = frozenset() # pick_joins: (key, addr, stack) points where a walk cuts so the tail is one unit
@@ -268,7 +270,26 @@ class InitBuilder:
             return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
+            self.taint_writes(key, ins.addr + ins.size, gplir.addr_of(ins.args[0]))
             return ('const', False)
+
+    def taint(self, e, cid):
+        e = C.unwrap(e)
+        if e[0] == 'var' and e[1] != 'gname':
+            self.todo_w.add(C.var_key(e, cid))
+
+    def taint_writes(self, key, start, end):
+        """The variables a skipped TODO body [start, end) writes (SET, INC/DEC; not inside its calls): their
+        globals miss those writes, so core._vars_cmp must not compare them (DS1 GPL 14@0x0573's party count)."""
+        ch, cid = self.chunk(key), self.cid(key)
+        k = ch.index(start)
+        if k is None:
+            return
+        for ins in ch.ins[k:]:
+            if ins.addr >= end:
+                break
+            if (ins.name == 'SET' or ins.name in INCDEC) and ins.args:
+                self.taint(ins.args[0], cid)
 
     @staticmethod
     def refine(e, env, cid, truth):
@@ -408,7 +429,14 @@ class InitBuilder:
         an object register, a computed TELEPORT). It costs the paths through it one tick."""
         ntodo, nmoves = len(self.todo), len(self.moves)
         snap = self.ctx_snapshot()
+        seen = set(self.todo_w)
         units = self.walk_units(key, addr, first)
+        while self.cmp_vars & (self.todo_w - seen):
+            # a two-variable test was translated before the walk met TODO code writing one of its variables:
+            # walk again knowing it (the taint only grows, so this ends)
+            seen = set(self.todo_w)
+            del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
+            units = self.walk_units(key, addr, first)
         if not self.side_ifs or sum(len(ps) for _, ps in units) < 32:
             return units
         est = sum(bcs_estimate(ps) for _, ps in units)
@@ -533,6 +561,7 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_nto         # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        env0['_todo_w'], env0['_cmp_vars'] = self.todo_w, self.cmp_vars   # shared by every copy (core._vars_cmp)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -1111,6 +1140,7 @@ class InitBuilder:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
                 except C.Untranslatable as ex:
                     self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    self.taint_writes(key, nxt, nxt_case)
                     env[ck] = (cexpr, False, True)
                     addr = nxt_case; continue
                 if f[0] == 'const':
@@ -1436,6 +1466,7 @@ class InitBuilder:
                 self.note(key, ins, r[1], actions)
             return
         self.note(key, ins, 'assignment not expressible', actions)
+        self.taint(tgt, cid)
 
 
 def bcs_estimate(paths):
