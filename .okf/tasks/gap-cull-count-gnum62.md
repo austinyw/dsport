@@ -3,7 +3,8 @@ type: task
 title: 'DS1 translation gap: the cull loop count gnum[62] (GPL 74@0x016a) and its subtractions'
 description: 'GPL 74@0x016a teleports every copy of object gnum[4] off the map and counts them in gnum[62]; the count stays OPAQUE, so GPL 114@0x0a76 `gnum[62] != 0` is assumed true and 11 `WORD-=(gnum[95|85], gnum[62])` sites are not expressible.'
 status: draft
-task_state: open
+task_state: done
+verify: [cull_count_no_respawn]
 parent: gap-cond-gnum-leftovers
 priority: 4
 size: M
@@ -28,3 +29,6 @@ GPL 74@0x016a: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname
 
 ## Why
 G1200001 always sets gflag[429], so 114's handler respawns object 156 even when none was culled.
+
+## Result
+**Result (2026-12-18):** done. The loop is not run anywhere in the port: its `lnum[0] = RANGE(gname[5], NUMTONAME(gnum[4]))` was never expressible, so every dialog call / script unit (DS7, DS1139, DS1140, DS1149, DS1150, DS1161, DS1162, D1RG1E, D1RG1E0C) skipped the body and culled nothing. Presence cases (`InMyArea("DS156")`) without a cull would respawn three slimes next to the ones still standing, so the call is now an explicit no-op (`core.NOOP_ROUTINES`): gnum[62] keeps its static 0, `gnum[62] != 0` folds to false and the 11 subtractions become `-= 0`. Real cull filed as [ds1-cull-loop-runtime](/tasks/ds1-cull-loop-runtime.md) (proposed). `todo_summary.py ds1`: 945 -> 906 sites (assumed true 194 -> 193, bodies skipped 221 -> 218, arithmetic not expressible 12 -> 7, assignment not expressible 282 -> 252); no gnum[62] site of GPL 74/114/193/195 left (3 GPL 157/159 SEARCH sites remain, another group). Player-visible: after agreeing to help the Warren Chief, the temple respawn no longer clones three extra Tyrian Slimes on top of the three placed ones; scenario `cull_count_no_respawn` (expect `GN085 = 2`: the handler's last CLONE batch was the two Tari, main's 3 = three slimes; proven: main FAIL, branch PASS).
