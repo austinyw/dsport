@@ -601,14 +601,34 @@ def _diff(old, new):
 def stale(ignore_gui=False, lay=paths.DS1, full=False):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
-    full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`.
+    full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`, unless the full
+    Stage A it replaced was kept and is still current: then that is restored here and only `b` is asked for.
     A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
     s = _stale(ignore_gui, lay)
     part = partial_regions(lay) if full else None
     if part is not None and not (s and s['stage'] == 'ab'):
+        import partialstage                     # the full Stage A an iteration partial kept aside, when still current
+        if partialstage.restore_full(lay):      # (partial-after-gate-rebuilds-full): only Stage B is left
+            return _stale(ignore_gui, lay)
         return {'stage': 'ab', 'why': f'Stage A is partial (regions {", ".join(f"{r:02X}" for r in part)}): '
                                       'the gate needs the full Stage A (--full)'}
     return s
+
+
+def a_stale(a, lay=paths.DS1, cur=None):
+    """Why the Stage A stamped `a` no longer matches this checkout's sources, or None. Also judges a full Stage A
+    kept aside while a partial one is in place (partialstage.keep_full)."""
+    cur = current() if cur is None else cur
+    da = changed(a['files'], cur, lay, 'a')
+    seeded = seeded_own(a, cur, da, lay) if da else None
+    if seeded and seeded[1]:
+        return (f'the branch changed Stage A inputs since its fork ({seeded[0][:8]}; Stage A '
+                f'seeded from main\'s {a["commit"]}): {_few(seeded[1])}')
+    if da and not seeded:
+        return f'Stage A inputs changed since Stage A ({a["commit"]}): {_few(da)}'
+    if a.get('demo') is not None and a['demo'] != demo_inputs():
+        return f'GemRB demo files Stage A read differ in {paths.GEMRB} (Stage A used {a.get("gemrb")})'
+    return None
 
 
 def _stale(ignore_gui, lay):
@@ -623,20 +643,15 @@ def _stale(ignore_gui, lay):
     a = _read(lay.stamp_a)
     if not a:
         return {'stage': 'ab', 'why': 'Stage A output has no stamp (built before buildstamp.py)'}
-    da = changed(a['files'], cur, lay, 'a')
-    seeded = seeded_own(a, cur, da, lay) if da else None
-    if seeded and seeded[1]:
-        return {'stage': 'ab', 'why': f'the branch changed Stage A inputs since its fork ({seeded[0][:8]}; Stage A '
-                                      f'seeded from main\'s {a["commit"]}): {_few(seeded[1])}'}
-    if da and not seeded:
-        return {'stage': 'ab', 'why': f'Stage A inputs changed since Stage A ({a["commit"]}): {_few(da)}'}
-    if a.get('demo') is not None and a['demo'] != demo_inputs():
-        return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '
-                                      f'(Stage A used {a.get("gemrb")})'}
+    why = a_stale(a, lay, cur)
+    if why:
+        return {'stage': 'ab', 'why': why}
     b = _read(lay.stamp_b)
     if not b:
         return {'stage': 'b', 'why': f'no game stamp {lay.stamp_b} (built before buildstamp.py, or never built)'}
-    if (b.get('a') or {}).get('files') != a['files']:
+    # partial too: a full Stage A kept aside and restored (partialstage.restore_full) has the same files as the
+    # partial one the game was compiled from
+    if (b.get('a') or {}).get('files') != a['files'] or (b.get('a') or {}).get('partial') != a.get('partial'):
         return {'stage': 'b', 'why': 'Stage A was rerun after the game was compiled'}
     if b.get('gemrb') and os.path.normcase(b['gemrb']) != os.path.normcase(paths.GEMRB):
         return {'stage': 'b', 'why': f'built for GemRB {b["gemrb"]}, $DS_GEMRB is now {paths.GEMRB}'}
