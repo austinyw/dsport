@@ -31,7 +31,7 @@ import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1im
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
-from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, swap_dir, translate_game
+from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -271,6 +271,9 @@ def extract(regions=None):
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
     # journal.DS2_ENTRIES (DS2's main quest); DS2's sounds and portraits
     # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
+    if START_REGION in areas:                               # no walk-in exit region at the start slots (bafbuild)
+        sa = areas[START_REGION]
+        sa.arrivals = start_slots(sa.sr, *rgn2area.to_area(sa, *START_PX))
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
