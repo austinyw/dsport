@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: build the walk-in trigger'
 description: 'After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games.'
 status: draft
-task_state: open
+task_state: done
 parent: ds-exit-walk-in-trigger
 priority: 4
 size: M
@@ -66,3 +66,5 @@ Reasons: Two small fixes are needed. First, remove (or replace with a check that
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds four new scenario files; no existing scenario's expect, wait or timeout changed.
 - check-todo-delta: fail - This branch changes the translator tools/translate/bafbuild.py, including its TODO accounting (walk-in scripts skip h.todo), but the task records no TODO-site delta; my `todo_summary.py ds1 ds2` run shows 906/3511 sites on the branch and 906/3511 in main's work/, so the delta is 0 but is not written down.
 - check-followups: pass - The filed tasks exit-walk-in-arrival, harness-click-d2rg32-exit and rect-checks-in-area-scripts cover arrival inside a box (listed only as a risk), a harness click oddity and rectangle checks in area scripts; none of them is a line of this task's Done-when.
+
+Fixed (agent, 2026-12-18): removed the `BitCheck("GN084","GLOBAL",1)` expect from ds2_exit_walk_in_gate_open.json (the S137850D dialog and the D2RG3B expect still observe the behavior; rerun PASS, 20s). TODO-site delta (`todo_summary.py ds1 ds2` on this branch's work/ vs `--main`): DS1 906 -> 906, DS2 3511 -> 3511, delta 0 (the walk-in scripts reuse handlers already counted for the travel regions, so they add no new sites).
