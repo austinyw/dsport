@@ -95,7 +95,12 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  # it is in instant.ids, so a dialog's portrait switch (plain/dsrc.portrait_action) runs before the
                  # next page shows, while ApplySpellRES stays a queued action everywhere. GemRB looks a name up
                  # from the end of the table, so "ApplySpell(" finds this line.
-                 414: 'ApplySpell(S:RES*,O:Target*)'}
+                 414: 'ApplySpell(S:RES*,O:Target*)',
+                 # GemRB SetRegularNameStrRef (IWD2; Actions.cpp SetRegularName): the short name, which GemRB
+                 # prints before a dialog line while TalkCount is 0 (Actor::GetDefaultName); 288 SetName sets the
+                 # long one. Both are in instant.ids: a dialog page whose face is not its owner's gets that face's
+                 # name, or none (translate/dlgportraits.py, task dialog-second-speaker-name)
+                 415: 'SetRegularNameStrRef(O:Object*,I:STRREF*)'}
 
 
 def triggers():
