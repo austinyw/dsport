@@ -6,14 +6,15 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 947e7276: **906** untranslated GPL sites (no change since e6eec993); 193 conditions assumed true, 218 bodies skipped. Biggest: assignment not expressible 252, condition: lnum[N] holds a value the engine computed 100, condition: comparison (...) 59.
+* **DS1** at a721c4fc: **906** untranslated GPL sites (no change since 947e7276); 193 conditions assumed true, 218 bodies skipped. Biggest: assignment not expressible 252, condition: lnum[N] holds a value the engine computed 100, condition: comparison (...) 59.
 * **DS2** at 1a6631b9: **3511** untranslated GPL sites (no change since becccdd9); 711 conditions assumed true, 665 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 414.
-* **Progress**: 1675 of 1930 tasks done (+5 done, +26 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1675 of 1931 tasks done (+5 done, +27 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Dialogs: write each distinct script-started dialog once and point every caller at it](dialog-dedupe-output.md) - DS1 writes 434 MB (43%) of its 1,004 MB of dialogs as exact copies of other dialogs (the ten 56-57 MB S125… files are 3 distinct dialogs); collapse identical output after translation so each is compiled and shipped once. (P1, M)
 * [Dialogs: trial running a reply's branching GPL in a script instead of one transition per branch combination](dialog-reply-branch-script-trial.md) - A one-line yes/no prompt (DS2 caravan from Tyr) becomes 3,425 transitions and 11 MB because a dialog reply cannot branch; try a reply that sets one variable and a script that runs the branches as independent blocks, on four prompts, and report size, time and behaviour. (P1, M)
+* [Linux: the install fails at pregens opening CLASSES.2DA (file names are case-sensitive)](linux-build-file-case.md) - On Linux the DS1 install got through Stage A and then stopped: "No such file or directory: .../build/ds1/override/CLASSES.2DA". rules.write writes classes.2da, pregens.Rules opens CLASSES.2DA; Windows ignores the case, Linux does not. Fix it and find every other case mismatch by building both games on a case-sensitive file system. (P1, M)
 * [Menus: option boxes miss their bottom and right borders](ds-menu-option-box-borders.md) - The rectangular option boxes in the DS2 menus have no bottom or right border. (P2, S)
 * [Menus: option box text not centred; long labels wrap and are cut off](ds-menu-option-text-fit.md) - Option box labels are off-centre, and a label long enough to wrap is cut off; in character creation, a multiclass choice gains a ">" after it is picked, which makes it overflow. (P2, S)
 * [Menus: drop the small triangle beside the option boxes](ds-menu-option-triangle.md) - Every DS2 menu option box has a little triangle next to it, which looks extra. (P2, S)
