@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 6
 size: L
-depends_on: []
+depends_on: [/tasks/sprite3d-game-view-preview.md, /tasks/sprite3d-thrikreen-silhouette.md, /tasks/sprite3d-thrikreen-sheet-projection.md]
 touches: []
 verify_none: art tooling, models and review renders only; no build input changes until a model is called final
 tags: [art, sprites, blender, needs-quiet]
@@ -25,8 +25,11 @@ generated:
 - **Views**: cut each sheet into its four views (Front, 3/4, Left Profile, Back). The trellis run found front + left + back works and a mirrored right adds limbs; confirm on props, which are often symmetric.
 - **Mesh**: Pixal3D multi-view (the trellis run's `mesh.py` in `work/review/sprite3d-image-to-mesh-trellis-run/`), local only; not blender-kiln for figures (user, 2026-12-18, [sprite3d-kiln-route-choice](/tasks/sprite3d-kiln-route-choice.md)); decimate to a face budget per kind; origin at the feet or base.
 - **Scale**: size from the DS sprite (its height in px at the figures' 60 px/m, `art/style.json`), so models stand at game size.
-- **Texture**: keep the baked texture from the sheet, or re-project the sheet's views; check the colours against the sheet (the pilots came out browner).
+- **Texture (painting)**: the sheet's views projected onto the mesh by the method [sprite3d-thrikreen-sheet-projection](/tasks/sprite3d-thrikreen-sheet-projection.md) builds on the thri-kreen (keep Pixal3D's baked texture only where that projection does worse); check the colours against the sheet (the pilots came out browner).
 - **Figures**: rig walking figures to the `render_sprites.py` FIGURES bones (`mesh_to_figure.py`), with what sprite3d-thrikreen-mesh-rig learns about bones at a mesh's own joints. Static models (props, seated or posed people, statues) are not rigged.
+- **Outline check**: every rendered figure through `tools/silhouette_check.py` ([sprite3d-thrikreen-silhouette](/tasks/sprite3d-thrikreen-silhouette.md)): head visible and limbs separate in all 8 directions from the game camera; a model that fails is reshaped or listed.
+- **Review**: in the game view (`sprite3d.py preview`, [sprite3d-game-view-preview](/tasks/sprite3d-game-view-preview.md)), not raw frames; with the shared lighting and surface settings ([sprite3d-light-shadow](/tasks/sprite3d-light-shadow.md), [sprite3d-seams-noise](/tasks/sprite3d-seams-noise.md)) once they land.
+- **Per sheet, in this order (user, 2026-12-19)**: (1) cut the views and set the scale, (2) mesh, (3) rig (walking figures), (4) paint by projection, (5) outline check, (6) game-view review sheet. The runner does all six for one sheet in one command and writes a per-sheet status line the batch tasks tick.
 - **Output**: where models and review renders live (`art/models/`? committed or gitignored), and their names (the sheet's stem).
 - **Runner**: `tools/sheet_to_model.py` (or similar) that takes a list of sheet tasks, skips models already made, and writes a review render per model next to its DS sprite at the sprite camera.
 

@@ -23,6 +23,7 @@ generated:
 - Ground and walls from the iso layout as clean shapes: wall runs snapped straight, slopes as simple planes, ground surfaces as textured materials (not DS tile pixels).
 - Props: sprite3d models placed at DS object positions (projected); ground features from [area-scene-feature-inventory](/tasks/area-scene-feature-inventory.md).
 - Lighting rig matching BG2: one sun plus ambient light outdoors, lamp pools indoors; same camera as IE areas (check the IE projection angle against the exports).
+- **Same look as the sprites (user, 2026-12-19)**: figures and gear are rendered separately and drawn over the backgrounds, so they must match. Use the sprite renders' lighting and surface settings ([sprite3d-light-shadow](/tasks/sprite3d-light-shadow.md): key from DS1's upper left, fill, rim, ambient occlusion, cast shadows; [sprite3d-seams-noise](/tasks/sprite3d-seams-noise.md): cavity seams, bump and surface noise) from one shared definition both pipelines import, not a copy; props from the sheet batches get the same material settings. Whichever task lands first creates the shared definition. Check with a sprite frame composited over a rendered area: light direction, contrast and shadow darkness the same.
 - Output: the area background (WED/TIS or what GemRB needs), night version, light map; a runner script per area, timings recorded.
 - Reference: [IE area art](/reference/ie-area-art.md) (AR0017 interior, AR0046 exterior). Needs Blender (and ComfyUI for models), so it is needs-quiet.
 

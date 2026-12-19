@@ -46,3 +46,5 @@ Answers become tasks (or none); a "yes" to 1 or 3 means render_sprites.py takes 
 4. **AI route**: no; image-to-3D stays local only (no TRELLIS.2 Space, no upload of the sheets).
 5. **Plugin**: blender-kiln and the Blender MCP server stay on for the gear task (2), then off.
 
+
+**Exception (user, 2026-12-19):** kiln 2, the sheet-built thri-kreen, is kept as the game's thri-kreen after comparing with BG2 sprites at game size (surface smoothness matters less there than lighting, texture and silhouette): [sprite3d-thrikreen-kiln2-adopt](/tasks/sprite3d-thrikreen-kiln2-adopt.md). Answer 1 otherwise stands: no new kiln figures.
