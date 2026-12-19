@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at e6eec993: **906** untranslated GPL sites (no change since becccdd9); 193 conditions assumed true, 218 bodies skipped. Biggest: assignment not expressible 252, condition: lnum[N] holds a value the engine computed 100, condition: comparison (...) 59.
 * **DS2** at 1a6631b9: **3511** untranslated GPL sites (no change since becccdd9); 711 conditions assumed true, 665 bodies skipped. Biggest: assignment not expressible 950, condition: comparison (...) 433, condition: lnum[N] holds a value the engine computed 414.
-* **Progress**: 1672 of 1914 tasks done (+2 done, +10 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 1673 of 1915 tasks done (+3 done, +11 filed since 2026-12-18); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -23,7 +23,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Partial Stage A: translate its regions' scripts as the full build does](partial-stage-a-scripts.md) - Since partial-stage-a-cross-region a partial region's area (yaml, art) equals the full build's, but its scripts (<AREA>.baf, <AREA><nn>.baf) still differ: dialog calls that other regions' dialogs host in it are missing, and creatures that other regions CLONE are known from the start instead of in translation order. Make them match, or decide the difference is harmless. (P3, M)
 * [Measure worktree Stage A builds after partial-by-default](partial-stage-a-usage-measure.md) - worktree-partial-stage-a made a worktree's a/ab build only its task's scenario regions. Count full vs partial Stage A builds per worktree and their time over a day of workers, against the 2026-12-17 numbers. (P3, S)
 * [session.py --selftest fails four overlap checks inside a worker](session-selftest-worker-env.md) - With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it. (P3, XS)
-* [Stage B times a day after it stopped taking a pool slot](stage-b-times-after-a-day.md) - Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve. (P3, S)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L)
 * [DS1: translate the cull loop GPL 74@0x016a (remove every copy of object gnum[4])](ds1-cull-loop-runtime.md) - GPL 74@0x016a teleports every copy of object gnum[4] to region 255 and counts them in gnum[62]. The port runs it as nothing (core.NOOP_ROUTINES), so scene-clearing culls in GPL 114/191/193-200 never happen. (P4, M)
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
@@ -181,6 +180,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [Harness: a ground click below the D2RG32 gate runs the exit](harness-click-d2rg32-exit.md) - Find why a harness ground click from below D2RG32's south gate runs the travel region Exit1's script (an exit click) on main's game, and whether a player's click does the same. (P4, S, from ds-exit-walk-in-build)
+
+### workflow
+* [Stage B with its 8 GB reserve: times and memory a day later](stage-b-reserve-8-check.md) - A day after stage-b-times-after-a-day merged STAGE_B_RESERVE_GB = 8: check Stage B worker counts and medians in build_times.py, and that no low-memory event (2004) or 0xC0000409 harness crash came with it; raise the reserve back if one did. (P3, S, from stage-b-times-after-a-day)
 
 ### other
 * [Re-measure free commit for a third build pool slot](build-pool-third-slot.md) - Once every worker runs with OPENBLAS_NUM_THREADS=1, re-measure free commit under normal load and decide whether DS_POOL_SLOTS defaults to 3. (P3, S, from build-worker-memory-shrink)
@@ -603,6 +605,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Skill checks: source the REQUEST 3 DC and fix class-bit equality](skill-check-semantics.md) - The REQUEST 3 DC formula (35 - 2 * situation) and the STAT_ROLL/BITSNOOP register-keeping claims in core.py have no cited source, and `.71.17 == mask` (pure single class) is translated as "any member has that class". (P3, M)
 * [Flag gate fails that come from a seeded Stage A older than the fork](stage-a-seed-gap-fail-hint.md) - When a seeded worktree's gate fails a scenario that a merge between the seed's Stage A commit and the fork changed together with a Stage A input, say so (or rebuild ab and rerun) instead of reporting a regression. (P3, S)
 * [Check the Stage A seed share after a day of workers](stage-a-seed-share-check.md) - After stage-a-last-good-seed merges, count SEEDED lines in work/worker-logs against tasks that change no Stage A input, and look for false fails from an older seeded Stage A. (P3, S)
+* [Stage B times a day after it stopped taking a pool slot](stage-b-times-after-a-day.md) - Check build_times.py a day after stage-b-no-pool-slot merged: Stage B pool-wait near 0, median under 60 s (DS1) / 40 s (DS2). If commit memory often forces it serial, decide whether Stage B may book less than the 16 GB reserve. (P3, S)
 * [Put requests.toml in the build stamp](stamp-requests-toml.md) - translate/actions.py reads the git-ignored ref/opends requests.toml at import, but no build stamp records it, so two checkouts can write different TODO texts and both read as fresh. (P3, S)
 * [Show the start menu in the play cfg](start-menu-skipintro.md) - The build cfg sets SkipIntroVideos=1, and Start.py then skips the start menu and starts a new game; players never see the menu or LOAD SAVED GAME. (P3, S)
 * [session.py start: while every build-pool slot is held, prefer a ready task that needs no build](start-prefer-no-build-when-slots-busy.md) - A worker that claims a build task while both build-pool slots are held queues behind them; with a no-build task (docs, tools outside the build, art) it works at once. P1-P2 tasks are never skipped. (P3, S)
