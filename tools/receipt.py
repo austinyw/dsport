@@ -672,6 +672,50 @@ def task_verify(text):
     return [n for n in names if n], (none.group(1).strip() if none else None)
 
 
+def task_neutral(text):
+    """(paths, reason or None) of a task file's `output_neutral: [tools/a.py, ...]` and `output_neutral_why: <reason>`
+    (gate-output-neutral): build modules the branch changes in a way that cannot alter any game's output (a code path
+    that is off by default, logging, a new option), so they ask for no gate receipt."""
+    m = re.search(r'^output_neutral:[ \t]*\[(.*?)\][ \t]*$', text, re.M)
+    names = [s.strip().strip('\'"') for s in m.group(1).split(',')] if m else []
+    why = re.search(r'^output_neutral_why:[ \t]*(\S.*)$', text, re.M)
+    return [n for n in names if n], (why.group(1).strip().strip('\'"') if why else None)
+
+
+def neutral_paths(rev, slug, cwd):
+    """(paths the gate may leave out, problems) of task `slug`'s output_neutral declaration at `rev`. Only tools/*.py
+    modules qualify: never a run tool (it changes how the games are tested), game data, GUIScripts or a test. A
+    declaration without output_neutral_why frees nothing."""
+    import buildstamp
+    if not slug:
+        return set(), []
+    try:
+        text = _git('show', f'{rev}:.okf/tasks/{slug}.md', cwd=cwd)
+    except RuntimeError:
+        return set(), []
+    names, why = task_neutral(text)
+    if not names:
+        return set(), []
+    if not why:
+        return set(), [f'task {slug} has `output_neutral:` but no `output_neutral_why: <why the output cannot change>`: '
+                       f'add it and commit, or drop the declaration']
+    run_tools = tree_rules(rev, cwd)['RUN_TOOLS']
+    ok, problems = set(), []
+    for n in names:
+        if n.startswith('tools/') and n.endswith('.py') and not n.startswith(run_tools):
+            ok.add(n)
+        else:
+            problems.append(f'output_neutral: {n} cannot be declared output-neutral (only tools/*.py build modules, '
+                            f'never a run tool, game data or a test): drop it from the list and gate the game')
+    return ok, problems
+
+
+def neutral_note(slug, freed, paths_, why):
+    """The note check() gives when a declaration spared games a receipt; finish logs it to work/neutral.log."""
+    return (f'output-neutral: no {", ".join(freed)} receipt needed for {", ".join(sorted(paths_))} ({why}); '
+            f'main\'s post-merge build and baseline check it')
+
+
 def _scenario_game(rev, path, cwd):
     try:
         return json.loads(_git('show', f'{rev}:{path}', cwd=cwd)).get('game', 'ds1')
@@ -679,16 +723,17 @@ def _scenario_game(rev, path, cwd):
         return None
 
 
-def touched_games(base, rev, games, cwd=paths.MAIN):
+def touched_games(base, rev, games, cwd=paths.MAIN, neutral=()):
     """Which of `games` (names) the diff base...rev asks a receipt for: those each in-scope path reaches. A scenario
     file (tests/scenarios/ or the out-of-suite tests/repro/) reaches its own game, a build input the games proven to
     read it (buildstamp.path_games), any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch.
     Judged with the modules and scope rules of both sides: a module or run tool the branch adds or drops, or a folder
     it adds to INPUTS, asks for a receipt (gate-lib-runner-run-tools), and a rule it narrows does not free its own
-    changes. Renames count as a delete plus an add, so a file moved out of scope still counts."""
+    changes. Renames count as a delete plus an add, so a file moved out of scope still counts. `neutral`: paths the
+    task declared output-neutral (neutral_paths), left out."""
     import buildstamp
     fork = _git('merge-base', base, rev, cwd=cwd).strip()
-    files = _git('diff', '--name-only', '--no-renames', fork, rev, cwd=cwd).splitlines()
+    files = [f for f in _git('diff', '--name-only', '--no-renames', fork, rev, cwd=cwd).splitlines() if f not in neutral]
     sides = []
     for tree in (base, fork, rev):
         gmods = buildstamp.game_modules(_git('rev-parse', tree, cwd=cwd).strip(), cwd)
@@ -741,10 +786,18 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
     receipt must pass. `baselines` and `history` are ignored (kept in signature for compatibility): the full suite runs
     once on main's post-merge baseline."""
     harness_cmd = harness_cmd or (lambda g: f'tools/harness.py --gate {slug}' + ('' if g == 'ds1' else ' --' + g))
-    need = touched_games(base, rev, games, cwd)
+    neutral, problems = neutral_paths(rev, slug, cwd)
+    need = touched_games(base, rev, games, cwd, neutral)
+    notes = []
+    if neutral:
+        freed = [g for g in touched_games(base, rev, games, cwd) if g not in need]
+        if freed:
+            notes.append(neutral_note(slug, freed, neutral, task_neutral(_git('show', f'{rev}:.okf/tasks/{slug}.md',
+                                                                               cwd=cwd))[1]))
     if not need:
-        return [], ['no suite receipt needed: the branch changes no build input, test or run tool']
-    problems, notes, results, keys = [], [], {}, {}
+        return problems, notes + ['no suite receipt needed: the branch changes no build input, test or run tool'
+                                  + (' besides its output-neutral modules' if neutral else '')]
+    results, keys = {}, {}
     free = [g for g in games if g not in need]
     if free:
         notes.append(f'no {", ".join(free)} receipt needed: no changed file reaches that game')
@@ -905,7 +958,7 @@ def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None)
         return {'lines': n}, [f'diff: changes.diff ({n} lines, `git diff {base}...{rev}`)']
 
     def builds():
-        need, ids, lines = touched_games(base, rev, games, cwd), {}, []
+        need, ids, lines = touched_games(base, rev, games, cwd, neutral_paths(rev, slug, cwd)[0]), {}, []
         for g in games:
             b = ids[g] = build_identity(g, base, rev, out, cwd)
             if b['state'] == 'none':
@@ -1352,6 +1405,22 @@ def selftest():
            has='verify_none', main=sbase)
     vnone = _commit(nov, {verified: task('verify_none: tooling only\n')}, cwd)
     expect('verify_none accepted', vnone, True, dict(good, key=key(vnone, cwd)), main=sbase)
+    # gate-output-neutral: a build module declared output-neutral asks for no receipt; the declaration needs a
+    # reason, covers tools/*.py build modules only, and frees nothing else the branch changes
+    neut = _commit(nov, {verified: task(f'verify_none: tooling\noutput_neutral: [{translator}]\n'
+                                        'output_neutral_why: an option that is off by default\n')}, cwd)
+    expect('an output-neutral module merges without a receipt', neut, True, main=sbase,
+           has='output-neutral: no ds1 receipt needed')
+    nowhy = _commit(nov, {verified: task(f'verify_none: tooling\noutput_neutral: [{translator}]\n')}, cwd)
+    expect('output_neutral without a reason is refused', nowhy, False, main=sbase, has='output_neutral_why')
+    runtool = _commit(nov, {'tools/harness.py': _git('show', 'HEAD:tools/harness.py', cwd=cwd) + '\n# x\n',
+                            verified: task('verify_none: tooling\noutput_neutral: [tools/harness.py]\n'
+                                           'output_neutral_why: x\n')}, cwd)
+    expect('a run tool cannot be declared output-neutral', runtool, False, main=sbase,
+           has='tools/harness.py cannot be declared')
+    gui = _commit(neut, {'gemrb/GUIScripts/darksun/receipt_selftest.py': '# x\n'}, cwd)
+    expect('a declaration frees only its own modules (a GUIScript still needs the receipt)', gui, False, main=sbase,
+           has='no suite receipt')
     vfail = _commit(nov, {verified: task('verify:\n  - sc_b\n')}, cwd)
     expect('a failing verify scenario is refused', vfail, False,
            dict(bad, key=key(vfail, cwd)), has='verify: sc_b fails', main=sbase)

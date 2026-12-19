@@ -767,13 +767,16 @@ def _refused_lines(problems):
     return lines
 
 
-def gate_plan(base='main', rev='HEAD', cwd=None):
+def gate_plan(base='main', rev='HEAD', cwd=None, slug=''):
     """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
-    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds)."""
+    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds).
+    The task's `output_neutral:` modules are left out (gate-output-neutral)."""
     import mainbuild
     import receipt
     games = [lay.name for lay in mainbuild.games()]
-    return receipt.touched_games(base, rev, games, cwd=cwd or paths.CHECKOUT)
+    cwd = cwd or paths.CHECKOUT
+    neutral = receipt.neutral_paths(rev, slug, cwd)[0]
+    return receipt.touched_games(base, rev, games, cwd=cwd, neutral=neutral)
 
 
 def merge_main_for_gate(slug, cwd=None):
@@ -819,9 +822,11 @@ def gate(args):
             sys.stdout.flush()
             sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__), 'gate', slug, *(a for a in args if a != slug),
                                      '--no-merge']).returncode)
-    games = gate_plan()
+    games = gate_plan(slug=slug)
     if not games:
-        print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
+        print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed, '
+              'or only the task\'s output_neutral modules)')
+        finish_precheck(slug)               # a bad output_neutral declaration shows here, not at finish
         return
     missing, proofs = opts.get('--missing'), []
     if missing:
@@ -960,6 +965,10 @@ def suite_gate(slug, c, force):
         print(f'{slug}: {n}')
     if not problems or force:     # once per merge, not per refused attempt
         receipt.log_flaky(slug, out, games, os.path.join(paths.MAIN, 'work', 'flaky.log'))
+        for n in notes:           # gate-output-neutral: every receipt a declaration spared, for the user to audit
+            if n.startswith('output-neutral: '):
+                with open(os.path.join(paths.MAIN, 'work', 'neutral.log'), 'a', encoding='utf-8') as f:
+                    f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {n[len("output-neutral: "):]}\n')
     if problems and force:
         with open(os.path.join(paths.MAIN, 'work', 'force.log'), 'a', encoding='utf-8') as f:
             f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {force} | {" / ".join(problems)}\n')
@@ -1373,7 +1382,7 @@ def missing_checks():
             ran.append(' '.join(os.path.basename(c) for c in cmd[1:]))
             return SimpleNamespace(returncode=rcs.pop(0) if rcs else 0)
         code, text = '', io.StringIO()
-        with patch.dict(globals(), gate_plan=lambda: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
+        with patch.dict(globals(), gate_plan=lambda **k: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
                         merge_main_for_gate=lambda *a, **k: None), \
