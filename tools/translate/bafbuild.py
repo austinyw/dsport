@@ -2369,13 +2369,16 @@ def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=Fals
 TALK_GNAME = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}     # a talk dialog's objects, also in its speaker's script
 
 
-def call_targets(ctx, dlg, actors, placed_in):
+def call_targets(ctx, dlg, actors, placed_in, hosts=None):
     """Scripts that run the calls of dialog `dlg` -> [(blocks key, gname map, owner, region)], [problems].
     A script dialog: the scripts that start it (an actor's own, else the area script; Player1 stands for a
-    move trigger's LastTrigger there). A talk dialog: the script of each actor it is set on."""
+    move trigger's LastTrigger there); `hosts`: those instead of ctx.dialog_hosts' (crossregion.preload's
+    foreign_calls). A talk dialog: the script of each actor it is set on."""
     out, bad = [], []
-    if dlg in ctx.dialog_hosts:
-        for host, owner, rid in sorted(ctx.dialog_hosts[dlg], key=repr):
+    if hosts is None:
+        hosts = ctx.dialog_hosts.get(dlg)
+    if hosts is not None:
+        for host, owner, rid in sorted(hosts, key=repr):
             if host == 'actor':
                 out.append((('actor', owner), gname_maps('actor', owner)[0], owner, rid))
             elif host == 'sensor':
@@ -2427,56 +2430,65 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     ...) -> the var whose units that script already holds.
     Script dialogs each have their own GLOBAL call var (driver.dialog_call), but many of them call the same
     code: D1RG2A held 15 copies each of two GPL 2 calls, 93% of its 3.6 MB BCS. A host script holds the units
-    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS."""
-    for c in list(ctx.dialog_calls.values()):
-        for dlg in sorted(c['dialogs']):
-            targets, bad = call_targets(ctx, dlg, actors, placed_in)
-            for oid in bad:
-                if (c['var'], ('bad', oid)) not in done:
-                    done.add((c['var'], ('bad', oid)))
-                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
-                        f'dialog call {c["var"]}: speaker {oid} is no actor (no script runs it)')))
-            if not targets and not bad:
-                if (c['var'], dlg) not in done:
-                    done.add((c['var'], dlg))
-                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
-                        f'dialog call {c["var"]}: the dialog has no host script')))
-            for hkey, gname, owner, rid in targets:
-                if (c['var'], hkey) in done:
-                    continue
-                done.add((c['var'], hkey))
-                guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
-                code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
-                ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
-                if ck not in cache:
-                    region = ctx.region
-                    ctx.region = rid
-                    a = ctx.areas.get(rid)
-                    h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
-                    units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
-                    ctx.region = region
-                    cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
-                text, todos, n_units = cache[ck]
-                head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
-                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
-                        f'{len(todos)} TODO(s).')
-                sk = ('shared', hkey, ck)
-                if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
-                    blocks.setdefault(hkey, []).append(
-                        (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
-                    continue
-                if c['scope'] == 'GLOBAL':
-                    cache[sk] = c['var']
-                    text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
-                        text.replace('{head}', f'units of {c["var"]}')
-                else:
-                    text = text.replace('{head}', head)
-                blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
-                where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
-                         else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
-                         else f'area script {rid}')
-                todo.setdefault(rid, []).extend((where, t) for t in todos)
+    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS.
+    A partial Stage A also runs the calls that dialogs of the regions it leaves out host in its regions
+    (ctx.foreign_calls, crossregion.preload), after the ones its own dialogs make, in the full build's order."""
+    def items():                               # lazily: a call translated below can add dialogs to a later one
+        for c in list(ctx.dialog_calls.values()):
+            for dlg in sorted(c['dialogs']):
+                yield c, dlg, None
+        for key, var, dlg, hosts in getattr(ctx, 'foreign_calls', ()):
+            scope, _dlg, chunk, entry, stop, seed = key
+            yield (ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
+                                                 'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}), dlg, hosts
+    for c, dlg, hosts in items():
+        targets, bad = call_targets(ctx, dlg, actors, placed_in, hosts)
+        for oid in bad:
+            if (c['var'], ('bad', oid)) not in done:
+                done.add((c['var'], ('bad', oid)))
+                todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                    f'dialog call {c["var"]}: speaker {oid} is no actor (no script runs it)')))
+        if not targets and not bad:
+            if (c['var'], dlg) not in done:
+                done.add((c['var'], dlg))
+                todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                    f'dialog call {c["var"]}: the dialog has no host script')))
+        for hkey, gname, owner, rid in targets:
+            if (c['var'], hkey) in done:
+                continue
+            done.add((c['var'], hkey))
+            guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+            code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
+            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
+            if ck not in cache:
+                region = ctx.region
+                ctx.region = rid
+                a = ctx.areas.get(rid)
+                h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
+                                host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
+                units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
+                ctx.region = region
+                cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
+            text, todos, n_units = cache[ck]
+            head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
+                    f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
+                    f'{len(todos)} TODO(s).')
+            sk = ('shared', hkey, ck)
+            if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
+                blocks.setdefault(hkey, []).append(
+                    (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
+                continue
+            if c['scope'] == 'GLOBAL':
+                cache[sk] = c['var']
+                text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
+                    text.replace('{head}', f'units of {c["var"]}')
+            else:
+                text = text.replace('{head}', head)
+            blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
+            where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
+                     else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
+                     else f'area script {rid}')
+            todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
@@ -2675,9 +2687,17 @@ def translate_inits(ctx, regions, src_dir):
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
+    # the creatures known as each region's scripts are translated (crossregion: a partial Stage A preloads the
+    # full build's final set, and takes back those a later dialog's CLONE made, so its regions read the same)
+    late, pre = getattr(ctx, 'late_creatures', None), getattr(ctx, 'preloaded_creatures', frozenset())
+    ctx.inits_creatures = {}
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
+        if late is not None:
+            ctx.creatures.update(pre)
+            ctx.creatures.difference_update(late.get(rid, ()))
+        ctx.inits_creatures[rid] = set(ctx.creatures)
         ctx.region = rid
         a = ctx.areas[rid]
         placed = placed_in[rid] = {act['oid'] for act in a.actors if 'oid' in act}
@@ -2756,6 +2776,7 @@ def translate_inits(ctx, regions, src_dir):
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
+    ctx.creatures.update(pre)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
