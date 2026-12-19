@@ -14,7 +14,9 @@ BAM, in the build's override (the demo's GUIINV.CHU as much as ours). Scripts th
 call DSButtonFit.SetSprites, which takes the fitted BAM of the button's size when the build made one
 (RUNTIME_SIZES) and BTNHOR otherwise.
 
-A demo whose BTNHOR is not the 279x50 blade is left alone (the install builds with the player's GemRB).
+It runs after ui_art.trim_btnhor (task ds-menu-option-triangle), so its source is the trimmed face, 231x50:
+the demo blade's columns 25-255 without the curls. The column constants below are the blade's, shifted by
+ui_art.BTNHOR_FACE[0]. A BTNHOR of any other size is left alone (the install builds with the player's GemRB).
 """
 import os
 import struct
@@ -23,14 +25,16 @@ import zlib
 import numpy as np
 
 from ie import formats as F
+import ui_art
 
 SRC = 'btnhor.bam'
-SRC_W, SRC_H = 279, 50
-RIGHT = (250, 256)        # source columns of the face's right edge: shade, gold line (252-253), dark rim
+_X0 = ui_art.BTNHOR_FACE[0]                          # blade column of the trimmed face's column 0
+SRC_W, SRC_H = ui_art.BTNHOR_FACE[1] - _X0, 50       # 231x50
+RIGHT = (250 - _X0, 256 - _X0)   # the face's right edge (blade columns 250-255): shade, gold line, dark rim
 RIGHT_TOP = 6             # its rows 0-5 (the top corner) are kept ...
 RIGHT_TILE = (5, 6)       # ... and row 5 repeats down to the bottom rows (from row 6 the cap's notch starts)
 BOTTOM = 6                # source rows 44-49: dark line, gold line (46-47), dark rim
-FACE = (120, 236)         # plain face columns, repeated past column 236 (where the cap's notch starts)
+FACE = (120 - _X0, 236 - _X0)    # plain face columns (blade 120-235), repeated past the end (where the cap's notch starts)
 RUNTIME_SIZES = ((156, 24),)   # DSPauseMenu's fourth button, DSJournal's Close (and its tabs at full width)
 
 
@@ -89,7 +93,7 @@ def fit(src, w, h):
 
 def fits(w, h):
     """A size to fit: smaller than the source, big enough for the edges (not GUIINV's 2x2 placeholder)."""
-    return (w, h) != (SRC_W, SRC_H) and 2 * (RIGHT[1] - RIGHT[0]) < w <= SRC_W and BOTTOM + RIGHT_TOP < h <= SRC_H
+    return (w, h) != (SRC_W, SRC_H) and 2 * (RIGHT[1] - RIGHT[0]) < w <= 279 and BOTTOM + RIGHT_TOP < h <= SRC_H
 
 
 def chu_buttons(data):
