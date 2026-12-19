@@ -213,6 +213,11 @@ def Open():
 	win = GemRB.CreateView(WIN_ID, 255, {'x': sw - COL_W, 'y': 0, 'w': COL_W, 'h': h})
 	win.AddAlias("PORTWIN")
 	win.AddAlias("HIDE_CUT", 2)
+	# the engine disables the NOT_DLG windows while a dialog is open (DialogHandler, ToggleViewsEnabled), as
+	# stock MessageWindow does with its portrait window (index 2; the demo's MessageWindow sets none): the slots'
+	# 1-6 hotkeys are global and EventMgr runs hotkeys before the reply list's key monitor, so in a dialog a digit
+	# up to the party size selected that PC instead of choosing the reply (task dialog-number-keys-unreliable)
+	win.AddAlias("NOT_DLG", 2)
 	DSUIMix.Frame(win)
 	for i in range(n):
 		_Slot(win, i, slot + gap)
