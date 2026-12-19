@@ -11,6 +11,7 @@
 # DS has no chapters: every chapter's entries are listed, newest first.
 import GemRB
 from GUIDefines import *
+import DSButtonFit
 import DSUIMix
 
 WIN_ID = DSUIMix.WINDOW_IDS["WIN_JRNL"]
@@ -117,7 +118,7 @@ def Open():
 	x0 = pad + (inner - n * tab_w - (n - 1) * TAB_GAP) // 2
 	for i, (name, _) in enumerate(SECTIONS):
 		b = win.CreateButton(TAB_BASE + i, x0 + i * (tab_w + TAB_GAP), 52, tab_w, TAB_H)
-		b.SetSprites("BTNHOR", 0, 0, 1, 1, 2)
+		DSButtonFit.SetSprites(b, 0, 0, 1, 1, 2)
 		b.SetFont("NORMAL")
 		b.SetText(name)
 		b.SetFlags(IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
@@ -131,7 +132,7 @@ def Open():
 	ta.SetColor(TEXT_COLOR, TA_COLOR_NORMAL)
 	win.SetEventProxy(ta)        # the mouse wheel scrolls the entries anywhere on the window (as GUIJRNL)
 	b = win.CreateButton(CLOSE_ID, (w - DSUIMix.RIM - TAB_W) // 2, close_y, TAB_W, TAB_H)
-	b.SetSprites("BTNHOR", 0, 0, 1, 0, 2)
+	DSButtonFit.SetSprites(b, 0, 0, 1, 0, 2)
 	b.SetFont("NORMAL")
 	b.SetText("Close")
 	b.OnPress(Close)
