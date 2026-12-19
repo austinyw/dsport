@@ -467,6 +467,7 @@ class InitBuilder:
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
+        env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
@@ -2192,6 +2193,13 @@ def scenery_ids(ctx, rid):
             cache[rid] = frozenset(abs(o) for *_xyz, o in a.region.etab if o and abs(o) not in busy)
     # an info point a dialog TRANSFORMs into another object (ctx.click_host: new -> old) is gone afterwards
     return cache[rid] - set(ctx.creatures) - set(getattr(ctx, 'click_host', {}).values())
+
+
+def placed_cells(a, oid):
+    """DS cells (x, y) of the ETAB placements of object `oid` in area `a` (what GETXY returns for one)."""
+    if a is None or not hasattr(a, 'region'):
+        return []
+    return [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == oid]
 
 
 def object_boxes(a, scale, oid):
