@@ -103,27 +103,9 @@ def tree_rules(tree, cwd):
     receipt keyed in a worktree matches at finish even when the branch, or main since the fork, changed a rule
     (receipt-key-tree-not-build, gate-lib-runner-run-tools)."""
     import buildstamp
-    rules = {n: getattr(buildstamp, n) for n in buildstamp.SCOPE_RULES}
     r = subprocess.run(['git', 'show', f'{tree}:tools/buildstamp.py'], cwd=cwd,
                        capture_output=True, text=True, errors='replace')
-    if r.returncode:
-        return rules
-    try:
-        body = ast.parse(r.stdout).body
-    except SyntaxError:
-        return rules
-    for node in body:
-        if not isinstance(node, ast.Assign):
-            continue
-        for tgt in node.targets:
-            if isinstance(tgt, ast.Name) and tgt.id in rules:
-                try:
-                    val = ast.literal_eval(node.value)
-                except ValueError:
-                    continue
-                if isinstance(val, (tuple, list)) and all(isinstance(v, str) for v in val):
-                    rules[tgt.id] = tuple(val)
-    return rules
+    return buildstamp.scope_rules(None if r.returncode else r.stdout)
 
 
 def in_scope(path, modules, rules=None):
@@ -1528,6 +1510,30 @@ def selftest():
     print(('ok   ' if nb_ok else 'FAIL ') + 'key() uses the tree\'s own buildstamp.NOT_BUILD')
     if not nb_ok:
         fails.append('receipt-key-tree-not-build: key() did not honour tree NOT_BUILD')
+    # receipt-walk-tree-not-build: the module walk stops at the keyed tree's NOT_BUILD too. A branch adds a NOT_BUILD
+    # module that build_game.py imports and that imports session.py inside a function; main (whose NOT_BUILD lacks the
+    # module) and the worktree (whose NOT_BUILD has it) must key that tree alike.
+    nb_mod, nb_rule = 'tools/receipt_selftest_nb.py', "'tools/receipt_selftest_nb.py', "
+    assert "NOT_BUILD = (" in head_bs and nb_mod not in buildstamp.NOT_BUILD
+    nb_files = {nb_mod: 'def f():\n    import session\n',
+                'tools/build_game.py': _git('show', 'HEAD:tools/build_game.py', cwd=cwd) + '\nimport receipt_selftest_nb\n'}
+    nb_plain = _commit(sbase, nb_files, cwd)
+    nb_tree = _commit(sbase, dict(nb_files, **{'tools/buildstamp.py': head_bs.replace(
+        "NOT_BUILD = (", "NOT_BUILD = (" + nb_rule, 1)}), cwd)
+    main_keys = [key(nb_tree, cwd, game=g) for g in both]
+    saved_nb = buildstamp.NOT_BUILD
+    buildstamp.NOT_BUILD = (nb_mod,) + saved_nb            # the branch's own code running in its worktree
+    try:
+        own_keys = [key(nb_tree, cwd, game=g) for g in both]
+    finally:
+        buildstamp.NOT_BUILD = saved_nb
+    walked = set().union(*buildstamp.game_modules(nb_tree, cwd).values())
+    unruled = set().union(*buildstamp.game_modules(nb_plain, cwd).values())
+    wt_ok = main_keys == own_keys and 'tools/session.py' not in walked and 'tools/session.py' in unruled
+    print(('ok   ' if wt_ok else 'FAIL ') + "the module walk stops at the tree's own NOT_BUILD")
+    if not wt_ok:
+        fails.append(f'receipt-walk-tree-not-build: main keys {main_keys} vs own {own_keys}; session.py walked: '
+                     f'{"tools/session.py" in walked} (without the rule: {"tools/session.py" in unruled})')
     # gate-lib-runner-run-tools: a branch that adds a RUN_TOOLS prefix (with the tool) or a top-level INPUTS folder
     # (as art/items3d) is gated, and its worktree receipt, keyed under the branch's rules, matches at finish.
     rt_path, rt_rule = 'tools/receipt_selftest_runtool.py', "'tools/receipt_selftest_runtool'"
