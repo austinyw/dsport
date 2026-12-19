@@ -1,0 +1,116 @@
+{
+  "name": "ds2_ui_menu_option_boxes",
+  "about": "Menu option boxes (task ds-menu-option-triangle): the GemRB demo's text button BTNHOR (pause menu, party formation, character hub) is 279x50 with a pointed gold curl at each end of its face; our controls are narrower, so the left curl showed as a small triangle beside every box (user report), with the background around its point. tools/ui_art.trim_btnhor cuts the frames to the face (231x50, straight side rims). The checks count background pixels where the curl's point was, at the left end of a button: none now. Shots: start menu, party picker, party formation, character hub, pause menu.",
+  "start": {
+    "area": "D2RG32"
+  },
+  "game": "ds2",
+  "timeout": 60,
+  "menu_steps": [
+    {
+      "wait": 600
+    },
+    {
+      "shot": "opt_menu"
+    },
+    {
+      "press": [
+        "WIN_START",
+        0
+      ]
+    },
+    {
+      "shot": "opt_picker"
+    },
+    {
+      "py": "import Start, DSCharGen\nStart.OpenCustomParty()\nassert DSCharGen.S['win_party'] is not None",
+      "time": 400
+    },
+    {
+      "shot": "opt_party"
+    },
+    {
+      "py": "import DSCharGen\nDSCharGen.OpenHub(0)\nDSCharGen.HubQuickFillPressed()",
+      "time": 400
+    },
+    {
+      "shot": "opt_hub"
+    },
+    {
+      "py": "import DSCharGen\nDSCharGen.HubAcceptPressed()\nDSCharGen.QuickPartyPressed()\nDSCharGen.PartyBeginPressed()",
+      "time": 400
+    }
+  ],
+  "steps": [
+    {
+      "wait": 1500
+    },
+    {
+      "key": "esc",
+      "time": 1000
+    },
+    {
+      "py": "import DSPauseMenu\nassert DSPauseMenu.IsOpen(), 'menu not open'",
+      "time": 200
+    },
+    {
+      "shot": "opt_pause"
+    },
+    {
+      "shot_pixels": "opt_pause",
+      "rgb": [
+        190,
+        168,
+        114
+      ],
+      "tol": 16,
+      "rect": [
+        565,
+        345,
+        16,
+        18
+      ],
+      "max": 0,
+      "label": "no parchment beside the left end of pause-menu button 1 (the curl's point is gone)"
+    },
+    {
+      "shot_pixels": "opt_pause",
+      "rgb": [
+        190,
+        168,
+        114
+      ],
+      "tol": 16,
+      "rect": [
+        565,
+        375,
+        16,
+        18
+      ],
+      "max": 0,
+      "label": "no parchment beside the left end of pause-menu button 2 (the curl's point is gone)"
+    },
+    {
+      "shot_pixels": "opt_hub",
+      "rgb": [
+        58,
+        40,
+        26
+      ],
+      "tol": 6,
+      "rect": [
+        309,
+        159,
+        18,
+        32
+      ],
+      "max": 0,
+      "label": "no window background beside the left end of the hub's GENDER & RACE box (the curl's point is gone)"
+    }
+  ],
+  "base_fails": {
+    "expect FAIL no parchment beside the left end of pause-menu button 1 (the curl's point is gone)": "main draws the demo BTNHOR's left curl at the box's left end, with the background round its point",
+    "expect FAIL no parchment beside the left end of pause-menu button 2 (the curl's point is gone)": "main draws the demo BTNHOR's left curl at the box's left end, with the background round its point",
+    "expect FAIL no window background beside the left end of the hub's GENDER & RACE box (the curl's point is gone)": "main draws the demo BTNHOR's left curl at the box's left end, with the background round its point"
+  }
+}
