@@ -130,6 +130,13 @@ def Open():
 	win = GemRB.CreateView(WIN_ID, 255, {'x': 0, 'y': 0, 'w': w, 'h': sh - BOTTOM})
 	win.AddAlias(ALIAS)
 	win.AddAlias("HIDE_CUT", 4)
+	# DialogHandler disables the NOT_DLG windows while a dialog is open (ToggleViewsEnabled), as stock
+	# MessageWindow does with its options window (index 1; the demo's MessageWindow sets none): the column sits
+	# left of the dialog panel, and a click on it opened the inventory, map or game menu mid-conversation (task
+	# dialog-ui-windows-not-dlg). The action bar needs no alias: its buttons live in MSGWIN, which holds the
+	# dialog, and DSActionBar.Place hides them for a dialog, so their F1-F10 hotkeys do nothing
+	# (View::IsReceivingEvents)
+	win.AddAlias("NOT_DLG", 1)
 	DSUIMix.Frame(win)
 	x0 = (w - DSUIMix.RIM - (cols * ICON + (cols - 1) * GAP)) // 2 + DSUIMix.RIM // 2
 	for i, (key, icon, label, tip, _) in enumerate(BUTTONS):
