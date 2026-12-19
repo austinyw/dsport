@@ -2275,14 +2275,9 @@ def _party_hurt():
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
 
 # Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
-# DS1 GPL 74@0x016a is the cull loop: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname[8], 255,
-# 99, 99); gnum[62]++ }`, all copies of object gnum[4] off the map, counted in gnum[62]. Its RANGE on a runtime
-# name was never translated (the body was skipped in every dialog call and script unit), so the port culls
-# nothing; the count stays what the caller set (0: every caller resets it first). `gnum[62] != 0` is then false
-# (GPL 114@0x0a76: no gflag[429], no respawn of three more copies of object 156 next to the ones never culled)
-# and `gnum[85|95] -= gnum[62]` subtracts 0 from the creature count the port takes as 0 (actions.COUNT_CREATURES).
-# Task gap-cull-count-gnum62; translating the cull itself is task ds1-cull-loop-runtime.
-NOOP_ROUTINES = {('ds1', 74, 0x016a)}
+# None now: DS1 GPL 74@0x016a, the cull loop, was one (task gap-cull-count-gnum62) until task
+# ds1-cull-loop-runtime translated it (actions.cull_routine).
+NOOP_ROUTINES = set()
 
 
 # Global calls whose walk starts later in the callee: (game, chunk, address) -> the address walked instead.
@@ -2333,6 +2328,17 @@ def cases_formula(e, env, chunk):
     rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
     if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
         return None
+    if rid[0] == 'cull':
+        # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
+        # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
+        # taken as present (the usual case): the test's fork at the end of every path of G1200001 (GPL 114@0x0a76
+        # after GPL 125) grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg.
+        if c != 0 or op not in _CMP:
+            return None
+        script = '_owner' in env or '_geom' in env
+        here = ('or', [here_formula(w) for w in rid[1:]]) if script else ('const', True)
+        return {'!=': here, '>': here, '==': ('not', here), '<=': ('not', here),
+                '>=': ('const', True), '<': ('const', False)}[op]
     cases = KNOWN_ROUTINES[rid]()[key]
     hits = [f for val, f in cases if _CMP[op](val, c)]
     if len(hits) == len(cases):
