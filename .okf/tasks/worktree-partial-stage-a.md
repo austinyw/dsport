@@ -3,7 +3,7 @@ type: task
 title: 'Worktrees: prefer a partial Stage A while iterating'
 description: 'A partial Stage A (named regions on top of the seeded src) takes ~1 min (DS1) / ~5 min (DS2) against ~18 / ~39 min for a full one, yet worktrees run full ab builds for most changes. Make iteration builds partial by default and keep one full build for the gate.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -30,7 +30,7 @@ verify_none: Build workflow; proof is build_times.py / worker-log numbers before
 4. Update AGENTS.md (Tests) and task-workflow so workers iterate partial and build full once before the gate.
 
 ## Done when
-In a worktree, a translator change plus `build_game.py ab` (and the DS2 equivalent) builds only the task's scenario regions and says so; `--full` and the gate build everything; a gate on a partial src is refused. The Result gives full vs partial Stage A builds per worktree over the next day of workers (worker logs or `build_times.py`) against the numbers above.
+In a worktree, a translator change plus `build_game.py ab` (and the DS2 equivalent) builds only the task's scenario regions and says so; `--full` and the gate build everything; a gate on a partial src is refused. (The day-of-workers count moved to [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md), per user, 2026-12-18.)
 
 ## Result
 **Result (2026-12-18):** in a worktree, `build_game.py a|ab` / `build_ds2.py a|ab` with no region ids build only the regions the task's `verify:` scenarios and the branch's added/edited scenarios name (every `D1RG..`/`D2RG..` string in them; the start region for one with no `start.area`), picked by the new `tools/partialstage.py` and printed (`ds1: partial Stage A for <slug>: regions 27 (actor_region_palette_cycle); --full builds every region, and the gate needs the full build`); hex ids name regions, `--full` builds all, the main checkout and a task with no scenario of that game build full. A partial of 4 regions or fewer translates serial with no pool slot (`build pool (ds1 Stage A): serial, no pool slot`). The Stage A stamp names a partial's regions (`buildstamp.write_a(partial=)`); `buildstamp.stale(full=True)` calls it stale, `harness.py --gate` refuses it (`PARTIAL BUILD (ds2): Stage A is partial (regions 32): the gate needs the full Stage A (--full)`, exit 2, even with `--stale-ok`), and `session.py gate --build/--missing`, its seed-gap rebuild and workers.py's gate retry build `ab --full`. Ordinary harness runs print a `NOTE` that the build is partial. `partialstage.py` is in `buildstamp.NOT_BUILD`, so it is no build input. Docs: AGENTS.md session loop (BUILD line), task-workflow (`verify:` bullet), pitfalls.md.
@@ -104,3 +104,6 @@ Reason: after --gate retry, finish refused:  is stale (the game, tests or harnes
 ### Finish refusal 4 (2026-12-18)
 
 Reason: after --gate retry, finish refused:  is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a` in the worktree (after its build), commit, then finish again ds2: the suite receipt of 2026-12-18 15:54:51 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate worktree-partial-stage-a --ds2` in the worktree (after its build), commit, then finish again
+
+## User answer (2026-12-18)
+**1** (user): the last Done when line is dropped; the post-merge full vs partial count is [partial-stage-a-usage-measure](/tasks/partial-stage-a-usage-measure.md), promoted now. The code was already merged (2d76fd8f); the Result stands as written.

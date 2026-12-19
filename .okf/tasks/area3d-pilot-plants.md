@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: the plants D1RG02''s render leaves out'
 description: 'The pilot render places only cacti (138, found by colour) and boulders; D1RG02''s other vegetation (scrub, bushes, dead trees, grass tufts, whatever DS drew) is missing. Survey what DS shows, add kit plants, place them from the layout.'
 status: draft
-task_state: open
+task_state: rejected
 parent: area3d-pilot
 priority: 8
 size: M
@@ -28,3 +28,6 @@ User review of the pilot shots (2026-12-12, `art/area3d/D1RG02/shots/entry_befor
 
 ## Done when
 The user agrees the re-shot entry view has the plants DS shows.
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.

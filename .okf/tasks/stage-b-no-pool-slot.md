@@ -3,7 +3,7 @@ type: task
 title: 'Stage B: stop queueing for a build-pool slot'
 description: 'Stage B does 13-28 s of real work but spends 60-83% of its time waiting for one of the 2 machine-wide pool slots. Run it without a slot (serial, or a small pool outside buildslots) when that is faster end to end.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -33,7 +33,7 @@ Max pool-wait was 1,800 s (the 30-min `WAIT_MIN`, then serial anyway). `tools/po
 3. Keep `DS_JOBS` behaviour; update the `build_pool` docstring, `buildslots.py`'s docstring and `resources.py`'s limit list.
 
 ## Done when
-Gate builds of DS1 and DS2 pass; `build_times.py` over the next day of workers shows Stage B pool-wait near 0 and Stage B median total under 60 s (DS1) / 40 s (DS2), with the before/after table in the Result.
+Gate builds of DS1 and DS2 pass; default (no `DS_JOBS`) builds of each game show Stage B pool-wait 0 and Stage B under 60 s (DS1) / 40 s (DS2), with the before/after table in the Result. (Reworded per user, 2026-12-18: the day-long median is [stage-b-times-after-a-day](/tasks/stage-b-times-after-a-day.md).)
 
 ## Result (2026-12-18)
 **Result:** Stage B now runs a pool of at most 4 workers (`build_game.STAGE_B_WORKERS`) that takes no `buildslots` slot. It still books its memory with `resources.reserve_pool`, but with `wait_min=0`: if commit is short it runs serial at once and never waits for other pools. `build_pool(what, make, slot=True, max_workers=None)`; Stage A is unchanged; `DS_JOBS` still skips the slot and the reservation. Docstrings updated in `build_game.build_pool`, `buildslots.py`, `resources.py`, and in working-rules.md (build timing). Players notice nothing: this is build tooling only. The game output is unchanged (same dialog, script, area and string counts in every run below).
@@ -76,3 +76,6 @@ Verifier fail 1 needs a choice only you can make. The code is done and passed bo
 - **(a) recommended:** reword Done-when to "default (no DS_JOBS) builds of each game show pool-wait 0 and Stage B under 60 s (DS1) / 40 s (DS2)", record the verifier's runs above in the Result, set `task_state: done`; the day-long median stays in follow-up [stage-b-times-after-a-day](/tasks/stage-b-times-after-a-day.md) as a post-merge check (it could use `wait_runs`/`wait_since` so no worker claims it early).
 - **(b)** keep this task unmerged until a day of worker builds exists and drop the follow-up. That cannot work as written: worker builds only use the new Stage B after the merge, so the day of data never comes while it waits.
 Reply (a) or (b); with (a), the next session only edits this file and the Result.
+
+## User answer (2026-12-18)
+**(a)** (user). Done when reworded as above. Evidence for it (verifier fail 1's default runs, no `DS_JOBS`): Stage B took no slot, pool-wait 0.0 s, DS1 54.8 s (4 workers), DS2 35.9 s (3 workers); both gates passed (DS1 15/15, DS2 12/12). The code was already merged (3ab7295b). Follow-up stage-b-times-after-a-day promoted for the post-merge day of worker builds.

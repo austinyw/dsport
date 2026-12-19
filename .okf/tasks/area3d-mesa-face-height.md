@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: read each mesa''s face height from the DS area instead of a fixed 64 px'
 description: 'tools/area3d_layout.py lifts every mesa by DS''s 64 px face; measure each footprint''s south face in the area png and lift it by its own height.'
 status: draft
-task_state: open
+task_state: rejected
 parent: area3d-cliff-geometry
 priority: 9
 size: S
@@ -25,3 +25,6 @@ generated:
 
 ## Done when
 The measured face heights are recorded in this task; if any differ from 64 px, the render lifts those mesas by their own height and a shot shows the top on DS's top.
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.
