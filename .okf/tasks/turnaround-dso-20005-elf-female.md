@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DSO 20005 elf female'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20005.png (elf female (DSO race pose series 20000-20013)) into art/turnaround_sheets/dso_20005_elf_female.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_20005_elf_female.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-36), 1664x936, four views, checked against the sprite.

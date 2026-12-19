@@ -3,7 +3,7 @@ type: task
 title: 'DS1: play the ending and the credits from CINE.GFF (ACF 11-13)'
 description: 'The won game shows a placeholder text panel (DSCIN100). CINE.GFF holds the real ending (ACF 11-12) and the credits (ACF 13), which tools/acf2mve.py can render once their last opcodes are timed.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-intro-playback
 depends_on: [/tasks/ds1-intro-playback.md]
 priority: 6

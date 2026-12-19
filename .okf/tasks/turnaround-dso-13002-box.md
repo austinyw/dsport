@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DSO 13002/20105 box (closed and open)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20105.png (closed) and extract/dso/img/resource/bmp/13002.png (open) (wooden/storage box, closed (20105) and open (13002) — generate matching closed and open sheets as done for 00168 chest) into art/turnaround_sheets/dso_13002_box_closed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_13002_box_closed.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-35), 1664x936, four views, checked against the sprite.

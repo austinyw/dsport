@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 01618-01621 drapes (open and closed)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/01618.png + 01619.png (open) and 01620.png + 01621.png (closed) (drapes held open (1618+1619 bottom) and drapes closed (1620+1621 bottom) — generate matching pair) into art/turnaround_sheets/ds2_01618_drapes_open.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_01618_drapes_open.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-24), 1664x936, four views, checked against the sprite. The closed drapes are ds2_01618_drapes_closed.jpg, from the same batch.

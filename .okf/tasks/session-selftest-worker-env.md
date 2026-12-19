@@ -3,7 +3,7 @@ type: task
 title: 'session.py --selftest fails four overlap checks inside a worker'
 description: 'With CLAUDE_HEADLESS_WORKER=1 (every workers.py session) four `overlap:` checks of session.py --selftest fail; with it unset all pass. The test should clear the variable so a worker can run it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: claim-conflict-metrics
 priority: 3
 size: XS

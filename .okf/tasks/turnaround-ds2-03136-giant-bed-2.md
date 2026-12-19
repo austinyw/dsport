@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03136-03139 giant bed 2'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03136.png through 03139.png (giant bed 2 (03136-03139 assembled)) into art/turnaround_sheets/ds2_03136_giant_bed_2.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03136_giant_bed_2.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-31), 1664x936, four views, checked against the sprite.

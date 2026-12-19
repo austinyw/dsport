@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03615-03620 piles of wood with mushrooms'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03615.png through 03620.png (piles of wood with mushrooms growing on them) into art/turnaround_sheets/ds2_03615_mushroom_wood_piles.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03615_mushroom_wood_piles.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-34), 1680x945, four views, checked against the sprite.

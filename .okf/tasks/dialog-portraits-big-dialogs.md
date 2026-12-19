@@ -3,7 +3,7 @@ type: task
 title: 'Portrait switching in big dialogs'
 description: 'Give the dialogs that are too big with portrait actions their SHOW_PIC portrait changes without losing other precision (22 DS1, 128 DS2 dialogs show one face throughout).'
 status: draft
-task_state: proposed
+task_state: open
 parent: dialog-portrait-switch
 priority: 5
 size: M

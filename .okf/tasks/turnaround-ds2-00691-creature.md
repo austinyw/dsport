@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 00691 male half-elf'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/cbmp/00691_*.png (male half-elf) into art/turnaround_sheets/ds2_00691_creature.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_00691_creature.jpg` exists and passes visual inspection against `00691_*.png` and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18, per user): no sheet of its own. Same outline as [ds2-02464-creature](/tasks/turnaround-ds2-02464-creature.md) in other colours, so it shares `art/turnaround_sheets/ds2_02464_creature.jpg`; its 3D model reuses that mesh with its own texture ([sprite3d-recolour-textures](/tasks/sprite3d-recolour-textures.md)).

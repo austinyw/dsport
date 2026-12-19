@@ -3,7 +3,7 @@ type: task
 title: 'Items: melee weapons, bows and arrows ignore their effect id'
 description: 'DSUN.EXE casts every attack item''s effect id at the creature hit; the port does it only for the non-stacking missile weapons, so the Terror Blade, Blackmace, Life Stealer, magic bows and DS2''s special arrows hit without their effect.'
 status: draft
-task_state: proposed
+task_state: open
 parent: missile-item-effect-ids
 priority: 5
 size: M

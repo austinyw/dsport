@@ -3,7 +3,7 @@ type: task
 title: 'Inventory: no character figure on the paper doll'
 description: 'The darksun inventory window shows no figure on the paper doll in either game (harness shots of inventory_paper_sheet / ds2_inventory_paper_sheet, before and after the paper sheet); find out why and draw the PC figure on the sheet.'
 status: draft
-task_state: proposed
+task_state: open
 parent: inventory-paper-sheet
 priority: 6
 size: S

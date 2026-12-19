@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 02805-02808 lava forge'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/02805.png through 02808.png (lava forge (02805-02808 assembled)) into art/turnaround_sheets/ds2_02805_lava_forge.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_02805_lava_forge.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-30), 1664x936, four views, checked against the sprite.

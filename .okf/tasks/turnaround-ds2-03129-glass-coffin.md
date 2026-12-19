@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03129 glass coffin (intact and broken)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03129_0.png (intact) and 03129_1.png (broken) (glass coffin intact (03129_0) and broken (03129_1) — generate matching pair) into art/turnaround_sheets/ds2_03129_glass_coffin_intact.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds2_03129_glass_coffin_intact.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-32), 1664x936, four views, checked against the sprite.
