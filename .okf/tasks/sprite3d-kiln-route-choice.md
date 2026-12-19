@@ -1,0 +1,36 @@
+---
+type: task
+title: 'Rendered sprites: does kiln''s scripted route become the way figures and gear are built?'
+description: 'The kiln trial built a one-skin thri-kreen on the existing rig and an Athasian shield; the user decides whether new figures and gear use this route, the plain scripted parts, or the Pixal3D image route.'
+status: draft
+task_state: needs-user
+parent: sprite3d-kiln-trial
+priority: 6
+size: XS
+depends_on: []
+touches: []
+tags: [art, sprites, blender]
+verify_none: 'a decision only'
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-18T22:00:00Z
+---
+
+# Does kiln's route become the way figures and gear are built?
+
+**Opened (agent, 2026-12-18)** by [sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md), whose "Done when" asks for this question.
+
+## Look at
+`work/review/sprite3d-kiln-trial/` (main checkout):
+- `compare_game_zoom.png` and `compare_x3.png`: the thri-kreen, scripted parts vs kiln's one skin, stand in 8 directions, walk and attack, with DS1's sprite at left.
+- `shield_compare_game_zoom.png` and `shield_compare_x3.png`: the CC0 shield in use now vs the kiln shield.
+- `kreen/review/r1_*.png`, `shield/review/r1_*.png`: kiln's close-up review renders.
+
+## Questions
+1. **Figures**: build new figures as kiln does (one metaball skin on our rig, thin hard bits as rigid parts), keep plain scripted parts, or use the Pixal3D image route ([sprite3d-sheet-model-pipeline](/tasks/sprite3d-sheet-model-pipeline.md) decides how sheets become models)? At game zoom the kiln thri-kreen is close to the scripted one: smoother, no seams, wrist/ankle bands added.
+2. **Gear**: replace the CC0 free-gear meshes (art/gear3d) with kiln-built Athasian items (bone, obsidian, hide, no metal), item by item?
+3. **The kiln thri-kreen itself**: use it for the PC thri-kreen's frames in place of the scripted one?
+4. **AI route**: try kiln's TRELLIS.2 route? It uploads the turnaround sheet to a Hugging Face Space (MIT, free daily quota); the local Pixal3D route already does image-to-3D.
+5. **Plugin cost**: keep blender-kiln and the blender MCP server on (every session and worker pays for them), or switch them off again until the next kiln task?
+
+Answers become tasks (or none); a "yes" to 1 or 3 means render_sprites.py takes the kilnkreen figure from kiln_trial.py into its own FIGURES.
