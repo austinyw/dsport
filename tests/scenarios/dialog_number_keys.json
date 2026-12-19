@@ -1,0 +1,45 @@
+{
+  "name": "dialog_number_keys",
+  "about": "Number keys choose dialog replies (task dialog-number-keys-unreliable). The portrait column's slots have global 1-6 hotkeys, and GemRB's EventMgr runs hotkeys before the reply list's key monitor (TextArea SpanSelector), so in a dialog a digit up to the party size selected that PC and no reply was chosen; a higher digit worked ('sometimes'). The column now joins the engine's NOT_DLG group, which DialogHandler disables while a dialog is open. Hesutu's G0350001 s10 has three replies: the troops question (one of t0-t4), 'How did you survive?' (t5) and 'Let's change the subject.' (t6, back to s10); the traced build's DTG0350001 = state*1000 + transition + 1 shows which one ran (the transition's actions run as it is chosen). Keypad digits: SDLVideoDriver turns KP1-9 into the keycodes 1-9 with NumLock on, so they reached the portrait hotkeys too; the reply list reads the event's character, which SDL_GetKeyFromScancode leaves the keypad key, so GemRB 0.9.5 never chooses a reply by keypad (engine limit, task upstream-keypad-dialog-digits): here keypad 3 must leave the selection alone.",
+  "base_fails": {
+    "key 3 chose the third reply": "main: the column's hotkey 3 selects PC 3 and the reply list never sees the key",
+    "key 3 selected a PC": "main: hotkey 3 selects PC 3",
+    "keypad 3 selected a PC": "main: keypad 3 is keycode 3 with NumLock, hotkey 3 selects PC 3",
+    "key 3 chose the reply with the column focused": "main: hotkey 3 again",
+    "key 2 chose the second reply": "main: hotkey 2 selects PC 2 instead",
+    "key 2 selected a PC": "main: hotkey 2 selects PC 2"
+  },
+  "start": {
+    "area": "D1RG1A",
+    "pos": [1416, 342],
+    "globals": {"GF123": 0, "GF177": 1},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "steps": [
+    {"py": "n = GemRB.GetPartySize()\nprint('[dialog_number_keys] party of %d' % n)\nassert n >= 3, 'party of %d: digits 1-3 would not reach a portrait hotkey' % n"},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)"},
+    {"key": "3", "time": 800},
+    {"py": "assert GemRB.GameIsPCSelected(3) and not GemRB.GameIsPCSelected(1), 'PC 3 not selected'", "label": "outside a dialog key 3 selects PC 3 (the key arrives)"},
+    {"do": "StartDialogOverride(\"G0350001\",Player1)", "who": 1, "time": 500},
+    {"dialog": "G0350001"},
+    {"say": "Who are you?"},
+    {"say": "What happened to your tribe?"},
+    {"continue": true},
+    {"wait": 800},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nGemRB.SetGlobal('DTG0350001', 'GLOBAL', 0)"},
+    {"key": "3", "time": 800},
+    {"expect": "Global(\"DTG0350001\",\"GLOBAL\",10007)", "label": "key 3 chose the third reply (s10 t6)"},
+    {"py": "assert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(3), 'key 3 selected a PC'", "label": "key 3 left the selection alone"},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nGemRB.SetGlobal('DTG0350001', 'GLOBAL', 0)"},
+    {"key": "kp3", "time": 800},
+    {"py": "assert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(3), 'keypad 3 selected a PC'", "label": "keypad 3 left the selection alone"},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nGemRB.SetGlobal('DTG0350001', 'GLOBAL', 0)\nGemRB.GetView('PORTWIN').Focus()"},
+    {"key": "3", "time": 800},
+    {"expect": "Global(\"DTG0350001\",\"GLOBAL\",10007)", "label": "key 3 chose the reply with the column focused (back at s10 after a reply)"},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nGemRB.SetGlobal('DTG0350001', 'GLOBAL', 0)"},
+    {"key": "2", "time": 800},
+    {"expect": "Global(\"DTG0350001\",\"GLOBAL\",10006)", "label": "key 2 chose the second reply (s10 t5)"},
+    {"py": "assert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(2), 'key 2 selected a PC'", "label": "key 2 left the selection alone"}
+  ]
+}
