@@ -342,7 +342,12 @@ if __name__ == '__main__':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(args, 'ds2', START_REGION))
+            regions = partialstage.plan(args, 'ds2', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds2', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds2 Stage A')
         elif args:
             sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:
