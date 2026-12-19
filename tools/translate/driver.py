@@ -538,8 +538,76 @@ _BASE_READS = frozenset({
 })
 
 
+_MISSING = ('<missing>',)        # a _Reads lookup of an absent key (compared by value after a pickle)
+
+
+class _Reads(dict):
+    """A Ctx mapping a recorded dialog job reads (speakers, dialog_hosts, stores; core.REGION_AREAS): each lookup and
+    its answer go into `reads`, so a cached job (dlgcache) is reused only where the same lookups answer the same
+    (_reads_hold). Iterating it records the whole mapping."""
+    def __init__(self, data, tag, reads):
+        super().__init__(data)
+        self._tag, self._reads = tag, reads
+
+    def get(self, k, default=None):
+        v = dict.get(self, k, _MISSING)
+        self._reads[(self._tag, 'get', k)] = v
+        return default if v is _MISSING else v
+
+    def __getitem__(self, k):
+        v = self.get(k, _MISSING)
+        if v is _MISSING:
+            raise KeyError(k)
+        return v
+
+    def __contains__(self, k):
+        r = dict.__contains__(self, k)
+        self._reads[(self._tag, 'in', k)] = r
+        return r
+
+    def _all(self):
+        self._reads[(self._tag, 'all', None)] = dict.copy(self)
+
+    def __iter__(self):
+        self._all(); return dict.__iter__(self)
+
+    def __len__(self):
+        self._all(); return dict.__len__(self)
+
+    def keys(self):
+        self._all(); return dict.keys(self)
+
+    def values(self):
+        self._all(); return dict.values(self)
+
+    def items(self):
+        self._all(); return dict.items(self)
+
+
+def _reads_hold(ctx, reads):
+    """True if every lookup a cached dialog job made answers the same on `ctx` (and core.REGION_AREAS) now."""
+    maps = {'speakers': ctx.speakers, 'dialog_hosts': ctx.dialog_hosts, 'stores': getattr(ctx, 'stores', {}),
+            'areas': C.REGION_AREAS}
+    for (tag, op, key), val in reads.items():
+        if tag == 'owner':
+            now = ctx.owner
+        elif tag == 'ctx':
+            try:
+                now = getattr(ctx, op)(*key)
+            except Exception:
+                return False
+        else:
+            m = maps[tag]
+            now = (dict.get(m, key, _MISSING) if op == 'get' else dict.__contains__(m, key) if op == 'in'
+                   else dict(m))
+        if now != val:
+            return False
+    return True
+
+
 class _RecordCtx:
-    """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
+    """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects, and the lookups
+    of the build's state it makes (_reads: dlgcache reuses the job where they answer the same)."""
     def __init__(self, base, snap, region):
         self._base = base
         self.region = region
@@ -550,9 +618,10 @@ class _RecordCtx:
         self.dialog_walks = {k: list(v) for k, v in snap['dialog_walks'].items()}
         self.dialog_calls = {k: dict(v, dialogs=set(v['dialogs'])) for k, v in snap['dialog_calls'].items()}
         self.call_names = set(snap['call_names'])
-        self.dialog_hosts = snap['dialog_hosts']
-        self.speakers = snap['speakers']
-        self.stores = snap['stores']
+        self._reads = {('owner', '', None): snap['owner']}
+        self.dialog_hosts = _Reads(snap['dialog_hosts'], 'dialog_hosts', self._reads)
+        self.speakers = _Reads(snap['speakers'], 'speakers', self._reads)
+        self.stores = _Reads(snap['stores'], 'stores', self._reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
         self.allegiances = {}
@@ -572,6 +641,24 @@ class _RecordCtx:
             raise AttributeError(name)
         raise UnlistedCtxField(f'dialog job read Ctx.{name}: copy it into _RecordCtx (or log it) if the build '
                                f'changes it, else list it in driver._BASE_READS')
+
+    def _read(self, name, args):
+        """A lookup of the built areas (a partial Stage A has fewer): recorded for _reads_hold."""
+        v = getattr(self._base, name)(*args)
+        self._reads[('ctx', name, args)] = v
+        return v
+
+    def has_region(self, r):
+        return self._read('has_region', (r,))
+
+    def region_area(self, r):
+        return self._read('region_area', (r,))
+
+    def point(self, r, tx, ty):
+        return self._read('point', (r, tx, ty))
+
+    def door(self, oid):
+        return self._read('door', (oid,))
 
     def song_for_level(self, level):
         trk = self._base.region_tracks.get(self.region)
@@ -741,7 +828,8 @@ def _worker_build_dialog(args):
         return _worker_job(args)
 
 
-def _worker_job(args):
+def _worker_job(args, base=None):
+    """base: the Ctx the job reads (a pool worker's _WCTX by default; _record_here: the build's own)."""
     item, snap, region = args
     enabled = gc.isenabled()
     gc.disable()
@@ -754,8 +842,9 @@ def _worker_job(args):
             what = (f'started by a script @{off:#06x} (region {eff_region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         seed, C.WALKER_FACING = _seed_facing(seed)
-        rctx = _RecordCtx(_WCTX, snap, eff_region)
-        saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
+        rctx = _RecordCtx(_WCTX if base is None else base, snap, eff_region)
+        saved, saved_static, saved_areas = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC), C.REGION_AREAS
+        C.REGION_AREAS = _Reads(saved_areas, 'areas', rctx._reads)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
@@ -790,8 +879,10 @@ def _worker_job(args):
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
+            C.REGION_AREAS = saved_areas
         deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
-        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas)
+        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas,
+                rctx._reads)
     finally:
         if enabled:
             gc.enable()
@@ -1019,67 +1110,128 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
     todo_lines += todo
 
 
+def _record_here(ctx, item, region):
+    """A recorded dialog job (as a pool worker's) in this process on ctx itself, for the dialog cache; None when the
+    job reads a Ctx field a recorded job may not (UnlistedCtxField: build it with _build_one_serial instead)."""
+    for k in ('_reg_chunk_info', '_reg_graph_reads', '_reg_live'):
+        if k not in vars(ctx):
+            setattr(ctx, k, {})
+    try:
+        with C.formula_scope():
+            return _worker_job((item, _snapshot(ctx), region), base=ctx)
+    except UnlistedCtxField:
+        return None
+
+
+def _build_writing(ctx, item, region, cache, src_dir, stats, reasons, todo_lines):
+    """Build one dialog here; with a cache that writes, recorded and stored."""
+    if cache is not None and cache.write_dir:
+        res = _record_here(ctx, item, region)
+        if res is not None:
+            blob = cache.pack(res[-1], res[:-1])
+            if _commit(ctx, region, res, src_dir, stats, reasons, todo_lines):
+                cache.put(item, region, blob)
+                return
+    _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
+
+
 def _drain(ctx, src_dir, stats, reasons):
+    """Build the queued dialogs, in queue order: batches in the pool (ctx._pool) or one at a time. With a dialog cache
+    (ctx._dlg_cache, dlgcache): a stored job whose lookups and log hold here is committed instead of built; a cache
+    that writes (a full Stage A) stores every job it commits."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
+    cache = getattr(ctx, '_dlg_cache', None)
     while ctx.queue:
         if pool is None or len(ctx.queue) <= 1:
-            _build_one_serial(ctx, ctx.queue.popleft(), src_dir, stats, reasons, todo_lines)
-            continue
-        batch = []
-        while ctx.queue:
-            item = ctx.queue.popleft()
-            name = C.dlg_name(*item) if len(item) == 2 else item[4]
-            if not ONLY or name in ONLY:
-                batch.append(item)
+            batch = [ctx.queue.popleft()]
+            if cache is None:
+                _build_one_serial(ctx, batch[0], src_dir, stats, reasons, todo_lines)
+                continue
+        else:
+            batch = []
+            while ctx.queue:
+                batch.append(ctx.queue.popleft())
+        batch = [it for it in batch if not ONLY or (C.dlg_name(*it) if len(it) == 2 else it[4]) in ONLY]
         if not batch:
             continue
-        if len(batch) == 1:
+        if len(batch) == 1 and cache is None:
             _build_one_serial(ctx, batch[0], src_dir, stats, reasons, todo_lines)
             continue
-        snap = _snapshot(ctx)
         cur_region = ctx.region
         item_regions = []
         for item in batch:
             if len(item) != 2:
                 cur_region = item[5]
             item_regions.append(cur_region)
-        futures = [pool.submit(_worker_build_dialog, (item, snap, reg)) for item, reg in zip(batch, item_regions)]
-        for item, eff_reg, fut in zip(batch, item_regions, futures):
+        jobs, snap = [], None
+        for item, reg in zip(batch, item_regions):
+            hit = cache.get(item, reg) if cache is not None and cache.read_dirs else None
+            # Queue incompatible jobs alongside misses instead of serializing all
+            # fallback builds. A hit still needs validation at its commit turn.
+            if hit is not None and len(batch) > 1 and not _reads_hold(ctx, hit[0]):
+                cache.rejected += 1
+                hit = None
+            if hit is not None or len(batch) == 1:
+                jobs.append(hit)                                   # a stored job, or built here at its turn
+            else:
+                snap = snap or _snapshot(ctx)
+                jobs.append(pool.submit(_worker_build_dialog, (item, snap, reg)))
+        for item, eff_reg, job in zip(batch, item_regions, jobs):
             ctx.region = eff_reg
-            res = fut.result()
-            status, name, what, ch, msg, states, pics, raw_todo, nstates, log, tra_list, deltas = res
-            if not _can_commit(ctx, log):
-                _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
-                continue
-            tra_remap = _apply_log(ctx, log, tra_list, deltas)
-            if status != 'ok':
-                stats[status] += 1
-                todo_lines.append(msg)
-                continue
-            if tra_remap:
-                sub = lambda m: f'@{tra_remap[int(m.group(1)) - _TRA_BASE]}'
-                for s in states:
-                    for t in s['trans']:
-                        if t['actions']:
-                            t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
-            todo = [todo_line(name, *t) for t in raw_todo]
-            head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
-            text = dsrc.write_d(name, states, ctx.tra, head)
-            note_cells(ctx, name, text, eff_reg)
-            os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
-            with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
-                f.write(text)
-            ctx.dialogs.append(name)
-            pics, dropped = pics[:2], pics[2]
-            if pics[0]:
-                ctx.pics[name], ctx.root_pics[name] = pics
-            if dropped:
-                stats['no_pics'] += 1; ctx.no_pics.append(name)
-            stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
-            for c, a, txt, why in raw_todo:
-                reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-            todo_lines += todo
+            if job is None:
+                _build_writing(ctx, item, eff_reg, cache, src_dir, stats, reasons, todo_lines)
+            elif isinstance(job, tuple):                           # from the cache
+                reads, res = job
+                if _reads_hold(ctx, reads) and _commit(ctx, eff_reg, res, src_dir, stats, reasons, todo_lines):
+                    cache.hits += 1
+                else:
+                    cache.rejected += 1
+                    _build_writing(ctx, item, eff_reg, cache, src_dir, stats, reasons, todo_lines)
+            else:
+                res = job.result()
+                blob = cache.pack(res[-1], res[:-1]) if cache is not None and cache.write_dir else None
+                if not _commit(ctx, eff_reg, res, src_dir, stats, reasons, todo_lines):
+                    _build_writing(ctx, item, eff_reg, cache, src_dir, stats, reasons, todo_lines)
+                elif blob is not None:
+                    cache.put(item, eff_reg, blob)
     ctx.region = region
     return todo_lines
+
+
+def _commit(ctx, eff_reg, res, src_dir, stats, reasons, todo_lines):
+    """Commit a recorded dialog job (a pool worker's, _record_here's or a cached one): replay its log onto ctx and
+    write its .d. False, changing nothing, when the log's return values differ here (_can_commit)."""
+    status, name, what, ch, msg, states, pics, raw_todo, nstates, log, tra_list, deltas = res[:12]
+    if not _can_commit(ctx, log):
+        return False
+    tra_remap = _apply_log(ctx, log, tra_list, deltas)
+    if status != 'ok':
+        stats[status] += 1
+        todo_lines.append(msg)
+        return True
+    if tra_remap:
+        sub = lambda m: f'@{tra_remap[int(m.group(1)) - _TRA_BASE]}'
+        for s in states:
+            for t in s['trans']:
+                if t['actions']:
+                    t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
+    todo = [todo_line(name, *t) for t in raw_todo]
+    head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    text = dsrc.write_d(name, states, ctx.tra, head)
+    note_cells(ctx, name, text, eff_reg)
+    os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
+    with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    ctx.dialogs.append(name)
+    pics, dropped = pics[:2], pics[2]
+    if pics[0]:
+        ctx.pics[name], ctx.root_pics[name] = pics
+    if dropped:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
+    stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
+    for c, a, txt, why in raw_todo:
+        reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
+    todo_lines += todo
+    return True
