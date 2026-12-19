@@ -14,6 +14,7 @@
     {"expect": "Allegiance(\"DS547\",255)", "label": "Fire Drake 547 (allegiance 7) starts ENEMY"},
     {"expect": "Allegiance(\"DS420\",128)", "label": "Fire Elemental 420 (allegiance 1) starts NEUTRAL"},
     {"expect": "Exists(\"DS62\")", "label": "Prosser 62 exists"},
+    {"until": "Allegiance(\"DS62\",NEUTRAL)", "timeout": 5000},
     {"expect": "Allegiance(\"DS62\",NEUTRAL)", "label": "Prosser 62 (built ALLY from allegiance 4) is NEUTRAL: the area script's SET_ALLEGIANCE(62, 1) (DS1's bits made 1 ALLY)"},
     {"until": "CombatCounterGT(0)", "timeout": 15000},
     {"expect": "CombatCounterGT(0)", "label": "combat started: the hostile drake attacks the party"},
