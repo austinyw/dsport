@@ -3,7 +3,7 @@ type: task
 title: 'DS exits: build the walk-in trigger'
 description: 'After the user confirms that the original travels on walk-in: make walking Player1 into a DS1/DS2 exit run the same exit handler as a click, once per entry, with walk-in scenarios for both games.'
 status: draft
-task_state: open
+task_state: done
 parent: ds-exit-walk-in-trigger
 priority: 4
 size: M
@@ -51,3 +51,5 @@ A scenario walks the party (`move`, no click) into a DS1 exit and one into a DS2
 ### Gate failure 1 (2026-12-18)
 
 Reason: `session.py gate ds-exit-walk-in-build --missing` exit 3, output in D:\Downloads\gemrb\dsport\work\worker-logs\w2-20261218-190248-gate.log, its end: GATE ds-exit-walk-in-build: merging main failed: Auto-merging .okf/project/pitfalls.md CONFLICT (content): Merge conflict in .okf/project/pitfalls.md Auto-merging tools/translate/bafbuild.py Automatic merge failed; fix conflicts and then commit the result. RECONCILE FIRST: in the worktree run `git merge main`, resolve .okf/project/pitfalls.md, commit, then run the gate again
+
+Fixed (agent, 2026-12-18): merged main, kept both pitfalls.md entries; on full DS1/DS2 builds of the merge all seven verify scenarios pass (a partial Stage A drops the D1RG26 to D1RG28 exit, so exit_walk_in fails there).
