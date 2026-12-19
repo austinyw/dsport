@@ -3,12 +3,13 @@ type: task
 title: "Second speaker's name in a dialog"
 description: "Show the name of the character whose face the dialog panel shows, not always the dialog owner's, when a second character answers."
 status: draft
-task_state: open
+task_state: in-progress
 parent: dialog-portrait-switch
 priority: 5
 size: M
 depends_on: []
-touches: [tools/translate/dlgportraits.py, tools/translate/dlgbuild.py]
+touches: [tools/translate/dlgportraits.py, tools/plain/dsrc.py, tools/build_game.py, tools/gen_ids.py, gemrb/override/action.ids, gemrb/override/instant.ids]
+verify: [dialog_second_speaker_name, dialog_portrait_switch, dialog_portrait_restore, script_dialog_portrait]
 tags: [dialog, portraits]
 generated:
   by: claude-code/claude-opus-5-5
