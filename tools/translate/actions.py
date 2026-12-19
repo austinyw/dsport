@@ -890,6 +890,9 @@ def map_action(ins, env, chunk, ctx):
             return [], None
         env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
         env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
+        src = C.unwrap(ins.args[0])           # which copy of a placed object: C.scenery_cell_formula
+        env['getxy_near'] = env['_reg_getxy_near'] = \
+            env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
@@ -1006,6 +1009,9 @@ def map_action(ins, env, chunk, ctx):
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
         C.set_register(env, C.REG_OTHER1, who, oid)
+        src = C.unwrap(ins.args[0])
+        if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
+            env[f'_reg{C.REG_OTHER1}_near'] = env[f'_reg{src[2]}_near']   # the nearest match (RANGE)
         # gname[12] is VM state that no handler entry resets (dsun-exe-reference "Trigger lists" sets only
         # 0x363-0x367): a later script may test it, so the object id also goes to a runtime global (0: an
         # object the translator cannot name). core.field_formula reads it when no static value reaches a test.
