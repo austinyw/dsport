@@ -63,3 +63,5 @@ Then start a game from its desktop shortcut: does switching fullscreen on and of
 - **Windows**: nothing.
 - **Linux** (question 2 above): not tried; the only check left in this task.
 - **macOS** (question 3): moved to [mac-launcher-cocoa-defaults](/tasks/mac-launcher-cocoa-defaults.md), which asks it again for the rewritten launcher once [mac-gemrb-ship-build](/tasks/mac-gemrb-ship-build.md) is done.
+
+**Linux steps (agent, 2026-12-19):** `work/linux-checks/1-setup.txt` and `2-launchers.txt` (main checkout): GemRB master built from source (a 0.9.5 package is refused since MIN_GEMRB 0.9.6), the repo from `dsport.bundle`, then `install.py --game ds1 --shortcut`.
