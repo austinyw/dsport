@@ -90,6 +90,9 @@ def pick(game, start_region):
             used.setdefault(r, []).append(n)
     if not used:
         return None, f'no {game} scenario in {slug}\'s verify: or the branch\'s scenario edits: full Stage A'
+    # always the start region: without it the new game starts in the first built region, and a scenario there
+    # failed where main passes (actor_region_palette_cycle, D1RG27 alone: start.pos moved; partial-stage-a-cross-region)
+    used.setdefault(start_region, ['the new game start'])
     regions = sorted(used, key=lambda r: (r != start_region, r))   # the start region first: new games start there
     why = ', '.join(f'{r:02X} ({", ".join(used[r])})' for r in regions)
     return regions, f'partial Stage A for {slug}: regions {why}'
@@ -103,7 +106,12 @@ def plan(argv, game, start_region):
     if ids:
         if full:
             raise SystemExit('give region ids or --full, not both')
-        return [int(a, 16) for a in ids]
+        regions = [int(a, 16) for a in ids]
+        if start_region not in regions:   # a new game starts there as in the full build (partial-stage-a-cross-region)
+            print(f'{game}: start region {start_region:02X} added (the new game starts there, as in the full build)',
+                  flush=True)
+            regions.insert(0, start_region)
+        return regions
     if full:
         return None
     regions, why = pick(game, start_region)
@@ -123,6 +131,7 @@ def selftest():
     case('areas in a scenario', _areas({'about': 'D1RG01 text', 'start': {'area': 'D1RG27'}, 'steps': [{'to': 'D2RG32'}]}),
          ['D1RG27', 'D2RG32'])
     case('plan ids', plan(['2a', '42'], 'ds1', 0x2A), [0x2A, 0x42])
+    case('plan adds the start region', plan(['27'], 'ds1', 0x2A), [0x2A, 0x27])
     case('plan --full', plan(['--full'], 'ds1', 0x2A), None)
     try:
         plan(['--full', '2a'], 'ds1', 0x2A)
