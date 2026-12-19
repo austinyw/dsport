@@ -2,13 +2,14 @@
   "name": "ds2_new_game_music",
   "about": "DS2 new-game music (tasks ds2-new-game-start-music, ds2-new-game-movies-only-intro; build_ds2.new_game_line). The user heard the intro's music where the game's should start: GemRB starts the start area's song (D2RG32: ds2x05, CD track 17) when the area loads, and the start script then opened the captioned intro stills (TextScreen D2INTRO), so track 17 ran under them. DSUN.EXE shows no stills at a new game (its voiced opening cinematic 1.FLI plays at startup, Start.PlayIntro: D2FLI1), so the stills and their music blocks are gone: START GAME goes straight into play and the area's own song plays from the load on. The original picks the start region's exploration song with its DJ (mode 1): region 0x32 has no DJ.DAT record, so a class-1 pool song (tracks 12-18, 20, 21); the port's fixed pool choice for it is track 17 (ds2music: 0x32 % 9). The game is started from the start menu, so its theme.mus (track 02) plays first, as for a player.",
   "game": "ds2",
-  "timeout": 60,
+  "timeout": 90,
   "audio": true,
   "base_fails": {
     "expect FAIL no intro story opens at a new game: the player has control": "main opens TextScreen D2INTRO from the start script",
     "expect FAIL no intro-story music block: nothing restarts the song after the load": "main plays ds2fli1 (track 37) under the stills and restarts ds2x05 after them"
   },
   "start": {"pre_globals": {"DSSHOWINTRO": 1}},
+  "movies": {"D2FLI1": [{"key": "esc", "delay": 1000}]},
   "menu_steps": [
     {"wait": 1500},
     {"press": ["WIN_START", 0]},
