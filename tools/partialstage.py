@@ -98,7 +98,16 @@ def pick(game, start_region):
     return regions, f'partial Stage A for {slug}: regions {why}'
 
 
-def plan(argv, game, start_region):
+def plan(argv, game, start_region, keep=True):
+    """See _plan. keep: a partial Stage A first keeps the full one in place (keep_full), so the gate restores it."""
+    regions = _plan(argv, game, start_region)
+    if regions is not None and keep:
+        if note := keep_full(paths.DS1 if game == 'ds1' else paths.DS2):
+            print(note, flush=True)
+    return regions
+
+
+def _plan(argv, game, start_region):
     """Regions to build from the build script's arguments after the stage: hex region ids, or `--full`, or nothing
     (pick). Prints what it chose. Returns None for a full Stage A."""
     full = '--full' in argv
@@ -120,8 +129,139 @@ def plan(argv, game, start_region):
     return regions
 
 
-def selftest():
+STAMP_IN_KEEP = 'stamp-a.json'      # the kept Stage A's stamp, inside <src>.full so it moves with it
+
+
+def keep_path(lay):
+    return lay.src + '.full'
+
+
+def keep_full(lay, link=None):
+    """Before a partial Stage A: keep a full Stage A of `lay` that is in place and current as <src>.full (hard links,
+    no extra space until the swap frees the old src), so the gate's `ab --full` restores it instead of rebuilding
+    (partial-after-gate-rebuilds-full, 2026-12-19: a sent-back task's partial cost a second 30-60 min full Stage A).
+    A partial Stage A in place leaves an earlier keep as it is. Returns a note or ''."""
+    import buildstamp, shutil
+    a = buildstamp._read(lay.stamp_a)
+    if not a or a.get('partial') is not None or not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
+        return ''
+    if why := buildstamp.a_stale(a, lay):
+        return f'{lay.name}: full Stage A not kept ({why})'
+    if link is None:
+        import diskspace
+        link = diskspace.link_or_copy
+    keep = keep_path(lay)
+    shutil.rmtree(keep, ignore_errors=True)
+    tmp = keep + '.tmp'
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(lay.src, tmp, copy_function=link)
+    with open(os.path.join(tmp, STAMP_IN_KEEP), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(a, f, indent=0, sort_keys=True)
+    os.replace(tmp, keep)                                  # only a complete keep is ever restored
+    return f'{lay.name}: full Stage A kept in {keep}; a full build (`--full`, the gate) restores it while current'
+
+
+def _swap(new, dest):
+    """build_game.swap_dir in short (that module is a build input; this one is not): dest's content is replaced."""
+    import shutil, time
+    old = dest + '.old'
+    shutil.rmtree(old, ignore_errors=True)
+    for i in range(20):
+        try:
+            if os.path.isdir(dest):
+                os.replace(dest, old)
+            break
+        except PermissionError:          # a reader holds a file open for a moment
+            if i == 19:
+                raise
+            time.sleep(0.5)
+    os.replace(new, dest)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _lock():
+    import buildlock
+    return buildlock.stage_a(paths.WORK, 'restore the kept full Stage A')
+
+
+def restore_full(lay, swap=_swap, lock=_lock):
+    """With a partial Stage A in place (buildstamp.stale(full=True), the gate): put the kept full Stage A (keep_full)
+    back when its inputs are unchanged; drop it otherwise. The game then needs only Stage B. swap(new, dest) and
+    lock() are for the selftest. Returns True when restored."""
+    import buildstamp, shutil
+    keep = keep_path(lay)
+    if not os.path.isdir(keep):
+        return False
+    a = buildstamp._read(os.path.join(keep, STAMP_IN_KEEP))
+    why = 'no stamp' if not a or a.get('partial') is not None else buildstamp.a_stale(a, lay)
+    if why:
+        print(f'{lay.name}: kept full Stage A is stale ({why}): building it', flush=True)
+        shutil.rmtree(keep, ignore_errors=True)
+        return False
+    os.remove(os.path.join(keep, STAMP_IN_KEEP))
+    with lock():
+        buildstamp.clear(lay.stamp_a)                      # a failed swap leaves no stamp
+        swap(keep, lay.src)
+        buildstamp._write(lay.stamp_a, a)
+    print(f'{lay.name}: restored the kept full Stage A ({a.get("commit", "?")}) in place of the partial one: '
+          'no Stage A to build', flush=True)
+    return True
+
+
+def selftest_keep():
+    """keep_full / restore_full on a fake layout in a temp folder (buildstamp.a_stale patched)."""
+    import shutil, tempfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import buildstamp
+    from contextlib import nullcontext
     fails = []
+
+    def case(name, got, want):
+        print(('ok   ' if got == want else 'FAIL ') + name + ('' if got == want else f': {got}, want {want}'))
+        if got != want:
+            fails.append(name)
+
+    def swap(new, dest):
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(new, dest)
+
+    def put(lay, tag, partial=None):
+        shutil.rmtree(lay.src, ignore_errors=True)
+        os.makedirs(lay.src)
+        open(os.path.join(lay.src, 'game.yaml'), 'w').write(tag)
+        buildstamp._write(lay.stamp_a, dict({'files': {}, 'commit': tag}, **({'partial': partial} if partial else {})))
+
+    def body(lay):
+        return open(os.path.join(lay.src, 'game.yaml')).read()
+    tmp = tempfile.mkdtemp()
+    try:
+        lay = SimpleNamespace(name='ds9', src=os.path.join(tmp, 'src'), stamp_a=os.path.join(tmp, 'stamp-a.json'))
+        restore = lambda: restore_full(lay, swap, nullcontext)
+        stale = {'why': None}
+        with patch.object(buildstamp, 'a_stale', lambda a, l, cur=None: stale['why']):
+            put(lay, 'full')
+            case('full in place is kept', bool(keep_full(lay, shutil.copy2)), True)
+            put(lay, 'part', [0x27])                       # the partial build swaps in
+            case('partial keeps no partial', keep_full(lay, shutil.copy2), '')
+            case('restored', (restore(), body(lay), buildstamp.partial_regions(lay)), (True, 'full', None))
+            case('keep gone after restore', os.path.isdir(keep_path(lay)), False)
+            case('nothing kept: build', restore(), False)
+            keep_full(lay, shutil.copy2)
+            put(lay, 'part', [0x27])
+            stale['why'] = 'inputs changed'
+            case('stale keep: build, dropped', (restore(), os.path.isdir(keep_path(lay)), body(lay)),
+                 (False, False, 'part'))
+            put(lay, 'full')
+            case('stale full not kept', (keep_full(lay, shutil.copy2).startswith('ds9: full Stage A not kept'),
+                                         os.path.isdir(keep_path(lay))), (True, False))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return not fails
+
+
+def selftest():
+    fails = [] if selftest_keep() else ['keep']
 
     def case(name, got, want):
         print(('ok   ' if got == want else 'FAIL ') + name + ('' if got == want else f': {got}, want {want}'))
@@ -130,11 +270,11 @@ def selftest():
     case('area match', AREA.match('D1RG2A').group(2), '2A')
     case('areas in a scenario', _areas({'about': 'D1RG01 text', 'start': {'area': 'D1RG27'}, 'steps': [{'to': 'D2RG32'}]}),
          ['D1RG27', 'D2RG32'])
-    case('plan ids', plan(['2a', '42'], 'ds1', 0x2A), [0x2A, 0x42])
-    case('plan adds the start region', plan(['27'], 'ds1', 0x2A), [0x2A, 0x27])
-    case('plan --full', plan(['--full'], 'ds1', 0x2A), None)
+    case('plan ids', plan(['2a', '42'], 'ds1', 0x2A, keep=False), [0x2A, 0x42])
+    case('plan adds the start region', plan(['27'], 'ds1', 0x2A, keep=False), [0x2A, 0x27])
+    case('plan --full', plan(['--full'], 'ds1', 0x2A, keep=False), None)
     try:
-        plan(['--full', '2a'], 'ds1', 0x2A)
+        plan(['--full', '2a'], 'ds1', 0x2A, keep=False)
         case('ids and --full refused', False, True)
     except SystemExit:
         case('ids and --full refused', True, True)
