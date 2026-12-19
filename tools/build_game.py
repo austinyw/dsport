@@ -411,7 +411,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     # pages with another portrait than the owner's: the transition into them switches it
     owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
     owners.update({d: {None: pid} for d, pid in starts.items()})
-    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    # ... and the name printed before its text: that face's creature's, or none (task dialog-second-speaker-name)
+    names = {o: ab.cre_names.get(cre_name(o)) for oids in ctx.speakers.values() for o in oids}
+    faces = dlgportraits.face_names({o: p for o, p in chosen.items() if p in have}, names)
+    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have, names, faces)
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # a page written as literal text gets its @id
     dlgportraits.write_spells(bino, pids, pic_prefix)
     print(f'  {sum(switched.values())} portrait changes in {len(switched)} dialogs, {len(pids)} portraits'
