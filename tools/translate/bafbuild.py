@@ -531,7 +531,7 @@ class InitBuilder:
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
-        env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
+        env0['_mirror'] = self.ctx.range_nto         # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -2544,42 +2544,6 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
-def mirror_blocks(ctx, oid):
-    """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
-    for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
-    that have Player1 within r. An area variable, not a GLOBAL: GemRB runs no script of an area without the
-    party, so a copy counted when the party leaves keeps its 1 until the party is back, and only that area's
-    readers see it (task range-mirror-stale-count). Its copies share this script, so each one notes in its own
-    LOCALS of the same name that it is counted and
-    adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
-    copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
-    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
-    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
-    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
-    the action queue for a new block), once per crossing of a tested range.
-    A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
-    and a dead `other` counts as far (DS: 999)."""
-    out = ''
-    for key in sorted(ctx.range_mirrors.get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0)):
-        r, other = key if isinstance(key, tuple) else (key, None)
-        v = C.mirror_var(oid, r, other)
-        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
-        if other is None:
-            who, near, far = 'the party', f'  Range(Player1,{r})\n', f'  !Range(Player1,{r})\n'
-        else:
-            o = f'"{C.obj_script_name(other)}"'
-            who = f'object {other}'
-            near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
-            far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
-        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
-                f'({r // 3} DS cells); read by scripts that are neither side\n'
-                f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
-                f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
-                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
-    return out
-
-
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -3057,15 +3021,6 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
-    # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
-    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
-    # count must not wait for a handler
-    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
-                          + ''.join(area_text.values()) + ''.join(region_text.values())))
-    for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
-        rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
-        if rs:
-            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:
