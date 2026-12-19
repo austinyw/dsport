@@ -1579,9 +1579,32 @@ def field7_var(ref, env):
 # DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
 # fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
 # bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
-# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant. None elsewhere.
+# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant; any other test there
+# reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
 F_DS2_FACING = ('ds2', 32)
 WALKER_FACING = None
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
+
+def ds2_facing_of(orient):
+    """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
+    An odd orientation lies halfway between two DS directions; it counts as the cardinal one (N/E/S/W), the
+    directions DS move boxes mostly separate."""
+    d = (orient - 8) % 16
+    if d % 2 == 0:
+        return d // 2
+    lo, hi = d // 2, (d // 2 + 1) % 8
+    return lo if lo % 2 == 0 else hi
+
+
+def walker_facing_formula(obj, op, c):
+    """Runtime `facing(obj) op c` (DS2 field 32) for a box whose shape cannot decide it: the GemRB orientations
+    whose DS facing passes, as IsRotation(obj, o) ORs (trigger 0x40E8, tools/gen_ids.py)."""
+    hit = [o for o in range(16) if _CMP[op](ds2_facing_of(o), c)]
+    if not hit or len(hit) == 16:
+        return ('const', bool(hit))
+    return ('or', [('lit', f'IsRotation({obj},{o})') for o in hit])
+
+
 _CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b,
         '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
@@ -2011,6 +2034,8 @@ def field_formula(l, op, r, env, chunk):
             hits = {_CMP[op](d, c) for d in WALKER_FACING}
             if len(hits) == 1:
                 return ('const', hits.pop())
+        if WALKER_FACING and o and o[0] == 'ref' and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+            return walker_facing_formula(o[1], op, c)
         raise Untranslatable(f'walker facing {text}')
     if path == F_DS2_FIELD7:
         f7 = field7_var(l, env)

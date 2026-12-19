@@ -131,7 +131,9 @@ class Ctx:
         just before the dialog); the dialog starts from them, and a start with other values is another copy."""
         site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
         sd = dict(seed or {})
-        if C.WALKER_FACING:       # started by a move-box handler: its facing tests fold the same way in the dialog
+        # started by a move-box handler: its facing tests fold the same way in the dialog (a click handler's
+        # facing, bafbuild.click_facing, stays out: its dialogs keep their seeds and names)
+        if C.WALKER_FACING and not C.CLICK_FACING:
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
         k = C.REG_OTHER
         if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
