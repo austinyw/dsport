@@ -1076,9 +1076,25 @@ def _default_run_scenario(wt, game, scenario):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
+def _default_merge_main(wt):
+    """finish-retry-merge-main: merge main into the worktree's branch (a signed merge commit through the user's git
+    config). (True, note) when merged or already up to date; (False, note) on uncommitted tracked changes or a
+    conflict, which is aborted so the worktree is left as it was."""
+    if _git(wt, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0:
+        return True, 'main already merged'
+    if _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.strip():
+        return False, 'uncommitted changes to tracked files'
+    r = _git(wt, 'merge', '--no-edit', 'main')
+    if r.returncode == 0:
+        return True, 'merged main'
+    bad = _git(wt, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+    _git(wt, 'merge', '--abort')
+    return False, 'conflict in ' + (', '.join(bad) or ' '.join(((r.stdout or '') + (r.stderr or '')).split())[-200:])
+
+
 def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
                           run_finish=_default_run_finish, run_gate=_default_run_gate,
-                          run_scenario=_default_run_scenario, log_fn=log):
+                          run_scenario=_default_run_scenario, log_fn=log, merge_main=_default_merge_main):
     """Handle a session.py finish refusal (verifier-gate-refusal-retry).
     Never records a verifier fail or escalates to needs-user. Returns (label, ok)."""
     refused = parse_refused(first_output)
@@ -1087,8 +1103,12 @@ def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
 
     if refused and kinds <= {'receipt-stale', 'receipt-missing'}:
         games = sorted({arg.split()[0] for _, arg in refused if arg}) or ['ds1']
-        gate_ok = True
-        for g in games:
+        merged = (True, '')
+        if 'receipt-stale' in kinds:
+            # main moved during the gate: the retry gates HEAD as it is, so bring main in first (stale games rebuild)
+            merged = merge_main(wt)
+        gate_ok = merged[0]
+        for g in (games if gate_ok else []):
             rc, _ = run_gate(wt, slug, g)
             if rc != 0:
                 gate_ok = False
@@ -1099,6 +1119,9 @@ def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
                 log_fn(f'w{wid} GATE-RETRY {slug} {cost}: merged after --gate ({",".join(games)})  ({out})')
                 return 'GATE-RETRY', True
             summary = 'after --gate retry, finish refused: ' + ' '.join((out2 or '').split())[-500:]
+        elif not merged[0]:
+            summary = (f'RECONCILE: merging main before the --gate retry failed: {merged[1]}; in the worktree run '
+                       f'`git merge main`, resolve, commit (originally: {summary[:300]})')
         else:
             summary = f'--gate retry failed for {",".join(games)} (originally: {summary[:300]})'
     elif refused and kinds <= {'gate-failed', 'receipt-stale', 'receipt-missing'} and 'gate-failed' in kinds:
@@ -1742,6 +1765,34 @@ def selftest():
             run_scenario=lambda w, g, sc: (0, 'ok'),
             log_fn=logs.append)
         assert lbl == 'GATE-RETRY' and ok and calls == [('gate', 'ds2'), ('finish', 'ref')], (lbl, calls)
+        # 2b. finish-retry-merge-main: receipt-stale merges main before the retry gate; receipt-missing does not
+        calls.clear()
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED receipt-stale ds1\nREFUSED receipt-stale ds2\nstale',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (0, 'ok'), log_fn=logs.append,
+            merge_main=lambda w: (calls.append(('merge', w)) or True, 'merged main'))
+        assert lbl == 'GATE-RETRY' and calls == [('merge', wt2), ('gate', 'ds1'), ('gate', 'ds2'),
+                                                 ('finish', 'ref')], (lbl, calls)
+        calls.clear()
+        handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED receipt-missing ds1\nmissing',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (0, 'ok'), log_fn=logs.append,
+            merge_main=lambda w: (calls.append(('merge', w)) or True, 'merged main'))
+        assert calls == [('gate', 'ds1'), ('finish', 'ref')], calls
+        # 2c. the merge conflicts -> no gate, no finish: FINISH-REFUSED with a RECONCILE line
+        calls.clear()
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED receipt-stale ds1\nstale',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (0, 'ok'), log_fn=logs.append,
+            merge_main=lambda w: (calls.append(('merge', w)) and False, 'conflict in a.txt'))
+        assert lbl == 'FINISH-REFUSED' and ok and calls == [('merge', wt2)], (lbl, calls)
+        assert 'RECONCILE' in logs[-1] and 'a.txt' in logs[-1], logs[-1]
         # 3. gate-failed flake (rerun passes) -> reruns scenario, runs --gate, retries finish -> GATE-RETRY
         calls.clear()
         lbl, ok = handle_finish_refusal(
@@ -1781,8 +1832,38 @@ def selftest():
         assert lbl == 'FINISH-REFUSED' and ok
         body2 = open(p2, encoding='utf-8').read()
         assert '## Verifier' not in body2 and 'needs-user' not in body2, body2
-        assert body2.count('## Finish\n') == 1 and '### Finish refusal 4' in body2 and 'task_state: open' in body2, body2
+        assert body2.count('## Finish\n') == 1 and '### Finish refusal 5' in body2 and 'task_state: open' in body2, body2
         assert _git(wt2, 'status', '--porcelain').stdout == ''
+    # finish-retry-merge-main: _default_merge_main on a real repo: up to date, a clean merge, a conflict aborted
+    with tempfile.TemporaryDirectory() as wm:
+        def put(name, text):
+            with open(os.path.join(wm, name), 'w', encoding='utf-8', newline='') as fh:
+                fh.write(text)
+        put('a.txt', 'base\n')
+        for a in (('init', '-q', '-b', 'main'), ('add', '.'), ('commit', '-qm', 'base'), ('checkout', '-qb', 'task/t')):
+            assert _git(wm, *a).returncode == 0, a
+        assert _default_merge_main(wm) == (True, 'main already merged')
+        put('b.txt', 'task\n')
+        assert _git(wm, 'add', '.').returncode == 0 and _git(wm, 'commit', '-qm', 'task').returncode == 0
+        assert _git(wm, 'checkout', '-q', 'main').returncode == 0
+        put('c.txt', 'main\n')
+        assert _git(wm, 'add', '.').returncode == 0 and _git(wm, 'commit', '-qm', 'main moved').returncode == 0
+        assert _git(wm, 'checkout', '-q', 'task/t').returncode == 0
+        assert _default_merge_main(wm) == (True, 'merged main')
+        assert _git(wm, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0
+        assert os.path.exists(os.path.join(wm, 'c.txt')) and _git(wm, 'status', '--porcelain').stdout == ''
+        assert _git(wm, 'checkout', '-q', 'main').returncode == 0
+        put('a.txt', 'main side\n')
+        assert _git(wm, 'commit', '-qam', 'main a').returncode == 0
+        assert _git(wm, 'checkout', '-q', 'task/t').returncode == 0
+        put('a.txt', 'task side\n')
+        assert _git(wm, 'commit', '-qam', 'task a').returncode == 0
+        head = _git(wm, 'rev-parse', 'HEAD').stdout
+        ok, note = _default_merge_main(wm)
+        assert not ok and 'a.txt' in note, note
+        assert _git(wm, 'rev-parse', 'HEAD').stdout == head and _git(wm, 'status', '--porcelain').stdout == ''
+        put('a.txt', 'dirty\n')
+        assert _default_merge_main(wm) == (False, 'uncommitted changes to tracked files')
     # worker-done-state-precheck: a done outcome left in-progress is flipped before the verifier (CRLF kept);
     # another state, a dirty worktree or a missing file is left alone
     with tempfile.TemporaryDirectory() as wt3:

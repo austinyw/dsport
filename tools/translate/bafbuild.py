@@ -467,6 +467,7 @@ class InitBuilder:
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
+        env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
@@ -2185,12 +2186,19 @@ def scenery_ids(ctx, rid):
         else:
             if '_actor_ids' not in ctx.__dict__:     # placed ARE actors (sensor hosts carry -oid: not counted)
                 ctx._actor_ids = {act['oid'] for ar in ctx.areas.values() for act in ar.actors
-                                  if act.get('oid', 0) > 0}
+                                  if act.get('oid', 0) > 0} | getattr(ctx, 'outside_actors', frozenset())
             busy = ctx._actor_ids | set(getattr(ctx, 'returning', ())) | set(getattr(ctx, 'templates', ())) \
                 | set(getattr(ctx, 'transformed', ())) | set(getattr(ctx, 'sensed', ()))
             cache[rid] = frozenset(abs(o) for *_xyz, o in a.region.etab if o and abs(o) not in busy)
     # an info point a dialog TRANSFORMs into another object (ctx.click_host: new -> old) is gone afterwards
     return cache[rid] - set(ctx.creatures) - set(getattr(ctx, 'click_host', {}).values())
+
+
+def placed_cells(a, oid):
+    """DS cells (x, y) of the ETAB placements of object `oid` in area `a` (what GETXY returns for one)."""
+    if a is None or not hasattr(a, 'region'):
+        return []
+    return [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == oid]
 
 
 def object_boxes(a, scale, oid):
@@ -2704,7 +2712,9 @@ def translate_inits(ctx, regions, src_dir):
         n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
+    done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
