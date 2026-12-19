@@ -160,3 +160,22 @@ def Install():
 		if name not in _orig:
 			_orig[name] = getattr(GUIWORLD, name)
 			setattr(GUIWORLD, name, _wrap(name, before, after))
+	if not _no_slide_timer:
+		_no_slide_timer.append(1)
+		GemRB.SetTimer(_NoSlide, 0, -1)
+
+
+# New log lines slid up from below the panel (task ds-message-window-slide-in): TextArea::AppendText
+# scrolls an AutoScroll text area to its new bottom with a 500 ms ScrollView animation (TextArea.cpp,
+# ScrollToY(-bottom, 500)); the originals show a new line in place. ScrollTo already moved the content to
+# the bottom and only the drawing is animated (ScrollView::WillDraw), and a ScrollTo without a duration
+# cancels the animation, so a relative Scroll by (0, 0) every frame (timers run before the frame is
+# drawn) drops it without moving anything: a new line appears in place, at most one frame late. Python
+# has no hook on an append (the core writes the log itself), and the flag has no duration setting.
+_no_slide_timer = []
+
+
+def _NoSlide():
+	ta = GemRB.GetView("MsgSys", 0)
+	if ta:
+		ta.Scroll(0, 0, True)
