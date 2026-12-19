@@ -273,18 +273,26 @@ def extract(regions=None):
 
 
 NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game decree has been shown
+NEW_GAME_MUSIC = 'DS1STARTMUS'                          # global: the area's song restarted after the decree
 
 
 def new_game_decree(src, area):
     """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE: the movie
     acf2mve.ds1 writes, played by TextScreen.py, which minds SkipIntroVideos; ds1-intro-playback), once. The original
     shows it after START GAME, before the arena. TextScreen pauses the game, so the block stops the script (no
-    Continue); the rest of the script runs once the movie has ended."""
+    Continue); the rest of the script runs once the movie has ended.
+    Then the area's day song once (ds2-new-game-start-music): GemRB 0.9.5's movie player ends the music
+    (MUSImporter::HardEnd clears PLName) and restarts it with Start(), which then looks for '<file>' under an empty
+    PLName, finds nothing and stays silent, so the arena was silent after the decree."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
     block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
              f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
              f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{acf2mve.DECREE}")\nEND\n\n')
+    if area.songs and area.songs[0]:
+        block += (f'// DS1 new game: the area\'s song again after the decree movie (ds2-new-game-start-music)\nIF\n'
+                  f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                  f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
     open(path, 'w', encoding='utf-8').write(block + old)
     area.script = area.name
 
