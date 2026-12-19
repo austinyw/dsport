@@ -336,6 +336,8 @@ def ingame_input(sc):
     """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
     if INPUT == 'window' or sc.get('input') == 'window':
         return None, 'input: window asked'
+    if sc.get('movies'):
+        return None, 'a movie blocks DSHarness, the driver must post its keys'
     if sc.get('mouse_garbage'):
         # the garbage scenarios test the driver's window shift by the click's leave: in-game input posts no
         # Windows messages, so no garbage would ever fire (harness-garbage-scenarios-ingame-input)
@@ -360,7 +362,7 @@ def needs_window(sc, ingame=False):
         if isinstance(x, list):
             return next((w for w in map(walk, x) if w), None)
         return None
-    return walk([v for k, v in sc.items() if k.endswith('steps')])
+    return walk([v for k, v in sc.items() if k.endswith('steps') or k == 'movies'])
 
 
 def nogl_install():
@@ -884,6 +886,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 elif not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
                 elif ev['ev'] == 'shot':
+                    time.sleep(ev.get('delay', 0) / 1000.0)   # only a movie's shots have one (DSHarness.MovieStarts)
                     shots[ev['name']] = screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
                 elif ev['ev'] == 'hover':   # rest the mouse on the centre: the game reads the area point under it
                     x = y = None
@@ -1494,7 +1497,7 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
             stale_lines = [f'(seed gap check failed: {e})']
         if stale_lines:
             print('\n' + '\n'.join(stale_lines) + f'\n  rebuild Stage A ({"build_ds2.py" if LAY is paths.DS2 else "build_game.py"} '
-                  'ab) and rerun before calling it a regression (session.py gate does this itself)')
+                  'ab --full) and rerun before calling it a regression (session.py gate does this itself)')
     return 1 if still_non_q else 0
 
 
@@ -1661,14 +1664,26 @@ def opt(argv, name, default):
 
 
 def check_build(argv):
-    """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale)."""
+    """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale).
+    A partial Stage A (partialstage.py) runs, but never for --gate: a receipt is for the full build."""
     import buildstamp
-    s = buildstamp.stale(ignore_gui=True, lay=LAY)
+    gate = '--gate' in argv
+    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate)
     tool = 'build_game.py' if LAY is paths.DS1 else f'build_{LAY.name}.py'
+    part = buildstamp.partial_regions(LAY)
+    if gate and part is not None:
+        print(f'PARTIAL BUILD ({LAY.name}): {s["why"]}\n  rebuild: {paths.VENV} tools/{tool} ab --full'
+              f'   (or: session.py gate <slug> --build)')
+        return False
     if s and '--stale-ok' not in argv:
         print(f'STALE BUILD ({LAY.name}): {s["why"]}\n  rebuild: {paths.VENV} tools/{tool} {s["stage"]}'
-              f'   (or pass --stale-ok to run anyway)')
+              + (' --full' if gate and 'a' in s['stage'] else '') + '   (or pass --stale-ok to run anyway)')
         return False
+    if part is not None:
+        print(f'NOTE ({LAY.name}): partial Stage A, regions {", ".join(f"{r:02X}" for r in part)} only: a scenario '
+              f'elsewhere fails, and these regions lack what other regions add (exits, cell doors other regions\' '
+              f'scripts block): rerun a fail on a full build (tools/{tool} ab --full) before debugging it; '
+              f'the gate builds the full one', flush=True)
     return True
 
 

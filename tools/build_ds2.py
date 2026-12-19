@@ -19,6 +19,7 @@ Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the
 """
 import json, os, shutil, sys
 from types import SimpleNamespace
+import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
 from gff import game_file
 
 from region import Game, Region
@@ -30,7 +31,7 @@ import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1im
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
-from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
+from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -238,6 +239,7 @@ def extract(regions=None):
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
+    partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
     if regions is None:                                    # start region first, as build_game does
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # as build_game.extract: demo strings + ours
@@ -268,7 +270,8 @@ def extract(regions=None):
     # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
-                                  journal_entries=journal.DS2_ENTRIES, game='ds2')
+                                  journal_entries=journal.DS2_ENTRIES, game='ds2',
+                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS)
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:
@@ -301,7 +304,7 @@ def extract(regions=None):
     with buildlock.stage_a(WORK):                         # as build_game.extract: seeds never copy half a swap
         buildstamp.clear(paths.DS2.stamp_a)               # a failed swap leaves no stamp
         swap_dir(src, DS2_SRCDIR)
-        buildstamp.write_a(SOURCES, paths.DS2)
+        buildstamp.write_a(SOURCES, paths.DS2, partial=partial)
     buildslots.stage_done()
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
@@ -311,11 +314,17 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
     with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
+        if 'a' not in stage:                              # a worktree's first b: main's Stage A (stageseed)
+            import stageseed
+            note = stageseed.ensure_seeded(paths.DS2)
+            if note:
+                print(note)
         if stage == 'ab':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
-            extract([int(a, 16) for a in args] or None)
+            import partialstage                           # a worktree: the task's scenario regions, unless --full
+            extract(partialstage.plan(args, 'ds2', START_REGION))
         elif args:
-            sys.exit('region ids are for Stage A only')
+            sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:
             compile_game(paths.DS2)

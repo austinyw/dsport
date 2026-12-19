@@ -1,0 +1,31 @@
+{
+  "name": "walk_jog_button",
+  "about": "Walk/jog button (task walk-jog-button): the menu column's run button (DSMenuButtons 'run', control 8, DS1's slot box with the mode as its label) runs Game.ToggleAlwaysRun like the R key, which adds Walking/Jogging to the message log and relabels the button. Real presses flip Always Run to walk and back to jog, also with the inventory open (the R key cannot reach GameControl then).",
+  "start": {
+    "area": "D1RG03",
+    "pos": [3012, 4150],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "base_fails": {
+    "the column has the run button": "main's menu column has 8 buttons and no run button",
+    "'run' is not in list": "main's DSMenuButtons has no 'run' key",
+    "no control 8 in DSMENU": "main's column has no 9th button to press",
+    "end: press failed": "the scenario stops at that press on main"
+  },
+  "watch": ["TK2014"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"TK2014\",\"GLOBAL\",1)", "timeout": 5000},
+    {"log": "\\[DSMenuButtons\\] 9 buttons in [12] column\\(s\\)", "label": "the column has the run button"},
+    {"py": "import DSMenuButtons as M\nassert GemRB.GetVar('Always Run') == 1, GemRB.GetVar('Always Run')\nb = M.Button('run')\nassert b.QueryText() == 'JOG', b.QueryText()\nlast = b.GetFrame()\nassert last['y'] + last['h'] <= GemRB.GetView('DSMENU').GetFrame()['h'] - 24, ('run button off the column', last)"},
+    {"press": ["DSMENU", 8], "time": 800},
+    {"log": "\\[Game\\] Always Run 0", "label": "the button switched to walk"},
+    {"py": "import DSMenuButtons as M\nassert GemRB.GetVar('Always Run') == 0, GemRB.GetVar('Always Run')\nassert M.Button('run').QueryText() == 'WALK', M.Button('run').QueryText()\nt = GemRB.GetView('MsgSys', 0).QueryText()\nprint('[walk_jog_button] log ends %r' % t[-40:])\nassert t.endswith('\\nWalking'), repr(t[-80:])"},
+    {"press": ["DSMENU", 2], "time": 1000},
+    {"py": "assert GemRB.GetView('WIN_TOP'), 'inventory not open'"},
+    {"press": ["DSMENU", 8], "time": 800},
+    {"log": "\\[Game\\] Always Run 1", "label": "the button switched back to jog with the inventory open"},
+    {"py": "import DSMenuButtons as M\nassert GemRB.GetVar('Always Run') == 1, GemRB.GetVar('Always Run')\nassert M.Button('run').QueryText() == 'JOG', M.Button('run').QueryText()\nassert GemRB.GetView('WIN_TOP'), 'the run button closed the inventory'"},
+    {"wait": 300}
+  ]
+}
