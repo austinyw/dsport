@@ -14,7 +14,7 @@ For General MIDI music, the Windows build downloads FluidSynth automatically. On
 
 ## Quick start
 
-To build *Shattered Lands* on Windows, install [GemRB](https://gemrb.org/) 0.9.6 or newer (until it is released, a build of its current source) and Python 3. Open PowerShell in `dsport` and run this once.
+To build *Shattered Lands* on Windows, install [GemRB](https://gemrb.org/) 0.9.6 or newer (until it is released, a build of its current source; 0.9.6 is the first release with the fixes the port relies on, such as `NextTriggerObject` setting the next trigger's Sender, GemRB #2616) and Python 3. Open PowerShell in `dsport` and run this once.
 
 ```powershell
 python -m venv .venv

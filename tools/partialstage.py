@@ -1,6 +1,7 @@
 """Which regions a worktree's Stage A builds while iterating (worktree-partial-stage-a, 2026-12-18).
 
-A full Stage A takes ~18 min (DS1) / ~39 min (DS2) with its pool wait, a partial one (named regions only) ~1 / ~5 min.
+A full Stage A takes ~18 min (DS1) / ~39 min (DS2) with its pool wait, a partial one (named regions only) ~1 / ~5 min;
+a DS2 region with huge dialogs takes longer (ds2-partial-scripts-phase: 3E ~19 min on 2 workers, its four ~320 s dialogs).
 In a worktree, `build_game.py a|ab` and `build_ds2.py a|ab` with no region ids build only the regions the claimed
 task's scenarios load: every area a `verify:` scenario of that game names (start.area, a step's area), plus those of
 each scenario of that game the branch adds or edits (committed since its fork from main, or uncommitted). A scenario
