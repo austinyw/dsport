@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/sprite3d-kiln-install.md]
-touches: [tools/blender/render_sprites.py]
+touches: [tools/blender/kiln_trial.py]
 tags: [art, sprites, blender, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
