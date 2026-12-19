@@ -811,7 +811,14 @@ def gate(args):
     if not slug:
         usage('no slug given and the branch is not task/<slug>')
     if not opts.get('--no-merge'):
+        head = git('rev-parse', 'HEAD', cwd=paths.CHECKOUT).stdout.strip()
         merge_main_for_gate(slug)
+        if git('rev-parse', 'HEAD', cwd=paths.CHECKOUT).stdout.strip() != head:
+            # the merge may have changed tools/ under this process (buildstamp is already imported, receipt is not
+            # yet: 2026-12-18 AttributeError scope_rules), so run the gate again on the merged code
+            sys.stdout.flush()
+            sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__), 'gate', slug, *(a for a in args if a != slug),
+                                     '--no-merge']).returncode)
     games = gate_plan()
     if not games:
         print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
