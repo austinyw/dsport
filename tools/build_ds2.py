@@ -274,7 +274,7 @@ def extract(regions=None):
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
-                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS,
+                                  small_pool=partial is not None and len(partial) <= SERIAL_REGIONS,
                                   every=every, prior=DS2_SRCDIR)
     buildslots.phase('speech')
     intr = intr_lines(bino)
