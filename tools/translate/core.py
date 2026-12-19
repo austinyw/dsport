@@ -1930,9 +1930,15 @@ def mind_formula(o, obj, c, text):
 # villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its symmetric hostility matrix (DS2 EXE
 # 0x23821-0x23992; task ds2-faction-matrix-gaps): same allegiance never fights (0x23821 cmp); {0,4,5,6} vs {7..11}
 # (0x0071 vs 0x0f80), {2,7,8} vs {3,4,6,10,11} (0x0184 vs 0x0c58), {3,9,10} vs {2,5,6,8,11} (0x0608 vs 0x0964);
-# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY,
+# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> GOODBUTBLUE, its foes 7..11 -> ENEMY,
 # and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join faction infighting) -> NEUTRAL.
-DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+# The party's side is GOODBUTBLUE (29), not ALLY (4): GemRB lets the player select and order every EA up to
+# CONTROLLABLE (15) and selects them all on area entry (Map::SelectActors), so an ALLY NPC moved like a party member
+# (task ds2-start-npc-controllable: the Preserver, allegiance 4, at DS2's start). 29 is still below GOODCUTOFF, so
+# NearestEnemyOf, [GOODCUTOFF] and ENEMY's targets treat it as the party's side.
+EA_PARTY_SIDE = 29
+DS2_ALLEGIANCE_EA = {0: EA_PARTY_SIDE, 4: EA_PARTY_SIDE, 5: EA_PARTY_SIDE, 6: EA_PARTY_SIDE,
+                     7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
 # Every fighting DS2 allegiance (2..11) carries its own value in CRE SPECIFIC (task ds2-faction-matrix-gaps;
 # 0 party and 1 non-combatant carry 0), so DSCOMBAT's faction blocks (tools/dscombat.py FACTION_FOES) match the
 # exact 12x12 EXE matrix by object specifier [0.0.0.0.<value>].
@@ -1942,7 +1948,7 @@ DS2_FACTIONS = (2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 def ds2_specific(a):
     """DS2 allegiance a -> the CRE SPECIFIC value that marks its faction (0: none)."""
     return a if a in DS2_FACTIONS else 0
-_EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
+_EA_SIDE = {EA_PARTY_SIDE: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
 
 
 def ds2_allegiance_formula(obj, op, c, text):
