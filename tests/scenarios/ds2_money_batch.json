@@ -1,19 +1,9 @@
 {
   "name": "ds2_money_batch",
   "game": "ds2",
-  "about": "A price multiplied for a batch (task gap-cond-money-batch-multiply, core.batch_factor + scan_var_values): Xarax (DS220, G2290001) asks 36000 for a potion of healing, then offers five for `LONG*=(lbignum[0], 5)` (GPL 229@0x1511) and tests gname[10] < lbignum[0] (229@0x13e0). Before, the multiply had no mapping and the test was assumed true. With 179999 gold the batch is refused and nothing is paid; a refusal sets lflag[17], which the original never clears within a talk, so the second order is a new talk: the price starts at 36000 again, is multiplied once to 180000 (not 900000), and 180000 gold buys it and leaves 0. GPL 210 creates Xarax in play, where he has no dialog yet (task gap-talk-trigger-unplaced), so the scenario creates him at his place and sets it.",
+  "about": "A price multiplied for a batch (task gap-cond-money-batch-multiply, core.batch_factor + scan_var_values): Xarax (DS220, G2290001) asks 36000 for a potion of healing, then offers five for `LONG*=(lbignum[0], 5)` (GPL 229@0x1511) and tests gname[10] < lbignum[0] (229@0x13e0). Before, the multiply had no mapping and the test was assumed true. With 179999 gold the batch is refused and nothing is paid; a refusal sets lflag[17], which the original never clears within a talk, so the second order is a new talk: the price starts at 36000 again, is multiplied once to 180000 (not 900000), and 180000 gold buys it and leaves 0. GPL 210 creates Xarax in play, where he has no dialog yet (task gap-talk-trigger-unplaced), so the scenario creates him at his place and sets it. The batch question quotes the total from `lbignum[1] = lbignum[0] * 5` (229@0x14e2), computed between its PRINTs: the Yes into it sets L229B01 per value of the price (task ds2-batch-quoted-total, dlgbuild.page_value_set).",
   "base_fails": {
-    "the batch price is 5 * 36000": "main has no mapping for LONG*= (229@0x1511): the price stays 36000",
-    "\"step\": 14, \"msg\": \"no continue/end on this page\"": "main has no batch-multiply states, so You cannot afford this comes one page earlier and the talk is already back at the potion menu",
-    "\"step\": 15, \"msg\": \"no continue/end on this page\"": "main has no batch-multiply states, so You cannot afford this comes one page earlier and the talk is already back at the potion menu",
-    "a second order is multiplied once, from a fresh unit price": "main never multiplies the price, so it is 36000 again",
-    "\"step\": 32, \"msg\": \"no continue/end on this page\"": "main assumes the money test true and refuses even 180000 gold, so the talk is back at the potion menu instead of Excellent",
-    "\"step\": 33, \"msg\": \"no continue/end on this page\"": "main assumes the money test true and refuses even 180000 gold, so the talk is back at the potion menu instead of Excellent",
-    "\"step\": 34, \"msg\": \"reply not available\", \"want\": \"Goodbye\"": "main assumes the money test true and refuses even 180000 gold, so the talk is back at the potion menu instead of Excellent",
-    "\"step\": 35, \"msg\": \"no continue/end on this page\"": "main assumes the money test true and refuses even 180000 gold, so the talk is back at the potion menu instead of Excellent",
-    "UNTIL timeout: PartyGold(0)": "main refuses the batch (229@0x13e0 assumed true), so nothing is paid",
-    "gnum[112]: the order is potion 1": "main refuses the batch and drops the write 229@0x145c",
-    "gnum[113]: ready in 8 * 24 hours": "main refuses the batch and drops the write 229@0x1454"
+    "the batch question quotes": "main drops 229@0x14e2 (lbignum[1] = lbignum[0] * 5, computed between the PRINTs of the page that shows it), so the token <L229B01> is 0: The total would be 0$"
   },
   "start": {"area": "D2RG3D", "pos": [1944, 3820], "globals": {"GF505": 1}},
   "timeout": 90,
@@ -29,6 +19,7 @@
     {"continue": true},
     {"say": "potion of healing"},
     {"say": "Yes"},
+    {"py": "tok = GemRB.GetToken('L229B01')\nassert tok == '180000', ('the batch question quotes', repr(tok))\nprint('batch total quoted: %s' % tok)", "label": "the batch question quotes The total would be 180000$ (229@0x14e2)"},
     {"say": "Yes"},
     {"continue": true},
     {"expect": "Global(\"L229B00\",\"GLOBAL\",180000)", "label": "the batch price is 5 * 36000"},
