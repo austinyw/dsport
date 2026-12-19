@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS2 03347 pile of boards'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds2/img/objex/bmp/03347.png (more boards in pile (distinct from 03345)) into art/turnaround_sheets/ds2_03347_boards_pile.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -31,3 +31,6 @@ generated:
 
 ## Note
 - 2026-12-18: the sprite is 03347, not 03447 (per user; 03447 is a green ship deck or sail). Renamed from turnaround-ds2-03347-boards-pile.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-37), 1672x941, four views, checked against the sprite.

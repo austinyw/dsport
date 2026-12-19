@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DSO 13003/20104 bag (closed and open)'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20104.png (closed) and extract/dso/img/resource/bmp/13003.png (open) (bag/sack, closed (20104) and open (13003) — generate matching closed and open sheets) into art/turnaround_sheets/dso_13003_bag_closed.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_13003_bag_closed.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18, per user): no sheet of its own. Same outline as [dso-13002-box](/tasks/turnaround-dso-13002-box.md) in other colours, so it shares `art/turnaround_sheets/dso_13002_box_closed.jpg`; its 3D model reuses that mesh with its own texture ([sprite3d-recolour-textures](/tasks/sprite3d-recolour-textures.md)).

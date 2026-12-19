@@ -3,7 +3,7 @@ type: task
 title: 'workers.py: merge main before the finish-refusal gate retry'
 description: 'When finish refuses a stale receipt because main moved during a long gate, handle_finish_refusal reruns harness.py --gate on the same unmerged worktree HEAD, so the retry passes and finish refuses again. Merge main (and rebuild what it makes stale) before the retry.'
 status: draft
-task_state: open
+task_state: done
 parent: worktree-partial-stage-a
 priority: 3
 size: S
@@ -23,3 +23,6 @@ In the `receipt-stale` branch, `git merge main` in the worktree first (a conflic
 
 ## Done when
 A stale-receipt refusal caused by main moving during the gate merges main into the worktree before the retry gate, shown by a `workers.py --selftest` case; a merge conflict still ends as a refusal.
+
+## Result
+Done 2026-12-18. `handle_finish_refusal` (tools/workers.py) now calls a new `_default_merge_main(wt)` (injectable as `merge_main=`) when the refusal includes `receipt-stale`: it merges main into the worktree branch (`git merge --no-edit main`, signed via the user's git config; a no-op when main is already an ancestor), then `_default_run_gate` rebuilds what the merge made stale and gates. Uncommitted tracked changes or a conflict (aborted, worktree left as it was) skip the gate and finish and record a FINISH-REFUSED whose summary starts `RECONCILE:` and names the conflicting files. A pure `receipt-missing` refusal does not merge. Proof: `workers.py --selftest` ok, with cases 2b (merge runs before both gates and the finish; not on receipt-missing), 2c (a conflict ends as FINISH-REFUSED with RECONCILE, no gate, no finish) and a real-git test of `_default_merge_main` (up to date, clean merge brings main's file in, conflict aborted with HEAD unchanged, dirty tree refused). Players notice nothing: worker tooling only.

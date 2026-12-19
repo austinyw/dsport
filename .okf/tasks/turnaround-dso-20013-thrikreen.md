@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DSO 20013 thri-kreen'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/dso/img/resource/bmp/20013.png (thri-kreen (DSO race pose series 20000-20013; four arms separated in A-pose, abdomen on back)) into art/turnaround_sheets/dso_20013_thrikreen.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/dso_20013_thrikreen.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18): made by the user in ChatGPT (work/chatgpt-batch-37), 1664x936, four views, checked against the sprite.

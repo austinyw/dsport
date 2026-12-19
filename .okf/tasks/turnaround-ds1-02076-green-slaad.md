@@ -3,7 +3,7 @@ type: task
 title: 'Turnaround sheet: DS1 02076 green slaad'
 description: 'Generate a 16:9 4-view @dark_fantasy_oil turnaround sheet from extract/ds1/img/segobjex/bmp/02076_0.png, 02076_1.png, 02076_2.png (green slaad) into art/turnaround_sheets/ds1_02076_green_slaad.jpg.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ generated:
 
 ## Done when
 - `art/turnaround_sheets/ds1_02076_green_slaad.jpg` exists and passes visual inspection against the source sprite(s) and `@dark_fantasy_oil`.
+
+## Result
+- Done (2026-12-18, per user): no sheet of its own. Same outline as [ds1-01691-red-slaad](/tasks/turnaround-ds1-01691-red-slaad.md) in other colours, so it shares `art/turnaround_sheets/ds1_01691_red_slaad.jpg`; its 3D model reuses that mesh with its own texture ([sprite3d-recolour-textures](/tasks/sprite3d-recolour-textures.md)).
