@@ -2249,7 +2249,7 @@ def scenery_ids(ctx, rid):
         else:
             if '_actor_ids' not in ctx.__dict__:     # placed ARE actors (sensor hosts carry -oid: not counted)
                 ctx._actor_ids = {act['oid'] for ar in ctx.areas.values() for act in ar.actors
-                                  if act.get('oid', 0) > 0}
+                                  if act.get('oid', 0) > 0} | getattr(ctx, 'outside_actors', frozenset())
             busy = ctx._actor_ids | set(getattr(ctx, 'returning', ())) | set(getattr(ctx, 'templates', ())) \
                 | set(getattr(ctx, 'transformed', ())) | set(getattr(ctx, 'sensed', ()))
             cache[rid] = frozenset(abs(o) for *_xyz, o in a.region.etab if o and abs(o) not in busy)
@@ -2794,7 +2794,9 @@ def translate_inits(ctx, regions, src_dir):
         n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
+    done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written

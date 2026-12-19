@@ -19,9 +19,10 @@ import re
 DELIMS = ('~', '"', '%')
 _INSTANT = re.compile(
     r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
-    r'ApplySpell\("DSPIC\d{3}",Myself\))'
+    r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\))'
 )
 _PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
+_NAMED = re.compile(r'SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)')
 BREAK = 'BreakInstants()'
 
 
@@ -35,6 +36,18 @@ def portrait_of(action):
     """The `pid` of a portrait_action, None for any other action."""
     m = _PORTRAIT.fullmatch(action.strip())
     return int(m.group(1)) if m else None
+
+
+def name_actions(ref):
+    """The dialog's owner is called string @ref from the next page on (both names: GemRB prints the short one
+    while TalkCount is 0, the long one after, Actor::GetDefaultName; an empty string prints no "Name - "). 288
+    SetName and 415 SetRegularNameStrRef are in instant.ids (gen_ids.py), like portrait_action."""
+    return [f'SetName(@{ref})', f'SetRegularNameStrRef(Myself,@{ref})']
+
+
+def is_name_action(action):
+    """True for an action of name_actions."""
+    return bool(_NAMED.fullmatch(action.strip()))
 
 
 def immediate(actions):
