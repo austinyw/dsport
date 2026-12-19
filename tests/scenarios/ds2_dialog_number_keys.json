@@ -1,10 +1,11 @@
 {
   "name": "ds2_dialog_number_keys",
-  "about": "DS2: number keys choose dialog replies (task dialog-number-keys-unreliable; DS1: dialog_number_keys, which explains the cause: the portrait column's global 1-6 hotkeys ran before the reply list's key monitor, so a digit up to the party size selected a PC; the column now joins NOT_DLG, disabled while a dialog is open). D2RG37's hole (Exit2, as ds2_ask_yes_no_set) opens S245972F 'Go down the hole?' with Yes (one of t0-t2) then No (t3, EXIT; DTS245972F = 4). Key 2 answers No: the page closes and the party stays; key 1 (after walking out and back in) answers Yes: the party goes down to D2RG36. On main both keys select a PC and the page stays open.",
+  "about": "DS2: number keys choose dialog replies (task dialog-number-keys-unreliable; DS1: dialog_number_keys, which explains the cause: the portrait column's global 1-6 hotkeys ran before the reply list's key monitor, so a digit up to the party size selected a PC; the column now joins NOT_DLG, disabled while a dialog is open). D2RG37's hole (Exit2, as ds2_ask_yes_no_set) opens S245972F 'Go down the hole?' with Yes (one of t0-t2) then No (t3, EXIT; DTS245972F = 4). Key 2 answers No: the page closes and the party stays; key 1 (after walking out and back in) answers Yes: the party goes down to D2RG36. On main both keys select a PC and the page stays open. Keypad 2 first must leave the selection alone and the page open: GemRB 0.9.5's reply list ignores keypad digits (engine limit, task upstream-keypad-dialog-digits).",
   "game": "ds2",
   "base_fails": {
     "key 2 answered No": "main: the column's hotkey 2 selects PC 2 and the reply list never sees the key",
     "key 2 selected a PC": "main: hotkey 2 selects PC 2",
+    "keypad 2 selected a PC": "main: keypad 2 is keycode 2 with NumLock, hotkey 2 selects PC 2",
     "key 1 answered Yes": "main: hotkey 1 selects PC 1, the page stays open and the party never goes down",
     "UNTIL timeout: AreaCheckObject(\"D2RG36\",Player1)": "main: no reply is ever chosen, the party never goes down"
   },
@@ -21,6 +22,8 @@
     {"py": "import DSHarness\nassert DSHarness.InDialog(), 'no dialog yet'", "retry": 8000},
     {"wait": 500},
     {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nGemRB.SetGlobal('DTS245972F', 'GLOBAL', 0)"},
+    {"key": "kp2", "time": 1000},
+    {"py": "import DSHarness\nassert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(2), 'keypad 2 selected a PC'\nassert DSHarness.InDialog(), 'keypad 2 closed the page'", "label": "keypad 2 left the selection alone (and, GemRB 0.9.5's limit, chose no reply)"},
     {"key": "2", "time": 1000},
     {"expect": ["Global(\"DTS245972F\",\"GLOBAL\",4)", "AreaCheckObject(\"D2RG37\",Player1)"], "label": "key 2 answered No: the page closed, the party stays in D2RG37"},
     {"py": "assert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(2), 'key 2 selected a PC'", "label": "key 2 left the selection alone"},
