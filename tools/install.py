@@ -355,10 +355,10 @@ def main(argv):
     lay = paths.DS1 if a.game == 'ds1' else paths.DS2
     if a.stage != 'b':
         if a.game == 'ds1':
-            build_game.extract()
+            build_game.extract(reason='install')
         else:
             import build_ds2
-            build_ds2.extract()
+            build_ds2.extract(reason='install')
     if a.stage != 'a':
         get_voices(build_game.VOICE_ZIP, a.voices)
         build_game.compile_game(lay)

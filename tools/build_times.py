@@ -1,6 +1,7 @@
 """Report the per-game Stage A/B subphase timings in main's work/build-times.jsonl (buildslots.stage_done).
 
 Usage: build_times.py [--game ds1|ds2] [--stage A|B|A-partial] [--last N] [--workers N] [--tree NAME] [--log PATH]
+                      [--by-reason]
        build_times.py --selftest
 
 For each game and stage: the number of builds read (the newest --last, default 10), then each phase's median, min and
@@ -8,6 +9,10 @@ max seconds, its share of the median total and the newest build's value, slowest
 its total; `pool-wait` is the time queued for a machine-wide pool slot. Only completed stages are logged. The numbers
 are wall time on a shared machine: compare medians, and filter by --workers (the commit cap changes the pool size)
 before calling a change faster.
+
+--by-reason: per game and stage, the count and hours of every matching build (no --last) by the row's `reason`
+(partialstage.reason: gate, partial, main, full-flag, no-verify-scenario; direct/install: extract() called
+outside the build scripts; unrecorded: rows older than the field, 2026-12-19).
 """
 import argparse, json, os, statistics, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -55,6 +60,23 @@ def report(recs, last=10):
     return out
 
 
+def by_reason(recs):
+    """Report lines: per (game, stage), each reason's build count and hours, most hours first."""
+    groups = {}
+    for r in recs:
+        g = groups.setdefault((r['game'], r['stage']), {})
+        n, s = g.get(r.get('reason', 'unrecorded'), (0, 0.0))
+        g[r.get('reason', 'unrecorded')] = (n + 1, s + r['total'])
+    out = []
+    for (game, stage), g in sorted(groups.items()):
+        n, s = sum(v[0] for v in g.values()), sum(v[1] for v in g.values())
+        out.append(f'{game} Stage {stage}: {n} builds, {s / 3600:.1f} h')
+        out.append(f'  {"reason":<24}{"builds":>8}{"hours":>8}{"share":>7}')
+        for k, (c, h) in sorted(g.items(), key=lambda kv: (-kv[1][1], kv[0])):
+            out.append(f'  {k:<24}{c:>8}{h / 3600:>8.2f}{h / s if s else 0:>7.0%}')
+    return out
+
+
 def selftest():
     import contextlib, io, tempfile
     now = [0.0]
@@ -73,6 +95,8 @@ def selftest():
         buildslots.TIMES = os.path.join(d, 'work', 'times.jsonl')
         try:
             buildslots.stage_start('ds2', 'B', 'merge')    # never finished: logs nothing
+            buildslots.stage_start('ds1', 'A', 'ui-art', reason='gate', regions=None)
+            buildslots.stage_done()
             for workers in (1, 8):
                 buildslots.stage_start('ds2', 'B', 'merge')
                 buildslots.pool_opened(workers, 0.0)
@@ -82,8 +106,15 @@ def selftest():
             recs = read(buildslots.TIMES)
         finally:
             buildslots.TIMES = old
-    assert [(x['game'], x['stage'], x['workers']) for x in recs] == [('ds2', 'B', 1), ('ds2', 'B', 8)], recs
+    assert [(x['game'], x['stage'], x['workers']) for x in recs] == [('ds1', 'A', 1), ('ds2', 'B', 1), ('ds2', 'B', 8)], recs
+    assert recs[0]['reason'] == 'gate' and 'regions' not in recs[0] and 'reason' not in recs[1], recs
+    recs = recs[1:]
     assert said.getvalue().count('timing: ds2 Stage B') == 2
+    lines = by_reason([dict(r, game='ds1', stage='A', total=t, **({'reason': k} if k else {})) for t, k in
+                       ((3600, 'gate'), (1800, 'partial'), (5400, 'gate'), (360, None))])
+    assert lines[0] == 'ds1 Stage A: 4 builds, 3.1 h', lines
+    assert [x.split() for x in lines[2:]] == [['gate', '2', '2.50', '81%'], ['partial', '1', '0.50', '16%'],
+                                             ['unrecorded', '1', '0.10', '3%']], lines
     lines = report([dict(r, total=s, phases={'a': s - 1, 'b': 1}) for s in (10, 30, 20)], last=2)
     assert lines[0].startswith('ds1 Stage A: 2 builds') and lines[2].split() == \
         ['total', '25.0', '100%', '20.0', '30.0', '20.0'], lines
@@ -99,6 +130,7 @@ def main():
     ap.add_argument('--workers', type=int)
     ap.add_argument('--tree', help="worktree folder name (main's is the checkout folder's)")
     ap.add_argument('--log', default=buildslots.TIMES)
+    ap.add_argument('--by-reason', action='store_true', help='count and hours per Stage A reason')
     ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.selftest:
@@ -107,7 +139,8 @@ def main():
         ap.error('--last must be at least 1')
     recs = [r for r in read(a.log) if all(want is None or r.get(k) == want for k, want in
                                           (('game', a.game), ('stage', a.stage), ('workers', a.workers), ('tree', a.tree)))]
-    print('\n'.join(report(recs, a.last)) if recs else f'{a.log}: no matching builds')
+    print('\n'.join((by_reason(recs) if a.by_reason else report(recs, a.last))) if recs
+          else f'{a.log}: no matching builds')
 
 
 if __name__ == '__main__':
