@@ -160,7 +160,12 @@ elif cmd == 'lanes':
     out('OK', {})
 elif cmd == 'venv':
     v = os.path.join(root, 'venv')
-    if not os.path.isfile(os.path.join(v, 'bin', 'python')):
+    vpy = os.path.join(v, 'bin', 'python')
+    # a venv made by another python (the host's "python" changed: linuxbox's first setup ran its 3.10) is rebuilt
+    if os.path.isfile(vpy) and subprocess.run([vpy, '-c', 'import sys; print(sys.version)'], capture_output=True,
+                                              text=True).stdout.strip() != sys.version:
+        shutil.rmtree(v)
+    if not os.path.isfile(vpy):
         subprocess.run([sys.executable, '-m', 'venv', v], check=True)
     py = os.path.join(v, 'bin', 'python')
     have = subprocess.run([py, '-m', 'pip', 'freeze'], capture_output=True, text=True).stdout.split()
@@ -417,12 +422,13 @@ def apply(lay, info, fetch, note=print):
     Stage A lock with the host's stamp. Returns the number of files fetched."""
     import buildstamp, partialstage, diskspace
     want = info['files']
-    have = manifest(lay.src) if os.path.isdir(lay.src) else {}
+    base = lay.src if os.path.isdir(lay.src) else lay.src + '.base'      # no src: main's copy (base_from_main)
+    have = manifest(base) if os.path.isdir(base) else {}
     need = sorted(r for r, s in want.items() if have.get(r) != s)
     new = lay.src + '.remote'
     shutil.rmtree(new, ignore_errors=True)
     if have:
-        shutil.copytree(lay.src, new, copy_function=diskspace.link_or_copy)
+        shutil.copytree(base, new, copy_function=diskspace.link_or_copy)
     os.makedirs(new, exist_ok=True)
     for r in set(have) - set(want):
         os.remove(os.path.join(new, *r.split('/')))
@@ -450,9 +456,41 @@ def apply(lay, info, fetch, note=print):
         buildstamp.clear(lay.stamp_a)
         partialstage._swap(new, lay.src)
         buildstamp._write(lay.stamp_a, stamp)
+    if base != lay.src:
+        shutil.rmtree(base, ignore_errors=True)
     note(f'remote_build: {lay.name} Stage A from {info.get("host")} lane {info.get("lane")} in {lay.src}: '
          f'{got} of {len(want)} files copied, {len(set(have) - set(want))} removed')
     return got
+
+
+def base_from_main(lay, wait=120):
+    """A worktree without Stage A output of `lay`: copy main's WORK/<game>/src to lay.src + '.base', the base the
+    copy-back diffs against (apply), so only the files that differ come over the network (with no base all 6002 DS1
+    files took 191 s, 8295 DS2 ones 136 s on Wi-Fi). Unlike stageseed's seed this is no build output (no stamp),
+    so a branch that changed Stage A inputs may use it too. Copied, not linked: Stage A rewrites some files in place
+    (refresh_rules). Returns the base folder, or None."""
+    import buildlock
+    if os.path.isdir(lay.src) or not paths.IS_WORKTREE:
+        return None
+    mwork = os.path.join(paths.MAIN, 'work')
+    msrc, base = os.path.join(mwork, lay.name, 'src'), lay.src + '.base'
+    if os.path.isdir(base):
+        return base
+    tmp = f'{base}-{os.getpid()}'
+    t0 = time.time()
+    try:
+        with buildlock.stage_a(mwork, 'remote build base', timeout=wait):
+            if not os.path.isfile(os.path.join(msrc, 'game.yaml')):
+                return None
+            shutil.copytree(msrc, tmp)
+        os.rename(tmp, base)
+    except (OSError, TimeoutError) as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        print(f'remote_build: no base from main\'s {lay.name} Stage A ({e}): every file comes over', flush=True)
+        return None
+    print(f'remote_build: main\'s {lay.name} Stage A copied as the copy-back base in {time.time() - t0:.0f} s',
+          flush=True)
+    return base
 
 
 def _stage_a_lock():
@@ -460,7 +498,12 @@ def _stage_a_lock():
     return buildlock.stage_a(paths.WORK, 'remote Stage A swap')
 
 
-def run(name, game, rest):
+_PLAN = object()
+
+
+def run(name, game, rest, regions=_PLAN, times=None):
+    """regions: as partialstage.plan returned them for rest (buildslots.remote_stage_a has planned already); times:
+    a dict that gets the seconds of each phase (push, remote, copy-back)."""
     import buildlock, buildstamp, partialstage
     h = host(name)
     if game not in GAMES:
@@ -468,12 +511,17 @@ def run(name, game, rest):
     script, start = GAMES[game]
     lay = paths.DS1 if game == 'ds1' else paths.DS2
     t0 = time.time()
+    times = {} if times is None else times
     with buildlock.held(paths.WORK, 'build'):                  # as build_game.py: no local build of this WORK meanwhile
-        regions = partialstage.plan(rest, game, start)
+        if regions is _PLAN:
+            regions = partialstage.plan(rest, game, start)
+        base_from_main(lay)
         args = ['--full'] if regions is None else [f'{r:02X}' for r in regions]
         sha = snapshot()
         ref = f'refs/heads/snap/{sha[:12]}-{secrets.token_hex(4)}'
         push(name, h, sha, ref)
+        t1 = time.time()
+        times['push'] = t1 - t0
         print(f'remote_build: {game} Stage A {" ".join(args)} of {sha[:10]} on {name}', flush=True)
         p = ssh(name, h, 'run', {'sha': sha, 'ref': ref, 'game': game, 'script': script, 'args': args,
                                  'caffeinate': h.get('caffeinate', False)},
@@ -501,6 +549,8 @@ def run(name, game, rest):
                 sys.stdout.buffer.write(line); sys.stdout.flush()
             if info is None:
                 return p.wait() or 255
+            t2 = time.time()
+            times['remote'] = t2 - t1
             q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
             def fetch(rels):
@@ -513,6 +563,7 @@ def run(name, game, rest):
                     q.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     q.kill(); q.wait()
+            times['copy-back'] = time.time() - t2
             p.stdin.write(b'D'); p.stdin.flush()
         finally:
             stop.set()
@@ -584,6 +635,15 @@ def selftest():
             bad.append(f'stamp {st}')
         if os.path.exists(lay.src + '.remote'):
             bad.append('scratch copy left behind')
+        # no src yet: the copy-back diffs against main's copy in <src>.base, and removes it
+        lay.src = os.path.join(tmp, 'src2')
+        shutil.copytree(remote, lay.src + '.base')
+        open(os.path.join(lay.src + '.base', 'same.txt'), 'w').write('stale')
+        asked.clear()
+        with mock_attr(sys.modules[__name__], '_stage_a_lock', contextlib.nullcontext):
+            apply(lay, info, fetch, note=lambda s: None)
+        if asked != ['same.txt'] or manifest(lay.src) != info['files'] or os.path.exists(lay.src + '.base'):
+            bad.append(f'copy-back on a base fetched {asked}')
     print('remote_build selftest:', 'ok' if not bad else 'FAILED: ' + '; '.join(bad))
     return 1 if bad else 0
 
