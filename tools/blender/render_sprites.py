@@ -2,7 +2,7 @@
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
-                   [--gear sword,axe,...|all|weapons|none] [--grime G]
+                   [--gear sword,axe,...|all|weapons|none] [--grime G (default 0.5, 0 = off)]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
 insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
@@ -98,13 +98,13 @@ ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
 ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
 
 
-# --grime G (sprite3d-grime-pass; 0 = off, the default, so the game's figures are unchanged until the user picks a
-# level): Athas wear on every lit material. sprite3d.clown keeps only each role's luminance (hue comes from the CRE
+# --grime G (sprite3d-grime-pass; default 0.5, the user's pick over the SDXL-painted look, sprite3d-grime-default;
+# 0 turns it off): Athas wear on every lit material. sprite3d.clown keeps only each role's luminance (hue comes from the CRE
 # palette) and stretches it over the role's 1-99th percentile, so the wear is drawn as light and dark: dust that
 # lifts dark colours and dulls bright ones (sun-bleached, low contrast), mottled patches and scuffs (two noise
 # scales), and dirt that darkens the feet and hands (the 'grime' mesh attribute, grime_attrs). Noise runs on the
 # 'rest' attribute (rest-pose position), so the pattern sticks to the skin when the rig moves.
-GRIME = opt('--grime', 0.0)
+GRIME = opt('--grime', 0.5)
 DUST = (0.50, 0.42, 0.31)
 DIRT = (0.09, 0.065, 0.045)
 

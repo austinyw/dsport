@@ -53,7 +53,8 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
-SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer translates serial, taking no pool slot
+SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer takes no pool slot: DS1 translates serial,
+                          # DS2 on a pool of at most STAGE_B_WORKERS (translate_game small_pool; ds2-partial-scripts-phase)
 
 
 def pool_workers(free_gb, reserve_gb=None):
@@ -75,7 +76,7 @@ STAGE_B_WORKERS = 4
 @contextlib.contextmanager
 def build_pool(what, make, slot=True, max_workers=None, serial=False):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
-    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
+    (buildslots.py: at most SLOTS (3) pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
     commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
     held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both.
@@ -289,12 +290,15 @@ def new_game_decree(src, area):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, every=None, prior=None):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
+                   every=None, prior=None):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
+    serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
+    partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
     every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
     fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
     crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
@@ -350,7 +354,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
-    with build_pool(f'{game} Stage A', lambda n: driver.open_pool(ctx, n), serial=serial) as pool:
+    with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
+                    serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -411,7 +416,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
             counts = actors.instance_counts(areas.values())
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool, areas=areas.values())} action lines added for their other instances')
         finally:
             ctx._pool = None
     buildslots.phase('portraits-narrators')
