@@ -3,16 +3,19 @@ type: task
 title: 'Partial Stage A: build its regions as the full build does'
 description: 'A partial Stage A leaves out what other regions add to its regions (exits to unbuilt regions, cell doors other regions'' scripts block), so its doors, search map and script numbers differ from the full build and scenarios that pass on main fail on it. Make a partial region match the full build''s.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: worktree-partial-stage-a
 priority: 2
 size: M
 depends_on: []
 touches: [tools/build_game.py, tools/build_ds2.py, tools/rgn2area.py]
 tags: [build]
+verify: [actor_region_palette_cycle]
 ---
 
 # Partial Stage A: build its regions as the full build does
+
+**Result** (2026-12-18): a partial Stage A now builds its regions as the full one does. Exits and entrances come from every region's GPL data in the full order. A full Stage A writes `<src>/cross_region.json` (`tools/crossregion.py`: placed actors per region, `ctx.creatures`, `click_host`, object-trigger handler registrations in order, cell doors/sights). A partial reads it from the Stage A it replaces, along with that Stage A's `strings.tra`, preloads it, skips other regions' handlers (`ctx.foreign_handlers`) and carries the file forward. `partialstage.plan`/`pick` always add the start region, so the new game starts where it does in the full build. Evidence: `build_game.py ab 27` (now `2A`+`27`) over a worktree `a --full` (whose 32 area yamls and `strings.tra` are byte-identical to main's): `D1RG27.yaml`, `D1RG2A.yaml`, their 4 pngs each and `game.yaml` are byte-identical to the full build's (before: entrance `E020_095`, `Exit0` and 11 `Obj*` regions differed, and so did 13 door `locked_str` @ids). `harness.py actor_region_palette_cycle` PASSes on it (10 s). Before, it FAILed with `start.pos [4464, 4100] ... placed Player1 at [4504, 4074]`. With only the cross-region fix and D1RG27 alone, it still failed: the new game then started in D1RG27. The scenario observes what the player sees: Player1 placed at `start.pos` in D1RG27, and the Bridge of Memory's BAM cycling. Players of a released build see no change, since this is a worktree build tool. Region scripts still differ ([partial-stage-a-scripts](/tasks/partial-stage-a-scripts.md)). A DS2 partial with no facts file (`build_ds2.py a 32`) runs and prints the `no cross_region.json` note.
 
 **Found by** [worktree-partial-stage-a](/tasks/worktree-partial-stage-a.md) (2026-12-18), which made worktree `a|ab` builds partial by default.
 
