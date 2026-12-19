@@ -1,0 +1,17 @@
+{
+  "name": "region_rect_outside",
+  "about": "A translated position test in a region script, party outside the box (task rect-checks-in-area-scripts). D1RG26's hole handler (GPL 60@0x09bb) runs in the walk-in region scripts D1RG2604 (Walk1 at the hole, 4800-4992 x 3648-3744; Walk2/Walk3 at 1152-1440 x 4464-4560) and picks its prompt with Exists(LastTrigger[2352.0.6048.4704]): S0601469 inside the box, S0602B55 outside. GemRB 0.9.5's BCS parser reads the rectangle and GetAllObjects filters by it whatever the sender (Matching.cpp FilterObjectRect), so the test works in region and area scripts; only text-parsed triggers (scenario expects, the live runner's eval) drop it. exit_walk_in walks into Walk1 (inside: S0601469); here Player1 walks into Walk2 (x 1392-1440, left of the box) and gets the other prompt, S0602B55 (the sewer pipe). Player1 walks alone (a do step): a party move sent every PC to the same point and a companion could take it, leaving Player1 short of Walk2 (1 run in 3); not a ground click either: from a start north of Walk2 (1416, 4250) the path detours east, and a click walked the party but no prompt opened within 25 s (cause not traced). After 'No' the expects check Player1's position with the harness's rectangle probe (DSHarness RectProbe: SaveObjectLocation, as the area answers outside dialogs only); main's driver text-parsed them, so the second expect failed wherever Player1 stood. Runs on pregen party 1.",
+  "proves_driver": true,
+  "base_fails": {"expect FAIL Player1 is outside the handler's box [2352.0.6048.4704] (text-parsed, the rectangle was dropped and this failed)": "main's driver hands the expect to EvaluateString, whose text parser drops the rectangle: !Exists(Player1[...]) becomes !Exists(Player1), false wherever Player1 stands"},
+  "start": {"area": "D1RG26", "pos": [1600, 4480]},
+  "steps": [
+    {"wait": 800},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'a dialog opened before the party walked into Walk2'"},
+    {"do": "MoveToPoint([1416.4530])", "who": 1, "time": 300},
+    {"dialog": "S0602B55", "timeout": 25000, "label": "Walk2 lies outside [2352.0.6048.4704]: the region script takes the outside branch, prompt S0602B55 (not the hole's S0601469)"},
+    {"say": "No"},
+    {"wait": 1000},
+    {"expect": "Exists(Player1[0.4000.2352.4736])", "label": "Player1 stands left of x 2352, by Walk2 (the harness probes the rectangle for real)"},
+    {"expect": "!Exists(Player1[2352.0.6048.4704])", "label": "Player1 is outside the handler's box [2352.0.6048.4704] (text-parsed, the rectangle was dropped and this failed)"}
+  ]
+}

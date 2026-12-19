@@ -74,6 +74,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -949,6 +950,34 @@ struct Runner {
 			bool ok = Eval(a[1]);
 			if (!ok) fails++;
 			std::printf("RUN expect %s %s\n", ok ? "ok" : "FAIL", a[0].c_str());
+		} else if (op == "ANIM") {
+			// ANIM <label> <who> <ticks> <stance> <min frames> (task walk-animation-glides): step <ticks> ticks
+			// one at a time and expect the ticks the actor spends in <stance> to show at least <min frames>
+			// distinct frame indices of its stance animation (as AdvanceAnimations draws it: GetAnimation
+			// applies stances.2da). A figure whose cycle has one frame (or that never advances) glides.
+			auto a = Split(cmd[1], 5);
+			Actor* actor = Scriptable::As<Actor>(Named(a[1]));
+			int n = std::atoi(a[2].c_str()), want = std::atoi(a[3].c_str()), minFrames = std::atoi(a[4].c_str());
+			std::set<int> seen;
+			int offStance = 0, frameCount = -1;
+			for (int i = 0; actor && i < n; i++) {
+				Tick(1);
+				if (actor->GetStance() != want) {
+					offStance++;
+					continue;
+				}
+				CharAnimations* ca = actor->GetAnims();
+				const auto* parts = ca ? ca->GetAnimation(actor->GetStance(), actor->GetOrientation()) : nullptr;
+				const Animation* first = parts && !parts->empty() ? parts->at(0).get() : nullptr;
+				if (!first) continue;
+				seen.insert(int(first->GetCurrentFrameIndex()));
+				frameCount = int(first->GetFrameCount());
+			}
+			bool ok = actor && int(seen.size()) >= minFrames;   // a bump (Movable::Backoff) is a tick or two of READY
+			if (!ok) fails++;
+			std::printf("RUN expect %s %s (anim=0x%04x stance=%d off_stance=%d cycle_frames=%d distinct=%d)\n",
+				    ok ? "ok" : "FAIL", a[0].c_str(), actor ? unsigned(actor->GetStat(IE_ANIMATION_ID)) : 0u,
+				    actor ? int(actor->GetStance()) : -1, offStance, frameCount, int(seen.size()));
 		} else {
 			Error("unknown command " + op);
 		}
