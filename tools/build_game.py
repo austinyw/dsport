@@ -121,6 +121,7 @@ PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
 # Stage A's avatars.2da rows (no header): Stage B appends them to the GemRB demo's table, so Stage A's output does
 # not depend on which GemRB install built it (a master install's demo adds test rows; buildstamp.DEMO_A_INPUTS)
 AVATAR_ROWS = os.path.join('bin', 'avatars-ds.rows')
+WALK_STANCE, RUN_STANCE = 10, 15   # CharAnimations.h IE_ANI_WALK, IE_ANI_RUN (stances.2da, compile_game)
 
 
 def exclusive(stage):
@@ -754,6 +755,16 @@ def compile_game(lay=paths.DS1):
     rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
     moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    # stances.2da: jog (Always Run, RunToPoint) gives the RUN stance (15 = IE_ANI_HIDE), which none of our animation
+    # types has a cycle for: TYPE 21 (AddTwoFiles5Suffix) falls to the 1-frame head-turn cycles 18-26, TYPE 6
+    # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
+    # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
+    # (CharAnimations::MaybeOverrideStance; task walk-animation-glides)
+    ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
+                   if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
+    stances = demo_rows('stances.2da')
+    stances += [f'0x{anim:04x}     {RUN_STANCE:<10} {WALK_STANCE}' for anim in ours]
+    open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
             shutil.copytree(os.path.join(src, 'bin', d), os.path.join(lay.game, d), dirs_exist_ok=True)
