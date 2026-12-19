@@ -76,7 +76,7 @@ STAGE_B_WORKERS = 4
 @contextlib.contextmanager
 def build_pool(what, make, slot=True, max_workers=None, serial=False):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
-    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
+    (buildslots.py: at most SLOTS (3) pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
     commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
     held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both.
