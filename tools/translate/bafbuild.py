@@ -267,6 +267,17 @@ class InitBuilder:
         except C.NeedsCut:
             return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
+            if getattr(self, 'call_stack', None) is not None and ins is not None and ins.name in ('IF', 'WHILE'):
+                # a reply's rest run by a script (dlgbuild.reply_tail_call): the dialog's convention
+                # (DialogBuilder.cond_of), so the script does what the dialog's transitions did
+                from translate.dlgbuild import GUARD_STOP
+                ch = self.chunk(key); k = ch.index(ins.addr + ins.size); guard = False
+                while k is not None and k < len(ch.ins) and ch.ins[k].name not in GUARD_STOP:
+                    if ch.ins[k].name == 'EXIT_GPL':
+                        guard = True; break
+                    k += 1
+                self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
+                return ('const', not guard)
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
 
@@ -1111,6 +1122,9 @@ class InitBuilder:
                 except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
                 except C.Untranslatable as ex:
+                    if getattr(self, 'call_stack', None) is not None:     # reply tail: as DialogBuilder.cond_of
+                        self.note(key, ins, f'condition: {ex}; assumed true', actions)
+                        env[ck] = (cexpr, True, skipped); addr = nxt; continue
                     self.note(key, ins, f'condition: {ex}; body skipped', actions)
                     env[ck] = (cexpr, False, True)
                     addr = nxt_case; continue

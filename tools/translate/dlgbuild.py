@@ -1185,7 +1185,11 @@ class DialogBuilder:
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
         else:
-            self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, post)))
+            # trial: the text-free rest after the last text ("<CHARNAME> falls headlong into the pit!", S0090707)
+            alts = self.reply_tail_call(chunk, addr, stack, env, post, False) \
+                if self.name in REPLY_TAIL_TRIAL and k is not None else None
+            self.states[idx]['trans'] = self.capped(self.continue_trans(
+                alts if alts is not None else self.run(chunk, addr, stack, env, post)))
         return idx
 
     def menu_state(self, chunk, addr, stack, env, _title, post, pending=(), carry=False):
