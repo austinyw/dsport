@@ -2433,12 +2433,15 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS.
     A partial Stage A also runs the calls that dialogs of the regions it leaves out host in its regions
     (ctx.foreign_calls, crossregion.preload), after the ones its own dialogs make, in the full build's order."""
-    items = [(c, dlg, None) for c in list(ctx.dialog_calls.values()) for dlg in sorted(c['dialogs'])]
-    for key, var, dlg, hosts in getattr(ctx, 'foreign_calls', ()):
-        scope, _dlg, chunk, entry, stop, seed = key
-        items.append((ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
-                                                     'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}, dlg, hosts))
-    for c, dlg, hosts in items:
+    def items():                               # lazily: a call translated below can add dialogs to a later one
+        for c in list(ctx.dialog_calls.values()):
+            for dlg in sorted(c['dialogs']):
+                yield c, dlg, None
+        for key, var, dlg, hosts in getattr(ctx, 'foreign_calls', ()):
+            scope, _dlg, chunk, entry, stop, seed = key
+            yield (ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
+                                                 'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}), dlg, hosts
+    for c, dlg, hosts in items():
         targets, bad = call_targets(ctx, dlg, actors, placed_in, hosts)
         for oid in bad:
             if (c['var'], ('bad', oid)) not in done:
