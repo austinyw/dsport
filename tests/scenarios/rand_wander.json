@@ -12,7 +12,7 @@
     {"until": "GlobalGT(\"L067N00\",\"GLOBAL\",-1)", "timeout": 15000},
     {"expect": "GlobalLT(\"L067N00\",\"GLOBAL\",5)", "label": "a random case 0..4 was chosen"},
     {"wait": 4000},
-    {"expect": "!Exists([ANYONE][4360.1537.4520.1697])", "label": "Linara walked away from her place (4440, 1617)"},
+    {"expect": "!Exists(\"DS118\"[4360.1537.4520.1697])", "label": "Linara walked away from her place (4440, 1617)"},
     {"shot": "linara"}
   ]
 }
