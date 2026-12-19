@@ -307,7 +307,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     if partial:
         print(f'  partial Stage A: cross-region facts from {prior}' if facts else
               f'  partial Stage A: no {crossregion.NAME} in {prior} (no full Stage A behind it): other regions\' '
-              f'creatures, cell doors and strings.tra ids are left out (build `--full` for them)')
+              f'creatures, handlers, cell doors and strings.tra ids are left out (build `--full` for them)')
     n_exits = 0
     tag = next(iter(areas.values())).name[:2]                  # D1 / D2 (rgn2area.area_name)
     for r in every:                                            # the full build's order, so entrances keep theirs
