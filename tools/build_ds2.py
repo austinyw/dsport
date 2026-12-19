@@ -159,7 +159,6 @@ def split_submaps(areas, table=None, resource=None):
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
-NEW_GAME_INTRO = 'DS2INTRO'                                # the global that shows the intro story once per new game
 
 
 def intr_lines(bino):
@@ -188,14 +187,13 @@ def speech_lines(bino):
 
 
 def new_game_line(src, area, line=True):
-    """Prepend to the start area's script: the intro story (TextScreen D2INTRO, cinematics.ds2; ds2-intro-cinematic),
-    then INTR49, DS2's new-game line (area-transition-screens; only with the CD image), each once. TextScreen pauses
-    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed."""
+    """Prepend to the start area's script INTR49, DS2's new-game line (area-transition-screens; only with the CD
+    image), once. No intro here: DSUN.EXE plays its voiced opening cinematic (1.FLI, CD track 37) at startup, which
+    Start.PlayIntro does (D2FLI1), and a new game shows no cinematic. The captioned story stills
+    (cinematics.ds2, D2INTRO) used to run here and are not played (ds2-new-game-movies-only-intro)."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
-    block = (f'// DS2 new game: the intro story once (ds2-intro-cinematic)\nIF\n'
-             f'  Global("{NEW_GAME_INTRO}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n    TextScreen("D2INTRO")\nEND\n\n')
+    block = ''
     if line:
         block += (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
                   f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'

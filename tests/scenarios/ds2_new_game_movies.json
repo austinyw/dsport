@@ -1,0 +1,45 @@
+{
+  "name": "ds2_new_game_movies",
+  "about": "DS2's cinematics from startup to play (task ds2-new-game-movies-only-intro; user play-test 2026-12-19: a new game showed the 14 captioned story stills, the voiceless set, and no voiced intro). DSUN.EXE plays its opening cinematic 1.FLI with CD track 37 (its voice) at startup, then the menu; a new game goes through the load screen into the street (captures ds2-gog-2026-12-04 003-005). The port now writes 1.FLI as D2FLI1.mve with D2FLS1.ogg beside it (tools/fli2mve.py) and Start.PlayIntro plays it before the menu; the start area no longer runs TextScreen(\"D2INTRO\"). DSSHOWINTRO=1 plays the intro under the test cfg's SkipIntroVideos. The log records every movie (Found '<name>.mve', [TextScreen] movie) and text screen ([TextScreen] show) in order: only the voiced intro, before the menu.",
+  "game": "ds2",
+  "base_fails": {
+    "AssertionError: no intro before the menu": "main writes no D2FLI1.mve, so GemRB never sets the D2FLI1 variable",
+    "AssertionError: a text screen is open": "main's start area opens TextScreen(\"D2INTRO\"), whose window is still up 1.5 s in",
+    "UNTIL timeout: Global(\"DSNGM_OK\",\"GLOBAL\",1)": "same cause: the D2INTRO window pauses the game, so the action never runs",
+    "the voiced intro played before the menu": "main writes no D2FLI1.mve (fli2mve.MOVIES starts at 2) and Start.PlayIntro only knows DSINTRO",
+    "the intro movie is in the game's movies folder": "main writes no D2FLI1.mve",
+    "the player sees 1.FLI: its opening SSI logo in red, 6 s in": "no movie, so its shot was never taken",
+    "its voice, CD track 37, plays beside it": "main copies no D2FLS1.ogg and mvesnd.2da has no D2FLI1 row",
+    "in order: the intro, the menu, then play with no other movie or text screen": "main plays no intro at startup",
+    "no text screen at a new game (the captioned stills are gone)": "main's start area runs TextScreen(\"D2INTRO\"), the 14 captioned stills",
+    "the game runs on after START GAME (not paused by a text screen)": "main's D2INTRO window pauses the game and holds each still 7 s"
+  },
+  "start": {
+    "pre_globals": {"DSSHOWINTRO": 1}
+  },
+  "movies": {
+    "D2FLI1": [{"shot": "ds2_intro_fli", "delay": 6000}, {"key": "esc", "delay": 1000}]
+  },
+  "timeout": 90,
+  "menu_steps": [
+    {"wait": 600},
+    {"py": "import Start\nassert GemRB.GetVar('D2FLI1') == 1, 'no intro before the menu'\nassert Start._win['w'].GetControl(Start.START_ID).IsVisible(), 'no menu'\nprint('[ds2_new_game_movies] menu up')", "time": 200},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 1500},
+    {"py": "import TextScreen\nassert not TextScreen.IsOpen(), 'a text screen is open'\nprint('[ds2_new_game_movies] in play')"},
+    {"do": "SetGlobal(\"DSNGM_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSNGM_OK\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"DSNGM_OK\",\"GLOBAL\",1)", "label": "the game runs on after START GAME (not paused by a text screen)"},
+    {"log": "\\[TextScreen\\] movie D2FLI1 ended", "label": "the voiced intro played before the menu"},
+    {"shot_pixels": "ds2_intro_fli", "rgb": [204, 8, 16], "tol": 24, "min": 5000, "label": "the player sees 1.FLI: its opening SSI logo in red, 6 s in"},
+    {"log": "Found 'D2FLI1\\.mve' in 'Movies'", "label": "the intro movie is in the game's movies folder"},
+    {"log": "Found 'D2FLS1\\.ogg' in 'Override'", "label": "its voice, CD track 37, plays beside it"},
+    {"log": "(?s)\\[TextScreen\\] movie D2FLI1\\b.*\\[ds2_new_game_movies\\] menu up.*\\[ds2_new_game_movies\\] in play", "label": "in order: the intro, the menu, then play with no other movie or text screen"},
+    {"no_log": "\\[TextScreen\\] (show|skip|cannot show) ", "label": "no text screen at a new game (the captioned stills are gone)"},
+    {"no_log": "\\[TextScreen\\] movie (?!D2FLI1\\b)|Found '(?!D2FLI1\\.)\\w+\\.mve'", "label": "no other movie"},
+    {"no_log": "MVEPlayer/(WARN|ERROR)|(?i:(couldn't|cannot|unable|failed).{0,60}d2fl[is]1\\.(mve|ogg))", "label": "the MVE parses"}
+  ]
+}
