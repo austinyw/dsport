@@ -14,6 +14,7 @@
 # ends the game and goes to Start; "Exit game" quits GemRB.
 import GemRB
 from GUIDefines import *
+import DSButtonFit
 
 LABEL_ID = 0x10000001
 BTN4_ID = 4                                                # the fourth button, made by Open()
@@ -63,7 +64,7 @@ def MakeWindow(alias):
 	win.CreateLabel(LABEL_ID, 20, 26, 163, 66, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
 	# the three CHU buttons (y 130/160/190) move up one row and a fourth, made like them, takes y 190
 	btn = win.CreateButton(BTN4_ID, 0, 190, 156, 24)
-	btn.SetSprites("BTNHOR", 0, 0, 1, 0, 2)
+	DSButtonFit.SetSprites(btn, 0, 0, 1, 0, 2)   # BTNHOR at 156x24, as the CHU's three (btnfit.py)
 	btn.SetFont("NORMAL")
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
