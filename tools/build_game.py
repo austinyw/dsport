@@ -56,12 +56,14 @@ BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
 SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer translates serial, taking no pool slot
 
 
-def pool_workers(free_gb):
+def pool_workers(free_gb, reserve_gb=None):
     """Workers for a pool with free_gb of commit memory available (None: unknown): BUILD_WORKERS, lowered so that
-    the workers' peak commit plus the reserve for harness runs fits (build-pool-commit-cap, tools/resources.py)."""
+    the workers' peak commit plus the reserve for harness runs (reserve_gb, default COMMIT_RESERVE_GB) fits
+    (build-pool-commit-cap, tools/resources.py)."""
     if free_gb is None:
         return BUILD_WORKERS
-    return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
+    reserve_gb = resources.COMMIT_RESERVE_GB if reserve_gb is None else reserve_gb
+    return max(1, min(BUILD_WORKERS, int((free_gb - reserve_gb) // resources.WORKER_PEAK_GB)))
 
 
 # Stage B's pool (stage-b-no-pool-slot, 2026-12-18): a small fixed pool that takes no buildslots slot, so it never
@@ -91,7 +93,8 @@ def build_pool(what, make, slot=True, max_workers=None, serial=False):
     hs, i = buildslots.take(what) if gated and slot else ([], -1)
     try:
         workers = (1 if i is None else
-                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(gb)), None if slot else 0)
+                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(
+                       gb, None if slot else resources.STAGE_B_RESERVE_GB)), None if slot else 0)
                    if gated else BUILD_WORKERS)
         if gated and i is not None and workers < cap:
             print(f'build pool ({what}): {workers} workers, not {cap}: commit memory is short '
