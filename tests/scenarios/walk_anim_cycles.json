@@ -1,0 +1,160 @@
+{
+  "name": "walk_anim_cycles",
+  "runner": "lib",
+  "about": "Walk and jog animations (task walk-animation-glides): each party member walks (MoveToPoint, stance 10 IE_ANI_WALK) and then jogs (RunToPoint, what Always Run gives, stance 15 IE_ANI_RUN) while the logic runner counts the distinct frames its stance animation shows (ANIM op, as AdvanceAnimations draws it). The party figures are avatars.2da TYPE 21 (AddTwoFiles5Suffix): WALK is g1 cycles 0-8 (4-6 frames), RUN falls to the default 1-frame cycles 18-26, so a jogging figure glided; compile_game's stances.2da maps RUN to WALK for every animation the port adds. DS1: D1RG03, arena init skipped. Each PC finishes its leg (wait 3500) before the next one starts: overlapping legs bumped Player1 out of its walk (gate failure 1).",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "base_fails": {
+    "Player1 jogging (stance 15) plays its walk cycle": "main has no stances.2da RUN -> WALK rows: TYPE 21 shows the 1-frame cycle 18+ (distinct=1)",
+    "Player2 jogging (stance 15) plays its walk cycle": "main has no stances.2da RUN -> WALK rows: TYPE 21 shows the 1-frame cycle 18+ (distinct=1)",
+    "Player3 jogging (stance 15) plays its walk cycle": "main has no stances.2da RUN -> WALK rows: TYPE 21 shows the 1-frame cycle 18+ (distinct=1)",
+    "Player4 jogging (stance 15) plays its walk cycle": "main has no stances.2da RUN -> WALK rows: TYPE 21 shows the 1-frame cycle 18+ (distinct=1)"
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "do": "MoveToPoint([2412.4150])",
+      "who": 2,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player2",
+        "stance": 10,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player2 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "MoveToPoint([2412.4198])",
+      "who": 3,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player3",
+        "stance": 10,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player3 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "MoveToPoint([2412.4246])",
+      "who": 4,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player4",
+        "stance": 10,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player4 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "MoveToPoint([2412.4102])",
+      "who": 1,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player1",
+        "stance": 10,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player1 walking (stance 10) plays its walk cycle"
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "do": "RunToPoint([3012.4150])",
+      "who": 2,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player2",
+        "stance": 15,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player2 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "RunToPoint([3012.4198])",
+      "who": 3,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player3",
+        "stance": 15,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player3 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "RunToPoint([3012.4246])",
+      "who": 4,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player4",
+        "stance": 15,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player4 jogging (stance 15) plays its walk cycle"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "do": "RunToPoint([3012.4102])",
+      "who": 1,
+      "time": 100
+    },
+    {
+      "anim": {
+        "who": "Player1",
+        "stance": 15,
+        "time": 1200,
+        "min_frames": 3
+      },
+      "label": "Player1 jogging (stance 15) plays its walk cycle"
+    }
+  ]
+}
