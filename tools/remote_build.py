@@ -1,0 +1,649 @@
+"""Run Stage A on a LAN build host over SSH (remote-build-host, 2026-12-19).
+
+Usage (the venv's python.exe, from Claude Code, Codex, or Antigravity through WSL interop with `< /dev/null` and -u):
+  remote_build.py setup HOST              make HOST ready (idempotent): bare repo, one checkout per lane, venv with this
+                                          venv's numpy/pillow, the records and voices inputs; checks its game files,
+                                          GemRB demo files and fluidsynth
+  remote_build.py status [HOST]           reachable, free disk, venv, which lanes are busy
+  remote_build.py run HOST GAME [ids | --full]
+                                          Stage A of this checkout (uncommitted changes included) on HOST, its output
+                                          into WORK/<GAME>/src and its stamp: what build_game.py / build_ds2.py `a` would
+                                          leave here (a worktree builds its task's regions unless --full, as there).
+                                          Exit: the remote build's code; 75 when every lane of HOST is busy; 255 when
+                                          ssh fails (host down or asleep). Stage B stays local: `build_game.py b`.
+  remote_build.py --selftest              offline checks (host config, copy-back)
+  remote_build.py --selftest-host HOST    on HOST: a dropped connection kills the remote build
+
+Hosts: tools/remote_hosts.json (ssh alias = key; root under the remote home; python; lanes = builds at once; jobs =
+DS_JOBS per build; env = the host's game files, GemRB and fluidsynth, `~` expanded there). Only Windows OpenSSH works
+here (SSH below): its ssh-agent holds the key and it reads ~/.ssh/config; Git Bash's or WSL's ssh see neither.
+
+On the host: ROOT/repo.git (bare: each run pushes a snapshot commit of this checkout to refs/heads/snap/*),
+ROOT/lane-<n> (one clone per lane, its own work/), ROOT/locks/lane-<n> (mkdir lock, the holder's pid), ROOT/venv,
+ROOT/extract (records, voices). The remote side is REMOTE below, sent as an argument (stdin carries the heartbeat: the
+local side writes '.' every BEAT_S seconds and 'D' once the output is copied back; EOF or BEAT_TIMEOUT_S of silence
+kills the build's process group and frees the lane).
+Copy back: the host sends a sha1 manifest of its src; only files that differ from the local src come over (tar on
+stdout), into a hard-linked copy of the local src (os.replace, so a kept full Stage A sharing those links is never
+written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD).
+"""
+import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths
+
+HOSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'remote_hosts.json')
+WIN_SSH = 'C:/Windows/System32/OpenSSH/ssh.exe'
+SSH = WIN_SSH if os.name == 'nt' else 'ssh'
+SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15',
+            '-o', 'ServerAliveCountMax=4']
+BEAT_S = 15
+BEAT_TIMEOUT_S = 90
+BUSY = 75
+GAMES = {'ds1': ('build_game.py', 0x2A), 'ds2': ('build_ds2.py', 0x32)}   # script, START_REGION (as in each script)
+INPUTS = ('ds1/records', 'ds2/records', 'voices')                       # under EXTRACT: what Stage A reads there
+REQUIRED = ('root', 'python', 'lanes', 'jobs', 'env')
+
+# The host side. Runs under the host's python (stdlib only); argv: <b64 of this> <command> <json args>.
+REMOTE = r'''
+import hashlib, json, os, select, shutil, signal, subprocess, sys, tarfile, threading, time
+cmd, a = sys.argv[2], json.loads(sys.argv[3])
+root = os.path.expanduser('~/' + a['root'])
+
+def out(tag, obj):
+    sys.stdout.write('@@' + tag + ' ' + json.dumps(obj) + '\n'); sys.stdout.flush()
+
+def manifest(top):
+    m = {}
+    for d, _, fs in os.walk(top):
+        for f in fs:
+            p, h = os.path.join(d, f), hashlib.sha1()
+            with open(p, 'rb') as fh:
+                for b in iter(lambda: fh.read(1 << 20), b''):
+                    h.update(b)
+            m[os.path.relpath(p, top).replace(os.sep, '/')] = h.hexdigest()
+    return m
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+def take_lane(n):
+    os.makedirs(os.path.join(root, 'locks'), exist_ok=True)
+    for i in range(1, n + 1):
+        lock = os.path.join(root, 'locks', 'lane-%d' % i)
+        try:
+            os.mkdir(lock)
+        except FileExistsError:
+            try:
+                pid = int(open(os.path.join(lock, 'pid')).read())
+            except (OSError, ValueError):
+                pid = None
+            if (pid is None and time.time() - os.path.getmtime(lock) < 60) or (pid is not None and alive(pid)):
+                continue
+            shutil.rmtree(lock, ignore_errors=True)            # its holder died
+            try:
+                os.mkdir(lock)
+            except FileExistsError:
+                continue
+        with open(os.path.join(lock, 'pid'), 'w') as f:
+            f.write(str(os.getpid()))
+        return i, lock
+    return None, None
+
+gone, done = threading.Event(), threading.Event()
+
+def watch():
+    fd, last = sys.stdin.fileno(), time.time()
+    while True:
+        r, _, _ = select.select([fd], [], [], 5)
+        if r:
+            data = os.read(fd, 4096)
+            if not data:
+                gone.set(); return
+            last = time.time()
+            if b'D' in data:
+                done.set()
+        elif time.time() - last > a.get('beat_timeout', 90):
+            gone.set(); return
+
+def supervise(argv, cwd, env):
+    """Run argv in its own process group, its output to ours; kill the group when the local side is gone."""
+    p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    def killer():
+        gone.wait()
+        for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 0)):
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, sig)
+                except ProcessLookupError:
+                    return
+                time.sleep(wait)
+    threading.Thread(target=killer, daemon=True).start()
+    out('PID', {'pid': p.pid})
+    try:
+        for line in p.stdout:
+            sys.stdout.buffer.write(line); sys.stdout.flush()
+    except BrokenPipeError:
+        gone.set()
+    return p.wait()
+
+def git(d, *x):
+    subprocess.run(['git', '-C', d, *x], check=True, stdout=subprocess.DEVNULL)
+
+def lane_env():
+    env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']))
+    env.update({k: os.path.expanduser(v) for k, v in a['env'].items()})
+    return env
+
+if cmd == 'init':
+    os.makedirs(root, exist_ok=True)
+    repo = os.path.join(root, 'repo.git')
+    if not os.path.isdir(repo):
+        subprocess.run(['git', 'init', '-q', '--bare', repo], check=True)
+    du = shutil.disk_usage(root)
+    out('OK', {'free_gb': round(du.free / 2**30, 1), 'python': sys.version.split()[0]})
+elif cmd == 'lanes':
+    repo = os.path.join(root, 'repo.git')
+    for i in range(1, a['lanes'] + 1):
+        d = os.path.join(root, 'lane-%d' % i)
+        if not os.path.isdir(os.path.join(d, '.git')):
+            subprocess.run(['git', 'clone', '-q', '--no-checkout', repo, d], check=True)
+        if not os.path.exists(os.path.join(root, 'locks', 'lane-%d' % i)):    # a busy lane keeps its checkout
+            git(d, 'fetch', '-q', 'origin', 'main')
+            git(d, 'reset', '-q', '--hard', 'FETCH_HEAD')
+    out('OK', {})
+elif cmd == 'venv':
+    v = os.path.join(root, 'venv')
+    if not os.path.isfile(os.path.join(v, 'bin', 'python')):
+        subprocess.run([sys.executable, '-m', 'venv', v], check=True)
+    py = os.path.join(v, 'bin', 'python')
+    have = subprocess.run([py, '-m', 'pip', 'freeze'], capture_output=True, text=True).stdout.split()
+    want = [p for p in a['packages'] if p.lower() not in [h.lower() for h in have]]
+    if want:
+        r = subprocess.run([py, '-m', 'pip', 'install', '-q', '--disable-pip-version-check', *want],
+                           capture_output=True, text=True)
+        if r.returncode:
+            out('ERR', {'pip': r.stdout[-2000:] + r.stderr[-2000:]}); sys.exit(1)
+    out('OK', {'installed': want})
+elif cmd == 'hash':
+    out('OK', {d: manifest(os.path.join(root, d)) for d in a['dirs']})
+elif cmd == 'untar':
+    dest = os.path.join(root, a['dest'])
+    with tarfile.open(fileobj=sys.stdin.buffer, mode='r|') as t:
+        for m in t:
+            if not m.isfile() or m.name.startswith('/') or '..' in m.name.split('/'):
+                continue
+            p = os.path.join(dest, m.name)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p + '.part', 'wb') as f:
+                shutil.copyfileobj(t.extractfile(m), f)
+            os.replace(p + '.part', p)
+    out('OK', {})
+elif cmd == 'check':
+    code = ('import json, os, sys; sys.path.insert(0, "tools"); import paths, buildstamp, music; '
+            'print(json.dumps({"ds1": os.path.isdir(paths.DS1_DATA), "ds2": os.path.isdir(paths.DS2_DATA), '
+            '"gemrb": paths.GEMRB, "demo": buildstamp.demo_inputs(), "fluidsynth": music.find_fluidsynth(), '
+            '"soundfont": music.find_soundfont()}))')
+    r = subprocess.run([os.path.join(root, 'venv', 'bin', 'python'), '-c', code], cwd=os.path.join(root, 'lane-1'),
+                       env=lane_env(), capture_output=True, text=True)
+    out('OK' if r.returncode == 0 else 'ERR', json.loads(r.stdout) if r.returncode == 0 else {'err': r.stderr[-2000:]})
+elif cmd == 'status':
+    lanes = []
+    for i in range(1, a['lanes'] + 1):
+        d, lock = os.path.join(root, 'lane-%d' % i), os.path.join(root, 'locks', 'lane-%d' % i)
+        try:
+            pid = int(open(os.path.join(lock, 'pid')).read())
+        except (OSError, ValueError):
+            pid = None
+        head = subprocess.run(['git', '-C', d, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True)
+        lanes.append({'lane': i, 'busy': bool(pid and alive(pid)), 'head': head.stdout.strip() or None})
+    v = os.path.join(root, 'venv', 'bin', 'python')
+    out('OK', {'free_gb': round(shutil.disk_usage(os.path.expanduser('~')).free / 2**30, 1), 'lanes': lanes,
+               'venv': os.path.isfile(v), 'extract': os.path.isdir(os.path.join(root, 'extract'))})
+elif cmd == 'run':
+    lane, lock = take_lane(a['lanes'])
+    if not lane:
+        out('BUSY', {}); sys.exit(75)
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        d = os.path.join(root, 'lane-%d' % lane)
+        repo = os.path.join(root, 'repo.git')
+        if not os.path.isdir(os.path.join(d, '.git')):
+            subprocess.run(['git', 'clone', '-q', '--no-checkout', repo, d], check=True)
+        git(d, 'fetch', '-q', 'origin', a['ref'])
+        subprocess.run(['git', '-C', repo, 'update-ref', '-d', a['ref']])
+        git(d, 'reset', '-q', '--hard', a['sha'])
+        git(d, 'clean', '-fdq')                                    # ignored work/ stays: the lane's own Stage A
+        argv = [os.path.join(root, 'venv', 'bin', 'python'), '-u', os.path.join('tools', a['script']), 'a', *a['args']]
+        if a.get('caffeinate') and shutil.which('caffeinate'):
+            argv = ['caffeinate', '-i'] + argv
+        out('LANE', {'lane': lane})
+        rc = supervise(argv, d, lane_env())
+        if gone.is_set():
+            sys.exit(rc or 1)
+        if rc:
+            out('EXIT', {'rc': rc}); sys.exit(rc)
+        w = os.path.join(d, 'work', a['game'])
+        out('DONE', {'lane': lane, 'src': os.path.join(w, 'src'), 'files': manifest(os.path.join(w, 'src')),
+                     'stamp': json.load(open(os.path.join(w, 'buildstamp-a.json')))})
+        while not (gone.is_set() or done.is_set()):                # the lane stays ours until copied back
+            time.sleep(0.5)
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
+elif cmd == 'send':
+    names = sys.stdin.read().split('\n')
+    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as t:
+        for n in names:
+            if n:
+                t.add(os.path.join(a['src'], n), arcname=n, recursive=False)
+elif cmd == 'sleeptest':
+    threading.Thread(target=watch, daemon=True).start()
+    sys.exit(supervise(['sleep', str(a.get('secs', 600))], root, dict(os.environ)))
+elif cmd == 'alive':
+    out('OK', {'alive': alive(a['pid'])})
+'''
+BOOT = 'import base64,sys;exec(base64.b64decode(sys.argv[1]))'
+
+
+def load_hosts(path=HOSTS):
+    """{alias: config} from remote_hosts.json; a config missing a REQUIRED key is an error."""
+    hosts = json.load(open(path, encoding='utf-8'))
+    for name, h in hosts.items():
+        missing = [k for k in REQUIRED if k not in h]
+        if missing:
+            raise SystemExit(f'{path}: host {name} lacks {", ".join(missing)}')
+        if not (isinstance(h['lanes'], int) and h['lanes'] > 0 and isinstance(h['jobs'], int) and h['jobs'] > 0):
+            raise SystemExit(f'{path}: host {name}: lanes and jobs must be positive integers')
+    return hosts
+
+
+def host(name):
+    hosts = load_hosts()
+    if name not in hosts:
+        raise SystemExit(f'unknown host {name!r}: {", ".join(hosts) or "none"} in {HOSTS}')
+    return hosts[name]
+
+
+def remote_cmd(h, cmd, args):
+    """The command line the host's shell runs: its python, REMOTE as base64, the command, its JSON arguments."""
+    a = dict(args, root=h['root'], lanes=h['lanes'], jobs=h['jobs'], env=h['env'], beat_timeout=BEAT_TIMEOUT_S)
+    b64 = base64.b64encode(REMOTE.encode()).decode()
+    return ' '.join([shlex.quote(h['python']), '-c', shlex.quote(BOOT), b64, cmd, shlex.quote(json.dumps(a))])
+
+
+def ssh(name, h, cmd, args=None, **kw):
+    return subprocess.Popen([SSH, *SSH_OPTS, name, remote_cmd(h, cmd, args or {})], **kw)
+
+
+def call(name, h, cmd, args=None, data=None):
+    """Run a REMOTE command to the end: its @@OK payload, or exit with what went wrong."""
+    p = ssh(name, h, cmd, args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    o, e = p.communicate(data)
+    for line in o.decode('utf-8', 'replace').splitlines():
+        if line.startswith('@@OK '):
+            return json.loads(line[5:])
+        if line.startswith('@@ERR '):
+            raise SystemExit(f'{name} {cmd}: {json.loads(line[6:])}')
+    raise SystemExit(f'{name} {cmd}: exit {p.returncode}: {e.decode("utf-8", "replace").strip()[-1500:]}')
+
+
+def _git(*args, env=None):
+    r = subprocess.run(['git', '-C', paths.CHECKOUT, *args], capture_output=True, text=True, env=env)
+    if r.returncode:
+        raise SystemExit(f'git {" ".join(args)}: {r.stderr.strip()}')
+    return r.stdout.strip()
+
+
+def snapshot():
+    """A commit of this checkout as it is on disk (uncommitted and untracked files included, .gitignore applies),
+    made in a scratch index so the real one is untouched: HEAD itself when nothing differs."""
+    real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index')
+    fd, idx = tempfile.mkstemp(prefix='dsremote-', suffix='.idx')
+    os.close(fd)
+    try:
+        shutil.copyfile(real, idx)
+        env = dict(os.environ, GIT_INDEX_FILE=idx)
+        _git('add', '-A', env=env)
+        tree = _git('write-tree', env=env)
+    finally:
+        os.remove(idx)
+    if tree == _git('rev-parse', 'HEAD^{tree}'):
+        return _git('rev-parse', 'HEAD')
+    return _git('commit-tree', tree, '-p', 'HEAD', '-m', 'remote_build.py snapshot')
+
+
+def push(name, h, sha, ref):
+    env = dict(os.environ, GIT_SSH_COMMAND=f'"{SSH}" -o BatchMode=yes -o ConnectTimeout=10')
+    r = subprocess.run(['git', '-C', paths.CHECKOUT, 'push', '-q', '--force', f'{name}:{h["root"]}/repo.git',
+                        f'{sha}:{ref}'], capture_output=True, text=True, env=env)
+    if r.returncode:
+        print(f'remote_build: push to {name} failed: {r.stderr.strip()}', file=sys.stderr)
+        sys.exit(255)
+
+
+def sha1_file(p):
+    h = hashlib.sha1()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def manifest(top):
+    m = {}
+    for d, _, fs in os.walk(top):
+        for f in fs:
+            p = os.path.join(d, f)
+            m[os.path.relpath(p, top).replace(os.sep, '/')] = sha1_file(p)
+    return m
+
+
+def local_packages(skip=()):
+    """name==version of this venv's packages (its site-packages dist-info), minus skip."""
+    import importlib.metadata as md, re
+    norm = lambda n: re.sub(r'[-_.]+', '-', n).lower()           # PEP 503: xbrz_py, xbrz.py and xbrz-py are one
+    skip = {norm(s) for s in skip} | {'pip'}
+    return sorted(f'{d.metadata["Name"]}=={d.version}' for d in md.distributions()
+                  if d.metadata['Name'] and norm(d.metadata['Name']) not in skip)
+
+
+def tar_of(top, rels):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w') as t:
+        for r in rels:
+            t.add(os.path.join(top, *r.split('/')), arcname=r, recursive=False)
+    return buf.getvalue()
+
+
+def setup(name):
+    h = host(name)
+    info = call(name, h, 'init')
+    print(f'{name}: python {info["python"]}, {info["free_gb"]} GB free')
+    push(name, h, _git('rev-parse', 'HEAD'), 'refs/heads/main')
+    call(name, h, 'lanes')
+    print(f'{name}: {h["lanes"]} lanes at this checkout\'s HEAD ({_git("rev-parse", "--short", "HEAD")})')
+    pk = local_packages(h.get('skip_packages', ()))
+    got = call(name, h, 'venv', {'packages': pk})
+    print(f'{name}: venv {", ".join(pk)}' + (f' (installed {", ".join(got["installed"])})' if got['installed'] else ''))
+    have = call(name, h, 'hash', {'dirs': [f'extract/{d}' for d in INPUTS]})
+    sent = 0
+    for d in INPUTS:
+        top = os.path.join(paths.EXTRACT, *d.split('/'))
+        need = [r for r, s in manifest(top).items() if have[f'extract/{d}'].get(r) != s]
+        if need:
+            call(name, h, 'untar', {'dest': f'extract/{d}'}, tar_of(top, need))
+            sent += len(need)
+    print(f'{name}: extract inputs {", ".join(INPUTS)}: {sent} files sent')
+    import buildstamp
+    c = call(name, h, 'check')
+    problems = [f'{k} game files missing ({h["env"].get("DS_" + k.upper())})' for k in ('ds1', 'ds2') if not c[k]]
+    if c['demo'] != buildstamp.demo_inputs():
+        problems.append(f'GemRB demo files differ from this checkout\'s ({c["gemrb"]}): Stage A output would differ')
+    if not c['soundfont'] or not c['fluidsynth']:
+        problems.append('no fluidsynth or GM soundfont: music falls back to the OPL2 model')
+    print(f'{name}: fluidsynth {c["fluidsynth"]}, soundfont {c["soundfont"]}, GemRB {c["gemrb"]}')
+    for p in problems:
+        print(f'{name}: PROBLEM: {p}')
+    print(f'{name}: ready' if not problems else f'{name}: not ready ({len(problems)} problems)')
+    return 1 if problems else 0
+
+
+def status(names):
+    hosts = load_hosts()
+    rc = 0
+    for name in names or hosts:
+        h = hosts.get(name) or host(name)
+        try:
+            s = call(name, h, 'status')
+        except SystemExit as e:
+            print(f'{name}: unreachable ({e})')
+            rc = 255
+            continue
+        lanes = ', '.join(f'{l["lane"]}: {"busy" if l["busy"] else "free"} at {l["head"]}' for l in s['lanes'])
+        print(f'{name}: {s["free_gb"]} GB free, venv {"ok" if s["venv"] else "missing"}, '
+              f'extract {"ok" if s["extract"] else "missing"}; lanes {lanes}')
+    return rc
+
+
+def apply(lay, info, fetch, note=print):
+    """Put the host's Stage A output in place of lay.src: a hard-linked copy of the local src, files the host lacks
+    removed, the differing ones from fetch(rels) (a tar stream), each os.replace'd in; then swapped in under WORK's
+    Stage A lock with the host's stamp. Returns the number of files fetched."""
+    import buildstamp, partialstage, diskspace
+    want = info['files']
+    have = manifest(lay.src) if os.path.isdir(lay.src) else {}
+    need = sorted(r for r, s in want.items() if have.get(r) != s)
+    new = lay.src + '.remote'
+    shutil.rmtree(new, ignore_errors=True)
+    if have:
+        shutil.copytree(lay.src, new, copy_function=diskspace.link_or_copy)
+    os.makedirs(new, exist_ok=True)
+    for r in set(have) - set(want):
+        os.remove(os.path.join(new, *r.split('/')))
+    got = 0
+    if need:
+        with tarfile.open(fileobj=fetch(need), mode='r|') as t:
+            for m in t:
+                if not m.isfile() or m.name not in want:
+                    continue
+                p = os.path.join(new, *m.name.split('/'))
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p + '.part', 'wb') as f:
+                    shutil.copyfileobj(t.extractfile(m), f)
+                if sha1_file(p + '.part') != want[m.name]:
+                    raise SystemExit(f'remote_build: {m.name} arrived damaged')
+                os.replace(p + '.part', p)                  # a new file: a hard link shared with a keep stays as it was
+                got += 1
+    if got != len(need):
+        raise SystemExit(f'remote_build: {len(need) - got} of {len(need)} files did not arrive')
+    for d, dirs, fs in os.walk(new, topdown=False):         # folders the host's src no longer has
+        if not dirs and not fs and d != new:
+            os.rmdir(d)
+    stamp = dict(info['stamp'], commit=buildstamp.head(), remote=info.get('host'))
+    with _stage_a_lock():
+        buildstamp.clear(lay.stamp_a)
+        partialstage._swap(new, lay.src)
+        buildstamp._write(lay.stamp_a, stamp)
+    note(f'remote_build: {lay.name} Stage A from {info.get("host")} lane {info.get("lane")} in {lay.src}: '
+         f'{got} of {len(want)} files copied, {len(set(have) - set(want))} removed')
+    return got
+
+
+def _stage_a_lock():
+    import buildlock
+    return buildlock.stage_a(paths.WORK, 'remote Stage A swap')
+
+
+def run(name, game, rest):
+    import buildlock, buildstamp, partialstage
+    h = host(name)
+    if game not in GAMES:
+        raise SystemExit(f'game {game!r}: ds1 or ds2')
+    script, start = GAMES[game]
+    lay = paths.DS1 if game == 'ds1' else paths.DS2
+    t0 = time.time()
+    with buildlock.held(paths.WORK, 'build'):                  # as build_game.py: no local build of this WORK meanwhile
+        regions = partialstage.plan(rest, game, start)
+        args = ['--full'] if regions is None else [f'{r:02X}' for r in regions]
+        sha = snapshot()
+        ref = f'refs/heads/snap/{sha[:12]}-{secrets.token_hex(4)}'
+        push(name, h, sha, ref)
+        print(f'remote_build: {game} Stage A {" ".join(args)} of {sha[:10]} on {name}', flush=True)
+        p = ssh(name, h, 'run', {'sha': sha, 'ref': ref, 'game': game, 'script': script, 'args': args,
+                                 'caffeinate': h.get('caffeinate', False)},
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        stop = threading.Event()
+
+        def beat():
+            while not stop.wait(BEAT_S):
+                try:
+                    p.stdin.write(b'.'); p.stdin.flush()
+                except OSError:
+                    return
+        threading.Thread(target=beat, daemon=True).start()
+        info = None
+        try:
+            for line in p.stdout:
+                if line.startswith(b'@@DONE '):
+                    info = dict(json.loads(line[7:]), host=name)
+                    break
+                if line.startswith(b'@@BUSY'):
+                    print(f'remote_build: every lane of {name} is busy', file=sys.stderr)
+                    return BUSY
+                if line.startswith((b'@@PID ', b'@@LANE ', b'@@EXIT ')):
+                    continue
+                sys.stdout.buffer.write(line); sys.stdout.flush()
+            if info is None:
+                return p.wait() or 255
+            q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+            def fetch(rels):
+                q.stdin.write('\n'.join(rels).encode() + b'\n'); q.stdin.close()
+                return q.stdout
+            try:
+                apply(lay, info, fetch)
+            finally:
+                try:
+                    q.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    q.kill(); q.wait()
+            p.stdin.write(b'D'); p.stdin.flush()
+        finally:
+            stop.set()
+            try:
+                p.stdin.close()
+            except OSError:
+                pass
+            p.wait()
+        why = buildstamp.a_stale(buildstamp._read(lay.stamp_a), lay)
+        if why:
+            print(f'remote_build: the Stage A just copied is already stale here: {why}', flush=True)
+    print(f'remote_build: {game} Stage A on {name} in {time.time() - t0:.0f} s', flush=True)
+    return 0
+
+
+def selftest():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = os.path.join(tmp, 'h.json')
+        json.dump({'x': {'root': 'r', 'python': 'p', 'lanes': 2, 'jobs': 4, 'env': {}}}, open(cfg, 'w'))
+        if load_hosts(cfg)['x']['lanes'] != 2:
+            bad.append('host config not read')
+        json.dump({'x': {'root': 'r', 'python': 'p', 'lanes': 0, 'jobs': 4, 'env': {}}}, open(cfg, 'w'))
+        try:
+            load_hosts(cfg); bad.append('lanes 0 accepted')
+        except SystemExit:
+            pass
+        json.dump({'x': {'root': 'r'}}, open(cfg, 'w'))
+        try:
+            load_hosts(cfg); bad.append('missing keys accepted')
+        except SystemExit:
+            pass
+        cmdline = remote_cmd({'root': 'r', 'python': '/p y', 'lanes': 1, 'jobs': 4, 'env': {'A': '~/a b'}}, 'status', {})
+        words = shlex.split(cmdline)
+        if (words[:3] != ['/p y', '-c', BOOT] or base64.b64decode(words[3]).decode() != REMOTE
+                or json.loads(words[5])['env'] != {'A': '~/a b'}):
+            bad.append('remote command line')
+        # copy-back: a changed, a removed, a new and an unchanged file; a kept full Stage A sharing hard links with
+        # the old src must keep its content
+        import diskspace, partialstage, buildstamp
+        lay = type('L', (), {})()
+        lay.name, lay.src, lay.stamp_a = 'ds9', os.path.join(tmp, 'src'), os.path.join(tmp, 'stamp-a.json')
+        os.makedirs(os.path.join(lay.src, 'bin'))
+        for r, t in (('same.txt', 'same'), ('bin/chg.txt', 'old'), ('gone.txt', 'gone')):
+            open(os.path.join(lay.src, *r.split('/')), 'w').write(t)
+        keep = os.path.join(tmp, 'keep')
+        shutil.copytree(lay.src, keep, copy_function=diskspace.link_or_copy)
+        remote = os.path.join(tmp, 'remote')
+        os.makedirs(os.path.join(remote, 'bin'))
+        for r, t in (('same.txt', 'same'), ('bin/chg.txt', 'new'), ('bin/add.txt', 'add')):
+            open(os.path.join(remote, *r.split('/')), 'w').write(t)
+        info = {'files': manifest(remote), 'stamp': {'files': {}, 'commit': 'abc'}, 'host': 'h', 'lane': 1}
+        asked = []
+
+        def fetch(rels):
+            asked.extend(rels)
+            return io.BytesIO(tar_of(remote, rels))
+        import contextlib
+        with mock_attr(sys.modules[__name__], '_stage_a_lock', contextlib.nullcontext):
+            got = apply(lay, info, fetch, note=lambda s: None)
+        if sorted(asked) != ['bin/add.txt', 'bin/chg.txt'] or got != 2:
+            bad.append(f'copy-back fetched {asked}')
+        if manifest(lay.src) != info['files']:
+            bad.append('copy-back result differs from the host\'s src')
+        if open(os.path.join(keep, 'bin', 'chg.txt')).read() != 'old':
+            bad.append('copy-back wrote through a hard link into the kept Stage A')
+        st = json.load(open(lay.stamp_a))
+        if st.get('remote') != 'h' or st.get('commit') != buildstamp.head():
+            bad.append(f'stamp {st}')
+        if os.path.exists(lay.src + '.remote'):
+            bad.append('scratch copy left behind')
+    print('remote_build selftest:', 'ok' if not bad else 'FAILED: ' + '; '.join(bad))
+    return 1 if bad else 0
+
+
+class mock_attr:
+    def __init__(self, obj, name, value):
+        self.obj, self.name, self.value = obj, name, value
+
+    def __enter__(self):
+        self.old = getattr(self.obj, self.name)
+        setattr(self.obj, self.name, self.value)
+
+    def __exit__(self, *exc):
+        setattr(self.obj, self.name, self.old)
+
+
+def selftest_host(name):
+    """A dropped connection kills the remote process group: start `sleep` under the host side, kill our ssh, then
+    ask whether the sleep is still alive."""
+    h = host(name)
+    p = ssh(name, h, 'sleeptest', {'secs': 600}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    pid = None
+    for line in p.stdout:
+        if line.startswith(b'@@PID '):
+            pid = json.loads(line[6:])['pid']
+            break
+    if pid is None:
+        print('remote_build selftest-host: FAILED: no pid from', name)
+        return 1
+    if not call(name, h, 'alive', {'pid': pid})['alive']:
+        print('remote_build selftest-host: FAILED: the test process died early')
+        return 1
+    p.kill(); p.wait()
+    for _ in range(30):
+        time.sleep(2)
+        if not call(name, h, 'alive', {'pid': pid})['alive']:
+            print(f'remote_build selftest-host: ok (remote pid {pid} killed after the connection dropped)')
+            return 0
+    print(f'remote_build selftest-host: FAILED: remote pid {pid} still alive 60 s after the connection dropped')
+    return 1
+
+
+def main(argv):
+    if not argv or argv[0] in ('-h', '--help'):
+        print(__doc__)
+        return 0
+    if argv[0] == '--selftest':
+        return selftest()
+    if argv[0] == '--selftest-host' and len(argv) == 2:
+        return selftest_host(argv[1])
+    if argv[0] == 'setup' and len(argv) == 2:
+        return setup(argv[1])
+    if argv[0] == 'status':
+        return status(argv[1:])
+    if argv[0] == 'run' and len(argv) >= 3:
+        return run(argv[1], argv[2], argv[3:])
+    print(__doc__)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.exit(main(sys.argv[1:]))
