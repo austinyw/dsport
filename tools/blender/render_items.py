@@ -1,6 +1,6 @@
 """Render the gear models (render_sprites.GEAR) as inventory icons and ground sprites, headless (items3d-icons).
 
-usage: blender.exe --background --factory-startup --python tools/blender/render_items.py -- <out dir> [--only a,b]
+usage: blender.exe --background --factory-startup --python tools/blender/render_items.py -- <out dir> [--only a,b] [--grime G]
 
 For each GEAR item and each metal-role colour it can take (VARIANTS: the equip effects of items.gear_colours paint
 its overlay's metal role steel, bone or wood; an item with no metal-role material has one look, 'own'):
@@ -18,6 +18,10 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import render_sprites as rs   # noqa: E402  (its own argv parsing only reads --size etc., which we never pass)
+
+# the figures' --grime default (0.5, sprite3d-grime-default) is not the icons' look: the shipped art/items3d icons and
+# ground sprites keep the free models' own grain, so grime stays off here unless --grime is given
+rs.GRIME = rs.opt('--grime', 0.0)
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = os.path.abspath(argv[0]) if argv else os.path.abspath('art/items3d')
