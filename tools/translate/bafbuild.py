@@ -1086,6 +1086,15 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            got = A.cull_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]), env, cid, self.ctx) \
+                if n == 'CALL_GLOBAL' else None
+            if got is not None:                           # the cull loop (actions.cull_routine)
+                if got[0]:
+                    self.flush(env, actions)
+                actions.extend(got[0])
+                if got[1]:
+                    self.note(key, ins, got[1], actions)
+                addr = nxt; continue
             if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
                                                       env):
                 addr = nxt; continue
