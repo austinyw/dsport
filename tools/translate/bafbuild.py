@@ -97,6 +97,15 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
+def in_poly(poly, x, y):
+    """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
+    inside = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 <= y) != (y1 <= y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
 def merge_boxes(polys):
     """Polygons with the boxes that touch or overlap joined into one outline (vertex order as the input boxes:
     top-left, top-right, bottom-right, bottom-left). Only axis-aligned rectangles are joined; any other
@@ -2771,7 +2780,13 @@ def translate_inits(ctx, regions, src_dir):
                 r['dest_area'] = r['dest_entrance'] = ''
                 walk_ins[(ch, off)].append(r['poly'])
         # named after every travel script, so those keep the names they had before walk-in regions
-        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)]
+        # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
+        # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
+        # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
+        # Other arrivals inside exit boxes: task exit-walk-in-arrival.
+        arrivals = getattr(a, 'arrivals', ())
+        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
+                      if not any(in_poly(poly, x, y) for x, y in arrivals)]
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
