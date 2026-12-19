@@ -1,6 +1,12 @@
 {
   "name": "ds1_region_encounter",
   "about": "DS1 GPL 98 region-entry random encounter (tools/translate/encounters.py, task ds1-encounter-runtime-form). MAS 5 calls GPL 98 with gnum[77] = 100 on entry to D1RG05 (gflag[579] = 0): the call leaves DS_ENCP = 100, the area blocks roll (always passes), set gflag[189] and step through groups, monster, count and cell back to 0. The natural run may spawn nothing (DS quirk: 25 % of encounters), so the scenario then forces one group (DS_ENCS 1, DS_ENCP -2) and expects one of region 5's 9 table monsters (171 70 176 265 151 158 293 150 291; none is placed in D1RG05) out and hostile.",
+  "base_fails": {
+    "UNTIL timeout: Global(\"GF189\",\"GLOBAL\",1)": "main walks only GPL 98's tail: no roll, gflag[189] stays 0",
+    "expect FAIL the region-entry encounter roll passed (chance 100), gflag[189] set": "same cause",
+    "UNTIL timeout: Global(\"DS_ENCP\",\"GLOBAL\",0)": "main has no encounter blocks to step the forced DS_ENCP -2",
+    "expect FAIL a group of region 5's encounter monsters is out and hostile": "main spawns no encounter monsters"
+  },
   "start": {
     "area": "D1RG05",
     "pos": [1368, 402]
