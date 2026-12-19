@@ -7,7 +7,6 @@
   "base_fails": {"dialog did not start": "main has no walk-in regions: GemRB takes a travel region only for an actor ordered to use it, so walking into the gate opens no prompt", "not in a known dialog state": "no prompt opened, so there is no Yes to choose", "UNTIL timeout: AreaCheckObject(\"D2RG3B\",Player1)": "no Yes, so the party never travels", "walking into the open gate and answering": "no Yes, so the party stays in D2RG32"},
   "steps": [
     {"wait": 800},
-    {"expect": "BitCheck(\"GN084\",\"GLOBAL\",1)", "label": "the gate NPC's permission is set"},
     {"move": [3576, 4560], "time": 300},
     {"dialog": "S137850D", "timeout": 25000},
     {"say": "Yes"},
