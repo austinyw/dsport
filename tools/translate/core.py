@@ -1560,6 +1560,7 @@ def field7_var(ref, env):
 # reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
 F_DS2_FACING = ('ds2', 32)
 WALKER_FACING = None
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
 
 def ds2_facing_of(orient):
     """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
