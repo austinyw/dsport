@@ -416,7 +416,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
             counts = actors.instance_counts(areas.values())
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool, areas=areas.values())} action lines added for their other instances')
         finally:
             ctx._pool = None
     buildslots.phase('portraits-narrators')
