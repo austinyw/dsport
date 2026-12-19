@@ -161,7 +161,6 @@ def encounter_tables(ctx):
 def register(ctx, regions):
     """Before the handler loop: the templates' sight handler (one T<L><oid>; the copies share the template's
     CRE script) and their creatures, for the regions being built. -> {oid: handler number}"""
-    from translate import actions as A
     out = {}
     tabs = encounter_tables(ctx)
     for rid in regions:
