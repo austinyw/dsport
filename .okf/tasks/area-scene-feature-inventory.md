@@ -3,11 +3,11 @@ type: task
 title: 'Area scenes: inventory the features in DS ground art that need modeling'
 description: 'For every DS1/DS2 area, list the features painted into the background tiles (buildings, walls, rock formations, trees, water, ruins) and group them into reusable scene parts, to size the modeling beyond the sprite3d sheets.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
-touches: [.okf/reference]
+touches: [.okf/reference, tools/area_scene_parts.py, tools/area_scene_parts_names.json]
 tags: [areas, art]
 verify_none: 'inventory only: a reference page and a data file, no build input'
 generated:
@@ -29,3 +29,6 @@ DS backgrounds are tile art: buildings, rocks and trees are painted into the til
 
 ## Done when
 Every area of DS1 and DS2 is covered, parts are ranked by use, and the pilots' (D1RG09, D1RG28) parts are listed in full.
+
+## Result
+**Done (agent, 2026-12-18).** `tools/area_scene_parts.py` matches tiles across regions by image, splits fill (ground materials) from feature cells, and finds parts as Louvain communities of the feature-tile adjacency graph over all 51 regions: **115 feature parts and 122 ground materials**, named by eye (`tools/area_scene_parts_names.json`), ranked by areas, with every one of the 173 area yamls covered (167 rows; 6 whole-region DS2 areas are fully split into sub-maps). [Area scene parts](/reference/area-scene-parts.md) has the ranked tables, the pilots in full (D1RG09: mesa cliff F009, outcrops F007, pink sand M016, mesa top M023, shared with D1RG0A/12/14; D1RG28: brick wall F042, brick tops M065, pink flagstone M069, olive path M079, used nowhere else) and every area's parts; crops, contact sheets and `parts.json` are in `work/area_scene_parts/`. Players notice nothing: inventory only. Follow-up: [area-scene-pilot-parts-kit](/tasks/area-scene-pilot-parts-kit.md) (proposed).
