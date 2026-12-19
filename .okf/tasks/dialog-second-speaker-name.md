@@ -3,7 +3,7 @@ type: task
 title: "Second speaker's name in a dialog"
 description: "Show the name of the character whose face the dialog panel shows, not always the dialog owner's, when a second character answers."
 status: draft
-task_state: in-progress
+task_state: done
 parent: dialog-portrait-switch
 priority: 5
 size: M
@@ -32,3 +32,9 @@ A scenario shot of G1610001 s91 does not name Tanelyv, and s92 does again; all s
 
 ## Depends on
 - Nothing.
+
+## Result
+Done (2026-12-18). A portrait change to a face that is not the owner's own now also runs `SetName(@id)` and `SetRegularNameStrRef(Myself,@id)` (GemRB prints the short name on a first talk and the long one after, `Actor::GetDefaultName`; action 288 sets the long one, the new id 415 the short one; both added to `instant.ids`, so they run before the next page shows, as the portrait does). The name is that face's one speaker's CRE name (`dlgportraits.face_names`), else " " (trimmed: no "Name - "). Going back to the owner's face, and the end of a talk dialog, sets the owner's CRE name back; a speaker whose name is not known keeps it. The 0.9.5 ship source has both actions (`GameScript.cpp:1001`, `:1012`); facts in gemrb-facts.md (Dialogs). The approach's first idea worked, so no DSDialogUI wrapping.
+- What the player notices: in Tanelyv's dialog with the blind one (G1610001), the line "I have dreamt of you" now reads "Blind One - ..." beside the Blind One's face instead of "Tanelyv - ...", and Tanelyv's next line is named Tanelyv again. Scenario `dialog_second_speaker_name` checks the printed name on s91, s92, s93 (`GetPlayerName(id, -1)`, the name `DisplayStringName` uses) and shoots the pages; `--prove`: main FAILs at s92 ("prints 'Tanelyv'"), this build PASSes.
+- Suites: DS1 290/290; DS2 92/93 under -j4, the one FAIL `ds2_allegiance` (Prosser 62 NEUTRAL, an area-script allegiance check, no dialog) passed 10/10 on its own rerun. Builds: DS1 2781 portrait changes in 80 dialogs, DS2 10946 in 179.
+- Limit: a dialog left without an end transition keeps the last face and name (as before for the face).
