@@ -23,7 +23,7 @@ generated:
 
 ## Settle
 - **Views**: cut each sheet into its four views (Front, 3/4, Left Profile, Back). The trellis run found front + left + back works and a mirrored right adds limbs; confirm on props, which are often symmetric.
-- **Mesh**: Pixal3D multi-view (the trellis run's `mesh.py` in `work/review/sprite3d-image-to-mesh-trellis-run/`) or blender-kiln where it does better; decimate to a face budget per kind; origin at the feet or base.
+- **Mesh**: Pixal3D multi-view (the trellis run's `mesh.py` in `work/review/sprite3d-image-to-mesh-trellis-run/`), local only; not blender-kiln for figures (user, 2026-12-18, [sprite3d-kiln-route-choice](/tasks/sprite3d-kiln-route-choice.md)); decimate to a face budget per kind; origin at the feet or base.
 - **Scale**: size from the DS sprite (its height in px at the figures' 60 px/m, `art/style.json`), so models stand at game size.
 - **Texture**: keep the baked texture from the sheet, or re-project the sheet's views; check the colours against the sheet (the pilots came out browner).
 - **Figures**: rig walking figures to the `render_sprites.py` FIGURES bones (`mesh_to_figure.py`), with what sprite3d-thrikreen-mesh-rig learns about bones at a mesh's own joints. Static models (props, seated or posed people, statues) are not rigged.
