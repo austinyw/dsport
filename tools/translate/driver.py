@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, struct, sys, zlib
+import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
@@ -691,8 +691,21 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
     path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
     then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants)."""
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    if name in DLG_TIME:
+        t0 = time.perf_counter()
+        try:
+            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        finally:
+            print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
+    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+
+
+DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
+
+
+def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
     pics = True
