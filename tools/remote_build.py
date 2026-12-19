@@ -160,7 +160,12 @@ elif cmd == 'lanes':
     out('OK', {})
 elif cmd == 'venv':
     v = os.path.join(root, 'venv')
-    if not os.path.isfile(os.path.join(v, 'bin', 'python')):
+    vpy = os.path.join(v, 'bin', 'python')
+    # a venv made by another python (the host's "python" changed: linuxbox's first setup ran its 3.10) is rebuilt
+    if os.path.isfile(vpy) and subprocess.run([vpy, '-c', 'import sys; print(sys.version)'], capture_output=True,
+                                              text=True).stdout.strip() != sys.version:
+        shutil.rmtree(v)
+    if not os.path.isfile(vpy):
         subprocess.run([sys.executable, '-m', 'venv', v], check=True)
     py = os.path.join(v, 'bin', 'python')
     have = subprocess.run([py, '-m', 'pip', 'freeze'], capture_output=True, text=True).stdout.split()

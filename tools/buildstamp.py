@@ -55,6 +55,7 @@ def in_top(path, inputs=None, suite_only=None):
 # (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
              'tools/partialstage.py',     # picks the regions of a partial Stage A, which its stamp names
+             'tools/remote_hosts.json',   # where remote_build.py runs Stage A, not what it builds (linux-build-host)
              'tools/tracy/', 'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
