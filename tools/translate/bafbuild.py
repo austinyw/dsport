@@ -294,6 +294,11 @@ class InitBuilder:
         try:
             if stop is None:
                 return self.build_units(('GPL ', chunk), off)
+            if isinstance(stop, tuple):
+                # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
+                # handler's end, returning through the dialog's GPL calls; no stop address
+                self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
+                stop = -1
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
@@ -496,9 +501,10 @@ class InitBuilder:
 
     def walk_units(self, key, addr, first=0):
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
-        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, (), ())]
+        st0 = getattr(self, 'call_stack', ())
+        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
         if first:
-            self.resume_ids[(key, addr, (), ())] = first
+            self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler:
@@ -2459,7 +2465,8 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                     cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
                 text, todos, n_units = cache[ck]
                 head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
-                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
+                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to '
+                        f'{"the end" if isinstance(c["stop"], tuple) else format(c["stop"], "#06x")}; {n_units} unit(s), '
                         f'{len(todos)} TODO(s).')
                 sk = ('shared', hkey, ck)
                 if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
@@ -2797,8 +2804,11 @@ def translate_inits(ctx, regions, src_dir):
         buildslots.phase('script-dialogs')    # build_times.py: the drain apart from the script jobs
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
         buildslots.phase('scripts')
+        n_dialogs = len(getattr(ctx, 'script_dialogs', ()))
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
+        if not pending and len(getattr(ctx, 'script_dialogs', ())) > n_dialogs:
+            continue                           # a dialog call started a dialog (reply_tail_call): drain it
         if not pending:
             # also handlers of an object that a TRANSFORM (in a dialog drained after them) gave an info point
             redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()

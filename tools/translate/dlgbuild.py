@@ -72,6 +72,12 @@ MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pas
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
+# Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
+# (DialogBuilder.reply_tail_call): DS2 caravan from Tyr (3 copies), the underdark exit (13), the tunnel, "<CHARNAME> falls"
+REPLY_TAIL_TRIAL = frozenset(
+    ['S137850D', 'S137850E', 'S137850F', 'S2383027', 'S0090707']
+    + ['S096' + s for s in ('07F2', '10CC', '15B1', '3AA1', '4F8F', '5719', '8F55', 'A235', 'B50B', 'E97F', 'EFF1',
+                            'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') != '0' else frozenset()  # dev: 0 = off
 
 
 def _is_yes_no(e):
@@ -1288,7 +1294,10 @@ class DialogBuilder:
                 sub.args = (set_ins.args[0], subst_yes_no(set_ins.args[1], v))
                 self.do_set(sub, e, p, chunk)
                 at = addr + set_ins.size
-            alts = self.reply_run(chunk, at, stack, e, p)
+            alts = self.reply_tail_call(chunk, at, stack, e, p, set_ins is None) \
+                if self.name in REPLY_TAIL_TRIAL else None
+            if alts is None:
+                alts = self.reply_run(chunk, at, stack, e, p)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 alts = self.exclusive_alts(alts)
             for a in alts:
@@ -1296,6 +1305,87 @@ class DialogBuilder:
                     continue
                 out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})
         return self.capped(out)
+
+    def reply_tail_call(self, chunk, at, stack, env, post, accum_if):
+        """Task dialog-reply-branch-script-trial: a yes/no reply whose whole rest of the handler (from `at`, returning
+        through the dialog's GPL calls `stack`) shows no text but branches on runtime state is one transition per
+        branch combination (DS2 caravan S137850D: 3,425). Instead the reply sets one dialog-call variable and the
+        dialog's host script runs that rest (driver.dialog_call with stop ('tail', stack); bafbuild writes runs
+        of independent IFs as Continue() side blocks). The script starts from the static values the rest reads and
+        does not write (the answer among them). `accum_if`: `at` is the IF testing ASK_YES_NO in the accumulator;
+        it must fold to a constant here. Returns [Alt] or None (normal transitions)."""
+        if accum_if:
+            ch = self.chunk(chunk); k = ch.index(at)
+            if k is None or ch.ins[k].name != 'IF':
+                return None
+            f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ch.ins[k], quiet=True)
+            if f[0] != 'const':
+                return None
+            at = at + ch.ins[k].size if f[1] else self.false_target(chunk, gplir.addr_of(ch.ins[k].args[0]))
+        written, forks, reads = self.tail_body(chunk, at, stack)
+        if written is None or not forks:
+            return None
+        self.script_reads |= reads
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        party = f'_reg{C.REG_OTHER}_party'
+        if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
+            seed[party] = True
+        var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
+        return [Alt(('const', True), list(post) + [f'SetGlobal("{var}","{scope}",1)'], END)]
+
+    def tail_body(self, chunk, start, stack):
+        """silent_body for the rest of a handler: walk from `start` to EXIT_GPL or the return out of the dialog's
+        outermost GPL call (`stack` [(chunk, return address)], innermost last). Returns (keys it may write, does it
+        branch?, keys it reads); written None if it can show text, a menu or ask yes/no before its first branch
+        (the reply would close the dialog and the script open one again at once) or fight or shop. Text behind a
+        branch (the caravan's copy-protection question, GPL 331, when gnum[29] != 7) is a dialog the script starts."""
+        written, seen, forks, reads = set(), set(), False, set()
+        work = [(chunk, start, 0, len(stack), False)]    # call depth inside the walk, dialog frames left, branched
+        while work:
+            c, a, depth, left, br = work.pop()
+            if (c, a, depth > 0, left, br) in seen:
+                continue
+            seen.add((c, a, depth > 0, left, br))
+            if len(seen) > 5000:
+                return None, forks, reads
+            ch = self.chunk(c); k = ch.index(a)
+            if k is None:
+                return None, forks, reads
+            ins = ch.ins[k]; n = ins.name; nxt = a + ins.size; txt = C.instr_text(ins)
+            forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
+            if n == 'PRINT_STRING' and self.control(ins, {}, c):
+                work.append((c, nxt, depth, left, br)); continue
+            if n in ('FIGHT', 'SHOP') or not br and (
+                    n in ('PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU') or 'ASK_YES_NO' in txt):
+                return None, forks, reads
+            if n == 'EXIT_GPL':
+                continue
+            if n in ('LOCAL_RET', 'END_FUNCTION'):
+                if depth == 0 and left:                    # back into the dialog's caller
+                    rc, ra = stack[left - 1]
+                    work.append((rc, ra, 0, left - 1, br))
+                continue
+            self._reads(ins.args, c, reads)
+            if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
+                written.add(C.var_key(ins.args[0], c))
+            if n in ('IF', 'WHILE', 'IFCOMPARE'):
+                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
+                work += [(c, nxt, depth, left, True),
+                         (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth, left, True)]
+                continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                work.append((c, gplir.addr_of(ins.args[0]), depth, left, br)); continue
+            if n == 'ORELSE':
+                work += [(c, nxt, depth, left, True), (c, gplir.addr_of(ins.args[0]), depth, left, True)]; continue
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
+                if not isinstance(tc, int) or depth > 8:
+                    return None, forks, reads
+                work += [(tc, gplir.addr_of(ins.args[0]) if n == 'CALL_LOCAL' else C.call_entry(tc, gplir.addr_of(ins.args[0])),
+                          depth + 1, left, br), (c, nxt, depth, left, br)]
+                continue
+            work.append((c, nxt, depth, left, br))
+        return written, forks, reads
 
     def in_reply(self):
         """Does run() build a player reply's transitions (not a state reached from one)?"""
