@@ -3,7 +3,7 @@ type: task
 title: 'DS1: region-entry random encounters (GPL 98) as a compact runtime state machine'
 description: 'GPL 98 spawns a random monster group on region entry; forked statically it never reaches its CLONE, so the build walks only its tail. Generate a small per-region BAF state machine that rolls, picks the monster, count and cell at runtime and spawns hostile copies.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-region-random-encounters
 priority: 3
 size: L

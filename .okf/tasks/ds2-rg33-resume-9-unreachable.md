@@ -3,7 +3,7 @@ type: task
 title: 'DS2 D2RG33 init: resume point 9 of PD2RG33 is never entered'
 description: 'The D2RG33 area script has 40+ blocks at resume point 9 (the slavers turning hostile, 1002 half-of-map tests), entered only from resume points 2 and 13, which nothing sets. Find why the WHILE/loop entry in MAS 51 / GPL 27 is lost and make the loop reachable.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-scenery-exists-rect
 priority: 3
 size: M
