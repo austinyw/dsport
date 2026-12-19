@@ -980,6 +980,10 @@ class InitBuilder:
                 actions.extend(acts)
                 if why:
                     self.note(key, ins, why, actions)
+                if E.RESOLVE_ACT in acts:       # chance and gflag[394] read at runtime: the area block resets them
+                    for v in E.RESOLVED:
+                        env[C.var_key(v, cid)] = 0
+                    addr = E.TAIL_RESOLVED; continue
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':

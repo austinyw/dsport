@@ -7,6 +7,7 @@ walk runs only its tail (core.CALL_ENTRY) and the call site leaves the chance in
 module reads the tables from GPL 98's IR and writes the area blocks that roll and spawn at runtime (`area_blocks`,
 one step per script pass, weighted RESPONSEs for the random picks):
 
+  DS_ENCP = -7          the call, its chance not foldable: GN077 -> DS_ENCP, GF394 -> DS_ENCF, both reset (the tail's job)
   DS_ENCP = p (1..100)  the call: roll RESPONSE #p / #(100-p) -> -1 (and gflag[189] = 1) or 0
   DS_ENCP = -1          the groups: 25 % one (DS_ENCS 1), 25 % none (DS quirk, below), 50 % two (DS_ENCS 2)
   DS_ENCP = -2          the monster bucket (DS_ENCM) by the RAND(999) / RAND(666) thresholds
@@ -35,6 +36,10 @@ ESCORTED, ESCORT = (289, 290, 293), 296     # GPL 98@0x0292: these bring 2 of 29
 RANGE = 18                                  # CREATE_INLOS_TRIGGER(22, 74, copy, 18)
 SIGHT = (74, 0x16)                          # the copies' sight handler (GPL 74@0x0016)
 GF_CHANCE, GF_FRESH, GF_DONE = 138, 394, 189
+RESOLVE = -7                        # DS_ENCP -7: the chance is in GN077 (the walk could not fold it); the tail's
+RESOLVE_ACT = f'SetGlobal("{VAR_P}","GLOBAL",{RESOLVE})'    # resets of gnum[77] and gflag[394] (0x0280, 0x0285)
+RESOLVED = (('var', 'gnum', 77), ('var', 'gflag', GF_FRESH))  # move to the area blocks that read them; the walk
+TAIL_RESOLVED = 0x028b                                         # goes on at gflag[395] = 0
 
 
 def _num(e):
@@ -129,12 +134,14 @@ def start_actions(env, chunk, ctx, region=None):
     region = r if isinstance(r, int) else region
     if p == 0:
         return [], None                     # no chance: GPL 98 rolls nothing
-    if not isinstance(p, int):
-        return [], 'GPL 98 random encounter with a computed chance gnum[77]'
-    if not isinstance(region, int):
+    if isinstance(p, int) and not isinstance(region, int):
         return [], f'GPL 98 random encounter (chance {p}) in a computed region'
-    if region not in encounter_tables(ctx):
+    if isinstance(p, int) and region not in encounter_tables(ctx):
         return [], None                     # no table: nothing spawns (MAS 3)
+    if not isinstance(p, int):
+        # a resume unit after a join cut (MAS 9, 27), or a call with no set of its own (MAS 35's first, GPL 78;
+        # DS: the 0 the last call left): GN077 and GF394 hold them at runtime and the area blocks read them
+        return [RESOLVE_ACT], None
     fresh = C.static(('var', 'gflag', GF_FRESH), env, chunk)
     acts = [f'SetGlobal("{VAR_P}","GLOBAL",{min(max(p, 1), 100)})']
     if isinstance(fresh, int):
@@ -203,6 +210,14 @@ def area_blocks(ctx, rid, handlers):
     chances = sorted(v for v in C.VAR_VALUES.get(C.var_key(('var', 'gnum', 77), None), range(10, 101, 5))
                      if isinstance(v, int) and 0 < v < 100)
     done = s(C.var_name('gflag', GF_DONE, None), 1)
+    gn77, gf394 = C.var_name('gnum', 77, None), C.var_name('gflag', GF_FRESH, None)
+    reset = [s(gn77, 0), s(gf394, 0)]               # GPL 98@0x0280, 0x0285: the tail's resets the call skipped
+    for p in chances + [100]:
+        for f in (0, 1):
+            out += _block([g(P, RESOLVE), g(gn77, p), ('' if f else '!') + g(gf394, 1)],
+                          [(100, [s(P, p), s(VAR_F, f)] + reset)], f'the chance from {gn77}: {p}, {gf394} {f}')
+    out += _block([g(P, RESOLVE)] + ['!' + g(gn77, p) for p in chances + [100]], [(100, [s(P, 0)] + reset)],
+                  f'{gn77} 0 (a call with no set: the last call reset it) or no table chance: no roll')
     for p in chances:
         out += _block([g(P, p)], [(p, [s(P, -1), done]), (100 - p, [s(P, 0)])], f'roll RAND(99) < {p}')
     out += _block([g(P, 100)], [(100, [s(P, -1), done])], 'roll RAND(99) < 100')
