@@ -21,7 +21,10 @@ from ctypes import wintypes
 
 import paths
 
-SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '2')))
+# 3 since build-pool-third-slot (2026-12-19): with workers at 1.3 GB, a pool opening beside two others got 5-8
+# workers in every sample (a trial DS2 Stage A on slot 3: 8 workers, 1887 s, no wait); with three open, a fourth
+# would get 1 in 18 of 26 samples, so 4 would only add serial builds.
+SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '3')))
 WAIT_MIN = 30
 LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
 TIMES = os.path.join(paths.MAIN, 'work', 'build-times.jsonl')
