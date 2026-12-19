@@ -21,7 +21,7 @@ import json, os, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import rules
 import spells
-from fsnames import ci_path
+from fsnames import ci_path, replace_path
 from ie import formats as F
 
 PARTY_SIZE, PSI_MAX = 4, 3
@@ -540,7 +540,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     # human male instead of the demo's 0xC800 (CHMB1), which has no stance BAMs but stand/walk
     protagon = bytearray(template)
     struct.pack_into('<I', protagon, 0x28, rules.pc_anim_id(1, False))
-    open(os.path.join(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))
+    open(replace_path(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))   # Linux: not beside the demo's protagon.cre
     # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
     # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
     write_fists(ovr)
