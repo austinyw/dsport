@@ -3,7 +3,7 @@ type: task
 title: 'Partial Stage A: build its regions as the full build does'
 description: 'A partial Stage A leaves out what other regions add to its regions (exits to unbuilt regions, cell doors other regions'' scripts block), so its doors, search map and script numbers differ from the full build and scenarios that pass on main fail on it. Make a partial region match the full build''s.'
 status: draft
-task_state: done
+task_state: open
 parent: worktree-partial-stage-a
 priority: 2
 size: M
@@ -30,3 +30,9 @@ Workers now iterate on partial builds. Every fail that comes only from the parti
 1. Find which translate_game inputs come from all regions: `ctx.cell_doors` (BLOCK/UNBLOCK_CELL from any region's scripts), exits whose destination region is not built, script numbering per area.
 2. Translate every region's scripts for the cross-region facts (or read them from the seeded full Stage A), but write only the named regions' areas; keep exits to unbuilt regions with their destination.
 3. Done when the partial `D1RG27.yaml` equals main's (ignoring nothing) and `actor_region_palette_cycle` passes on a region-27 partial.
+
+## Gate
+
+### Gate failure 1 (2026-12-18)
+
+Reason: `session.py gate partial-stage-a-cross-region --missing` exit 1, output in D:\Downloads\gemrb\dsport\work\worker-logs\w1-20261218-203828-gate.log, its end: GATE partial-stage-a-cross-region: main merged into the branch (board conflict: took main's copy) Traceback (most recent call last): File "D:\Downloads\gemrb\dsport\.claude\worktrees\partial-stage-a-cross-region\tools\session.py", line 1843, in <module> cmds[cmd](rest) ~~~~~~~~~^^^^^^ File "D:\Downloads\gemrb\dsport\.claude\worktrees\partial-stage-a-cross-region\tools\session.py", line 815, in gate games = gate_plan() File "D:\Downloads\gemrb\dsport\.claude\worktrees\partial-stage-a-cross-region\tools\session.py", line 776, in gate_plan return receipt.touched_games(base, rev, games, cwd=cwd or paths.CHECKOUT) ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File "D:\Downloads\gemrb\dsport\.claude\worktrees\partial-stage-a-cross-region\tools\receipt.py", line 695, in touched_games sides.append((gmods, set().union(*gmods.values()), tree_rules(tree, cwd))) ~~~~~~~~~~^^^^^^^^^^^ File "D:\Downloads\gemrb\dsport\.claude\worktrees\partial-stage-a-cross-region\tools\receipt.py", line 108, in tree_rules return buildstamp.scope_rules(None if r.returncode else r.stdout) ^^^^^^^^^^^^^^^^^^^^^^ AttributeError: module 'buildstamp' has no attribute 'scope_rules'
