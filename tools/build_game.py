@@ -410,6 +410,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             buildslots.phase('instances')
             # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
             counts = actors.instance_counts(areas.values())
+            if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
+                for o, k in facts.get('instances', {}).items():
+                    counts[int(o)] = max(counts.get(int(o), 0), k)
+            ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
         finally:
