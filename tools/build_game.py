@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
+import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
 from translate import driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -722,6 +722,7 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
+    ui_art.trim_btnhor(lay.ovr)                            # the demo's text button without its end curls
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
     # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
     # port writes every playlist it uses (audio stage)
