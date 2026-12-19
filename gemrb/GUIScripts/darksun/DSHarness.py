@@ -533,7 +533,7 @@ _PRESS_IDS = range(100)  # control IDs searched for a press by text (GUICG.CHU b
 
 
 def _ButtonText(c):
-	"""A button's text without the "> " (selected row) / "* " (done step, active filter) markers."""
+	"""A button's text without the "* " (done chargen step) marker (and the old "> " selected-row one)."""
 	t = (c.QueryText() or "").strip()
 	while t[:2] in ("> ", "* "):
 		t = t[2:]
@@ -1872,3 +1872,138 @@ def _Tick():
 		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
 		return
 	Emit("fail", step=S["step"], msg="unknown step " + k)
+
+
+# ---------------------------------------------------------------- option-box label sweep
+# Scenarios menu_label_fit / ds2_menu_label_fit (task ds-menu-option-text-fit): open every view of the start
+# menu, character creation (each race of each sex, every class row selected, the later steps of a draft per
+# race) and the pause menu, and collect each button label that would not fit on one line (DSTextFit.Misfits).
+LABEL_SWEEP = {"bad": [], "views": 0}
+
+
+def _LabelCheck(alias, where):
+	"""Every text button of these windows is BTNHOR, measured on its plank, but the start menu's stones."""
+	import DSTextFit
+	win = GemRB.GetView(alias)
+	assert win, "no window %s (%s)" % (alias, where)
+	for m in DSTextFit.Misfits(win, face=None if alias == "WIN_START" else DSTextFit.BTNHOR_FACE):
+		LABEL_SWEEP["bad"].append((where,) + m)
+	LABEL_SWEEP["views"] += 1
+
+
+def _LabelPages(where, var, rows, n, redraw, alias):
+	for top in range(0, max(1, n), rows):
+		GemRB.SetVar(var, min(top, max(0, n - rows)))
+		redraw()
+		_LabelCheck(alias, where)
+
+
+def LabelSweepStart():
+	import Start
+	Start.ShowMenu()
+	_LabelCheck("WIN_START", "start menu")
+	Start.ShowOptions()
+	_LabelCheck("WIN_START", "start options")
+	Start.ShowParties()
+	_LabelCheck("WIN_START", "start parties")
+	Start.ShowMenu()
+
+
+def _LabelListRows(where):
+	"""Every row of the open list picker selected in turn, its page shown."""
+	import DSCharGenScreens as Sc
+	n = len(Sc.L["items"])
+	for i in range(n):
+		if Sc.L["items"][i]["enabled"]:
+			Sc.SelectIndex(i)
+		GemRB.SetVar(Sc.SCROLL_VAR, min(i, max(0, n - Sc.LIST_ROWS)))
+		Sc.RedrawRows()
+		_LabelCheck("WIN_CG_LIST", "%s: %s" % (where, Sc.L["items"][i]["label"]))
+
+
+def _LabelLaterSteps(where):
+	"""Quick-fill the draft, then every enabled step after Class, each page of its rows."""
+	import DSCharGen as CG, DSCharGenScreens as Sc
+	CG.HubQuickFillPressed()
+	_LabelCheck("WIN_CG_HUB", where + " hub")
+	d = CG.S["draft"]
+	for key in ("alignment", "abilities", "proficiencies", "thief_skills", "psionics", "portrait_name"):
+		if not CG._StepEnabled(d, key):
+			continue
+		CG.STEP_HANDLERS[key](d, CG._SubscreenDone)
+		w = "%s %s" % (where, key)
+		if key in ("abilities", "proficiencies", "thief_skills"):
+			_LabelPages(w, Sc.ALLOC_SCROLL_VAR, Sc.ALLOC_ROWS, len(Sc.A["items"]), Sc.RedrawAllocRows, "WIN_CG_ALLOC")
+			Sc.AllocBackPressed()
+		elif key == "portrait_name":
+			for skey, _ in Sc.PORTRAIT_SERIES:
+				Sc.SetPortraitSeries(skey)
+				_LabelCheck("WIN_CG_PORTRAIT", w)
+			Sc.PortraitBackPressed()
+		else:
+			if key == "psionics":
+				for disc, _ in Sc.PSI_FILTERS:
+					Sc.SetPsionicDiscipline(disc)
+					_LabelPages(w, Sc.SCROLL_VAR, Sc.LIST_ROWS, len(Sc.L["items"]), Sc.RedrawRows, "WIN_CG_LIST")
+			else:
+				_LabelListRows(w)
+			Sc.BackPressed()
+
+
+def LabelSweepChargen():
+	import Start, DSCharGen as CG, DSCharGenScreens as Sc
+	Start.ShowParties()
+	Start.OpenCustomParty()
+	_LabelCheck("WIN_CG_PARTY", "party")
+	CG.OpenHub(0)
+	_LabelCheck("WIN_CG_HUB", "hub")
+	done = CG._SubscreenDone
+	for sex in ("M", "F"):
+		CG.STEP_HANDLERS["gender_race"](CG.S["draft"], done)
+		Sc.SetGender(sex)
+		races = [it["data"]["row"] for it in Sc.L["items"] if it["enabled"]]
+		Sc.BackPressed()
+		for race in races:
+			CG.STEP_HANDLERS["gender_race"](CG.S["draft"], done)
+			Sc.SetGender(sex)
+			rows = [it["data"]["row"] for it in Sc.L["items"]]
+			Sc.SelectIndex(rows.index(race))
+			_LabelListRows("gender/race %s" % sex)
+			Sc.SelectIndex(rows.index(race))
+			Sc.DonePressed()
+			CG.STEP_HANDLERS["class"](CG.S["draft"], done)
+			longest = None
+			for tab in ("single", "multi"):
+				Sc.SetClassTab(tab)
+				if Sc.L["cls_tab"] != tab:
+					continue
+				_LabelListRows("class %s %s %s" % (sex, race, tab))
+				for i, it in enumerate(Sc.L["items"]):
+					if not longest or len(it["label"]) > len(longest[1]):
+						longest = (tab, it["label"], i)
+			Sc.SetClassTab(longest[0])
+			Sc.SelectIndex(longest[2])
+			Sc.DonePressed()
+			_LabelLaterSteps("%s %s %s" % (sex, race, longest[1]))
+	return LABEL_SWEEP
+
+
+def LabelSweepPause():
+	import DSPauseMenu, DSOptionsPanel
+	DSPauseMenu.Open()
+	_LabelCheck("DSPAUSE", "pause menu")
+	DSPauseMenu.ShowQuit()
+	_LabelCheck("DSPAUSE", "pause quit")
+	DSPauseMenu.ShowMain()
+	DSPauseMenu.ShowOptions()
+	_LabelCheck("DSOPTS", "options panel")
+	DSOptionsPanel.Close()
+	DSPauseMenu.Close()
+
+
+def LabelSweepResult():
+	"""Asserts nothing misfit; prints what was checked and every label DSTextFit had to shorten."""
+	import DSTextFit
+	print("[DSHarness] label sweep: %d views, shortened %s" % (LABEL_SWEEP["views"], sorted(DSTextFit.SHORTENED.items())))
+	assert not LABEL_SWEEP["bad"], "labels that do not fit: %s" % LABEL_SWEEP["bad"][:20]
+	assert LABEL_SWEEP["views"] > 100, "only %d views checked" % LABEL_SWEEP["views"]

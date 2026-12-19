@@ -9,6 +9,7 @@ from GUIDefines import *
 
 import DSCharGen
 import DSCharGenRules as Rules
+import DSTextFit
 
 LBL = DSCharGen.LBL
 LIST_ROWS = 10
@@ -182,8 +183,7 @@ def RedrawRows():
 		if idx < len(items):
 			it = items[idx]
 			b.SetVisible(True)
-			prefix = "> " if it["selected"] else ""
-			b.SetText(prefix + it["label"])
+			DSTextFit.SetLabel(b, it["label"], it["selected"])
 			if not it["enabled"]:
 				b.SetState(IE_GUI_BUTTON_DISABLED)
 			elif it["selected"]:
@@ -333,7 +333,7 @@ def _RedrawGenderRace():
 	sex = L["sex"]
 	for i, (code, label) in enumerate((("M", "Male"), ("F", "Female"))):
 		fb = win.GetControl(40 + i)
-		fb.SetText(("* " if sex == code else "") + label)
+		DSTextFit.SetLabel(fb, label, sex == code)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if sex == code else IE_GUI_BUTTON_ENABLED)
 
 	races = Rules.GetRaces(sex)
@@ -433,11 +433,11 @@ def _RedrawClass():
 		L["cls_tab"] = "single"
 
 	b_s = win.GetControl(40)
-	b_s.SetText(("* " if L["cls_tab"] == "single" else "") + "Single (%d)" % len(singles))
+	DSTextFit.SetLabel(b_s, "Single (%d)" % len(singles), L["cls_tab"] == "single")
 	b_s.SetState(IE_GUI_BUTTON_SELECTED if L["cls_tab"] == "single" else IE_GUI_BUTTON_ENABLED)
 
 	b_m = win.GetControl(41)
-	b_m.SetText(("* " if L["cls_tab"] == "multi" else "") + "Multi (%d)" % len(multis))
+	DSTextFit.SetLabel(b_m, "Multi (%d)" % len(multis), L["cls_tab"] == "multi")
 	if not multis:
 		b_m.SetState(IE_GUI_BUTTON_DISABLED)
 	elif L["cls_tab"] == "multi":
@@ -640,7 +640,7 @@ def RedrawAllocRows():
 			it = items[idx]
 			sel = (idx == A["sel"])
 			rb.SetVisible(True)
-			rb.SetText(("> " if sel else "") + it["label"])
+			DSTextFit.SetLabel(rb, it["label"], sel)
 			rb.SetState(IE_GUI_BUTTON_SELECTED if sel else IE_GUI_BUTTON_ENABLED)
 			vl.SetVisible(True)
 			vl.SetText(it["val_text"])
@@ -1158,7 +1158,7 @@ def _RedrawPsionics():
 	for i, (disc_key, label) in enumerate(PSI_FILTERS):
 		fb = win.GetControl(40 + i)
 		active = (L["psi_disc"] == disc_key)
-		fb.SetText(("* " if active else "") + label)
+		DSTextFit.SetLabel(fb, label, active)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
 
 	shown = [p for p in powers if L["psi_disc"] is None or p["discipline"] == L["psi_disc"]]
@@ -1348,7 +1348,7 @@ def _RedrawPortrait():
 		fb = win.GetControl(10 + i)
 		active = (P["series"] == skey)
 		cnt = P["counts"].get(skey, 0)
-		fb.SetText(("%s%s (%d)" % ("* " if active else "", label, cnt)))
+		DSTextFit.SetLabel(fb, "%s (%d)" % (label, cnt), active)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
 
 	ports = P["portraits"]

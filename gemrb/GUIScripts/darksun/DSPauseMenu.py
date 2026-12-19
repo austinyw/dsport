@@ -77,14 +77,16 @@ def _ShowView(title, buttons):
 
 def SetView(win, title, buttons):
 	"""Title and (text, handler) buttons, top to bottom; the unused buttons hidden."""
-	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR buttons 156 px wide
+	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR plank 125 px wide here
+	import DSTextFit
 	win.GetControl(LABEL_ID).SetText(title)
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
 		btn.SetVisible(i < len(buttons))
 		if i < len(buttons):
 			text, fn = buttons[i]
-			btn.SetText(text.upper())   # the CHU buttons capitalise (their flag), the made one does not
+			# the CHU buttons capitalise (their flag), the made one does not; on the plank (DSTextFit)
+			DSTextFit.SetLabel(btn, text.upper())
 			btn.OnPress(fn)
 
 

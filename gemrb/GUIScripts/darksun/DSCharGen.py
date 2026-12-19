@@ -11,6 +11,7 @@ import GemRB
 from GUIDefines import *
 
 import DSCharGenRules as Rules
+import DSTextFit
 
 WIN_PARTY, WIN_HUB, WIN_LIST, WIN_ALLOC, WIN_PORTRAIT = 0, 1, 2, 3, 4
 LBL = 0x10000000
@@ -375,7 +376,7 @@ def RedrawHub():
 	for i, (key, title) in enumerate(STEPS):
 		b = win.GetControl(10 + i)
 		done = _StepDone(d, key)
-		b.SetText(("* " if done else "") + title)
+		DSTextFit.SetLabel(b, ("* " if done else "") + title)
 		b.SetState(IE_GUI_BUTTON_ENABLED if _StepEnabled(d, key) else IE_GUI_BUTTON_DISABLED)
 
 	_SetPortrait(win.GetControl(20), d.get("portrait"), "L")
