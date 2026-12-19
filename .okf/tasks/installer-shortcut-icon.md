@@ -3,7 +3,7 @@ type: task
 title: 'Installer: Dark Sun icons on the game shortcuts'
 description: 'The desktop and Start-menu shortcuts show the GemRB icon; give each game the Dark Sun icon from the player''s own GOG or Steam install (both stores ship the same .ico).'
 status: draft
-task_state: needs-user
+task_state: done
 parent: installer-player-defaults
 priority: 3
 size: S
@@ -66,3 +66,6 @@ Expand-Archive build\release\dsport-0.0.0-icontest-windows.zip build\release\unp
 ```
 
 Do the two desktop shortcuts and their Start-menu entries show the gladiator (DS1) and the masked figure (DS2)? If the old picture is still there, press F5 on the desktop or sign out and in (Windows' icon cache). Yes: set this task `done`.
+
+## User answer (2026-12-19)
+The user ran the release installer from "Open for the user": the Windows shortcuts show the Dark Sun icons as intended. Done. The Linux `Icon=` PNG is still unseen on a real desktop; it is covered by the Linux launcher check in `work/linux-checks/2-launchers.txt` ([installer-launchers-real-check](/tasks/installer-launchers-real-check.md)).
