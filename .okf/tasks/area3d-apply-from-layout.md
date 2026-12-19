@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: build the D1RG09 and D1RG28 renders into DS1'
 description: 'Once the user approves the area3d-from-layout renders, apply them to DS1 with area3d_apply.py (palette, door tiles, minimap) as the pilot did for D1RG02.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: area3d-from-layout
 priority: 8
 size: S
@@ -29,3 +29,6 @@ The script now renders D1RG09 (wilderness) and D1RG28 (city) from their own layo
 
 ## Done when
 Both areas show the rendered art in DS1 with walls, exits and doors unchanged, proven by a scenario shot.
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.

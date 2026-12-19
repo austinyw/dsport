@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: generate each area''s Blender scene from the DS tile layout'
 description: 'Turn an area''s DS tile grid and objects into a Blender scene automatically (tile class to terrain height and kit material, objects to kit props), ready for hand touch-ups and rendering, so all DS1 and DS2 areas can follow the pilot.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: M
 depends_on: [/tasks/area3d-pilot.md, /tasks/ie-area-art-reference.md]
@@ -49,3 +49,6 @@ Questions:
 1. Do both read as the same places? Anything wrong before hand touch-up?
 2. D1RG28: the olive earth patches have blocky 4 px-cell edges, and the wall lines follow DS's dithered rim so they wave instead of running straight. Fix in the script ([area3d-city-walls-straight](/tasks/area3d-city-walls-straight.md)) or leave for hand touch-up?
 3. On approval, build them into DS1 ([area3d-apply-from-layout](/tasks/area3d-apply-from-layout.md)).
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.

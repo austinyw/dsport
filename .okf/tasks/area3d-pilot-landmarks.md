@@ -3,7 +3,7 @@ type: task
 title: 'Art 3D: model D1RG02''s landmarks (tents, arch ruin, skeleton, bridge, cave mouth)'
 description: 'The pilot render keeps only terrain, cacti and boulders; model the area''s one-off landmarks in the kit and place them, including the bridge doors (DOOR1109/1110) whose tiles still show DS''s art.'
 status: draft
-task_state: open
+task_state: rejected
 parent: area3d-pilot
 priority: 8
 size: M
@@ -27,3 +27,6 @@ generated:
 
 ## Done when
 The user approves a shot of the camp and of the bridge.
+
+## Closed (user, 2026-12-18)
+The area3d approach is a dead end (user): on the from-layout renders, D1RG09 had the right geometry but the wrong colours, and D1RG28 the right colours but the wrong geometry (walls wavy where they should be smooth). The user wants a different approach for area art; every open area3d task is closed. The work and shots stay in `art/area3d/` for reference.

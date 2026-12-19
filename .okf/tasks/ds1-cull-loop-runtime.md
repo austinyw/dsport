@@ -3,7 +3,7 @@ type: task
 title: 'DS1: translate the cull loop GPL 74@0x016a (remove every copy of object gnum[4])'
 description: 'GPL 74@0x016a teleports every copy of object gnum[4] to region 255 and counts them in gnum[62]. The port runs it as nothing (core.NOOP_ROUTINES), so scene-clearing culls in GPL 114/191/193-200 never happen.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cull-count-gnum62
 priority: 4
 size: M
