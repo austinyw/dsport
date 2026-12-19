@@ -1,6 +1,6 @@
 {
   "name": "range_creature_pair",
-  "about": "RANGE between two creatures, neither the owner (tasks range-creature-pair, range-mirror-native-nto): the lever handler D1RG1D11 (GPL 17@0x035e, RANGE(gname[8], name(-55)) < 10 after gname[8] became the Wyvern 260) measures from the Castle Guard DS55 with NextTriggerObject(\"DS55\") Range(\"DS260\",27), both present and alive. Far case: no guard near the Wyvern, so the negated test (OR of !InMyArea, StateCheck dead and NextTriggerObject(\"DS55\") !Range(\"DS260\",27)) holds and pulling the lever opens door DR2181 and turns the Wyverns hostile (EA 255); the near branch turns the Castle Guards hostile instead (already hostile here) and leaves the Wyverns as they are. Before the mirror global (task range-creature-pair) the body was a TODO.",
+  "about": "RANGE between two creatures, neither the owner (tasks range-creature-pair, range-mirror-native-nto): the lever handler D1RG1D11 (GPL 17@0x035e, RANGE(gname[8], name(-55)) < 10 after gname[8] became the Wyvern 260) measures from the Castle Guard DS55 with NextTriggerObject(\"DS55\") Range(\"DS260\",27), both present and alive. Far case: no guard near the Wyvern, so the negated test (OR of !InMyArea, StateCheck dead and NextTriggerObject(\"DS55\") !Range(\"DS260\",27)) holds and pulling the lever opens door DR2181 and turns the Wyverns hostile (EA 255); the near branch (range_creature_pair_near) also turns the Castle Guards hostile (EA 128 to 255) and sends them at the party, so here the guard DS55 stays neutral. Before the mirror global (task range-creature-pair) the body was a TODO.",
   "start": {
     "area": "D1RG1D",
     "pos": [4000, 2700]
@@ -13,11 +13,14 @@
     {"expect": "Exists(\"DS55\")", "label": "Castle Guard DS55 is in the area"},
     {"expect": "!Allegiance(\"DS260\",255)", "label": "the Wyvern is not hostile before the lever"},
     {"jump": [3960, 1010]},
+    {"do": "ChangeEnemyAlly(\"DS55\",128)", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS55\",128)", "label": "the Castle Guard is neutral before the lever (D1RG1D01 turned the guards hostile on arrival)"},
     {"click": [4005, 954]},
     {"until": "Global(\"GF095\",\"GLOBAL\",1)", "timeout": 40000},
     {"expect": "Global(\"GF095\",\"GLOBAL\",1)", "label": "the lever handler ran"},
     {"until": "Allegiance(\"DS260\",255)", "timeout": 5000},
     {"expect": "Allegiance(\"DS260\",255)", "label": "far branch: the Wyvern turned hostile"},
+    {"expect": "!Allegiance(\"DS55\",255)", "label": "far branch: the Castle Guard stays neutral"},
     {"expect": "Global(\"DSRG55_27_260\",\"MYAREA\",0)", "label": "the guard's script keeps no mirror global"}
   ]
 }
