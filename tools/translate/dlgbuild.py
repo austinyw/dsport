@@ -176,6 +176,7 @@ class DialogBuilder:
         self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
+        self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -863,6 +864,62 @@ class DialogBuilder:
 
     fork_sets = True     # driver's last retry for a too-big dialog turns it off
 
+    def page_value_set(self, ins, env, chunk):
+        """`SET(v, arithmetic of u)` inside a page's text, u unknown on the path but holding one of a few
+        constants (core.VAR_VALUES): GPL 229@0x14e2 `lbignum[1] = lbignum[0] * 5` between the PRINTs of the
+        batch question (task ds2-batch-quoted-total). Its actions would run on the page's exits, after the
+        text showed <v>, so it is recorded instead: build() splits every transition into a page that prints
+        <v> by u's value, each copy setting v first. True: recorded (v's token prints on this page)."""
+        tgt, val = ins.args
+        if tgt[0] != 'var' or tgt[1] not in ('gnum', 'gbignum', 'lnum', 'lbignum'):
+            return False
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        vs = {C.var_key(v, chunk): v for v in C._vars_in(val)}
+        if not name or len(vs) != 1 or C.unwrap(val)[0] != 'bin':
+            return False
+        ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
+        while k is not None and k < len(ch.ins) and ch.ins[k].name in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            k += 1                                         # only a value the page goes on to print
+        nx = ch.ins[k] if k is not None and k < len(ch.ins) else None
+        if nx is None or nx.name != 'PRINT_NUMBER' or C.unwrap(nx.args[-1]) != tgt:
+            return False
+        (k, u), = vs.items()
+        vals = C.VAR_VALUES.get(k)
+        if k in env or not vals or len(vals) > C.MAX_VAR_VALUES:
+            return False                                   # a path value, or no small constant set
+        uname = C.var_name(u[1], u[2], chunk)
+        cases = {}
+        for x in sorted(vals):
+            c = C.static(val, {**env, k: x}, chunk)
+            if not isinstance(c, int) or isinstance(c, bool):
+                return False
+            cases[x] = c
+        old = self.value_cases.get(name, (uname, cases))
+        self.value_cases[name] = (uname, cases, chunk, ins) if old and old[:2] == (uname, cases) else None
+        if self.value_cases[name] is None:                 # two different formulas for one variable
+            self.note(chunk, ins, 'assignment not expressible')
+        key = C.var_key(tgt, chunk)
+        for x in (f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+            env.pop(x, None)
+        env[key] = C.OPAQUE                                # PRINT_NUMBER: the <v> token
+        return True
+
+    def split_value_cases(self, t, v):
+        """Transition t into a page printing <v> (page_value_set) -> one copy per value of u, setting v from
+        it, plus a fallback for a value outside the set; None: t itself writes u (its trigger would read the
+        value before)."""
+        uname, cases = self.value_cases[v][:2]
+        if any(f'"{uname}"' in a for a in t['actions']):
+            return None
+        out = []
+        for x, c in cases.items():
+            g = ('lit', f'Global("{uname}","GLOBAL",{x})')
+            out.append(dict(t, cond=C.simplify(('and', [t['cond'], g])),
+                            actions=[f'SetGlobal("{v}","GLOBAL",{c})'] + t['actions']))
+        rest = [('not', ('lit', f'Global("{uname}","GLOBAL",{x})')) for x in cases]
+        out.append(dict(t, cond=C.simplify(('and', [t['cond']] + rest))))
+        return out
+
     def set_forks(self, ins, env, chunk):
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
@@ -1149,6 +1206,8 @@ class DialogBuilder:
                     break                                  # the prompt: Yes / No replies (below)
                 if self.set_forks(ins, env, chunk):
                     break                                  # splits the transitions: run() takes it from here
+                if lines and self.page_value_set(ins, env, chunk):
+                    addr = nxt; continue                   # build() sets it on the way in
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') and self.addsub_forks(ins, env, chunk):
                 break                                      # splits the transitions: run() takes it from here
@@ -1515,6 +1574,7 @@ class DialogBuilder:
         if self.num_vars:
             need = [[v for v in sorted(self.num_vars) if f'<{v}>' in s['text']] for s in self.states]
             for s in self.states:
+                trans = []
                 for t in s['trans']:
                     dst = t['next']
                     if isinstance(dst, int) and need[dst]:
@@ -1522,6 +1582,15 @@ class DialogBuilder:
                             act = f'SetTokenGlobal("{v}","GLOBAL","{v}")'
                             if act not in t['actions']:
                                 t['actions'].append(act)
+                        split = [v for v in need[dst] if self.value_cases.get(v)]
+                        copies = self.split_value_cases(t, split[0]) if len(split) == 1 else None
+                        if split and copies is None:
+                            for v in split:
+                                self.note(*self.value_cases[v][2:], 'assignment not expressible')
+                        if copies:
+                            trans.extend(copies); continue
+                    trans.append(t)
+                s['trans'] = trans
         if resets:
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)

@@ -8,15 +8,5 @@
   "since": "2026-12-07",
   "task": "ds2-d2rg44-load-hang",
   "why": "Times out entering D2RG44 under machine load (see ds2-d2rg44-load-hang)"
- },
- "arena_opening": {
-  "since": "2026-12-19",
-  "task": "baseline-regression-2026-12-19-1",
-  "why": "Fails on main and its rerun in the 2026-12-19 baselines (expects 22/25); fix tracked in baseline-regression-2026-12-19-1"
- },
- "party_member_vanishes": {
-  "since": "2026-12-19",
-  "task": "baseline-regression-2026-12-19-1",
-  "why": "Fails on main and its rerun in the 2026-12-19 baselines (17/17 expects, steps done, still FAIL); fix tracked in baseline-regression-2026-12-19-1"
  }
 }
