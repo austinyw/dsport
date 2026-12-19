@@ -3,7 +3,7 @@ type: task
 title: 'Partial Stage A: translate its regions'' scripts as the full build does'
 description: 'Since partial-stage-a-cross-region a partial region''s area (yaml, art) equals the full build''s, but its scripts (<AREA>.baf, <AREA><nn>.baf) still differ: dialog calls that other regions'' dialogs host in it are missing, and creatures that other regions CLONE are known from the start instead of in translation order. Make them match, or decide the difference is harmless.'
 status: draft
-task_state: proposed
+task_state: open
 parent: partial-stage-a-cross-region
 priority: 3
 size: M

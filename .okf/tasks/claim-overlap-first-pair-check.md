@@ -3,7 +3,7 @@ type: task
 title: 'Confirm the first overlapping claim pair merged after one gate each'
 description: 'Once two tasks are claimed sharing a file (claims-allow-overlap), check from claims.log and the gate logs that both were claimed together and both merged after one gate each; file what broke if not.'
 status: draft
-task_state: proposed
+task_state: open
 parent: claim-conflict-metrics
 priority: 3
 size: XS
