@@ -97,6 +97,15 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
+def in_poly(poly, x, y):
+    """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
+    inside = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 <= y) != (y1 <= y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
 def merge_boxes(polys):
     """Polygons with the boxes that touch or overlap joined into one outline (vertex order as the input boxes:
     top-left, top-right, bottom-right, bottom-left). Only axis-aligned rectangles are joined; any other
@@ -548,7 +557,7 @@ class InitBuilder:
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
-        env0['_mirror'] = self.ctx.range_nto         # core.mirror_formula: party-to-creature RANGE
+        env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -2073,10 +2082,15 @@ def pk_var(oid):
     return f'PK{oid}'
 
 
-def pickup_detectors(a, oid):
+def pickup_detectors(a, oid, made=False):
     """Blocks that set PK<oid> = 1 when the party picks the item up. Placed items lie in ground piles
     PK<oid>_<k> (rgn2area.add_piles): each pile that loses the item fires once (Contains). An item that is
     not on this map (a script gives or drops it) fires when the party first has it (PH<oid> holds that state).
+    `made`: a script also CLONEs the item (ctx.templates), so a copy can lie in a pile GemRB makes at runtime
+    (D1I helper, actors.write_item_drops), which has no PK name: beside its ARE piles the item then also fires
+    when the party's count of it rises (PH<oid> = the last count, up to len(piles) + 2; DS1 temple 1254, GPL
+    122@0x02be puts a stolen item back on the altar). A pile pickup fires both detectors; that is one pickup,
+    since only the first true block runs per pass and the detectors come before the handler.
     A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item."""
     res = C.item_res(oid)
     if res is None:
@@ -2095,6 +2109,15 @@ def pickup_detectors(a, oid):
         out.append(blk([f'PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",0)'],
                        [f'SetGlobal("{ph}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
         out.append(blk([f'!PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",1)'], [f'SetGlobal("{ph}","GLOBAL",0)']))
+    elif made:
+        ph, top = f'PH{oid}', len(piles) + 2
+        out.append(f'// ... and copies a script drops at runtime: the party count of {res} rising (PH{oid} = last count)\n')
+        for n in range(top):
+            out.append(blk([f'NumItemsPartyGT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n + 1})', f'SetGlobal("{pk}","GLOBAL",1)']))
+        for n in range(1, top + 1):
+            out.append(blk([f'NumItemsPartyLT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n - 1})']))
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
@@ -2590,6 +2613,42 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
+def mirror_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
+    for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
+    that have Player1 within r. An area variable, not a GLOBAL: GemRB runs no script of an area without the
+    party, so a copy counted when the party leaves keeps its 1 until the party is back, and only that area's
+    readers see it (task range-mirror-stale-count). Its copies share this script, so each one notes in its own
+    LOCALS of the same name that it is counted and
+    adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
+    copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
+    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
+    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    the action queue for a new block), once per crossing of a tested range.
+    A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
+    and a dead `other` counts as far (DS: 999)."""
+    out = ''
+    for key in sorted(ctx.range_mirrors.get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0)):
+        r, other = key if isinstance(key, tuple) else (key, None)
+        v = C.mirror_var(oid, r, other)
+        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
+        if other is None:
+            who, near, far = 'the party', f'  Range(Player1,{r})\n', f'  !Range(Player1,{r})\n'
+        else:
+            o = f'"{C.obj_script_name(other)}"'
+            who = f'object {other}'
+            near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
+            far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
+        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
+                f'({r // 3} DS cells); read by scripts that are neither side\n'
+                f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
+                f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
+                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+    return out
+
+
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -2810,7 +2869,13 @@ def translate_inits(ctx, regions, src_dir):
                 r['dest_area'] = r['dest_entrance'] = ''
                 walk_ins[(ch, off)].append(r['poly'])
         # named after every travel script, so those keep the names they had before walk-in regions
-        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)]
+        # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
+        # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
+        # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
+        # Other arrivals inside exit boxes: task exit-walk-in-arrival.
+        arrivals = getattr(a, 'arrivals', ())
+        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
+                      if not any(in_poly(poly, x, y) for x, y in arrivals)]
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
@@ -2991,7 +3056,7 @@ def translate_inits(ctx, regions, src_dir):
                         click_uw_fallback.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid)))
             elif letter == 'P':
-                det = pickup_detectors(a, oid) if a is not None else None
+                det = pickup_detectors(a, oid, oid in ctx.templates) if a is not None else None
                 if det is None:
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'PICKUP of object {oid}, which is no converted item')))
@@ -3084,6 +3149,15 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
+    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
+    # count must not wait for a handler
+    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
+                          + ''.join(area_text.values()) + ''.join(region_text.values())))
+    for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
+        rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
+        if rs:
+            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:
