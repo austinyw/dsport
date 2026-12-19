@@ -1,13 +1,14 @@
 {
   "name": "ds2_exit_walk_in_gate",
-  "about": "DS2 exit taken by walking in, no exit click (task ds-exit-walk-in-build): D2RG32's south gate Exit1 (box 3360-3840 x 4608-4656, just below the new-game start) runs GPL 137@0x0c03 from its travel region and, since this task, from its walk-in proximity region Walk<k> over the same box. With the gate NPC DS52 in the area and gnum[84] bit 1 clear (new game) it says the gates are closed (S137C276, 'The gates are locked.'). Here the party walks by a ground click from the new-game start to 3576,4700, below the box, so the path crosses it: the closed-gate message opens, and it does not reopen while the party stands at the gate. The open gate after the NPC's permission: ds2_exit_walk_in_gate_open. gnum[29] = 7: the copy-protection check passed. Ground click, not move/do: see exit_walk_in.",
+  "about": "DS2 exit taken by walking in, no exit click (task ds-exit-walk-in-build): D2RG32's south gate Exit1 (box 3360-3840 x 4608-4656, just below the new-game start) runs GPL 137@0x0c03 from its travel region and, since this task, from its walk-in proximity region Walk1 over the same box. With the gate NPC DS52 in the area and gnum[84] bit 1 clear (new game) it says the gates are closed (S137C276, 'The gates are locked.'). Here the party starts below the box (3576,4700; the walkable strip south of the gate only spans the gate's columns) and walks north by a party move (MoveToPoint) to 3576,4560, so Player1 crosses the box: Walk1 runs the handler (DebugMode 8: 'Sender walk1', no exit1), its ActionOverride stops Player1 in the box (3576,4652) and the closed-gate message opens; it does not reopen while the party stands at the gate. Not a ground click: in this spot the harness's click ran Exit1's travel script on main's game too (an exit click, DebugMode 8 'Sender exit1', cause not found), so it proved nothing about walk-in. The open gate after the NPC's permission: ds2_exit_walk_in_gate_open. gnum[29] = 7: the copy-protection check passed.",
   "game": "ds2",
-  "start": {"area": "D2RG32", "pos": [3576, 4482], "globals": {"GN029": 7}},
+  "start": {"area": "D2RG32", "pos": [3576, 4700], "globals": {"GN029": 7}},
   "timeout": 90,
+  "base_fails": {"dialog did not start": "main has no walk-in regions: GemRB takes a travel region only for an actor ordered to use it, so walking into the gate opens no message", "not in a known dialog state": "no message opened, so there is nothing to continue"},
   "steps": [
     {"wait": 800},
     {"expect": "!BitCheck(\"GN084\",\"GLOBAL\",1)", "label": "new game: no permission to pass the gate yet"},
-    {"click": [3576, 4700], "time": 300},
+    {"move": [3576, 4560], "time": 300},
     {"dialog": "S137C276", "timeout": 25000},
     {"continue": true},
     {"wait": 6000},

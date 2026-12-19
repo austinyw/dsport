@@ -1,13 +1,14 @@
 {
   "name": "ds2_exit_walk_in_gate_open",
-  "about": "DS2 exit taken by walking in, after the gate NPC's permission (task ds-exit-walk-in-build): the walk of ds2_exit_walk_in_gate (a ground click from the D2RG32 new-game start to below the south gate box) with gnum[84] bit 1 set (the permission dialog G1350001 sets it with BitGlobal 1 OR; set here at the start) runs the gate's handler GPL 137@0x0c03 past the closed-gate branch: 'A caravan is ready to leave Tyr. Do you go?' (S137850D), and 'Yes' takes the party to region 59 (D2RG3B), as a click on the gate does (ds2_travel). gnum[29] = 7: the copy-protection check passed.",
+  "about": "DS2 exit taken by walking in, after the gate NPC's permission (task ds-exit-walk-in-build): the walk of ds2_exit_walk_in_gate (start below the south gate box, party move north across it; not a ground click, see there) with gnum[84] bit 1 set (the permission dialog G1350001 sets it with BitGlobal 1 OR; set here at the start) runs the gate's handler GPL 137@0x0c03 from the walk-in region Walk1 past the closed-gate branch: 'A caravan is ready to leave Tyr. Do you go?' (S137850D), and 'Yes' takes the party to region 59 (D2RG3B), as a click on the gate does (ds2_travel). gnum[29] = 7: the copy-protection check passed.",
   "game": "ds2",
-  "start": {"area": "D2RG32", "pos": [3576, 4482], "globals": {"GN029": 7, "GN084": 1}},
+  "start": {"area": "D2RG32", "pos": [3576, 4700], "globals": {"GN029": 7, "GN084": 1}},
   "timeout": 90,
+  "base_fails": {"dialog did not start": "main has no walk-in regions: GemRB takes a travel region only for an actor ordered to use it, so walking into the gate opens no prompt", "not in a known dialog state": "no prompt opened, so there is no Yes to choose", "UNTIL timeout: AreaCheckObject(\"D2RG3B\",Player1)": "no Yes, so the party never travels", "walking into the open gate and answering": "no Yes, so the party stays in D2RG32"},
   "steps": [
     {"wait": 800},
     {"expect": "BitCheck(\"GN084\",\"GLOBAL\",1)", "label": "the gate NPC's permission is set"},
-    {"click": [3576, 4700], "time": 300},
+    {"move": [3576, 4560], "time": 300},
     {"dialog": "S137850D", "timeout": 25000},
     {"say": "Yes"},
     {"until": "AreaCheckObject(\"D2RG3B\",Player1)", "timeout": 15000},
