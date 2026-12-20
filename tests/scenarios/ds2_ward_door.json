@@ -31,7 +31,7 @@
       "label": "the party starts in D2RG32"
     },
     {
-      "do": "SetGlobal(\"TU2973\",\"GLOBAL\",1)",
+      "py": "import GemRB\nGemRB.SetGlobal(\"TU2973\",\"GLOBAL\",1)",
       "time": 100
     },
     {
@@ -43,7 +43,7 @@
       "label": "all four wards are on"
     },
     {
-      "do": "SetGlobal(\"GN029\",\"GLOBAL\",7)",
+      "py": "import GemRB\nGemRB.SetGlobal(\"GN029\",\"GLOBAL\",7)",
       "time": 100
     },
     {
