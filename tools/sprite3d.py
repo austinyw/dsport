@@ -4,14 +4,18 @@ usage: sprite3d.py bam <frames dir> <out dir> [--prefix D3HM] [--size H] [--free
        sprite3d.py install [<bam dir> [<game override dir>]]   (defaults: paths.SPRITE3D, paths.OVR)
        sprite3d.py sheet <frames dir> <out png>   (contact sheet: a row per sequence and direction 0, 1, 2, 4)
        sprite3d.py preview <bam dir>[=label][,...] <out png> [--prefix D3TK] [--palette skin=88,...] [--bg2 ...]
-                   (the BAMs decoded and recoloured as GemRB draws them, beside BG2 sprites; 1x and _x3)
+                   [--gear WPHS1]
+                   (the BAMs decoded and recoloured as GemRB draws them, beside BG2 sprites; 1x and _x3;
+                   --gear: that overlay drawn over the body)
        sprite3d.py preview --selftest
 
 bam: one shared 256-colour palette. With a role pass in the frames (frames.json "roles", <frame>_id.png) it is
 the IE clown-colour layout (see CLOWN_BASE): every pixel goes to its material role's 12-shade range by its lit
-luminance, so GemRB recolours the figure from the CRE's colour stats (sprite3d.json "palette": 0). Without one,
+luminance, so GemRB recolours the figure from the CRE's colour stats (sprite3d.json "palette": 0). With a shadow
+pass (frames.json "shadow", <frame>_sh.png) the figure's cast shadow is index 1 (shadow_mask), which GemRB draws
+black, half transparent with the ini's "Translucent Shadows = 1" (gem-demo.ini, so darksun.ini; else opaque). Without one,
 or with --free-palette: 0 transparent, 1 shadow, the rest quantized from every frame ("palette": 1). Each frame
-cropped to its opaque pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
+cropped to its opaque and shadow pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
 and one BAM per IE_ANI_TWENTYTWO stance file (CharAnimations::AddMHRSuffix, table STANCES; see the
 asset-creation reference): <prefix><suffix>.BAM for orientations 0-9 and <prefix><suffix>E.BAM for 10-15, each
 stance a block of 8 direction cycles (FALLBACK for older renders); HIDE loads the bare prefix (and <prefix>E),
@@ -92,20 +96,39 @@ def palette(imgs):
     return pal, pimg
 
 
-def to_frame(a, pimg, anchor):
+SHADOW_LUM = 0.5       # a shadow-pass pixel darker than this share of the lit ground is in the cast shadow
+
+
+def shadow_mask(sh):
+    """Shadow pass RGBA (render_sprites.py <frame>_sh.png: the white ground lit by the key alone, the figure
+    unseen) -> bool mask of the figure's cast shadow."""
+    ground = sh[..., 3] >= ALPHA_MIN
+    if not ground.any():
+        return ground
+    lit = lum(sh[..., :3].astype(np.float32))
+    m = ground & (lit < SHADOW_LUM * np.percentile(lit[ground], 99))
+    for _ in range(2):          # a 3x3 majority vote: the penumbra's speckles go, the outline stays a hard edge
+        votes = sum(np.roll(m, (dy, dx), (0, 1)).astype(np.int8) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+        m = votes >= 5
+    return m
+
+
+def to_frame(a, pimg, anchor, shadow=None):
     """RGBA array -> (indexed crop, cx, cy) or None when fully transparent. pimg: a PIL palette image to
-    quantize to (indices + 2), or a full-size index array already computed (clown colours)."""
+    quantize to (indices + 2), or a full-size index array already computed (clown colours). shadow: a bool mask
+    of the cast shadow, drawn as index 1 wherever the figure is not."""
     mask = a[..., 3] >= ALPHA_MIN
-    if not mask.any():
+    shade = shadow & ~mask if shadow is not None else np.zeros_like(mask)
+    if not (mask | shade).any():
         return None
-    ys, xs = np.nonzero(mask)
+    ys, xs = np.nonzero(mask | shade)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     if isinstance(pimg, np.ndarray):
         idx = pimg[y0:y1, x0:x1]
     else:
         rgb = Image.fromarray(np.ascontiguousarray(a[y0:y1, x0:x1, :3]), 'RGB')
         idx = np.asarray(rgb.quantize(palette=pimg, dither=Image.Dither.NONE), np.uint8) + 2
-    idx = np.where(mask[y0:y1, x0:x1], idx, 0).astype(np.uint8)
+    idx = np.where(mask[y0:y1, x0:x1], idx, np.where(shade[y0:y1, x0:x1], 1, 0)).astype(np.uint8)
     return idx, int(anchor[0] - x0), int(anchor[1] - y0)
 
 
@@ -194,9 +217,11 @@ def write_set(frames_dir, out_dir, prefix, free, label, hide=True):
         pal, pimg = palette(imgs)
         idxs = None
         kind = 'free palette'
+    shadows = load(frames_dir, '_sh')[1] if info.get('shadow') else {}
     frames, seen, fid = [], {}, {}
     for key, a in imgs.items():
-        f = to_frame(a, idxs[key] if idxs else pimg, info['anchor'])
+        sh = shadow_mask(shadows[key]) if key in shadows else None
+        f = to_frame(a, idxs[key] if idxs else pimg, info['anchor'], sh)
         if f is None:
             f = (np.zeros((1, 1), np.uint8), 0, 0)
         sig = (f[0].tobytes(), f[0].shape, f[1], f[2])
@@ -420,14 +445,33 @@ def pal_rows(png):
     return [a[y] for y in range(a.shape[0])]
 
 
-def preview_tiles(bam_dir, prefix, colours):
+def over(a, cx, cy, b, bx, by):
+    """Two RGBA tiles with their anchors -> (b drawn over a, cx, cy) on a canvas holding both."""
+    left, up = max(cx, bx), max(cy, by)
+    w = left + max(a.shape[1] - cx, b.shape[1] - bx)
+    h = up + max(a.shape[0] - cy, b.shape[0] - by)
+    out = Image.new('RGBA', (w, h))
+    for t, tx, ty in ((a, cx, cy), (b, bx, by)):
+        out.alpha_composite(Image.fromarray(t, 'RGBA'), (left - tx, up - ty))
+    return np.asarray(out), left, up
+
+
+def preview_tiles(bam_dir, prefix, colours, gear=None):
+    """gear: an overlay resref prefix (WP<size><code>, e.g. WPHS1) drawn over the body as GemRB does."""
     rows = pal_rows(PAL16)
     out = []
     for label, suffix, first, d, which in PREVIEW:
-        frames, cycles, pal, key = read_bam(open(os.path.join(bam_dir, prefix + suffix + '.BAM'), 'rb').read())
-        c = cycles[first + d]
-        f = frames[c[0] if which == 'first' else c[len(c) // 2]]
-        out.append((label, to_rgba(f, recolour(pal, rows, colours), key), f[1], f[2]))
+        tile = None
+        for p in [prefix] + ([gear] if gear else []):
+            path = os.path.join(bam_dir, p + suffix + '.BAM')
+            if p == gear and not os.path.exists(path):
+                continue
+            frames, cycles, pal, key = read_bam(open(path, 'rb').read())
+            c = cycles[first + d]
+            f = frames[c[0] if which == 'first' else c[len(c) // 2]]
+            t = (to_rgba(f, recolour(pal, rows, colours), key), f[1], f[2])
+            tile = t if tile is None else over(*tile, *t)
+        out.append((label, *tile))
     return out
 
 
@@ -477,7 +521,7 @@ def compose(rows, pad=6, label_h=12):
     return out
 
 
-def preview(bam_dirs, out_png, prefix='D3TK', colours=None, refs=BG2_REFS):
+def preview(bam_dirs, out_png, prefix='D3TK', colours=None, refs=BG2_REFS, gear=None):
     """Sheets of the figure(s) as the game draws them, 1x and 3x (<out>_x3.png): a row per BAM dir ('dir=label'),
     then the BG2 reference sprites at the same zoom. colours: {role: pal16 row} over TYPICAL_PC, default the table
     entry's pc colours."""
@@ -487,7 +531,7 @@ def preview(bam_dirs, out_png, prefix='D3TK', colours=None, refs=BG2_REFS):
     rows = []
     for spec in bam_dirs:
         d, _, name = spec.partition('=')
-        rows.append((name or os.path.basename(os.path.normpath(d)), preview_tiles(d, prefix, colours)))
+        rows.append((name or os.path.basename(os.path.normpath(d)), preview_tiles(d, prefix, colours, gear)))
     ref = bg2_tiles(refs) if refs else []
     if ref:
         rows.append(('BG2', ref))
@@ -531,6 +575,7 @@ def main():
     ap.add_argument('--free-palette', action='store_true', help='one quantized palette, no clown colours')
     ap.add_argument('--palette', help='preview: role=pal16 row,... (default: the table entry pc colours)')
     ap.add_argument('--bg2', default=','.join(BG2_REFS), help="preview: BG2 BAM:cycle[@CRE],... ('' for none)")
+    ap.add_argument('--gear', help='preview: a gear overlay prefix drawn over the body (WP<size><code>, e.g. WPHS1)')
     ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.cmd == 'preview':
@@ -541,7 +586,8 @@ def main():
         cols = None
         if a.palette is not None:
             cols = {k: int(v) for k, _, v in (p.partition('=') for p in a.palette.split(',') if p)}
-        preview(a.src.split(','), a.dst, a.prefix.upper(), cols, [r for r in a.bg2.split(',') if r])
+        preview(a.src.split(','), a.dst, a.prefix.upper(), cols, [r for r in a.bg2.split(',') if r],
+                (a.gear or '').upper() or None)
     elif a.cmd == 'bam':
         if not (a.src and a.dst):
             ap.error('bam needs <frames dir> <out dir>')
