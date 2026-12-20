@@ -83,10 +83,29 @@ class Tracked(dict):
         return dict.values(self)
 
 
+class RegionNames(dict):
+    """Record core._region_cmp lookups, including regions missing in this build."""
+    def __init__(self, names, reads):
+        super().__init__(names)
+        self.reads = reads
+
+    def get(self, key, default=None):
+        self.reads.note('region_name', key, super().get(key))
+        return super().get(key, default)
+
+
 def reads_hold(ctx, reads):
     """True if `ctx` still gives every value in `reads` (Reads.seen)."""
     for (kind, key), value in reads.items():
-        if kind == 'owner':
+        if kind == 'region_name':
+            now = ctx.areas[key].name if key in ctx.areas else None
+        elif kind == 'lookup':
+            method, args = key
+            try:
+                now = getattr(ctx, method)(*args)
+            except KeyError:  # point in an omitted region
+                return False
+        elif kind == 'owner':
             now = ctx.owner
         else:
             d = getattr(ctx, kind.rstrip('?'), {})
@@ -245,6 +264,12 @@ class Cache:
                 + (f', {len(self.damaged)} damaged entries' if self.damaged else ''))
 
 
+class SeedCache(Cache):
+    """Populate variants from clean full builds without accepting a cached job."""
+    def find(self, item, region, holds):
+        return None
+
+
 def selftest():
     import types
     ctx = types.SimpleNamespace(owner=None, creatures={5}, stores={1: {'A': 1}}, speakers={'G1': {7}}, dialog_hosts={})
@@ -292,7 +317,10 @@ def selftest():
         assert code_edited() and c.find(item, 1, lambda r: True) is None
         os.utime(data, (1, 1)); assert not code_edited()
         assert c.find(item, 1, lambda r: True) is None
-        c.store(item, 1, 'old'); c.store(item, 1, 'new')
+        seed = SeedCache('t', 'a', root)
+        seed.store(item, 1, 'old')
+        assert seed.find(item, 1, lambda r: True) is None
+        c.store(item, 1, 'new')
         c = Cache('t', 'a', root)
         assert c.find(item, 1, lambda r: True) == 'new' and c.find(item, 1, lambda r: r == 'old') == 'old'
         assert c.find(item, 2, lambda r: True) is None and c.find(item, 1, lambda r: False) is None
@@ -322,6 +350,42 @@ def selftest():
         ctx.creatures = {5}; assert driver._holds(ctx, res)
         ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
         ctx.creatures = {5}
+    ctx.areas = {50: types.SimpleNamespace(name='D2RG32')}
+    ctx.has_region = lambda r: r in ctx.areas
+    ctx.point = lambda r, x, y: (ctx.areas[r].name, x, y)
+    rc = driver._RecordCtx(ctx, snap, 1)
+    assert rc.has_region(50) and reads_hold(ctx, rc._reads.seen)
+    ctx.areas.clear()
+    assert not reads_hold(ctx, rc._reads.seen)
+    assert not reads_hold(ctx, {('lookup', ('point', (50, 1, 2))): ('D2RG32', 1, 2)})
+    names = Reads()
+    assert RegionNames({50: 'D2RG32'}, names).get(50) == 'D2RG32'
+    assert not reads_hold(ctx, names.seen)
+    _CODE = None  # the temporary file used for code_edited has gone
+    # Exercise the real full -> partial fingerprint despite a smaller area and placement set.
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, DS_DIALOG_CACHE_DIR=root,
+                                                           DS_DIALOG_CACHE='off'):
+        ctx.game = 'ds2'
+        ctx.partial_stage = False
+        ctx.g = types.SimpleNamespace(path=os.path.join(root, 'GPL.GFF'))
+        ctx._records, ctx._item_types_path = root, []
+        ctx.scale, ctx.sound_prefix = 1, ''
+        ctx.sounds, ctx.song_idx, ctx.region_tracks = set(), {}, {}
+        ctx.areas[50] = types.SimpleNamespace(name='D2RG32', crop=(0, 0, 8, 8))
+        ctx._doors = {7: 'door'}
+        ctx.door = ctx._doors.get
+        ctx.toggle_sets = lambda: (frozenset(), frozenset(ctx.areas))
+        # A test may start within the ten-second edit guard after saving the module.
+        with patch.object(driver.dialogcache, '_STARTED', time.time()):
+            full = driver.open_cache(ctx)
+            full.store(item, 1, 'shared')
+            assert full.find(item, 1, lambda r: True) is None
+            ctx.partial_stage = True
+            ctx.areas.clear()
+            ctx._doors.clear()
+            partial = driver.open_cache(ctx)
+        assert partial.find(item, 1, lambda r: True) == 'shared'
     ctx.new_field = 1
     try:
         rc.new_field; raise AssertionError('an undeclared Ctx field was read')
