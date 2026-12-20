@@ -44,6 +44,8 @@
     {"shot_pixels": "intro_add", "rgb": [140, 132, 164], "tol": 2, "min": 1200, "label": "then the AD&D card in PAL 2's colours"},
     {"shot_pixels": "intro_title", "rgb": [68, 48, 36], "tol": 1, "min": 8000, "label": "then the title card"},
     {"shot_pixels": "intro_decree", "rgb": [252, 32, 12], "tol": 3, "min": 600, "label": "the decree after START GAME"},
+    {"log": "(?s)\\[TextScreen\\] movie DSINTRO\\b.*\\[ds1_intro\\] menu after the intro.*\\[TextScreen\\] movie DSDECREE\\b", "label": "in order: the intro, the menu, the decree (task ds2-new-game-movies-only-intro)"},
+    {"no_log": "\\[TextScreen\\] (show|skip|cannot show) |\\[TextScreen\\] movie (?!DSINTRO\\b|DSDECREE\\b)|Found '(?!DSINTRO\\.|DSDECREE\\.)\\w+\\.mve'", "label": "no other movie or text screen from startup to the arena's opening dialog"},
     {"log": "Found 'DSINTRO\\.mve' in 'Movies'", "label": "the movie is in the game's movies folder"},
     {"log": "Found 'DSINTROS\\.wav' in 'Override'", "label": "mvesnd.2da names its music (GSEQ 26)"},
     {"no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(dsintro\\.mve|dsintros|mvesnd)|MVEPlayer/(WARN|ERROR)", "label": "the MVE parses"},

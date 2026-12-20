@@ -1,0 +1,136 @@
+{
+  "name": "arena_fight_no_orders",
+  "about": "User play-test 2026-12-20 (ds1-arena-combat-stalls): 'combat basically grinds to a halt after a while. no one does anything'. A new game with the four-member pregen party: the opening bout, the gate walk and the announcer's S002DEFB, which releases the first wave (HUNT: Attack(Player1)). The area's wave machine is then stopped (its wave-over check is untranslated and opens the next wave at once; ds1-arena-wave-over-check) and the fight runs 3 minutes with no orders; then one side must be all dead or knocked out. Before: the PCs never attacked (the build shipped GemRB's demo DPLAYER3, so the party AI did nothing) and the horde stood still once Player1 was down (NearestEnemyOf finds only enemies in sight, about 400 px). Now an idle PC attacks the nearest enemy it sees (gemrb/baf/DPLAYER3.baf) and a hostile creature that has fought goes after a living PC when none is in sight (DSCOMBAT pursue blocks, tools/dscombat.py). The first wave plus the bout's hostile Celgor (ds1-arena-bout-end-removal) beat the level-2 party: the fight ends with the party down. Two more stalls this run caught: a foe's translated no-orders HUNT (Attack(Player1)) refired every pass once Player1 was dead, starving its DSCOMBAT (bafbuild now guards it with !StateCheck(Player1,2048)), and a PC fighting at 1 HP took 59 hits without going down because GemRB skipped DSDEATH's pass (its first block now alternates, tools/dsdeath.py).",
+  "base_fails": {
+    "the arena fight has not ended": "main: no PC attacks (the demo's DPLAYER3 does nothing) and the horde stands still once Player1, the HUNT target, is down (NearestEnemyOf sees only enemies in sight): 3 PCs and 4 foes up after 3 minutes",
+    "party members attack on their own": "main: no PC ever attacks without an order"
+  },
+  "baf": {
+    "PPEN": "tests/baf/penprobe.baf"
+  },
+  "start": {
+    "area": "D1RG2A",
+    "party": 3
+  },
+  "timeout": 420,
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+      "timeout": 15000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002C980"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "until": "OpenState(\"DR2059\",TRUE)",
+      "timeout": 15000
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "do": "ChangeAIScript(\"PPEN\",1)",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "until": "Global(\"DSPEN4\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "move": [
+        1446,
+        1100
+      ],
+      "time": 4000
+    },
+    {
+      "move": [
+        1446,
+        1100
+      ],
+      "time": 6000
+    },
+    {
+      "until": "Global(\"GN003\",\"GLOBAL\",2)",
+      "timeout": 45000
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+      "label": "the whole party walked through the gate: stage 1 closed it behind them"
+    },
+    {
+      "dialog": "S002DEFB"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "do": "SetGlobal(\"PN2059_1\",\"GLOBAL\",99)",
+      "who": 0,
+      "time": 300,
+      "label": "stop the area wave machine (its wave-over check is untranslated, so it opens the next wave dialog at once: ds1-arena-wave-over-check); the first wave fights alone"
+    },
+    {
+      "wait": 180000
+    },
+    {
+      "py": "import GemRB\nfrom ie_stats import IE_STATE_ID, IE_EA\npcs, foes = [], []\nfor gid in range(10001, 10150):\n\ttry:\n\t\tsn = GemRB.GetPlayerName(gid, 2)\n\texcept Exception:\n\t\tcontinue\n\tst, ea = GemRB.GetPlayerStat(gid, IE_STATE_ID), GemRB.GetPlayerStat(gid, IE_EA)\n\tup = not (st & 0x800) and not (st & 0x20)\n\tif ea <= 4 and sn.lower().startswith(\"dspg\"):\n\t\tpcs.append((sn, up))\n\telif ea >= 200:\n\t\tfoes.append((sn, up))\npa = [s for s, u in pcs if u]\nfa = [s for s, u in foes if u]\nassert pcs and foes, \"no fight: PCs %s, foes %s\" % (pcs, foes)\nassert not pa or not fa, \"the arena fight has not ended: PCs up %s, foes up %s\" % (pa, fa)\r\n",
+      "time": 300,
+      "label": "the arena fight ended within the bound: every PC or every foe is dead or knocked out"
+    },
+    {
+      "log": "Performattack for (Arren|Tessaly|Joran|Mira),",
+      "label": "party members attack on their own (party AI DPLAYER3), no orders given"
+    }
+  ]
+}
