@@ -834,6 +834,11 @@ def merge_main_for_gate(slug, cwd=None):
         sys.exit(3)
 
 
+# a gate's build runs Stage B with the case check (casecheck.py, case-sensitive-stage-b-check): a tool reading a file
+# by another case than the one on disk fails the gate, not a player's Linux install; about +20 s per Stage B
+GATE_BUILD_ENV = dict(os.environ, DS_CASE_CHECK='1')
+
+
 def gate(args):
     """session.py gate [SLUG] [--build]: run `harness.py --gate SLUG [--ds2]` for every game the branch touches
     (gate_plan), in this checkout. A game whose build is missing or stale is built first with --build
@@ -896,7 +901,7 @@ def gate(args):
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
             # the script by its absolute path: the process list shows whose worktree the build is
             r = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])),
-                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT)
+                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=GATE_BUILD_ENV)
             if r.returncode:
                 print(_build_exit_why(g, r.returncode), flush=True)
                 failed.append(f'{g} build')
@@ -911,7 +916,7 @@ def gate(args):
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
                       f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
                 rc = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])), 'ab',
-                                     '--full'], cwd=paths.CHECKOUT).returncode
+                                     '--full'], cwd=paths.CHECKOUT, env=GATE_BUILD_ENV).returncode
                 if rc:
                     print(_build_exit_why(g, rc), flush=True)
                     failed.append(f'{g} build')
