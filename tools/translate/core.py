@@ -132,6 +132,9 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+# Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
+# identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
+OTHER1_GLOBAL = 'DS_OTHER1'
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
 # that the RANGE before it found). BITSNOOP is computed in the VM (ref/opends gpl-opcodes, DS1 handler at file
@@ -147,6 +150,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
+    env.pop(f'_reg{k}_slot', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -1370,6 +1374,79 @@ def batch_factor(ins, chunk):
         return 5
 
 
+OTHER1_IDS = {}     # chunk id -> ids that chunk's SET_OTHER(name(-n)) writes (scan_other1_ids)
+
+
+def scan_other1_ids(gpldata, field_types):
+    """OTHER1_IDS: for each GPL/MAS chunk the objects its SET_OTHER(name(-n)) calls (also inside ACCUM)
+    put in gname[12]; a field test of gname[12] with no static value tries each (other1_formula)."""
+    import gplir
+    OTHER1_IDS.clear()
+
+    def walk(x, ids):
+        if hasattr(x, 'args'):
+            a = unwrap(x.args[0]) if x.name == 'SET_OTHER' and x.args else None
+            if a and a[0] == 'name' and a[1] > 0:
+                ids.add(a[1])
+            for y in x.args:
+                walk(y, ids)
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                walk(y, ids)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            ids = set()
+            walk(ins_list, ids)
+            if ids:
+                OTHER1_IDS[num if tag == 'GPL ' else 1000 + num] = ids
+
+
+def drop_dead_other1(acts):
+    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger reads it, and none is evaluated
+    before the list ends unless an action between starts a dialog or a script (S1943EE6 SET_OTHERs 7 objects
+    in each of its 900 transitions)."""
+    if not isinstance(acts, list):
+        return acts
+    pre = f'SetGlobal("{OTHER1_GLOBAL}",'
+    out, later = [], False
+    for a in reversed(acts):
+        if a.startswith(pre):
+            if later:
+                continue
+            later = True
+        elif 'Dialog' in a or 'Script' in a or 'Execute' in a:
+            later = False
+        out.append(a)
+    out.reverse()
+    return out
+
+
+def other1_formula(l, op, r, env, chunk):
+    """A test of gname[12] (SET_OTHER's object) that no static value reaches: an earlier script set it
+    (GPL 138's doors call GPL 137@0x11a9, which asks `!= name(-29)`). DSUN.EXE keeps gname[12] across
+    handlers, the port in the global OTHER1_GLOBAL (actions SET_OTHER). An identity test reads the global;
+    another field is tried for each object the chunk's SET_OTHERs name (OTHER1_IDS), else None."""
+    v = (lambda i: ('lit', f'Global("{OTHER1_GLOBAL}","GLOBAL",{i})'))
+    if fpath(l) == F_ID:
+        r = unwrap(r)
+        if r[0] != 'name' or op not in ('==', '!='):
+            return None
+        return v(r[1]) if op == '==' else ('not', v(r[1]))
+    ids = sorted(OTHER1_IDS.get(chunk, ()))
+    if not ids or len(ids) > 8:
+        return None
+    alts = []
+    for i in ids:
+        e2 = dict(env)
+        set_register(e2, REG_OTHER1, f'"{obj_script_name(i)}"', i)
+        alts.append(simplify(('and', [v(i), field_formula(l, op, r, e2, chunk)])))
+    return simplify(('or', alts))
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
@@ -1829,6 +1906,20 @@ def has_condition_formula(ins, env, chunk):
     return ('lit', f'StateCheck({who},{bit})')
 
 
+PARTY_SLOT_KEY = '_getparty_n_'    # dlgbuild: the slot a GETPARTY name loop is at, per loop variable
+
+
+def party_slots_of(env):
+    """The GETPARTY name loops' slots in `env` (dlgbuild: a WHILE pass per slot)."""
+    return tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith(PARTY_SLOT_KEY)))
+
+
+def party_slot_ref(base, env):
+    """obj_special(base) is gname[8] at a GETPARTY name loop's slot: its `PlayerN`, else None."""
+    k = base[1] - 0x20 if base[0] == 'special' else None
+    return env.get(f'_reg{k}') if k is not None and env.get(f'_reg{k}_slot') else None
+
+
 def party_member_reg(e, env):
     """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
     e = unwrap(e)
@@ -2037,6 +2128,26 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), fpath(l)
+    slot = party_slot_ref(l[1], env)
+    if slot:
+        # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
+        # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
+        if path == (PLAYER_NAME_FIELD,) and op in ('==', '!=') and r[0] == 'field' and fpath(r) == path:
+            ro = field_obj(r[1], env)
+            if ro is not None and ro[0] == 'ref' and ro[1] == slot:
+                f = ('const', True)
+            elif ro is not None and ro[0] == 'ref' and ro[1] == 'LastTalkedToBy':
+                f = ('lit', f'IsGabber({slot})')       # the dialog's PC speaker (Triggers.cpp IsGabber)
+            elif ro is not None and ro[0] == 'ref' and re.fullmatch(r'Player\d', ro[1]):
+                f = ('const', False)
+            else:
+                raise Untranslatable(f'name comparison {text}')
+            f = ('not', f) if op == '!=' else f
+        else:
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
+            if f is None:
+                return None
+        return simplify(('and', [('lit', f'Exists({slot})'), f]))
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -2072,6 +2183,10 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
+        f = other1_formula(l, op, r, env, chunk)
+        if f is not None:
+            return f
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
@@ -3286,7 +3401,13 @@ def print_text(e, env, chunk):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
+    slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
+    if slot:
+        return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
+
+
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
 
 
 def print_number(e, env, chunk):
