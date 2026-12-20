@@ -341,7 +341,11 @@ elif cmd == 'send':
     sys.stderr.write('@@SENDLOG %s\n' % slog.path); sys.stderr.flush()
     slog('src %s, ppid %d' % (a['src'], os.getppid()))
     log_signals(slog)
-    names = [n for n in sys.stdin.read().split('\n') if n]
+    names = []
+    for line in iter(sys.stdin.readline, ''):                      # the names, then a blank line
+        if line in ('\n', ''):
+            break
+        names.append(line.rstrip('\n'))
     slog('%d names read' % len(names))
     sent = 0
     try:
@@ -353,6 +357,11 @@ elif cmd == 'send':
                 sent += 1
         sys.stdout.buffer.flush()
         slog('end: %d of %d sent' % (sent, len(names)))
+        # stay until the local side has read the whole tar and closes stdin: Windows OpenSSH's ssh.exe (8.1p1) drops
+        # the last KBs of output when the host closes the channel while its reader is behind (2026-12-20: 3 of 8
+        # sends to a reader writing each file lost 18-25 KB; host log complete, ssh exit 0)
+        sys.stdin.read()
+        slog('local side closed')
     except BaseException as e:
         slog('error after %d of %d: %s: %s' % (sent, len(names), type(e).__name__, e))
         raise
@@ -769,14 +778,24 @@ def run(name, game, rest, regions=_PLAN, times=None):
             stream = Counted(q.stdout)
 
             def fetch(rels):
+                # names, a blank line; stdin stays open until the whole tar is read (send waits for its EOF), so
+                # the host never closes the channel first: see send in REMOTE
                 cb['names'] = time.time()
-                q.stdin.write('\n'.join(rels).encode() + b'\n'); q.stdin.close()
+                q.stdin.write('\n'.join(rels).encode() + b'\n\n'); q.stdin.flush()
                 return stream
+
+            def hang_up():
+                try:
+                    q.stdin.close()
+                except OSError:
+                    pass
             try:
                 apply(lay, info, fetch, stats=st)
+                hang_up()
             except BaseException as e:
                 cb['fail'] = time.time()
                 states = f'send ssh {q.poll()}, run ssh {p.poll()} at the failure'   # None = still running
+                hang_up()
                 try:
                     q.wait(timeout=30)
                 except subprocess.TimeoutExpired:
