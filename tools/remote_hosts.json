@@ -3,7 +3,7 @@
     "about": "the user's MacBook Pro (M2 Pro 8P+4E, 32 GB), on Wi-Fi; ssh alias in ~/.ssh/config (LAN address, never Tailscale)",
     "root": "dsport-remote",
     "python": "/opt/homebrew/bin/python3.13",
-    "pool": "last",
+    "pool": "first",
     "lanes": 3,
     "jobs": 4,
     "caffeinate": true,
