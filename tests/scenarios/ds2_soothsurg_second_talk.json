@@ -1,0 +1,30 @@
+{
+  "name": "ds2_soothsurg_second_talk",
+  "about": "Soothsurg (DS86, D20109, dialog G0510001 from GPL 51's talk handler) greets the party again on a second talk (task ds2-g0510001-root-cnf). The handler's prologue (GPL 51@0x180f) makes Soothsurg gname[12] unless it already is (`gname[12] != name(-86)`, DS_OTHER1 since gap-cond-other1-runtime), so G0510001 holds two copies of its greetings, one per DS_OTHER1 value, and the first talk sets DS_OTHER1 = 86. The fallback root 'I've told you all I know.' had a condition too big for CNF and became True() in its place, before the DS_OTHER1 = 86 copy: every talk after the first showed only that line. Now that root goes last, so the second talk shows 'You must be <CHARNAME>! I'm Soothsurg. ... Would you like to come along?' again, and Yes starts the food trip (GN043 = 1). GN042 = 3: the tribe allows talk to outsiders (below 3 he answers 'According to tradition, I cannot speak to you ...').",
+  "game": "ds2",
+  "start": {
+    "area": "D20109",
+    "pos": [1074, 480],
+    "globals": {"GN042": 3}
+  },
+  "base_fails": {
+    "\"want\": \"Yes\"": "main's second talk opens s80 'I've told you all I know.' (its True() root sits before the DS_OTHER1 = 86 greetings), which offers no Yes",
+    "\"want\": true": "knock-on: no dialog is open for the continue after the missing Yes",
+    "the second talk asks again": "the trip never starts on main: GN043 stays 0"
+  },
+  "watch": ["DS_OTHER1", "GN043", "DTG0510001"],
+  "timeout": 150,
+  "steps": [
+    {"wait": 800},
+    {"talk": "DS86"},
+    {"say": "No"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": ["Global(\"DS_OTHER1\",\"GLOBAL\",86)", "Global(\"GN043\",\"GLOBAL\",0)"], "label": "the first talk greets the party, No leaves the trip for later, and Soothsurg is gname[12] (DS_OTHER1 = 86)"},
+    {"talk": "DS86"},
+    {"say": "Yes"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"GN043\",\"GLOBAL\",1)", "label": "the second talk asks again 'Would you like to come along?' and Yes starts the trip (GN043 = 1)"}
+  ]
+}

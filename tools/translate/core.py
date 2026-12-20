@@ -379,12 +379,72 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
         for rc, ra in reversed(stack):
             if not ret:
                 return False
+            if rc is None:                # stack_bound's sentinel frame: returning at all is a hit
+                return True
             r, ret, _ = walk(rc, ra, frozenset())
             if r:
                 return True
         return False
     finally:
         del walk                 # frees the function <-> closure cell cycle now (see _clobber_walk)
+
+
+_SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
+
+
+def seed_registers(key):
+    """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
+    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
+    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key."""
+    if not isinstance(key, str):
+        return ()
+    m = _SEED_REG.fullmatch(key)
+    return (int(m.group(1)),) if m else ()
+
+
+def stack_key(ctx, chunk, addr, stack):
+    """What of the calls `stack` [(chunk, return addr)] a dialog built from GPL `(chunk, addr)` can depend on
+    (task dialog-dedupe-stack-key): two starts with the same key build the same dialog.
+    - The whole stack when the dialog's code (or the callers' code it returns into) reaches an instruction
+      right before one of its return addresses
+      (any chunk: a call there pushes a frame the stack holds, and dlgbuild.push folds the stack back to it).
+    - () when the dialog never returns into the stack.
+    - Else the stack with each return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
+      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack."""
+    stack = tuple(stack)
+    if not stack:
+        return ()
+    ras = frozenset(ra for _, ra in stack)
+    if reads_reg_from(ctx, chunk, addr, ('stack', ras), stack, hit=lambda ins: ins.addr + ins.size in ras):
+        return stack
+    if not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
+        return ()
+    import gplir
+    frames = list(stack)
+    while frames:
+        rc, ra = frames.pop()
+        try:
+            ch = ctx.chunk(rc)
+        except Exception:
+            return stack
+        a, seen = ra, set()
+        while True:
+            idx = ch.index(a)
+            if idx is None or a in seen:
+                return tuple(frames) + ((rc, a),)
+            seen.add(a)
+            ins = ch.ins[idx]
+            if ins.name == 'ENDIF':
+                a += ins.size
+            elif ins.name in ('ELSE', 'JUMP'):
+                a = gplir.addr_of(ins.args[0])
+            elif ins.name in ('LOCAL_RET', 'END_FUNCTION'):
+                break                     # returns at once: the next frame's code runs
+            elif ins.name == 'EXIT_GPL':
+                return ()
+            else:
+                return tuple(frames) + ((rc, a),)
+    return ()
 
 
 def clobber_registers(e, env):
