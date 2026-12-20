@@ -379,12 +379,27 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
         for rc, ra in reversed(stack):
             if not ret:
                 return False
+            if rc is None:                # stack_bound's sentinel frame: returning at all is a hit
+                return True
             r, ret, _ = walk(rc, ra, frozenset())
             if r:
                 return True
         return False
     finally:
         del walk                 # frees the function <-> closure cell cycle now (see _clobber_walk)
+
+
+def stack_bound(ctx, chunk, addr, stack):
+    """Can a dialog built from GPL `(chunk, addr)` inside the calls `stack` [(chunk, return addr)] depend on
+    that stack? It does when its code can return into the stack (the caller's code goes on in the dialog), or
+    when it reaches an instruction right before one of the stack's return addresses (any chunk: a call there
+    pushes a frame the stack holds, and dlgbuild.push folds the stack back to it). Otherwise the dialog comes
+    out the same from any stack (task dialog-dedupe-stack-key). Unknown code counts as bound."""
+    if not stack:
+        return False
+    ras = frozenset(ra for _, ra in stack)
+    return reads_reg_from(ctx, chunk, addr, ('stack', ras), [(None, 0)],
+                          hit=lambda ins: ins.addr + ins.size in ras)
 
 
 def clobber_registers(e, env):
