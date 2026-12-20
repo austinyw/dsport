@@ -367,23 +367,23 @@ def paint_nodes(m, bsdf):
     for a in ('rest', 'rest_n'):
         attr[a] = nodes.new('ShaderNodeAttribute')
         attr[a].attribute_name = a
-    q = vop('SUBTRACT', attr['rest'].outputs['Vector'], PAINT_VIEWS['centre'])
+    q = vmath('SUBTRACT', attr['rest'].outputs['Vector'], PAINT_VIEWS['centre'])
     acc = wsum = None
     half = PAINT_VIEWS['depth_range'] / 2
     for v in PAINT_VIEWS['views']:
         s = PAINT_VIEWS['scale']
         uv = nodes.new('ShaderNodeCombineXYZ')
         for i, axis in enumerate(('right', 'up')):
-            links.new(op('ADD', op('DIVIDE', vop('DOT_PRODUCT', q, v[axis]), s), 0.5), uv.inputs[i])
+            links.new(op('ADD', op('DIVIDE', vmath('DOT_PRODUCT', q, v[axis]), s), 0.5), uv.inputs[i])
         depth = image(os.path.join(PAINT, f"depth_{v['name']}.png"), 'Closest')
         detail = image(os.path.join(PAINT, f"detail_{v['name']}.png"), 'Linear')
         for t in (depth, detail):
             links.new(uv.outputs[0], t.inputs['Vector'])
         # this point's depth along the view, 0 (nearest) .. 1, as paint_views.py writes it; seen when the depth
         # map holds nothing nearer than it by more than 3 cm
-        dn = op('DIVIDE', op('ADD', vop('DOT_PRODUCT', q, v['forward']), half), 2 * half)
+        dn = op('DIVIDE', op('ADD', vmath('DOT_PRODUCT', q, v['forward']), half), 2 * half)
         seen = op('LESS_THAN', op('SUBTRACT', dn, depth.outputs['Color']), 0.03 / (2 * half))
-        facing = op('MAXIMUM', op('MULTIPLY', vop('DOT_PRODUCT', attr['rest_n'].outputs['Vector'],
+        facing = op('MAXIMUM', op('MULTIPLY', vmath('DOT_PRODUCT', attr['rest_n'].outputs['Vector'],
                                                         v['forward']), -1.0), 0.0)
         w = op('MULTIPLY', op('MULTIPLY', facing, facing), seen)
         g = op('MULTIPLY', w, detail.outputs['Color'])
