@@ -20,6 +20,11 @@
       "label": "the new game starts in D2RG32"
     },
     {
+      "py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI",
+      "time": 100,
+      "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"
+    },
+    {
       "log": "\\[DSPsionics\\] installed",
       "label": "Game.EnterGame installed DSPsionics"
     },
