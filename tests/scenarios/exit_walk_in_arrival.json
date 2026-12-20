@@ -1,0 +1,15 @@
+{
+  "name": "exit_walk_in_arrival",
+  "about": "Placement in the D1RG26 hole must stay quiet beyond the arrival timer. Walk south out of the U and cross it again on foot.",
+  "base_fails": {"arrival opened the hole prompt": "Placement raises Entered just like walking in."},
+  "start": {"area": "D1RG26", "pos": [4896, 3672]},
+  "timeout": 90,
+  "steps": [
+    {"wait": 4500},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'arrival opened the hole prompt'"},
+    {"move": [4896, 3800], "time": 6000},
+    {"click": [4896, 3600], "time": 300},
+    {"dialog": "S0601469", "timeout": 25000},
+    {"say": "No"}
+  ]
+}
