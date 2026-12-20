@@ -820,7 +820,7 @@ def selftest():
             for b in range(12):
                 in_exe = (a != b) and any((a in x and b in y) or (b in x and a in y) for x, y in mat)
                 ea_a, ea_b = DS2_ALLEGIANCE_EA.get(a, 128), DS2_ALLEGIANCE_EA.get(b, 128)
-                in_port = (ea_a == 4 and ea_b == 255) or (ea_a == 255 and ea_b == 4) or (b in FACTION_FOES.get(a, ()))
+                in_port = (ea_a == 29 and ea_b == 255) or (ea_a == 255 and ea_b == 29) or (b in FACTION_FOES.get(a, ()))
                 assert in_exe == in_port, f'FACTION_FOES mismatch ({a},{b}): exe={in_exe} port={in_port}'
         print('  FACTION_FOES + DS2_ALLEGIANCE_EA match DSUN.EXE 12x12 matrix')
     if os.path.exists(creature_spells.exe_path(False)):
