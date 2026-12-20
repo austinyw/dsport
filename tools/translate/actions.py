@@ -1205,7 +1205,10 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
-                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
+                # GemRB restarts the music after a movie under an empty playlist name and stays silent
+                # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
+                # (DS2 areas have day = night; task music-silent-after-movies)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")', 'StartMusic(0,1)'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
