@@ -447,6 +447,15 @@ def _inc(ins, env, chunk, delta):
             if isinstance(env.get(key), int):
                 env[key] += delta
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
+    f86 = C.field86_var(v, env)
+    if f86 is not None:
+        name, key, init_c = f86
+        if isinstance(env.get(key), int) and not isinstance(env.get(key), bool):
+            env[key] += delta
+        else:
+            env[key] = C.STALE
+        step = -delta if init_c > 0 else delta
+        return [f'IncrementGlobal("{name}","GLOBAL",{step})'], None
     return [], 'increment target not a variable'
 
 
@@ -998,6 +1007,9 @@ def map_action(ins, env, chunk, ctx):
              or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
+        acts = C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+        if acts is not None:
+            return acts, None
     if n == 'SHOP':
         from translate import stores
         return stores.shop_action(ins, ctx)

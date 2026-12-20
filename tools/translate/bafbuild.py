@@ -208,7 +208,7 @@ def _owner_read(x):
         return False
     if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
                                                                                          ('special', 0x27)):
-        return C.fpath(x) == C.F_ID
+        return C.fpath(x) in (C.F_ID, C.F_DS1_CHARGES)
     return any(_owner_read(y) for y in x)
 
 
@@ -1532,6 +1532,9 @@ class InitBuilder:
             acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
+            acts = C.field86_read_actions(tgt, val, env, cid)
+            if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
                     and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
@@ -1542,6 +1545,9 @@ class InitBuilder:
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
         acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
+        if acts is not None:
+            actions.extend(acts); return
+        acts = C.field86_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
