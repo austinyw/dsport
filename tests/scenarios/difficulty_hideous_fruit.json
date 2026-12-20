@@ -1,6 +1,15 @@
 {
  "name": "difficulty_hideous_fruit",
  "about": "Hideous fruit (task difficulty-hideous-enemy-fruit, tools/dscombat.py fruit_blocks). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP, their AI off), a hostile person (D1C00006, GENERAL HUMANOID, script name ds6) is made beside Player1. At Balanced (slider 2) it gets no Pear and DSTFRT stays 0. At Hideous (slider 4) it is given one Pear (DI31030, Cure Light Wounds); at 200 of 999 HP it eats it (tactic 9: the Pear is gone, HP over 200). A second person (D1C00019, ds19) given its Pear at Hideous is also handed a Pear DI31021 by the scenario (droppable) and killed: DI31021 drops to the ground, the given Pear stays on the corpse (undroppable), so Hideous gives no extra loot.",
+ "base_fails": {
+  "UNTIL timeout: GlobalGT(\"DSTFRT\",\"GLOBAL\",0)": "main's DSCOMBAT has no Hideous fruit block, so nobody is given one and DSTFRT stays 0",
+  "\"step\": 11, \"msg\": \"py: AssertionError: {'DSTFRT': 0": "same cause: no fruit given at Hideous",
+  "UNTIL timeout: GlobalGT(\"DSTPOT\",\"GLOBAL\",0)": "same cause: with no fruit, tactic 9 has nothing to eat, so DSTPOT stays 0",
+  "\"step\": 14, \"msg\": \"py: AssertionError: {'DSTFRT': 0": "same cause: no fruit eaten",
+  "\"step\": 21, \"msg\": \"py: AssertionError:": "same cause: the second person has no fruit, so the step stops before the kill",
+  "UNTIL timeout: StateCheck(\"ds19\",2048)": "same cause: the kill is never queued (step 21 stopped first)",
+  "AssertionError: ('the Pear left the corpse'": "same cause: the person never had the fruit"
+ },
  "start": {
   "area": "D1RG1E",
   "pos": [
