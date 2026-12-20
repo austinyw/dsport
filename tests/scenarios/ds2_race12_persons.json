@@ -1,13 +1,11 @@
 {
   "name": "ds2_race12_persons",
-  "about": "DS2 Charm Person and the people among the race-0 and race-12 records (task ds2-race12-persons). actors.DS2_PERSON_OIDS gives the halfling Scout 456 (race 12) and the Veiled Alliance's VA Member 170 (race 0) GENERAL 1 HUMANOID (stat 233); the race-12 Guard 124 is a verini, one of 'a race of intelligent amphibians' (strings @386), no PC race, so it stays a non-person like the Umber Hulk 403 (Dark Sun boxed set PDF p92: PC races except thri-kreen). In D2RG32, after its init, each is spawned near Player1 in turn, made hostile, given save vs spell 25 and magic resistance 0, and gets DSSP003: Scout and VA Member turn EA_CHARMED (6) with STATE_CHARMED, Guard and Umber Hulk stay hostile. The party has 999 HP in case the spawns fight.",
+  "about": "DS2 Charm Person and the people among the race-0 and race-12 records (task ds2-race12-persons). actors.DS2_PERSON_OIDS gives the halfling Scout 456 (race 12) and the Veiled Alliance's VA Member 170 (race 0) GENERAL 1 HUMANOID (stat 233); the race-12 Guard 124 is a verini, one of 'a race of intelligent amphibians' (strings @386), no PC race, so it stays a non-person like the Umber Hulk 403 (Dark Sun boxed set PDF p92: PC races except thri-kreen). The race-6 Magnolia 4 is a jann, 'daughter of the Sultan of all the jann' (@1554), so actors.DS2_NON_PERSON_OIDS keeps her out of GENERAL 1 despite her PC race code (task ds2-race1-7-non-persons) and Charm Person leaves her hostile. In D2RG32, after its init, each is spawned near Player1 in turn, made hostile, given save vs spell 25 and magic resistance 0, and gets DSSP003: Scout and VA Member turn EA_CHARMED (6) with STATE_CHARMED, Guard, Umber Hulk and Magnolia stay hostile. The party has 999 HP in case the spawns fight.",
   "game": "ds2",
   "timeout": 120,
   "base_fails": {
-    "the Scout (race 12, a halfling) is GENERAL HUMANOID": "main writes GENERAL 255 for race 12, so the Scout is no person",
-    "Scout: EA 255 state 0x0": "main writes GENERAL 255 for race 12, so Charm Person skips the Scout",
-    "the VA Member (race 0, a human) is GENERAL HUMANOID": "main writes GENERAL 255 for race 0, so the VA Member is no person",
-    "VA Member: EA 255 state 0x0": "main writes GENERAL 255 for race 0, so Charm Person skips the VA Member"
+    "Magnolia (race 6, a jann) is not GENERAL HUMANOID": "main writes GENERAL 1 for every race 1-7 record, Magnolia too",
+    "Magnolia charmed: EA 6": "main makes Magnolia a person, so Charm Person charms her"
   },
   "steps": [
     {"wait": 500},
@@ -41,6 +39,12 @@
     {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_SAVEVSSPELL, IE_RESISTMAGIC, IE_EA\ng = DSHarness.SpeakerID('DS403')\nassert g, 'no actor DS403'\nGemRB.SetPlayerStat(g, IE_EA, 255)\nGemRB.SetPlayerStat(g, IE_SAVEVSSPELL, 25)\nGemRB.SetPlayerStat(g, IE_RESISTMAGIC, 0)\nst = (GemRB.GetPlayerStat(g, IE_SAVEVSSPELL), GemRB.GetPlayerStat(g, IE_RESISTMAGIC), GemRB.GetPlayerStat(g, IE_EA))\nassert st == (25, 0, 255), 'save/MR/EA %s' % (st,)", "time": 300, "label": "the Umber Hulk is hostile and cannot save or resist"},
     {"do": "ForceSpellRES(\"DSSP003\",\"DS403\")", "who": 1},
     {"wait": 3000},
-    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS403')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\nprint('Umber Hulk after Charm Person: EA', ea, 'state 0x%x' % st)\nassert ea == 255 and not st & 0x2000, 'Umber Hulk: EA %d state 0x%x' % (ea, st)", "time": 300, "label": "Charm Person leaves the Umber Hulk hostile and uncharmed"}
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS403')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\nprint('Umber Hulk after Charm Person: EA', ea, 'state 0x%x' % st)\nassert ea == 255 and not st & 0x2000, 'Umber Hulk: EA %d state 0x%x' % (ea, st)", "time": 300, "label": "Charm Person leaves the Umber Hulk hostile and uncharmed"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00004\",Player1,[80.0])", "who": 1, "time": 800},
+    {"expect": "!CheckStat(\"DS4\",1,233)", "label": "Magnolia (race 6, a jann) is not GENERAL HUMANOID"},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_SAVEVSSPELL, IE_RESISTMAGIC, IE_EA\ng = DSHarness.SpeakerID('DS4')\nassert g, 'no actor DS4'\nGemRB.SetPlayerStat(g, IE_EA, 255)\nGemRB.SetPlayerStat(g, IE_SAVEVSSPELL, 25)\nGemRB.SetPlayerStat(g, IE_RESISTMAGIC, 0)\nst = (GemRB.GetPlayerStat(g, IE_SAVEVSSPELL), GemRB.GetPlayerStat(g, IE_RESISTMAGIC), GemRB.GetPlayerStat(g, IE_EA))\nassert st == (25, 0, 255), 'save/MR/EA %s' % (st,)", "time": 300, "label": "Magnolia is hostile and cannot save or resist"},
+    {"do": "ForceSpellRES(\"DSSP003\",\"DS4\")", "who": 1},
+    {"wait": 3000},
+    {"py": "import DSHarness, GemRB\nfrom ie_stats import IE_EA, IE_STATE_ID\ng = DSHarness.SpeakerID('DS4')\nea, st = GemRB.GetPlayerStat(g, IE_EA), GemRB.GetPlayerStat(g, IE_STATE_ID)\nprint('Magnolia after Charm Person: EA', ea, 'state 0x%x' % st)\nassert ea == 255 and not st & 0x2000, 'Magnolia charmed: EA %d' % ea", "time": 300, "label": "Charm Person leaves Magnolia hostile and uncharmed"}
   ]
 }
