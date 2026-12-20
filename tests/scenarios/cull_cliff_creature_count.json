@@ -1,0 +1,36 @@
+{
+  "name": "cull_cliff_creature_count",
+  "about": "The cull count subtracted from the region's creature count in a dialog (task ds1-cull-loop-leftovers, GPL 193@0x0722). D1RG1E's init (GPL 200@0x05ad, GN095 == 255, as count_creatures_cap) spawns six Screamer Beetles (object 150: DS150, renamed clones DS150_2..DS150_6) and sets gnum[95] = 6. The party walks into the cliff box Move3 (D1RG1E01, GPL 193@0x026b) with the climbing item DI30106: the script dialog S193DE8C ('Do you try to climb up the cliff?') opens. 'Yes' with GF680/GF681 set runs GPL 193@0x06d4: cull objects 150 and 276, then `gnum[95] -= gnum[62]`. Before, the subtraction was skipped (a runtime gnum[95]); now each standing culled copy runs ActionOverride(IncrementGlobal(\"GN095\",\"GLOBAL\",-1)) before its DestroySelf (actions.cull_subtract). The dialog reaches the copy named DS150 only (no 276 here): the renamed clones DS150_2.. are not culled, task ds1-cull-clone-copies. Seen by the player: the culled beetle leaves the map, and the region count the GPL 191-200 caps read drops with it (6 -> 5). DS52 (hostile, next to the box) is removed first so the talk is not interrupted by a fight.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [824, 3360],
+    "items": ["DI30106"],
+    "pre_globals": {"GF691": 1, "GN095": 255},
+    "globals": {"GF678": 1, "GF674": 1, "GF680": 1, "GF681": 1}
+  },
+  "watch": ["GN095", "GN058", "GN059", "GF316", "GF674", "PD1RG1E01", "GF676"],
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1030)", "timeout": 5000},
+    {"wait": 1000},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",6)", "label": "the init spawned six beetles (GN095 = 6)"},
+    {"expect": "InMyArea(\"DS150\")", "label": "the beetle DS150 stands before the climb"},
+    {"do": "ActionOverride(\"DS52\",DestroySelf())", "who": 0, "time": 500},
+    {"do": "MoveToPoint([824.3310])", "who": 1, "time": 300},
+    {"until": "Global(\"GN058\",\"GLOBAL\",1)", "timeout": 8000},
+    {"dialog": "S193DE8C"},
+    {"continue": true},
+    {"continue": true},
+    {"say": "Yes"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 3000},
+    {"expect": "Global(\"GF676\",\"GLOBAL\",1)", "label": "the climb took the cull path (GPL 193@0x06d4, GF676 set)"},
+    {"expect": "!InMyArea(\"DS150\")", "label": "the culled beetle DS150 left the map"},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",5)", "label": "the region's creature count dropped by the one culled standing beetle (6 -> 5)"}
+  ],
+  "base_fails": {
+    "the region's creature count dropped by the one culled standing beetle (6 -> 5)": "main skipped `gnum[95] -= gnum[62]` (a runtime gnum[95]): GN095 stayed 6 after the cull"
+  }
+}
