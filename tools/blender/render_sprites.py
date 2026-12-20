@@ -3,6 +3,7 @@
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
                    [--gear sword,axe,...|all|weapons|none] [--grime G (default 0.5, 0 = off)]
+                   [--light bg2|flat] [--key BEARING,ELEV] [--shadow 1|0]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
 insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
@@ -15,15 +16,18 @@ Each sequence is keyed on its own stretch of the timeline, and every sequence is
 directions with an orthographic camera and a transparent background:
   <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
   <out dir>/<seq>_d<dir>_<frame>_id.png  the role pass: each material flat in its clown-colour role's ID colour
+  <out dir>/<seq>_d<dir>_<frame>_sh.png  the shadow pass (body only): a white ground, the figure's cast shadow dark
   <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre), roles,
-                                       the gear rendered
+                                       the gear rendered, light rig, shadow, render seconds per pass
+Lighting (LIGHTS, --light bg2): a hard key from the left, a weak cool fill, a grazing rim from behind, dim ambient
+with EEVEE's ambient occlusion; --light flat is the earlier single sun.
   <out dir>/gear/<item>/...            the same per gear item (GEAR; --gear, default all): the item alone, the
                                        body a holdout in the lit pass, so the body is never baked with gear
 The camera looks from the south (screen down = world -Y), tilted --elev degrees below the horizon; --ppm is
 pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot;
 --stretch (default 1.1) narrows the image horizontally to ppm / stretch px/m, so figures read taller.
 """
-import json, math, os, sys
+import json, math, os, sys, time
 
 import bpy
 from mathutils import Matrix, Vector
@@ -117,6 +121,32 @@ DIRT = (0.09, 0.065, 0.045)
 # nothing is baked per frame (no flicker). Only brightness changes, never hue: sprite3d.clown keeps a role's
 # luminance and takes its hue from the CRE palette.
 PAINT = opt('--paint', '', str)
+
+# --light bg2 (default, sprite3d-light-shadow, 2026-12-20) | flat (the earlier rig: one sun at 3.5, world 0.6).
+# BG2's figures read by strong light and dark contrast, lit edges and a cast shadow, not by geometry. Suns, fixed
+# in screen space while the figure turns: (energy, colour, rotation XYZ degrees, casts shadows, angular size). A
+# sun at rotation (x, 0, z) shines along Rz(z) Rx(x) (0, 0, -1); the camera looks north (+Y).
+KEY_ROT = (40, -25, -35)        # from the upper left (front left, high), as DS1's boulders and statues are lit
+# --key BEARING,ELEV: the key's direction (sun_from). KEY_ROT, the flat rig's sun, is bearing 242 (front left),
+# 44 up: so close to the camera's side (180) that every face the camera sees is lit and the figure reads flat.
+# 280 (from the left, a little behind) keeps the light on the figure's upper left on screen and puts a shadow
+# side and a terminator down the figure (stand S, kiln 2: luminance std 30 flat, 38 at 242, 42 at 285)
+KEY = tuple(opt('--key', '280,40', str).split(','))
+LIGHTS = {
+    'sun': (5.0, (1.0, 0.95, 0.86), tuple(map(float, KEY)), True, 0.0),   # key: hard shadows on the figure
+    'fill': (0.4, (0.70, 0.80, 1.0), (135, 30), False, 0.0),     # weak cool fill from the front right
+    # rim from behind right, 15 degrees up: it grazes the silhouette's edges and leaves the tops to the key
+    'rim': (2.5, (1.0, 0.95, 0.86), (30, 15), False, 0.0),
+}
+WORLD_BG2 = 0.1                 # world (ambient) strength, was 0.6: the shadow side stays dark
+AO_DISTANCE = 0.3               # m, EEVEE horizon scan: ambient occlusion in folds, armpits, between the legs
+LIGHT = opt('--light', 'bg2', str)
+# --shadow 1 (default) | 0: render the shadow pass (<frame>_sh.png, the body pass only; frames.json "shadow").
+# The cast shadow falls along the key's bearing (to the right, a little north) from a sun raised to SHADOW_ELEV
+# degrees: the key itself (44 degrees up) casts a shadow longer than the figure (about 90 px), BG2's are compact,
+# about half the figure's height, and a long one leaves the frame
+SHADOW_ELEV = 62
+SHADOW = bool(opt('--shadow', 0 if LIGHT == 'flat' else 1, int))
 PAINT_VIEWS = json.load(open(os.path.join(PAINT, 'views.json'), encoding='utf-8')) if PAINT else None
 
 
@@ -1392,7 +1422,7 @@ def setup_scene():
     sc.world = world
     world.use_nodes = True
     world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.35, 0.33, 0.3, 1)
-    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6 if LIGHT == 'flat' else WORLD_BG2
 
     cam_data = bpy.data.cameras.new('cam')
     cam_data.type = 'ORTHO'
@@ -1408,11 +1438,45 @@ def setup_scene():
     cam.rotation_euler = (math.pi / 2 - e, 0, 0)
     sc.camera = cam
 
-    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
-    sun.data.energy = 3.5
-    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left, as DS1's boulders and statues
-    sc.collection.objects.link(sun)
+    if LIGHT == 'flat':         # the rig before sprite3d-light-shadow: one sun, a bright grey world
+        rig = {'sun': (3.5, (1, 1, 1), KEY_ROT, True, 0.0)}
+    else:
+        rig = LIGHTS
+        ee = sc.eevee
+        ee.use_raytracing = True            # horizon scan: ambient occlusion on the (dim) world light
+        ee.use_fast_gi = True
+        ee.fast_gi_distance = AO_DISTANCE
+    for name, (energy, colour, rot, shadow, angle) in rig.items():
+        light = bpy.data.objects.new(name, bpy.data.lights.new(name, 'SUN'))
+        light.data.energy, light.data.color, light.data.use_shadow = energy, colour, shadow
+        light.data.angle = math.radians(angle)
+        light.rotation_euler = tuple(math.radians(a) for a in rot) if len(rot) == 3 else sun_from(*rot)
+        sc.collection.objects.link(light)
     return sc, cam
+
+
+def sun_from(bearing, elev):
+    """A sun shining from compass bearing (degrees: 0 north = +Y, 90 east = +X, 180 south = the camera's side)
+    and elev degrees above the ground -> its rotation (a sun shines along its -Z)."""
+    b, e = math.radians(bearing), math.radians(elev)
+    towards = -Vector((math.sin(b) * math.cos(e), math.cos(b) * math.cos(e), math.sin(e)))
+    return towards.to_track_quat('-Z', 'Y').to_euler()
+
+
+def shadow_catcher(sc):
+    """A white ground plane at the feet for the shadow pass (<frame>_sh.png): only it is seen by the camera, lit
+    by the key alone, so its dark pixels are the figure's cast shadow (sprite3d.py bam: palette index 1)."""
+    bpy.ops.mesh.primitive_plane_add(size=8, location=(0, 0, 0))
+    plane = bpy.context.active_object
+    plane.name = 'shadow_catcher'
+    mat = bpy.data.materials.new('shadow_catcher')
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = (1, 1, 1, 1)
+    bsdf.inputs['Roughness'].default_value = 1.0
+    plane.data.materials.append(mat)
+    plane.hide_render = True
+    return plane
 
 
 def main():
@@ -1434,6 +1498,7 @@ def main():
     if GRIME > 0 or PAINT:
         grime_attrs(body, gear, rig if BODY == 'mpfb' else arm)
     start = animate(arm)
+    plane = shadow_catcher(sc) if SHADOW else None
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
     anchor = (round(feet.x * SIZE), round((1 - feet.y) * SIZE))
@@ -1451,20 +1516,43 @@ def main():
     passes = [(None, OUT)] + [(g, os.path.join(OUT, 'gear', g)) for g in gear]
     for _, out in passes:
         os.makedirs(out, exist_ok=True)
-    for engine, tag in ((lit, ''), ('BLENDER_WORKBENCH', '_id')):
+    # pass 3 (SHADOW, the body only): the shadow catcher alone seen by the camera, lit by the key alone, the body
+    # still casting shadows (visible_camera off)
+    tags = [(lit, ''), ('BLENDER_WORKBENCH', '_id')] + ([(lit, '_sh')] if SHADOW else [])
+    bg = sc.world.node_tree.nodes['Background'].inputs['Strength']
+    times = {}
+    for engine, tag in tags:
+        t0 = time.time()
         sc.render.engine = engine
-        if tag:
+        if tag == '_id':
             sh = sc.display.shading
             sh.light, sh.color_type = 'FLAT', 'MATERIAL'
             sh.show_object_outline = sh.show_cavity = sh.show_shadows = sh.show_specular_highlight = False
             sc.display.render_aa = 'OFF'
             sc.render.dither_intensity = 0.0
+        if tag == '_sh':
+            bg.default_value = 0.0
+            sc.eevee.use_raytracing = False
+            sc.eevee.taa_render_samples = 1
+            for o in sc.objects:
+                if o.type == 'LIGHT' and o.name != 'sun':
+                    o.hide_render = True
+            plane.hide_render = False
+            key = sc.objects['sun']
+            key.data.shadow_filter_radius = 0.0     # a hard outline, no filtered penumbra
+            d = key.matrix_world.to_3x3() @ Vector((0, 0, -1))      # the key's bearing, raised to SHADOW_ELEV
+            flat = Vector((d.x, d.y, 0)).normalized() * math.cos(math.radians(SHADOW_ELEV))
+            key.rotation_euler = (flat + Vector((0, 0, -math.sin(math.radians(SHADOW_ELEV))))).to_track_quat(
+                '-Z', 'Y').to_euler()
         for item, out in passes:
+            if tag == '_sh' and item:
+                continue
             for g, o in gear.items():
                 o.hide_render = g != item
             for o in body:
                 o.hide_render = bool(item and tag)
                 o.is_holdout = bool(item)
+                o.visible_camera = tag != '_sh'
             for seq, n in seqs.items():
                 for d in range(8):
                     facing.rotation_euler = (0, 0, math.radians(-45 * d))
@@ -1472,11 +1560,16 @@ def main():
                         sc.frame_set(start[seq] + k)
                         sc.render.filepath = os.path.join(out, f'{seq}_d{d}_{k:02d}{tag}.png')
                         bpy.ops.render.render(write_still=True)
+        times[tag or '_lit'] = round(time.time() - t0, 1)
+    info['shadow'] = SHADOW
+    info['light'] = LIGHT
+    nframes = sum(info['seqs'].values()) * 8
+    info['render_s'] = {**times, 'per_body_frame': round(sum(times.values()) / (nframes * len(passes)), 3)}
     for item, out in passes:
         with open(os.path.join(out, 'frames.json'), 'w', encoding='utf-8') as f:
-            json.dump({**info, 'gear': [] if item else info['gear']}, f, indent=1)
-    print('RENDERED', sum(info['seqs'].values()) * 8 * len(passes), 'frames (+ role pass) to', OUT,
-          'engine', lit, 'anchor', anchor, 'gear', ' '.join(gear) or 'none')
+            json.dump({**info, 'gear': [] if item else info['gear'], 'shadow': SHADOW and not item}, f, indent=1)
+    print('RENDERED', nframes * len(passes), 'frames (+ role pass' + (', shadow pass' if SHADOW else '') + ') to',
+          OUT, 'engine', lit, 'light', LIGHT, 'anchor', anchor, 'gear', ' '.join(gear) or 'none', 'seconds', times)
 
 
 if __name__ == '__main__':      # clip_trial.py imports the figure, camera and scene from here
