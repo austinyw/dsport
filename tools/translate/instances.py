@@ -413,14 +413,64 @@ def ordered_oids(text):
             if (f := FIRST_ARG.match(s)) and f.group(1).strip() != 'SetScriptName('}
 
 
-def local_counts(text, counts, placed):
+TRIGGER_OBJ = re.compile(r'"DS(\d+)"')
+
+
+def trigger_oids(text):
+    """Objects a trigger (IF ... THEN) of BAF `text` names ("DS<oid>")."""
+    out, cond = set(), False
+    for line in text.split('\n'):
+        s = line.strip()
+        if s == 'IF':
+            cond = True
+        elif s == 'THEN':
+            cond = False
+        elif cond:
+            out.update(int(o) for o in TRIGGER_OBJ.findall(s))
+    return out
+
+
+def tested_oids(src, areas):
+    """{area: objects a trigger names in the area's own or region scripts or in any other script (creature
+    scripts run in every area)}. A renamed copy is out of reach of such a trigger: DS's InMyArea(obj) or
+    StateCheck(obj, dead) looks at every object of that name, GemRB's at the one actor named DS<oid>, so
+    renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the first death."""
+    per_area, other = collections.defaultdict(set), set()
+    for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
+        stem = os.path.splitext(os.path.basename(p))[0].upper()
+        with open(p, encoding='utf-8') as f:
+            oids = trigger_oids(f.read())
+        area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
+        (per_area[area] if area else other).update(oids)
+    return {a: frozenset(per_area[a] | other) for a in areas}
+
+
+def _ordered_after(acts, oid):
+    """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
+    first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
+    return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid and f.group(1).strip() != 'SetScriptName('
+               for s in acts[first + 1:])
+
+
+def renamed_oids(text, tested=frozenset()):
+    """Objects whose created copies BAF `text` renames: created more than once in one action list, and ordered
+    after the creates in that list (D2RG43's elementals) or, if no trigger tests the object (`tested`), in any
+    list of the script (D2RG33's camp slavers 205, created in one block and ordered to attack in others)."""
+    anywhere, out = ordered_oids(text) - tested, set()
+    for acts in _baf_lists(text):
+        n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
+        out |= {oid for oid, c in n.items() if c > 1 and (oid in anywhere or _ordered_after(acts, oid))}
+    return out
+
+
+def local_counts(text, counts, placed, tested=frozenset()):
     """The instance counts for an area's script (placed: that area's placements): an object the script creates
     has the area's placements plus its renamed copies, not the game-wide count, so its orders name only actors
     that exist there. D2RG33's camp creates one slaver 201 and three 205; the game-wide counts (2 and 3, from
     other areas) made orders to DS201_2, which D2RG33 never has (task ds2-rg33-camp-copy-orders)."""
-    made, ordered, out = created_copies(text), ordered_oids(text), dict(counts)
+    made, renamed, out = created_copies(text), renamed_oids(text, tested), dict(counts)
     for oid, c in made.items():
-        n = placed.get(oid, 0) + (c if c > 1 and oid in ordered else 0)
+        n = placed.get(oid, 0) + (c if oid in renamed else 0)
         if n > 1:
             out[oid] = n
         else:
@@ -428,21 +478,21 @@ def local_counts(text, counts, placed):
     return out
 
 
-def name_created_copies(text, counts, kind, placed=None):
+def name_created_copies(text, counts, kind, placed=None, tested=frozenset()):
     """An action list that creates the same CRE more than once (D2RG43's init: three D1C00428) gets one script
     name per copy, as placements do: every created copy is named DS<oid> by its CRE, and GemRB's object lookup
     by name reaches one actor only, so the original's one order to all of object 428 reached one copy. Right
     after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
     area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
-    copy). The instance expansion then repeats each order for all names, with `counts` from local_counts. Only
-    an oid the script orders somewhere (in this list or another: D2RG33's camp is created in one block and
-    ordered to attack in others) is renamed; renamed copies' deaths are forwarded (forward_copy_deaths).
+    copy). The instance expansion then repeats each order for all names, with `counts` from local_counts. Which
+    oids are renamed: renamed_oids (ordered after the creates in the list, or anywhere in the script when no
+    trigger tests the object); renamed copies' deaths are forwarded (forward_copy_deaths).
     Creates inside an ActionOverride run on another queue, after the list, and are left alone (tasks
     ds2-createcreature-copy-names, ds2-rg33-camp-copy-orders)."""
     if kind != 'baf' or placed is None or 'CreateCreature' not in text:
         # a dialog's area (its placements) is unknown: a name could clash with a placed copy
         return text
-    ordered = ordered_oids(text)
+    ordered = renamed_oids(text, tested)     # a trigger on the object would see only the first copy
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
         s = line.strip()
@@ -505,9 +555,9 @@ def script_area(stem, areas):
     return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
 
 
-def expand_text(text, counts, kind, stem='', placed=None):
-    here = local_counts(text, counts, placed) if kind == 'baf' and placed is not None else counts
-    text = name_created_copies(text, here, kind, placed)
+def expand_text(text, counts, kind, stem='', placed=None, tested=frozenset()):
+    here = local_counts(text, counts, placed, tested) if kind == 'baf' and placed is not None else counts
+    text = name_created_copies(text, here, kind, placed, tested)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(text, counts, stem) if kind == 'baf' else text
 
@@ -545,14 +595,15 @@ def _expand_text(text, counts, kind, stem):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
-    paths, counts, kind, areas = args
+    paths, counts, kind, areas, tested = args
     added = 0
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
         n = expand_text(t, counts, kind, stem=stem,
-                        placed=script_area(stem, areas) if kind == 'baf' else None)
+                        placed=script_area(stem, areas) if kind == 'baf' else None,
+                        tested=script_area(stem, tested) or frozenset())
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -568,13 +619,14 @@ def expand_sources(src, counts, pool=None, areas=None):
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
         areas = area_placements(src)
+    tested = tested_oids(src, areas)
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind, areas))
+            added += _expand_chunk((paths, counts, kind, areas, tested))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas, tested) for i in range(0, len(paths), step)]
             added += sum(pool.map(_expand_chunk, chunks))
     return added + forward_copy_deaths(src, areas)
 
