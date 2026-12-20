@@ -729,7 +729,9 @@ _build_cmd = stageseed.build_cmd
 def _build_exit_why(game, rc):
     """The gate's line for a failed build: its exit code, and what a code with no Python error above it means."""
     why = f'GATE {game}: build exited {rc}'
-    if rc == 1:      # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
+    if rc == diskspace.REFUSED:    # gate-disk-refusal-message: diskspace.refuse, not a kill
+        why += ': refused: not enough disk space (see the free/needed line above)'
+    elif rc == 1:    # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
         why += ('; no Python error above it means the build was killed from outside (taskkill /F or Popen.kill; '
                 'gate-build-silent-exit: another session took this gate for its own)')
     elif rc in (0xFFFFFFFF, -1):   # Stop-Process (Process.Kill: TerminateProcess(h, -1)), measured 2026-12-19
@@ -739,6 +741,11 @@ def _build_exit_why(game, rc):
     elif rc & 0xC0000000 == 0xC0000000:
         why += f' (0x{rc & 0xFFFFFFFF:08X}: a native crash or the system ended it)'
     return why
+
+
+def _build_failed(game, rc):
+    """The gate's `failed:` entry for a build: names a disk refusal, so summary.log's tail says disk, not killed."""
+    return f'{game} build' + (' (refused: no disk space)' if rc == diskspace.REFUSED else '')
 
 
 def remove_worktree(c):
@@ -906,7 +913,7 @@ def gate(args):
                                 *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=gate_env)
             if r.returncode:
                 print(_build_exit_why(g, r.returncode), flush=True)
-                failed.append(f'{g} build')
+                failed.append(_build_failed(g, r.returncode))
                 continue
         if g not in gated:
             continue
@@ -921,7 +928,7 @@ def gate(args):
                                      '--full'], cwd=paths.CHECKOUT, env=gate_env).returncode
                 if rc:
                     print(_build_exit_why(g, rc), flush=True)
-                    failed.append(f'{g} build')
+                    failed.append(_build_failed(g, rc))
                     continue
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
                 if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
@@ -1214,10 +1221,10 @@ def suspend_checks():
         def run(*a):
             buf = io.StringIO()
             try:
-                with contextlib.redirect_stdout(buf):
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
                     start(list(a))
             except SystemExit as e:
-                return f'EXIT {e.code}'
+                return f'EXIT {e}'      # a diskspace refusal's code is REFUSED, its str() the text
             return buf.getvalue()
 
         env = {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1', 'CLAUDE_HEADLESS_WORKER': '',
@@ -1751,6 +1758,14 @@ def selftest():
         with patch.dict(os.environ, {}, clear=True):
             if agent({'--agent': 'codex'}) in (None, reserved):
                 fails.append('Codex exclusion for ' + reserved)
+
+    for name, rc, has in (('disk refusal named', diskspace.REFUSED, 'not enough disk space'),
+                          ('rc 1 still reads as a kill', 1, 'killed from outside')):
+        line = _build_exit_why('ds2', rc) + ' ' + _build_failed('ds2', rc)
+        good = has in line and ('disk' in line) == (rc == diskspace.REFUSED)
+        if not good:
+            fails.append(name)
+        print(('ok   ' if good else 'FAIL ') + f'{name}: {line}')
 
     def expect(name, text, ok, has=''):
         p = task_state_problem(text, 't')
