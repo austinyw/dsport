@@ -4,6 +4,7 @@
   "start": {"area": "D1RG1D", "pos": [2620, 2388], "pre_globals": {"DS_AREA": 1029}},
   "timeout": 120,
   "steps": [
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: this scenario drives the party itself (DPLAYER3 makes an idle PC attack the nearest enemy, ds1-arena-combat-stalls)"},
     {"wait": 1000},
     {"expect": "!Exists(\"DS83\")", "label": "no Gladiator DS83 in the area yet"},
     {"expect": "!Exists(\"DS215\")", "label": "no Thrikreen DS215 in the area yet"},
