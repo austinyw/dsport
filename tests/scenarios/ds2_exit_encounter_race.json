@@ -1,6 +1,6 @@
 {
   "name": "ds2_exit_encounter_race",
-  "about": "DS2 D2RG01 exit vs NOORDERS encounter race (task ds2-exit-encounter-race): same Exit0 click and Yes reply as ds2_exit_d2rg01, but WITHOUT pinning PN3508_1 = 9 so object 3508's NOORDERS encounter loop (GPL 45@0x0a46, S045D078) is active. Verifies that clicking Exit0 and answering Yes travels to D2RG32 with gflag[83] and gnum[22]=256 instead of having S045D078 drop S0304D5A's Yes actions.",
+  "about": "DS2 D2RG01 exit vs NOORDERS encounter race (task ds2-exit-encounter-race): same Exit0 click and Yes reply as ds2_exit_d2rg01, but WITHOUT pinning PN3508_1 = 9 so object 3508's NOORDERS encounter loop (GPL 45@0x0a46, S045D078) is active. Verifies that clicking Exit0 and answering Yes travels to D2RG32 with gflag[83] and gnum[22]=256 instead of having S045D078 drop S0304D5A's Yes actions. The dialog step waits 40 s, not the default 10 (task ds2-exit-encounter-race-flaky): D2RG010E queues the prompt on Player1 behind MoveToObjectFollow to the region, and in about half the runs (those where the loop has spawned its creature pair, e.g. D1C00133/134 beside Exit0) that walk stalls and the prompt opens 10-13 s after the click instead of 2 s.",
   "game": "ds2",
   "start": {
     "area": "D2RG01",
@@ -15,7 +15,7 @@
     {"wait": 1000},
     {"key": "v", "time": 600},
     {"click": [6094, 4224]},
-    {"dialog": "S0304D5A"},
+    {"dialog": "S0304D5A", "timeout": 40000},
     {"say": "Yes"},
     {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
     {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "Exit0 takes the party to D2RG32 even with NOORDERS loop active"},

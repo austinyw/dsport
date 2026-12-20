@@ -159,10 +159,15 @@ def template_oids(g, ft):
     return out
 
 
+_TABLES = {}    # (game, id of the GPL data) -> tables(): a pure function of the game data, so dialog jobs
+                # (driver._RecordCtx, which allows no new Ctx fields) read it too
+
+
 def encounter_tables(ctx):
-    if not hasattr(ctx, 'encounter_tables'):
-        ctx.encounter_tables = tables(ctx.g, ctx.ft) if C.GAME == 'ds1' else {}
-    return ctx.encounter_tables
+    key = (C.GAME, id(ctx.g))
+    if key not in _TABLES:
+        _TABLES[key] = tables(ctx.g, ctx.ft) if C.GAME == 'ds1' else {}
+    return _TABLES[key]
 
 
 def register(ctx, regions):
@@ -178,6 +183,55 @@ def register(ctx, regions):
             ctx.templates.add(oid)
             ctx.creature(oid)
             out[oid] = ctx.entity_handler('L', oid, SIGHT[0], SIGHT[1], RANGE, 'CREATE_INLOS_TRIGGER')
+    return out
+
+
+# GPL 99 (on leaving a region with gflag[189] set) TELEPORTs every encounter monster of the region to storage.
+# A GemRB name reaches one of the copies the area blocks spawn (they all share DS<oid>), and a map without the
+# party runs no scripts (Map::UpdateScripts), so the copies clear themselves on re-entry: the cleanup sets
+# DS_ENCL<rr>; the region's area script, first thing on re-entry, flips the region's generation DS_ENCV<rr>
+# (0/1); every copy notes the generation it was born in (its LOCALS DS_ENCV = generation + 1) and destroys
+# itself once the region's generation differs. One flip per visit at most, so two generations are enough.
+STAMP = 'DS_ENCV'
+
+
+def _gen_vars(rid):
+    return f'DS_ENCL{rid:02X}', f'DS_ENCV{rid:02X}'
+
+
+def cleanup_actions(ctx, env, chunk, oid):
+    """TELEPORT(name(-oid), 255) in GPL 99: with the region's first table monster (one per cleanup; GPL 99
+    stores all of them), mark the region left with an encounter out (DS_ENCL<rr> = 1)."""
+    if C.GAME != 'ds1' or chunk != 99 or oid is None:
+        return []
+    rid = C.static(('var', 'gname', C.REG_REGION), env, chunk)
+    mons = encounter_tables(ctx).get(rid, ((),))[0] if isinstance(rid, int) else ()
+    if not mons or oid != mons[0] or rid not in ctx.areas:
+        return []
+    return [f'SetGlobal("{_gen_vars(rid)[0]}","GLOBAL",1)']
+
+
+def copy_blocks(ctx, oid, regions):
+    """Blocks of template oid's CRE script (shared by every copy): note the generation of birth, then destroy
+    itself after the region's generation flipped (see STAMP)."""
+    out = ''
+    for rid in sorted(regions):
+        mons = encounter_tables(ctx).get(rid, ((),))[0]
+        if rid not in ctx.areas or not (oid in mons or (oid == ESCORT and set(mons) & set(ESCORTED))):
+            continue
+        here = f'AreaCheck("{ctx.region_area(rid)}")'
+        left, v = _gen_vars(rid)
+        out += f'\n// GPL 99 removes the encounter copies of region {rid} on leaving it (encounters.py)\n'
+        # the region still marked left (the area script's flip is queued, so on re-entry the copies run a pass
+        # before it lands): only old copies see this; going now keeps a copy from opening a dialog first,
+        # which freezes its script (ds1_encounter_cleanup failed so)
+        out += f'IF\n  {here}\n  Global("{left}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    DestroySelf()\nEND\n'
+        for gen in (0, 1):
+            out += (f'IF\n  {here}\n  Global("{STAMP}","LOCALS",0)\n  Global("{v}","GLOBAL",{gen})\nTHEN\n'
+                    f'  RESPONSE #100\n    SetGlobal("{STAMP}","LOCALS",{gen + 1})\n    Continue()\nEND\n')
+        for gen in (0, 1):
+            out += (f'IF\n  {here}\n  Global("{STAMP}","LOCALS",{gen + 1})\n  !Global("{v}","GLOBAL",{gen})\n'
+                    f'THEN\n  RESPONSE #100\n    DestroySelf()\nEND\n')
     return out
 
 
@@ -207,6 +261,10 @@ def area_blocks(ctx, rid, handlers):
     gf138 = C.var_name('gflag', GF_CHANCE, None)
     out = (f'\n// GPL 98: region-entry random encounter of region {rid} (tools/translate/encounters.py); '
            f'{P} {"/".join(str(m) for m in mons)}\n')
+    left, gen = _gen_vars(rid)
+    for v in (0, 1):
+        out += _block([g(left, 1), g(gen, v)], [(100, [s(left, 0), s(gen, 1 - v)])],
+                      f'left with an encounter out (GPL 99): a new generation, the old copies destroy themselves')
     chances = sorted(v for v in C.VAR_VALUES.get(C.var_key(('var', 'gnum', 77), None), range(10, 101, 5))
                      if isinstance(v, int) and 0 < v < 100)
     done = s(C.var_name('gflag', GF_DONE, None), 1)
