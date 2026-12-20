@@ -21,3 +21,4 @@
 414 ApplySpell(S:RES*,O:Target*)
 288 SetName(I:STRREF*)
 415 SetRegularNameStrRef(O:Object*,I:STRREF*)
+248 SetTokenObject(S:Token*,O:Object*)
