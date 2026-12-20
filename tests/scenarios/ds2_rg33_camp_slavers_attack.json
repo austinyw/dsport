@@ -5,8 +5,7 @@
   "base_fails": {
     "the camp's three slavers 205 each carry their own name (DS205, DS205_2, DS205_3)": "main never renames the camp's created copies: all three are DS205",
     "Global(\"DTSL2\",\"GLOBAL\",1)": "the until waits for all three probes; on main no DS205_2/_3 exists and the DS205 the probe finds stays at the camp",
-    "the second slaver 205 (DS205_2) charges the party (attacks or reaches a party member)": "no actor is named DS205_2 on main",
-    "the third slaver 205 (DS205_3) charges the party (attacks or reaches a party member)": "no actor is named DS205_3 on main",
+    "each of the camp's three slavers 205 (DS205, DS205_2, DS205_3) charges the party": "no actor is named DS205_2 or DS205_3 on main, so DTSL3 and DTSL4 stay 0 (whether the one ordered DS205 reaches the party first varies on main, so it is not a line of its own)",
     "every attack order of the camp finds its slaver (before: ActionOverride failed ... DS201_2, DS205_2, DS205_3)": "main's orders to DS201_2, DS205_2 and DS205_3 fail: ActionOverride failed"
   },
   "baf": {"DTSLAV": "tests/baf/dtslaver.baf"},
@@ -31,9 +30,7 @@
     {"until": "Allegiance(\"DS201\",ENEMY)", "timeout": 30000},
     {"expect": "Allegiance(\"DS201\",ENEMY)", "label": "the slaver DS201 (Draxan) turns hostile; his attack order finds him, but on the way he fights a VA Member who strikes him, so his attack on the party is not tested"},
     {"until": ["Global(\"DTSL2\",\"GLOBAL\",1)", "Global(\"DTSL3\",\"GLOBAL\",1)", "Global(\"DTSL4\",\"GLOBAL\",1)"], "timeout": 150000},
-    {"expect": "Global(\"DTSL2\",\"GLOBAL\",1)", "label": "the first slaver 205 (DS205) charges the party (attacks or reaches a party member)"},
-    {"expect": "Global(\"DTSL3\",\"GLOBAL\",1)", "label": "the second slaver 205 (DS205_2) charges the party (attacks or reaches a party member)"},
-    {"expect": "Global(\"DTSL4\",\"GLOBAL\",1)", "label": "the third slaver 205 (DS205_3) charges the party (attacks or reaches a party member)"},
+    {"expect": ["Global(\"DTSL2\",\"GLOBAL\",1)", "Global(\"DTSL3\",\"GLOBAL\",1)", "Global(\"DTSL4\",\"GLOBAL\",1)"], "label": "each of the camp's three slavers 205 (DS205, DS205_2, DS205_3) charges the party (attacks or reaches a party member)"},
     {"no_log": "ActionOverride failed", "label": "every attack order of the camp finds its slaver (before: ActionOverride failed ... DS201_2, DS205_2, DS205_3)"}
   ]
 }
