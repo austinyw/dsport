@@ -1206,7 +1206,11 @@ def gate_work(wid, slug, wt):
                 _procs.discard(p)
     mins = (time.time() - t0) / 60
     if p.returncode == 0 and not why:
-        log(f'w{wid} GATE-PASSED {slug} {mins:.1f} min  ({out})')
+        # gate-excuse-main-failures: failures main's baseline also fails are a pass (no rerun, no refusal); say which
+        with open(out, encoding='utf-8', errors='replace') as f:
+            excused = sorted({m.group(1) for m in re.finditer(r'MAIN-FAIL (\S+?):', f.read())})
+        log(f'w{wid} GATE-PASSED {slug} {mins:.1f} min'
+            + (f' (MAIN-FAIL, main\'s own: {", ".join(excused)})' if excused else '') + f'  ({out})')
         return ''
     if os.path.exists(STOP) and not why:        # Ctrl+C or the stop file took its children first
         log(f'w{wid} GATE-STOPPED {slug}: stop requested  ({out})')
@@ -2329,6 +2333,9 @@ def selftest_gate():
                 return gate_work(1, 't', tmp)
         assert go("assert sys.argv[1:] == ['gate', 't', '--missing']") == '' and 'GATE-PASSED t' in logs[-1], logs
         assert go("assert sys.argv[1:] == ['gate', 't', '--build']") == '', logs     # forked before --missing
+        # gate-excuse-main-failures: only MAIN-FAIL failures: session.py gate exits 0, a pass naming them
+        assert go("print('GATE ds1: MAIN-FAIL sc_m: main fails it too'); print('GATE t: passed for ds1')") == '' \
+            and 'GATE-PASSED t' in logs[-1] and 'MAIN-FAIL' in logs[-1] and 'sc_m' in logs[-1], logs
         why = go("print('x' * 5000); sys.exit('GATE t: failed: ds1')")
         assert 'exit 1' in why and why.endswith('GATE t: failed: ds1') and len(why) < GATE_TAIL + 400, why
         t0 = time.time()
