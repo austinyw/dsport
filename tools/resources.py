@@ -199,9 +199,14 @@ def usage():
     import buildslots
     opened = pools()
     free, avail = free_commit_gb(), available_gb(opened)
-    out = [f'sessions {buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS)} of {paths.SESSION_SLOTS}, '
+    import worker_scaler
+    cap, scale = worker_scaler.session_slots(), worker_scaler.read()
+    out = [f'sessions {buildlock.slots_held(paths.SESSION_SLOTS_DIR, cap)} of {cap}, '
            f'build pools {buildslots.busy() or 0} of {buildslots.SLOTS}, '
            f'GemRB {buildlock.slots_held(paths.GEMRB_SLOTS_DIR, paths.GEMRB_SLOTS)} of {paths.GEMRB_SLOTS}']
+    if scale:
+        out.append(f'scale    {", ".join(f"{b} {n}" for b, n in scale["workers"].items())} workers, session cap '
+                   f'{scale["session_slots"]}, capacity {scale["capacity"]} slots (worker_scaler, {scale["at"][11:16]})')
     if free is not None:
         out.append(f'commit   {free:.1f} GB free, {avail:.1f} GB after what open pools still reserve')
     out += [f'pool     {p["what"]} in {p["tree"]} (pid {p["pid"]}): {p["workers"]} workers, {p["growth"]:.1f} GB to come'

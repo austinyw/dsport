@@ -1,0 +1,18 @@
+{
+  "name": "guard_1357_hidden_party",
+  "about": "Task ds2-rg33-resume-9-unreachable, verifier fail 1. DS1 GPL 14's NOORDERS handler 2 of guard 1357 (D1RG1D, registered by dialog S01443D1 'Hurry! Hide in here.', which sets TN1357 = 2) counts the party (lnum[1]) and the members at x > 87 (lnum[0]) in a GETPARTY loop at 0x054c, then catches the party only when all of them are there (0x02cb `lnum[1] == lnum[0]`: narrator D1NAR000 and dialog S014CE13 'Guards! Guards! I caught them!'). The counting loop's test is TODO, so both counters stay 0. A first version of core._vars_cmp turned the test into GlobalsEqual(\"L014N01\",\"L014N00\"), always true: the guard caught the party wherever it hid. Variables written by TODO code are now not compared (bafbuild.InitBuilder.taint), so the test stays TODO and the hidden party is not caught. The handler still runs: it sets L014N02 = 9999 before the loop.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [2620, 2388],
+    "pre_globals": {"DS_AREA": 1029, "TN1357": 2}
+  },
+  "timeout": 90,
+  "covers_existing": "main skips this body too (the two-variable test is TODO there); the scenario guards against the regression verifier fail 1 found on this branch, where the guard always caught the party",
+  "steps": [
+    {"wait": 5000},
+    {"expect": "Global(\"L014N02\",\"GLOBAL\",9999)", "label": "guard 1357's NOORDERS handler 2 ran"},
+    {"expect": "Global(\"PN1357_2\",\"GLOBAL\",0)", "label": "the handler finished"},
+    {"expect": "!Exists(\"DSNAR000\")", "label": "no narrator: the guard did not catch the hidden party"},
+    {"expect": "Global(\"GF061\",\"GLOBAL\",0)", "label": "the caught flag (gflag[61]) is not set"}
+  ]
+}

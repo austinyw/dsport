@@ -42,10 +42,10 @@
     {"do": "MoveViewObject(Player4,0)", "who": 0, "time": 1000},
     {"shot": "fight_p4"},
     {"expect": "Allegiance(\"DS296\",255)", "label": "stage 2's dialog ran to its end: Celgor turned on the party"},
-    {"expect": ["AreaCheckObject(\"D1RG2A\",Player1)", "IsActive(Player1)", "!StateCheck(Player1,STATE_INVISIBLE)", "!StateCheck(Player1,STATE_DEAD)", "Global(\"DSPEN1\",\"GLOBAL\",0)"], "label": "Player1 is in the arena, active, visible and alive"},
-    {"expect": ["AreaCheckObject(\"D1RG2A\",Player2)", "IsActive(Player2)", "!StateCheck(Player2,STATE_INVISIBLE)", "!StateCheck(Player2,STATE_DEAD)", "Global(\"DSPEN2\",\"GLOBAL\",0)"], "label": "Player2 is in the arena, active, visible and alive"},
-    {"expect": ["AreaCheckObject(\"D1RG2A\",Player3)", "IsActive(Player3)", "!StateCheck(Player3,STATE_INVISIBLE)", "!StateCheck(Player3,STATE_DEAD)", "Global(\"DSPEN3\",\"GLOBAL\",0)"], "label": "Player3 is in the arena, active, visible and alive"},
-    {"expect": ["AreaCheckObject(\"D1RG2A\",Player4)", "IsActive(Player4)", "!StateCheck(Player4,STATE_INVISIBLE)", "!StateCheck(Player4,STATE_DEAD)", "Global(\"DSPEN4\",\"GLOBAL\",0)"], "label": "Player4 is in the arena, active, visible and alive"},
+    {"expect": ["AreaCheckObject(\"D1RG2A\",Player1)", "IsActive(Player1)", "!StateCheck(Player1,16)", "!StateCheck(Player1,2048)", "Global(\"DSPEN1\",\"GLOBAL\",0)"], "label": "Player1 is in the arena, active, visible and alive"},
+    {"expect": ["AreaCheckObject(\"D1RG2A\",Player2)", "IsActive(Player2)", "!StateCheck(Player2,16)", "!StateCheck(Player2,2048)", "Global(\"DSPEN2\",\"GLOBAL\",0)"], "label": "Player2 is in the arena, active, visible and alive"},
+    {"expect": ["AreaCheckObject(\"D1RG2A\",Player3)", "IsActive(Player3)", "!StateCheck(Player3,16)", "!StateCheck(Player3,2048)", "Global(\"DSPEN3\",\"GLOBAL\",0)"], "label": "Player3 is in the arena, active, visible and alive"},
+    {"expect": ["AreaCheckObject(\"D1RG2A\",Player4)", "IsActive(Player4)", "!StateCheck(Player4,16)", "!StateCheck(Player4,2048)", "Global(\"DSPEN4\",\"GLOBAL\",0)"], "label": "Player4 is in the arena, active, visible and alive"},
     {"py": "GemRB.GameSelectPC(0, 0, 1)\nfor i in range(1, 5):\n\tGemRB.GameSelectPC(i, 1)\nbad = [i for i in range(1, 5) if not GemRB.GameIsPCSelected(i)]\nassert not bad, 'Player%s cannot be selected' % bad", "time": 300, "label": "every member can be selected"}
   ]
 }

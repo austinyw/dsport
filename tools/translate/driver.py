@@ -57,6 +57,9 @@ class Ctx:
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
+        if C.GAME == 'ds1':                                     # and GPL 98's random encounter monsters
+            from translate import encounters as E
+            self.templates |= E.template_oids(gpldata, self.ft)
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)

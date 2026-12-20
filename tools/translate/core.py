@@ -658,6 +658,9 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
+        v = static(e[1], env, chunk)
+        return UNKNOWN if v is UNKNOWN else int(not v)
     return UNKNOWN
 
 
@@ -2412,8 +2415,9 @@ NOOP_ROUTINES = set()
 # per-region table, counts and spawn cells with RANDs and CLONEs NUMTONAME(lnum[1]) in a retry WHILE. Forked
 # statically it never reaches a CLONE (the monster is a runtime value), yet grew the region BAFs 6.7 -> 10.2 MB,
 # spread the MAS inits over ~1,000 more ticks of resume units and set gflag[189] (monsters about) with none
-# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0)
-# until a compact runtime form exists ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
+# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0);
+# at the tail the walk leaves the chance in DS_ENCP and the area blocks of encounters.py roll and spawn at
+# runtime ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
 CALL_ENTRY = {('ds1', 98, 0x0001): 0x0280}
 
 
@@ -2538,6 +2542,8 @@ def formula(e, env, chunk):
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
     t = e[0]
+    if t == 'toggle':
+        return simplify(('not', formula(e[1], env, chunk)))
     if t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
@@ -2640,6 +2646,12 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
+            # DS2 GPL183 resets both counters to 164/175 before calling GPL27.
+            # Only its increment reaches this test between resets. Other scripts
+            # can have missing TODO writers, so don't generalize to arbitrary pairs.
+            if (GAME == 'ds2' and env.get('_camp_init') and chunk == 27 and op == '>'
+                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
+                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
@@ -2733,9 +2745,23 @@ def orders_formula(ins, op, c, env, chunk):
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set
 # together at startup), 2 CD audio only, 0 none. The port ships the SPCH lines (build_ds2.speech_lines): 1.
 DS2_CD_SPEECH = 1
+def string_compare_formula(ins, env, chunk):
+    """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
+    known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
+    called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
+    untranslatable (the exe's case rule is not traced)."""
+    a, b = (static(x, env, chunk) for x in ins.args[:2])
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b:
+            return ('const', True)
+        if a.lower() != b.lower():
+            return ('const', False)
+    raise Untranslatable('condition on command STRING_COMPARE')
+
+
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
-              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula}
+              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula, 'STRING_COMPARE': string_compare_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
