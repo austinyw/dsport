@@ -19,6 +19,7 @@ import re
 DELIMS = ('~', '"', '%')
 _INSTANT = re.compile(
     r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
+    r'SetTokenObject\("[^"]+",Player\d\)|'
     r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\))'
 )
 _PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
