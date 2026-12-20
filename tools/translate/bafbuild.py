@@ -536,13 +536,15 @@ class InitBuilder:
         if not hasattr(c, 'script_dialogs'):
             return None
         return (dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
-                {k: set(v) for k, v in c.dialog_hosts.items()})
+                {k: set(v) for k, v in c.dialog_hosts.items()},
+                {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()})
 
     def ctx_restore(self, snap):
         if snap is not None:
             c = self.ctx
             c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
             c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
+            c.dialog_jobs = {k: (n, set(s)) for k, (n, s) in snap[4].items()}
 
     @staticmethod
     def pick_join(visits, below, skip):
@@ -2242,6 +2244,44 @@ def click_usewith_fallback(oid):
     return '\n'.join(lines)
 
 
+DOOR_HIDDEN = 0x2000                           # ARE door flag: never hit-tested (scenery doors, cell doors)
+
+
+def door_leaf_hosts(ctx, clicks):
+    """{(rid, oid): (ARE door dict, host leaf oid)} for clickable objects that are leaves of a visible ARE door and lie under it.
+    GemRB gives a click over a door to the door and never looks for an info point beneath it (GameControl
+    "ignore infopoints and containers beneath doors"), so such a leaf's USE/LOOK handler runs from the door's
+    own script instead. A door has one script: the lowest leaf with a handler hosts it; in DS1
+    both leaves of each such door run the same GPL handler (GPL 51@0x0001 for 2081/2082, 47@0x06dc for
+    2121/2122)."""
+    out = {}
+    for rid, oid in clicks:
+        ref = ctx.door(oid)
+        a = ctx.areas.get(rid)
+        if ref is None or a is None or ref.region != rid:
+            continue
+        door = next((d for d in a.doors if d['name'] == ref.name), None)
+        boxes = object_boxes(a, ctx.scale, oid)
+        if door is None or door.get('flags', 0) & DOOR_HIDDEN or not boxes:
+            continue
+        x0, y0 = (min(p[i] for p in door['open'] + door['closed']) for i in (0, 1))
+        x1, y1 = (max(p[i] for p in door['open'] + door['closed']) for i in (0, 1))
+        cen = [(sum(p[0] for p in b) / len(b), sum(p[1] for p in b) / len(b)) for b in boxes]
+        if all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in cen):
+            out[(rid, oid)] = door
+    host = {}
+    for (rid, oid), door in out.items():
+        host[id(door)] = min(oid, host.get(id(door), oid))
+    return {k: (door, host[id(door)]) for k, door in out.items()}
+
+
+def door_click_text(text):
+    """An info-point USE/LOOK script turned into an ARE door script: the click arrival (CLICK_ARRIVE) becomes
+    the door's own Clicked([ANYONE]) (GameControl::HandleDoor adds it on every click on the door)."""
+    arrive = ''.join(f'  {c}\n' for c in CLICK_ARRIVE)
+    return text.replace(arrive, '  Clicked([ANYONE])\n')
+
+
 def uw_var(oid):
     """USEWITH request: the item reply chosen in an item dialog (handler number; -1 = the normal click)."""
     return f'UW{oid}'
@@ -3310,6 +3350,7 @@ def translate_inits(ctx, regions, src_dir):
                     blocks[('click', (rid, oid))] = [(0, rest_ring_block(ctx, oid))]
     out = {}
     written = set(ctx.dialogs)
+    leaf_doors = door_leaf_hosts(ctx, [k for host, k in blocks if host == 'click'])
     for (host, k), bl in blocks.items():
         if not bl:
             continue
@@ -3324,6 +3365,16 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas[rid]
             n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
             name = f'{a.name}{n:02X}'
+            if k in leaf_doors:                 # a leaf of a clickable ARE door: GemRB gives the door the click
+                door, host_oid = leaf_doors[k]
+                if host_oid == oid:
+                    door['script'] = name
+                    _write(bdir, name, f'// {name}: USE/LOOK of door leaf {oid} (script of ARE door {door["name"]}; '
+                           f'T<kind>{oid} = handler)\n' + door_click_text(text))
+                else:
+                    _write(bdir, name, f'// {name}: USE/LOOK of door leaf {oid}: unused, its ARE door '
+                           f'{door["name"]} runs leaf {host_oid}\'s handler (one script per door)\n' + text)
+                continue
             _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             for j, poly in enumerate(object_boxes(a, ctx.scale, oid)):
                 ux, uy = use_point(a, poly)
