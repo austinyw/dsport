@@ -936,6 +936,12 @@ def map_action(ins, env, chunk, ctx):
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         return [], None if env['getxy'] else 'GETXY of a computed object'
+    if n == 'TOGGLE_ACCUM':
+        # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
+        # TOGGLE_ACCUM, IF: "Enter the passageway?" unless the handler set "x")
+        env['accum'] = ('toggle', env.get('accum', ('num', 0)))
+        env.pop('accumv', None)
+        return [], None
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
@@ -1465,5 +1471,5 @@ def allegiance_ea(a, game='ds1'):
     if a & 2:
         return 255
     if a & 1:
-        return 4
+        return C.EA_PARTY_SIDE          # GOODBUTBLUE: the party's side, not selectable like ALLY (4)
     return 128
