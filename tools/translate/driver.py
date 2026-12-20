@@ -857,10 +857,12 @@ def _worker_args(ctx):
             ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
 
 
-def open_pool(ctx, workers):
-    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done)."""
+def open_pool(ctx, workers, args=None):
+    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done). `args`: the
+    workers' _worker_args, taken earlier (a pool opened lazily keeps the state of when it was asked for)."""
     from concurrent.futures import ProcessPoolExecutor
-    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=_worker_args(ctx))
+    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
+                               initargs=_worker_args(ctx) if args is None else args)
 
 
 def open_cache(ctx):
@@ -1148,10 +1150,14 @@ def _holds(ctx, res):
 def _drain(ctx, src_dir, stats, reasons):
     """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
     snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
-    result (dialogcache) that holds at commit time replaces the build."""
+    result (dialogcache) that holds at commit time replaces the build. A lazy pool (build_game.LazyPool) is
+    opened at the first dialog the cache does not hold (with no cache: at the first batch)."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
+    # a build_game.LazyPool: opened (machine-wide slot and all) at the first dialog that has to be built, so a
+    # Stage A whose dialogs all come from the cache never waits for a slot (dialog-cache-warm-no-slot)
+    lazy = pool if isinstance(getattr(pool, 'opened', None), bool) else None
     if ctx.queue and ctx.dialog_cache is None:
         ctx.dialog_cache = open_cache(ctx)
     cache = ctx.dialog_cache or None
@@ -1159,6 +1165,8 @@ def _drain(ctx, src_dir, stats, reasons):
     while ctx.queue:
         batch = []                                         # [(item, its region)]
         cur_region = ctx.region
+        if lazy is not None:
+            pool = lazy.pool if lazy.opened else lazy      # opened to None: it runs serial after all
         while ctx.queue:
             item = ctx.queue.popleft()
             name = C.dlg_name(*item) if len(item) == 2 else item[4]
@@ -1168,12 +1176,19 @@ def _drain(ctx, src_dir, stats, reasons):
                 batch.append((item, cur_region))
             if pool is None:
                 break                                      # serial: commit each dialog before the next is looked at
+        unopened = lazy is not None and pool is lazy
+        if unopened and not cache and len(batch) > 1:     # no cache: every dialog is built
+            pool, unopened = lazy.get(), False
         futures = {}
-        if pool is not None and (cache or len(batch) > 1):
+
+        def speculate(first):                              # build the batch's misses from `first` on a snapshot
             snap = _snapshot(ctx)
-            for i, (item, reg) in enumerate(batch):
+            for i in range(first, len(batch)):
+                item, reg = batch[i]
                 if not cache or cache.verify or cache.find(item, reg, holds) is None:
                     futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
+        if not unopened and pool is not None and (cache or len(batch) > 1):
+            speculate(0)
         for i, (item, reg) in enumerate(batch):
             ctx.region = reg
             hit = cache.find(item, reg, holds) if cache else None
@@ -1181,6 +1196,12 @@ def _drain(ctx, src_dir, stats, reasons):
                 cache.counts['reused'] += 1
                 res = hit
             else:
+                if unopened:                               # the first dialog to build: open the pool now
+                    what = C.dlg_name(*item) if len(item) == 2 else item[4]
+                    print(f'  Stage A pool: opened for {what} (region {reg}), the first dialog to build', flush=True)
+                    pool, unopened = lazy.get(), False
+                    if pool is not None:
+                        speculate(i + 1)
                 res = futures[i].result() if i in futures else None
                 if cache and (res is None or not holds(res)):      # on the state as it is now
                     args = (item, _snapshot(ctx), reg)
