@@ -79,6 +79,7 @@ class Ctx:
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
         self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
+        self.dialog_jobs = {}         # that key without a stack the dialog can't read -> (job name, {site names})
         self.dialog_hosts = {}        # script dialog name -> {(host kind, owner, region)} of the scripts starting it
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
@@ -156,9 +157,20 @@ class Ctx:
             name = f'S{chunk:03d}{h:04X}'
             while name in self.requested:
                 h = (h + 1) & 0xFFFF; name = f'S{chunk:03d}{h:04X}'
-            self.script_dialogs[key] = name
             self.requested.add(name)
-            self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, dict(seed)))
+            # a dialog that never returns into the stack is the same from every stack: one job for all of them,
+            # named (dlgdedupe.apply) after the lowest of their names, so the names scenarios use stay
+            jstack = tuple(stack) if C.stack_bound(self, chunk, off, stack) else ()
+            # (shared within a region only: each region's copy was built for its own region)
+            jkey = (chunk, off, jstack) + key[3:] + ((('_built', self.region),) if jstack != tuple(stack) else ())
+            job = self.dialog_jobs.get(jkey)
+            if job is None:
+                self.dialog_jobs[jkey] = (name, {name})
+                self.queue.append((chunk, off, jstack, dict(gname), name, self.region, dict(seed)))
+            else:
+                job[1].add(name)
+                name = job[0]
+            self.script_dialogs[key] = name
         hosts = self.dialog_hosts.setdefault(self.script_dialogs[key], set())
         if host is not None:
             hosts.add(host)
