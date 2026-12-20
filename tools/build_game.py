@@ -259,12 +259,12 @@ def extract(regions=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
         ex, ey = to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
     buildslots.phase('swap')
@@ -297,7 +297,7 @@ def new_game_decree(src, area):
         block += (f'// DS1 new game: the area\'s song again after the decree movie (ds2-new-game-start-music)\nIF\n'
                   f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
                   f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
-    open(path, 'w', encoding='utf-8').write(block + old)
+    open(path, 'w', encoding='utf-8', newline='\n').write(block + old)
     area.script = area.name
 
 
@@ -536,26 +536,27 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
-    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock. Returns why a full Stage A is needed instead
+    (the caller then runs it: adjust-not-refuse), or None when the rule tables were refreshed."""
     with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
-        _refresh_rules()
+        return _refresh_rules()
 
 
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
-    dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
+    dialog.tlk, a few seconds instead of a full Stage A. Returns why not (main then runs Stage A) unless tools/rules.py is the only
     Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
-        sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
+        return f'no stamped Stage A output in {SRCDIR}'
     changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
+        return f'Stage A inputs changed besides rules.py: {", ".join(other)}'
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
-        sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
+        return f'the GemRB demo files Stage A read differ in {GEMRB}'
     bino = os.path.join(SRCDIR, 'bin', 'override')
     exe = game_file(DS1_DATA, 'DSUN.EXE')
     if changed:
@@ -565,7 +566,7 @@ def _refresh_rules():
         was, now = _rules_data(old), _rules_data(rules)
         diff = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
         if diff:
-            sys.exit(f'rules.py changed data other modules read ({", ".join(diff)}): run build_game.py ab')
+            return f'rules.py changed data other modules read ({", ".join(diff)})'
         fake = {}
         gone = set(old.tables(old.read_grid(exe), lambda t: fake.setdefault(t, len(fake)))) | set(old.str_tables(exe))
         for name in gone:                                  # a table the new rules.py no longer writes
@@ -578,6 +579,7 @@ def _refresh_rules():
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
     buildstamp.write_a(SOURCES)
     print('refreshed rule tables in', SRCDIR)
+    return None
 
 
 def swap_dir(new, dest, tries=20):
@@ -995,10 +997,20 @@ if __name__ == '__main__':
                 print(note)
         if 'a' in stage and 'b' in stage:
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
-        if 'a' in stage:
+        def stage_a():
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(rest, 'ds1', START_REGION))
+            regions = partialstage.plan(rest, 'ds1', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds1', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds1 Stage A')
+        if 'a' in stage:
+            stage_a()
         if 'r' in stage:
-            refresh_rules()
+            why = refresh_rules()
+            if why:                                       # adjust-not-refuse: the full Stage A rb would have asked for
+                print(f'rb: {why}: running Stage A instead', flush=True)
+                stage_a()
         if 'b' in stage:
             compile_game()

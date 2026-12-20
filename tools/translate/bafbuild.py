@@ -1086,6 +1086,15 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            got = A.cull_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]), env, cid, self.ctx) \
+                if n == 'CALL_GLOBAL' else None
+            if got is not None:                           # the cull loop (actions.cull_routine)
+                if got[0]:
+                    self.flush(env, actions)
+                actions.extend(got[0])
+                if got[1]:
+                    self.note(key, ins, got[1], actions)
+                addr = nxt; continue
             if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
                                                       env):
                 addr = nxt; continue
@@ -2082,10 +2091,15 @@ def pk_var(oid):
     return f'PK{oid}'
 
 
-def pickup_detectors(a, oid):
+def pickup_detectors(a, oid, made=False):
     """Blocks that set PK<oid> = 1 when the party picks the item up. Placed items lie in ground piles
     PK<oid>_<k> (rgn2area.add_piles): each pile that loses the item fires once (Contains). An item that is
     not on this map (a script gives or drops it) fires when the party first has it (PH<oid> holds that state).
+    `made`: a script also CLONEs the item (ctx.templates), so a copy can lie in a pile GemRB makes at runtime
+    (D1I helper, actors.write_item_drops), which has no PK name: beside its ARE piles the item then also fires
+    when the party's count of it rises (PH<oid> = the last count, up to len(piles) + 2; DS1 temple 1254, GPL
+    122@0x02be puts a stolen item back on the altar). A pile pickup fires both detectors; that is one pickup,
+    since only the first true block runs per pass and the detectors come before the handler.
     A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item."""
     res = C.item_res(oid)
     if res is None:
@@ -2104,6 +2118,15 @@ def pickup_detectors(a, oid):
         out.append(blk([f'PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",0)'],
                        [f'SetGlobal("{ph}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
         out.append(blk([f'!PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",1)'], [f'SetGlobal("{ph}","GLOBAL",0)']))
+    elif made:
+        ph, top = f'PH{oid}', len(piles) + 2
+        out.append(f'// ... and copies a script drops at runtime: the party count of {res} rising (PH{oid} = last count)\n')
+        for n in range(top):
+            out.append(blk([f'NumItemsPartyGT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n + 1})', f'SetGlobal("{pk}","GLOBAL",1)']))
+        for n in range(1, top + 1):
+            out.append(blk([f'NumItemsPartyLT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n - 1})']))
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
@@ -3042,7 +3065,7 @@ def translate_inits(ctx, regions, src_dir):
                         click_uw_fallback.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid)))
             elif letter == 'P':
-                det = pickup_detectors(a, oid) if a is not None else None
+                det = pickup_detectors(a, oid, oid in ctx.templates) if a is not None else None
                 if det is None:
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'PICKUP of object {oid}, which is no converted item')))
