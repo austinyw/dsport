@@ -77,6 +77,7 @@ import resources  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
 import worker_run  # noqa: E402
+import worker_scaler  # noqa: E402
 import worker_status  # noqa: E402
 from worker_result import VERIFY_CHECKS, fields_of  # noqa: E402
 
@@ -851,8 +852,12 @@ def run_task(wid, claude, task, model, budget, verifier=False, backend='claude',
         if not errors and fields['outcome'] == 'no-task':
             errors = [f'no-task, but {slug} was claimed for it']
         outcome = '' if errors else fields['outcome'].upper()
-        if backend == 'codex' and outcome != 'DONE' and permission_failure(' '.join(text)):
-            stop_for_permission(f'w{wid}', ' '.join(text))
+        # A sound report is judged on its `why` alone: its `consulted` list holds kb.py queries such as
+        # "--src pitfalls -- WinError 5" (a needs-user report stopped every Codex worker on that, 2026-12-19).
+        # Without a sound report the raw text is all there is.
+        said = fields.get('why', '') if not errors else ' '.join(text)
+        if backend == 'codex' and outcome != 'DONE' and permission_failure(said):
+            stop_for_permission(f'w{wid}', said)
             return False, False, False
         if limited:
             label = 'RATE-LIMIT'
@@ -1357,7 +1362,9 @@ def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
         res = {'is_error': True}
     f, errors = worker_result.read(res, 'verifier')
     verdict = '' if errors else f['verdict']
-    if kind == 'codex' and verdict != 'pass' and permission_failure(res.get('result') or ''):
+    # a sound fail verdict is judged on its reasons only: its checks' evidence may quote kb.py pitfall queries
+    said = f.get('reasons', '') if not errors else (res.get('result') or '')
+    if kind == 'codex' and verdict != 'pass' and permission_failure(said):
         stop_for_permission(f'w{wid} verifier {slug}', f.get('reasons') or str(out))
         return False
     cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
@@ -1527,9 +1534,10 @@ def session_slot(wid, picked=False):
     memory to run in (not for a --task the user PICKED). Yields False when the workers were stopped first."""
     def stopped():
         return os.path.exists(STOP) or supervisor_stopped()
-    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS) >= paths.SESSION_SLOTS:
-        _board.set('waiting', f'for one of {paths.SESSION_SLOTS} session slots (DS_SESSION_SLOTS)')
-    with buildlock.slot(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS, NAP_S, stop=stopped) as got:
+    cap = worker_scaler.session_slots()     # worker-autoscale: the scaler's cap, else DS_SESSION_SLOTS
+    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, cap) >= cap:
+        _board.set('waiting', f'for one of {cap} session slots (worker_scaler / DS_SESSION_SLOTS)')
+    with buildlock.slot(paths.SESSION_SLOTS_DIR, cap, NAP_S, stop=stopped) as got:
         if got is not None and not picked:
             free = resources.available_gb()
             if free is not None and free < resources.SESSION_FLOOR_GB:
@@ -1540,9 +1548,64 @@ def session_slot(wid, picked=False):
         yield got is not None and not stopped()
 
 
+SCALE_NAP_S = 120                       # a paused worker rechecks the scaler's target this often
+SCALE_EVERY_S = 540                     # a supervisor recomputes work/worker-scale.json when it is older than this
+
+
+def keep_scaled():
+    """Recompute the scaler's targets (worker_scaler.compute: hosts up now, the hour) whenever SCALE is older than
+    SCALE_EVERY_S, for every supervisor at once (the first one to see it old does it; a lock keeps two from both
+    calling the hosts). Errors are logged and retried at the next turn: the last file stays until it goes stale."""
+    force = True                            # at start, at once: the backends running changed
+    while force or not nap(30):
+        s = worker_scaler.read()
+        if not force and s and time.time() - s['epoch'] < SCALE_EVERY_S:
+            continue
+        try:
+            with buildlock.held(os.path.dirname(worker_scaler.SCALE), 'scaler', timeout=0, name='.worker-scale.lock'):
+                s = worker_scaler.read()
+                if not force and s and time.time() - s['epoch'] < SCALE_EVERY_S:
+                    continue
+                force = False
+                new = worker_scaler.compute()
+                worker_scaler.write(new)
+                if not s or (s['workers'], s['session_slots']) != (new['workers'], new['session_slots']):
+                    log(f'scale: {worker_scaler.describe(new)}')
+        except TimeoutError:                # another supervisor is computing it now (force stays: retried)
+            if nap(5):
+                return
+        except Exception as e:              # noqa: BLE001 - a scaler failure must not stop the workers
+            force = False
+            log(f'scale: compute failed ({type(e).__name__}: {e}); retrying in {SCALE_EVERY_S // 60} min')
+            nap(SCALE_EVERY_S)
+
+
+_paused = set()
+
+
+def scaled_out(wid, backend):
+    """Why worker `wid` must not start a task now (its number is above worker_scaler's target for its backend), or
+    '' (no target, or within it). Logs each pause and resume once."""
+    t = worker_scaler.target(backend)
+    if t is not None and wid > t:
+        if wid not in _paused:
+            _paused.add(wid)
+            log(f'w{wid} paused: the scaled target for {backend} is {t} (work/worker-scale.json)')
+        return f'over the scaled target of {t} {backend} workers (worker_scaler)'
+    if wid in _paused:
+        _paused.discard(wid)
+        log(f'w{wid} resumed: the scaled target for {backend} is {t if t is not None else "off"}')
+    return ''
+
+
 def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
+        over = scaled_out(wid, backend) if not (once or task) else None
+        if over:                            # worker-autoscale: the soft stop, checked between tasks only
+            _board.set('paused', over, until=time.time() + SCALE_NAP_S)
+            nap(SCALE_NAP_S)
+            continue
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
@@ -1601,6 +1664,22 @@ def selftest():
     git repos."""
     import tempfile
     from unittest.mock import patch
+    # worker-autoscale: no real work/worker-scale.json may steer these checks
+    worker_scaler.SCALE = os.path.join(tempfile.gettempdir(), f'no-worker-scale-{os.getpid()}.json')
+    with tempfile.TemporaryDirectory() as tmp:
+        p, logs = os.path.join(tmp, 'scale.json'), []
+        with patch.dict(globals(), log=logs.append, _paused=set()), patch.object(worker_scaler, 'SCALE', p):
+            if scaled_out(3, 'codex'):
+                raise AssertionError('paused without a scale file')
+            worker_scaler.write({'session_slots': 4, 'workers': {'claude': 1, 'codex': 2}, 'capacity': 2.7,
+                                 'hosts': {}}, None, p, os.path.join(tmp, 'l'))
+            assert scaled_out(3, 'codex') and not scaled_out(2, 'codex') and scaled_out(2, 'claude')
+            assert scaled_out(3, 'codex') and logs.count('w3 paused: the scaled target for codex is 2 '
+                                                         '(work/worker-scale.json)') == 1, logs
+            assert worker_scaler.session_slots() == 4
+            worker_scaler.write({'session_slots': 8, 'workers': {'claude': 2, 'codex': 6}, 'capacity': 5,
+                                 'hosts': {}}, None, p, os.path.join(tmp, 'l'))
+            assert not scaled_out(3, 'codex') and logs[-1] == 'w3 resumed: the scaled target for codex is 6', logs
     codex_limits.selftest()
     # Replay a headless permission denial through the supervisor, including
     # the next worker waiting on the launch lock. Never launch a real agent.
@@ -1981,6 +2060,34 @@ def selftest():
         assert got == want and logs[-1].startswith(f'w1 {label} '), (change, got, logs)
         assert verified == (['t'] if label == 'DONE' else []), (change, verified)
         assert landed == {'NEEDS-USER': ['needs-user'], 'PARKED': ['park']}.get(label, []), (change, landed)
+    # workers-permission-false-stop: a sound Codex report stops the supervisor on its `why` only, never on a kb.py
+    # pitfall query in `consulted` (2026-12-19: a needs-user report stopped all 8 workers); no report: its raw text
+    pitfall = ['kb.py --src pitfalls -- WinError 5', 'Access is denied']
+    for change, stops in (({'outcome': 'needs-user', 'consulted': pitfall}, False),
+                          ({'outcome': 'failed', 'consulted': pitfall}, False),
+                          ({'outcome': 'infra-error', 'consulted': pitfall}, False),
+                          ({'outcome': 'infra-error', 'why': 'PermissionError: [WinError 5] Access is denied'}, True),
+                          ({'outcome': 'needs-user', 'why': 'git index.lock: Permission denied'}, True),
+                          ({'outcome': 'done', 'why': 'Access is denied at first, then fixed'}, False),
+                          (None, True)):
+        report = {'structured_output': {**good, **change}} if change is not None else {}
+        msg = {'type': 'result', 'result': json.dumps(report.get('structured_output') or
+                                                       'git: index.lock: Permission denied'), 'num_turns': 1,
+               'total_cost_usd': 1, **report}
+
+        def codex_report(*args, **_kw):
+            with open(args[2], 'w', encoding='utf-8') as stream:
+                stream.write(json.dumps(msg) + '\n')
+            return 0
+        logs = []
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=codex_report,
+                claim_task=lambda *a: ('t', tmp, 'CLAIMED t'), park=lambda wid, slug: None,
+                land=lambda *a: True, verify=lambda *a: True):
+            _permission_failed.clear()
+            run_session(1, None, None, MODEL, BUDGET, 'claude', backend='codex')
+            assert _permission_failed.is_set() == stops, (change, logs)
+    _permission_failed.clear()
     # worker-task-cumulative-budget: worker, verifier and resumed sessions share one cap, then the user is asked
     task_spend.selftest()
     with tempfile.TemporaryDirectory() as tmp:
@@ -2417,12 +2524,15 @@ def main(args):
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
-    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget)
+    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget, backend=backend,
+                scaled=not (once or task))
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]
     for t in threads:
         t.start()
+    if not (once or task):
+        threading.Thread(target=keep_scaled, daemon=True).start()
     try:
         beat = sampled = 0.0
         while any(t.is_alive() for t in threads):

@@ -9,9 +9,8 @@
 Optional flags (before or after subcommand): --scale N (cell pixel scale), --cols N,
 --crop x,y,w,h (crop final sheet), --max-dim N (fit final sheet within N px).
 
-Cells (except `upright`) are drawn as dsimg.decode gives them (RLE rows bottom-up), on a grey ground, 2x.
-The finding: object RLE frames are stored top-down, so they read upright only in `upright`; PLNR/PLAN frames
-(DS2, DSO) already read upright as decoded (dsimg.upright, image-orientation-by-encoding).
+Cells are drawn as dsimg.decode gives them, on a grey ground, 2x. Since ds-rle-rows-top-down (2026-12-20)
+every frame decodes upright, so `sheet` and `upright` draw the same; `pairs` still shows the vertical flip.
 """
 import argparse, os, struct, sys
 from collections import Counter

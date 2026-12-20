@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
+from translate import encounters as E
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -230,12 +231,14 @@ class InitBuilder:
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
+        self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         if gname is not None:
             self.gname = dict(gname)
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
+        self.sight, self.wide, self.opens_doors = False, False, False    # open_doors_only (sight: LOS handlers only)
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
         self.prefixes = []           # shared prefixes of the current unit (prefix, resolve_prefixes)
         self.max_depth = MAX_DEPTH
@@ -311,14 +314,17 @@ class InitBuilder:
         self.ctx.owner = self.owner
         if self.host in C.REGION_HOSTS:           # runs only in its own region: gname[4] (region) known
             C.GNAME_STATIC[C.REG_REGION] = self.rid
+        self.tail = False
         try:
             if stop is None:
-                return self.build_units(('GPL ', chunk), off)
+                ntodo = len(self.todo)
+                units = self.build_units(('GPL ', chunk), off)
+                return self.open_doors_only(('GPL ', chunk), off, units, ntodo) if self.sight else units
             if isinstance(stop, tuple):
                 # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
                 # handler's end, returning through the dialog's GPL calls; no stop address
                 self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
-                stop = -1
+                stop, self.tail = -1, True
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
@@ -423,6 +429,51 @@ class InitBuilder:
     # (path splitting with a static environment). Where that stops being exact or affordable, the path is
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
+    def open_doors_only(self, key, addr, units, ntodo):
+        """A sight handler whose only effect is to open closed doors (GPL 56@0x0605: a follower opens the door in
+        whose x column it stands) -> one unit with just the paths that open one, `self.opens_doors` set; any other
+        handler: `units` unchanged. Each path tests OpenState(door,FALSE), so its block stops matching once the door is
+        open, and it may go before the FOLLOW walk (follow_blocks), which starved it. The paths that do nothing must
+        go: their blocks would match on every pass and Stop() the walk. So must the writes of GPL locals, which
+        no other run reads (fresh_locals), and the branch budget's cut, whose block matches just as often: a handler
+        cut into several units is walked again with a larger budget (a resumed unit also loses SET_OTHER's door and
+        GETXY's object). `ntodo`: where this handler's TODOs start in self.todo."""
+        def gaps(us):
+            return any(a.startswith('//') and 'TODO' in a for _, ps in us for _, acts in ps for a in acts)
+        def opened(paths):
+            out = []
+            for f, acts in paths:
+                real = [a for a in acts if not a.startswith('//') and not _LOCAL_SET.match(a)
+                        and not a.startswith(f'SetGlobal("{self.pc}"')]
+                doors = [m.group(1) for a in real for m in [re.match(r'OpenDoor\("(\w+)"\)$', a)] if m]
+                if any(not re.match(r'(OpenDoor|Unlock)\("', a) for a in real) or (real and not doors):
+                    return None
+                both = f[1] if f[0] == 'and' else [f]
+                if any(('lit', f'OpenState("{d}",FALSE)') not in both for d in doors):
+                    return None
+                if real:
+                    out.append((f, [a for a in acts if a.startswith('//') or a in real]))
+            return out
+        got = [opened(ps) for _, ps in units]
+        if None in got or not any(got) or len(units) == 1 and gaps(units):
+            return units
+        if len(units) > 1:
+            todo, moves, snap = list(self.todo), list(self.moves), self.ctx_snapshot()
+            del self.todo[ntodo:]
+            self.wide = True
+            try:
+                wide = self.walk_units(key, addr)
+            finally:
+                self.wide = False
+            got = [opened(wide[0][1])]
+            if len(wide) > 1 or not got[0] or gaps(wide):
+                self.todo[:], self.moves[:] = todo, moves
+                self.ctx_restore(snap); self.units = units
+                return units
+        self.opens_doors = True
+        self.units = [(0, got[0])]
+        return self.units
+
     def build_units(self, key, addr, first=0):
         """Task ds2-bcs-shared-tail-units: every resume unit (and every split path inside one) that reaches the same
         point walks the rest of the code again with its own splits (DS438: GPL 245's tail after each WHILE loop
@@ -559,13 +610,16 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        if self.pc == 'PD2RG33':
+            env0['_camp_init'] = True
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
         self.resets = set(resets)
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
-            self.unit, self.paths, self.max_paths, self.max_depth = uid, [], MAX_PATHS, MAX_DEPTH
+            self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
+            self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
@@ -607,17 +661,25 @@ class InitBuilder:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
 
-    def cut(self, key, addr, stack, env, path, actions, why):
+    def cut(self, key, addr, stack, env, path, actions, why, keep=()):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
         if self.side_ret is not None:
             raise _SideAbort
+        if self.pc == 'PD2RG33' and C.simplify(path) == ('const', False):
+            # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
+            # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
+            # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
+            return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
-        # carried lnum counters split one handler's resume points 28 -> 165
+        # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
+        # cuts come from the branch budget, not a loop, and its end uses them (the caravan's TELEPORT(32766,
+        # lnum[5], lnum[6], lnum[7]) after 13 cuts; MAX_LOCAL_VARIANTS still bounds the split)
+        kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
-            (k, v) for k, v in env.items() if self.is_local(k) and k[0] == 'lflag' and type(v) is int))
+            (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
         if locs and (key, addr, stack, locs) not in self.resume_ids and \
                 sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
             locs = ()
@@ -625,6 +687,7 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -999,6 +1062,16 @@ class InitBuilder:
                     return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
                 self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
+            if addr == E.TAIL and key == ('GPL ', E.CHUNK):   # DS1 GPL 98's tail: the encounter's area blocks
+                mas = any(k == ('MAS ', self.rid) for k, _ in stack)   # from the region's MAS: its region
+                acts, why = E.start_actions(env, cid, self.ctx, self.rid if mas else None)
+                actions.extend(acts)
+                if why:
+                    self.note(key, ins, why, actions)
+                if E.RESOLVE_ACT in acts:       # chance and gflag[394] read at runtime: the area block resets them
+                    for v in E.RESOLVED:
+                        env[C.var_key(v, cid)] = 0
+                    addr = E.TAIL_RESOLVED; continue
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
@@ -1154,6 +1227,12 @@ class InitBuilder:
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
+                    if self.tail:
+                        # a reply tail resumes at this case, with the switch's state: re-run from COMPARE, the
+                        # first cases took the whole budget again and the unit resumed at itself (S096's
+                        # GN070 switch: unit 13 -> 13 forever, so cases 2..10 and their removals never ran)
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget',
+                                        keep=(ck, 'cmp_at'))
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
@@ -1655,6 +1734,7 @@ def dialog_wait():
     return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
 
 
+_LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
 MAX_COVER_LITS = 12     # shared_resets: a truth table has at most 2^12 rows
 _GLOBAL_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\("([^"]+)","GLOBAL",(-?\d+)\)')
@@ -2570,7 +2650,8 @@ def follow_blocks(ctx, oid):
     and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
     beside the GPL handlers; in GemRB the first block that matches while an actor has actions queued Stop()s
     them unless it is the block that ran last (gemrb-facts, "A script block that matches while the actor has
-    an action"). So the walk block comes before the handlers (a not-in-sight handler that matches on every
+    an action"). Only a handler that just opens a closed door goes before it (open_doors_only: it matches once,
+    and only while the actor is idle). So the walk block comes before the handlers (a not-in-sight handler that matches on every
     pass, e.g. GPL 56@0x0605 for Mow, cut the walk and starved a walk block placed last: follow-order-flaky-
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
@@ -2816,7 +2897,8 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})',
+                                                     'SetGlobalTimer("DS_ARRIVAL","GLOBAL",2)'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -2847,6 +2929,14 @@ def translate_inits(ctx, regions, src_dir):
                 region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
                                               start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
+                if kind == 'walk-in region':
+                    # Consume the placement event even if the region runs before area init.
+                    # No Continue: otherwise Entered survives until the timer expires.
+                    region_text[name] = (
+                        'IF\n  Entered(Player1)\n  OR(2)\n'
+                        f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
+                        '    GlobalTimerNotExpired("DS_ARRIVAL","GLOBAL")\n'
+                        'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n' + region_text[name])
                 _write(bdir, name, region_text[name])
                 scripts[(ch, off, kind)] = name
                 if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
@@ -2881,7 +2971,7 @@ def translate_inits(ctx, regions, src_dir):
         # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
         # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
-        # Other arrivals inside exit boxes: task exit-walk-in-arrival.
+        # For travel arrivals the script consumes the initial Entered above.
         arrivals = getattr(a, 'arrivals', ())
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
@@ -2890,8 +2980,12 @@ def translate_inits(ctx, regions, src_dir):
                       for k, (ch, off, poly) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
+    # DS1 GPL 98 random encounters: the templates' sight handler, their AL<oid> hostility and the area blocks,
+    # before the handler loop writes the templates' DS<oid> scripts (encounters.py)
+    enc_handlers = E.register(ctx, list(area_text))
+    enc_text = {rid: E.area_blocks(ctx, rid, enc_handlers) for rid in area_text}
     # object triggers: handlers register more handlers, so work until nothing new appears
-    actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
@@ -3106,6 +3200,7 @@ def translate_inits(ctx, regions, src_dir):
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
+            h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
             try:
@@ -3123,6 +3218,10 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
+                if h.opens_doors and host == 'actor':
+                    # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
+                    # find no path from where it stopped (Mow stayed at 1992,4332 for good)
+                    order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
@@ -3217,7 +3316,7 @@ def translate_inits(ctx, regions, src_dir):
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
-        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')

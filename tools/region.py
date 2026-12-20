@@ -102,10 +102,7 @@ class Region:
         f = self.wall_frame(w)
         if f is None:
             return
-        # bottom-anchored on the tile: sprite bottom = tile bottom, left = tile left
-        x0 = cx*T
-        y0 = (cy+1)*T - f.h
-        _blit(img, PW, PH, f, x0, y0)
+        _blit(img, PW, PH, f, wall_x(cx, f), (cy+1)*T - f.h)
 
     def object_frame(self, oid):
         o = self.game.objex
@@ -126,6 +123,12 @@ class Region:
         if f is None:
             return
         _blit(img, PW, PH, f, x - offs[0], y - offs[1] - z, mirror=bool(fl & 0x80))
+
+
+def wall_x(cx, f):
+    """Left edge of a DS1 wall frame on cell column cx: DSUN.EXE (0x22FD2) centres it on the cell and
+    stands it on the cell's bottom edge (ds-rle-rows-top-down; 9 of 664 walls are 15 wide)."""
+    return cx*T + 8 - f.w // 2
 
 
 def _blit(img, PW, PH, f, x0, y0, mirror=False):
