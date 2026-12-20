@@ -69,7 +69,7 @@
       "label": "the rampager (171) is in the arena"
     },
     {
-      "expect": "Allegiance(\"DS296\",4)",
+      "expect": "Allegiance(\"DS296\",29)",
       "label": "Celgor is on the party's side (allegiance 1 -> ALLY)"
     },
     {

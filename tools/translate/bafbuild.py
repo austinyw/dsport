@@ -610,6 +610,8 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        if self.pc == 'PD2RG33':
+            env0['_camp_init'] = True
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -665,6 +667,11 @@ class InitBuilder:
         been changed by another run of the same chunk meanwhile."""
         if self.side_ret is not None:
             raise _SideAbort
+        if self.pc == 'PD2RG33' and C.simplify(path) == ('const', False):
+            # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
+            # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
+            # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
+            return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
@@ -2737,8 +2744,23 @@ def bout_blocks(ctx, rid):
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
     if rid not in getattr(ctx, 'bout_regions', ()):
         return ''
-    return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\nIF\n'
-            f'  Global("{A.BOUT_VAR}","GLOBAL",1)\n' + ''.join(f'  {l}\n' for l in A.bout_over()) +
+    # DSUN 87B3:11AC removes every 296, 171 and 269 left, whoever won, before GPL 2 goes on. A trigger on
+    # the name also sees corpses (Kill leaves HP, and the newest copy of a shared name wins the lookup), so
+    # count instead: copies - deaths - removed so far = survivors. ActionOverride skips a dead newest copy
+    # for a living one (GameScript::ExecuteAction, CheckDeadException), so each pass removes one survivor.
+    ended = f'IF\n  Global("{A.BOUT_VAR}","GLOBAL",1)\n' + ''.join(f'  {l}\n' for l in A.bout_over())
+    copies = {}
+    for oid in [A.BOUT_CELGOR, *(oid for oid, _, _ in A.BOUT_FOES)]:
+        copies[oid] = copies.get(oid, 0) + 1
+    cleanup = ''
+    for oid, n in copies.items():
+        name, rm = C.obj_script_name(oid), f'{A.BOUT_VAR}RM{oid}'
+        for dead in range(n):
+            cleanup += (ended + f'  Global("SPRITE_IS_DEAD{name}","GLOBAL",{dead})\n'
+                        f'  GlobalLT("{rm}","GLOBAL",{n - dead})\nTHEN\n  RESPONSE #100\n'
+                        f'    IncrementGlobal("{rm}","GLOBAL",1)\n'
+                        f'    ActionOverride("{name}",DestroySelf())\nEND\n\n')
+    return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\n' + cleanup + ended +
             f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 

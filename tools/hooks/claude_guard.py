@@ -4,7 +4,9 @@ Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
   claude_guard.py pre   PreToolUse on Bash|PowerShell: exit 2 blocks a cd / Set-Location / pushd / chdir
                         command, any commit that turns signing off, and a visible game launch (gemrb.exe or a
                         .lnk run directly, Start-Process / Invoke-Item / start / startfile on one; allowed with
-                        SDL_VIDEODRIVER=dummy or DSPORT_VISIBLE=1 in the environment). For a headless worker
+                        SDL_VIDEODRIVER=dummy or DSPORT_VISIBLE=1 in the environment), and a taskkill /PID /
+                        Stop-Process -Id / kill whose target tree runs session.py, build_game.py, build_ds2.py or
+                        harness.py in another checkout than the hook's cwd (read from the PEB). For a headless worker
                         (CLAUDE_HEADLESS_WORKER=1) once work/workers.stop exists in the main checkout, it also
                         blocks builds, suites and renders and tells the session to save WIP and end.
   claude_guard.py post  PostToolUse on Bash|PowerShell (and, in a headless worker only, Read|Edit|Write|Grep|Glob:
@@ -20,7 +22,7 @@ Doc nudges (added context, never a block; each key once per session, state in %T
       FAIL / Traceback / error lines: up to three matching pitfalls.md entries (tools/kb.py matcher).
   claude_guard.py --selftest
 """
-import json, os, re, sys, tempfile
+import json, os, re, sys, tempfile, time
 
 CD_WORDS = {'cd', 'chdir', 'pushd', 'popd', 'set-location', 'sl', 'push-location', 'pop-location'}
 UNSIGNED = re.compile(r'--no-gpg-sign|commit\.gpgsign\s*=\s*(false|0|no|off)\b', re.I)
@@ -162,7 +164,175 @@ def launches_game(cmd, env=None, powershell=False):
     return False
 
 
-def check_pre(cmd, stopping=False, env=None, powershell=False):
+# 2026-12-19 (guard-kill-other-worktree): a session took another worktree's slugless `session.py gate --build` in
+# the process list for its own and ran `taskkill /T /F` on it. A kill whose target tree holds a gate, build or
+# suite of a different checkout is refused. Targets are read from the process itself (PEB: cwd and command line);
+# anything unreadable is let through.
+KILL_CMD = re.compile(r'\b(taskkill|stop-process|spps|kill)\b', re.I)
+GUARDED_SCRIPT = re.compile(r'\b(session|build_game|build_ds2|harness)\.py\b', re.I)
+KILL_MSG = ('Blocked by tools/hooks/claude_guard.py: this kills {what} (pid {pid}) of another checkout, {other}, '
+            'not of this one ({own}). Another session owns it; killing it fails that session\'s gate or build with '
+            'no message (pitfalls.md, gate-build-silent-exit). Kill only the pid your own gate or build printed '
+            '(`GATE <slug>: pid N in <worktree>`), or a task id you started (TaskStop).')
+
+
+def kill_targets(cmd):
+    """Pids named by taskkill /PID N, Stop-Process [-Id] N[,M] or kill N in CMD (literal numbers only)."""
+    pids = []
+    for seg in split_commands(strip_literals(cmd)):
+        words = seg.split()
+        if not words:
+            continue
+        verb = words[0].lstrip('&(').lower()
+        verb = re.sub(r'\.exe$', '', verb)
+        if verb == 'taskkill':
+            for i, w in enumerate(words[:-1]):
+                if w.lower() in ('/pid', '-pid'):
+                    pids += [int(p) for p in re.findall(r'\d+', words[i + 1])]
+        elif verb in ('stop-process', 'spps', 'kill'):
+            rest = ' '.join(words[1:])
+            rest = re.sub(r'-(name|processname|inputobject)\s+\S+', ' ', rest, flags=re.I)
+            for m in re.finditer(r'(?:^|\s)(?:-id\s+)?(\d+(?:\s*,\s*\d+)*)\b', rest, re.I):
+                pids += [int(p) for p in re.findall(r'\d+', m.group(1))]
+    return pids
+
+
+def process_tree():
+    """{pid: (parent, exe)} from a Toolhelp snapshot; {} off Windows or on failure."""
+    if os.name != 'nt':
+        return {}
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):          # PROCESSENTRY32W
+        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD), ('pid', wintypes.DWORD),
+                    ('heap', ctypes.c_void_p), ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
+                    ('parent', wintypes.DWORD), ('pri', ctypes.c_long), ('flags', wintypes.DWORD),
+                    ('exe', ctypes.c_wchar * 260)]
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    h = k.CreateToolhelp32Snapshot(2, 0)             # TH32CS_SNAPPROCESS
+    if h in (None, wintypes.HANDLE(-1).value):
+        return {}
+    out, e = {}, Entry(size=ctypes.sizeof(Entry))
+    try:
+        more = k.Process32FirstW(h, ctypes.byref(e))
+        while more:
+            out[e.pid] = (e.parent, e.exe)
+            more = k.Process32NextW(h, ctypes.byref(e))
+    finally:
+        k.CloseHandle(h)
+    return out
+
+
+def process_params(pid):
+    """(cwd, command line) of a 64-bit process, read from its PEB; None when it cannot be read."""
+    if os.name != 'nt' or sys.maxsize <= 2 ** 32:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    nt = ctypes.WinDLL('ntdll')
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.ReadProcessMemory.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                    ctypes.POINTER(ctypes.c_size_t))
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    h = k.OpenProcess(0x0400 | 0x0010, False, pid)   # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+    if not h:
+        return None
+    try:
+        pbi = (ctypes.c_void_p * 6)()                 # PROCESS_BASIC_INFORMATION; [1] = PebBaseAddress
+        if nt.NtQueryInformationProcess(wintypes.HANDLE(h), 0, ctypes.byref(pbi), ctypes.sizeof(pbi), None) != 0:
+            return None
+
+        def read(addr, size):
+            buf, got = ctypes.create_string_buffer(size), ctypes.c_size_t()
+            if not addr or not k.ReadProcessMemory(h, ctypes.c_void_p(addr), buf, size, ctypes.byref(got)):
+                raise OSError
+            return buf.raw
+
+        def ustr(base, off):                          # UNICODE_STRING: Length u16, pad, Buffer at +8
+            raw = read(base + off, 16)
+            n, buf = int.from_bytes(raw[:2], 'little'), int.from_bytes(raw[8:], 'little')
+            return read(buf, n).decode('utf-16-le', 'replace') if n else ''
+        params = int.from_bytes(read(pbi[1] + 0x20, 8), 'little')   # PEB.ProcessParameters
+        return ustr(params, 0x38), ustr(params, 0x70)    # CurrentDirectory.DosPath, CommandLine
+    except OSError:
+        return None
+    finally:
+        k.CloseHandle(h)
+
+
+def checkout_of(path):
+    """The git checkout (main or worktree: the nearest folder holding .git) that PATH lies in, or None."""
+    if not path:
+        return None
+    p = os.path.normcase(os.path.abspath(path))
+    while True:
+        if os.path.exists(os.path.join(p, '.git')):
+            return p
+        up = os.path.dirname(p)
+        if up == p:
+            return None
+        p = up
+
+
+def foreign_job(cmdline, cwd, own):
+    """The other checkout a guarded python job (session/build/harness .py) runs in, or None."""
+    if not GUARDED_SCRIPT.search(cmdline or ''):
+        return None
+    places = [cwd]
+    for m in re.finditer(r'"([^"]*)"|(\S+)', cmdline):
+        arg = m.group(1) if m.group(1) is not None else m.group(2)
+        if GUARDED_SCRIPT.search(arg) and os.path.isabs(arg):
+            places.append(arg)
+    for place in places:
+        other = checkout_of(place)
+        if other and other != own:
+            return other
+    return None
+
+
+def check_kill(cmd, cwd):
+    """A block message when CMD kills a process tree holding another checkout's gate, build or suite."""
+    if not KILL_CMD.search(cmd):
+        return None
+    pids = kill_targets(cmd)
+    own = checkout_of(cwd or os.getcwd())
+    if not pids or not own:
+        return None
+    tree = process_tree()
+    kids = {}
+    for pid, (parent, _) in tree.items():
+        if pid != parent:
+            kids.setdefault(parent, []).append(pid)
+    for target in pids:
+        todo, seen = [target], set()
+        while todo:
+            pid = todo.pop()
+            if pid in seen:
+                continue
+            seen.add(pid)
+            todo += kids.get(pid, [])
+            exe = (tree.get(pid) or (0, ''))[1].lower()
+            if pid != target and not exe.startswith('python'):
+                continue
+            got = process_params(pid)
+            if not got:
+                continue
+            other = foreign_job(got[1], got[0], own)
+            if other:
+                what = GUARDED_SCRIPT.search(got[1]).group(0)
+                what = f'a {what} job' + ('' if pid == target else f' under it (pid {pid})')
+                return KILL_MSG.format(what=what, pid=target, other=other, own=own)
+    return None
+
+
+def check_pre(cmd, stopping=False, env=None, powershell=False, cwd=None):
     """Return a block message, or None to allow."""
     if has_cd(cmd):
         return CD_MSG
@@ -172,7 +342,10 @@ def check_pre(cmd, stopping=False, env=None, powershell=False):
         return VISIBLE_MSG
     if stopping and LONG_JOB.search(cmd):
         return STOP_MSG
-    return None
+    try:   # an unreadable process list never blocks
+        return check_kill(cmd, cwd)
+    except Exception:
+        return None
 
 
 def strings(obj):
@@ -458,6 +631,45 @@ def selftest_turns():
     return bad
 
 
+def selftest_kill():
+    """A kill aimed at a job of another checkout (directly or under a wrapper) is refused; one of this checkout,
+    or of no checkout, is let through. Children sleep with harness.py in their command line."""
+    bad = []
+    if kill_targets('taskkill /T /F /PID 12 /PID 34; Stop-Process -Id 5,6 -Force; spps 7; kill -9 8') != \
+            [12, 34, 5, 6, 7, 8] or kill_targets('Stop-Process -Name python; taskkill /IM x.exe; echo "kill 9"'):
+        bad.append('kill_targets')
+    if os.name != 'nt':
+        return bad
+    import shutil, subprocess
+    own = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    other = tempfile.mkdtemp(prefix='guard-kill-', dir=os.path.join(tempfile.gettempdir()))
+    open(os.path.join(other, '.git'), 'w').close()          # a stand-in worktree
+    script = 'harn' + 'ess.py'
+    sleeper = [sys.executable, '-c', 'import time; time.sleep(60)', script]
+    wrapper = [sys.executable, '-c', 'import subprocess, sys; subprocess.call(sys.argv[1:])'] + sleeper
+    procs = []
+    try:
+        for args, where in ((sleeper, other), (wrapper, other), (sleeper, own), (sleeper, tempfile.gettempdir())):
+            procs.append(subprocess.Popen(args, cwd=where))
+        time.sleep(1.5)                                     # the wrapper's child is up
+        foreign, wrapped, home, nowhere = (p.pid for p in procs)
+        for pid, want in ((foreign, True), (wrapped, True), (home, False), (nowhere, False)):
+            msg = check_pre(f'taskkill /T /F /PID {pid}', env={}, cwd=own)
+            if bool(msg) != want or (msg and os.path.normcase(other) not in msg):
+                bad.append(f'kill {pid} from {own}: {msg!r}')
+        if not check_pre(f'Stop-Process -Id {home},{foreign} -Force', env={}, powershell=True, cwd=own):
+            bad.append('Stop-Process list')
+        if check_pre(f'taskkill /F /PID {foreign}', env={}, cwd=other):
+            bad.append('kill from its own checkout')
+    finally:
+        for p in procs:
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+        for p in procs:
+            p.wait()
+        shutil.rmtree(other, ignore_errors=True)
+    return bad
+
+
 def selftest():
     blocked = ['cd foo', 'cd /d/x && ls', 'ls; cd ..', 'Set-Location D:\\x; git status', 'sl x', 'pushd x',
                'x && CD y', '(cd x; make)', 'git commit --no-gpg-sign -m x', 'git -c commit.gpgsign=false commit']
@@ -506,6 +718,7 @@ def selftest():
     if not post_ok or 'D:\\w\\x' not in post_ok or post_none:
         bad.append('post')
     bad += selftest_nudges()
+    bad += selftest_kill()
     print('selftest:', 'FAIL ' + repr(bad) if bad else 'ok')
     return 1 if bad else 0
 
@@ -520,7 +733,7 @@ def main():
     event = data.get('hook_event_name') or ('PreToolUse' if mode == 'pre' else 'PostToolUse')
     session = data.get('session_id')
     if mode == 'pre':
-        msg = check_pre(cmd, stop_requested(), powershell=data.get('tool_name') == 'PowerShell')
+        msg = check_pre(cmd, stop_requested(), powershell=data.get('tool_name') == 'PowerShell', cwd=data.get('cwd'))
         if msg:
             print(msg, file=sys.stderr)
             return 2
