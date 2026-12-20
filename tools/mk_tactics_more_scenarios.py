@@ -43,6 +43,9 @@ def _phase(level):
             GemRB.RemoveEffects(pc, r)
         for st, v in ((83, 1), (1, 999), (0, 999), (58, 0)):
             GemRB.SetPlayerStat(pc, st, v)
+        # the PCs' own AI off: their casts and fights (DS2's casters) set off other tactics and move them around
+        for slot in range(8):
+            GemRB.SetPlayerScript(pc, '', slot)
     for v in COUNTERS:
         GemRB.SetGlobal(v, 'GLOBAL', 0)
 def _mk(*made):
@@ -145,9 +148,11 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
         if expected:
             observe = [py(f"DSHarness._expected = DSHarness._pc('{expected}')")]
             extra += "\ne = DSHarness._expected\nassert t == e, (t,e)"
-        if tag == 'spread':
-            # Only the approaching creature has scripts. It may overtake the stationary allies.
-            extra = "\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])"
+        if tag in ('spread', 'guard'):
+            # Spread: only the approaching creature has scripts. It may overtake the stationary allies. Guard: it walks
+            # up past its caster, so no formation selector finds it; nothing else hurts the PCs (the caster's Hold
+            # does no damage), so the expected PC's HP shows the attack
+            extra ="\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])"
     return [*clear, py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n{kept}",
                f'Balanced: {tag}: {counter} stays 0'),
@@ -201,7 +206,9 @@ def scenario(game):
                   # GetPlayerStat hides a creature's HP ("?"): a trigger reads it
                   healed=f'HPGT("{mname}",{LOW_HP})')
     if ds2:     # the DS1 phase is difficulty-tactic-11-ds1-archer's
-        steps += pair('archer', 3, [(melee, '40.0')], archer + '\nGemRB.SetGlobal("DSTLOC","GLOBAL",0)', 'DSTARC', 6000,
+        # above Player1 (40 px from it, 51 from Player2), where the lane is open: DS2's party stands tight (Player2
+        # 32 px right, Player3 48 left, Player4 36 below), so from the right or below it fled from one PC into another
+        steps += pair('archer', 3, [(melee, '0.-40')], archer + '\nGemRB.SetGlobal("DSTLOC","GLOBAL",0)', 'DSTARC', 6000,
                       'Hard: the archer steps back from the enemy next to it (tactic 11)')
     # no casters in the party (IE_CLASS 232 = fighter; DS2's Player1 is class 53, a caster multiclass): Hideous tactic 5
     # would pick them first
