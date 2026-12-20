@@ -453,6 +453,7 @@ class ActorBuilder:
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
+        self.dialogs = {}                            # oid -> talk dialog of a script-created creature (CRE field)
         self.statics = {}                            # oid -> (animation id, anchor) of a static_bam actor
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.world_pal                    # PCs, script-created creatures: no region known
@@ -632,6 +633,7 @@ class ActorBuilder:
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
                          weapon=weapon, general_script=psi_init, general=cre_general(m, self.g.ds2),
+                         dialog=self.dialogs.get(oid, ''),     # script-created talkers (build_game.unplaced_talk_dialogs)
                          spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref

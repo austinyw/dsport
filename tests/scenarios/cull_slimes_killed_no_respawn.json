@@ -1,0 +1,31 @@
+{
+  "name": "cull_slimes_killed_no_respawn",
+  "about": "The cull count in a dialog (task ds1-cull-loop-leftovers). As cull_loop_temple, but the party killed the three placed Tyrian Slimes (DS156, DS156_2, DS156_3) before agreeing to help the Warren Chief (DS7, G1200001 s1 -> 'I'll help save the temple'). GPL 114@0x0a5e culls object 156 and sets gflag[429] (the slime respawn) only when gnum[62] != 0, i.e. when a slime was culled: in DS none stands, so nothing is culled and no slime comes back. Before, a dialog took the count as nonzero (a presence fork made G1200001 too big to load), so the respawn handler (0x022a) cloned three new slimes. Now each standing culled copy raises the flag itself, by ActionOverride(IncrementGlobal) queued before its DestroySelf (dlgbuild.cull_gate, actions.cull_overrides); a corpse runs no non-instant override (a SetGlobal, instant in the port, it would run). Seen by the player: no new Tyrian Slime in the temple (the newest DS156 is still the corpse). Start and timing as cull_loop_temple (the talk alone takes over a minute: timeout 240).",
+  "start": {
+    "area": "D1RG28",
+    "pos": [3700, 3300],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF424": 0, "GF442": 0, "GF430": 0, "GF431": 0, "GF432": 0, "GF440": 0, "GF449": 1, "GF455": 1, "GF429": 0, "GF426": 1, "TL7": 0, "TN7": 0}
+  },
+  "watch": ["GF429", "GF427", "L125F16", "TN1373", "GN085"],
+  "timeout": 240,
+  "steps": [
+    {"do": "ActionOverride(\"DS156\",Kill(Myself))", "who": 0, "time": 300},
+    {"do": "ActionOverride(\"DS156_2\",Kill(Myself))", "who": 0, "time": 300},
+    {"do": "ActionOverride(\"DS156_3\",Kill(Myself))", "who": 0, "time": 1000},
+    {"expect": "StateCheck(\"DS156_3\",2048)", "label": "the third placed Tyrian Slime is dead before the talk"},
+    {"talk": "DS7"},
+    {"say": "I'll help save the temple"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 4000},
+    {"expect": "Global(\"L125F16\",\"GLOBAL\",1)", "label": "the help branch ran GPL 114@0x0272 (L125F16 set)"},
+    {"expect": "!InMyArea(\"DS63_7\")", "label": "the cull still took the worshippers off the map (DS63_7 gone)"},
+    {"expect": "Global(\"TN1373\",\"GLOBAL\",0)", "label": "the respawn handler GPL 114@0x0155 ran and disarmed itself"},
+    {"expect": "Global(\"GF429\",\"GLOBAL\",0)", "label": "no slime respawn flag (GF429 = 0)"},
+    {"expect": "StateCheck(\"DS156\",2048)", "label": "no new Tyrian Slime stands in the temple: the newest DS156 is still a killed one"}
+  ],
+  "base_fails": {
+    "no new Tyrian Slime stands in the temple: the newest DS156 is still a killed one": "main took the dialog's cull count as nonzero: gflag[429] was set and the respawn handler cloned three Tyrian Slimes (DS156)"
+  }
+}

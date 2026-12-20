@@ -6,6 +6,7 @@
   "start": {"area": "D1RG2A", "party": 3},
   "timeout": 180,
   "steps": [
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: this scenario drives the party itself (DPLAYER3 makes an idle PC attack the nearest enemy, ds1-arena-combat-stalls)"},
     {"until": "Global(\"GF009\",\"GLOBAL\",1)", "timeout": 10000},
     {"wait": 1500},
     {"dialog": "S002E051"},

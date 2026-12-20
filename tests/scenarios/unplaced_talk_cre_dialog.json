@@ -1,0 +1,32 @@
+{
+  "name": "unplaced_talk_cre_dialog",
+  "about": "Region 2C with GF050 set: the region init creates object 138 (CreateCreature D1C00138), which no region places, and MAS44@0x002e gives it talk handler chunk 216 (CREATE_TALKTO_TRIGGER(1, 216, name(-138))). Before task gap-talk-trigger-unplaced that registration was a TODO and the created creature had no dialog (talking did nothing); now its CRE carries G2160001 (build_game.unplaced_talk_dialogs), so a talk opens that dialog.",
+  "start": {
+    "area": "D1RG2C",
+    "pos": [
+      1576,
+      1122
+    ],
+    "pre_globals": {
+      "GF050": 1
+    }
+  },
+  "base_fails": {
+    "DIALOG_UNKNOWN {\"dlg\": null}":"main's talk to DS138 opens no dialog (dlg null)",
+    "not in a known dialog state": "main writes D1C00138.CRE with no dialog, so the talk opens nothing and the continue step finds no dialog"
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Exists(\"DS138\")",
+      "timeout": 5000,
+      "label": "region init created object 138"
+    },
+    {
+      "talk": "DS138"
+    },
+    {
+      "continue": true
+    }
+  ]
+}
