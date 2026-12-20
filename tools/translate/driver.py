@@ -158,15 +158,15 @@ class Ctx:
             while name in self.requested:
                 h = (h + 1) & 0xFFFF; name = f'S{chunk:03d}{h:04X}'
             self.requested.add(name)
-            # a dialog that never returns into the stack is the same from every stack: one job for all of them,
-            # named (dlgdedupe.apply) after the lowest of their names, so the names scenarios use stay
-            jstack = tuple(stack) if C.stack_bound(self, chunk, off, stack) else ()
-            # (shared within a region only: each region's copy was built for its own region)
+            # the dialog is the same from every stack with the same core.stack_key: one job for all of them, built
+            # from the first one's stack and named (dlgdedupe.apply) after the lowest of their names, so the
+            # names scenarios use stay (shared within a region only: each region's copy was built for it)
+            jstack = C.stack_key(self, chunk, off, stack)
             jkey = (chunk, off, jstack) + key[3:] + ((('_built', self.region),) if jstack != tuple(stack) else ())
             job = self.dialog_jobs.get(jkey)
             if job is None:
                 self.dialog_jobs[jkey] = (name, {name})
-                self.queue.append((chunk, off, jstack, dict(gname), name, self.region, dict(seed)))
+                self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, dict(seed)))
             else:
                 job[1].add(name)
                 name = job[0]
