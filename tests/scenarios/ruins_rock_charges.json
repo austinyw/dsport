@@ -1,0 +1,135 @@
+{
+  "name": "ruins_rock_charges",
+  "about": "DS1 field 86 (item +0x0E charges) on non-creature objects (.okf/tasks/gap-field86-object-charges.md). In D1RG06, Ruins 1642 starts with charges=3 in item_records.json. Using the pick (DI01381) on Obj1642_0 opens W1642 -> S16404E5 ('Remove a piece of rock?'), which reads obj_special(0x28).86, decrements it, and writes it back to F86_1642 (stored as 3 - charges). After three removals (F86_1642=3, charges=0), the fourth use opens S164F503 ('There aren't any pieces of rock which could be easily removed.').",
+  "base_fails": {
+    "expect FAIL three rock removals spent all 3 charges (F86_1642=3)": "Main does not translate DS1 field 86 reads/writes, so F86_1642 is never incremented.",
+    "DIALOG_UNKNOWN {\"dlg\": \"S164F503\"}": "Main skips the field 86 == 0 branch in D1RG0602, so S164F503 is never built and the 4th use still opens S16404E5.",
+    "FAIL   {\"step\": 29, \"msg\": \"not in a known dialog state\", \"want\": true}": "Because S164F503 never opened on the 4th use, the final continue step has no matching dialog state."
+  },
+  "start": {
+    "area": "D1RG06",
+    "pos": [
+      280,
+      4326
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI01381"
+    ]
+  },
+  "watch": [
+    "TW1642",
+    "UW1642",
+    "F86_1642"
+  ],
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "BitCheck(\"TW1642\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "do": "ActionOverride(\"DS215_17\",DestroySelf())"
+    },
+    {
+      "do": "ActionOverride(\"DS215_18\",DestroySelf())"
+    },
+    {
+      "do": "ActionOverride(\"DS215_19\",DestroySelf())"
+    },
+    {
+      "do": "ActionOverride(\"DS215_20\",DestroySelf())"
+    },
+    {
+      "expect": "Global(\"F86_1642\",\"GLOBAL\",0)",
+      "label": "Ruins 1642 starts with full charges (F86_1642=0 -> 3 charges)"
+    },
+    {
+      "click": [
+        187,
+        4291
+      ]
+    },
+    {
+      "dialog": "W1642"
+    },
+    {
+      "say": "[Use pick]"
+    },
+    {
+      "dialog": "S16404E5"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "click": [
+        187,
+        4291
+      ]
+    },
+    {
+      "dialog": "W1642"
+    },
+    {
+      "say": "[Use pick]"
+    },
+    {
+      "dialog": "S16404E5"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "click": [
+        187,
+        4291
+      ]
+    },
+    {
+      "dialog": "W1642"
+    },
+    {
+      "say": "[Use pick]"
+    },
+    {
+      "dialog": "S16404E5"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": "Global(\"F86_1642\",\"GLOBAL\",3)",
+      "label": "three rock removals spent all 3 charges (F86_1642=3)"
+    },
+    {
+      "click": [
+        187,
+        4291
+      ]
+    },
+    {
+      "dialog": "W1642"
+    },
+    {
+      "say": "[Use pick]"
+    },
+    {
+      "dialog": "S164F503"
+    },
+    {
+      "continue": true
+    }
+  ]
+}
