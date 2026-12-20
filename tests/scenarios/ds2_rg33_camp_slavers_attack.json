@@ -1,0 +1,36 @@
+{
+  "name": "ds2_rg33_camp_slavers_attack",
+  "about": "Task ds2-rg33-camp-copy-orders. D2RG33's area init (GN085 bit 8192, GF284 = 0) runs GPL 183, which clones one slaver 201 and three slavers 205 (CLONE(name(-205), 3, ...)) at the camp, and the init then orders object 201 and object 205 to attack Player1. DS addresses objects by name, so the one order reaches all three 205s. Every created copy is named DS205 by its CRE and GemRB's name lookup reaches one actor; the order lines for DS201_2, DS205_2 and DS205_3 came from game-wide placement counts (other areas place 201 twice, 205 three times) and named nobody here ('ActionOverride failed ... DS201_2/DS205_2/DS205_3'). Now an area script's own creates set its counts (instances.local_counts: D2RG33 has one 201, no DS201_2 order) and the three 205s are renamed DS205, DS205_2, DS205_3 right after their creates, because the script orders 205 in another block (instances.name_created_copies). Charges are seen by tests/baf/dtslaver.baf on every party member (AttackedBy or Range of each slaver; AttackedBy needs the attacked actor as Sender). Draxan DS201 is only checked hostile: he takes his order, but a VA Member who follows the party strikes him and he fights back.",
+  "game": "ds2",
+  "base_fails": {
+    "the camp's three slavers 205 each carry their own name (DS205, DS205_2, DS205_3)": "main never renames the camp's created copies: all three are DS205",
+    "Global(\"DTSL2\",\"GLOBAL\",1)": "the until waits for all three probes; on main no DS205_2/_3 exists and the DS205 the probe finds stays at the camp",
+    "each of the camp's three slavers 205 (DS205, DS205_2, DS205_3) charges the party": "no actor is named DS205_2 or DS205_3 on main, so DTSL3 and DTSL4 stay 0 (whether the one ordered DS205 reaches the party first varies on main, so it is not a line of its own)",
+    "every attack order of the camp finds its slaver (before: ActionOverride failed ... DS201_2, DS205_2, DS205_3)": "main's orders to DS201_2, DS205_2 and DS205_3 fail: ActionOverride failed"
+  },
+  "baf": {"DTSLAV": "tests/baf/dtslaver.baf"},
+  "watch": ["DTSL2", "DTSL3", "DTSL4"],
+  "start": {
+    "area": "D2RG33",
+    "pos": [3176, 2502],
+    "pre_globals": {"GN085": 8192, "GF284": 0},
+    "actions": [
+      "ChangeAIScript(\"DTSLAV\",1)",
+      "ActionOverride(Player2,ChangeAIScript(\"DTSLAV\",1))",
+      "ActionOverride(Player3,ChangeAIScript(\"DTSLAV\",1))",
+      "ActionOverride(Player4,ChangeAIScript(\"DTSLAV\",1))"
+    ]
+  },
+  "timeout": 300,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"until": "InMyArea(\"DS201\")", "timeout": 60000},
+    {"expect": ["Exists(\"DS205\")", "Exists(\"DS205_2\")", "Exists(\"DS205_3\")"], "label": "the camp's three slavers 205 each carry their own name (DS205, DS205_2, DS205_3)"},
+    {"expect": "!Exists(\"DS201_2\")", "label": "the camp has one slaver 201, as GPL 183 clones one"},
+    {"until": "Allegiance(\"DS201\",ENEMY)", "timeout": 30000},
+    {"expect": "Allegiance(\"DS201\",ENEMY)", "label": "the slaver DS201 (Draxan) turns hostile; his attack order finds him, but on the way he fights a VA Member who strikes him, so his attack on the party is not tested"},
+    {"until": ["Global(\"DTSL2\",\"GLOBAL\",1)", "Global(\"DTSL3\",\"GLOBAL\",1)", "Global(\"DTSL4\",\"GLOBAL\",1)"], "timeout": 150000},
+    {"expect": ["Global(\"DTSL2\",\"GLOBAL\",1)", "Global(\"DTSL3\",\"GLOBAL\",1)", "Global(\"DTSL4\",\"GLOBAL\",1)"], "label": "each of the camp's three slavers 205 (DS205, DS205_2, DS205_3) charges the party (attacks or reaches a party member)"},
+    {"no_log": "ActionOverride failed", "label": "every attack order of the camp finds its slaver (before: ActionOverride failed ... DS201_2, DS205_2, DS205_3)"}
+  ]
+}
