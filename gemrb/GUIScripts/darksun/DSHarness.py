@@ -860,7 +860,10 @@ def Aim(cur, now):
 	S.setdefault("aims", []).append(used)   # a py step can assert the path each click took (harness_aim_view)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
-		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+		# A short step time can expire during the driver's hover. Moving the view then
+		# changes the object under the mouse before GameControl handles mouse-up.
+		with open(os.path.join(DIR, "events.jsonl"), encoding="utf-8") as f:
+			S["recenter"] = (sum(1 for _ in f), now + 15)
 
 
 def ViewAt(cur, now):
@@ -1073,6 +1076,57 @@ def Eval(lines):
 
 
 # ---------------------------------------------------------------- variables
+
+# Object rectangles in expects (task rect-checks-in-area-scripts): GemRB's text parser (EvaluateString) never
+# reads an object's [l.t.r.b] (only the BCS parser does), so Exists(Player1[rect]) there is true anywhere.
+# An expect holding one probes each object's Pos with SaveObjectLocation on the area (as the click aim does)
+# and puts True()/False() in its place: the box test of IsInObjectRect, Region::PointInside (left/top in,
+# right/bottom out). Only named objects (PlayerN, "DS<oid>", ...) have one Pos: an IDS object ([ANYONE],
+# [PC]) fails the expect, never passes silently.
+_RECT_EXISTS = re.compile(r'Exists\(\s*([A-Za-z_]\w*|"[^"]+"|\[[^\]]*\])\s*\[(-?\d+)\.(-?\d+)\.(-?\d+)\.(-?\d+)\]\s*\)', re.I)
+RECT_VAR = "DSHRECT"   # + index: the probed object's Pos, (y << 16) | x
+
+
+def RectObjects(lines):
+	"""The objects whose rectangle an expect tests, in first-use order."""
+	objs = []
+	for ln in lines:
+		for m in _RECT_EXISTS.finditer(ln):
+			if m.group(1) not in objs:
+				objs.append(m.group(1))
+	return objs
+
+
+def RectProbe(objs):
+	"""Queue a SaveObjectLocation per object on the area; returns {object: variable}."""
+	GemRB.GameControlLocateActor(-1)   # slot 0 is the hovered object first, the area only when none
+	probe = {}
+	for i, ob in enumerate(objs):
+		var = "%s%d" % (RECT_VAR, i)
+		probe[ob] = var
+		GemRB.SetGlobal(var, "GLOBAL", 0)
+		if not ob.startswith("["):
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",%s)' % (var, ob), 0)
+	return probe
+
+
+def RectUnanswered(probe):
+	"""Probed objects that exist but gave no Pos (a dialog froze the area, or the name is not an actor's)."""
+	return [ob for ob, var in probe.items()
+	        if not GemRB.GetGameVar(var) and GemRB.EvaluateString("Exists(%s)" % ob, True)]
+
+
+def RectLines(lines, probe):
+	"""The expect lines with each Exists(<object>[rect]) replaced by True()/False() from the probed Pos."""
+	def sub(m):
+		v = GemRB.GetGameVar(probe[m.group(1)])
+		if not v:
+			return "False()"           # no answer and (RectUnanswered) no such object in the area
+		x, y = v & 0xFFFF, v >> 16
+		l, t, r, b = (int(m.group(i)) for i in range(2, 6))
+		return "True()" if l <= x < r and t <= y < b else "False()"
+	return [_RECT_EXISTS.sub(sub, ln) for ln in lines]
+
 
 def Snapshot():
 	return {v: GemRB.GetGameVar(v) for v in S["sc"].get("watch", [])}
@@ -1553,7 +1607,12 @@ def _Tick():
 			del S["page_wait"]
 		return
 
-	if S.get("recenter") and now >= S["recenter"]:
+	if S.get("recenter"):
+		need, deadline = S["recenter"]
+		if _DriverAck() < need:
+			if now < deadline:
+				return
+			Emit("fail", step=S["step"], msg="click: driver did not acknowledge mouse-up")
 		del S["recenter"]
 		from GUIDefines import SF_CENTERONACTOR, OP_OR
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
@@ -1785,7 +1844,34 @@ def _Tick():
 		S["wait_until"] = now + 0.5
 		return
 	if k == "expect":
-		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
+		lines = [st["expect"]] if isinstance(st["expect"], str) else st["expect"]
+		objs = RectObjects(lines)
+		if objs:
+			ids = [ob for ob in objs if ob.startswith("[")]
+			if ids:
+				S.pop("rect_probe", None)
+				Emit("fail", step=S["step"], msg="expect: an object rectangle on an IDS object (%s) cannot be checked"
+				     " here (no single Pos); name the actor" % ", ".join(ids))
+				return
+			rp = S.get("rect_probe")
+			if rp is None:
+				# the area runs the probes on its next script round (a dialog freezes it: no answer)
+				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 3000) / 1000.0}
+				S["step"] -= 1
+				S["wait_until"] = now + TICK / 1000.0
+				return
+			if not all(GemRB.GetGameVar(v) for v in rp["vars"].values()) and now < rp["deadline"]:
+				S["step"] -= 1
+				S["wait_until"] = now + TICK / 1000.0
+				return
+			del S["rect_probe"]
+			lost = RectUnanswered(rp["vars"])
+			if lost:
+				Emit("fail", step=S["step"], msg="expect: no position for %s (a dialog open? the area runs the"
+				     " SaveObjectLocation probe only outside dialogs)" % ", ".join(lost))
+				return
+			lines = RectLines(lines, rp["vars"])
+		ok = Eval(lines)
 		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
 		return
 	if k == "journal":  # expect: a journal entry (strref, or a text fragment), optionally in a section

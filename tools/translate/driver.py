@@ -1,12 +1,12 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, struct, sys, zlib
+import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dlgportraits, stores
+from translate import dialogcache, dlgportraits, stores
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -24,6 +24,7 @@ class Ctx:
         # (without it the workers fell back to GPLDATA's IT1R, which DS2 lacks: ds2-main-build-baseline)
         self._item_types_path = item_types if isinstance(item_types, list) else getattr(item_types, 'path', None)
         self._pool = None
+        self.dialog_cache = None      # the dialogcache.Cache, opened by the first drain; False: off
         C.GAME = game                              # field numbering (core.fpath)
         C.REGION_AREAS = {r: a.name for r, a in areas.items()}   # gname[4] tests -> AreaCheck (core._region_cmp)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
@@ -264,26 +265,30 @@ class Ctx:
             ps.append((px, py))
         return ps.index((px, py)) + 1
 
-    def range_nto(self, oid, r, other=None):
+    def range_mirror(self, oid, r, other=None):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
-        of them (core.mirror_formula) -> `oid` present and alive and NextTriggerObject("DS<oid>")
-        Range(Player1, r) (core.nto_lit; task range-mirror-native-nto). None: `oid` is no creature the build
-        makes or places (no actor for NextTriggerObject to find). `other`: the distance is to creature
-        `other`, not the party (task range-creature-pair), which must be present and alive too (DS: 999)."""
-        if not hasattr(self, '_placed'):
+        of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
+        bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
+        makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
+        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die(); it is an area
+        variable, so copies in an area the party left do not count elsewhere); an object
+        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there).
+        `other`: the distance is to creature `other`, not the party (task range-creature-pair)."""
+        if not hasattr(self, 'range_mirrors'):
+            self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
             for a in self.areas.values():
-                for act in a.actors:
-                    if act.get('oid', 0) > 0:
-                        self._placed[act['oid']] += 1
+                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
+                for o, k in per.items():
+                    self._placed[o] = max(self._placed[o], k)
         if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
-        x = f'"{C.obj_script_name(oid)}"'
-        to = 'Player1' if other is None else f'"{C.obj_script_name(other)}"'
-        parts = [C.nto_lit(x, f'Range({to},{r})')] + C.here_formula(x)[1]
-        if other is not None:
-            parts += C.here_formula(to)[1]
-        return ('and', parts)
+        self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
+        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
+        if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
+            return near
+        name = f'"{C.obj_script_name(oid)}"'
+        return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
@@ -539,16 +544,17 @@ class _RecordCtx:
     def __init__(self, base, snap, region):
         self._base = base
         self.region = region
-        self.owner = snap['owner']
+        self._reads = reads = dialogcache.Reads()      # checked before the result is used (_holds)
+        self._owner = snap['owner']
         self.in_dialog = True
         self.handlers = {k: list(v) for k, v in snap['handlers'].items()}
         self.followers = {k: list(v) for k, v in snap['followers'].items()}
         self.dialog_walks = {k: list(v) for k, v in snap['dialog_walks'].items()}
         self.dialog_calls = {k: dict(v, dialogs=set(v['dialogs'])) for k, v in snap['dialog_calls'].items()}
         self.call_names = set(snap['call_names'])
-        self.dialog_hosts = snap['dialog_hosts']
-        self.speakers = snap['speakers']
-        self.stores = snap['stores']
+        self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
+        self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
+        self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
         self.allegiances = {}
@@ -568,6 +574,10 @@ class _RecordCtx:
             raise AttributeError(name)
         raise UnlistedCtxField(f'dialog job read Ctx.{name}: copy it into _RecordCtx (or log it) if the build '
                                f'changes it, else list it in driver._BASE_READS')
+
+    @property
+    def owner(self):
+        return self._reads.note('owner', None, self._owner)
 
     def song_for_level(self, level):
         trk = self._base.region_tracks.get(self.region)
@@ -687,8 +697,21 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
     path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
     then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants)."""
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    if name in DLG_TIME:
+        t0 = time.perf_counter()
+        try:
+            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        finally:
+            print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
+    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+
+
+DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
+
+
+def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
     pics = True
@@ -718,13 +741,14 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     return None
 
 
-def _worker_build_dialog(args):
-    """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
+def _worker_build_dialog(args, base=None):
+    """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log + what it
+    read. `base`: the Ctx to build on (a serial build that fills the cache: the build's own; default _WCTX)."""
     with C.formula_scope():          # as _build_one_serial
-        return _worker_job(args)
+        return _worker_job(args, base)
 
 
-def _worker_job(args):
+def _worker_job(args, base=None):
     item, snap, region = args
     enabled = gc.isenabled()
     gc.disable()
@@ -737,7 +761,7 @@ def _worker_job(args):
             what = (f'started by a script @{off:#06x} (region {eff_region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         seed, C.WALKER_FACING = _seed_facing(seed)
-        rctx = _RecordCtx(_WCTX, snap, eff_region)
+        rctx = _RecordCtx(base or _WCTX, snap, eff_region)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
@@ -774,21 +798,48 @@ def _worker_job(args):
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
         deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
-        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas)
+        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas,
+                rctx._reads.seen, rctx._reads.opaque)
     finally:
         if enabled:
             gc.enable()
 
 
-def open_pool(ctx, workers):
-    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done)."""
-    from concurrent.futures import ProcessPoolExecutor
+def _worker_args(ctx):
+    """_init_worker's arguments: all a worker's Ctx is made of."""
     ctx.door(-1)                                           # populate ctx._doors once before spawning
     areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
-    init_args = (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-                 ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
-    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=init_args)
+    return (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
+            ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
+
+
+def open_pool(ctx, workers):
+    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done)."""
+    from concurrent.futures import ProcessPoolExecutor
+    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=_worker_args(ctx))
+
+
+def open_cache(ctx):
+    """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
+    _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
+    mode = dialogcache.mode()
+    if mode == 'off' or dialogcache.code_edited():
+        return False
+    gpl_path, item_types, records, areas, *rest = _worker_args(ctx)
+    files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json')]
+    for name in ('OBJEX.GFF' if ctx.game == 'ds2' else 'SEGOBJEX.GFF', 'RESOURCE.GFF'):   # no_ojff, missile_fx
+        files.append(gff.game_file(os.path.dirname(gpl_path), name))
+    if isinstance(item_types, str):
+        files.append(item_types)
+        item_types = None
+    values = (item_types, {r: (a.name, a.crop) for r, a in areas.items()}, rest)
+    try:
+        fp = dialogcache.fingerprint(files, values)
+    except TypeError as e:                                 # an input of a new type: build without the cache
+        print(f'  {e}: cache off', flush=True)
+        return False
+    return dialogcache.Cache(ctx.game, fp, verify=mode == 'verify')
 
 
 def _snapshot(ctx):
@@ -1002,67 +1053,104 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
     todo_lines += todo
 
 
+def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
+    """Apply a worker's (or the cache's) result that _holds on `ctx`: side effects, strings, the .d file, TODOs."""
+    status, name, what, ch, msg, states, pics, raw_todo, nstates, log, tra_list, deltas = res[:12]
+    tra_remap = _apply_log(ctx, log, tra_list, deltas)
+    if status != 'ok':
+        stats[status] += 1
+        todo_lines.append(msg)
+        return
+    if tra_remap:
+        sub = lambda m: f'@{tra_remap[int(m.group(1)) - _TRA_BASE]}'
+        for s in states:
+            for t in s['trans']:
+                if t['actions']:
+                    t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
+    todo = [todo_line(name, *t) for t in raw_todo]
+    head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    text = dsrc.write_d(name, states, ctx.tra, head)
+    note_cells(ctx, name, text, region)
+    os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
+    with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    ctx.dialogs.append(name)
+    pics, dropped = pics[:2], pics[2]
+    if pics[0]:
+        ctx.pics[name], ctx.root_pics[name] = pics
+    if dropped:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
+    stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
+    for c, a, txt, why in raw_todo:
+        reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
+    todo_lines += todo
+
+
+def _holds(ctx, res):
+    """True if building the dialog on the present `ctx` would give `res`: the state it read is unchanged, its side
+    effects return the same values and it read nothing dialogcache does not know (it is then built on `ctx`)."""
+    log, reads = res[9], res[12]
+    return not res[13] and dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
+
+
 def _drain(ctx, src_dir, stats, reasons):
+    """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
+    snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
+    result (dialogcache) that holds at commit time replaces the build."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
+    if ctx.queue and ctx.dialog_cache is None:
+        ctx.dialog_cache = open_cache(ctx)
+    cache = ctx.dialog_cache or None
+    holds = lambda res: _holds(ctx, res)
     while ctx.queue:
-        if pool is None or len(ctx.queue) <= 1:
-            _build_one_serial(ctx, ctx.queue.popleft(), src_dir, stats, reasons, todo_lines)
-            continue
-        batch = []
+        batch = []                                         # [(item, its region)]
+        cur_region = ctx.region
         while ctx.queue:
             item = ctx.queue.popleft()
             name = C.dlg_name(*item) if len(item) == 2 else item[4]
             if not ONLY or name in ONLY:
-                batch.append(item)
-        if not batch:
-            continue
-        if len(batch) == 1:
-            _build_one_serial(ctx, batch[0], src_dir, stats, reasons, todo_lines)
-            continue
-        snap = _snapshot(ctx)
-        cur_region = ctx.region
-        item_regions = []
-        for item in batch:
-            if len(item) != 2:
-                cur_region = item[5]
-            item_regions.append(cur_region)
-        futures = [pool.submit(_worker_build_dialog, (item, snap, reg)) for item, reg in zip(batch, item_regions)]
-        for item, eff_reg, fut in zip(batch, item_regions, futures):
-            ctx.region = eff_reg
-            res = fut.result()
-            status, name, what, ch, msg, states, pics, raw_todo, nstates, log, tra_list, deltas = res
-            if not _can_commit(ctx, log):
-                _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
-                continue
-            tra_remap = _apply_log(ctx, log, tra_list, deltas)
-            if status != 'ok':
-                stats[status] += 1
-                todo_lines.append(msg)
-                continue
-            if tra_remap:
-                sub = lambda m: f'@{tra_remap[int(m.group(1)) - _TRA_BASE]}'
-                for s in states:
-                    for t in s['trans']:
-                        if t['actions']:
-                            t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
-            todo = [todo_line(name, *t) for t in raw_todo]
-            head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
-            text = dsrc.write_d(name, states, ctx.tra, head)
-            note_cells(ctx, name, text, eff_reg)
-            os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
-            with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
-                f.write(text)
-            ctx.dialogs.append(name)
-            pics, dropped = pics[:2], pics[2]
-            if pics[0]:
-                ctx.pics[name], ctx.root_pics[name] = pics
-            if dropped:
-                stats['no_pics'] += 1; ctx.no_pics.append(name)
-            stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
-            for c, a, txt, why in raw_todo:
-                reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-            todo_lines += todo
+                if len(item) != 2:
+                    cur_region = item[5]
+                batch.append((item, cur_region))
+            if pool is None:
+                break                                      # serial: commit each dialog before the next is looked at
+        futures = {}
+        if pool is not None and (cache or len(batch) > 1):
+            snap = _snapshot(ctx)
+            for i, (item, reg) in enumerate(batch):
+                if not cache or cache.verify or cache.find(item, reg, holds) is None:
+                    futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
+        for i, (item, reg) in enumerate(batch):
+            ctx.region = reg
+            hit = cache.find(item, reg, holds) if cache else None
+            if hit is not None and not cache.verify:
+                cache.counts['reused'] += 1
+                res = hit
+            else:
+                res = futures[i].result() if i in futures else None
+                if cache and (res is None or not holds(res)):      # on the state as it is now
+                    args = (item, _snapshot(ctx), reg)
+                    res = pool.submit(_worker_build_dialog, args).result() if pool else _worker_build_dialog(args, ctx)
+                if cache:
+                    cache.counts['built'] += 1
+                if cache and res[13]:                      # it read something dialogcache does not track
+                    cache.counts['uncached'] += 1
+                if res is None or not holds(res):
+                    _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
+                    continue
+                if hit is not None:
+                    if hit[:12] != res[:12]:
+                        raise RuntimeError(f'dialog cache: the stored {res[1]} differs from a fresh build '
+                                           f'({cache.path(item, reg)}): an input is missing from dialogcache')
+                    cache.counts['verified'] += 1
+                elif cache and res[0] == 'recursion':         # it failed on the stack depth it was called at
+                    cache.counts['uncached'] += 1
+                elif cache:
+                    cache.store(item, reg, res)
+            _commit(ctx, res, reg, src_dir, stats, reasons, todo_lines)
+            if cache:
+                cache.forget(item, reg)
     ctx.region = region
     return todo_lines
