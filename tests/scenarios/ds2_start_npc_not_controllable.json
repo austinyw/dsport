@@ -1,0 +1,21 @@
+{
+  "name": "ds2_start_npc_not_controllable",
+  "about": "The Preserver (object 12, DS2 allegiance 4) who walks up to the party at DS2's start is the party's side but not a party member (task ds2-start-npc-controllable). The party's side used to be EA ALLY (4), which GemRB lets the player select and order (EA <= CONTROLLABLE 15; select-all and area entry pick every such actor, Map::SelectActors); core.EA_PARTY_SIDE is now GOODBUTBLUE (29): still below GOODCUTOFF, not selectable.",
+  "game": "ds2",
+  "base_fails": {
+    "the Preserver is on the party's side as GOODBUTBLUE (29), not ALLY (4)": "main builds DS2 allegiance 4 as EA ALLY (4)",
+    "py: AssertionError: ('selected'": "main's select-all picks the Preserver too (EA 4 <= CONTROLLABLE): 5 selected for a party of 4"
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "Allegiance(\"DS12\",29)", "label": "the Preserver is on the party's side as GOODBUTBLUE (29), not ALLY (4)"},
+    {"expect": "!InParty(\"DS12\")", "label": "she is not in the party"},
+    {"py": "GemRB.GameSelectPC(0, 1)\nsel = GemRB.GetSelectedActors()\nassert len(sel) == GemRB.GetPartySize(), ('selected', sel, 'party', GemRB.GetPartySize())", "label": "select-all picks only the party, not the Preserver"},
+    {"talk": "DS12", "label": "a click on her opens her talk G1460001 (the step fails with \"dialog did not start\" otherwise)"},
+    {"continue": true},
+    {"say": "not going anywhere"},
+    {"continue": true},
+    {"continue": true}
+  ]
+}
