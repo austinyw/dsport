@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, itertools, os, re, sys
+import collections, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import buildslots, gpl, gplir, exits
 from translate import core as C
@@ -95,6 +95,15 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
+
+
+def in_poly(poly, x, y):
+    """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
+    inside = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 <= y) != (y1 <= y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
 
 
 def merge_boxes(polys):
@@ -267,6 +276,17 @@ class InitBuilder:
         except C.NeedsCut:
             return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
+            if getattr(self, 'call_stack', None) is not None and ins is not None and ins.name in ('IF', 'WHILE'):
+                # a reply's rest run by a script (dlgbuild.reply_tail_call): the dialog's convention
+                # (DialogBuilder.cond_of), so the script does what the dialog's transitions did
+                from translate.dlgbuild import GUARD_STOP
+                ch = self.chunk(key); k = ch.index(ins.addr + ins.size); guard = False
+                while k is not None and k < len(ch.ins) and ch.ins[k].name not in GUARD_STOP:
+                    if ch.ins[k].name == 'EXIT_GPL':
+                        guard = True; break
+                    k += 1
+                self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
+                return ('const', not guard)
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
 
@@ -294,6 +314,11 @@ class InitBuilder:
         try:
             if stop is None:
                 return self.build_units(('GPL ', chunk), off)
+            if isinstance(stop, tuple):
+                # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
+                # handler's end, returning through the dialog's GPL calls; no stop address
+                self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
+                stop = -1
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
@@ -496,9 +521,10 @@ class InitBuilder:
 
     def walk_units(self, key, addr, first=0):
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
-        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, (), ())]
+        st0 = getattr(self, 'call_stack', ())
+        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
         if first:
-            self.resume_ids[(key, addr, (), ())] = first
+            self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler:
@@ -531,7 +557,7 @@ class InitBuilder:
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
-        env0['_mirror'] = self.ctx.range_nto         # core.mirror_formula: party-to-creature RANGE
+        env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -1060,6 +1086,15 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            got = A.cull_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]), env, cid, self.ctx) \
+                if n == 'CALL_GLOBAL' else None
+            if got is not None:                           # the cull loop (actions.cull_routine)
+                if got[0]:
+                    self.flush(env, actions)
+                actions.extend(got[0])
+                if got[1]:
+                    self.note(key, ins, got[1], actions)
+                addr = nxt; continue
             if n == 'CALL_GLOBAL' and C.known_routine(C.static(ins.args[1], env, cid), gplir.addr_of(ins.args[0]),
                                                       env):
                 addr = nxt; continue
@@ -1105,6 +1140,9 @@ class InitBuilder:
                 except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
                 except C.Untranslatable as ex:
+                    if getattr(self, 'call_stack', None) is not None:     # reply tail: as DialogBuilder.cond_of
+                        self.note(key, ins, f'condition: {ex}; assumed true', actions)
+                        env[ck] = (cexpr, True, skipped); addr = nxt; continue
                     self.note(key, ins, f'condition: {ex}; body skipped', actions)
                     env[ck] = (cexpr, False, True)
                     addr = nxt_case; continue
@@ -1835,8 +1873,9 @@ def walk_in_facing(area, scale, polys, handler=None):
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
-    of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
-    box or none: the facing tests stay TODO). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    of those. All of `polys` (one handler's boxes) together -> frozenset of directions (all 8 for a squarish
+    box: a test the directions do not decide becomes a runtime IsRotation test, core.walker_facing_formula), or
+    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
     x0, y0, x1, y1 = area.crop
@@ -1849,9 +1888,26 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:
-            return None
+        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
+            return frozenset(range(8)) if C.GAME == 'ds2' else None
         dirs |= d
+    return frozenset(dirs) or None
+
+
+def click_facing(area, polys):
+    """DS2 USE/LOOK handlers can test the clicker's facing too (field 32; GPL 218@0x0a1d, the D2RG3E tapestry,
+    exits unless it faces N/NE/NW). A click walks the clicker to the info point's use point (use_point), and it
+    acts facing the object: the direction (0-7 clockwise from north) from each box's use point to the box's
+    centre, all of `polys` together -> frozenset, or None (no box, or DS1, which has no facing field)."""
+    if C.GAME != 'ds2' or not polys:
+        return None
+    dirs = set()
+    for p in polys:
+        ux, uy = use_point(area, p)
+        xs, ys = [q[0] for q in p], [q[1] for q in p]
+        dx, dy = (min(xs) + max(xs)) / 2 - ux, (min(ys) + max(ys)) / 2 - uy
+        if dx or dy:
+            dirs.add(round(math.degrees(math.atan2(dx, -dy)) / 45) % 8)
     return frozenset(dirs) or None
 
 
@@ -2035,10 +2091,15 @@ def pk_var(oid):
     return f'PK{oid}'
 
 
-def pickup_detectors(a, oid):
+def pickup_detectors(a, oid, made=False):
     """Blocks that set PK<oid> = 1 when the party picks the item up. Placed items lie in ground piles
     PK<oid>_<k> (rgn2area.add_piles): each pile that loses the item fires once (Contains). An item that is
     not on this map (a script gives or drops it) fires when the party first has it (PH<oid> holds that state).
+    `made`: a script also CLONEs the item (ctx.templates), so a copy can lie in a pile GemRB makes at runtime
+    (D1I helper, actors.write_item_drops), which has no PK name: beside its ARE piles the item then also fires
+    when the party's count of it rises (PH<oid> = the last count, up to len(piles) + 2; DS1 temple 1254, GPL
+    122@0x02be puts a stolen item back on the altar). A pile pickup fires both detectors; that is one pickup,
+    since only the first true block runs per pass and the detectors come before the handler.
     A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item."""
     res = C.item_res(oid)
     if res is None:
@@ -2057,6 +2118,15 @@ def pickup_detectors(a, oid):
         out.append(blk([f'PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",0)'],
                        [f'SetGlobal("{ph}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
         out.append(blk([f'!PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",1)'], [f'SetGlobal("{ph}","GLOBAL",0)']))
+    elif made:
+        ph, top = f'PH{oid}', len(piles) + 2
+        out.append(f'// ... and copies a script drops at runtime: the party count of {res} rising (PH{oid} = last count)\n')
+        for n in range(top):
+            out.append(blk([f'NumItemsPartyGT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n + 1})', f'SetGlobal("{pk}","GLOBAL",1)']))
+        for n in range(1, top + 1):
+            out.append(blk([f'NumItemsPartyLT("{res}",{n})', f'Global("{ph}","GLOBAL",{n})'],
+                           [f'SetGlobal("{ph}","GLOBAL",{n - 1})']))
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
@@ -2369,13 +2439,16 @@ def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=Fals
 TALK_GNAME = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}     # a talk dialog's objects, also in its speaker's script
 
 
-def call_targets(ctx, dlg, actors, placed_in):
+def call_targets(ctx, dlg, actors, placed_in, hosts=None):
     """Scripts that run the calls of dialog `dlg` -> [(blocks key, gname map, owner, region)], [problems].
     A script dialog: the scripts that start it (an actor's own, else the area script; Player1 stands for a
-    move trigger's LastTrigger there). A talk dialog: the script of each actor it is set on."""
+    move trigger's LastTrigger there); `hosts`: those instead of ctx.dialog_hosts' (crossregion.preload's
+    foreign_calls). A talk dialog: the script of each actor it is set on."""
     out, bad = [], []
-    if dlg in ctx.dialog_hosts:
-        for host, owner, rid in sorted(ctx.dialog_hosts[dlg], key=repr):
+    if hosts is None:
+        hosts = ctx.dialog_hosts.get(dlg)
+    if hosts is not None:
+        for host, owner, rid in sorted(hosts, key=repr):
             if host == 'actor':
                 out.append((('actor', owner), gname_maps('actor', owner)[0], owner, rid))
             elif host == 'sensor':
@@ -2427,56 +2500,66 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     ...) -> the var whose units that script already holds.
     Script dialogs each have their own GLOBAL call var (driver.dialog_call), but many of them call the same
     code: D1RG2A held 15 copies each of two GPL 2 calls, 93% of its 3.6 MB BCS. A host script holds the units
-    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS."""
-    for c in list(ctx.dialog_calls.values()):
-        for dlg in sorted(c['dialogs']):
-            targets, bad = call_targets(ctx, dlg, actors, placed_in)
-            for oid in bad:
-                if (c['var'], ('bad', oid)) not in done:
-                    done.add((c['var'], ('bad', oid)))
-                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
-                        f'dialog call {c["var"]}: speaker {oid} is no actor (no script runs it)')))
-            if not targets and not bad:
-                if (c['var'], dlg) not in done:
-                    done.add((c['var'], dlg))
-                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
-                        f'dialog call {c["var"]}: the dialog has no host script')))
-            for hkey, gname, owner, rid in targets:
-                if (c['var'], hkey) in done:
-                    continue
-                done.add((c['var'], hkey))
-                guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
-                code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
-                ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
-                if ck not in cache:
-                    region = ctx.region
-                    ctx.region = rid
-                    a = ctx.areas.get(rid)
-                    h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
-                    units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
-                    ctx.region = region
-                    cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
-                text, todos, n_units = cache[ck]
-                head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
-                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
-                        f'{len(todos)} TODO(s).')
-                sk = ('shared', hkey, ck)
-                if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
-                    blocks.setdefault(hkey, []).append(
-                        (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
-                    continue
-                if c['scope'] == 'GLOBAL':
-                    cache[sk] = c['var']
-                    text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
-                        text.replace('{head}', f'units of {c["var"]}')
-                else:
-                    text = text.replace('{head}', head)
-                blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
-                where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
-                         else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
-                         else f'area script {rid}')
-                todo.setdefault(rid, []).extend((where, t) for t in todos)
+    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS.
+    A partial Stage A also runs the calls that dialogs of the regions it leaves out host in its regions
+    (ctx.foreign_calls, crossregion.preload), after the ones its own dialogs make, in the full build's order."""
+    def items():                               # lazily: a call translated below can add dialogs to a later one
+        for c in list(ctx.dialog_calls.values()):
+            for dlg in sorted(c['dialogs']):
+                yield c, dlg, None
+        for key, var, dlg, hosts in getattr(ctx, 'foreign_calls', ()):
+            scope, _dlg, chunk, entry, stop, seed = key
+            yield (ctx.dialog_calls.get(key) or {'var': var, 'scope': scope, 'chunk': chunk, 'entry': entry,
+                                                 'stop': stop, 'seed': dict(seed), 'dialogs': {dlg}}), dlg, hosts
+    for c, dlg, hosts in items():
+        targets, bad = call_targets(ctx, dlg, actors, placed_in, hosts)
+        for oid in bad:
+            if (c['var'], ('bad', oid)) not in done:
+                done.add((c['var'], ('bad', oid)))
+                todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                    f'dialog call {c["var"]}: speaker {oid} is no actor (no script runs it)')))
+        if not targets and not bad:
+            if (c['var'], dlg) not in done:
+                done.add((c['var'], dlg))
+                todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                    f'dialog call {c["var"]}: the dialog has no host script')))
+        for hkey, gname, owner, rid in targets:
+            if (c['var'], hkey) in done:
+                continue
+            done.add((c['var'], hkey))
+            guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+            code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
+            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
+            if ck not in cache:
+                region = ctx.region
+                ctx.region = rid
+                a = ctx.areas.get(rid)
+                h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
+                                host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
+                units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
+                ctx.region = region
+                cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
+            text, todos, n_units = cache[ck]
+            head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
+                    f'GPL {c["chunk"]}@{c["entry"]:#06x} to '
+                    f'{"the end" if isinstance(c["stop"], tuple) else format(c["stop"], "#06x")}; {n_units} unit(s), '
+                    f'{len(todos)} TODO(s).')
+            sk = ('shared', hkey, ck)
+            if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
+                blocks.setdefault(hkey, []).append(
+                    (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
+                continue
+            if c['scope'] == 'GLOBAL':
+                cache[sk] = c['var']
+                text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
+                    text.replace('{head}', f'units of {c["var"]}')
+            else:
+                text = text.replace('{head}', head)
+            blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
+            where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
+                     else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
+                     else f'area script {rid}')
+            todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
 FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
@@ -2536,6 +2619,42 @@ def allegiance_blocks(ctx, oid):
         out += (f'\n// DS2 SET_ALLEGIANCE faction mark of object {oid} reaches all its copies\n'
                 f'IF\n  Global("{fv}","GLOBAL",{s + 1})\n  !Global("{fv}","LOCALS",{s + 1})\n'
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{fv}","LOCALS",{s + 1})\n    ChangeSpecifics(Myself,{s})\nEND\n')
+    return out
+
+
+def mirror_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
+    for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
+    that have Player1 within r. An area variable, not a GLOBAL: GemRB runs no script of an area without the
+    party, so a copy counted when the party leaves keeps its 1 until the party is back, and only that area's
+    readers see it (task range-mirror-stale-count). Its copies share this script, so each one notes in its own
+    LOCALS of the same name that it is counted and
+    adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
+    copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
+    pass). The far block has !Die() too: the first Die block's IncrementGlobal is queued, so a later range's
+    Die block queues its SetGlobal instead of running it at once, and the far block would still see LOCALS 1
+    and take the copy off twice (task instant-sets-unheld-blocks-audit). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    the action queue for a new block), once per crossing of a tested range.
+    A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
+    and a dead `other` counts as far (DS: 999)."""
+    out = ''
+    for key in sorted(ctx.range_mirrors.get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0)):
+        r, other = key if isinstance(key, tuple) else (key, None)
+        v = C.mirror_var(oid, r, other)
+        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
+        if other is None:
+            who, near, far = 'the party', f'  Range(Player1,{r})\n', f'  !Range(Player1,{r})\n'
+        else:
+            o = f'"{C.obj_script_name(other)}"'
+            who = f'object {other}'
+            near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
+            far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
+        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
+                f'({r // 3} DS cells); read by scripts that are neither side\n'
+                f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
+                f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
+                f'IF\n  !Die()\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
 
@@ -2675,9 +2794,17 @@ def translate_inits(ctx, regions, src_dir):
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
+    # the creatures known as each region's scripts are translated (crossregion: a partial Stage A preloads the
+    # full build's final set, and takes back those a later dialog's CLONE made, so its regions read the same)
+    late, pre = getattr(ctx, 'late_creatures', None), getattr(ctx, 'preloaded_creatures', frozenset())
+    ctx.inits_creatures = {}
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
+        if late is not None:
+            ctx.creatures.update(pre)
+            ctx.creatures.difference_update(late.get(rid, ()))
+        ctx.inits_creatures[rid] = set(ctx.creatures)
         ctx.region = rid
         a = ctx.areas[rid]
         placed = placed_in[rid] = {act['oid'] for act in a.actors if 'oid' in act}
@@ -2751,11 +2878,18 @@ def translate_inits(ctx, regions, src_dir):
                 r['dest_area'] = r['dest_entrance'] = ''
                 walk_ins[(ch, off)].append(r['poly'])
         # named after every travel script, so those keep the names they had before walk-in regions
-        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)]
+        # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
+        # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
+        # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
+        # Other arrivals inside exit boxes: task exit-walk-in-arrival.
+        arrivals = getattr(a, 'arrivals', ())
+        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
+                      if not any(in_poly(poly, x, y) for x, y in arrivals)]
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
+    ctx.creatures.update(pre)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
@@ -2797,8 +2931,11 @@ def translate_inits(ctx, regions, src_dir):
         buildslots.phase('script-dialogs')    # build_times.py: the drain apart from the script jobs
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
         buildslots.phase('scripts')
+        n_dialogs = len(getattr(ctx, 'script_dialogs', ()))
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
+        if not pending and len(getattr(ctx, 'script_dialogs', ())) > n_dialogs:
+            continue                           # a dialog call started a dialog (reply_tail_call): drain it
         if not pending:
             # also handlers of an object that a TRANSFORM (in a dialog drained after them) gave an info point
             redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()
@@ -2928,7 +3065,7 @@ def translate_inits(ctx, regions, src_dir):
                         click_uw_fallback.add((rid, oid))
                         add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid)))
             elif letter == 'P':
-                det = pickup_detectors(a, oid) if a is not None else None
+                det = pickup_detectors(a, oid, oid in ctx.templates) if a is not None else None
                 if det is None:
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'PICKUP of object {oid}, which is no converted item')))
@@ -2969,7 +3106,12 @@ def translate_inits(ctx, regions, src_dir):
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
-            hu = h.build_handler(ch, off)
+            if click:                             # the clicker stands at the use point facing the object
+                C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
+            try:
+                hu = h.build_handler(ch, off)
+            finally:
+                C.WALKER_FACING, C.CLICK_FACING = None, False
             var = A.trig_check(letter, oid, i + 1)
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
@@ -3016,6 +3158,15 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
+    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
+    # count must not wait for a handler
+    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
+                          + ''.join(area_text.values()) + ''.join(region_text.values())))
+    for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
+        rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
+        if rs:
+            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:

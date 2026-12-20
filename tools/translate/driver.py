@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, struct, sys, zlib
+import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
@@ -132,7 +132,9 @@ class Ctx:
         just before the dialog); the dialog starts from them, and a start with other values is another copy."""
         site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
         sd = dict(seed or {})
-        if C.WALKER_FACING:       # started by a move-box handler: its facing tests fold the same way in the dialog
+        # started by a move-box handler: its facing tests fold the same way in the dialog (a click handler's
+        # facing, bafbuild.click_facing, stays out: its dialogs keep their seeds and names)
+        if C.WALKER_FACING and not C.CLICK_FACING:
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
         k = C.REG_OTHER
         if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
@@ -263,26 +265,30 @@ class Ctx:
             ps.append((px, py))
         return ps.index((px, py)) + 1
 
-    def range_nto(self, oid, r, other=None):
+    def range_mirror(self, oid, r, other=None):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
-        of them (core.mirror_formula) -> `oid` present and alive and NextTriggerObject("DS<oid>")
-        Range(Player1, r) (core.nto_lit; task range-mirror-native-nto). None: `oid` is no creature the build
-        makes or places (no actor for NextTriggerObject to find). `other`: the distance is to creature
-        `other`, not the party (task range-creature-pair), which must be present and alive too (DS: 999)."""
-        if not hasattr(self, '_placed'):
+        of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
+        bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
+        makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
+        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die(); it is an area
+        variable, so copies in an area the party left do not count elsewhere); an object
+        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there).
+        `other`: the distance is to creature `other`, not the party (task range-creature-pair)."""
+        if not hasattr(self, 'range_mirrors'):
+            self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
             for a in self.areas.values():
-                for act in a.actors:
-                    if act.get('oid', 0) > 0:
-                        self._placed[act['oid']] += 1
+                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
+                for o, k in per.items():
+                    self._placed[o] = max(self._placed[o], k)
         if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
-        x = f'"{C.obj_script_name(oid)}"'
-        to = 'Player1' if other is None else f'"{C.obj_script_name(other)}"'
-        parts = [C.nto_lit(x, f'Range({to},{r})')] + C.here_formula(x)[1]
-        if other is not None:
-            parts += C.here_formula(to)[1]
-        return ('and', parts)
+        self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
+        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
+        if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
+            return near
+        name = f'"{C.obj_script_name(oid)}"'
+        return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
@@ -695,8 +701,21 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
     path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
     then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants)."""
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    if name in DLG_TIME:
+        t0 = time.perf_counter()
+        try:
+            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        finally:
+            print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
+    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+
+
+DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
+
+
+def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
     pics = True
