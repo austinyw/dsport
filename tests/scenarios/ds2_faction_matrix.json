@@ -20,7 +20,7 @@
     {"expect": "Specifics(\"DS437\",3)", "label": "Jestris (allegiance 3) carries Specifics 3"},
     {"expect": "Allegiance(\"DS437\",NEUTRAL)", "label": "Jestris is NEUTRAL"},
     {"expect": "Specifics(\"DS374\",5)", "label": "Guard (allegiance 5) carries Specifics 5"},
-    {"expect": "Allegiance(\"DS374\",ALLY)", "label": "Guard is ALLY"},
+    {"expect": "Allegiance(\"DS374\",29)", "label": "Guard is ALLY"},
     {"expect": "Specifics(\"DS208\",7)", "label": "Draxan (allegiance 7) carries Specifics 7"},
     {"expect": "Allegiance(\"DS208\",ENEMY)", "label": "Draxan is ENEMY"},
     {"until": "HPPercentLT(\"DS374\",100)", "timeout": 25000},

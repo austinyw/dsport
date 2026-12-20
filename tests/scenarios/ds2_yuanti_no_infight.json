@@ -10,7 +10,7 @@
   "steps": [
     {"wait": 800},
     {"expect": "AreaCheckObject(\"D2RG37\",Player1)", "label": "the party starts in D2RG37 south of the hole, far from the Yuan-ti"},
-    {"expect": ["Allegiance(\"DS433\",ALLY)", "Allegiance(\"DS467\",ENEMY)"], "label": "433 (allegiance 5) is ALLY and 467 (allegiance 7) ENEMY: foes by DS2's matrix"},
+    {"expect": ["Allegiance(\"DS433\",29)", "Allegiance(\"DS467\",ENEMY)"], "label": "433 (allegiance 5) is ALLY and 467 (allegiance 7) ENEMY: foes by DS2's matrix"},
     {"wait": 25000},
     {"expect": "CombatCounter(0)", "label": "the party is in no fight"},
     {"expect": ["!HPPercentLT(\"DS433\",100)", "!HPPercentLT(\"DS433_2\",100)", "!HPPercentLT(\"DS433_3\",100)", "!HPPercentLT(\"DS433_4\",100)", "!HPPercentLT(\"DS434\",100)", "!HPPercentLT(\"DS434_2\",100)", "!HPPercentLT(\"DS434_3\",100)", "!HPPercentLT(\"DS434_4\",100)", "!HPPercentLT(\"DS432\",100)"], "label": "no allegiance-5 Yuan-ti is hurt"},

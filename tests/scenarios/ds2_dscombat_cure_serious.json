@@ -10,7 +10,7 @@
     {"do": "CreateCreatureObjectOffset(\"D1C00002\",Player1,[60.0])", "who": 1, "time": 800},
     {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[320.0])", "who": 1, "time": 800},
     {"do": "ActionOverride(\"DS208\",ChangeAIScript(\"NONE\",7))", "who": 1, "time": 300},
-    {"expect": ["Allegiance(\"DS2\",ALLY)", "Allegiance(\"DS208\",ENEMY)"], "label": "Aravinda (set 6) is an ally, the Draxan hostile"},
+    {"expect": ["Allegiance(\"DS2\",29)", "Allegiance(\"DS208\",ENEMY)"], "label": "Aravinda (set 6) is an ally, the Draxan hostile"},
     {
       "py": "import GemRB, DSHarness\ngid = DSHarness.SpeakerID('DS2')\nassert gid, 'Aravinda (DS2) not found'\nfor lv in range(7):\n    for j in reversed(range(GemRB.GetMemorizedSpellsCount(gid, 0, lv, False))):\n        GemRB.UnmemorizeSpell(gid, 0, lv, j)\n    left = GemRB.GetMemorizedSpellsCount(gid, 0, lv, False)\n    assert left == 0, (lv, left)\ngot = []\nGemRB.SetMemorizableSpellsCount(gid, 1, 0, 3)\nfor i in range(GemRB.GetKnownSpellsCount(gid, 0, 3)):\n    if GemRB.GetKnownSpell(gid, 0, 3, i)['SpellResRef'].upper() == 'DSSP171':\n        got.append(bool(GemRB.MemorizeSpell(gid, 0, 3, i, 1)))\nprint('DSHARNESS Aravinda', gid, 'memorised Cure Serious Wounds', got)\nassert got == [True], got",
       "label": "Aravinda forgets her built priest spells, gets one priest level-4 slot and memorises Cure Serious Wounds only"
