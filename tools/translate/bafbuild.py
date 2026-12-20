@@ -536,13 +536,15 @@ class InitBuilder:
         if not hasattr(c, 'script_dialogs'):
             return None
         return (dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
-                {k: set(v) for k, v in c.dialog_hosts.items()})
+                {k: set(v) for k, v in c.dialog_hosts.items()},
+                {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()})
 
     def ctx_restore(self, snap):
         if snap is not None:
             c = self.ctx
             c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
             c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
+            c.dialog_jobs = {k: (n, set(s)) for k, (n, s) in snap[4].items()}
 
     @staticmethod
     def pick_join(visits, below, skip):
