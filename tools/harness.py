@@ -156,6 +156,64 @@ def area_sizes():
     return sizes
 
 
+def are_boxes(path):
+    """Bounding boxes (l, t, r, b) of an ARE's regions, containers and doors (open and closed): a click there hits
+    the object, whatever the search map under it says."""
+    import struct
+    d = open(path, 'rb').read()
+    boxes = []
+    for cnt_at, cnt_fmt, off_at, size, at in ((0x5A, '<H', 0x5C, 0xC4, (0x22,)), (0x74, '<H', 0x70, 0xC0, (0x38,)),
+                                              (0xA4, '<I', 0xA8, 0xC8, (0x38, 0x40))):
+        n, = struct.unpack_from(cnt_fmt, d, cnt_at)
+        off, = struct.unpack_from('<I', d, off_at)
+        for i in range(n):
+            boxes += [struct.unpack_from('<4h', d, off + i * size + a) for a in at]
+    return boxes
+
+
+def ground_clicks(sc):
+    """{"bare": {AREA: [[x, y], ...]}, "blocked": {...}}: the scenario's click points on bare ground (outside every
+    region, container and door box) in its start area or an area its text names, and of those the impassable ones
+    (search map cell whose terrain.2da PASSABLE flags have neither PASSABLE nor TRAVEL). GameControl shows the
+    BLOCKED cursor on impassable or unexplored bare ground and drops the click (Map::GetCursor, saneCursor), so
+    DSHarness.Aim fails a blocked point, and a bare point out of the party's sight (maybe unexplored). Points on
+    objects are not checked: an exit or door out of sight is mostly explored ground. Not seen: doors that close
+    later, actors."""
+    import glob, struct
+    pts = [st['click'] for st in sc.get('steps', []) if isinstance(st.get('click'), list)]
+    if not pts:
+        return {}
+    try:
+        from PIL import Image
+        row = next(l.split() for l in open(os.path.join(GAME, 'override', 'terrain.2da'), encoding='ascii')
+                   if l.upper().startswith('PASSABLE'))[1:17]
+    except (ImportError, OSError, StopIteration):
+        return {}
+    blocked = {i for i, v in enumerate(row) if v != '*' and not int(v) & 3}
+    text = json.dumps(sc).upper()
+    out = {'bare': {}, 'blocked': {}}
+    for are in glob.glob(os.path.join(GAME, 'override', '*.[Aa][Rr][Ee]')):
+        name = os.path.splitext(os.path.basename(are))[0].upper()
+        if name != (sc.get('start') or {}).get('area', '').upper() and not re.search(rf'\b{name}\b', text):
+            continue
+        srp = next((p for p in (os.path.join(LAY.merged, 'areas', name + '_sr.png'),
+                                os.path.join(LAY.src, 'areas', name + '_sr.png')) if os.path.exists(p)), None)
+        if not srp:
+            continue
+        try:
+            im, boxes = Image.open(srp), are_boxes(are)
+        except (OSError, struct.error):
+            continue
+        for x, y in pts:
+            c = (x // 16, y // 12)
+            if c[0] < im.width and c[1] < im.height and \
+                    not any(l <= x <= r and t <= y <= b for l, t, r, b in boxes):
+                out['bare'].setdefault(name, []).append([x, y])
+                if im.getpixel(c) in blocked:
+                    out['blocked'].setdefault(name, []).append([x, y])
+    return out
+
+
 def actor_names():
     """Every DS<oid> script name the build has a creature for (override D1C<oid>.CRE): the names DSHarness
     polls with Exists() in manual runs to report actors created or removed."""
@@ -801,6 +859,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
     sc = dict(sc, area_sizes=area_sizes())   # DSHarness.Aim's view estimate (harness-aim-view-position)
+    sc = dict(sc, ground=ground_clicks(sc))   # DSHarness.Aim fails a click GemRB drops (harness-ground-click-blocked)
     json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]

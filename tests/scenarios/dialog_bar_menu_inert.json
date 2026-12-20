@@ -10,7 +10,6 @@
     {"wait": 800},
     {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)"},
     {"move": [4896, 3800], "time": 6000},
-    {"click": [4896, 3600], "time": 300},
     {"dialog": "S0601469", "timeout": 25000},
     {"wait": 500},
     {"py": "import DSMenuButtons\nfrom GUIDefines import IE_GUI_VIEW_INVISIBLE\nassert not GemRB.GetView(DSMenuButtons.ALIAS).Flags & IE_GUI_VIEW_INVISIBLE, 'the menu column is hidden in the dialog'", "label": "the menu column stays on screen during the dialog"},
