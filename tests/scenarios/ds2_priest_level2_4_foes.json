@@ -23,6 +23,7 @@
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"},
     {"until": ["Global(\"DS_AREA\",\"GLOBAL\",1050)", "Global(\"PD2RG32\",\"GLOBAL\",0)"], "timeout": 20000},
     {"py": "import GemRB, DSHarness\nfrom ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nassert GemRB.GetPlayerName(2, 0) == 'Terrannus', GemRB.GetPlayerName(2, 0)", "time": 500, "label": "party 999 HP; Player2 is the cleric Terrannus"},
     {"py": "import GemRB, DSHarness\nfrom ie_stats import *\nGemRB.ExecuteString('ActionOverride(\"DS12\",DestroySelf())', 1)", "label": "remove the allied Preserver DS12 (its area Dispel Magic strips the party's spells)"},

@@ -22,7 +22,7 @@
     {
       "py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI",
       "time": 100,
-      "label": "party AI off: this scenario drives the party itself (DPLAYER3 makes an idle PC attack the nearest enemy, ds1-arena-combat-stalls)"
+      "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"
     },
     {
       "log": "\\[DSPsionics\\] installed",
