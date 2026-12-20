@@ -11,8 +11,10 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
 What a build may read from the worker's own Ctx is driver._BASE_READS (fixed by the fingerprint); any other field
 raises driver.UnlistedCtxField (dialog-job-recording-gaps), and a Tracked dict read as a whole is not cached.
 
-DS_DIALOG_CACHE: 'off' (the default: gates, main's rebuild and releases take clean builds only, until task
-build-incremental-equivalence; a Stage A that reused a dialog is stamped `incremental`, label()), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
+DS_DIALOG_CACHE: 'off' (the default; main's rebuild and releases always build clean), 'on', or 'verify' (build
+every dialog anyway and stop if a reusable entry differs). A Stage A that reused a dialog is stamped `incremental`
+with its code_hash() (label()); gates take it only when tools/cache_equiv.py proved that code on the whole game
+(buildstamp.equivalent; task build-incremental-equivalence).
 DS_DIALOG_CACHE_DIR: the folder (default: the main checkout's work/dialog-cache, shared by all worktrees).
 
 usage: dialogcache.py --selftest
@@ -139,13 +141,24 @@ def code_files():
     return sorted(buildstamp.build_modules(entries=('tools/translate/driver.py',)))
 
 
-def fingerprint(files, values, code=None):
-    """Hash of the dialog builder's code, the contents of `files` (a missing one counts as missing) and `values`."""
-    h = hashlib.sha256(f'{FORMAT} {sys.version}'.encode())
+def _code(h, code=None):
+    h.update(f'{FORMAT} {sys.version}'.encode())
     for f in [os.path.join(paths.CHECKOUT, f) for f in (code_files() if code is None else code)]:
         with open(f, 'rb') as fh:
             h.update(os.path.relpath(f, paths.CHECKOUT).encode() + hashlib.sha256(
                 fh.read().replace(b'\r\n', b'\n')).digest())
+    return h
+
+
+def code_hash(code=None):
+    """The fingerprint's code part alone: entry format, Python's version and the dialog builder's code. An
+    equivalence receipt (tools/cache_equiv.py, buildstamp.equivalent) holds for this value."""
+    return _code(hashlib.sha256(), code).hexdigest()[:20]
+
+
+def fingerprint(files, values, code=None):
+    """Hash of the dialog builder's code, the contents of `files` (a missing one counts as missing) and `values`."""
+    h = _code(hashlib.sha256(), code)
     for f in files:
         try:
             with open(f, 'rb') as fh:
@@ -169,7 +182,10 @@ def code_edited():
 def label():
     """For the Stage A stamp (buildstamp.write_a): did this process take any dialog from the cache?"""
     n = sum(c.counts['reused'] for c in _OPENED)
-    return {'kind': 'incremental' if n else 'clean', 'reused': n}
+    if not n:
+        return {'kind': 'clean', 'reused': 0}
+    # a gate takes it if that code is proven; code edited during the build: what ran is unknown, so nothing is
+    return {'kind': 'incremental', 'reused': n, 'code': None if code_edited() else code_hash()}
 
 
 def pack(variants):
@@ -332,7 +348,8 @@ def selftest():
             assert d.find(item, 1, lambda r: True) is None and len(d.damaged) == 1
         d.store(item, 1, 'again'); assert Cache('t', 'a', root).find(item, 1, lambda r: True) == 'again'
         _OPENED[:] = [c]; assert label() == {'kind': 'clean', 'reused': 0}
-        c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2}
+        c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2, 'code': code_hash()}
+        assert code_hash() != code_hash(code_files()[1:]) and len(code_hash()) == 20
         for i in range(KEEP + 3):
             os.utime(Cache('t', f'n{i}', root).dir, (i + 1, i + 1))
         Cache('t', 'last', root); Cache('other', 'a', root)
