@@ -1,0 +1,44 @@
+{
+  "name": "ds1_encounter_cleanup",
+  "about": "DS1 GPL 99 removes every copy of a region's random encounter when the party leaves (tools/translate/encounters.py, task ds1-encounter-cleanup-all-copies). In D1RG05 the scenario forces a group of 7 silt runners (DS_ENCM 8 = object 291, DS_ENCK 7), all named DS291. It then runs what the north exit's handler D1RG0502 (GPL 80) runs, the prompt S0800755, and answers Yes: GPL 99's TELEPORT(name(-291), 255) reaches one copy by name. Back in D1RG05 (gflag[579] = 1 from the start: MAS 5 rolls no encounter of its own, which could kill the party) no silt runner may be left: the exit marked the region (DS_ENCL05), the area script flips its generation DS_ENCV05 and each copy, stamped with the generation it was born in, destroys itself.",
+  "base_fails": {
+    "expect FAIL leaving with an encounter out marks region 5 (GPL 99)": "main's GPL 99 cleanup only DestroySelf()s each name once and sets no DS_ENCL05",
+    "expect FAIL back in region 5: a new encounter generation": "main has no generation blocks in the area script",
+    "expect FAIL every silt runner of the old encounter is gone": "main's ActionOverride(\"DS291\",DestroySelf()) reaches one of the 7 copies; 6 stay"
+  },
+  "start": {
+    "area": "D1RG05",
+    "pos": [1368, 402],
+    "pre_globals": {"GF579": 1}
+  },
+  "watch": ["DS_ENCP", "DS_ENCK", "GF189", "DS_ENCL05", "DS_ENCV05"],
+  "timeout": 120,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1005)", "timeout": 8000},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"do": "SetGlobal(\"DS_ENCS\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCG\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"DS_ENCM\",\"GLOBAL\",8)"},
+    {"do": "SetGlobal(\"DS_ENCK\",\"GLOBAL\",7)"},
+    {"do": "SetGlobal(\"GF189\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCP\",\"GLOBAL\",-4)"},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"wait": 500},
+    {"expect": "Exists(\"DS291\")", "label": "the forced group of silt runners is out"},
+    {"do": "CreateCreatureObjectOffset(\"D1NAR000\",Player1,[0.0])", "who": 0},
+    {"do": "ActionOverride(Player1,StartDialogOverride(\"S0800755\",\"DSNAR000\"))", "who": 0},
+    {"dialog": "S0800755"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D1RG02\",Player1)", "timeout": 10000},
+    {"expect": "Global(\"DS_ENCL05\",\"GLOBAL\",1)", "label": "leaving with an encounter out marks region 5 (GPL 99)"},
+    {"do": "ActionOverride(Player1,LeaveAreaLUA(\"D1RG05\",\"\",[1368.402],0))", "who": 0},
+    {"do": "ActionOverride(Player2,LeaveAreaLUA(\"D1RG05\",\"\",[1336.426],0))", "who": 0},
+    {"do": "ActionOverride(Player3,LeaveAreaLUA(\"D1RG05\",\"\",[1368.426],0))", "who": 0},
+    {"do": "ActionOverride(Player4,LeaveAreaLUA(\"D1RG05\",\"\",[1336.390],0))", "who": 0},
+    {"until": "AreaCheckObject(\"D1RG05\",Player1)", "timeout": 10000},
+    {"wait": 3000},
+    {"expect": "Global(\"DS_ENCV05\",\"GLOBAL\",1)", "label": "back in region 5: a new encounter generation"},
+    {"expect": "!Exists(\"DS291\")", "label": "every silt runner of the old encounter is gone"},
+    {"shot": "cleared"}
+  ]
+}
