@@ -158,11 +158,16 @@ class Ctx:
             while name in self.requested:
                 h = (h + 1) & 0xFFFF; name = f'S{chunk:03d}{h:04X}'
             self.requested.add(name)
-            # the dialog is the same from every stack with the same core.stack_key: one job for all of them, built
-            # from the first one's stack and named (dlgdedupe.apply) after the lowest of their names, so the
-            # names scenarios use stay (shared within a region only: each region's copy was built for it)
-            jstack = C.stack_key(self, chunk, off, stack)
-            jkey = (chunk, off, jstack) + key[3:] + ((('_built', self.region),) if jstack != tuple(stack) else ())
+            # the dialog is the same from every start that differs only in what it can't read (the stack past
+            # core.stack_key, gname objects and register seeds it never reads): one job for all of them, built
+            # from the first one's start and named (dlgdedupe.apply) after the lowest of their names, so the
+            # names scenarios use stay
+            reads = lambda r: C.reads_reg_from(self, chunk, off, r, stack)
+            jkey = (chunk, off, C.stack_key(self, chunk, off, stack),
+                    tuple((r, v) for r, v in site[3] if reads(r)),
+                    tuple((s, v) for s, v in seed
+                          if not C.seed_registers(s) or any(reads(r) for r in C.seed_registers(s)))) \
+                + key[len(site) + bool(seed):]
             job = self.dialog_jobs.get(jkey)
             if job is None:
                 self.dialog_jobs[jkey] = (name, {name})
