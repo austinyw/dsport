@@ -234,16 +234,24 @@ def waits_on_user(c, slug):
 
 def answered_unmarked(c, slug):
     """The user answered (task_state: open) before any start saved the suspended mark: the last other state committed
-    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed."""
+    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed.
+    workers.py's own `open` commits (a failed gate, a refused finish, a verifier fail) are no answer: after one, only an
+    uncommitted edit of the task file or a later commit of it counts (gate-fail-not-answer, 2026-12-20)."""
     if wt_state(c, slug) != 'open':
         return False
     wt, rel = paths.local_path(c['worktree']), f'.okf/tasks/{slug}.md'
     skip = ['^' + git('rev-parse', 'HEAD').stdout.strip()] + (['^' + c['reconciled']] if c.get('reconciled') else [])
-    for rev in git('log', '--format=%H', 'HEAD', *skip, cwd=wt, check=False).stdout.split():
+    machine = re.compile(rf'docs\(tasks\): {re.escape(slug)}: (?:(?:gate failed|finish refused) \(\d+\)|verifier fail \d+), '
+                         r'task_state open$')
+    user = git('diff', '--quiet', 'HEAD', '--', rel, cwd=wt, check=False).returncode != 0    # uncommitted edit
+    touched = set(git('log', '--format=%H', 'HEAD', *skip, '--', rel, cwd=wt, check=False).stdout.split())
+    log = git('log', '--format=%H %s', 'HEAD', *skip, cwd=wt, check=False).stdout.splitlines()
+    for rev, _, subject in (line.partition(' ') for line in log):
         m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', git('show', f'{rev}:{rel}', cwd=wt, check=False).stdout)
         state = okf_tasks._scalar(m.group(1)) if m else None
         if state != 'open':
-            return state == 'needs-user'
+            return state == 'needs-user' and user
+        user = user or (rev in touched and not machine.match(subject))
     return False
 
 
@@ -1311,6 +1319,17 @@ def suspend_checks():
                 out.append((f'suspend: answered before a mark was saved ({"" if commit else "un"}committed answer) '
                             'resumes at once with main merged', unmarked and 'RESUME s (suspended, answered)' in r
                             and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == f'main {n}\n'))
+
+            # a failed gate on a needs-user commit (workers.record_finish_refusal sets open) is no answer;
+            # the user's edit of the task file after it, uncommitted or committed, is
+            state('needs-user'); g('commit', '-qam', 'ask gated', cwd=wt)
+            state('open'); g('commit', '-qam', 'docs(tasks): s: gate failed (1), task_state open', cwd=wt)
+            gated = not answered_unmarked(load()['s'], 's')
+            put(wt, '.okf/tasks/s.md', task('open', 'a.txt') + 'Answer: yes\n')
+            edited = answered_unmarked(load()['s'], 's')
+            g('commit', '-qam', 'answer after gate', cwd=wt)
+            out.append(('suspend: a failed gate on a needs-user commit is no answer; a later user edit is',
+                        gated and edited and answered_unmarked(load()['s'], 's')))
 
             # a marked claim set to in-progress by hand: an orphan, but not while another task holds its files
             state('needs-user'); g('commit', '-qam', 'ask last', cwd=wt); age(1)
