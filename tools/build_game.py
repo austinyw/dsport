@@ -906,6 +906,8 @@ def compile_game(lay=paths.DS1):
 
 START_OFFS = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]   # party formation around the start point
 START_GAP = 32                                          # min px between two start slots (actors don't overlap)
+START_ROOM = (2, 1)         # walkable cells each side (x, y) that give a slot room (a size-2 actor walks out freely)
+START_CRAMPED = 96          # px a slot without that room counts as further away than it is
 
 
 def start_slots(sr_png, ex, ey):
@@ -913,15 +915,27 @@ def start_slots(sr_png, ex, ey):
     cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
     (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
     never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
-    (party-member-vanishes). `sr_png`: the area's _sr.png, or its search map as an array (area.sr, Stage A)."""
+    (party-member-vanishes). A cell without START_ROOM walkable cells around it counts START_CRAMPED px further:
+    the walkable cells nearest DS1's point are the pen's tunnel mouth, three cells wide, where Players 2 and 3
+    stood side by side under Player1 and plugged it, so Player1's first walk order found no path and often
+    halted in the pen (pen-first-move-stops-short). `sr_png`: the area's _sr.png, or its search map as an
+    array (area.sr, Stage A)."""
     from PIL import Image
     import numpy as np
     sr = np.array(Image.open(sr_png)) if isinstance(sr_png, str) else np.asarray(sr_png)
-    cys, cxs = np.where((sr == 1) | (sr == 3))
+    walk = (sr == 1) | (sr == 3)
+    rx, ry = START_ROOM
+    pad = np.pad(walk, ((ry, ry), (rx, rx)))
+    room = np.ones_like(walk)
+    for oy in range(2 * ry + 1):
+        for ox in range(2 * rx + 1):
+            room &= pad[oy:oy + walk.shape[0], ox:ox + walk.shape[1]]
+    cys, cxs = np.where(walk)
+    cramped = np.where(room[cys, cxs], 0, START_CRAMPED)
     px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
     slots = []
     for dx, dy in START_OFFS:
-        d = (px - (ex + dx)) ** 2 + (py - (ey + dy)) ** 2
+        d = np.hypot(px - (ex + dx), py - (ey + dy)) + cramped
         for k in np.argsort(d, kind='stable'):
             x, y = int(px[k]), int(py[k])
             if all((x - sx) ** 2 + (y - sy) ** 2 >= START_GAP ** 2 for sx, sy in slots):

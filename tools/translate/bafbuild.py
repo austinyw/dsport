@@ -2816,7 +2816,8 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})',
+                                                     'SetGlobalTimer("DS_ARRIVAL","GLOBAL",2)'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -2847,6 +2848,14 @@ def translate_inits(ctx, regions, src_dir):
                 region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
                                               start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
+                if kind == 'walk-in region':
+                    # Consume the placement event even if the region runs before area init.
+                    # No Continue: otherwise Entered survives until the timer expires.
+                    region_text[name] = (
+                        'IF\n  Entered(Player1)\n  OR(2)\n'
+                        f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
+                        '    GlobalTimerNotExpired("DS_ARRIVAL","GLOBAL")\n'
+                        'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n' + region_text[name])
                 _write(bdir, name, region_text[name])
                 scripts[(ch, off, kind)] = name
                 if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
@@ -2881,7 +2890,7 @@ def translate_inits(ctx, regions, src_dir):
         # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
         # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
-        # Other arrivals inside exit boxes: task exit-walk-in-arrival.
+        # For travel arrivals the script consumes the initial Entered above.
         arrivals = getattr(a, 'arrivals', ())
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
