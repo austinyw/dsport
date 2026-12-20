@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import driver, bafbuild, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -271,7 +271,7 @@ def extract(regions=None):
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES, partial=partial)
+        buildstamp.write_a(SOURCES, translation=dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print('extracted', SRCDIR)
 
@@ -375,6 +375,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            if ctx.dialog_cache:
+                print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
@@ -574,7 +576,7 @@ def _refresh_rules():
     print(f"  {len(rules.write(bino, strref, exe))} rule tables")
     buildstamp.clear(buildstamp.STAMP_A)
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
-    buildstamp.write_a(SOURCES)
+    buildstamp.write_a(SOURCES, translation=stamp.get('translation'), partial=stamp.get('partial'))
     print('refreshed rule tables in', SRCDIR)
     return None
 
