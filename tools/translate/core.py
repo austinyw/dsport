@@ -2306,8 +2306,9 @@ NOOP_ROUTINES = set()
 # per-region table, counts and spawn cells with RANDs and CLONEs NUMTONAME(lnum[1]) in a retry WHILE. Forked
 # statically it never reaches a CLONE (the monster is a runtime value), yet grew the region BAFs 6.7 -> 10.2 MB,
 # spread the MAS inits over ~1,000 more ticks of resume units and set gflag[189] (monsters about) with none
-# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0)
-# until a compact runtime form exists ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
+# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0);
+# at the tail the walk leaves the chance in DS_ENCP and the area blocks of encounters.py roll and spawn at
+# runtime ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
 CALL_ENTRY = {('ds1', 98, 0x0001): 0x0280}
 
 
@@ -2536,6 +2537,12 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
+            # DS2 GPL183 resets both counters to 164/175 before calling GPL27.
+            # Only its increment reaches this test between resets. Other scripts
+            # can have missing TODO writers, so don't generalize to arbitrary pairs.
+            if (GAME == 'ds2' and env.get('_camp_init') and chunk == 27 and op == '>'
+                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
+                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant

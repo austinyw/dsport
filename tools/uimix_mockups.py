@@ -91,7 +91,7 @@ class Art:
     def portrait(self, face, hp):
         """Portrait frame at 2x with the GPLDATA PORT face at 2x and the HP line under it."""
         fr = self.up(self.chunk('BMP ', PORT_FRAME), 2)
-        f = dsimg.flipped(dsimg.decode(self.gpl.get('PORT', face)))
+        f = dsimg.decode(self.gpl.get('PORT', face))
         fi = self.up(f.to_image(self.face_pal, transparent=None).convert('RGBA'), 2)
         fr.alpha_composite(fi, ((fr.width - fi.width) // 2, (fr.height - fi.height) // 2))
         t = self.text(f'{hp} Okay', YELLOW)
