@@ -726,17 +726,18 @@ GEAR = {
     'helmet': (('head', 0.0), [('dome', (0.150, 0.155, 0.16), (0, 0.005, 0.135), (0, 0, 0))],
                ('metal', (0.5, 0.5, 0.52), 'metal')),
 }
-# Free CC0 meshes in place of the primitives (art-free-gear-adopt, user picks 2026-12-12; art/gear3d/CREDITS.md):
+# Athasian gear meshes in place of the primitives (sprite3d-kiln-athasian-gear, replacing CC0 picks from
+# art-free-gear-adopt; CC0 files kept in art/gear3d/ until kiln meshes are accepted, see art/gear3d/CREDITS.md):
 # item -> (file under art/gear3d, fit mode, {face class: Athasian material}). gear_object builds the primitive
 # placeholder, fits the mesh into its frame (free_gear.fit) and gives each face class one of FREE_MATS. The item's
 # hard-class material keeps the item's material name (render_items.py recolours by it) and the source colours go.
 GEAR3D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'art', 'gear3d')
 FREE_GEAR = {
-    'sword': ('Sword_b.glb', 'grip', {'hard': 'bone', 'soft': 'wood', 'accent': 'obsidian'}),
-    'axe': ('Axe_Double.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
-    'spear': ('Spear.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
-    'bow': ('Wooden_Bow.glb', 'center', {'hard': 'bone', 'soft': 'wood', 'accent': 'wood'}),
-    'shield': ('Shield_b.glb', 'center', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+    'sword': ('kiln_sword.glb', 'grip', {'hard': 'bone', 'soft': 'wood', 'accent': 'obsidian'}),
+    'axe': ('kiln_axe.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+    'spear': ('kiln_spear.glb', 'grip', {'hard': 'obsidian', 'soft': 'wood', 'accent': 'bone'}),
+    'bow': ('kiln_bow.glb', 'center', {'hard': 'bone', 'soft': 'wood', 'accent': 'obsidian'}),
+    'shield': ('kiln_shield.glb', 'center', {'hard': 'bone', 'soft': 'wood', 'accent': 'obsidian'}),
 }
 # Athasian material -> (rgb, clown-colour role, roughness): obsidian the metal role, bone minor, wood leather
 FREE_MATS = {'obsidian': ((0.025, 0.022, 0.03), 'metal', 0.12), 'bone': ((0.78, 0.66, 0.46), 'minor', 0.55),

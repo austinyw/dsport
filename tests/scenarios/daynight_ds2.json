@@ -1,0 +1,31 @@
+{
+  "name": "daynight_ds2",
+  "game": "ds2",
+  "about": "An outdoor DS2 area darkens at night on the GemRB clock and DS2's rest rule is unchanged (task day-night-cycle). The forest region (D2RG01) is outdoor (daynight.py), so its ARE has AT_OUTDOOR | AT_DAYNIGHT and Game::GetGlobalTint tints it dark blue 23:00-01:59. At 08:00 (the new game's clock) the forest path is its day colour. The Rest button (DSMenuButtons.Rest) still rests here, as DS2 rests anywhere (every DS2 area keeps AT_CAN_REST_INDOORS; gemrb.ini's AreaVisitedVar = 1 only stops AT_OUTDOOR from opening a rest by itself): 8 hours pass. One more unchecked rest brings the clock to 00:00: the same path is now the dark night colour.",
+  "base_fails": {
+    "is an outdoor area (ARE area type AT_OUTDOOR)": "main writes every DS2 area as AT_CITY | AT_CAN_REST_INDOORS (formats.Area), no AT_OUTDOOR",
+    "and a day/night one (AT_DAYNIGHT)": "main sets no AT_DAYNIGHT either",
+    "at midnight the same path has the dark night tint": "without AT_OUTDOOR | AT_DAYNIGHT GetGlobalTint returns no tint, so the path keeps its day colour",
+    "and no daylight earth is left": "same cause: the untinted path still shows the day earth at midnight"
+  },
+  "start": {
+    "area": "D2RG01",
+    "pos": [5160, 1600]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "AreaType(1)", "label": "the forest (D2RG01) is an outdoor area (ARE area type AT_OUTDOOR)"},
+    {"expect": "AreaType(2)", "label": "and a day/night one (AT_DAYNIGHT): GemRB tints it on the clock"},
+    {"py": "import DSHarness\nDSHarness._dn_t = GemRB.GetGameTime()\nh = DSHarness._dn_t // 300 % 24\nprint('time', DSHarness._dn_t, 'hour', h)\nassert 4 <= h <= 20, 'the new game does not start in daylight (hour %d)' % h", "label": "the new game's clock is in daylight (08:00)"},
+    {"shot": "day"},
+    {"shot_pixels": "day", "rgb": [152, 120, 88], "tol": 16, "rect": [300, 120, 500, 100], "min": 8000, "label": "by day the forest path is its light earth colour"},
+    {"shot_pixels": "day", "rgb": [72, 56, 72], "tol": 16, "rect": [300, 120, 500, 100], "max": 300, "label": "and not the night colour"},
+    {"py": "import DSMenuButtons\nDSMenuButtons.Rest()", "time": 1500},
+    {"py": "import DSHarness\nd = GemRB.GetGameTime() - DSHarness._dn_t\nprint('rest button: %d s passed' % d)\nassert d >= 2400, 'the Rest button no longer rests in DS2 (%d s passed)' % d", "label": "DS2's Rest button still rests in the outdoor area: 8 hours pass"},
+    {"py": "GemRB.RestParty(0, -1, 0)\nt = GemRB.GetGameTime()\nh = t // 300 % 24\nprint('time', t, 'hour', h)\nassert h in (23, 0, 1), 'not night after two rests (hour %d)' % h", "time": 1500, "label": "a second 8-hour rest brings the clock to 00:00"},
+    {"shot": "night"},
+    {"shot_pixels": "night", "rgb": [72, 56, 72], "tol": 16, "rect": [300, 120, 500, 100], "min": 8000, "label": "at midnight the same path has the dark night tint"},
+    {"shot_pixels": "night", "rgb": [152, 120, 88], "tol": 16, "rect": [300, 120, 500, 100], "max": 300, "label": "and no daylight earth is left"}
+  ]
+}
