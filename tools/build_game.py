@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -424,7 +424,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                   f'{dict(sorted(ab.dialogs.items()))}')
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
-            obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            # {oid: creature script}; a partial DS2 Stage A replays an earlier run on the same input (scriptcache)
+            obj_scripts = scriptcache.translate_inits(ctx, list(areas), src)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
