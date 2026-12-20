@@ -2,7 +2,7 @@
   "name": "ds2_melee_item_effects",
   "game": "ds2",
   "about": "DS2's +1 Mace DI00689, whose record word +0x10 is effect id 11 (task weapon-effect-ids-melee, tools/items.py WEAPON_EFFECTS): DSUN.EXE's damage routine (file 0x5D20D) casts the attack item's id minus 1 at the creature hit, level 6, after every hit, melee weapons included: Shocking Grasp (1d8+6 electricity, no save). Player1 hits Player2 (a party member stands next to it, so no walk or encounter dialog), made immune to physical damage (resist 100), easy to hit (AC 20) and given 999 HP, so any HP it loses is Shocking Grasp's. The +2 Staff paralysis (Hold Monster), +2 Life Stealer (Disintegrate) and the breakable Quarterstaff (Slow) name their effects.",
-  "base_fails": {},
+  "base_fails": {"FAIL   {\"step\": 1, \"msg\": \"py: AssertionError: DI00689 description lacks On hit: Shocking Grasp (at <string>:4)\"}": "main's +1 Mace description has no 'On hit' line", "UNTIL timeout: HPLT(Player2,999)": "main's +1 Mace has no on-hit effect, so the physically immune Player2 keeps its 999 HP", "expect FAIL Shocking Grasp: Player2 lost HP to the Mace's hit": "the same: no electricity damage on a hit"},
   "timeout": 120,
   "steps": [
     {
