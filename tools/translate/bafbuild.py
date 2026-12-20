@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import buildslots, gpl, gplir, exits
+import areaproj, buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -580,7 +580,7 @@ class InitBuilder:
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
-        env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
+        env0 = {'_geom': areaproj.of(ar, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler:
             # before a handler runs, DSUN.EXE puts the acting party member's cell in gname[1]/[2] (1A0A:0256, as
             # GETXY; yuan-ti dsun-exe-reference "Object"): scripts compare and use it without a GETXY of their own
@@ -1928,17 +1928,14 @@ def box_poly(area, scale, box):
     """Tile box (x, y, w, h) -> area pixel polygon (clamped to the crop like the exits)."""
     x0, y0, x1, y1 = area.crop
     bx, by, bw, bh = box
-
-    def px(x, y):
-        return ((min(max(x, x0), x1) - x0) * scale, (min(max(y, y0), y1) - y0) * scale)
-    (ax, ay), (bx1, by1) = px(bx * 16, by * 16), px((bx + bw) * 16, (by + bh) * 16)
-    cell, W, H = 16 * scale, (x1 - x0) * scale, (y1 - y0) * scale
+    cl = lambda v, a0, a1: min(max(v, a0), a1)
+    ax, ay, bx1, by1 = cl(bx * 16, x0, x1), cl(by * 16, y0, y1), cl((bx + bw) * 16, x0, x1), cl((by + bh) * 16, y0, y1)
     # a box (partly) outside the crop clamps to a sliver: keep at least one cell inside the map
-    if bx1 - ax < cell:
-        ax = min(ax, W - cell); bx1 = ax + cell
-    if by1 - ay < cell:
-        ay = min(ay, H - cell); by1 = ay + cell
-    return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
+    if bx1 - ax < 16:
+        ax = min(ax, x1 - 16); bx1 = ax + 16
+    if by1 - ay < 16:
+        ay = min(ay, y1 - 16); by1 = ay + 16
+    return areaproj.of(area, scale).rect_to_poly(ax, ay, bx1, by1)
 
 
 FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
@@ -1961,8 +1958,7 @@ def walk_in_facing(area, scale, polys, handler=None):
     None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
-    x0, y0, x1, y1 = area.crop
-    W, H = (x1 - x0) * scale, (y1 - y0) * scale
+    W, H = areaproj.of(area, scale).size()
     dirs = set()
     for p in polys:
         xs, ys = [q[0] for q in p], [q[1] for q in p]
@@ -2419,8 +2415,8 @@ def placed_cells(a, oid):
 
 def object_boxes(a, scale, oid):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop)."""
-    x0, y0, x1, y1 = a.crop
-    W, H = (x1 - x0) * scale, (y1 - y0) * scale
+    P = areaproj.of(a, scale)
+    W, H = P.size()
     out = []
     for x, y, z, fl, o in a.region.etab:
         if abs(o) != oid:
@@ -2430,8 +2426,14 @@ def object_boxes(a, scale, oid):
             bx, by, bw, bh = x - offs[0], y - offs[1] - z, f.w, f.h
         else:                                   # no sprite: a 32 px box around the spot
             bx, by, bw, bh = x - 16, y - 16 - z, 32, 32
-        l, t = max((bx - x0) * scale, 0), max((by - y0) * scale, 0)
-        r, b = min((bx + bw - x0) * scale, W), min((by + bh - y0) * scale, H)
+        # the sprite stands upright at its projected spot (in ds: its box, projected)
+        if P.iso:
+            ax, ay = P.to_px(x, y)
+            L, T = ax + (bx - x) * scale, ay + (by - y) * scale
+        else:
+            L, T = P.to_px(bx, by)
+        l, t = max(L, 0), max(T, 0)
+        r, b = min(L + bw * scale, W), min(T + bh * scale, H)
         if r - l >= scale and b - t >= scale:
             out.append([(l, t), (r, t), (r, b), (l, b)])
     return out
@@ -2446,7 +2448,8 @@ def object_points(a, scale, oid):
     for x, y, z, _fl, o in a.region.etab:
         if abs(o) != oid or not (x0 <= x < x1 and y0 <= y < y1):
             continue
-        px, py = max(0, (x - x0) * scale), max(0, (y - y0 - z) * scale)
+        px, py = areaproj.of(a, scale).to_px(x, y)
+        px, py = max(0, px), max(0, py - z * scale)
         if sr is not None:
             sh, sw = sr.shape
             sx, sy = min(max(px // 16, 0), sw - 1), min(max(py // 12, 0), sh - 1)
@@ -2786,14 +2789,16 @@ def cell_blocks(ctx, rid, names):
     a = ctx.areas[rid]
     out = ''
     for name in sorted(names):
-        r = C.cell_rect((a.crop, ctx.scale), C.cell_var_bounds(name))
+        rs = C.cell_rects(areaproj.of(a, ctx.scale), C.cell_var_bounds(name))
         out += f'\n// dialog cell test {name} (gap-cond-event-cell-dialogs)\n'
-        if r is None:                     # no such cell in this area: never true here
+        if not rs:                     # no such cell in this area: never true here
             out += (f'IF\n  Global("{name}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{name}","GLOBAL",0)\n    Continue()\nEND\n')
             continue
-        box = 'Player1[%d.%d.%d.%d]' % r
-        for v, cond in ((1, f'Exists({box})'), (0, f'!Exists({box})')):
+        boxes = ['Player1[%d.%d.%d.%d]' % r for r in rs]
+        inside = '\n  '.join(([f'OR({len(boxes)})'] if len(boxes) > 1 else []) + [f'Exists({b})' for b in boxes])
+        outside = '\n  '.join(f'!Exists({b})' for b in boxes)
+        for v, cond in ((1, inside), (0, outside)):
             out += (f'IF\n  !Global("{name}","GLOBAL",{v})\n  {cond}\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{name}","GLOBAL",{v})\n    Continue()\nEND\n')
     return out

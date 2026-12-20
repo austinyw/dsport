@@ -6,7 +6,7 @@ hand-ported; generated IE text stays readable and editable.
 import functools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir
+import areaproj, gpl, gplir
 import rules
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
@@ -1188,7 +1188,7 @@ def get_los_formula(ins, env, chunk):
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
-# area pixels, right/bottom exclusive). Needs env['_geom'] = (crop, scale) of the area (bafbuild sets it;
+# area pixels, right/bottom exclusive). Needs env['_geom'] = the area's areaproj.Proj (bafbuild sets it;
 # dialogs can't: the DLG text parser has no rectangles).
 CELL_PX = 16
 AXIS = {1: 0, 2: 1}                         # gname[1] = x, gname[2] = y
@@ -1213,26 +1213,27 @@ def meet(a, b):
     return out
 
 
-def cell_rect(geom, bnd):
-    """Bounds in DS cells -> area pixel rect (l, t, r, b) clamped to the crop, or None if empty."""
-    (x0, y0, x1, y1), s = geom
+def cell_rects(geom, bnd):
+    """Bounds in DS cells -> area pixel rects (l, t, r, b) whose union is the bounds clamped to the crop (one
+    rect in a ds-mode area, a few bands in an iso one: areaproj.Proj.rect_cover), [] if empty. geom: the
+    area's areaproj.Proj."""
+    x0, y0, x1, y1 = geom.crop
 
     def lo(c, a0, a1):
-        return 0 if c is None else (min(max(c * CELL_PX, a0), a1) - a0) * s
+        return a0 if c is None else min(max(c * CELL_PX, a0), a1)
 
     def hi(c, a0, a1):
-        return (a1 - a0) * s if c is None else (min(max((c + 1) * CELL_PX, a0), a1) - a0) * s
+        return a1 if c is None else min(max((c + 1) * CELL_PX, a0), a1)
     l, r = lo(bnd[0], x0, x1), hi(bnd[1], x0, x1)
     t, b = lo(bnd[2], y0, y1), hi(bnd[3], y0, y1)
-    return None if l >= r or t >= b else (l, t, r, b)
+    return [] if l >= r or t >= b else geom.rect_cover(l, t, r, b)
 
 
 def in_boxes(obj, dnf, geom):
     """Formula: obj stands in one of the boxes (a DNF list of bounds)."""
     lits = []
     for bnd in dnf:
-        r = cell_rect(geom, bnd)
-        if r:
+        for r in cell_rects(geom, bnd):
             lits.append(('lit', 'Exists(%s[%d.%d.%d.%d])' % ((obj,) + r)))
     return simplify(('or', lits)) if lits else ('const', False)
 
@@ -2489,8 +2490,9 @@ def cases_formula(e, env, chunk):
     if rid[0] == 'cull':
         # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
         # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
-        # taken as present (the usual case): the test's fork at the end of every path of G1200001 (GPL 114@0x0a76
-        # after GPL 125) grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg.
+        # taken as present: the test's fork at the end of every path of G1200001 (GPL 114@0x0a76 after GPL 125)
+        # grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg. dlgbuild.cull_gate takes the usual
+        # IF on it first (the standing copies run its body, actions.cull_overrides); this is what is left.
         if c != 0 or op not in _CMP:
             return None
         script = '_owner' in env or '_geom' in env

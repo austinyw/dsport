@@ -1,0 +1,35 @@
+{
+  "name": "cull_cliff_dead_creature_count",
+  "about": "As cull_cliff_creature_count, but the beetle DS150 was killed before the climb (task ds1-cull-loop-leftovers). A dead copy is not culled in DS and not counted in gnum[62], so gnum[95] must not drop. The per-copy ActionOverride(IncrementGlobal(\"GN095\",\"GLOBAL\",-1)) queued on the corpse must not run: GemRB runs no non-instant override on a dead actor and looks the name up again among the living (CheckDeadException); the living clones are named DS150_2..DS150_6 (instances.name_created_copies), so none answers to DS150. The case of a corpse sharing its name with living clones (the slime respawn's unrenamed clones) belongs to ds1-cull-clone-copies. Seen by the player: the region count the GPL 191-200 caps read keeps the five beetles that stand.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [824, 3360],
+    "items": ["DI30106"],
+    "pre_globals": {"GF691": 1, "GN095": 255},
+    "globals": {"GF678": 1, "GF674": 1, "GF680": 1, "GF681": 1}
+  },
+  "watch": ["GN095", "GF676"],
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1030)", "timeout": 5000},
+    {"wait": 1000},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",6)", "label": "the init spawned six beetles (GN095 = 6)"},
+    {"do": "ActionOverride(\"DS52\",DestroySelf())", "who": 0, "time": 300},
+    {"do": "ActionOverride(\"DS150\",Kill(Myself))", "who": 0, "time": 1000},
+    {"expect": "StateCheck(\"DS150\",2048)", "label": "the beetle DS150 is dead before the climb"},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",6)", "label": "the kill itself leaves GN095 at 6"},
+    {"do": "MoveToPoint([824.3310])", "who": 1, "time": 300},
+    {"until": "Global(\"GN058\",\"GLOBAL\",1)", "timeout": 8000},
+    {"dialog": "S193DE8C"},
+    {"continue": true},
+    {"continue": true},
+    {"say": "Yes"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 3000},
+    {"expect": "Global(\"GF676\",\"GLOBAL\",1)", "label": "the climb took the cull path (GPL 193@0x06d4, GF676 set)"},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",6)", "label": "no standing copy was culled: the region count stays 6"}
+  ],
+  "covers_existing": "guards the new per-copy decrement (cull_cliff_creature_count) against counting a corpse; main never subtracted, so it passes there too"
+}
