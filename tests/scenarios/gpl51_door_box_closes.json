@@ -1,0 +1,31 @@
+{
+  "name": "gpl51_door_box_closes",
+  "about": "GPL 51@0x1a45 (region 2701: boxes Move2 / Move5 west of door 2081 in D1RG27, script D1RG2701) tests door 2081's state, special 0x2c field 0 bit 0, now OpenState(\"DR2081\",FALSE) via core.door_closed (task gpl56-get-los-exit). When Player1 walks in while the door is open (GF232 = 0, GN042 != 3), it closes and locks the door; with GN044 = 1 Mow's voice then asks to follow (S051C074, DSNAR000). The scenario opens the door from the area, walks only Player1 onto Move5 (scenario-party-move-onto-cell), and checks the door closes, the dialog plays, and Player1 then cannot open the door (the door is locked from the start, flags 32770, so this last check cannot tell the script's Lock from that). The USE texts of door leaves 2081/2082 (D1RG2709 / D1RG270A) use the same test, but no click reaches them: their info points lie under the door polygon and GameControl lets a door take the click (task door-leaf-use-unreachable).",
+  "base_fails": {
+    "UNTIL timeout: OpenState(\"DR2081\",FALSE)": "main skips the body behind the door test (TODO at GPL 51@0x1a45), so the door stays open",
+    "expect FAIL entering region 2701 closed the door": "same cause",
+    "expect FAIL the locked door stays closed when Player1 tries it": "same cause: main never locks it"
+  },
+  "start": {
+    "area": "D1RG27",
+    "pos": [3120, 2440],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF232": 0, "GN042": 0, "GN044": 1, "PD1RG2701": 0}
+  },
+  "watch": ["PD1RG2701", "GN042", "GN044"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"TU2081\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "OpenState(\"DR2081\",FALSE)", "label": "door 2081 starts closed"},
+    {"do": "OpenDoor(\"DR2081\")", "who": 0, "time": 300},
+    {"expect": "OpenState(\"DR2081\",TRUE)", "label": "the area opened door 2081"},
+    {"do": "MoveToPoint([3120.2330])", "who": 1, "time": 200},
+    {"dialog": "S051C074"},
+    {"continue": true},
+    {"until": "OpenState(\"DR2081\",FALSE)", "timeout": 5000},
+    {"expect": "OpenState(\"DR2081\",FALSE)", "label": "entering region 2701 closed the door"},
+    {"expect": "Global(\"GN042\",\"GLOBAL\",1)", "label": "the dialog's reply ran (Mow follows)"},
+    {"do": "OpenDoor(\"DR2081\")", "who": 1, "time": 3000},
+    {"expect": "OpenState(\"DR2081\",FALSE)", "label": "the locked door stays closed when Player1 tries it"}
+  ]
+}
