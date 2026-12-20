@@ -1,0 +1,16 @@
+{
+  "name": "harness_click_blocked_ground",
+  "about": "Harness self-test (harness-ground-click-blocked): a click step on an area point that GemRB would drop fails and names the cause, instead of reporting the click as made. GameControl shows the BLOCKED cursor on unexplored ground (Map::GetCursor INVALID) and on impassable bare ground, and its click handler then skips CommandSelectedMovement (saneCursor). From D1RG26's 4808,3990 (exit_walk_in's start): a click on 4870,3995, in sight and passable (search map index 1), is made as before; 4896,3800 lies in the hole (search map index 2, terrain.2da PASSABLE 0, no region box) and fails as impassable; 4896,3600, north across the hole, is out of the party's sight (unexplored at the start, the click exit_walk_in had) and fails as out of sight. Every fail must match expect_fail.",
+  "proves_driver": true,
+  "base_fails": {"expect_fail: no step failed": "main's DSHarness reports both dropped clicks as made"},
+  "expect_fail": "^click: \\[4896\\.(3800\\] in D1RG26 is impassable bare ground|3600\\] is out of the party's sight)",
+  "start": {"area": "D1RG26", "pos": [4808, 3990]},
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"click": [4870, 3995], "time": 1500},
+    {"click": [4896, 3800], "time": 500},
+    {"click": [4896, 3600], "time": 500},
+    {"wait": 500}
+  ]
+}
