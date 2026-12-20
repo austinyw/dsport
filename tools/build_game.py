@@ -36,8 +36,11 @@ from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, D
 import paths, buildlock, buildslots, diskspace, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
-# dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da)
-DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'rabb', 'riddler', 'startare', 'startpos', 'terrain')
+# dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da).
+# 'dplayer' (the demo's dplayer3.bcs): gemrb/baf ships its own DPLAYER2/DPLAYER3 party AI, and the demo's lowercase
+# copy beside our DPLAYER3.BCS failed the case check (ds1-arena-combat-stalls gate, 2026-12-20)
+DEMO_SKIP = ('ar0100', 'ar0110', 'dplayer', 'gem-demo', 'mastarea', 'rabb', 'riddler', 'startare', 'startpos',
+             'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
 DS2_START_GOLD = 5000                                   # DS2's new-game party gold: DSUN.EXE file 0x812FF (ds2-start-hp-gold-source)
