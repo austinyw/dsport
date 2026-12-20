@@ -628,6 +628,9 @@ KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab'
 KEYS.update({c: (ord(c.upper()), sc) for c, sc in zip('qwertyuiopasdfghjklzxcvbnm',
             (*range(0x10, 0x1A), *range(0x1E, 0x27), *range(0x2C, 0x33)))})
 KEYS.update({'f%d' % n: (0x6F + n, 0x3A + n) for n in range(1, 11)})
+# top-row 1-9; keypad 1-9 (in-game input only: DSHarness holds NumLock for them, a posted message cannot)
+KEYS.update({str(n): (0x30 + n, 1 + n) for n in range(1, 10)})
+KEYS.update({'kp%d' % n: (0x60 + n, sc) for n, sc in zip(range(1, 10), (0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49))})
 
 
 def post_key(hwnd, name):
@@ -1632,7 +1635,7 @@ def prove(arg, argv):
         if receipt.build_id(game, os.path.join(paths.MAIN, 'build')) != main_build:
             print(f'prove: main\'s {game} game was rebuilt during the run (no entry written): run it again')
             return 2
-    head, _ = half('this build', None, [])
+    head, _ = half('this build', None, ['--clean'])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
@@ -1668,7 +1671,8 @@ def check_build(argv):
     A partial Stage A (partialstage.py) runs, but never for --gate: a receipt is for the full build."""
     import buildstamp
     gate = '--gate' in argv
-    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate)
+    clean = any(a in argv for a in ('--gate', '--clean', '--all'))   # receipts, prove entries (prove), baselines
+    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate, clean=clean)
     tool = 'build_game.py' if LAY is paths.DS1 else f'build_{LAY.name}.py'
     part = buildstamp.partial_regions(LAY)
     if gate and part is not None:

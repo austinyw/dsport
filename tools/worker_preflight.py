@@ -13,27 +13,47 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import okf_tasks
 import paths
 
-REQUIRED = ('title', 'description', 'task_state', 'priority', 'size', 'touches')
+REQUIRED = ('title',)            # without these a worker cannot tell what the task is: refused
+EXPECTED = ('description', 'priority', 'size', 'touches')   # missing: a note, the defaults stand (adjust-not-refuse)
 SIZES = ('S', 'M', 'L')
 
 
-def field_problems(text, exists):
-    """What is wrong with a ready task file's TEXT. EXISTS(read path) -> why a `reads:` page cannot be opened, or None."""
+def _split(text):
     m = re.match(r'---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n(.*))?$', text, re.S)
     if not m:
+        return None, None, None
+    return m, dict(re.findall(r'(?m)^([a-z_]+):[ \t]*(.*?)[ \t]*\r?$', m.group(1))), m.group(2) or ''
+
+
+def field_problems(text, exists=None):
+    """What stops a worker from working on a ready task file's TEXT: no frontmatter, frontmatter that does not
+    parse, no title, or a body that says nothing to do. Anything a default covers is a note (field_notes), not a
+    refusal (adjust-not-refuse, 2026-12-19: a worker passed over a task for its `size:` or a moved `reads:` page)."""
+    m, fm, body = _split(text)
+    if not m:
         return ['no frontmatter']
-    fm = dict(re.findall(r'(?m)^([a-z_]+):[ \t]*(.*?)[ \t]*\r?$', m.group(1)))
     out = [f'no `{k}:`' for k in REQUIRED if not okf_tasks._scalar(fm.get(k, ''))]
     out += [f'line {n}: {msg}' for n, msg in okf_tasks.yaml_issues(m.group(1)) + okf_tasks.int_issues(m.group(1))]
+    if not re.sub(r'(?m)^#.*$', '', body).strip():
+        out.append('the body says nothing to do')
+    return out
+
+
+def field_notes(text, exists):
+    """What is off in a ready task file's TEXT but has a default: a missing description, priority, size or touches
+    (no touches counts as needing a build), a size not S/M/L (taken as M), a `reads:` page that cannot be opened
+    (start prints it as MISSING). EXISTS(read path) -> why a `reads:` page cannot be opened, or None."""
+    m, fm, _ = _split(text)
+    if not m:
+        return []
+    out = [f'no `{k}:`' for k in EXPECTED if not okf_tasks._scalar(fm.get(k, ''))]
     size = okf_tasks._scalar(fm.get('size', ''))
     if size and size not in SIZES:
-        out.append(f'size: {size!r} is not one of {", ".join(SIZES)}')
-    if not re.sub(r'(?m)^#.*$', '', m.group(2) or '').strip():
-        out.append('the body says nothing to do')
+        out.append(f'size: {size!r} is not one of {", ".join(SIZES)}: taken as M')
     for r in okf_tasks._list(fm.get('reads', '[]')):
         why = exists(r)
         if why:
-            out.append(f'reads: {r} {why}')
+            out.append(f'reads: {r} {why}: skipped')
     return out
 
 
@@ -60,7 +80,7 @@ def claim_problems(slug, wt, registered, git):
     r = git('show', 'HEAD:' + rel, check=False)
     if r.returncode:
         return [f'{rel} is not committed, so a new worktree lacks it']
-    out = field_problems(r.stdout, lambda e: read_problem(e, git))
+    out = field_problems(r.stdout)
     if registered:
         out.append(f'{wt} is a worktree already but no session claims it')
     elif os.path.exists(wt) and (not os.path.isdir(wt) or os.listdir(wt)):      # start removes an empty folder itself
@@ -70,6 +90,12 @@ def claim_problems(slug, wt, registered, git):
     if not os.path.isfile(paths.VENV):
         out.append(f'no Python at {paths.VENV}')
     return out
+
+
+def claim_notes(slug, git):
+    """field_notes of SLUG's committed task file (empty when it is not committed: claim_problems says so)."""
+    r = git('show', f'HEAD:.okf/tasks/{slug}.md', check=False)
+    return [] if r.returncode else field_notes(r.stdout, lambda e: read_problem(e, git))
 
 
 def resume_problems(slug, claim, git):

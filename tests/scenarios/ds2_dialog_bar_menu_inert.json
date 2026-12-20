@@ -1,0 +1,31 @@
+{
+  "name": "ds2_dialog_bar_menu_inert",
+  "about": "DS2: the action bar's F keys and the menu column do nothing while a dialog is open and work again after it (task dialog-ui-windows-not-dlg; DS1: dialog_bar_menu_inert, which explains the cause). D2RG32's closed gate (S137C276, ds2_exit_walk_in_gate) opens a message page; F1 (Talk: the talk target mode) and the column's inventory button (a real click) must do nothing there, and both act once Continue closed the page (it does not reopen while the party stands there; D2RG37's hole prompt does, so it cannot show 'after'). DS2's bar buttons are labelled slot boxes (two buttons each): both are hidden for a dialog.",
+  "game": "ds2",
+  "base_fails": {
+    "the inventory opened": "main: the column is in no NOT_DLG group, so the click opens the inventory mid-conversation"
+  },
+  "start": {"area": "D2RG32", "pos": [3576, 4700], "globals": {"GN029": 7}},
+  "timeout": 120,
+  "steps": [
+    {"wait": 800},
+    {"py": "from GUIDefines import SELECT_REPLACE\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)"},
+    {"move": [3576, 4560], "time": 300},
+    {"dialog": "S137C276", "timeout": 25000},
+    {"wait": 500},
+    {"py": "import DSMenuButtons\nfrom GUIDefines import IE_GUI_VIEW_INVISIBLE\nassert not GemRB.GetView(DSMenuButtons.ALIAS).Flags & IE_GUI_VIEW_INVISIBLE, 'the menu column is hidden in the dialog'", "label": "the menu column stays on screen during the dialog"},
+    {"key": "f1", "time": 800},
+    {"py": "from GUIDefines import TARGET_MODE_TALK\nassert GemRB.GameControlGetTargetMode() != TARGET_MODE_TALK, 'F1 started the talk mode'", "label": "F1 did nothing in the dialog"},
+    {"press": ["DSMENU", 2], "time": 800},
+    {"py": "assert not GemRB.GetView('WIN_INV'), 'the inventory opened'", "label": "the inventory button did nothing in the dialog"},
+    {"py": "import DSHarness\nassert DSHarness.InDialog(), 'the page closed'", "label": "the dialog page is still open"},
+    {"continue": true},
+    {"wait": 6000},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'the page is still open after Continue'"},
+    {"key": "f1", "time": 800},
+    {"py": "from GUIDefines import TARGET_MODE_TALK\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_TALK, 'F1 did not start the talk mode'", "label": "F1 starts the talk mode after the dialog"},
+    {"key": "esc", "time": 800},
+    {"press": ["DSMENU", 2], "time": 1000},
+    {"py": "assert GemRB.GetView('WIN_INV'), 'the inventory did not open'", "label": "the inventory button opens the inventory after the dialog"}
+  ]
+}
