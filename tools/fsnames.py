@@ -9,22 +9,35 @@ import os
 
 
 def ci_path(d, name):
-    """d/name as cased on disk, else the joined name (exact match first: on Windows that is every match)."""
+    """d/name as cased on disk, else the joined name. Looked up in the folder listing (exact name first), not by
+    os.path.exists: on Windows that finds any case, and the returned name is then the one on disk on every OS
+    (casecheck.py's DS_CASE_CHECK=1 counts a name cased otherwise)."""
     p = os.path.join(d, name)
-    if os.path.exists(p):
-        return p
     try:
-        return next((os.path.join(d, f) for f in os.listdir(d) if f.lower() == name.lower()), p)
+        names = os.listdir(d)
     except OSError:
         return p
+    if name in names:
+        return p
+    return next((os.path.join(d, f) for f in names if f.lower() == name.lower()), p)
+
+
+def _same(q, p):
+    try:
+        return os.path.samefile(q, p)             # os.stat, not os.path.exists: casecheck counts no probe
+    except OSError:
+        return False
 
 
 def replace_path(d, name):
-    """d/name to write, after removing any file in d whose name differs from it only in case (on a case-insensitive
-    file system there is none: the write replaces the file and keeps its old case, as before)."""
+    """d/name to write, after removing any file in d whose name differs from it only in case. On a case-insensitive
+    file system that file is d/name itself: its path (old case) is returned, so the write replaces it and keeps
+    its case, as before."""
     p = os.path.join(d, name)
     for f in os.listdir(d):
         q = os.path.join(d, f)
-        if f != name and f.lower() == name.lower() and not (os.path.exists(p) and os.path.samefile(q, p)):
+        if f != name and f.lower() == name.lower():
+            if _same(q, p):
+                return q
             os.remove(q)
     return p
