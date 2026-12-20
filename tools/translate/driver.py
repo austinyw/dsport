@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gff, gpl, gplir, items
+import areaproj, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, stores
@@ -178,8 +178,7 @@ class Ctx:
     def point(self, r, tx, ty):
         a = self.areas[r]
         x0, y0, x1, y1 = a.crop
-        px = (min(max(tx * 16 + 8, x0), x1 - 1) - x0) * self.scale
-        py = (min(max(ty * 16 + 8, y0), y1 - 1) - y0) * self.scale
+        px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
     def request_dialog(self, chunk, off):
@@ -376,9 +375,9 @@ def talk_triggers(gpldata, rid):
 
 def dialog_source(b: DialogBuilder, todo_lines=()):
     """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
-    root_of = {}
+    root_of, late, why = {}, [], {}
     for cond, s in b.roots:
-        if s in root_of:
+        if s in root_of or s in late:
             continue
         try:
             root_of[s] = C.to_triggers(cond) or 'True()'
@@ -386,7 +385,21 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
             if C.simplify(cond) == ('const', False):        # never true: not 'True()' (range-condition-folding)
                 root_of[s] = 'False()'
                 continue
+            late.append(s); why[s] = e
+    # A root whose condition does not translate (too big for CNF) goes after every other root. The roots are the
+    # handler's disjoint paths (DialogBuilder.build), so once no other root holds, only its own paths or one that
+    # ends without text (b.exits) are left: it gets `not any exit` (True() without exits) and loses nothing. Before,
+    # it kept its place as True() and hid every root after it (G0510001's 'told you all I know' hid the DS_OTHER1
+    # == 86 half of Soothsurg's greetings; ds2-g0510001-root-cnf). A second such root can only come after it: TODO.
+    for i, s in enumerate(late):
+        try:
+            if i:
+                raise why[s]
+            root_of[s] = (C.to_triggers(C.simplify(('not', ('or', b.exits)))) or 'True()') if b.exits else 'True()'
+        except C.Untranslatable as e:
             b.todo.append((None, -1, '', f'root condition: {e}')); root_of[s] = 'True()'
+    if late:
+        b.roots[:] = [r for r in b.roots if r[1] not in late] + [r for r in b.roots if r[1] in late]
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
     # only states a root reaches: a dropped alternative (core.unsat in merge_alts) or a root cloned with
@@ -858,10 +871,12 @@ def _worker_args(ctx):
             ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
 
 
-def open_pool(ctx, workers):
-    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done)."""
+def open_pool(ctx, workers, args=None):
+    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done). `args`: the
+    workers' _worker_args, taken earlier (a pool opened lazily keeps the state of when it was asked for)."""
     from concurrent.futures import ProcessPoolExecutor
-    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=_worker_args(ctx))
+    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
+                               initargs=_worker_args(ctx) if args is None else args)
 
 
 def open_cache(ctx):
@@ -1149,10 +1164,14 @@ def _holds(ctx, res):
 def _drain(ctx, src_dir, stats, reasons):
     """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
     snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
-    result (dialogcache) that holds at commit time replaces the build."""
+    result (dialogcache) that holds at commit time replaces the build. A lazy pool (build_game.LazyPool) is
+    opened at the first dialog the cache does not hold (with no cache: at the first batch)."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
+    # a build_game.LazyPool: opened (machine-wide slot and all) at the first dialog that has to be built, so a
+    # Stage A whose dialogs all come from the cache never waits for a slot (dialog-cache-warm-no-slot)
+    lazy = pool if isinstance(getattr(pool, 'opened', None), bool) else None
     if ctx.queue and ctx.dialog_cache is None:
         ctx.dialog_cache = open_cache(ctx)
     cache = ctx.dialog_cache or None
@@ -1160,6 +1179,8 @@ def _drain(ctx, src_dir, stats, reasons):
     while ctx.queue:
         batch = []                                         # [(item, its region)]
         cur_region = ctx.region
+        if lazy is not None:
+            pool = lazy.pool if lazy.opened else lazy      # opened to None: it runs serial after all
         while ctx.queue:
             item = ctx.queue.popleft()
             name = C.dlg_name(*item) if len(item) == 2 else item[4]
@@ -1169,12 +1190,19 @@ def _drain(ctx, src_dir, stats, reasons):
                 batch.append((item, cur_region))
             if pool is None:
                 break                                      # serial: commit each dialog before the next is looked at
+        unopened = lazy is not None and pool is lazy
+        if unopened and not cache and len(batch) > 1:     # no cache: every dialog is built
+            pool, unopened = lazy.get(), False
         futures = {}
-        if pool is not None and (cache or len(batch) > 1):
+
+        def speculate(first):                              # build the batch's misses from `first` on a snapshot
             snap = _snapshot(ctx)
-            for i, (item, reg) in enumerate(batch):
+            for i in range(first, len(batch)):
+                item, reg = batch[i]
                 if not cache or cache.verify or cache.find(item, reg, holds) is None:
                     futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
+        if not unopened and pool is not None and (cache or len(batch) > 1):
+            speculate(0)
         for i, (item, reg) in enumerate(batch):
             ctx.region = reg
             hit = cache.find(item, reg, holds) if cache else None
@@ -1182,6 +1210,12 @@ def _drain(ctx, src_dir, stats, reasons):
                 cache.counts['reused'] += 1
                 res = hit
             else:
+                if unopened:                               # the first dialog to build: open the pool now
+                    what = C.dlg_name(*item) if len(item) == 2 else item[4]
+                    print(f'  Stage A pool: opened for {what} (region {reg}), the first dialog to build', flush=True)
+                    pool, unopened = lazy.get(), False
+                    if pool is not None:
+                        speculate(i + 1)
                 res = futures[i].result() if i in futures else None
                 if cache and (res is None or not holds(res)):      # on the state as it is now
                     args = (item, _snapshot(ctx), reg)

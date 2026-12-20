@@ -6,6 +6,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
+import areaproj
 import gplir
 import rules
 import spells
@@ -82,6 +83,14 @@ F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 # 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Field 7 is the scratch word the
 # scripts read back (core.F_DS2_FIELD7: a GLOBAL F7_<oid>).
 F49_FIELD7 = 7
+
+
+def cell_offset(ctx, dx, dy):
+    """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
+    a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if a is None:
+        return dx * 16 * ctx.scale, dy * 16 * ctx.scale
+    return areaproj.of(a, ctx.scale).vec(dx * 16, dy * 16)
 
 
 def _field_base(e):
@@ -419,7 +428,8 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
-        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
+        ox, oy = cell_offset(ctx, dx, dy)
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
@@ -791,8 +801,8 @@ COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test
 # (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
 # every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
 # cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
-# the block's actions run, else 0; in a dialog nonzero (the objects taken as present: a fork there doubles the
-# GPL 125 dialogs). After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
+# the block's actions run, else 0; in a dialog the standing copies run what the count gates (cull_overrides; a
+# fork there doubled the GPL 125 dialogs), and other tests take it as nonzero. After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
 CULL_ROUTINE = ('ds1', 74, 0x016a)
 CULL_OBJECT, CULL_COUNT = ('var', 'gnum', 4), ('var', 'gnum', 62)
 
@@ -815,6 +825,81 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
     else:
         env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
     return acts, why
+
+
+# A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
+# its actions, and forking the response on the objects' presence (the script form, core.cases_formula) doubled
+# every GPL 125 path of G1200001. Instead each culled copy that stands here runs the count's effect itself:
+# `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
+# GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
+# the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
+# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
+# becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
+# IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+def cull_names(v, env, chunk):
+    """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
+    destroyed by an override (not stored for a return), else None."""
+    u = C.unwrap(v)
+    if u[0] != 'var' or u[1] == 'gname':
+        return None
+    key = C.var_key(u, chunk)
+    cases = env.get(f'_cases{key}')
+    if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
+        return None
+    who = cases[1:]
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES for w in who):
+        return None
+    return who
+
+
+def cull_present_test(e, env, chunk):
+    """`count != 0`, `count > 0` or a bare `count` on a cull count -> its culled names (cull_names), else None."""
+    e = C.unwrap(e)
+    if e[0] == 'var':
+        return cull_names(e, env, chunk)
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    v, op, r = C.unwrap(e[1][0]), e[1][1], C.unwrap(e[1][2])
+    if v[0] != 'var' and r[0] == 'var':
+        v, op, r = r, C._FLIP.get(op), v
+    c = C.static(r, env, chunk)
+    if op not in ('!=', '>') or c != 0 or isinstance(c, bool):
+        return None
+    return cull_names(v, env, chunk)
+
+
+def cull_subtract(ins, env, chunk):
+    """`v -= count` (BYTE/WORD/LONG-=) on a cull count -> (culled names, the action each standing copy runs:
+    [] when _addsub leaves a static count below the caps as it is), else None. Pure: the caller drops v's static
+    value (a runtime global from here on)."""
+    if not ins.name.endswith('-=') or len(ins.args) != 2:
+        return None
+    v, amt = ins.args
+    who = cull_names(amt, env, chunk)
+    if not who or v[0] != 'var' or v[1] == 'gname' or tuple(C.unwrap(amt)[:3]) == tuple(v[:3]):
+        return None
+    key = C.var_key(v, chunk)
+    cur = env.get(key)
+    if isinstance(cur, int) and not isinstance(cur, bool) and cur < COUNT_CAP_MIN:
+        return who, []
+    name = C.var_name(v[1], v[2], chunk)
+    if not name or key in env:              # a value the global may not hold (static, OPAQUE, STALE): as before
+        return None
+    return who, [f'IncrementGlobal("{name}","GLOBAL",-1)']
+
+
+def cull_overrides(actions, who, acts):
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before the destroy of each culled w (the last
+    `ActionOverride(w,DestroySelf())`), or None when a destroy is not in the list (a state boundary between)."""
+    out = list(actions)
+    for w in who:
+        destroy = f'ActionOverride({w},DestroySelf())'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == destroy), None)
+        if i is None:
+            return None
+        out[i:i] = [f'ActionOverride({w},{a})' for a in acts]
+    return out
 
 
 def set_call(val, env, chunk, ctx):
@@ -1004,15 +1089,18 @@ def map_action(ins, env, chunk, ctx):
         w = C.obj_ref(who, env, chunk)
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
             oid = owner_id(who, ctx, env)
+            # GPL 99's encounter cleanup: the name reaches one runtime copy, the rest go at re-entry
+            from translate import encounters
+            left = encounters.cleanup_actions(ctx, env, chunk, oid)
             if oid is not None and oid not in ctx.returning:
-                return _who_actions(w, 'DestroySelf()'), None
+                return left + _who_actions(w, 'DestroySelf()'), None
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
                 # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
                 # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
                 # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
-                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
+                return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
@@ -1306,8 +1394,7 @@ BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    cell = 16 * ctx.scale
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{dx * cell}.{dy * cell}])'
+    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
             for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)

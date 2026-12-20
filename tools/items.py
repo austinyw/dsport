@@ -132,17 +132,52 @@ HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
 # +0x10 (0x608:0x89, ids < 0x148). Only powers with ai type 1 (data0 & 3, beneficial) also need a negative
 # byte +0x14 / +0x16; none of these is. Nothing is spent: 0x580:0xDE afterwards copies byte +0x0F back into the
 # quantity (rows without flag 0x02), which is why those records' quantity is the id. DS2's +1 Chatchka holds 199
-# (Flame Strike) as quantity but 175 at +0x10, which the exe reads. Ported here for the missile weapons that do
-# not stack; the same effect on melee weapons, bows and arrows is task weapon-effect-ids-melee. game -> {id: (name,
-# effects at caster level 6, the spell's level)}; DS1 121 and DS2 175 are not ported spells, so their effects
-# follow the DS text on the creature hit (DS1 Produce Fire's area is not kept).
+# (Flame Strike) as quantity but 175 at +0x10, which the exe reads. game -> {id: (name, effects at caster level 6,
+# the spell's level)}; ids that are not ported spells follow the DS text and the power record's damage word on the
+# creature hit (an area spell's area is not kept).
+# Melee weapons too (task weapon-effect-ids-melee): the damage routine (DS2 0x5CE80) reads the id from its item
+# argument, the attack item 0x5D73B picked from the hand slots (the same item 0x98:0x3B1 takes the to-hit from), so
+# every hand weapon, gloves included, but never the ammo: a bow's shot casts the bow's id, an arrow's id is never
+# read. Not ported: bows (GemRB applies a shot's ammo header only; the bow needs a ranged-hit effect, task
+# weapon-effect-ids-bows); DS2 168 Cloak of Bravery and 164 Strength of One are ai type 1, so they fire only from a
+# weapon with a negative enchantment (+0x16), never from the +3 Jasmine and +3 Promere hammer; DS2 323 and 327 lie
+# past the power table (RESOURCE.GFF 0x120E8 holds text there); DS2 315-317 are innate powers with no damage and
+# no port in spells.MONS; DS1 ids >= 0xC4 are a no-op in the router (+1 Draketooth 250, +3 Dag's Dagger 255).
 EFFECT_LEVEL = 6
+
+
+def _cast(table, sid):
+    """(name, effects(), level) of a ported castable `sid` of `table`, cast at EFFECT_LEVEL."""
+    name, _kind, level, _rng, _levelled, effects = table[sid]
+    return name, lambda: effects(EFFECT_LEVEL), level
+
+
+def _vampiric():   # 1d6 a 2 levels, no save (record 000100a0); the caster's gain is not ported
+    return 'Vampiric Touch', lambda: [spells.dmg(EFFECT_LEVEL // 2, 6)], 3
+
+
+def _burning_hands():   # 1d3 + 2 a level, fire, save vs spells for half (record 020903a1)
+    return 'Burning Hands', lambda: [spells.dmg(1, 3, 2 * EFFECT_LEVEL, 'fire', 'spells')], 1
+
+
+def _shocking_grasp():   # 1d8 + 1 a level, electricity, no save (record 010908a0)
+    return 'Shocking Grasp', lambda: [spells.dmg(1, 8, EFFECT_LEVEL, 'electricity')], 1
+
+
 WEAPON_EFFECTS = {
-    'ds1': {121: ('Produce Fire', lambda: [spells.dmg(1, 4, 1, kind='fire')], 4)},           # "2 to 5 pts"
-    'ds2': {33: ('Lightning Bolt', lambda: spells.DS2_SPELLS[33][5](EFFECT_LEVEL), 3),
-            137: ('Hold Person', lambda: spells.DS2_SPELLS[137][5](EFFECT_LEVEL), 2),
-            175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2)},  # 2-12 + 1 a level
-}
+    'ds1': {121: ('Produce Fire', lambda: [spells.dmg(1, 4, 1, kind='fire')], 4),            # "2 to 5 pts"
+            2: _burning_hands(), 11: _shocking_grasp(), 19: _cast(spells.SPELLS, 19),
+            38: _cast(spells.DS2_SPELLS, 37), 40: _vampiric(),           # Storm Ring's 46 (a ring) never hits
+            73: _cast(spells.SPELLS, 73), 96: _cast(spells.SPELLS, 96), 120: _cast(spells.SPELLS, 120),
+            139: _cast(spells.PSIONICS, 139)},
+    'ds2': {33: _cast(spells.DS2_SPELLS, 33), 137: _cast(spells.DS2_SPELLS, 137),
+            175: ('Focus Heat', lambda: [spells.dmg(2, 6, EFFECT_LEVEL, kind='fire')], 2),   # 2-12 + 1 a level
+            2: _burning_hands(), 11: _shocking_grasp(), 37: _cast(spells.DS2_SPELLS, 37), 39: _vampiric(),
+            64: _cast(spells.DS2_SPELLS, 64), 132: _cast(spells.DS2_SPELLS, 132),
+            148: _cast(spells.DS2_SPELLS, 148), 180: _cast(spells.SPELLS, 120),              # Poison, as DS1's
+            236: _cast(spells.PSIONICS, 139),                                                 # Detonate, as DS1's
+            237: ('Disintegrate', lambda: spells.PSIONICS[140][5](EFFECT_LEVEL), 6)},  # as DS1's psionic: save
+}                                                                                         # vs poison or 10 000
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -291,9 +326,10 @@ def quantity_counts(bt):
 
 
 def weapon_effect(bt, rec, ds2):
-    """(name, packed on-hit features) of a missile weapon that does not stack and carries a ported effect id
-    (WEAPON_EFFECTS), or None. The features target the creature hit (preset target)."""
-    if bt.placement != 12 or quantity_counts(bt):
+    """(name, packed on-hit features) of a hand weapon (melee, thrown or self-contained missile weapon, gloves) that
+    carries a ported effect id (WEAPON_EFFECTS), or None: never ammo (the exe reads the attack item only) or a bow
+    (task weapon-effect-ids-bows). The features target the creature hit (preset target)."""
+    if bt.placement == 11 or uses_ammo(bt) or not (bt.is_weapon or bt.placement == 12):
         return None
     hit = WEAPON_EFFECTS['ds2' if ds2 else 'ds1'].get(rec.get('mirror' if ds2 else 'flags') or 0)
     if hit is None:
@@ -779,13 +815,13 @@ def convert(game, records, out_dir, strref, report=None):
                             launcher if kind == 2 else 0, eflags, icon=F.resref(icon), qualifier=qualifier,
                             charges=1 if ammo else 0, depletion=2 if ammo else 0)
             brk = kind == 1 and breakable(bt, rec, ds2)
-            exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk
-                         else list(on_hit[1]) if on_hit else []))
+            exts.append((ex, ([effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else [])
+                         + (list(on_hit[1]) if on_hit else [])))
             if brk:
                 breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, dmg, dmg_type,
-                                        0, 1, icon=F.resref(icon)), []))
+                                        0, 1, icon=F.resref(icon)), list(on_hit[1]) if on_hit else []))
         usability = 0
         if sid is not None:
             name = f'Scroll: {spells.SPELLS[sid][0]}'

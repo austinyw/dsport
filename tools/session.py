@@ -234,16 +234,24 @@ def waits_on_user(c, slug):
 
 def answered_unmarked(c, slug):
     """The user answered (task_state: open) before any start saved the suspended mark: the last other state committed
-    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed."""
+    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed.
+    workers.py's own `open` commits (a failed gate, a refused finish, a verifier fail) are no answer: after one, only an
+    uncommitted edit of the task file or a later commit of it counts (gate-fail-not-answer, 2026-12-20)."""
     if wt_state(c, slug) != 'open':
         return False
     wt, rel = paths.local_path(c['worktree']), f'.okf/tasks/{slug}.md'
     skip = ['^' + git('rev-parse', 'HEAD').stdout.strip()] + (['^' + c['reconciled']] if c.get('reconciled') else [])
-    for rev in git('log', '--format=%H', 'HEAD', *skip, cwd=wt, check=False).stdout.split():
+    machine = re.compile(rf'docs\(tasks\): {re.escape(slug)}: (?:(?:gate failed|finish refused) \(\d+\)|verifier fail \d+), '
+                         r'task_state open$')
+    user = git('diff', '--quiet', 'HEAD', '--', rel, cwd=wt, check=False).returncode != 0    # uncommitted edit
+    touched = set(git('log', '--format=%H', 'HEAD', *skip, '--', rel, cwd=wt, check=False).stdout.split())
+    log = git('log', '--format=%H %s', 'HEAD', *skip, cwd=wt, check=False).stdout.splitlines()
+    for rev, _, subject in (line.partition(' ') for line in log):
         m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', git('show', f'{rev}:{rel}', cwd=wt, check=False).stdout)
         state = okf_tasks._scalar(m.group(1)) if m else None
         if state != 'open':
-            return state == 'needs-user'
+            return state == 'needs-user' and user
+        user = user or (rev in touched and not machine.match(subject))
     return False
 
 
@@ -1312,6 +1320,17 @@ def suspend_checks():
                             'resumes at once with main merged', unmarked and 'RESUME s (suspended, answered)' in r
                             and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == f'main {n}\n'))
 
+            # a failed gate on a needs-user commit (workers.record_finish_refusal sets open) is no answer;
+            # the user's edit of the task file after it, uncommitted or committed, is
+            state('needs-user'); g('commit', '-qam', 'ask gated', cwd=wt)
+            state('open'); g('commit', '-qam', 'docs(tasks): s: gate failed (1), task_state open', cwd=wt)
+            gated = not answered_unmarked(load()['s'], 's')
+            put(wt, '.okf/tasks/s.md', task('open', 'a.txt') + 'Answer: yes\n')
+            edited = answered_unmarked(load()['s'], 's')
+            g('commit', '-qam', 'answer after gate', cwd=wt)
+            out.append(('suspend: a failed gate on a needs-user commit is no answer; a later user edit is',
+                        gated and edited and answered_unmarked(load()['s'], 's')))
+
             # a marked claim set to in-progress by hand: an orphan, but not while another task holds its files
             state('needs-user'); g('commit', '-qam', 'ask last', cwd=wt); age(1)
             out.append(('suspend: overlapping task claimed again', 'CLAIMED n' in run('--task', 'n')))
@@ -1405,6 +1424,36 @@ def interrupt_checks(run, g, wt, runs):
     finally:
         for p in procs:
             stop(p)
+    return out
+
+
+def gate_rerun_checks():
+    """gate-merge-stale-modules: a gate whose merge of main moved HEAD must not go on in this process (its modules,
+    e.g. buildstamp, are the pre-merge ones), but rerun `session.py gate` once in a fresh one with --no-merge (no
+    loop) and the same args, and pass its exit code on; a merge that left HEAD alone goes on in-process: [(name, ok)]"""
+    from unittest.mock import patch
+    out = []
+    for moved in (True, False):
+        heads = iter(['aaa', 'bbb' if moved else 'aaa'])
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 0, next(heads) + '\n' if a[:1] == ('rev-parse',) else '')
+        calls, planned = [], []
+        run = lambda argv, **k: calls.append(argv) or subprocess.CompletedProcess(argv, 7)
+        code = None
+        with patch.dict(globals(), {'git': fake, 'merge_main_for_gate': lambda slug: None,
+                                    'gate_plan': lambda **k: planned.append(1) or [],
+                                    'finish_precheck': lambda slug: None}), \
+                patch.object(subprocess, 'run', run):
+            try:
+                gate(['t', '--missing'])
+            except SystemExit as e:
+                code = e.code
+        if moved:
+            ok = (code == 7 and not planned and len(calls) == 1 and calls[0][0] == sys.executable
+                  and os.path.basename(calls[0][1]) == 'session.py' and calls[0][2:] == ['gate', 't', '--missing',
+                                                                                          '--no-merge'])
+            out.append((f'gate rerun: a merge that moved HEAD reruns the gate fresh with --no-merge, once ({calls})', ok))
+        else:
+            out.append(('gate rerun: no merge, the gate goes on in this process', planned == [1] and not calls))
     return out
 
 
@@ -1808,7 +1857,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + gate_rerun_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)

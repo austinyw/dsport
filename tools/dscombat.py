@@ -384,6 +384,28 @@ def picked_targets():
     return out
 
 
+# Pursuit (ds1-arena-combat-stalls): GemRB's NearestEnemyOf only finds enemies within the creature's sight
+# (about 400 px), so once its target died a hostile creature with every other PC further away stood still for
+# good (the arena: the announcer's HUNT is Attack(Player1); with Player1 dead the horde idled). DS keeps every
+# combatant fighting each round until one side is gone. A hostile creature that has seen a PC (DSFOUGHT, set
+# once) and sees no enemy now walks at the first living PC in its area and attacks it; the plain attack block
+# takes over once one is in sight. DS1 only (DS2 runs its AI only with the party in a fight: PARTY_GATE).
+FOUGHT = 'DSFOUGHT'
+
+
+def fought_block():
+    return block([SEE_ENEMY, 'Allegiance(Myself,ENEMY)', f'Global("{FOUGHT}","LOCALS",0)'],
+                 [f'SetGlobal("{FOUGHT}","LOCALS",1)', 'Continue()'])
+
+
+def pursue_blocks():
+    """A PC on its feet first (2048 STATE_DEAD, 32 STATE_HELPLESS: knocked out, DSDeathBand.py), then a knocked-out one."""
+    return [block([f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
+                   f'InMyArea(Player{n})', f'!StateCheck(Player{n},2048)'] + ([f'!StateCheck(Player{n},32)'] if up else []),
+                  ['IncrementGlobal("DSPURSUE","GLOBAL",1)', f'Attack(Player{n})'])
+            for up in (True, False) for n in range(1, 7)]
+
+
 def retreat_blocks():
     """Tactic 4: once, below RETREAT_PCT % HP with its side near, run from the nearest enemy for RETREAT_TIME s."""
     out = [block([HIDEOUS, 'Global("DSFLED","LOCALS",0)', SEE_ENEMY, f'HPPercentLT(Myself,{RETREAT_PCT})', side,
@@ -714,6 +736,8 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
+    else:
+        out.append(fought_block())
     out += shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
@@ -767,6 +791,8 @@ def baf(game='ds1'):
     out += spread_blocks(gate)
     out.append(block(gate + [SEE_ENEMY, '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
+    if game == 'ds1':
+        out += pursue_blocks()
     return '\n'.join(out)
 
 

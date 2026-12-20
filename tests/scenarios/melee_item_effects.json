@@ -1,0 +1,41 @@
+{
+  "name": "melee_item_effects",
+  "about": "DS1's +1 Blackmace DI30006, whose record byte +0x0F is effect id 11 (task weapon-effect-ids-melee, tools/items.py WEAPON_EFFECTS): DSUN.EXE's hit routine casts the attack item's id minus 1 at the creature hit, level 6, after every hit, for melee weapons too: Shocking Grasp (1d8+6 electricity, no save). Player1 hits Player2 (a party member stands next to it, so no walk or encounter dialog), made immune to physical damage (resist 100), easy to hit (AC 20) and given 999 HP, so any HP it loses is Shocking Grasp's. The +2 Terror Blade's (Poison) and Quicksilver Glove's (Detonate) descriptions name their effects.",
+  "base_fails": {"FAIL   {\"step\": 1, \"msg\": \"py: AssertionError: DI30006 description lacks On hit: Shocking Grasp (at <string>:4)\"}": "main's Blackmace description has no 'On hit' line", "UNTIL timeout: HPLT(Player2,999)": "main's Blackmace has no on-hit effect, so the physically immune Player2 keeps its 999 HP", "expect FAIL Shocking Grasp: Player2 lost HP to the Blackmace's hit": "the same: no electricity damage on a hit"},
+  "start": {"area": "D1RG03", "pos": [3012, 4150], "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "for res, name in (('DI30006', 'Shocking Grasp'), ('DI02041', 'Poison'), ('DI30021', 'Detonate')):\n    d = GemRB.GetString(GemRB.GetItem(res)['ItemDescIdentified'])\n    print('[melee_item_effects] %s desc %r' % (res, d))\n    assert 'On hit: ' + name in d, '%s description lacks On hit: %s' % (res, name)",
+      "label": "the item descriptions (inventory) read 'On hit: Shocking Grasp / Poison / Detonate'"
+    },
+    {
+      "py": "from ie_stats import *\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI30006', w, 1)\nGemRB.SetEquippedQuickSlot(1, 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)",
+      "time": 300,
+      "label": "Player1 holds the +1 Blackmace (DI30006); party 999 HP"
+    },
+    {
+      "py": "from ie_stats import *\nfor st, v in ((IE_RESISTSLASHING, 100), (IE_RESISTCRUSHING, 100), (IE_RESISTPIERCING, 100), (IE_RESISTMISSILE, 100), (IE_ARMORCLASS, 20), (IE_MAXHITPOINTS, 999), (IE_HITPOINTS, 999)):\n    GemRB.SetPlayerStat(2, st, v)",
+      "label": "Player2: immune to physical damage, AC 20, 999 HP"
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1
+    },
+    {
+      "until": "HPLT(Player2,999)",
+      "timeout": 30000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "expect": "HPLT(Player2,999)",
+      "label": "Shocking Grasp: Player2 lost HP to the Blackmace's hit"
+    }
+  ]
+}

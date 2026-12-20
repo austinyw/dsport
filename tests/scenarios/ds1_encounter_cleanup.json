@@ -1,0 +1,51 @@
+{
+  "name": "ds1_encounter_cleanup",
+  "about": "DS1 GPL 99 removes every copy of a region's random encounter when the party leaves (tools/translate/encounters.py, task ds1-encounter-cleanup-all-copies). In D1RG05 the scenario forces a group of 7 silt runners (DS_ENCM 8 = object 291, DS_ENCK 7), all named DS291. It then runs what the north exit's handler D1RG0502 (GPL 80) runs, the prompt S0800755, and answers Yes: GPL 99's TELEPORT(name(-291), 255) reaches one copy by name. After the party travels to D1RG02 and comes back no copy may be left: the exit marked the region (DS_ENCL05) and each copy destroys itself on seeing the mark, or, if it ran no script pass before the party left, once the area script has flipped the region's generation DS_ENCV05 on re-entry. (A check right after the Yes passed on main too, for no clear reason, so it is not made.) The party travels by LeaveAreaLUA: the copies used to be hostile, and the PCs only walked into the exit by chasing them. The party has MINHITPOINTS 1 (stat 83) and party AI off: 7 silt runners kill it in seconds, PCs on DPLAYER3 fight back (and may kill the copies on main), and a dead or fighting Player1 opens no dialog. In D1RG02 the scenario sets DS_AREA back to 1005, so the return skips MAS 5's entry init and its roll, which may spawn a new (legitimate) silt runner group; the generation blocks do not read DS_AREA. gflag[579] = 1 from the start: MAS 5's first-visit path is skipped.",
+  "base_fails": {
+    "expect FAIL back in region 5: leaving with an encounter out started a new encounter generation in region 5": "main has no DS_ENCL/DS_ENCV generation blocks",
+    "expect FAIL back in region 5: no silt runner of the old encounter is left": "main's 6 left-over copies are still there on re-entry"
+  },
+  "start": {
+    "area": "D1RG05",
+    "pos": [1368, 402],
+    "pre_globals": {"GF579": 1}
+  },
+  "watch": ["DS_ENCP", "DS_ENCK", "GF189", "DS_ENCL05", "DS_ENCV05"],
+  "timeout": 120,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1005)", "timeout": 8000},
+    {"py": "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 83, 1)", "time": 200},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: DPLAYER3 would have the PCs fight (and kill) the silt runners, and a PC in combat opens no dialog"},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"do": "SetGlobal(\"DS_ENCS\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCG\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"DS_ENCM\",\"GLOBAL\",8)"},
+    {"do": "SetGlobal(\"DS_ENCK\",\"GLOBAL\",7)"},
+    {"do": "SetGlobal(\"GF189\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCP\",\"GLOBAL\",-4)"},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"wait": 500},
+    {"expect": "Exists(\"DS291\")", "label": "the forced group of silt runners is out"},
+    {"do": "CreateCreatureObjectOffset(\"D1NAR000\",Player1,[0.0])", "who": 0},
+    {"do": "ActionOverride(Player1,StartDialogOverride(\"S0800755\",\"DSNAR000\"))", "who": 0},
+    {"dialog": "S0800755"},
+    {"say": "Yes"},
+    {"wait": 1500},
+    {"do": "ActionOverride(Player1,LeaveAreaLUA(\"D1RG02\",\"\",[3000.4536],0))", "who": 0},
+    {"do": "ActionOverride(Player2,LeaveAreaLUA(\"D1RG02\",\"\",[2968.4560],0))", "who": 0},
+    {"do": "ActionOverride(Player3,LeaveAreaLUA(\"D1RG02\",\"\",[3000.4560],0))", "who": 0},
+    {"do": "ActionOverride(Player4,LeaveAreaLUA(\"D1RG02\",\"\",[2968.4524],0))", "who": 0},
+    {"until": "AreaCheckObject(\"D1RG02\",Player1)", "timeout": 10000},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1002)", "timeout": 8000},
+    {"do": "SetGlobal(\"DS_AREA\",\"GLOBAL\",1005)", "who": 0},
+    {"do": "ActionOverride(Player1,LeaveAreaLUA(\"D1RG05\",\"\",[1368.402],0))", "who": 0},
+    {"do": "ActionOverride(Player2,LeaveAreaLUA(\"D1RG05\",\"\",[1336.426],0))", "who": 0},
+    {"do": "ActionOverride(Player3,LeaveAreaLUA(\"D1RG05\",\"\",[1368.426],0))", "who": 0},
+    {"do": "ActionOverride(Player4,LeaveAreaLUA(\"D1RG05\",\"\",[1336.390],0))", "who": 0},
+    {"until": "AreaCheckObject(\"D1RG05\",Player1)", "timeout": 10000},
+    {"wait": 3000},
+    {"expect": "Global(\"DS_ENCV05\",\"GLOBAL\",1)", "label": "back in region 5: leaving with an encounter out started a new encounter generation in region 5"},
+    {"expect": "!Exists(\"DS291\")", "label": "back in region 5: no silt runner of the old encounter is left"},
+    {"shot": "cleared"}
+  ]
+}
