@@ -722,6 +722,16 @@ def compile_game(lay=paths.DS1):
             if os.path.isdir(os.path.join(lay.game, d)):
                 shutil.rmtree(os.path.join(lay.game, d))
     os.makedirs(lay.ovr, exist_ok=True)
+    # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
+    import casecheck                                      # here, not at the top: a Stage B module only
+    written = [os.path.join(WORK, lay.name), lay.game, lay.gui]
+    check = (casecheck.ENABLED and (written + [GEMRB_DATA, SRC], os.path.join(paths.OUT, f'case-check-{lay.name}.log')))
+    pool_init = {}
+    if check:
+        if os.path.isfile(check[1]):
+            os.remove(check[1])
+        casecheck.install(*check)
+        pool_init = dict(initializer=casecheck.install, initargs=check)
     open(os.path.join(lay.game, 'chitin.key'), 'wb').write(empty_key())
     # 1. demo placeholder assets, then the Stage A binaries
     for f in os.listdir(os.path.join(DEMO, 'override')):
@@ -789,7 +799,7 @@ def compile_game(lay=paths.DS1):
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     buildslots.phase('dialogs')
-    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n),
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n, **pool_init),
                     slot=False, max_workers=STAGE_B_WORKERS) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
@@ -883,7 +893,11 @@ def compile_game(lay=paths.DS1):
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
     if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
-    buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
+    if check:
+        casecheck.uninstall()
+        if casecheck.report(check[1], written):
+            sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
