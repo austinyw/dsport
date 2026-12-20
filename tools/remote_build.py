@@ -62,8 +62,9 @@ PRUNE_OVER_GB = 1.0                  # `status` prunes the host's git objects wh
 
 # The host side. Runs under the host's python (stdlib only); argv: <b64 of this> <command> <json args>.
 REMOTE = r'''
-import hashlib, json, os, shutil, signal, subprocess, sys, tarfile, threading, time
-cmd, a = sys.argv[2], json.loads(sys.argv[3])
+import base64, hashlib, json, os, shutil, signal, subprocess, sys, tarfile, threading, time
+# JSON, or base64 of it (a Windows host: Git Bash and the C runtime's argument rules halve its backslashes)
+cmd, a = sys.argv[2], json.loads(sys.argv[3] if sys.argv[3].startswith('{') else base64.b64decode(sys.argv[3]))
 root = os.path.expanduser('~/' + a['root'])
 WIN = os.name == 'nt'                    # remote-build-windows-host: a native Windows host (sshd's shell: Git Bash)
 VPY = os.path.join('Scripts', 'python.exe') if WIN else os.path.join('bin', 'python')   # the venv's python, under it
@@ -510,7 +511,7 @@ def remote_cmd(h, cmd, args):
         # python.exe (the JSON holds paths and "a:b" strings)
         return ' '.join(['MSYS_NO_PATHCONV=1', "MSYS2_ARG_CONV_EXCL='*'", shlex.quote(h['python']), '-c',
                          shlex.quote(BOOT_WIN), shlex.quote(f'{h["root"]}/{remote_file()}'), cmd,
-                         shlex.quote(json.dumps(a))])
+                         base64.b64encode(json.dumps(a).encode()).decode()])   # Windows paths: no backslashes
     b64 = base64.b64encode(zlib.compress(REMOTE.encode(), 9)).decode()
     return ' '.join([shlex.quote(h['python']), '-c', shlex.quote(BOOT), b64, cmd, shlex.quote(json.dumps(a))])
 
@@ -970,7 +971,8 @@ def selftest():
         win = shlex.split(remote_cmd({'os': 'windows', 'root': 'r', 'python': 'C:/P y/python.exe', 'lanes': 1,
                                       'jobs': 4, 'env': {}}, 'status', {}))
         if (win[:3] != ['MSYS_NO_PATHCONV=1', 'MSYS2_ARG_CONV_EXCL=*', 'C:/P y/python.exe'] or len(cmdline) > 16000
-                or win[4:7] != [BOOT_WIN, f'r/{remote_file()}', 'status'] or len(' '.join(win)) > 2000):
+                or win[4:7] != [BOOT_WIN, f'r/{remote_file()}', 'status'] or len(' '.join(win)) > 2000
+                or json.loads(base64.b64decode(win[7]))['root'] != 'r'):
             bad.append(f'windows command line: {win[:7]}, POSIX length {len(cmdline)}')
         # the staged host side: STAGE_WIN writes it once, keeps a recent other version, drops one over a day old
         home = os.path.join(tmp, 'home')
