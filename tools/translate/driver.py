@@ -46,6 +46,7 @@ class Ctx:
         recs = json.load(open(recs)) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
+        C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})

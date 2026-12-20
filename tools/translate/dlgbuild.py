@@ -239,6 +239,7 @@ class DialogBuilder:
                                                                    '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
@@ -1096,6 +1097,9 @@ class DialogBuilder:
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
+            acts = C.field86_read_actions(tgt, val, env, chunk)
+            if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
@@ -1103,6 +1107,9 @@ class DialogBuilder:
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
         acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
+        if acts is not None:
+            actions.extend(acts); return
+        acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
         r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
