@@ -1,17 +1,10 @@
 {
   "name": "ds2_underdark_passage_prompt",
-  "about": "D2RG3A's passages ask the right question. Exit2 (poly 1104-1296 x 4656-4704, travel region script D2RG3A05, GPL 96@0x01b3: STRING_COPY(lstr[0], \"b\"), CALL_LOCAL 0x028d) opens the passage prompt; GPL 96@0x02e6 tests STRING_COMPARE(lstr[0], \"x\"), TOGGLE_ACCUM, IF: 'Enter the passageway?' (S0969024 s0, @8777) for every passage but the exit one, Exit18 (script D2RG3A0E, lstr \"x\"), which asks 'Leave the underdark?' (S09615B1). Before ds2-translator-gaps the STRING_COMPARE was untranslatable (body skipped) and TOGGLE_ACCUM had no mapping, so every passage script started a 'Leave the underdark?' dialog (main: D2RG3A05 starts S096E97F). The scenario clicks the travel regions themselves (a travel region runs its script when clicked, as in ds2_rg39_passage), so D2RG3A05's and D2RG3A0E's own scripts pick the dialog. Every Yes reply of S0969024 sets L096F01 = 1 and moves the party; No sets it 0 and leaves the party where it stands. GF276 = 1 before the travel (a return visit): on the first entry (GF276 = 0) D2RG3A's init moves the party to Exit18 and spawns the mind flayers DS5096 on it (block 403), whose greeting G09206A6 and attacks hide the prompts.",
-  "base_fails": {
-    "{\"dlg\": \"S0969024\"}": "main has no S0969024 (DIALOG_UNKNOWN): its D2RG3A05 opens S096E97F ('Leave the underdark?') when Exit2 is clicked",
-    "not in a known dialog state": "so the S0969024 page's No cannot be chosen on main"
-  },
+  "about": "D2RG3A's passages ask the right question, and walking into one asks it. Exit2 (poly 1104-1296 x 4656-4704, travel region script D2RG3A05, GPL 96@0x01b3: STRING_COPY(lstr[0], \"b\"), CALL_LOCAL 0x028d) opens the passage prompt; GPL 96@0x02e6 tests STRING_COMPARE(lstr[0], \"x\"), TOGGLE_ACCUM, IF: 'Enter the passageway?' (S0969024 s0, @8777) for every passage but the exit one, Exit18 (script D2RG3A0E, lstr \"x\"), which asks 'Leave the underdark?' (S09615B1; clicked in ds2_underdark_exit_prompt). Before ds2-translator-gaps every passage script started a 'Leave the underdark?' dialog. Since ds-exit-walk-in-build each passage also has a walk-in proximity region over its box running the same handler (D2RG3A12 for Exit2), so the party walks in (a `move`, no click; task ds2-underdark-passage-walk-in): the handler creates the talker D1NAR000 and starts S0969024. D2RG3A's init places the party at the underdark entry whatever start.pos says, so the scenario `jump`s Player1 north of Exit2 afterwards (the others stay behind: a proximity region, unlike the travel region, does not wait for the party). Every Yes reply of S0969024 sets L096F01 = 1 and moves the party; No sets it 0 and leaves the party where it stands. GF276 = 1 before the travel (a return visit): on the first entry (GF276 = 0) D2RG3A's init moves the party to Exit18 and spawns the mind flayers DS5096 on it (block 403), whose greeting G09206A6 and attacks hide the prompts.",
+  "covers_existing": "main already walks in: ds-exit-walk-in-build gave every exit, these passages included, a walk-in region (live game on main's build: Player1 moved into Exit2 opened the dialog, actors 10 -> 11). Before this task the scenario clicked Exit2.",
   "game": "ds2",
   "start": {
     "area": "D2RG3A",
-    "pos": [
-      1200,
-      4630
-    ],
     "pre_globals": {
       "GF276": 1
     }
@@ -28,17 +21,27 @@
       "timeout": 10000
     },
     {
-      "wait": 1000
+      "wait": 3000
     },
     {
-      "expect": "AreaCheckObject(\"D2RG3A\",Player1)",
-      "label": "the party starts in D2RG3A north of passage Exit2"
+      "jump": [
+        1200,
+        4560
+      ]
     },
     {
-      "click": [
+      "wait": 500
+    },
+    {
+      "py": "import DSHarness\nassert not DSHarness.InDialog(), 'a dialog is open before the walk-in'",
+      "label": "Player1 stands in D2RG3A north of passage Exit2, no prompt yet"
+    },
+    {
+      "move": [
         1200,
         4680
-      ]
+      ],
+      "time": 300
     },
     {
       "dialog": "S0969024",
@@ -55,7 +58,7 @@
         "AreaCheckObject(\"D2RG3A\",Player1)",
         "Global(\"L096F01\",\"GLOBAL\",0)"
       ],
-      "label": "Exit2 (D2RG3A05) asked 'Enter the passageway?' (S0969024), and 'No' kept the party in D2RG3A"
+      "label": "walking into Exit2 asked 'Enter the passageway?' (S0969024), and 'No' kept the party in D2RG3A"
     }
   ]
 }

@@ -97,6 +97,10 @@ def EnterGame():
 	import DSCarry
 	DSCarry.Install()
 
+	# jog is faster than walk out of combat: a movement-rate bonus on the party (jog-faster-than-walk)
+	import DSJog
+	DSJog.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()
@@ -115,6 +119,8 @@ def ToggleAlwaysRun():
 	if log:
 		log.Append("\nJogging" if running else "\nWalking")   # the core's lines start with the newline too
 	print("[Game] Always Run %d" % running)
+	import DSJog
+	DSJog.Tick()   # the speed follows at once, not on the next timer tick
 	import DSMenuButtons
 	DSMenuButtons.UpdateRun()
 
