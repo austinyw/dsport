@@ -1,0 +1,24 @@
+{
+  "name": "ds2_d2rg01_arrival_cleanup",
+  "about": "DS2 D2RG01 arrival cleanup (task ds2-d2rg01-empty-actionoverride). GPL 48@0x00cd sends objects 432-434 (Yuan-ti) and 131-138 (Tyrian soldiers) to storage on every arrival in region 1: they are copies the region's own encounters CLONE in (D2RG01.baf CreateCreature D1C00131 etc.), so the call removes leftovers from an earlier visit. The translation is instances.py's shared atom block, one ActionOverride(\"DS<n>\",DestroySelf()) per copy; on a first visit none of them exists and GemRB logged 'ActionOverride failed for object and action' for each (17 lines). Each target now has its own block guarded by Exists, the lookup ActionOverride itself makes first. The scenario checks the first arrival logs no such error and that a leftover soldier (created here, then the cleanup bit set) is still removed.",
+  "game": "ds2",
+  "runner": "lib",
+  "start": {
+    "area": "D2RG01"
+  },
+  "timeout": 60,
+  "base_fails": {
+    "no failed ActionOverride on an absent cleanup target (the inline DS133 storage pair is a separate case)": "the shared atom block ran ActionOverride(\"DS<n>\",DestroySelf()) on every cleanup target unguarded, and GemRB logged 'ActionOverride failed' for each one absent on a first visit"
+  },
+  "steps": [
+    {"wait": 1500},
+    {"expect": "AreaCheckObject(\"D2RG01\",Player1)", "label": "the party is in D2RG01 and its arrival init has run"},
+    {"do": "CreateCreature(\"D1C00131\",[3400.4300],0)", "who": 0, "time": 500},
+    {"until": "Exists(\"DS131\")", "timeout": 5000},
+    {"expect": "Exists(\"DS131\")", "label": "a leftover Tyrian soldier copy DS131 stands in D2RG01"},
+    {"do": "SetGlobal(\"IXD2RG01_0\",\"MYAREA\",1)", "who": 0, "time": 1000},
+    {"until": "!Exists(\"DS131\")", "timeout": 5000},
+    {"expect": "!Exists(\"DS131\")", "label": "the arrival cleanup still destroys the leftover soldier"},
+    {"no_log": "1\\. Object: DS(13[124-8]|43[2-4])", "label": "no failed ActionOverride on an absent cleanup target (the inline DS133 storage pair is a separate case)"}
+  ]
+}
