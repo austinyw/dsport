@@ -442,9 +442,12 @@ class InitBuilder:
             return any(a.startswith('//') and 'TODO' in a for _, ps in us for _, acts in ps for a in acts)
         def opened(paths):
             out = []
+            other1 = f'SetGlobal("{C.OTHER1_GLOBAL}",'
             for f, acts in paths:
+                # SET_OTHER(door) also writes DS_OTHER1 (0: a door has no object id): kept on the paths that
+                # open a door, but no effect of its own (a path that only writes it is one that does nothing)
                 real = [a for a in acts if not a.startswith('//') and not _LOCAL_SET.match(a)
-                        and not a.startswith(f'SetGlobal("{self.pc}"')]
+                        and not a.startswith(f'SetGlobal("{self.pc}"') and not a.startswith(other1)]
                 doors = [m.group(1) for a in real for m in [re.match(r'OpenDoor\("(\w+)"\)$', a)] if m]
                 if any(not re.match(r'(OpenDoor|Unlock)\("', a) for a in real) or (real and not doors):
                     return None
@@ -452,7 +455,7 @@ class InitBuilder:
                 if any(('lit', f'OpenState("{d}",FALSE)') not in both for d in doors):
                     return None
                 if real:
-                    out.append((f, [a for a in acts if a.startswith('//') or a in real]))
+                    out.append((f, [a for a in acts if a.startswith('//') or a in real or a.startswith(other1)]))
             return out
         got = [opened(ps) for _, ps in units]
         if None in got or not any(got) or len(units) == 1 and gaps(units):
@@ -1626,7 +1629,7 @@ def drop_dead_sets(acts):
             if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
                 continue
         out.append(a)
-    return out
+    return C.drop_dead_other1(out)
 
 
 # a trigger arm: SetGlobal, or a USEWITH registration's bit OR (actions.usewith_bit: BitGlobal mode 2)
