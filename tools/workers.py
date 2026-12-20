@@ -1556,24 +1556,30 @@ def keep_scaled():
     """Recompute the scaler's targets (worker_scaler.compute: hosts up now, the hour) whenever SCALE is older than
     SCALE_EVERY_S, for every supervisor at once (the first one to see it old does it; a lock keeps two from both
     calling the hosts). Errors are logged and retried at the next turn: the last file stays until it goes stale."""
-    while not nap(30):
+    force = True                            # at start, at once: the backends running changed
+    while force or not nap(30):
         s = worker_scaler.read()
-        if s and time.time() - s['epoch'] < SCALE_EVERY_S:
+        if not force and s and time.time() - s['epoch'] < SCALE_EVERY_S:
             continue
         try:
             with buildlock.held(os.path.dirname(worker_scaler.SCALE), 'scaler', timeout=0, name='.worker-scale.lock'):
                 s = worker_scaler.read()
-                if s and time.time() - s['epoch'] < SCALE_EVERY_S:
+                if not force and s and time.time() - s['epoch'] < SCALE_EVERY_S:
                     continue
+                force = False
                 new = worker_scaler.compute()
                 worker_scaler.write(new)
                 if not s or (s['workers'], s['session_slots']) != (new['workers'], new['session_slots']):
                     log(f'scale: {worker_scaler.describe(new)}')
-        except TimeoutError:
-            pass                            # another supervisor is computing it now
+        except TimeoutError:                # another supervisor is computing it now (force stays: retried)
+            if nap(5):
+                return
         except Exception as e:              # noqa: BLE001 - a scaler failure must not stop the workers
+            force = False
             log(f'scale: compute failed ({type(e).__name__}: {e}); retrying in {SCALE_EVERY_S // 60} min')
             nap(SCALE_EVERY_S)
+
+
 _paused = set()
 
 
@@ -2518,7 +2524,8 @@ def main(args):
     log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
-    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget)
+    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget, backend=backend,
+                scaled=not (once or task))
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
                for i in range(1, n + 1)]

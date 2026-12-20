@@ -16,8 +16,9 @@ WIND_DOWN_MIN more minutes (a task started later would build after the host left
 (buildslots.remote_down) and answering `remote_build.py status`: lanes x speed x games. Speed: this PC's median full
 DS1 Stage A (pool wait left out) over the host's median `A@host` DS1 one in work/build-times.jsonl (the last
 SPEED_SAMPLES of each; 1.0 under MIN_SAMPLES; clamped to 0.2-2). Games: 0.5 for a host that takes one game only.
-Workers = PER_SLOT x capacity (tonight's 10 workers kept ~6.3 effective slots busy with a short queue), split by
-BACKENDS (share, then min/max); the session cap (paths.SESSION_SLOTS's machine-wide slots) = their sum.
+Workers = PER_SLOT x capacity (tonight's 10 workers kept ~6.3 effective slots busy with a short queue), split among
+the backends whose supervisor runs now (running_backends: Claude alone gets them all, up to its max) by BACKENDS
+(share, then min/max; split); the session cap (paths.SESSION_SLOTS's machine-wide slots) = their sum.
 
 Every workers.py supervisor recomputes SCALE when it is over 9 min old (workers.keep_scaled; a lock lets one do it),
 so the targets follow the hours and the hosts while workers run, with no scheduled task.
@@ -37,8 +38,54 @@ PER_SLOT = 1.5
 WIND_DOWN_MIN = 60
 STALE_MIN = 120
 SPEED_SAMPLES, MIN_SAMPLES = 30, 3
-# share of the workers, and the bounds of each backend's target (max: start its supervisor with -n max)
-BACKENDS = {'claude': {'share': 0.2, 'min': 2, 'max': 4}, 'codex': {'share': 0.8, 'min': 6, 'max': 14}}
+# each backend's share of the workers while several run, and the bounds of its target (max: start its supervisor
+# with -n max). Only backends with a live supervisor share (running_backends): Codex out of usage (2026-12-20) left
+# Claude alone, which then gets every worker up to its max.
+BACKENDS = {'claude': {'share': 0.2, 'min': 2, 'max': 18}, 'codex': {'share': 0.8, 'min': 6, 'max': 14}}
+STATUS_DIR = os.path.join(paths.MAIN, 'work', 'worker-logs')
+
+
+def _alive(pid):
+    if os.name == 'nt':                     # os.kill(pid, 0) would terminate it on Windows
+        import ctypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        hp = k.OpenProcess(0x1000, False, pid)
+        if not hp:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            return bool(k.GetExitCodeProcess(ctypes.c_void_p(hp), ctypes.byref(code))) and code.value == 259
+        finally:
+            k.CloseHandle(ctypes.c_void_p(hp))
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def running_backends(folder=None, alive=_alive):
+    """{backend} of the workers.py supervisors running now that follow the scaler (their status-<pid>.json, see
+    worker_status, with `backend`; one from before worker-autoscale names only its engine: gpt-* = codex)."""
+    out = set()
+    folder = folder or STATUS_DIR
+    try:
+        names = [f for f in os.listdir(folder) if f.startswith('status-') and f.endswith('.json')]
+    except OSError:
+        return out
+    for f in names:
+        try:
+            d = json.load(open(os.path.join(folder, f), encoding='utf-8'))
+            pid = int(d.get('pid') or f[7:-5])
+        except (OSError, ValueError):
+            continue
+        if d.get('scaled') is False or not alive(pid):
+            continue
+        out.add(d.get('backend') or ('codex' if str(d.get('engine', '')).startswith('gpt') else 'claude'))
+    return out
 
 
 def read(path=None, now=None):
@@ -94,9 +141,10 @@ def speeds(times_path=None, hosts=()):
     return out
 
 
-def compute(now=None, hosts=None, reachable=None, times_path=None, slots=None):
-    """{'session_slots', 'workers': {backend: n}, 'capacity', 'hosts': {host: (weight or 0, why)}}.
-    hosts/reachable/times_path/slots: for the selftest (default: remote_hosts.json, a `status` call, the log)."""
+def compute(now=None, hosts=None, reachable=None, times_path=None, slots=None, running=None):
+    """{'session_slots', 'workers': {backend: n}, 'capacity', 'hosts': {host: (weight or 0, why)}, 'running'}.
+    hosts/reachable/times_path/slots/running: for the selftest (default: remote_hosts.json, a `status` call, the
+    build-times log, buildslots.SLOTS, running_backends())."""
     import buildslots
     now = time.time() if now is None else now
     if hosts is None:
@@ -129,10 +177,35 @@ def compute(now=None, hosts=None, reachable=None, times_path=None, slots=None):
             seen[n] = (round(w, 2), f'{h["lanes"]} lanes x speed {speed[n]:.2f}'
                                     + (' x 0.5 (one game)' if len(h.get('games', ('ds1', 'ds2'))) == 1 else ''))
     total = round(PER_SLOT * cap)
-    workers = {}
-    for b, c in BACKENDS.items():
-        workers[b] = max(c['min'], min(c['max'], round(total * c['share'])))
-    return {'session_slots': sum(workers.values()), 'workers': workers, 'capacity': round(cap, 2), 'hosts': seen}
+    running = running_backends() if running is None else running
+    on = [b for b in BACKENDS if b in running] or list(BACKENDS)      # none running yet: plan for all
+    workers = split(total, on)
+    return {'session_slots': sum(workers.values()), 'workers': workers, 'capacity': round(cap, 2), 'hosts': seen,
+            'running': sorted(running)}
+
+
+def split(total, on):
+    """{backend: target}: TOTAL shared by the backends ON by their shares (renormalized), each within its min/max;
+    what one cannot take (its max) goes to the others. A backend not ON gets 0 (its paused workers wait)."""
+    out = {b: 0 for b in BACKENDS}
+    left, todo = total, list(on)
+    while todo:
+        share = sum(BACKENDS[b]['share'] for b in todo)
+        fixed = False
+        for b in list(todo):
+            want = round(left * BACKENDS[b]['share'] / share)
+            lo, hi = BACKENDS[b]['min'], BACKENDS[b]['max']
+            if want >= hi or want <= lo:
+                out[b] = hi if want >= hi else lo
+                left -= out[b]
+                todo.remove(b)
+                fixed = True
+        if not fixed:
+            for i, b in enumerate(todo):
+                out[b] = left if i == len(todo) - 1 else round(left * BACKENDS[b]['share'] / share)
+                left -= out[b] if i < len(todo) - 1 else 0
+            break
+    return out
 
 
 def write(s, now=None, path=None, log=None):
@@ -182,24 +255,45 @@ def selftest():
             sp = speeds(times, ['mac', 'kid', 'eb'])
             if sp != {'mac': 2.0, 'kid': 0.25, 'eb': 1.0}:
                 bad.append(f'speeds {sp}')
-            up = lambda n, h: True
-            day = compute(at(12, 0), hosts, up, times, slots=3)
+            up, both, solo = (lambda n, h: True), {'claude', 'codex'}, {'claude'}
+            day = compute(at(12, 0), hosts, up, times, slots=3, running=both)
             # 3 + 3 x 2.0 = 9 -> 13.5 -> 14 (round half to even) -> claude 3 (2.8), codex 11
             if day['capacity'] != 9.0 or day['workers'] != {'claude': 3, 'codex': 11} or day['session_slots'] != 14:
                 bad.append(f'day {day}')
-            night = compute(at(1, 0), hosts, up, times, slots=3)
-            # + eb 3 x 1.0 + kid 1 x 0.25 x 0.5 = 12.125 -> 18 -> claude 4 (max), codex 14 (max)
+            night = compute(at(1, 0), hosts, up, times, slots=3, running=both)
+            # + eb 3 x 1.0 + kid 1 x 0.25 x 0.5 = 12.125 -> 18 -> codex 14 (its max), claude the other 4
             if night['capacity'] != 12.12 or night['workers'] != {'claude': 4, 'codex': 14}:
                 bad.append(f'night {night}')
-            late = compute(at(4, 30), hosts, up, times, slots=3)
+            # Claude alone (Codex out of usage, 2026-12-20): every worker is Claude's, the cap follows
+            alone = compute(at(1, 0), hosts, up, times, slots=3, running=solo)
+            if alone['workers'] != {'claude': 18, 'codex': 0} or alone['session_slots'] != 18:
+                bad.append(f'claude alone {alone}')
+            if compute(at(12, 0), hosts, up, times, slots=3, running=solo)['workers'] != {'claude': 14, 'codex': 0}:
+                bad.append('claude alone by day')
+            if compute(at(1, 0), hosts, up, times, slots=3, running=set())['workers'] != night['workers']:
+                bad.append('no supervisor running: not planned for all backends')
+            late = compute(at(4, 30), hosts, up, times, slots=3, running=both)
             if late['hosts']['eb'][0] != 0 or 'end within' not in late['hosts']['eb'][1] or late['capacity'] != 9.0:
                 bad.append(f'wind-down {late}')
-            gone = compute(at(1, 0), hosts, lambda n, h: n != 'eb', times, slots=3)
+            gone = compute(at(1, 0), hosts, lambda n, h: n != 'eb', times, slots=3, running=both)
             if gone['hosts']['eb'] != (0, 'unreachable') or 'off' in gone['hosts']:
                 bad.append(f'unreachable {gone}')
-            small = compute(at(12, 0), {}, up, times, slots=1)
+            small = compute(at(12, 0), {}, up, times, slots=1, running=both)
             if small['workers'] != {'claude': 2, 'codex': 6}:
                 bad.append(f'minimums {small}')
+            # split: a backend at its max passes the rest on; the total is kept when the bounds allow
+            if split(24, ['claude', 'codex']) != {'claude': 10, 'codex': 14} or split(40, ['claude']) != \
+                    {'claude': 18, 'codex': 0}:
+                bad.append(f'split {split(24, ["claude", "codex"])} {split(40, ["claude"])}')
+            # running supervisors from their status files: dead ones, --once/--task ones and old files
+            sd = os.path.join(tmp, 'status')
+            os.makedirs(sd)
+            for pid, d in ((1, {'backend': 'claude'}), (2, {'backend': 'codex'}), (3, {'engine': 'gpt-6'}),
+                           (4, {'backend': 'codex', 'scaled': False})):
+                json.dump(dict(d, pid=pid), open(os.path.join(sd, f'status-{pid}.json'), 'w'))
+            if running_backends(sd, lambda p: p in (1, 4)) != {'claude'} or \
+                    running_backends(sd, lambda p: p == 3) != {'codex'}:
+                bad.append(f'running_backends {running_backends(sd, lambda p: p in (1, 4))}')
             # the file: written atomically, a log line only on a change, stale after STALE_MIN
             p, lg = os.path.join(tmp, 'scale.json'), os.path.join(tmp, 'scale.log')
             write(day, at(12, 0), p, lg)
