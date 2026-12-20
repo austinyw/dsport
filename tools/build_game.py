@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -543,6 +543,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     for r, cells in cell_doors.items():
         rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
+    buildslots.phase('dialog-dedupe')
+    # last: every .d and .baf is final, so identical script dialogs collapse to one file (dlgdedupe)
+    print(f'  {dlgdedupe.apply(ctx, src)}')
     return ctx, n_exits
 
 
