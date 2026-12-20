@@ -90,7 +90,21 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  # GemRB ChangeStat (IWD; Actions.cpp): sets (Add 0) or adds to (Add 1) an actor's base stat; it
                  # takes its target itself. GPL REQUEST 5 on an actor adds -0x8000 to its animation id (stat 205):
                  # GemRB masks the id to 16 bits, so that flips to its toggled picture and back (actions.py)
-                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)'}
+                 413: 'ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)',
+                 # ApplySpell by resref under an id of its own (160 holds BG2's ApplySpell(O,I) and ApplySpellRES):
+                 # it is in instant.ids, so a dialog's portrait switch (plain/dsrc.portrait_action) runs before the
+                 # next page shows, while ApplySpellRES stays a queued action everywhere. GemRB looks a name up
+                 # from the end of the table, so "ApplySpell(" finds this line.
+                 414: 'ApplySpell(S:RES*,O:Target*)',
+                 # GemRB SetRegularNameStrRef (IWD2; Actions.cpp SetRegularName): the short name, which GemRB
+                 # prints before a dialog line while TalkCount is 0 (Actor::GetDefaultName); 288 SetName sets the
+                 # long one. Both are in instant.ids: a dialog page whose face is not its owner's gets that face's
+                 # name, or none (translate/dlgportraits.py, task dialog-second-speaker-name)
+                 415: 'SetRegularNameStrRef(O:Object*,I:STRREF*)',
+                 # GemRB SetScriptName (Actions.cpp): renames the target. Map::GetActor(name) returns the most
+                 # recently created actor of that name, so right after a create it renames the new copy
+                 # (instances.name_created_copies; task ds2-createcreature-copy-names)
+                 416: 'SetScriptName(O:Object*,S:ScriptName*)'}
 
 
 def triggers():

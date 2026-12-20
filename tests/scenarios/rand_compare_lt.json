@@ -1,0 +1,18 @@
+{
+  "name": "rand_compare_lt",
+  "about": "A RAND comparison becomes RandomNumLT (task gap-cond-get-status). GPL 142@0x10ff `RAND(1) < 1` in the gladiator talk G142105E (D1RG29): before, the test was assumed true and the second line never showed; now root s2 is RandomNumLT(2,2) and s3 its negation. With the roll pinned to the second outcome (random 2, roll 1: not < 1) the gladiator says 'The boss is the one you want to talk to.' (s3, its exit sets DTG142105E 3001).",
+  "start": {
+    "area": "D1RG29",
+    "pos": [5900, 2080],
+    "party": 1,
+    "globals": {"GF499": 0}
+  },
+  "random": 2,
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS181"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG142105E\",\"GLOBAL\",3001)", "label": "random 2: root s3 (!RandomNumLT(2,2), 'The boss is the one you want to talk to.') opened and exited"}
+  ]
+}

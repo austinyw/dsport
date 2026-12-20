@@ -1,0 +1,53 @@
+{
+  "name": "psionics_power_items",
+  "about": "DS1 power items (task psionics-power-items; psionics.md 'Items', 91F7:03D0): RDFF 1419-1430 (IT1R 99, the quantity is the power's SPIN id) teach their power at rank 1, or raise a known one a rank, with no class check, and are used up. tools/items.py types them as potions (GemRB_GetItem's Function has ITM_F_DRINK, so the inventory's info window offers Use, which calls InventoryCommon.ConsumeItem) and lists them in DSPSITEM.2DA; GUIINV.py's ConsumeItem sends a listed item to DSPsionics.StudyItem. A fighter who knows no power carries two Ego Whip items (DI01420, DSPS164): pressing Use (inventory item info, control 9) the first time teaches Ego Whip at rank 1 (GLOBAL DSPR1_164 0) and the item is gone; the second raises it to rank 2 (DSPR1_164 1, score +1) without a second known copy, and no Ego Whip item is left.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1416,
+      312
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "party": [
+      {
+        "name": "Reader",
+        "race": "HUMAN",
+        "sex": "M",
+        "stats": [
+          15,
+          12,
+          15,
+          12,
+          12,
+          10
+        ],
+        "items": [
+          "DI01420",
+          "DI01420"
+        ]
+      }
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import GemRB, GUIINV, InventoryCommon, DSPsionics as P, DSHarness\nfrom GUIDefines import ITM_F_DRINK\nassert P.ItemPower('DI01420') == 'DSPS164', P.ItemPower('DI01420')\nassert P.ItemPower('DI01013') is None\nassert GemRB.GetItem('DI01420')['Function'] & ITM_F_DRINK, GemRB.GetItem('DI01420')['Function']\nassert InventoryCommon.ConsumeItem is GUIINV._ConsumeItem\nassert 'DSPS164' not in P._known_powers(1), P._known_powers(1)\nslots = [s for s in range(40) if (GemRB.GetSlotItem(1, s) or {}).get('ItemResRef', '').upper() == 'DI01420']\nassert len(slots) == 2, slots\nDSHarness.PS = slots", "label": "Ego Whip items are listed (DSPSITEM.2DA) and potion-typed (Use offered); the fighter knows no Ego Whip and carries two"},
+    {"py": "import GemRB, GUIINV, InventoryCommon, DSHarness\nGemRB.GameSelectPCSingle(1)\nGUIINV.OpenInventoryWindow()\nslot = DSHarness.PS[0]\nitem = GemRB.GetSlotItem(1, slot)\nitem['Slot'] = slot\ninfo = GemRB.LoadWindow(5, 'GUIINV')\ninfo.AddAlias('WIN_ITEMINFO')\nInventoryCommon.UpdateItemDisplay(info, item, 1)\nassert info.GetControl(9).QueryText(), 'the item info window offers no Use'", "label": "open the inventory item info of Ego Whip item 1: control 9 offers Use"},
+    {"press": ["WIN_ITEMINFO", 9]},
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] PC 1 learned power DSPS164 from an item", "label": "the first Use taught Ego Whip"},
+    {"py": "import GemRB\nw = GemRB.GetView('WIN_INVERR')\nassert w, 'no message window'\nt = w.GetControl(3).QueryText()\nassert t == 'Psionic power learned: Ego Whip.', t\nw.Close()", "label": "the inventory message says the power was learned"},
+    {"py": "import GemRB, DSPsionics as P, DSHarness\nassert P._known_powers(1).count('DSPS164') == 1, P._known_powers(1)\nassert P.Rank(1, 'DSPS164') == 1 and GemRB.GetGameVar('DSPR1_164') == 0\nassert GemRB.GetSlotItem(1, DSHarness.PS[0]) is None, 'the first item was not used up'\nassert GemRB.GetSlotItem(1, DSHarness.PS[1])['ItemResRef'].upper() == 'DI01420'\nDSHarness.S1 = P.Score(1, 'DSPS164')", "label": "rank 1, the first item is gone, the second is still there"},
+    {"py": "import DSPsionics as P\nassert P._state(1, 'DSPS164')[0] >= 1, P._state(1, 'DSPS164')", "retry": 5000, "label": "the timer readied the new power (a ready copy)"},
+    {"py": "import GemRB, GUIINV, InventoryCommon, DSHarness\nslot = DSHarness.PS[1]\nitem = GemRB.GetSlotItem(1, slot)\nitem['Slot'] = slot\ninfo = GemRB.LoadWindow(5, 'GUIINV')\ninfo.AddAlias('WIN_ITEMINFO2')\nInventoryCommon.UpdateItemDisplay(info, item, 1)\nassert info.GetControl(9).QueryText(), 'the item info window offers no Use'", "label": "open the inventory item info of Ego Whip item 2: control 9 offers Use"},
+    {"press": ["WIN_ITEMINFO2", 9]},
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] PC 1 DSPS164 rank 2", "label": "the second Use raised Ego Whip a rank"},
+    {"py": "import GemRB\nw = GemRB.GetView('WIN_INVERR')\nassert w, 'no message window'\nt = w.GetControl(3).QueryText()\nassert t == 'Ego Whip is now rank 2.', t\nw.Close()", "label": "the inventory message gives the new rank"},
+    {"py": "import GemRB, DSPsionics as P, DSHarness\nassert P._known_powers(1).count('DSPS164') == 1, P._known_powers(1)\nassert P.Rank(1, 'DSPS164') == 2 and GemRB.GetGameVar('DSPR1_164') == 1\nassert P.Score(1, 'DSPS164') == DSHarness.S1 + 1, (P.Score(1, 'DSPS164'), DSHarness.S1)\nassert GemRB.GetSlotItem(1, DSHarness.PS[1]) is None, 'the second item was not used up'", "label": "rank 2 (score +1), still one known Ego Whip, no item left"},
+    {"no_log": "Traceback", "label": "nothing raised"}
+  ]
+}

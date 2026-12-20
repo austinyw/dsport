@@ -22,7 +22,7 @@
     {"py": "for ref in range(1000, 1040):\n\tGemRB.SetJournalEntry(ref, 0)", "time": 300},
     {"press": ["WIN_JRNL", 12], "time": 500},
     {"py": "import DSJournal\nassert GemRB.GetVar('DSJournalSection') == 2\nassert DSJournal._state['tab'] == 2, 'gold mark on tab %r, want 2' % DSJournal._state['tab']\nassert GemRB.GetView('DSSBGLOB'), 'no DS scrollbar template'\nassert GemRB.GetView('DSSBDEMO'), 'demo scrollbar template lost'\nassert GemRB.GetView('SBGLOB'), 'SBGLOB not restored'"},
-    {"shot": "ui_journal_long", "label": "the Journal tab open (gold text and gold rim, right of BTNHOR's curl) with 40 entries: the DS stone scrollbar (DSSCRL) at the text area's right edge"},
+    {"shot": "ui_journal_long", "label": "the Journal tab open (gold text and a gold rim round the tab) with 40 entries: the DS stone scrollbar (DSSCRL) at the text area's right edge"},
     {"press": ["WIN_JRNL", 3], "time": 600},
     {"py": "assert not GemRB.GetView('WIN_JRNL'), 'journal still open after Close'\nassert not GemRB.GamePause(3, 1), 'game still paused after Close'"},
     {"log": "\\[DSJournal\\] closed", "label": "Close shut the journal"},

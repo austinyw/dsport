@@ -18,6 +18,7 @@
 #     * every 6 s of game time (one round) without healing, ko increments by 1; ko >= 11 (-10 HP) kills.
 #   - Direct Kill() / fx_death bypasses IE_MINHITPOINTS and still kills immediately (ds2_pc_death).
 import GemRB
+import DSSlots
 from ie_stats import IE_HITPOINTS, IE_MINHITPOINTS, IE_STATE_ID, STATE_DEAD, STATE_HELPLESS
 
 TICK_MS = 100
@@ -67,6 +68,7 @@ def Tick():
 		return
 	if not n:
 		return
+	DSSlots.Check()          # a PC left (petrified): DSKO_N<slot> moves with its PC, the memory below restarts
 	now = GemRB.GetGameTime()
 	for pc in range(1, n + 1):
 		state = GemRB.GetPlayerStat(pc, IE_STATE_ID)
@@ -137,11 +139,19 @@ def Tick():
 			_prev_hp[pc] = cur_hp
 
 
-def Install():
-	global _installed
+def _forget():
 	_prev_hp.clear()
 	_last_seq.clear()
 	_bleed_at.clear()
+
+
+DSSlots.Register(lambda pc: [_ko_var(pc)], _forget)
+
+
+def Install():
+	global _installed
+	_forget()
+	DSSlots.Reset()
 	Tick()
 	if not _installed:
 		_installed = True

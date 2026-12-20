@@ -57,11 +57,8 @@
       "label": "16,000 < 18,000: 'You don't have the money!'"
     },
     {
-      "continue": true
-    },
-    {
       "continue": true,
-      "label": "'Goodbye.' ends the talk"
+      "label": "'You will have to go and get more money' ends the talk (lflag 21; no 'We have much to prepare for' page while menu flags are set, gap-cond-lflag-or-chain)"
     },
     {
       "wait": 1000
@@ -106,10 +103,6 @@
       "label": "its actions run with the next choice"
     },
     {
-      "continue": true,
-      "label": "'Goodbye.' ends the talk"
-    },
-    {
       "wait": 1000
     },
     {
@@ -119,7 +112,7 @@
     {
       "until": "PartyGold(2000)",
       "timeout": 10000,
-      "label": "'Goodbye.' (s28) ran CHANGE_MONEY(lbignum[0] * -1) (GPL 88@0x00aa: DSGOLD = -L088B00, GiveObjectGoldGlobal + GivePartyGoldGlobal): 18,000 paid"
+      "label": "the deal's end (s27; no 'We have much to prepare for' page while menu flags are set) ran CHANGE_MONEY(lbignum[0] * -1) (GPL 88@0x00aa: DSGOLD = -L088B00, GiveObjectGoldGlobal + GivePartyGoldGlobal): 18,000 paid"
     },
     {
       "py": "from ie_stats import IE_GOLD\nassert GemRB.GameGetPartyGold() == 2000, GemRB.GameGetPartyGold()\nfor i in range(1, GemRB.GetPartySize() + 1):\n    assert GemRB.GetPlayerStat(i, IE_GOLD) == 0, 'Player%d gold %d' % (i, GemRB.GetPlayerStat(i, IE_GOLD))",

@@ -1,0 +1,10 @@
+{
+  "name": "ds1_import_fixture",
+  "about": "Makes the DS1 save tests/fixtures/ds1-saves that ds2_import_party reads (task ds2-import-ds1-party): DS1's default party with XP, items, spells and a power rank a played game would have. Rerun after a save-format change: harness.py tests/repro/ds1_import_fixture.json, then copy the save's darksun GAM over the fixture's.",
+  "start": {"area": "D1RG2A", "party": 6, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import DSHarness, DSPsionics\nfrom ie_stats import IE_XP, IE_HITPOINTS, IE_LEVEL, IE_MAXHITPOINTS\nfor pc, s in ((1, 'DI01039'), (1, 'DI01069'), (1, 'DI31007'), (2, 'DI02273')):\n    free = [i for i in range(21, 37) if not GemRB.GetSlotItem(pc, i)]\n    GemRB.CreateItem(pc, s, free[0], 1, 0, 0)\nfor s in ('DSSP028', 'DSSP046', 'DSSP066'):\n    GemRB.LearnSpell(4, s, 0)\nGemRB.SetPlayerStat(1, IE_XP, 250000)\nGemRB.SetPlayerStat(1, IE_LEVEL, 8)\nGemRB.SetPlayerStat(1, IE_MAXHITPOINTS, 90)\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 20)\nn = GemRB.GetKnownSpellsCount(1, 2, 0)\np = [GemRB.GetKnownSpell(1, 2, 0, i)['SpellResRef'] for i in range(n)]\nprint('[fixture] powers of 1:', p)\nfor pc in range(1, 5):\n    for t in (0, 1, 2):\n        print('[fixture]', pc, GemRB.GetPlayerName(pc), t, [GemRB.GetKnownSpell(pc, t, lv, i)['SpellResRef'] for lv in range(9) for i in range(GemRB.GetKnownSpellsCount(pc, t, lv))])\n    print('[fixture] items', pc, [(i, GemRB.GetSlotItem(pc, i)['ItemResRef']) for i in range(40) if GemRB.GetSlotItem(pc, i)])\nq = [s for s in p if s.upper() in DSPsionics.Costs()]\nif q:\n    DSPsionics.SetRank(1, q[0].upper(), 3)\nGemRB.GameSetPartyGold(777)\nDSHarness.SaveAs('end of shattered lands')\nprint('saved')", "time": 1500}
+  ]
+}

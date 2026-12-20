@@ -1,0 +1,23 @@
+{
+  "name": "dlg_token_reply",
+  "about": "Token-backed menu reply resolution (task dlg-token-replies-unset): talks to Notaku (DS264, G1570001) in D1RG07 with GF586=1, GF580=0, GF305=0 so his greeting runs SetToken(\"L157S00\", @920) ('Where can I find Father Garyn?') into menu state s822, whose first reply is @949 ('<L157S00>'). Without 247 SetToken in gemrb/override/instant.ids, SetToken ran after s822 was already displayed so GemRB showed literal '<L157S00>'. With SetToken in instant.ids, the player can select 'Where can I find Father Garyn?'.",
+  "start": {
+    "area": "D1RG07",
+    "pos": [2750, 3860],
+    "pre_globals": {"GF586": 1, "GF580": 0, "GF305": 0}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"talk": "DS264"},
+    {"continue": true},
+    {
+      "py": "tok = GemRB.GetToken('L157S00')\nassert tok == 'Where can I find Father Garyn?', ('SetToken did not set L157S00 immediately before s822:', repr(tok))\nprint('SetToken ok: L157S00=%r' % tok)",
+      "label": "SetToken ran immediately before s822 so <L157S00> resolves to 'Where can I find Father Garyn?'"
+    },
+    {"say": "<L157S00>"},
+    {"continue": true},
+    {"say": "Goodbye."},
+    {"continue": true}
+  ]
+}

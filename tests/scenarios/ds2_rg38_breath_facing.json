@@ -1,0 +1,26 @@
+{
+  "name": "ds2_rg38_breath_facing",
+  "about": "DS2 walker facing as a runtime test (task ds2-walker-facing-rest). D2RG38's Move57 (x 4176-4224, y 816-1056, script D2RG3803, GPL 79@0x0649) is a tall mid-map strip, so the box shape leaves both east and west open; the handler fires only for a walker facing `> 4` (SW/W/NW): unless GN058 bit 32 is set it opens S079376C 'It is becoming almost impossible to breathe...' and deals 50 damage to every party member. The facing test is now IsRotation(LastTrigger, 2..6) ORs (core.walker_facing_formula); main skipped the body, so the strip did nothing either way. Walking east through it does nothing, walking back west opens the dialog and hurts the party (Gerakis, Player4, 165 HP, survives the 50).",
+  "game": "ds2",
+  "base_fails": {
+    "dialog did not start": "main leaves the facing test TODO and skips the handler body, so walking west into Move57 opens no S079376C",
+    "not in a known dialog state": "the continue step after it finds no dialog open on main",
+    "walking west into the strip: the breath warning hurts the party": "with no dialog on main the party keeps its hit points"
+  },
+  "start": {
+    "area": "D2RG38",
+    "pos": [4100, 936]
+  },
+  "timeout": 150,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1056)", "timeout": 10000},
+    {"do": "MoveToPoint([4300.936])", "who": 1, "time": 5000},
+    {"expect": "!HPLT(Player4,165)", "label": "walking east through the strip does nothing"},
+    {"do": "MoveToPoint([4100.936])", "who": 1},
+    {"dialog": "S079376C", "timeout": 30000},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "HPLT(Player4,165)", "label": "walking west into the strip: the breath warning hurts the party"}
+  ]
+}

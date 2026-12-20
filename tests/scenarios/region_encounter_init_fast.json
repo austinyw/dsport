@@ -1,0 +1,19 @@
+{
+  "name": "region_encounter_init_fast",
+  "about": "DS1 region-entry random encounter GPL 98 (task ds1-region-random-encounters). MAS 5 (D1RG05) sets gnum[77] = 100 and calls GPL 98, then GPL 99@0x0393 CLONEs the renegade (DS289) with gnum[78] = 0. Forked statically, GPL 98's body never reached a CLONE (the monster is NUMTONAME of a runtime table value) but put ~20 resume units in front of the rest of the init and set gflag[189] (encounter monsters about) with nothing made: the renegade showed up some 60-80 s after entry. core.CALL_ENTRY now walks only GPL 98's tail (gnum[77], gflag[394], gflag[395] = 0) until a runtime form exists (ds1-encounter-runtime-form).",
+  "base_fails": {
+    "UNTIL timeout: Exists(\"DS289\")": "main reaches the renegade's CLONE only after GPL 98's resume units, long after 15 s",
+    "expect FAIL GPL 98's tail cleared the encounter chance": "main's init has not reached GPL 98's tail yet",
+    "expect FAIL GPL 98's tail cleared gflag[394]": "same cause"
+  },
+  "start": {
+    "area": "D1RG05"
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Exists(\"DS289\")", "timeout": 15000, "label": "the renegade (DS289) appears soon after entering D1RG05"},
+    {"expect": "Global(\"GN077\",\"GLOBAL\",0)", "label": "GPL 98's tail cleared the encounter chance"},
+    {"expect": "Global(\"GF394\",\"GLOBAL\",0)", "label": "GPL 98's tail cleared gflag[394]"},
+    {"expect": "Global(\"GF189\",\"GLOBAL\",0)", "label": "no encounter monsters are marked as about when none were made"}
+  ]
+}

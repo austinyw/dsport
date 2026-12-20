@@ -111,6 +111,10 @@ def to_commands(sc):
         elif k in ('move', 'jump'):   # DSHarness: MoveToPoint / JumpToPoint on every PC; a move waits "time"
             out.append(f'PARTYDO\t{"MoveToPoint" if k == "move" else "JumpToPoint"}([{st[k][0]}.{st[k][1]}])')
             out.append(f'TICKS\t{ticks(st.get("time", 3000)) if k == "move" else 1}')
+        elif k == 'anim':   # expect: an actor's stance animation advances (logic_runner ANIM; walk-animation-glides)
+            a = st['anim']
+            label = st.get('label', f'anim {a["who"]} stance {a["stance"]}')
+            out.append(f'ANIM\t{label}\t{a["who"]}\t{ticks(a.get("time", 1000))}\t{a["stance"]}\t{a.get("min_frames", 3)}')
         elif k == 'combat' and isinstance(st['combat'], dict) and 'death' not in st['combat']:
             pass   # evaluated in run_batch from the scenario's GemRB combat log (harness.parse_combat)
         elif k in ('log', 'no_log'):

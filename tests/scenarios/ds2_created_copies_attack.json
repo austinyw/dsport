@@ -1,0 +1,44 @@
+{
+  "name": "ds2_created_copies_attack",
+  "about": "DS2 D2RG43's init (MAS 67) creates three Greater Earth Elementals (D1C00428) at the stairs arrival, makes object 428 hostile and orders it to attack Player1; DS addresses objects by name, so the one order reaches all three. Every created copy is named DS428 by its CRE and GemRB's name lookup reaches one actor, so before task ds2-createcreature-copy-names one elemental turned hostile and attacked, the other two stood neutral, and the DS428_2 order failed ('ActionOverride failed ... DS428_2'). Now each copy is renamed right after its create (SetScriptName: DS428, DS428_2, DS428_3; instances.name_created_copies) and the orders are repeated for each: all three turn hostile and attack the party. A renamed copy dies into SPRITE_IS_DEADDS428_2; a block at the top of D2RG43's script adds that death to SPRITE_IS_DEADDS428, which death handlers count. The guard DS200's 'Intruders!' dialog opens on entry (the init arms it) and freezes scripts until continued. Attacks are seen by tests/baf/dtcopies.baf on every party member (AttackedBy needs the attacked actor as Sender).",
+  "game": "ds2",
+  "base_fails": {
+    "the init's three elementals each carry their own name (DS428, DS428_2, DS428_3)": "main never renames a created copy: all three are DS428",
+    "all three elementals turn hostile (the init's ChangeEnemyAlly reaches each copy)": "DS428_2/_3 name nobody on main, and the one DS428 order turns only the last-created copy hostile",
+    "Global(\"DTCC1\",\"GLOBAL\",1)": "the until waits for all three probes; on main only one elemental attacks",
+    "the second elemental (DS428_2) attacks the party": "no actor is named DS428_2 on main",
+    "the third elemental (DS428_3) attacks the party": "no actor is named DS428_3 on main",
+    "GlobalGT(\"SPRITE_IS_DEADDS428\",\"GLOBAL\",0)": "the until waits for the killed copy's death to count; main has no DS428_2 to kill",
+    "the renamed copy's death counts for object 428 (D2RG43's forward block), as death handlers read it": "main has no DS428_2 to kill, and no forward block",
+    "every order of the init finds its elemental (before the fix: ActionOverride failed ... DS428_2)": "main's DS428_2 orders fail: ActionOverride failed ... DS428_2"
+  },
+  "baf": {"DTCOPY": "tests/baf/dtcopies.baf"},
+  "watch": ["DTCC1", "DTCC2", "DTCC3"],
+  "start": {
+    "area": "D2RG43",
+    "pos": [1700, 4230],
+    "actions": [
+      "ChangeAIScript(\"DTCOPY\",1)",
+      "ActionOverride(Player2,ChangeAIScript(\"DTCOPY\",1))",
+      "ActionOverride(Player3,ChangeAIScript(\"DTCOPY\",1))",
+      "ActionOverride(Player4,ChangeAIScript(\"DTCOPY\",1))"
+    ]
+  },
+  "timeout": 400,
+  "steps": [
+    {"dialog": "S017E7F5"},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1067)", "label": "D2RG43's init ran"},
+    {"continue": true},
+    {"expect": ["Exists(\"DS428\")", "Exists(\"DS428_2\")", "Exists(\"DS428_3\")"], "label": "the init's three elementals each carry their own name (DS428, DS428_2, DS428_3)"},
+    {"expect": ["Allegiance(\"DS428\",ENEMY)", "Allegiance(\"DS428_2\",ENEMY)", "Allegiance(\"DS428_3\",ENEMY)"], "label": "all three elementals turn hostile (the init's ChangeEnemyAlly reaches each copy)"},
+    {"until": ["Global(\"DTCC1\",\"GLOBAL\",1)", "Global(\"DTCC2\",\"GLOBAL\",1)", "Global(\"DTCC3\",\"GLOBAL\",1)"], "timeout": 150000},
+    {"expect": "Global(\"DTCC1\",\"GLOBAL\",1)", "label": "the first elemental (DS428) attacks the party"},
+    {"expect": "Global(\"DTCC2\",\"GLOBAL\",1)", "label": "the second elemental (DS428_2) attacks the party"},
+    {"expect": "Global(\"DTCC3\",\"GLOBAL\",1)", "label": "the third elemental (DS428_3) attacks the party"},
+    {"expect": "!GlobalGT(\"SPRITE_IS_DEADDS428\",\"GLOBAL\",0)", "label": "no elemental has died yet"},
+    {"do": "Kill(\"DS428_2\")", "who": 0, "time": 300},
+    {"until": "GlobalGT(\"SPRITE_IS_DEADDS428\",\"GLOBAL\",0)", "timeout": 5000},
+    {"expect": "Global(\"SPRITE_IS_DEADDS428\",\"GLOBAL\",1)", "label": "the renamed copy's death counts for object 428 (D2RG43's forward block), as death handlers read it"},
+    {"no_log": "ActionOverride failed", "label": "every order of the init finds its elemental (before the fix: ActionOverride failed ... DS428_2)"}
+  ]
+}

@@ -17,15 +17,53 @@ import os
 import re
 
 DELIMS = ('~', '"', '%')
-_INSTANT = re.compile(r'SetGlobal\("[^"]+","\w+",-?\d+\)')
+_INSTANT = re.compile(
+    r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
+    r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\))'
+)
+_PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
+_NAMED = re.compile(r'SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)')
+BREAK = 'BreakInstants()'
+
+
+def portrait_action(pid):
+    """The dialog's owner shows portrait `pid` from the next page on (0: none): the spell DSPIC<pid> (opcode 107,
+    translate/dlgportraits.write_spells) through the instant action 414 ApplySpell (gen_ids.py)."""
+    return f'ApplySpell("DSPIC{pid:03d}",Myself)'
+
+
+def portrait_of(action):
+    """The `pid` of a portrait_action, None for any other action."""
+    m = _PORTRAIT.fullmatch(action.strip())
+    return int(m.group(1)) if m else None
+
+
+def name_actions(ref):
+    """The dialog's owner is called string @ref from the next page on (both names: GemRB prints the short one
+    while TalkCount is 0, the long one after, Actor::GetDefaultName; an empty string prints no "Name - "). 288
+    SetName and 415 SetRegularNameStrRef are in instant.ids (gen_ids.py), like portrait_action."""
+    return [f'SetName(@{ref})', f'SetRegularNameStrRef(Myself,@{ref})']
+
+
+def is_name_action(action):
+    """True for an action of name_actions."""
+    return bool(_NAMED.fullmatch(action.strip()))
 
 
 def immediate(actions):
-    """True for a transition whose actions are all SetGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
-    then skips the BreakInstants() it queues in front of transition actions, so the SetGlobals run at once, before
-    the next state's triggers are evaluated (DialogHandler::DialogChooseTransition, Scriptable::AddAction). The
-    dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions keep the delayed default."""
+    """True for a transition whose actions are all SetGlobal / SetToken / SetTokenGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
+    then skips the BreakInstants() it queues in front of transition actions, so they run at once, before
+    the next state's triggers are evaluated and text tokens are expanded (DialogHandler::DialogChooseTransition,
+    Scriptable::AddAction). The dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions
+    keep the delayed default."""
     return bool(actions) and all(_INSTANT.fullmatch(a.strip()) for a in actions)
+
+
+def starts_immediate(actions):
+    """Compile with IE_DLG_IMMEDIATE? Also a portrait switch in front of delayed actions: [portrait, BreakInstants(),
+    rest] under the flag queues what GemRB queues without it, but the portrait runs before the next page shows."""
+    acts = [a.strip() for a in actions]
+    return immediate(acts[:acts.index(BREAK)] if BREAK in acts else acts)
 
 
 def quote(s: str) -> str:
@@ -273,6 +311,7 @@ def trace_var(name):
 
 RAND_PIN = 'DSRAND'
 _RANDOMNUM = re.compile(r'\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
+_RANDOMNUM_CMP = re.compile(r'\s*(!?)\s*RandomNum(LT|GT)\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
 
 
 def pin_random(lines):
@@ -296,6 +335,16 @@ def pin_random(lines):
             if m:
                 pin = f'Global("{RAND_PIN}","GLOBAL",{m.group(2)})'
                 out += ['OR(2)', pin, f'Global("{RAND_PIN}","GLOBAL",0)', 'OR(2)', pin, s]
+                continue
+            m = _RANDOMNUM_CMP.fullmatch(ln)
+            if m:
+                # RandomNumLT/GT(n,j) is `roll % n < / > j - 1`; pinned, roll % n = DSRAND - 1, so the test is
+                # DSRAND < / > j (DSRAND > 0), or DSRAND = 0 and the real roll. Negated: the opposite pin test.
+                neg, op, j = m.group(1), m.group(2).upper(), int(m.group(3))
+                pin_op = op if not neg else ('GT' if op == 'LT' else 'LT')
+                pin_j = j if not neg else (j - 1 if op == 'LT' else j + 1)   # !(D < j) = D > j-1; !(D > j) = D < j+1
+                out += ['OR(2)', f'Global{pin_op}("{RAND_PIN}","GLOBAL",{pin_j})', f'Global("{RAND_PIN}","GLOBAL",0)',
+                        'OR(2)', f'!Global("{RAND_PIN}","GLOBAL",0)', s]
                 continue
         out.append(ln)
     return out
@@ -341,7 +390,7 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
             trans.append({'text': sref(t['reply']) if t['reply'] is not None else None,
                           'trigger': code(t['trigger']),
                           'actions': code(t['actions']),
-                          'immediate': immediate(t['actions']),
+                          'immediate': starts_immediate(t['actions']),
                           'next': nxt})
         out.append({'text': sref(s['text']), 'trigger': code(pin_random(s['trigger']) if trace else s['trigger']),
                     'trans': trans})

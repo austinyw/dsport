@@ -9,7 +9,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   --gate runs the targeted finish-gate set for this game (tests/smoke.json + the task's verify: scenarios +
   any scenario added or edited on the branch) and writes the gate receipt session.py finish checks. If slug is
   omitted, it is taken from the current task/<slug> branch.
-  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
+  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change,
+  and with exactly the failures "base_fails": {"<text of the failing line>": "<why main fails it>"} names)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half;
   "proves_driver": true | "<commit>" (a scenario of a DSHarness change) runs the first half without that change.
@@ -64,6 +65,7 @@ from plain import dsrc
 
 import paths
 import buildlock
+import resources
 from paths import CHECKOUT as DSPORT, GEMRB
 CUR = os.path.join(paths.HARNESS, 'current')
 
@@ -334,6 +336,8 @@ def ingame_input(sc):
     """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
     if INPUT == 'window' or sc.get('input') == 'window':
         return None, 'input: window asked'
+    if sc.get('movies'):
+        return None, 'a movie blocks DSHarness, the driver must post its keys'
     if sc.get('mouse_garbage'):
         # the garbage scenarios test the driver's window shift by the click's leave: in-game input posts no
         # Windows messages, so no garbage would ever fire (harness-garbage-scenarios-ingame-input)
@@ -358,7 +362,7 @@ def needs_window(sc, ingame=False):
         if isinstance(x, list):
             return next((w for w in map(walk, x) if w), None)
         return None
-    return walk([v for k, v in sc.items() if k.endswith('steps')])
+    return walk([v for k, v in sc.items() if k.endswith('steps') or k == 'movies'])
 
 
 def nogl_install():
@@ -624,6 +628,9 @@ KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab'
 KEYS.update({c: (ord(c.upper()), sc) for c, sc in zip('qwertyuiopasdfghjklzxcvbnm',
             (*range(0x10, 0x1A), *range(0x1E, 0x27), *range(0x2C, 0x33)))})
 KEYS.update({'f%d' % n: (0x6F + n, 0x3A + n) for n in range(1, 11)})
+# top-row 1-9; keypad 1-9 (in-game input only: DSHarness holds NumLock for them, a posted message cannot)
+KEYS.update({str(n): (0x30 + n, 1 + n) for n in range(1, 10)})
+KEYS.update({'kp%d' % n: (0x60 + n, sc) for n, sc in zip(range(1, 10), (0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49))})
 
 
 def post_key(hwnd, name):
@@ -726,11 +733,16 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     """_run inside one of the machine-wide GemRB slots (buildlock.slot, paths.GEMRB_SLOTS): every harness.py in
     every worktree waits there, so all sessions together run at most that many GemRB instances. The wait does
     not count against the timeout; one of over a second is reported as a note. Manual, keep-open and
-    foreground runs (a visible window the user watches) do not wait."""
+    foreground runs (a visible window the user watches) do not wait. With its slot it also waits, for at most
+    resources.GEMRB_WAIT_S, while the machine is short of commit memory, which would kill GemRB at once."""
     if keep_open or sc.get('manual') or not background:
         return _run(sc, keep_open, background, cur, slot)
     with buildlock.slot(paths.GEMRB_SLOTS_DIR, paths.GEMRB_SLOTS) as waited:
+        short = resources.wait_memory(resources.GEMRB_FLOOR_GB, resources.GEMRB_WAIT_S)
         events, rc, secs = _run(sc, keep_open, background, cur, slot)
+    if short >= 1:
+        events.append({'ev': 'note', 'msg': f'waited {short:.0f} s for {resources.GEMRB_FLOOR_GB} GB of commit memory '
+                       '(tools/resources.py)', 't': 0})
     if waited >= 1:
         events.append({'ev': 'note', 'msg': f'waited {waited:.0f} s for a GemRB slot '
                        f'({paths.GEMRB_SLOTS} machine-wide, DS_GEMRB_SLOTS)', 't': 0})
@@ -793,7 +805,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
-    cfg += [f'{k}={v}' for k, v in over.items()]
+    cfg += [f'{k}={v}'.replace('{DSPORT}', DSPORT) for k, v in over.items()]   # a folder of this checkout
     if slot is not None:
         for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
             os.makedirs(os.path.join(cur, sub))
@@ -877,6 +889,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 elif not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
                 elif ev['ev'] == 'shot':
+                    time.sleep(ev.get('delay', 0) / 1000.0)   # only a movie's shots have one (DSHarness.MovieStarts)
                     shots[ev['name']] = screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
                 elif ev['ev'] == 'hover':   # rest the mouse on the centre: the game reads the area point under it
                     x = y = None
@@ -986,7 +999,8 @@ def log_errors(path, show_all=False):
     return c, tb
 
 
-RE_ATTACK = re.compile(r'\[Actor/DEBUG\]: Performattack for (.+?), target is: (.+)')
+# 0.9.5 logs the attack header on DEBUG, master on COMBAT (upstream f728a909a)
+RE_ATTACK = re.compile(r'\[Actor/(?:DEBUG|COMBAT)\]: Performattack for (.+?), target is: (.+)')
 RE_RESULT = re.compile(r'\[Attack/COMBAT\]: .*?\[([^\]]+)\]')
 RE_DAMAGE = re.compile(r'\[Actor/COMBAT\]: (\d+) (.+?) damage taken\.')
 RE_IMMUNE = re.compile(r'\[Actor/COMBAT\]: is immune to damage type (.+?) from (.+?)\.')
@@ -1478,6 +1492,15 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
         lines = text.splitlines()
         bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
         print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
+    if still_non_q:   # a fail from a seeded Stage A older than the fork is no main regression
+        try:
+            import buildstamp
+            stale_lines = buildstamp.seed_gap_lines([r[0] for _, r in still_non_q], lay=LAY)[0]
+        except Exception as e:   # noqa: BLE001 - only a hint
+            stale_lines = [f'(seed gap check failed: {e})']
+        if stale_lines:
+            print('\n' + '\n'.join(stale_lines) + f'\n  rebuild Stage A ({"build_ds2.py" if LAY is paths.DS2 else "build_game.py"} '
+                  'ab --full) and rerun before calling it a regression (session.py gate does this itself)')
     return 1 if still_non_q else 0
 
 
@@ -1555,48 +1578,80 @@ def prove_driver(rev, base):
 def prove(arg, argv):
     """--prove <scenario>: run it on main's built game (the state before this branch; must FAIL) and on this
     checkout's build (must PASS); record both in build/prove.json, which session.py finish checks for every
-    scenario the branch adds (receipt.check_proves). A scenario with "covers_existing": "<reason>" skips the
+    scenario the branch adds (receipt.check_proves). The failing lines on main's game must be the ones the
+    scenario's "base_fails" names (receipt.check_base_fails). A scenario with "covers_existing": "<reason>" skips the
     first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
     test files, harness.py and DSHarness.py; with "proves_driver" (a scenario of a DSHarness change) that run's
-    DSHarness has the change taken out (prove_driver)."""
+    DSHarness has the change taken out (prove_driver). The entry names the scenario, game, test driver, test files,
+    sources and build it ran (receipt.prove_stale)."""
     import receipt
     sc = load_scenario(arg)
     path = arg if os.path.exists(arg) else os.path.join(DSPORT, 'tests', 'scenarios', sc['name'] + '.json')
     game = sc.get('game', 'ds2' if '--ds2' in argv else 'ds1')
     lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
     extra =['--ds2'] if game == 'ds2' else []
-    blob = subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True, text=True).stdout.strip()
 
     def half(label, env, flags):
         r = subprocess.run([sys.executable, os.path.abspath(__file__), path, *flags, *extra], env=env,
                            capture_output=True, text=True, errors='replace')
         lines = r.stdout.splitlines()
         res = {0: 'PASS', 1: 'FAIL'}.get(r.returncode, f'ERROR (exit {r.returncode})')
+        failures = []
+        if res == 'FAIL':
+            failures, why = receipt.failure_lines(r.stdout, sc)
+            if failures is None:   # exit 1 without a run of the scenario: no proof either way
+                res, failures = f'ERROR ({why})', []
+        head = next((l for l in lines if l.startswith('scenario ')), lines[0] if lines else '')
         where = next((l for l in reversed(lines) if l.startswith('(run archived')), '')
-        print(f'{label:12} {res:5} {lines[0] if lines else ""}  {where}', flush=True)
+        print(f'{label:12} {res:5} {head}  {where}', flush=True)
         if res.startswith('ERROR'):
             print('\n'.join(lines[-15:]) + r.stderr[-2000:])
-        return res
+        for l in failures:
+            print(f'             {l}')
+        return res, failures
+    failures, problems = [], []
+    # prove-build-identity: what the entry is bound to, read before the runs and again after them
+    def identity():
+        return {'blob': subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True,
+                                       text=True).stdout.strip(),
+                'ids': receipt.prove_ids(receipt.worktree_tree()), 'build': receipt.build_id(game)}
+    before, main_build = identity(), None
     if sc.get('covers_existing'):
         base = 'SKIP'
         print(f'main\'s game  SKIP  covers_existing: {sc["covers_existing"]}')
     else:
         out = mirror_main_game(lay)
+        main_build = receipt.build_id(game, out)
         env = dict(os.environ, DS_OUT=out, DS_WORK=os.path.join(paths.MAIN, 'work'),
                    DS_PROVE_GUISRC=os.path.join(paths.MAIN, 'gemrb', 'GUIScripts', 'darksun'))
         if sc.get('proves_driver'):   # the scenario tests a test-driver change: take it out of the base run
             env['DS_PROVE_DRIVER'] = prove_driver(sc['proves_driver'], out)
             print(f'main\'s game  driver without {"this branch" if sc["proves_driver"] is True else sc["proves_driver"]}'
                   f'\'s DSHarness change ({env["DS_PROVE_DRIVER"]})', flush=True)
-        base = half('main\'s game', env, ['--stale-ok'])
-    head = half('this build', None, [])
+        base, failures = half('main\'s game', env, ['--stale-ok'])
+        if base == 'FAIL':
+            problems = receipt.check_base_fails(sc, failures)
+        # the copy links main's big folders, so a rebuild of main during the run swaps them under it
+        if receipt.build_id(game, os.path.join(paths.MAIN, 'build')) != main_build:
+            print(f'prove: main\'s {game} game was rebuilt during the run (no entry written): run it again')
+            return 2
+    head, _ = half('this build', None, [])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
         print('prove: a run did not complete (no entry written)')
         return 2
-    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head})
-    ok = base in ('FAIL', 'SKIP') and head == 'PASS'
+    after = identity()
+    if after != before:
+        changed = [k for k in before if before[k] != after[k]]
+        print(f'prove: the scenario, sources, test files or build changed during the runs ({", ".join(changed)}; '
+              f'no entry written): run it again')
+        return 2
+    receipt.write_prove(sc['name'], dict(before, game=game, base=base, head=head, main=main_head,
+                                         main_build=main_build, failures=failures))
+    for p in problems:
+        print(f'prove: {p}')
+    ok = base in ('FAIL', 'SKIP') and head == 'PASS' and not problems
     print(f'prove {sc["name"]}: ' + ('OK' if ok else 'NOT PROVEN') + f' (main\'s game {base}, this build {head}); '
           f'{receipt.prove_file()}')
     return 0 if ok else 1
@@ -1612,14 +1667,26 @@ def opt(argv, name, default):
 
 
 def check_build(argv):
-    """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale)."""
+    """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale).
+    A partial Stage A (partialstage.py) runs, but never for --gate: a receipt is for the full build."""
     import buildstamp
-    s = buildstamp.stale(ignore_gui=True, lay=LAY)
+    gate = '--gate' in argv
+    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate)
     tool = 'build_game.py' if LAY is paths.DS1 else f'build_{LAY.name}.py'
+    part = buildstamp.partial_regions(LAY)
+    if gate and part is not None:
+        print(f'PARTIAL BUILD ({LAY.name}): {s["why"]}\n  rebuild: {paths.VENV} tools/{tool} ab --full'
+              f'   (or: session.py gate <slug> --build)')
+        return False
     if s and '--stale-ok' not in argv:
         print(f'STALE BUILD ({LAY.name}): {s["why"]}\n  rebuild: {paths.VENV} tools/{tool} {s["stage"]}'
-              f'   (or pass --stale-ok to run anyway)')
+              + (' --full' if gate and 'a' in s['stage'] else '') + '   (or pass --stale-ok to run anyway)')
         return False
+    if part is not None:
+        print(f'NOTE ({LAY.name}): partial Stage A, regions {", ".join(f"{r:02X}" for r in part)} only: a scenario '
+              f'elsewhere fails, and what other regions add to these (creatures, cell doors) is the seed\'s '
+              f'(cross_region.json): rerun a fail on a full build (tools/{tool} ab --full) before debugging it; '
+              f'the gate builds the full one', flush=True)
     return True
 
 
