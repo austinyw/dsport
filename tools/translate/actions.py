@@ -791,8 +791,8 @@ COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test
 # (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
 # every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
 # cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
-# the block's actions run, else 0; in a dialog nonzero (the objects taken as present: a fork there doubles the
-# GPL 125 dialogs). After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
+# the block's actions run, else 0; in a dialog the standing copies run what the count gates (cull_overrides; a
+# fork there doubled the GPL 125 dialogs), and other tests take it as nonzero. After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
 CULL_ROUTINE = ('ds1', 74, 0x016a)
 CULL_OBJECT, CULL_COUNT = ('var', 'gnum', 4), ('var', 'gnum', 62)
 
@@ -815,6 +815,81 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
     else:
         env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
     return acts, why
+
+
+# A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
+# its actions, and forking the response on the objects' presence (the script form, core.cases_formula) doubled
+# every GPL 125 path of G1200001. Instead each culled copy that stands here runs the count's effect itself:
+# `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
+# GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
+# the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
+# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
+# becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
+# IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+def cull_names(v, env, chunk):
+    """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
+    destroyed by an override (not stored for a return), else None."""
+    u = C.unwrap(v)
+    if u[0] != 'var' or u[1] == 'gname':
+        return None
+    key = C.var_key(u, chunk)
+    cases = env.get(f'_cases{key}')
+    if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
+        return None
+    who = cases[1:]
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES for w in who):
+        return None
+    return who
+
+
+def cull_present_test(e, env, chunk):
+    """`count != 0`, `count > 0` or a bare `count` on a cull count -> its culled names (cull_names), else None."""
+    e = C.unwrap(e)
+    if e[0] == 'var':
+        return cull_names(e, env, chunk)
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    v, op, r = C.unwrap(e[1][0]), e[1][1], C.unwrap(e[1][2])
+    if v[0] != 'var' and r[0] == 'var':
+        v, op, r = r, C._FLIP.get(op), v
+    c = C.static(r, env, chunk)
+    if op not in ('!=', '>') or c != 0 or isinstance(c, bool):
+        return None
+    return cull_names(v, env, chunk)
+
+
+def cull_subtract(ins, env, chunk):
+    """`v -= count` (BYTE/WORD/LONG-=) on a cull count -> (culled names, the action each standing copy runs:
+    [] when _addsub leaves a static count below the caps as it is), else None. Pure: the caller drops v's static
+    value (a runtime global from here on)."""
+    if not ins.name.endswith('-=') or len(ins.args) != 2:
+        return None
+    v, amt = ins.args
+    who = cull_names(amt, env, chunk)
+    if not who or v[0] != 'var' or v[1] == 'gname' or tuple(C.unwrap(amt)[:3]) == tuple(v[:3]):
+        return None
+    key = C.var_key(v, chunk)
+    cur = env.get(key)
+    if isinstance(cur, int) and not isinstance(cur, bool) and cur < COUNT_CAP_MIN:
+        return who, []
+    name = C.var_name(v[1], v[2], chunk)
+    if not name or key in env:              # a value the global may not hold (static, OPAQUE, STALE): as before
+        return None
+    return who, [f'IncrementGlobal("{name}","GLOBAL",-1)']
+
+
+def cull_overrides(actions, who, acts):
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before the destroy of each culled w (the last
+    `ActionOverride(w,DestroySelf())`), or None when a destroy is not in the list (a state boundary between)."""
+    out = list(actions)
+    for w in who:
+        destroy = f'ActionOverride({w},DestroySelf())'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == destroy), None)
+        if i is None:
+            return None
+        out[i:i] = [f'ActionOverride({w},{a})' for a in acts]
+    return out
 
 
 def set_call(val, env, chunk, ctx):
