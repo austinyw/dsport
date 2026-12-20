@@ -115,6 +115,30 @@ def build_pool(what, make, slot=True, max_workers=None, serial=False):
             buildslots.give(hs, i, what)
 
 
+class LazyPool:
+    """build_pool(*args, **kw), entered at the first get() (dialog-cache-warm-no-slot): a Stage A whose dialogs all
+    come from the dialog cache takes no slot and so never queues behind other builds' pools. `pool`: the open
+    pool (None before get(), or when build_pool ran serial). A context manager: leaving it closes the pool."""
+
+    def __init__(self, *args, **kw):
+        self._args, self._kw = args, kw
+        self._stack = contextlib.ExitStack()
+        self.opened, self.pool = False, None
+
+    def get(self):
+        if not self.opened:
+            self.opened = True
+            self.pool = self._stack.enter_context(build_pool(*self._args, **self._kw))
+        return self.pool
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.pool = None
+        return self._stack.__exit__(*exc)
+
+
 
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
@@ -372,8 +396,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         crossregion.preload(ctx, facts, set(areas))
     if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
         ctx.partial_stage = partial
-    with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
-                    serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
+    wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
+    with LazyPool(f'{game} Stage A' + (' (partial)' if small_pool else ''),
+                  lambda n: driver.open_pool(ctx, n, wargs),
+                  serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -440,7 +466,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                     counts[int(o)] = max(counts.get(int(o), 0), k)
             ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool, areas=areas.values())} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
         finally:
             ctx._pool = None
     buildslots.phase('portraits-narrators')
