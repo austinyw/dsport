@@ -584,13 +584,18 @@ class DialogBuilder:
         k = next((i for i, x in enumerate(ch.ins) if x is ins), None)
         if k is None:
             return False
+        # Inspect the whole loop. GPL 99 also prints names but needs the
+        # normal party-wide lowering for its chandelier condition removals.
+        prints_name = False
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
+                return prints_name
+            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'SET'):
                 return False
             if x.name == 'PRINT_STRING' and any(
                     a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
                     for a in map(C.unwrap, x.args)):
-                return True
+                prints_name = True
         return False
 
     def silent_body(self, chunk, start, head, exit_addr):
