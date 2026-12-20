@@ -1,0 +1,19 @@
+{
+  "name": "ds2_underdark_exit_prompt",
+  "about": "Click Exit18 on a fresh return visit so Exit2 cannot reopen. D2RG3A0E sets passage x and asks Leave the underdark? Check which dialog processed No.",
+  "covers_existing": "Exit18 already asked Leave the underdark? before the non-exit passage fix.",
+  "game": "ds2",
+  "start": {"area": "D2RG3A", "pos": [5928, 4488], "pre_globals": {"GF276": 1}},
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1058)", "timeout": 10000},
+    {"wait": 1000},
+    {"click": [6024, 4490]},
+    {"dialog": "S09615B1", "timeout": 30000},
+    {"py": "assert GemRB.GetToken('L096S00') == 'x', GemRB.GetToken('L096S00')"},
+    {"say": "No"},
+    {"wait": 1500},
+    {"expect": ["GlobalGT(\"DTS09615B1\",\"GLOBAL\",0)", "Global(\"DTS0969024\",\"GLOBAL\",0)", "AreaCheckObject(\"D2RG3A\",Player1)"],
+     "label": "Exit18's Leave the underdark? dialog handled No and the party stayed in D2RG3A"}
+  ]
+}

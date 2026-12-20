@@ -1,0 +1,26 @@
+{
+  "name": "follow_opens_door",
+  "about": "The not-in-sight handler of a follower, GPL 56@0x0605 (TL25 = 3, Mow, DS25, D1RG27): when he sees the party 7-10 DS cells away and stands in the x column of a closed door, he opens it (REQUEST 2, forced: also a locked one), here door 2089 (closed|locked, column 39 = x 1872-1920). His FOLLOW order is on (OR25 = 11): the door block must come before the FOLLOW walk block, which matches on every pass while he is out of range, and runs only while he is idle (a walk cut mid-path may never start again). Range via tests/baf/followpos.baf on Player1.",
+  "baf": {"FPOS": "tests/baf/followpos.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2300, 4400],
+    "globals": {"TL25": 0, "OR25": 0, "OF25": 0, "FW25": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR25", "TL25", "PL25_3", "FW25", "FTNEAR", "FTFAR"],
+  "base_fails": {"expect FAIL Mow opened the door in his column": "main skips the handler's door bodies (TODO at GPL 56@0x0665) and puts its blocks after the FOLLOW walk", "UNTIL timeout: OpenState(\"DR2089\",TRUE)": "same cause: the wait for that door"},
+  "timeout": 90,
+  "steps": [
+    {"do": "ActionOverride(\"DS25\",JumpToPoint([1896.4300]))", "time": 500},
+    {"do": "ChangeAIScript(\"FPOS\",0)", "who": 1, "time": 500},
+    {"until": "Global(\"FTFAR\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"FTFAR\",\"GLOBAL\",1)", "label": "Mow stands away from the party (out of range 20)"},
+    {"expect": "OpenState(\"DR2089\",FALSE)", "label": "door 2089 starts closed"},
+    {"do": "SetGlobal(\"TL25\",\"GLOBAL\",3)", "time": 0},
+    {"do": "SetGlobal(\"OR25\",\"GLOBAL\",11)", "time": 100},
+    {"until": "OpenState(\"DR2089\",TRUE)", "timeout": 8000},
+    {"expect": "OpenState(\"DR2089\",TRUE)", "label": "Mow opened the door in his column"},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow still walked up to the party"}
+  ]
+}
