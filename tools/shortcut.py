@@ -4,9 +4,10 @@ GemRB's Cocoa wrapper ignores -c, so its launcher passes the cfg's settings anot
 
 Windows: a .lnk on the desktop and in the Start menu (Programs), made through PowerShell's WScript.Shell.
 Linux:   a .desktop file in $XDG_DATA_HOME/applications (the menu), copied to ~/Desktop when it exists.
-macOS:   a .command script on ~/Desktop (double-click runs it in Terminal), and <cfg name>.plist beside the cfg.
-Re-running the installer overwrites them in place. Windows and Linux launchers show the game's own icon, taken from the
-player's GOG or Steam install (gamedirs.icon, copy_icon); the store's file is never shipped with dsport.
+macOS:   a <title>.app bundle in ~/Applications (Spotlight, Launchpad) with a symlink to it on ~/Desktop, and
+         <cfg name>.plist beside the cfg (make_app; it replaces the .command script earlier installers made).
+Re-running the installer overwrites them in place. The launchers show the game's own icon, taken from the player's GOG
+or Steam install (gamedirs.icon, copy_icon); the store's file is never shipped with dsport.
 
 usage: shortcut.py --selftest
 """
@@ -62,15 +63,28 @@ def ico_png(data):
     return best[2]
 
 
+# .icns element types that hold a PNG as it is, by its width (Apple's icns format, as Pillow's IcnsImagePlugin reads it)
+ICNS_TYPES = {16: b'icp4', 32: b'icp5', 64: b'icp6', 128: b'ic07', 256: b'ic08', 512: b'ic09', 1024: b'ic10'}
+
+
+def icns_from_png(png):
+    """An .icns file holding png (one square PNG of a size in ICNS_TYPES) as its only image. Written by hand, not by
+    Pillow: the PNG goes in unchanged, and the frozen installer needs no extra plugin."""
+    if not png.startswith(b'\x89PNG\r\n\x1a\n') or png[12:16] != b'IHDR':
+        raise ValueError('not a PNG image')
+    width, height = struct.unpack_from('>II', png, 16)
+    if width != height or width not in ICNS_TYPES:
+        raise ValueError(f'no .icns slot for a {width}x{height} image')
+    return b'icns' + struct.pack('>I', 16 + len(png)) + ICNS_TYPES[width] + struct.pack('>I', 8 + len(png)) + png
+
+
 def copy_icon(src, cfg, platform=None):
     """Put the store's icon src (gamedirs.icon, or None) beside cfg as <cfg name>.ico, so the launcher keeps its
     picture when the original game is moved or uninstalled; on Linux as a .png of its largest image (the icon theme
-    spec names PNG, SVG and XPM, not ICO). Returns the copy, or with no usable src an earlier run's copy, else None.
-    macOS: None, a .command file has no icon field."""
+    spec names PNG, SVG and XPM, not ICO); on macOS as an .icns holding that image (icns_from_png).
+    Returns the copy, or with no usable src an earlier run's copy, else None."""
     platform = platform or sys.platform
-    if platform == 'darwin':
-        return None
-    dst = os.path.splitext(os.path.abspath(cfg))[0] + ('.ico' if platform == 'win32' else '.png')
+    dst = os.path.splitext(os.path.abspath(cfg))[0] + {'win32': '.ico', 'darwin': '.icns'}.get(platform, '.png')
     if src:
         try:
             if platform == 'win32':
@@ -78,8 +92,9 @@ def copy_icon(src, cfg, platform=None):
             else:
                 with open(src, 'rb') as f:
                     png = ico_png(f.read())
+                data = icns_from_png(png) if platform == 'darwin' else png
                 with open(dst, 'wb') as f:
-                    f.write(png)
+                    f.write(data)
         except (OSError, ValueError, struct.error) as e:  # the last two: a damaged file
             print(f'warning: no new icon for the shortcut ({e})')
     return dst if os.path.isfile(dst) else None
@@ -142,17 +157,75 @@ def command_script(binary, plist, game_dir):
 
 
 def mac_command_text(argv):
-    """The .command's text for argv ([binary, '-c', cfg]); writes the plist it imports."""
+    """The .app's launch script for argv ([binary, '-c', cfg]); writes the plist it imports."""
     return command_script(argv[0], *write_mac_plist(argv[-1]))
 
 
-def unix_targets(game, home=None, platform=None, env=None):
-    """[(path, text maker)] the launcher files for macOS / Linux (pure: the selftest checks it on any OS)."""
+BUNDLE_ID = 'org.dsport.{}'                                # our own per game: org.gemrb.gemrb is GemRB's defaults domain
+
+
+def app_info(game, icon_name=None):
+    """The .app's Info.plist dict; icon_name: the .icns file in Contents/Resources, None leaves the key out."""
+    info = {'CFBundleName': TITLES[game], 'CFBundleDisplayName': TITLES[game], 'CFBundleIdentifier': BUNDLE_ID.format(game),
+            'CFBundlePackageType': 'APPL', 'CFBundleExecutable': 'launch', 'CFBundleInfoDictionaryVersion': '6.0',
+            'CFBundleShortVersionString': '1.0', 'CFBundleVersion': '1'}
+    if icon_name:
+        info['CFBundleIconFile'] = icon_name
+    return info
+
+
+def mac_places(game, home=None):
+    """(the .app, the Desktop symlink to it, the .command file earlier installers put on the Desktop).
+    A symlink, not a second copy: Finder shows the target's icon for it (the Applications link in a .dmg), and
+    Spotlight lists the app once."""
     home = home or os.path.expanduser('~')
-    platform = platform or sys.platform
+    desk = os.path.join(home, 'Desktop')
+    return (os.path.join(home, 'Applications', TITLES[game] + '.app'), os.path.join(desk, TITLES[game] + '.app'),
+            os.path.join(desk, TITLES[game] + '.command'))
+
+
+def make_app(game, argv, icon=None, dirs=None, home=None):
+    """macOS: write (replace) game's .app for argv ([binary, '-c', cfg]) with a Desktop symlink to it, and remove the
+    .command an earlier installer made; returns [app, link]. icon: copy_icon's .icns, or None (no icon file, no key).
+    dirs: the .app in dirs[0], symlinks in the others (a test install); the real Desktop is then left alone.
+    Pure file work, so the selftest runs it on any OS (the symlink only where the OS lets us make one)."""
+    app, link, old = mac_places(game, home)
+    if dirs:
+        app = os.path.join(dirs[0], os.path.basename(app))
+        links, old = [os.path.join(d, os.path.basename(link)) for d in dirs[1:]], os.path.join(dirs[0], os.path.basename(old))
+    else:
+        links = [link]
+    shutil.rmtree(app, ignore_errors=True)
+    os.makedirs(os.path.join(app, 'Contents', 'MacOS'))
+    icon_name = None
+    if icon and os.path.isfile(icon):
+        icon_name = os.path.basename(icon)
+        os.makedirs(os.path.join(app, 'Contents', 'Resources'))
+        shutil.copyfile(icon, os.path.join(app, 'Contents', 'Resources', icon_name))
+    with open(os.path.join(app, 'Contents', 'Info.plist'), 'wb') as f:
+        plistlib.dump(app_info(game, icon_name), f)
+    script = os.path.join(app, 'Contents', 'MacOS', 'launch')
+    with open(script, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(mac_command_text(argv))
+    os.chmod(script, 0o755)
+    made = [app]
+    for ln in links:
+        if os.path.islink(ln) or os.path.isfile(ln):
+            os.remove(ln)
+        elif os.path.isdir(ln):
+            shutil.rmtree(ln)
+        os.makedirs(os.path.dirname(ln), exist_ok=True)
+        os.symlink(app, ln, target_is_directory=True)
+        made.append(ln)
+    if os.path.isfile(old):
+        os.remove(old)
+    return made
+
+
+def unix_targets(game, home=None, env=None):
+    """[(path, text maker)] the Linux launcher files (pure: the selftest checks it on any OS); macOS: make_app."""
+    home = home or os.path.expanduser('~')
     env = os.environ if env is None else env
-    if platform == 'darwin':
-        return [(os.path.join(home, 'Desktop', TITLES[game] + '.command'), mac_command_text)]
     name = f'dsport-{game}.desktop'
     apps = os.path.join(env.get('XDG_DATA_HOME') or os.path.join(home, '.local', 'share'), 'applications')
     out = [(os.path.join(apps, name), None)]
@@ -202,6 +275,8 @@ def make(game, argv, dirs=None, icon=None):
             r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', _PS], env=env,
                                capture_output=True, text=True, check=True)
             return [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+        if sys.platform == 'darwin':
+            return make_app(game, argv, icon, dirs)
         made = []
         targets = unix_targets(game)
         if dirs:
@@ -232,7 +307,7 @@ def check_copy_icon():
             body += image
         with open(src, 'wb') as f:
             f.write(table + body)
-        assert copy_icon(src, cfg, 'darwin') is None
+        assert copy_icon(src, cfg, 'darwin') is None      # no real PNG in it: only a warning (check_mac_app)
         assert copy_icon(src, cfg, 'win32') == ico
         with open(src, 'rb') as a, open(ico, 'rb') as b:
             assert a.read() == b.read()
@@ -245,20 +320,96 @@ def check_copy_icon():
         assert copy_icon(src, cfg, 'linux') == png        # a damaged .ico only warns
 
 
+def check_mac_app():
+    """Selftest of the macOS .app (make_app, any OS): its files, the Info.plist read back, the launch script with
+    paths holding spaces, the .icns opened again (Pillow), the no-icon case, and the old .command removed."""
+    import io
+    from PIL import Image
+    sup = '/Users/p/Library/Application Support/dsport'
+    with tempfile.TemporaryDirectory() as tmp:
+        home, out = os.path.join(tmp, 'ho me'), os.path.join(tmp, 'out dir')
+        cfg, ico = os.path.join(out, 'darksun-ds1.cfg'), os.path.join(tmp, 'goggame.ico')
+        os.makedirs(out)
+        with open(cfg, 'w', encoding='utf-8') as f:
+            f.write(f'GameType=darksun\nGamePath={sup}/ds1\nSavePath={sup}/saves-ds1\n')
+        png = io.BytesIO()
+        Image.new('RGBA', (256, 256), (200, 90, 20, 255)).save(png, 'PNG')
+        png = png.getvalue()
+        with open(ico, 'wb') as f:                        # a store .ico: one 256 px PNG image
+            f.write(struct.pack('<HHHBBBBHHII', 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22) + png)
+        icns = copy_icon(ico, cfg, 'darwin')
+        assert icns == os.path.join(out, 'darksun-ds1.icns'), icns
+        with Image.open(icns) as im:
+            assert im.format == 'ICNS' and im.size == (256, 256), (im.format, im.size)
+        try:
+            icns_from_png(png.replace(b'\x00\x00\x01\x00\x00\x00\x01\x00', b'\x00\x00\x00\x30\x00\x00\x00\x30', 1))
+            raise AssertionError('a 48 px image has no .icns slot')
+        except ValueError:
+            pass
+        desk = os.path.join(home, 'Desktop')
+        os.makedirs(desk)
+        old = os.path.join(desk, TITLES['ds1'] + '.command')
+        keep = os.path.join(desk, TITLES['ds2'] + '.command')
+        for p in (old, keep):
+            with open(p, 'w') as f:
+                f.write('#!/bin/sh\n')
+        argv = [f'{sup}/gemrb/0.9.5/Contents/MacOS/gemrb', '-c', cfg]
+        apps = os.path.join(home, 'Applications')
+        app, link = os.path.join(apps, TITLES['ds1'] + '.app'), os.path.join(desk, TITLES['ds1'] + '.app')
+        fake, symlink = [], os.symlink                    # Windows makes symlinks only with a privilege: a stub there
+        if os.name == 'nt':
+            os.symlink = lambda src, dst, target_is_directory=False: (fake.append((src, dst)), open(dst, 'w').close())
+        try:
+            for icon in (icns, None):                     # the second run replaces the bundle, now without an icon
+                made = make_app('ds1', argv, icon, home=home)
+                assert made == [app, link], made
+                with open(os.path.join(app, 'Contents', 'Info.plist'), 'rb') as f:
+                    info = plistlib.load(f)
+                assert info == app_info('ds1', 'darksun-ds1.icns' if icon else None), info
+                assert info['CFBundleIdentifier'] == 'org.dsport.ds1' and info['CFBundlePackageType'] == 'APPL'
+                assert ('CFBundleIconFile' in info) == bool(icon), info
+                res = os.path.join(app, 'Contents', 'Resources')
+                assert os.listdir(res) == ['darksun-ds1.icns'] if icon else not os.path.exists(res), res
+                if icon:
+                    with Image.open(os.path.join(res, 'darksun-ds1.icns')) as im:
+                        assert im.size == (256, 256), im.size
+                launch = os.path.join(app, 'Contents', 'MacOS', 'launch')
+                with open(launch, 'rb') as f:
+                    text = f.read().decode()
+                plist = os.path.join(out, 'darksun-ds1.plist')
+                assert text == (f"#!/bin/sh\ncd '{sup}/gemrb/0.9.5/Contents/MacOS' || exit 1\n"
+                                f"/usr/bin/defaults import org.gemrb.gemrb {shlex.quote(plist)} || exit 1\n"
+                                f"exec '{sup}/gemrb/0.9.5/Contents/MacOS/gemrb' '{sup}/ds1'\n"), text
+                if os.name != 'nt':
+                    assert os.stat(launch).st_mode & 0o777 == 0o755
+                if os.name != 'nt':
+                    assert os.path.islink(link) and os.readlink(link) == app
+                else:
+                    assert fake[-1] == (app, link) and os.path.isfile(link), fake
+                assert sorted(os.listdir(apps)) == [TITLES['ds1'] + '.app'], os.listdir(apps)
+                assert not os.path.exists(old) and os.path.isfile(keep)   # only this game's old .command goes
+        finally:
+            os.symlink = symlink
+        dirs = [os.path.join(tmp, 'test')]                # DS_SHORTCUT_DIR: an old .command there goes too
+        os.makedirs(dirs[0])
+        with open(os.path.join(dirs[0], TITLES['ds2'] + '.command'), 'w') as f:
+            f.write('#!/bin/sh\n')
+        assert make_app('ds2', argv, None, dirs=dirs) == [os.path.join(dirs[0], TITLES['ds2'] + '.app')]
+        assert os.listdir(dirs[0]) == [TITLES['ds2'] + '.app'] and os.path.isfile(keep)
+
+
 def selftest():
     """Offline: the Linux/macOS launcher paths and texts (written to a temp home), the .desktop quoting."""
     assert desktop_quote('/usr/bin/gemrb') == '/usr/bin/gemrb'
     assert desktop_quote('/home/a b/x$y.cfg') == '"/home/a b/x\\$y.cfg"'
     assert desktop_quote('100%') == '100%%'
     with tempfile.TemporaryDirectory() as home:
-        t = unix_targets('ds1', home, 'linux', {})
+        t = unix_targets('ds1', home, {})
         assert [p for p, _ in t] == [os.path.join(home, '.local', 'share', 'applications', 'dsport-ds1.desktop')], t
         os.makedirs(os.path.join(home, 'Desktop'))
-        t = unix_targets('ds2', home, 'linux', {'XDG_DATA_HOME': os.path.join(home, 'xdg')})
+        t = unix_targets('ds2', home, {'XDG_DATA_HOME': os.path.join(home, 'xdg')})
         assert [p for p, _ in t] == [os.path.join(home, 'xdg', 'applications', 'dsport-ds2.desktop'),
                                      os.path.join(home, 'Desktop', 'dsport-ds2.desktop')], t
-        t = unix_targets('ds1', home, 'darwin', {})
-        assert t == [(os.path.join(home, 'Desktop', TITLES['ds1'] + '.command'), mac_command_text)], t
     e = desktop_entry(TITLES['ds1'], ['/opt/gem rb/gemrb', '-c', '/home/p/.local/share/dsport/darksun-ds1.cfg'])
     assert 'Exec="/opt/gem rb/gemrb" -c /home/p/.local/share/dsport/darksun-ds1.cfg\n' in e, e
     assert 'Path=/opt/gem rb\n' in e, e
@@ -266,6 +417,7 @@ def selftest():
     e = desktop_entry(TITLES['ds1'], ['/usr/bin/gemrb', '-c', '/home/p/a b/darksun-ds1.cfg'], '/home/p/a b/darksun-ds1.png')
     assert '\nIcon=/home/p/a b/darksun-ds1.png\nExec=/usr/bin/gemrb ' in e, e
     check_copy_icon()
+    check_mac_app()
     # a Flatpak GemRB (installer-gemrb-flatpak-shortcut): the whole `flatpak run` argv, started in the cfg's folder
     fp = ['flatpak', 'run', '--filesystem=/home/p/Dark Sun', '--command=gemrb', 'org.gemrb.gemrb',
           '-c', '/home/p/Dark Sun/darksun-ds1.cfg']
