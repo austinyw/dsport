@@ -25,12 +25,12 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
+import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
 from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution, check_anims, sprite3d
+import rgn2area, resolution, check_anims, sprite3d, crossregion
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, resources
@@ -53,14 +53,18 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Set DS_JOBS=1 for a serial build.
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
+SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer takes no pool slot: DS1 translates serial,
+                          # DS2 on a pool of at most STAGE_B_WORKERS (translate_game small_pool; ds2-partial-scripts-phase)
 
 
-def pool_workers(free_gb):
+def pool_workers(free_gb, reserve_gb=None):
     """Workers for a pool with free_gb of commit memory available (None: unknown): BUILD_WORKERS, lowered so that
-    the workers' peak commit plus the reserve for harness runs fits (build-pool-commit-cap, tools/resources.py)."""
+    the workers' peak commit plus the reserve for harness runs (reserve_gb, default COMMIT_RESERVE_GB) fits
+    (build-pool-commit-cap, tools/resources.py)."""
     if free_gb is None:
         return BUILD_WORKERS
-    return max(1, min(BUILD_WORKERS, int((free_gb - resources.COMMIT_RESERVE_GB) // resources.WORKER_PEAK_GB)))
+    reserve_gb = resources.COMMIT_RESERVE_GB if reserve_gb is None else reserve_gb
+    return max(1, min(BUILD_WORKERS, int((free_gb - reserve_gb) // resources.WORKER_PEAK_GB)))
 
 
 # Stage B's pool (stage-b-no-pool-slot, 2026-12-18): a small fixed pool that takes no buildslots slot, so it never
@@ -70,19 +74,28 @@ STAGE_B_WORKERS = 4
 
 
 @contextlib.contextmanager
-def build_pool(what, make, slot=True, max_workers=None):
+def build_pool(what, make, slot=True, max_workers=None, serial=False):
     """A process pool (make(workers)) for `what`, or None to run serial. Holds a machine-wide slot
-    (buildslots.py: at most 2 pools open, events in main's work/build-pool.log) and a memory reservation
+    (buildslots.py: at most SLOTS (3) pools open, events in main's work/build-pool.log) and a memory reservation
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
     commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
-    held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both."""
+    held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both.
+    serial: run serial at once, taking no slot (a partial Stage A of a few regions: waiting for a slot and starting
+    the pool cost more than it saves)."""
+    if serial:
+        print(f'build pool ({what}): serial, no pool slot (partial Stage A of {SERIAL_REGIONS} regions or fewer)',
+              flush=True)
+        buildslots.pool_opened(1, 0.0)
+        yield None
+        return
     gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
     cap = min(BUILD_WORKERS, max_workers or BUILD_WORKERS)
     t0 = time.perf_counter()
     hs, i = buildslots.take(what) if gated and slot else ([], -1)
     try:
         workers = (1 if i is None else
-                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(gb)), None if slot else 0)
+                   resources.reserve_pool(what, lambda gb: min(cap, pool_workers(
+                       gb, None if slot else resources.STAGE_B_RESERVE_GB)), None if slot else 0)
                    if gated else BUILD_WORKERS)
         if gated and i is not None and workers < cap:
             print(f'build pool ({what}): {workers} workers, not {cap}: commit memory is short '
@@ -108,6 +121,7 @@ PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
 # Stage A's avatars.2da rows (no header): Stage B appends them to the GemRB demo's table, so Stage A's output does
 # not depend on which GemRB install built it (a master install's demo adds test rows; buildstamp.DEMO_A_INPUTS)
 AVATAR_ROWS = os.path.join('bin', 'avatars-ds.rows')
+WALK_STANCE, RUN_STANCE = 10, 15   # CharAnimations.h IE_ANI_WALK, IE_ANI_RUN (stances.2da, compile_game)
 
 
 def exclusive(stage):
@@ -197,8 +211,12 @@ def extract(regions=None):
     avatars = []                                           # our avatars.2da rows; Stage B adds the demo's (AVATAR_ROWS)
     # areas, actors, exits
     ab = actors.ActorBuilder(g, RECORDS, bino, strref, avatars)
+    partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
+    every = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     if regions is None:                                    # all real regions, start region first
-        regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
+        regions = every
+    else:                                                  # in the full build's order (translation order)
+        regions = [r for r in every if r in regions] + [r for r in regions if r not in every]
     conv, areas = [], {}
     recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(g.gpldata, recs)
@@ -221,7 +239,12 @@ def extract(regions=None):
         areas[r] = area
         conv.append((name, entry))
     to_area = rgn2area.to_area
-    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
+    if START_REGION in areas:                               # no walk-in exit region at the start slots (bafbuild)
+        sa = areas[START_REGION]
+        sa.arrivals = start_slots(sa.sr, *to_area(sa, *START_PX))
+    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks),
+                                  serial=partial is not None and len(partial) <= SERIAL_REGIONS,
+                                  every=every, prior=SRCDIR)
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
@@ -236,62 +259,87 @@ def extract(regions=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
         ex, ey = to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
     buildslots.phase('swap')
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES, translation=dialogcache.label())
+        buildstamp.write_a(SOURCES, translation=dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print('extracted', SRCDIR)
 
 
 NEW_GAME_DECREE = 'DS1DECREE'                           # global: the new-game decree has been shown
+NEW_GAME_MUSIC = 'DS1STARTMUS'                          # global: the area's song restarted after the decree
 
 
 def new_game_decree(src, area):
     """Prepend to the start area's script: King Tectuktitlay's decree (TextScreen DSDECREE: the movie
     acf2mve.ds1 writes, played by TextScreen.py, which minds SkipIntroVideos; ds1-intro-playback), once. The original
     shows it after START GAME, before the arena. TextScreen pauses the game, so the block stops the script (no
-    Continue); the rest of the script runs once the movie has ended."""
+    Continue); the rest of the script runs once the movie has ended.
+    Then the area's day song once (ds2-new-game-start-music): GemRB 0.9.5's movie player ends the music
+    (MUSImporter::HardEnd clears PLName) and restarts it with Start(), which then looks for '<file>' under an empty
+    PLName, finds nothing and stays silent, so the arena was silent after the decree."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
     block = (f'// DS1 new game: the decree once (ds1-decree-scroll)\nIF\n'
              f'  Global("{NEW_GAME_DECREE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
              f'    SetGlobal("{NEW_GAME_DECREE}","GLOBAL",1)\n    TextScreen("{acf2mve.DECREE}")\nEND\n\n')
-    open(path, 'w', encoding='utf-8').write(block + old)
+    if area.songs and area.songs[0]:
+        block += (f'// DS1 new game: the area\'s song again after the decree movie (ds2-new-game-start-music)\nIF\n'
+                  f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                  f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
+    open(path, 'w', encoding='utf-8', newline='\n').write(block + old)
     area.script = area.name
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1'):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
+                   every=None, prior=None):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
+    serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
+    partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
+    every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
+    fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
+    crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
     -> (ctx, number of exits)"""
     buildslots.phase('exits')
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
     to_area = rgn2area.to_area
+    every = list(areas) if every is None else every
+    partial = set(areas) != set(every)
+    facts = crossregion.load(prior) if partial and prior else None
+    if partial:
+        print(f'  partial Stage A: cross-region facts from {prior}' if facts else
+              f'  partial Stage A: no {crossregion.NAME} in {prior} (no full Stage A behind it): other regions\' '
+              f'creatures, handlers, cell doors and strings.tra ids are left out (build `--full` for them)')
     n_exits = 0
-    for r, a in areas.items():
+    tag = next(iter(areas.values())).name[:2]                  # D1 / D2 (rgn2area.area_name)
+    for r in every:                                            # the full build's order, so entrances keep theirs
+        a = areas.get(r)
         for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
-            if dr not in areas:
+            if dr not in every or (a is None and dr not in areas):
                 continue
-            d = areas[dr]
+            d = areas.get(dr)                                  # None: a region this partial build leaves out
             ent = f'E{tx:03d}_{ty:03d}'
-            if ent not in [e[0] for e in d.entrances]:
+            if d is not None and ent not in [e[0] for e in d.entrances]:
                 d.entrances.append((ent,) + to_area(d, tx * 16 + 8, ty * 16 + 8) + (0,))
+            if a is None:
+                continue
             p0 = to_area(a, bx * 16, by * 16); p1 = to_area(a, (bx + bw) * 16, (by + bh) * 16)
             # a box outside the crop clamps to a line on its edge; GemRB asserts on an empty bounding box
             # (Polygon.cpp), so keep at least one DS cell of it inside the area
@@ -306,15 +354,20 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             p0, p1 = tuple(p0), tuple(p1)
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
-                              'dest_area': d.name, 'dest_entrance': ent,
+                              'dest_area': rgn2area.area_name(tag, dr), 'dest_entrance': ent,
                               'handler': handler})   # bafbuild scripts it (and pops this key)
             n_exits += 1
     buildslots.phase('dialogs')
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
-    ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
+    actor_facts = crossregion.collect_actors(areas) if not partial else None
+    tra = dsrc.TraTable.read(os.path.join(prior, 'text', 'strings.tra')) if facts else None   # main's @ids first
+    ctx = driver.Ctx(g.gpldata, areas, S, tra=tra, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
-    with build_pool(f'{game} Stage A', lambda n: driver.open_pool(ctx, n)) as pool:
+    if facts:
+        crossregion.preload(ctx, facts, set(areas))
+    with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
+                    serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -376,8 +429,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             buildslots.phase('instances')
             # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
             counts = actors.instance_counts(areas.values())
+            if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
+                for o, k in facts.get('instances', {}).items():
+                    counts[int(o)] = max(counts.get(int(o), 0), k)
+            ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
-                  f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
+                  f'{instances.expand_sources(src, counts, pool=pool, areas=areas.values())} action lines added for their other instances')
         finally:
             ctx._pool = None
     buildslots.phase('portraits-narrators')
@@ -402,7 +459,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     # pages with another portrait than the owner's: the transition into them switches it
     owners = {d: {o: chosen[o] if chosen.get(o) in have else 0 for o in oids} for d, oids in ctx.speakers.items()}
     owners.update({d: {None: pid} for d, pid in starts.items()})
-    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have)
+    # ... and the name printed before its text: that face's creature's, or none (task dialog-second-speaker-name)
+    names = {o: ab.cre_names.get(cre_name(o)) for oids in ctx.speakers.values() for o in oids}
+    faces = dlgportraits.face_names({o: p for o, p in chosen.items() if p in have}, names)
+    switched, lost, pids = dlgportraits.apply(src, ctx.tra, ctx.pics, owners, set(ctx.speakers), have, names, faces)
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # a page written as literal text gets its @id
     dlgportraits.write_spells(bino, pids, pic_prefix)
     print(f'  {sum(switched.values())} portrait changes in {len(switched)} dialogs, {len(pids)} portraits'
@@ -448,6 +508,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
               f'one face throughout): {" ".join(sorted(ctx.no_pics))}')
     # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
+    if partial:
+        if facts:
+            crossregion.add_cells(ctx, facts, set(areas))
+            crossregion.write(src, facts)                      # carried forward: the next partial build reads it
+    else:
+        crossregion.write(src, crossregion.collect(ctx, actor_facts))
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
     for r, cells in cell_doors.items():
@@ -469,26 +535,27 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
-    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock. Returns why a full Stage A is needed instead
+    (the caller then runs it: adjust-not-refuse), or None when the rule tables were refreshed."""
     with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
-        _refresh_rules()
+        return _refresh_rules()
 
 
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
-    dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
+    dialog.tlk, a few seconds instead of a full Stage A. Returns why not (main then runs Stage A) unless tools/rules.py is the only
     Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
-        sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
+        return f'no stamped Stage A output in {SRCDIR}'
     changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
+        return f'Stage A inputs changed besides rules.py: {", ".join(other)}'
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
-        sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
+        return f'the GemRB demo files Stage A read differ in {GEMRB}'
     bino = os.path.join(SRCDIR, 'bin', 'override')
     exe = game_file(DS1_DATA, 'DSUN.EXE')
     if changed:
@@ -498,7 +565,7 @@ def _refresh_rules():
         was, now = _rules_data(old), _rules_data(rules)
         diff = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
         if diff:
-            sys.exit(f'rules.py changed data other modules read ({", ".join(diff)}): run build_game.py ab')
+            return f'rules.py changed data other modules read ({", ".join(diff)})'
         fake = {}
         gone = set(old.tables(old.read_grid(exe), lambda t: fake.setdefault(t, len(fake)))) | set(old.str_tables(exe))
         for name in gone:                                  # a table the new rules.py no longer writes
@@ -509,8 +576,9 @@ def _refresh_rules():
     print(f"  {len(rules.write(bino, strref, exe))} rule tables")
     buildstamp.clear(buildstamp.STAMP_A)
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
-    buildstamp.write_a(SOURCES, translation=stamp.get('translation'))
+    buildstamp.write_a(SOURCES, translation=stamp.get('translation'), partial=stamp.get('partial'))
     print('refreshed rule tables in', SRCDIR)
+    return None
 
 
 def swap_dir(new, dest, tries=20):
@@ -656,12 +724,23 @@ def compile_game(lay=paths.DS1):
             if os.path.isdir(os.path.join(lay.game, d)):
                 shutil.rmtree(os.path.join(lay.game, d))
     os.makedirs(lay.ovr, exist_ok=True)
+    # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
+    import casecheck                                      # here, not at the top: a Stage B module only
+    written = [os.path.join(WORK, lay.name), lay.game, lay.gui]
+    check = (casecheck.ENABLED and (written + [GEMRB_DATA, SRC], os.path.join(paths.OUT, f'case-check-{lay.name}.log')))
+    pool_init = {}
+    if check:
+        if os.path.isfile(check[1]):
+            os.remove(check[1])
+        casecheck.install(*check)
+        pool_init = dict(initializer=casecheck.install, initargs=check)
     open(os.path.join(lay.game, 'chitin.key'), 'wb').write(empty_key())
     # 1. demo placeholder assets, then the Stage A binaries
     for f in os.listdir(os.path.join(DEMO, 'override')):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
+    ui_art.trim_btnhor(lay.ovr)                            # the demo's text button without its end curls
     # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
     # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
     # port writes every playlist it uses (audio stage)
@@ -701,6 +780,16 @@ def compile_game(lay=paths.DS1):
     rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
     moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    # stances.2da: jog (Always Run, RunToPoint) gives the RUN stance (15 = IE_ANI_HIDE), which none of our animation
+    # types has a cycle for: TYPE 21 (AddTwoFiles5Suffix) falls to the 1-frame head-turn cycles 18-26, TYPE 6
+    # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
+    # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
+    # (CharAnimations::MaybeOverrideStance; task walk-animation-glides)
+    ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
+                   if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
+    stances = demo_rows('stances.2da')
+    stances += [f'0x{anim:04x}     {RUN_STANCE:<10} {WALK_STANCE}' for anim in ours]
+    open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
             shutil.copytree(os.path.join(src, 'bin', d), os.path.join(lay.game, d), dirs_exist_ok=True)
@@ -712,7 +801,7 @@ def compile_game(lay=paths.DS1):
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     buildslots.phase('dialogs')
-    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n),
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n, **pool_init),
                     slot=False, max_workers=STAGE_B_WORKERS) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
@@ -791,6 +880,8 @@ def compile_game(lay=paths.DS1):
     so = os.path.join(SRC, 'override')
     for f in os.listdir(so):
         shutil.copy2(os.path.join(so, f), os.path.join(lay.ovr, f))
+    # the demo's BTNHOR cut to each button size, so no button loses its right and bottom edges (btnfit.py)
+    print(f'  {btnfit.apply(lay.ovr)} BTNHOR sizes fitted')
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
         text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
@@ -804,7 +895,11 @@ def compile_game(lay=paths.DS1):
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
     if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
-    buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
+    if check:
+        casecheck.uninstall()
+        if casecheck.report(check[1], written):
+            sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
@@ -818,10 +913,10 @@ def start_slots(sr_png, ex, ey):
     cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
     (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
     never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
-    (party-member-vanishes)."""
+    (party-member-vanishes). `sr_png`: the area's _sr.png, or its search map as an array (area.sr, Stage A)."""
     from PIL import Image
     import numpy as np
-    sr = np.array(Image.open(sr_png))
+    sr = np.array(Image.open(sr_png)) if isinstance(sr_png, str) else np.asarray(sr_png)
     cys, cxs = np.where((sr == 1) | (sr == 3))
     px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
     slots = []
@@ -903,7 +998,10 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
     if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
-        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
+        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb (a, ab: then hex region ids or --full)')
+    rest = sys.argv[2:]
+    if rest and 'a' not in stage:
+        sys.exit('region ids and --full are for Stage A only')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' not in stage:                              # a worktree's first b or r: main's Stage A (stageseed)
             import stageseed
@@ -912,9 +1010,20 @@ if __name__ == '__main__':
                 print(note)
         if 'a' in stage and 'b' in stage:
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
+        def stage_a():
+            import partialstage                           # a worktree: the task's scenario regions, unless --full
+            regions = partialstage.plan(rest, 'ds1', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds1', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds1 Stage A')
         if 'a' in stage:
-            extract()
+            stage_a()
         if 'r' in stage:
-            refresh_rules()
+            why = refresh_rules()
+            if why:                                       # adjust-not-refuse: the full Stage A rb would have asked for
+                print(f'rb: {why}: running Stage A instead', flush=True)
+                stage_a()
         if 'b' in stage:
             compile_game()

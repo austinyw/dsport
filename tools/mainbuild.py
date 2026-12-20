@@ -187,8 +187,10 @@ def build(s, lay=paths.DS1):
     head, script = buildstamp.head(), build_script(lay)
     set_state('running', game=lay.name, stage=s['stage'], why=s['why'], head=head, pid=os.getpid())
     log(f'building {lay.name} {head} ({script} {s["stage"]}): {s["why"]}')
-    env = dict(os.environ, DS_OUT=NEXT, DS_WORK=paths.WORK, PYTHONUNBUFFERED='1',   # a live log
-               DS_DIALOG_CACHE='off')         # main's build is the clean reference
+    # a live log; main's own Stage A always here (remote-build-slots: nothing remote-built ships); main's build is
+    # the clean reference (no reused dialogs)
+    env = dict(os.environ, DS_OUT=NEXT, DS_WORK=paths.WORK, PYTHONUNBUFFERED='1', DS_REMOTE_SLOTS='0',
+               DS_DIALOG_CACHE='off')
     t = time.time()
     with open(BUILD_LOG, 'w', encoding='utf-8') as lf:
         r = subprocess.run([sys.executable, os.path.join(paths.HERE, script), s['stage']], cwd=paths.CHECKOUT,

@@ -372,14 +372,16 @@ def jobs_of(root, table, pool):
         kind = 'gate' if m.group(2) else 'test' if m.group(1).lower() == 'harness' else 'build'
         below = descendants(pid, table)
         waits = next((w for q in {pid} | below for w in [pool.get(q)] if w and w[0] == 'wait'), None)
-        jobs.append(dict(kind=kind, label=re.sub(r'\S+[\\/]', '', ' '.join(cmd.replace('"', '').split()))[:80],
+        remote = next((w for q in {pid} | below for w in [pool.get(q)] if w and w[0] == 'remote-take'), None)
+        label = re.sub(r'\S+[\\/]', '', ' '.join(cmd.replace('"', '').split()))[:80]
+        jobs.append(dict(kind=kind, label=label + (f' (Stage A on {remote[2]})' if remote and len(remote) > 2 else ''),
                          since=p['start'], gemrb=sum(table[c]['name'] == 'gemrb.exe' for c in below),
                          wait=waits[1] if waits else ''))
     return jobs
 
 
 def pool_state(path=None, tail=64 * 1024):
-    """{pid: (its last event, pool name)} from the end of the build pool's log."""
+    """{pid: (its last event, pool name, slot)} from the end of the build pool's log."""
     out = {}
     try:
         with open(path or POOL_LOG, 'rb') as f:
@@ -387,7 +389,7 @@ def pool_state(path=None, tail=64 * 1024):
             for line in f.read().decode('utf-8', 'replace').splitlines():
                 p = line.split('\t')
                 if len(p) >= 4 and p[1].isdigit():
-                    out[int(p[1])] = (p[3], p[2])
+                    out[int(p[1])] = (p[3], p[2], p[4] if len(p) > 4 else '')
     except OSError:
         pass
     return out
@@ -711,8 +713,10 @@ def selftest():
 
 def limits():
     """The shared limits in use now (tools/resources.py), as a last block of the status."""
-    import resources
-    return '\nshared limits\n' + '\n'.join('    ' + x for x in resources.usage())
+    import resources, buildslots
+    remote = [f'remote slots {name} ({tier}): {held}/{lanes} held' + (f', DOWN: {down}' if down else '')
+              for name, tier, held, lanes, down in buildslots.remote_state()]
+    return '\nshared limits\n' + '\n'.join('    ' + x for x in resources.usage() + remote)
 
 
 def main(args):
