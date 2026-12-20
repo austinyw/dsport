@@ -1229,14 +1229,11 @@ class InitBuilder:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
-                    # the cases tested so far had no effects, so the switch can be re-run from COMPARE
-                    if self.tail:
-                        # a reply tail resumes at this case, with the switch's state: re-run from COMPARE, the
-                        # first cases took the whole budget again and the unit resumed at itself (S096's
-                        # GN070 switch: unit 13 -> 13 forever, so cases 2..10 and their removals never ran)
-                        return self.cut(key, addr, stack, env, path, actions, 'branch budget',
-                                        keep=(ck, 'cmp_at'))
-                    return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
+                    # resume at this case, with the switch's state: re-run from COMPARE, the first cases took
+                    # the whole budget again and the unit resumed at itself (S096's GN070 switch: unit 13 -> 13
+                    # forever, so cases 2..10 and their removals never ran; the same in handlers: DS2 D2RG3D,
+                    # DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget', keep=(ck, 'cmp_at'))
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
