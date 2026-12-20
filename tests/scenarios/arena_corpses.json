@@ -1,0 +1,22 @@
+{
+  "name": "arena_corpses",
+  "base_fails":{"DS171 lacks creature death cycles":"SCMD 175 was exported as a static TYPE 3 sprite."},
+  "about": "Isolate arena templates away from bout scripts. Compare melee and scripted deaths in the corpses shot.",
+  "start": {"area":"D1RG1D","party":0,"pos":[2620,2388],"pre_globals":{"DS_AREA":1029}},
+  "steps": [
+    {"wait":1000},
+    {"do":"CreateCreatureObject(\"D1C00171\",Player1,0,0,0)","who":1,"time":1000},
+    {"do":"CreateCreature(\"D1C00269\",[2620.2500],0)","who":0,"time":500},
+    {"py":"import DSHarness\nfrom ie_stats import IE_ANIMATION_ID\nt = GemRB.LoadTable('avatars')\nfor name in ('DS171','DS269'):\n    anim = GemRB.GetPlayerStat(DSHarness.SpeakerID(name), IE_ANIMATION_ID)\n    row = next(r for r in range(t.GetRowCount()) if int(t.GetRowName(r),16) == anim)\n    ref = t.GetValue(row,0) + 'G1'\n    assert int(t.GetValue(row,4)) == 21 and all(GemRB.GetSprite(ref,-1,cycle,frame) is not None for cycle,frame in [(36,1),(45,0)]), name + ' lacks creature death cycles'"},
+    {"py":"import DSHarness\nfrom ie_stats import IE_HITPOINTS, IE_DAMAGELUCK\nslot = next(s for s in range(GemRB.GetSlotType(-1)['Count']) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1,slot): GemRB.RemoveItem(1,slot)\nGemRB.CreateItem(1,'DI01012',slot)\nGemRB.SetEquippedQuickSlot(1,0)\nGemRB.ApplyEffect(1,'LuckModifier',20,0)\nGemRB.SetPlayerStat(1,IE_DAMAGELUCK,127)\nGemRB.SetPlayerStat(DSHarness.SpeakerID('DS171'),IE_HITPOINTS,1)"},
+    {"do":"Kill(\"DS269\")","who":0,"time":1500},
+    {"py":"import DSHarness\nfrom ie_stats import IE_ARMORCLASS, IE_TOHIT, IE_MAXHITPOINTS\ngid = DSHarness.SpeakerID('DS171')\nGemRB.SetPlayerStat(gid,IE_MAXHITPOINTS,1)\nGemRB.SetPlayerStat(gid,IE_ARMORCLASS,10)\nGemRB.SetPlayerStat(1,IE_TOHIT,1)"},
+    {"do":"Attack(\"DS171\")","who":1},
+    {"wait":22000},
+    {"combat":{"target":"Rampager","min_count":1}},
+    {"expect":"Dead(\"DS171\")"},
+    {"expect":"Dead(\"DS269\")"},
+    {"do":"MoveToPoint([2620.2310])","who":1,"time":3000},
+    {"shot":"corpses"}
+  ]
+}
