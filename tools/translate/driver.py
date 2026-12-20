@@ -104,6 +104,9 @@ class Ctx:
         for i, h in enumerate(hs):
             if h[:4] == (chunk, off, rng, kind):
                 return i + 1
+        if str(oid) == '1318':   # TMPTRACE
+            import traceback
+            open('D:/Downloads/gemrb/dsport/.claude/worktrees/bafbuild-switch-cut-self-loop/build/tmptrace.txt','a').write('TMPTRACE1 %r %r ' % (chunk, off) + ''.join(traceback.format_stack(limit=16)) + '\n')
         hs.append((chunk, off, rng, kind, self.region))
         return len(hs)
 
@@ -632,6 +635,9 @@ class _RecordCtx:
             if h[:4] == (chunk, off, rng, kind):
                 ret = i + 1; break
         if ret is None:
+            if str(oid) == '1318':   # TMPTRACE
+                import traceback, sys as _s
+                open('D:/Downloads/gemrb/dsport/.claude/worktrees/bafbuild-switch-cut-self-loop/build/tmptrace.txt','a').write('TMPTRACE %r %r ' % (chunk, off) + ''.join(traceback.format_stack(limit=16)) + '\n')
             hs.append((chunk, off, rng, kind, self.region))
             ret = len(hs)
         self._log.append(('entity_handler', (letter, oid, chunk, off, rng, kind, self.region), ret))
