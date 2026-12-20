@@ -28,7 +28,11 @@ local side writes '.' every BEAT_S seconds and 'D' once the output is copied bac
 kills the build's process group and frees the lane).
 Copy back: the host sends a sha1 manifest of its src; only files that differ from the local src come over (tar on
 stdout), into a hard-linked copy of the local src (os.replace, so a kept full Stage A sharing those links is never
-written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD).
+written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD). The
+local side sends the names and a blank line and closes send's stdin only once it has read the whole tar; send waits
+for that EOF before it exits. Windows OpenSSH's ssh.exe (8.1p1) drops the last KBs of output when the host closes the
+channel while its reader is behind (remote-copy-back-truncated, 2026-12-20). Each copy-back is logged: one line in
+COPYBACK_LOG here, and the host's ROOT/logs/send-*.log and run-*.log (kept 3 days).
 """
 import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time
 
@@ -792,6 +796,7 @@ def run(name, game, rest, regions=_PLAN, times=None):
             try:
                 apply(lay, info, fetch, stats=st)
                 hang_up()
+                q.stdout.read()                    # what is left (all of an empty tar when nothing was fetched)
             except BaseException as e:
                 cb['fail'] = time.time()
                 states = f'send ssh {q.poll()}, run ssh {p.poll()} at the failure'   # None = still running
