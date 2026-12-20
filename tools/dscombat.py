@@ -446,9 +446,12 @@ def guard_blocks(gate):
 def spread_blocks(gate):
     """Tactic 14: the nearest enemy out of reach with two of its side next to it: attack the second nearest."""
     e1, e2 = nth_enemy(1), nth_enemy(2)
+    # Entering melee range makes this block false. Give Attack one round to
+    # reach its target before the default nearest-enemy attack can replace it.
     return [block([HIDEOUS, *gate, side, SEE_ENEMY, f'!Range({e1},{SPREAD_REACH})', f'NextTriggerObject({e1})',
                    f'Range(SecondNearest({own}),{SPREAD_REACH})', f'Detect({e2})'],
-                  ['IncrementGlobal("DSTSPR","GLOBAL",1)', 'IncrementGlobal("DSTATK","GLOBAL",1)', f'Attack({e2})'])
+                  ['IncrementGlobal("DSTSPR","GLOBAL",1)', 'IncrementGlobal("DSTATK","GLOBAL",1)',
+                   'SetGlobalTimer("DSSPREAD","LOCALS",6)', f'Attack({e2})'])
             for side, own, _ in SIDES]
 
 
@@ -755,7 +758,7 @@ def baf(game='ds1'):
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)
-    out.append(block(gate + [SEE_ENEMY], [f'Attack({enemy})']))
+    out.append(block(gate + [SEE_ENEMY, '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
 
