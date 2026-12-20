@@ -147,6 +147,10 @@ EXTRA_TRIGGERS = [
     # makes before it lets the mouse hover a non-party actor). DSHarness asks it before an aimed creature click,
     # to fail with "target not in sight" rather than "dialog did not start" (harness-click-unseen-target)
     '0x40EA PCCanSeePoint(P:Point*)',
+    # DSCOMBAT's enemy tactics (difficulty-smarter-enemies-more-build): AnimState(O,2) is true during a casting time
+    # (tactics 7 and 12), IsWeaponRanged(Myself) for archers (tactic 11); GemRB maps both by name
+    '0x40EB AnimState(O:Object*,I:State*)',
+    '0x40EC IsWeaponRanged(O:Object*)',
 ]
 
 
