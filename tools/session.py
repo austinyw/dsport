@@ -726,6 +726,21 @@ def print_task_brief(wt, slug):
 _build_cmd = stageseed.build_cmd
 
 
+def _build_exit_why(game, rc):
+    """The gate's line for a failed build: its exit code, and what a code with no Python error above it means."""
+    why = f'GATE {game}: build exited {rc}'
+    if rc == 1:      # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
+        why += ('; no Python error above it means the build was killed from outside (taskkill /F or Popen.kill; '
+                'gate-build-silent-exit: another session took this gate for its own)')
+    elif rc in (0xFFFFFFFF, -1):   # Stop-Process (Process.Kill: TerminateProcess(h, -1)), measured 2026-12-19
+        why += ': killed from outside (Stop-Process)'
+    elif rc in (0xC000013A, -1073741510):
+        why += ': interrupted (Ctrl+C or the console closed)'
+    elif rc & 0xC0000000 == 0xC0000000:
+        why += f' (0x{rc & 0xFFFFFFFF:08X}: a native crash or the system ended it)'
+    return why
+
+
 def remove_worktree(c):
     """Unregister and remove a worktree. Returns True if the folder is gone, False if a leftover folder remains."""
     wt = c['worktree']
@@ -863,6 +878,9 @@ def gate(args):
     games += sorted({scenario_game(n) for n in proofs} - set(games))      # built for their proofs only
     print(f'GATE {slug}: receipts needed for {", ".join(gated) or "no game"}'
           + (f'; proofs: {", ".join(proofs)}' if proofs else ''), flush=True)
+    # gate-build-silent-exit: another session took a slugless `session.py gate --build` for its own and
+    # taskkill'ed it (exit 1, nothing printed). The pid and worktree name this gate in its log and process list.
+    print(f'GATE {slug}: pid {os.getpid()} in {paths.CHECKOUT}', flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
     stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True) for g in games}   # no partial Stage A
     full = lambda st: [st] + (['--full'] if 'a' in st else [])   # a worktree's a/ab is partial without it
@@ -876,9 +894,11 @@ def gate(args):
     for g in games:
         if stale[g]:
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
-            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), *full(stale[g]['stage'])],
-                               cwd=paths.CHECKOUT)
+            # the script by its absolute path: the process list shows whose worktree the build is
+            r = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])),
+                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT)
             if r.returncode:
+                print(_build_exit_why(g, r.returncode), flush=True)
                 failed.append(f'{g} build')
                 continue
         if g not in gated:
@@ -890,8 +910,10 @@ def gate(args):
             if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
                       f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
-                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab', '--full'],
-                                  cwd=paths.CHECKOUT).returncode:
+                rc = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])), 'ab',
+                                     '--full'], cwd=paths.CHECKOUT).returncode
+                if rc:
+                    print(_build_exit_why(g, rc), flush=True)
                     failed.append(f'{g} build')
                     continue
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
