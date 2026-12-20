@@ -1089,15 +1089,18 @@ def map_action(ins, env, chunk, ctx):
         w = C.obj_ref(who, env, chunk)
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
             oid = owner_id(who, ctx, env)
+            # GPL 99's encounter cleanup: the name reaches one runtime copy, the rest go at re-entry
+            from translate import encounters
+            left = encounters.cleanup_actions(ctx, env, chunk, oid)
             if oid is not None and oid not in ctx.returning:
-                return _who_actions(w, 'DestroySelf()'), None
+                return left + _who_actions(w, 'DestroySelf()'), None
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
                 # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
                 # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
                 # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
-                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
+                return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
