@@ -1,0 +1,15 @@
+{
+  "name": "ds2_ground_click_gate",
+  "game": "ds2",
+  "about": "A short click wait must not recenter onto Exit1 before mouse-up. Hold Walk1's script D2RG320C at an unused resume value so walking through the gate cannot open the same message. Exit1 (D2RG320A) stays live.",
+  "start": {"area": "D2RG32", "pos": [3576, 4700], "globals": {"GN029": 7, "PD2RG320C": 99}},
+  "proves_driver": true,
+  "base_fails": {"FAIL   {\"step\": 3, \"msg\": \"py: AssertionError: gate dialog (at <string>:2)\"}": "recentering before mouse-up turns the ground click into an Exit1 click"},
+  "steps": [
+    {"wait": 800},
+    {"click": [3576, 4482], "time": 300},
+    {"wait": 5000},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'gate dialog'"},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)"}
+  ]
+}

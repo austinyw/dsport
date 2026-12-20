@@ -51,11 +51,20 @@ def in_top(path, inputs=None, suite_only=None):
     return any(path == d or path.startswith(d + '/') for d in dirs)
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
-# under tools/ count, except these, which no build reads; the three .py ones are imported but do not shape the output
+# under tools/ count, except these, which no build reads; the .py ones are imported but do not shape the output
 # (diskspace.py: free-space checks, and merge_patches' link_or_copy, whose hard link and copy give the same bytes).
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/diskspace.py', 'tools/run_capture.ps1',
              'tools/partialstage.py',     # picks the regions of a partial Stage A, which its stamp names
+             'tools/remote_hosts.json',   # where remote_build.py runs Stage A, not what it builds (linux-build-host)
+             'tools/remote_build.py',     # runs the same snapshot's Stage A on a host, copies it back (remote-build-not-build-input)
+             # data files only non-build tools read (buildstamp-tools-data-inputs): area_scene_parts.py (art tool),
+             # gemrb_build.py (GemRB's own build), release/make_release.py, and a vendored licence text
+             'tools/area_scene_parts_names.json', 'tools/gemrb_live_tests.cmake', 'tools/release/README-player.md',
+             'tools/vendor/LICENSE.yuan-ti',
              'tools/tracy/', 'tools/lib_ticks/')
+# Non-.py files under tools/ that only Stage B reads (the rest count for Stage A): plain/baf.py's flag table, read
+# when compile_game() compiles the BAF scripts
+STAGE_B_DATA = ('tools/ie/gsflags.json',)
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GAME_ENTRY = {'ds1': 'tools/build_game.py', 'ds2': 'tools/build_ds2.py'}   # build_ds2 imports build_game
@@ -354,7 +363,7 @@ def dependencies(path, bmap=None, rules=None, deleted=False):
             return dict.fromkeys(GAME_ENTRY, 'a')
         bmap = build_map() if bmap is None else bmap
         return {g: 'a' if path in mods_a else 'b' for g, (mods, mods_a) in bmap.items() if path in mods}
-    stage = 'a' if path.startswith(('tools/',) + STAGE_A_DATA) else 'b'
+    stage = 'a' if path.startswith(('tools/',) + STAGE_A_DATA) and not path.startswith(STAGE_B_DATA) else 'b'
     return dict.fromkeys(path_games(path, {g: () for g in GAME_ENTRY}, rules), stage)
 
 
@@ -691,7 +700,10 @@ def selftest():
                        ('tools/items.py', a), ('tools/translate/driver.py', a), ('tools/portrait_genders.txt', a),
                        ('tools/pregens.py', b), ('tools/check_anims.py', b), ('tools/plain/baf.py', b),
                        ('tools/harness.py', {}), ('tools/session.py', {}), ('tools/buildstamp.py', {}),
-                       ('tools/partialstage.py', {}),
+                       ('tools/partialstage.py', {}), ('tools/remote_hosts.json', {}),
+                       ('tools/area_scene_parts_names.json', {}), ('tools/gemrb_live_tests.cmake', {}),
+                       ('tools/release/README-player.md', {}), ('tools/vendor/LICENSE.yuan-ti', {}),
+                       ('tools/ie/gsflags.json', b),
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
                        ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
@@ -703,7 +715,7 @@ def selftest():
                        ('gemrb/GUIScripts/darksun/Start.py', b), ('gemrb/sprite3d.json', b)):
         case(f'dependencies({path})', dependencies(path, bmap), want)
     case('a deleted tools module counts for everything', dependencies('tools/gone.py', bmap, deleted=True), a)
-    missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA
+    missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA + STAGE_B_DATA + NOT_BUILD
                if not p.startswith('patches/ds2/') and not os.path.exists(os.path.join(paths.CHECKOUT, p))]
     case('every rule names a path that exists', missing, [])
     old = {'tools/ds2music.py': '1', 'tools/pregens.py': '1', 'gemrb/baf_ds2/DSCOMBAT.baf': '1', 'tools/items.py': '1'}
