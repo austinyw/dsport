@@ -1,0 +1,24 @@
+{
+  "name": "ds1_new_game_music",
+  "about": "DS1 new-game music (task ds2-new-game-start-music; build_game.new_game_decree): the start area D1RG2A loads its song dm02_1 (DS1 track 2 section 1), then its script plays the decree movie (TextScreen DSDECREE). GemRB 0.9.5's movie player ends the music with MUSImporter::HardEnd, which clears the playlist name, and restarts it with Start(), which then looks for the entry under an empty name, finds nothing and stays silent: the arena had no music once the player got control. A block after the decree now plays the area's song again (PlaySong dm02_1). DS1 has no intro story at a new game, so its intro music (theme.mus at the menu) never runs on into the game.",
+  "start": {
+    "pre_globals": {
+      "DSSHOWINTRO": 1
+    }
+  },
+  "movies": {
+    "DSDECREE": [{"key": "enter", "delay": 3000}]
+  },
+  "timeout": 60,
+  "audio": true,
+  "base_fails": {
+    "expect FAIL after the decree, once the player has control, the arena's song dm02_1 plays again": "main leaves the music to GemRB's restart after the movie, which finds no file under the cleared playlist name: silent",
+    "expect FAIL the start script's music block ran once": "main's start script has no music block"
+  },
+  "steps": [
+    {"wait": 2000},
+    {"log": "(?s)Loading [^\\n]*dm02_1\\.mus.*\\[TextScreen\\] movie DSDECREE", "label": "D1RG2A loaded its song dm02_1 before the decree"},
+    {"log": "(?s)\\[TextScreen\\] movie DSDECREE ended.*Playing [^\\n]*DM02_1.DM02_1A", "label": "after the decree, once the player has control, the arena's song dm02_1 plays again"},
+    {"expect": "Global(\"DS1STARTMUS\",\"GLOBAL\",1)", "label": "the start script's music block ran once"}
+  ]
+}
