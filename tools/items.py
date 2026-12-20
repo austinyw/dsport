@@ -826,7 +826,7 @@ def convert(game, records, out_dir, strref, report=None):
     lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
     for res, idx, legal, special, value, name in rows:
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
-    open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
+    open(os.path.join(out_dir, 'dsitems.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     write_carry_table(out_dir, weights, strref(CARRY_MESSAGE))
     if powers:

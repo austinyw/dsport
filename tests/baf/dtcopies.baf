@@ -1,0 +1,27 @@
+// Attack probe for tests/scenarios/ds2_created_copies_attack.json, installed on every party member at the start
+// (ChangeAIScript("DTCOPY",1); slot 1 is empty on a PC). DTCC1/2/3: the elemental DS428 / DS428_2 / DS428_3
+// attacked a party member. The harness's expects run in the area's context, where LastAttackerOf(Player1)
+// finds nobody (checked in the gemrb-live runner, 2026-12-18) and AttackedBy needs the attacked actor as Sender.
+IF
+  AttackedBy("DS428",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCC1","GLOBAL",1)
+    Continue()
+END
+
+IF
+  AttackedBy("DS428_2",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCC2","GLOBAL",1)
+    Continue()
+END
+
+IF
+  AttackedBy("DS428_3",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCC3","GLOBAL",1)
+    Continue()
+END

@@ -19,3 +19,5 @@
 247 SetToken(S:Token*,I:STRREF*)
 335 SetTokenGlobal(S:GLOBAL*,S:Area*,S:Token*)
 414 ApplySpell(S:RES*,O:Target*)
+288 SetName(I:STRREF*)
+415 SetRegularNameStrRef(O:Object*,I:STRREF*)

@@ -388,3 +388,5 @@
 412 GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)
 413 ChangeStat(O:Object*,I:Stat*Stats,I:Value*,I:Add*Boolean)
 414 ApplySpell(S:RES*,O:Target*)
+415 SetRegularNameStrRef(O:Object*,I:STRREF*)
+416 SetScriptName(O:Object*,S:ScriptName*)
