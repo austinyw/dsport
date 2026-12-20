@@ -216,7 +216,7 @@ def main(out, ds1_dir, ds2_dir):
             names += n
         else:
             print(f'portraits: {prefix} skipped, no GPLDATA.GFF in {d}')
-    open(os.path.join(out, 'pictures.2da'), 'w').write(pictures_2da(gender_rows(names, load_genders())))
+    open(os.path.join(out, 'pictures.2da'), 'w', newline='\n').write(pictures_2da(gender_rows(names, load_genders())))
     return names
 
 
