@@ -11,8 +11,10 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
 What a build may read from the worker's own Ctx is driver._BASE_READS (fixed by the fingerprint); any other field
 raises driver.UnlistedCtxField (dialog-job-recording-gaps), and a Tracked dict read as a whole is not cached.
 
-DS_DIALOG_CACHE: 'off' (the default: gates, main's rebuild and releases take clean builds only, until task
-build-incremental-equivalence; a Stage A that reused a dialog is stamped `incremental`, label()), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
+DS_DIALOG_CACHE: 'off' (the default; main's rebuild and releases always build clean), 'on', or 'verify' (build
+every dialog anyway and stop if a reusable entry differs). A Stage A that reused a dialog is stamped `incremental`
+with its code_hash() (label()); gates take it only when tools/cache_equiv.py proved that code on the whole game
+(buildstamp.equivalent; task build-incremental-equivalence).
 DS_DIALOG_CACHE_DIR: the folder (default: the main checkout's work/dialog-cache, shared by all worktrees).
 
 usage: dialogcache.py --selftest
@@ -83,10 +85,29 @@ class Tracked(dict):
         return dict.values(self)
 
 
+class RegionNames(dict):
+    """Record core._region_cmp lookups, including regions missing in this build."""
+    def __init__(self, names, reads):
+        super().__init__(names)
+        self.reads = reads
+
+    def get(self, key, default=None):
+        self.reads.note('region_name', key, super().get(key))
+        return super().get(key, default)
+
+
 def reads_hold(ctx, reads):
     """True if `ctx` still gives every value in `reads` (Reads.seen)."""
     for (kind, key), value in reads.items():
-        if kind == 'owner':
+        if kind == 'region_name':
+            now = ctx.areas[key].name if key in ctx.areas else None
+        elif kind == 'lookup':
+            method, args = key
+            try:
+                now = getattr(ctx, method)(*args)
+            except KeyError:  # point in an omitted region
+                return False
+        elif kind == 'owner':
             now = ctx.owner
         else:
             d = getattr(ctx, kind.rstrip('?'), {})
@@ -120,13 +141,24 @@ def code_files():
     return sorted(buildstamp.build_modules(entries=('tools/translate/driver.py',)))
 
 
-def fingerprint(files, values, code=None):
-    """Hash of the dialog builder's code, the contents of `files` (a missing one counts as missing) and `values`."""
-    h = hashlib.sha256(f'{FORMAT} {sys.version}'.encode())
+def _code(h, code=None):
+    h.update(f'{FORMAT} {sys.version}'.encode())
     for f in [os.path.join(paths.CHECKOUT, f) for f in (code_files() if code is None else code)]:
         with open(f, 'rb') as fh:
             h.update(os.path.relpath(f, paths.CHECKOUT).encode() + hashlib.sha256(
                 fh.read().replace(b'\r\n', b'\n')).digest())
+    return h
+
+
+def code_hash(code=None):
+    """The fingerprint's code part alone: entry format, Python's version and the dialog builder's code. An
+    equivalence receipt (tools/cache_equiv.py, buildstamp.equivalent) holds for this value."""
+    return _code(hashlib.sha256(), code).hexdigest()[:20]
+
+
+def fingerprint(files, values, code=None):
+    """Hash of the dialog builder's code, the contents of `files` (a missing one counts as missing) and `values`."""
+    h = _code(hashlib.sha256(), code)
     for f in files:
         try:
             with open(f, 'rb') as fh:
@@ -150,7 +182,10 @@ def code_edited():
 def label():
     """For the Stage A stamp (buildstamp.write_a): did this process take any dialog from the cache?"""
     n = sum(c.counts['reused'] for c in _OPENED)
-    return {'kind': 'incremental' if n else 'clean', 'reused': n}
+    if not n:
+        return {'kind': 'clean', 'reused': 0}
+    # a gate takes it if that code is proven; code edited during the build: what ran is unknown, so nothing is
+    return {'kind': 'incremental', 'reused': n, 'code': None if code_edited() else code_hash()}
 
 
 def pack(variants):
@@ -245,6 +280,12 @@ class Cache:
                 + (f', {len(self.damaged)} damaged entries' if self.damaged else ''))
 
 
+class SeedCache(Cache):
+    """Populate variants from clean full builds without accepting a cached job."""
+    def find(self, item, region, holds):
+        return None
+
+
 def selftest():
     import types
     ctx = types.SimpleNamespace(owner=None, creatures={5}, stores={1: {'A': 1}}, speakers={'G1': {7}}, dialog_hosts={})
@@ -292,7 +333,10 @@ def selftest():
         assert code_edited() and c.find(item, 1, lambda r: True) is None
         os.utime(data, (1, 1)); assert not code_edited()
         assert c.find(item, 1, lambda r: True) is None
-        c.store(item, 1, 'old'); c.store(item, 1, 'new')
+        seed = SeedCache('t', 'a', root)
+        seed.store(item, 1, 'old')
+        assert seed.find(item, 1, lambda r: True) is None
+        c.store(item, 1, 'new')
         c = Cache('t', 'a', root)
         assert c.find(item, 1, lambda r: True) == 'new' and c.find(item, 1, lambda r: r == 'old') == 'old'
         assert c.find(item, 2, lambda r: True) is None and c.find(item, 1, lambda r: False) is None
@@ -304,7 +348,8 @@ def selftest():
             assert d.find(item, 1, lambda r: True) is None and len(d.damaged) == 1
         d.store(item, 1, 'again'); assert Cache('t', 'a', root).find(item, 1, lambda r: True) == 'again'
         _OPENED[:] = [c]; assert label() == {'kind': 'clean', 'reused': 0}
-        c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2}
+        c.counts['reused'] = 2; assert label() == {'kind': 'incremental', 'reused': 2, 'code': code_hash()}
+        assert code_hash() != code_hash(code_files()[1:]) and len(code_hash()) == 20
         for i in range(KEEP + 3):
             os.utime(Cache('t', f'n{i}', root).dir, (i + 1, i + 1))
         Cache('t', 'last', root); Cache('other', 'a', root)
@@ -322,6 +367,42 @@ def selftest():
         ctx.creatures = {5}; assert driver._holds(ctx, res)
         ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
         ctx.creatures = {5}
+    ctx.areas = {50: types.SimpleNamespace(name='D2RG32')}
+    ctx.has_region = lambda r: r in ctx.areas
+    ctx.point = lambda r, x, y: (ctx.areas[r].name, x, y)
+    rc = driver._RecordCtx(ctx, snap, 1)
+    assert rc.has_region(50) and reads_hold(ctx, rc._reads.seen)
+    ctx.areas.clear()
+    assert not reads_hold(ctx, rc._reads.seen)
+    assert not reads_hold(ctx, {('lookup', ('point', (50, 1, 2))): ('D2RG32', 1, 2)})
+    names = Reads()
+    assert RegionNames({50: 'D2RG32'}, names).get(50) == 'D2RG32'
+    assert not reads_hold(ctx, names.seen)
+    _CODE = None  # the temporary file used for code_edited has gone
+    # Exercise the real full -> partial fingerprint despite a smaller area and placement set.
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, DS_DIALOG_CACHE_DIR=root,
+                                                           DS_DIALOG_CACHE='off'):
+        ctx.game = 'ds2'
+        ctx.partial_stage = False
+        ctx.g = types.SimpleNamespace(path=os.path.join(root, 'GPL.GFF'))
+        ctx._records, ctx._item_types_path = root, []
+        ctx.scale, ctx.sound_prefix = 1, ''
+        ctx.sounds, ctx.song_idx, ctx.region_tracks = set(), {}, {}
+        ctx.areas[50] = types.SimpleNamespace(name='D2RG32', crop=(0, 0, 8, 8))
+        ctx._doors = {7: 'door'}
+        ctx.door = ctx._doors.get
+        ctx.toggle_sets = lambda: (frozenset(), frozenset(ctx.areas))
+        # A test may start within the ten-second edit guard after saving the module.
+        with patch.object(driver.dialogcache, '_STARTED', time.time()):
+            full = driver.open_cache(ctx)
+            full.store(item, 1, 'shared')
+            assert full.find(item, 1, lambda r: True) is None
+            ctx.partial_stage = True
+            ctx.areas.clear()
+            ctx._doors.clear()
+            partial = driver.open_cache(ctx)
+        assert partial.find(item, 1, lambda r: True) == 'shared'
     ctx.new_field = 1
     try:
         rc.new_field; raise AssertionError('an undeclared Ctx field was read')
