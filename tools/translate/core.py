@@ -389,16 +389,15 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
         del walk                 # frees the function <-> closure cell cycle now (see _clobber_walk)
 
 
-_SEED_REG = re.compile(r'_reg(?:id)?(\d+)(?:_near|_party|_slot)?')
+_SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
 def seed_registers(key):
-    """The gname registers a script dialog's seed entry `key` holds a value of (() for any other entry):
-    '_reg8' / '_regid8' / '_reg8_near' -> (8,), '_reg_getxy*' (GETXY's object) -> (1, 2, 3)."""
+    """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
+    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
+    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key."""
     if not isinstance(key, str):
         return ()
-    if key.startswith('_reg_getxy'):
-        return (1, 2, 3)
     m = _SEED_REG.fullmatch(key)
     return (int(m.group(1)),) if m else ()
 
