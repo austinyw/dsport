@@ -7,6 +7,7 @@
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"},
     {"do": "CreateCreatureObjectOffset(\"D1C00192\",Player1,[200.0])", "who": 1, "time": 1000},
     {"expect": "Allegiance(\"DS192\",ENEMY)", "label": "the set-8 Templar (D1C00192) is hostile"},
     {"until": "GlobalGT(\"DSC143\",\"GLOBAL\",0)", "timeout": 80000},
