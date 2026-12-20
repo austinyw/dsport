@@ -15,6 +15,7 @@
   "timeout": 150,
   "steps": [
     {"wait": 500},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"},
     {
       "py": "for res, name in (('DI31213', 'Focus Heat'), ('DI30023', 'Lightning Bolt'), ('DI00708', 'Hold Person')):\n    d = GemRB.GetString(GemRB.GetItem(res)['ItemDescIdentified'])\n    print('[ds2_missile_item_effects] %s desc %r' % (res, d))\n    assert 'On hit: ' + name in d, '%s description lacks On hit: %s' % (res, name)",
       "label": "the item descriptions (inventory) read 'On hit: Focus Heat / Lightning Bolt / Hold Person'"
