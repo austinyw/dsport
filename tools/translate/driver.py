@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gff, gpl, gplir, items
+import areaproj, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, stores
@@ -178,8 +178,7 @@ class Ctx:
     def point(self, r, tx, ty):
         a = self.areas[r]
         x0, y0, x1, y1 = a.crop
-        px = (min(max(tx * 16 + 8, x0), x1 - 1) - x0) * self.scale
-        py = (min(max(ty * 16 + 8, y0), y1 - 1) - y0) * self.scale
+        px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
     def request_dialog(self, chunk, off):
