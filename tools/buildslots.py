@@ -78,7 +78,7 @@ class StageTimer:
 
     def __init__(self, game, stage, clock=time.perf_counter):
         self.game, self.stage, self.clock = game, stage, clock
-        self.phases, self.workers, self.name = {}, 1, None
+        self.phases, self.workers, self.name, self.extra = {}, 1, None, {}
         self.t = clock()
 
     def phase(self, name):
@@ -97,16 +97,18 @@ class StageTimer:
         return {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(),
                 'tree': os.path.basename(paths.CHECKOUT), 'game': self.game, 'stage': self.stage,
                 'workers': self.workers, 'total': round(sum(self.phases.values()), 2),
-                'phases': {k: round(v, 2) for k, v in self.phases.items()}}
+                'phases': {k: round(v, 2) for k, v in self.phases.items()}, **self.extra}
 
 
 _timer = None            # the stage this process is building; None outside a build (phase() is then a no-op)
 
 
-def stage_start(game, stage, name):
-    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing."""
+def stage_start(game, stage, name, **extra):
+    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing. `extra` goes
+    into the record as is (Stage A: `reason`, partialstage.reason, and a partial one's `regions`)."""
     global _timer
     _timer = StageTimer(game, stage)
+    _timer.extra = {k: v for k, v in extra.items() if v is not None}
     _timer.phase(name)
 
 
@@ -303,7 +305,7 @@ def remote_held(name, lanes):
 _suspect = None           # (host, why): its Stage A failed; marked down if the local one then passes
 
 
-def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None):
+def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None, *, reason=None):
     """Stage A of `game` (regions as partialstage.plan gave them: None = full) on a free remote slot. True when its
     output and stamp are in place here; False: build it locally (no host, all busy or down, or the remote build
     failed). The caller keeps a small partial Stage A (build_game.SERIAL_REGIONS or fewer) local. run/check/
@@ -352,7 +354,7 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
             mins = f'{(time.time() - t0) / 60:.1f}'
             log(what, 'remote-release', slot, mins)
             if rc == 0:
-                _time_remote(game, regions, name, h, time.time() - t0, times)
+                _time_remote(game, regions, name, h, time.time() - t0, times, reason)
                 return True
             if rc == remote_build.BUSY:            # a lane taken outside the pool (a manual remote_build.py run)
                 log(what, 'remote-busy', slot, mins)
@@ -391,9 +393,11 @@ def _check_host(name, h):
     return ''
 
 
-def _time_remote(game, regions, name, h, total, times):
+def _time_remote(game, regions, name, h, total, times, reason):
     rec = {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(), 'tree': os.path.basename(paths.CHECKOUT),
            'game': game, 'stage': ('A' if regions is None else 'A-partial') + '@' + name, 'workers': h['jobs'],
+           'reason': reason or ('direct' if regions is None else 'partial'),
+           'regions': None if regions is None else [f'{r:02X}' for r in regions],
            'host': name, 'total': round(total, 2), 'phases': {k: round(v, 2) for k, v in times.items()}}
     append(TIMES, json.dumps(rec) + '\n')
     print(f"timing: {game} Stage {rec['stage']} {total:.1f} s: "
@@ -459,9 +463,11 @@ def selftest():
             ok = lambda n, h: ''
             full = lambda: SLOTS
             # the first-tier host builds it; its time is logged as A@mac
-            if not remote_stage_a('ds1', None, fake({}), ok, full, hosts) or ran != ['mac']:
+            if not remote_stage_a('ds1', None, fake({}), ok, full, hosts, reason='gate') or ran != ['mac']:
                 bad.append(f'first host: ran {ran}')
             rec = json.loads(open(TIMES).read().splitlines()[-1])
+            if rec.get('reason') != 'gate':
+                bad.append(f'remote reason {rec}')
             if rec['stage'] != 'A@mac' or rec['host'] != 'mac' or rec['workers'] != 4:
                 bad.append(f'times {rec}')
             # "last" hosts only when every local slot is held
