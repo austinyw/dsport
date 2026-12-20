@@ -1,0 +1,34 @@
+// Attack probe for tests/scenarios/ds2_rg33_camp_slavers_attack.json, installed on every party member at the start
+// (ChangeAIScript("DTSLAV",1); slot 1 is empty on a PC). DTSL2..4: the slaver DS205 / DS205_2 / DS205_3
+// that D2RG33's camp creates attacked a party member or came within 8 search-map units of one (charged the party:
+// a slaver can be drawn into a fight with a VA Member on the way; on main two copies stand idle at the camp). AttackedBy needs the attacked actor as Sender, so the
+// harness's expects (area context) cannot test it directly.
+IF
+  OR(2)
+  AttackedBy("DS205",0)
+  Range("DS205",8)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSL2","GLOBAL",1)
+    Continue()
+END
+
+IF
+  OR(2)
+  AttackedBy("DS205_2",0)
+  Range("DS205_2",8)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSL3","GLOBAL",1)
+    Continue()
+END
+
+IF
+  OR(2)
+  AttackedBy("DS205_3",0)
+  Range("DS205_3",8)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSL4","GLOBAL",1)
+    Continue()
+END
