@@ -329,7 +329,8 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
             if why:
                 mark_down(name, why, what)
                 continue
-            print(f'remote slots: {what} on {slot} (remote slot {lane} of {h["lanes"]})', flush=True)
+            print(f'remote slots: {what} on {name}, this PC\'s slot {slot} ({lane} of {h["lanes"]}; the host picks '
+                  'its own lane, named at copy-back)', flush=True)
             log(what, 'remote-take', slot, '0.0')
             t0, times = time.time(), {}
             try:

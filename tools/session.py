@@ -836,7 +836,7 @@ def merge_main_for_gate(slug, cwd=None):
 
 # a gate's build runs Stage B with the case check (casecheck.py, case-sensitive-stage-b-check): a tool reading a file
 # by another case than the one on disk fails the gate, not a player's Linux install; about +20 s per Stage B
-GATE_BUILD_ENV = dict(os.environ, DS_CASE_CHECK='1')
+GATE_BUILD_ENV = dict(os.environ, DS_CASE_CHECK='1', DS_DIALOG_CACHE='off')   # a gate takes no reused dialogs
 
 
 def gate(args):
@@ -887,7 +887,8 @@ def gate(args):
     # taskkill'ed it (exit 1, nothing printed). The pid and worktree name this gate in its log and process list.
     print(f'GATE {slug}: pid {os.getpid()} in {paths.CHECKOUT}', flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
-    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True) for g in games}   # no partial Stage A
+    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True, clean=True)   # no partial, no reused dialogs
+             for g in games}
     full = lambda st: [st] + (['--full'] if 'a' in st else [])   # a worktree's a/ab is partial without it
     if not (opts.get('--build') or missing) and any(stale.values()):
         for g, s in stale.items():
@@ -1437,7 +1438,7 @@ def missing_checks():
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
                         merge_main_for_gate=lambda *a, **k: None), \
-                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, full=False:
+                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, full=False, clean=False:
                              {'why': 'old', 'stage': stage} if lay.name in stale else None), \
                 patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
                 patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):
