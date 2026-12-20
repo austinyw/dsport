@@ -56,6 +56,7 @@ is the result), work/worker-logs/summary.log and phases-<start>-<pid>.log (each 
 last progress, kept after the run: worker_status.py --history).
 """
 import contextlib
+import glob
 import json
 import math
 import os
@@ -1557,9 +1558,9 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
 
 def worker(wid, claude, idle, once, task, model, budget, verifier, backend='claude'):
     _board.start_worker(wid)
-    _board.set('waiting', 'for its staggered start', until=time.time() + 20 * (wid - 1))
+    _board.set('waiting', 'for its staggered start', until=time.time() + 20 * (wid - _first))
     try:
-        if not _permission_failed.wait(20 * (wid - 1)):
+        if not _permission_failed.wait(20 * (wid - _first)):
             work_loop(wid, claude, idle, once, task, model, budget, verifier, backend)
     finally:
         _board.set('stopped')
@@ -1619,13 +1620,34 @@ def keep_scaled():
 
 
 _paused = set()
+_first = 1                              # this supervisor's first worker number (first_worker)
+
+
+def first_worker(folder, now=None):
+    """The first worker number free for a new supervisor (workers-unique-names-per-supervisor): one past the
+    highest that any live supervisor (status-<pid>.json beaten within worker_status.STALE_S) holds, so two pools
+    started one after the other log disjoint names (w1-w5, then w6-w10) and every log reader keeps its numeric wN."""
+    now, top = now or time.time(), 0
+    for path in glob.glob(os.path.join(folder, 'status-*.json')):
+        try:
+            if now - os.path.getmtime(path) > worker_status.STALE_S:
+                continue
+            with open(path, encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if d.get('pid') == os.getpid():
+            continue
+        held = [int(w) for w in d.get('workers') or {} if str(w).isdigit()]
+        top = max([top, d.get('first', 1) + d.get('n', 0) - 1] + held)
+    return top + 1
 
 
 def scaled_out(wid, backend):
-    """Why worker `wid` must not start a task now (its number is above worker_scaler's target for its backend), or
-    '' (no target, or within it). Logs each pause and resume once."""
+    """Why worker `wid` must not start a task now (its place in this supervisor's pool is above worker_scaler's
+    target for its backend), or '' (no target, or within it). Logs each pause and resume once."""
     t = worker_scaler.target(backend)
-    if t is not None and wid > t:
+    if t is not None and wid - _first + 1 > t:
         if wid not in _paused:
             _paused.add(wid)
             log(f'w{wid} paused: the scaled target for {backend} is {t} (work/worker-scale.json)')
@@ -2188,6 +2210,7 @@ def selftest():
     selftest_interrupted()
     selftest_slots()
     selftest_preflight()
+    selftest_names()
     selftest_claims()
     print('workers.py selftest: ok')
 
@@ -2331,6 +2354,37 @@ def selftest_sites():
         assert sites_missing(wt, 't') == ''
         write('.okf/tasks/t.md', 'task_state: done\n## Result (agent)\ntodo_summary ds1: 905 before, 880 after\n')
         assert sites_missing(wt, 't') == ''
+
+
+def selftest_names():
+    """workers-unique-names-per-supervisor: a second supervisor started while the first runs takes the next free
+    worker numbers (w1-w5, then w6-w10); a dead supervisor's stale status file frees its range; the scaler's target
+    and the staggered start count from the pool's own first worker."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        firsts = []
+        for pid in (101, 102):
+            board = worker_status.Board()
+            with patch.object(os, 'getpid', lambda: pid):
+                first = first_worker(tmp)
+                board.open(tmp, n=5, first=first)
+                board.beat()
+            firsts.append(first)
+        assert firsts == [1, 6], firsts
+        names = [{f'w{i}' for i in range(f, f + 5)} for f in firsts]
+        assert not names[0] & names[1], names
+        assert first_worker(tmp) == 11
+        old = time.time() - worker_status.STALE_S - 5
+        os.utime(os.path.join(tmp, 'status-102.json'), (old, old))
+        assert first_worker(tmp) == 6                                   # the dead one's range is free again
+        with patch.object(os, 'getpid', lambda: 101):
+            assert first_worker(tmp) == 1                               # its own status file never counts
+    logs = []
+    with patch.dict(globals(), log=logs.append, _first=6, _paused=set()), \
+            patch.object(worker_scaler, 'target', lambda backend: 2):
+        assert scaled_out(7, 'claude') == '' and scaled_out(8, 'claude'), logs
+    assert logs == ['w8 paused: the scaled target for claude is 2 (work/worker-scale.json)'], logs
 
 
 def selftest_preflight():
@@ -2547,7 +2601,7 @@ def selftest_claims():
 
 
 def main(args):
-    global MAX_TURNS, TASK_BUDGET
+    global MAX_TURNS, TASK_BUDGET, _first
     if args[:1] == ['--selftest']:
         return selftest()
     if args[:1] == ['--watch']:
@@ -2608,14 +2662,17 @@ def main(args):
         os.remove(STOP)
     engine = codex_limits.MODEL if backend == 'codex' else model
     settings = f'{engine}, {MAX_TURNS} turns, ${budget:g} list price per session, ${TASK_BUDGET or TASK_SESSIONS * budget:g} per task'
-    log(f'starting {n} worker(s){" for " + task if task else ""} on {settings}'
+    with buildlock.held(LOGS, 'worker names', name='.worker-names.lock'):     # two supervisors starting at once
+        _first = first_worker(LOGS)
+        _board.open(LOGS, n=n, first=_first, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget,
+                    backend=backend, scaled=not (once or task))
+        _board.beat()                       # status-<pid>.json claims the range before the lock is let go
+    log(f'starting {n} worker(s) w{_first}-w{_first + n - 1}{" for " + task if task else ""} on {settings}'
         f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
-    _board.open(LOGS, n=n, engine=engine, verifier=verifier, max_turns=MAX_TURNS, budget=budget, backend=backend,
-                scaled=not (once or task))
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier, backend),
                                 daemon=True)
-               for i in range(1, n + 1)]
+               for i in range(_first, _first + n)]
     for t in threads:
         t.start()
     if not (once or task):
