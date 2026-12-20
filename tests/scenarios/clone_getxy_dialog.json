@@ -1,6 +1,6 @@
 {
   "name": "clone_getxy_dialog",
-  "about": "CLONE at GETXY cell (gname[1], gname[2]) persists across dialog states (gap-clone-computed-cell). In D1RG1A, refusing Tobrian's wine twice ('No, I won't drink your wine.' -> 'No') makes him promise two bottles (L029F11 = 1); accepting ('Yes' -> 'Delicious!') then runs GETXY(gname[5]) before PRINT_STRING('Here is the wine I promised.') and CLONE(name(-1069), 2, gname[1], gname[2], 1, 0) (GPL 29@0x0e09), spawning DS1069 at LastTalkedToBy.",
+  "about": "CLONE at GETXY cell (gname[1], gname[2]) persists across dialog states (gap-clone-computed-cell). In D1RG1A, refusing Tobrian's wine twice ('No, I won't drink your wine.' -> 'No') makes him promise two bottles (L029F11 = 1); accepting ('Yes' -> 'Delicious!') then runs GETXY(gname[5]) before PRINT_STRING('Here is the wine I promised.') and CLONE(name(-1069), 2, gname[1], gname[2], 1, 0) (GPL 29@0x0e09). The GETXY cell is the talker's own, and object 1069 is a carryable bottle, so since ds2-item-clone-potion-delivery the CLONE gives the two bottles DI01069 into the talker's pack (actions.map_action CLONE -> GiveItemCreate) instead of making a creature DS1069 that looks like the bottle (baseline-regression-2026-12-18-1).",
   "start": {
     "area": "D1RG1A",
     "pos": [3870, 2030]
@@ -8,7 +8,7 @@
   "timeout": 40,
   "steps": [
     {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 5000},
-    {"expect": "!Exists(\"DS1069\")", "label": "DS1069 (wine) does not exist before sampling Tobrian's wine"},
+    {"expect": "!PartyHasItem(\"DI01069\")", "label": "no wine bottle in the pack before sampling Tobrian's wine"},
     {"do": "ActionOverride(\"DS104\",StartDialogueNoSet(Player1))"},
     {"dialog": "G0290001"},
     {"continue": true},
@@ -19,8 +19,9 @@
     {"say": "Delicious!"},
     {"continue": true},
     {"continue": true},
-    {"until": "Exists(\"DS1069\")", "timeout": 5000},
-    {"expect": "Exists(\"DS1069\")", "label": "CLONE at GETXY cell spawned DS1069 across dialog states"}
+    {"until": "NumItemsParty(\"DI01069\",2)", "timeout": 5000},
+    {"expect": "NumItemsParty(\"DI01069\",2)", "label": "CLONE at the GETXY cell gave the two promised wine bottles into the pack"},
+    {"expect": "!Exists(\"DS1069\")", "label": "no creature stands in for a wine bottle"}
   ],
   "dialogs": {}
 }

@@ -55,6 +55,7 @@ TERRAIN = [
     ('farm_soil', 'D1RG26', (96, 48, 32), (164, 104, 64), (200, 132, 80), 'furrows', 0.95, 0.5, 'tilled fields, D1RG26'),
     ('flagstone_blue', 'D1RG0D', (84, 84, 116), (120, 120, 152), (140, 140, 170), 'flags', 0.8, 0.4, 'city floors, D1RG0D'),
     ('flagstone_green', 'D1RG2D', (110, 140, 120), (168, 184, 172), (190, 204, 192), 'flags', 0.8, 0.4, 'temple floors, D1RG2C/2D'),
+    ('flagstone_pink', 'D1RG28', (150, 100, 88), (193, 140, 121), (222, 172, 152), 'flags', 0.8, 0.4, 'city floors, D1RG28'),
     ('stone_grey', 'D1RG27', (76, 64, 44), (108, 92, 80), (168, 140, 140), 'flags', 0.85, 0.5, 'stone streets, D1RG27'),
     ('mudbrick', 'D1RG1F', (120, 60, 50), (200, 130, 100), (240, 170, 130), 'bricks', 0.9, 0.5, 'ruin and house walls, D1RG0F/1F'),
     ('brick_red', 'D1RG28', (90, 30, 20), (160, 64, 40), (196, 96, 64), 'bricks', 0.9, 0.5, 'city walls, D1RG28'),
@@ -454,6 +455,131 @@ def build_sheet(sc, M, props):
     sun.rotation_euler = tuple(math.radians(a) for a in SUN)
 
 
+def pilot_parts(coll, M):
+    """Pilot crop IDs. Local X follows the rim, south is -Y. Modules span four metres."""
+    for key, pattern_name, dark, mid, light in [
+        ('F009', 'rock', (64,16,32), (100,72,80), (184,140,168)),
+        ('M023', 'grain', (80,40,52), (100,72,80), (120,92,100)),
+        ('F007', 'rock', (120,92,100), (212,176,176), (236,200,200)),
+        ('M016', 'ripples', (184,152,152), (196,164,164), (224,188,184)),
+        ('F042', 'grain', (64,24,8), (128,36,12), (196,88,44)),
+        ('M065', 'bricks', (29,13,1), (128,36,12), (196,88,44)),
+        ('M069', 'flags', (184,144,68), (164,112,112), (252,164,164)),
+        ('M079', 'grain', (112,88,44), (128,96,52), (132,116,48)),
+    ]:
+        M[key] = make_material(key, dark, mid, light, pattern_name, .9, .45)
+    for key, rgb in [('twig', (42,12,4)), ('brass', (184,144,68)),
+                     ('red', (255,46,14)), ('green', (46,240,128))]:
+        M[key] = flat_material('mat_' + key, srgb(rgb), 2 if key in ('red', 'green') else 0)
+
+    rng = random.Random(928)
+    props, pieces = [], []
+
+    def add(mat, pos, size, kind='cube', angle=0):
+        o = part(kind, coll, M[mat], pos, (0,0,angle), size, sub=2)
+        if kind == 'cube':
+            bevel = o.modifiers.new('worn edges', 'BEVEL')
+            bevel.width = .045
+            apply_mods(o)
+        pieces.append(o)
+
+    def finish(name):
+        obj = join('prop_' + name, pieces, coll)
+        for poly in obj.data.polygons:
+            poly.use_smooth = False
+        props.append(obj)
+        pieces.clear()
+
+    def vine(z, crest=False):
+        for i in range(32):
+            x = -1.9375 + i / 8
+            a = math.pi * x
+            y = .23 * math.sin(a)
+            if crest:
+                add('twig', (x,-.34,z+y), (.18,.11,.11), 'ico')
+                if i%4 == 1:
+                    add('twig', (x,-.34,z+y-.24), (.05,.06,.32), 'ico')
+                    add('twig', (x+.09,-.34,z+y+.12), (.06,.05,.18), 'ico')
+                continue
+            add('twig', (x,y,z), (.18,.055,.05), angle=.65*math.cos(a))
+            if i % 4 == 1:
+                d = (-1)**(i//4)
+                add('twig', (x+.09,y+.14*d,z), (.38,.037,.04), angle=d)
+                add('twig', (x+.13,y+.32*d,z), (.19,.025,.03), angle=-d)
+
+    for key in ('M023', 'M016', 'M065', 'M069', 'M079'):
+        add(key, (0,0,-.08), (4,4,.16))
+        if key == 'M016':
+            for _ in range(22):
+                r = rng.uniform(.025,.11)
+                add('M023', (rng.uniform(-1.8,1.8),rng.uniform(-1.8,1.8),0), (r,r*.7,r*.5), 'ico')
+        if key == 'M069':
+            vine(.02)
+        finish(key)
+
+    # Continuous open strip with identical edge profiles for Array + Curve.
+    h = 64*3/(PPM*math.cos(math.radians(ELEV)))
+    bm = bmesh.new()
+    rows = []
+    for j in range(21):
+        row = []
+        for i in range(17):
+            edge = i in (0,16) or j in (0,20)
+            jitter = 0 if edge else rng.uniform(-.07,.07)
+            y = .12*math.cos(j*.84) if j != 20 else 0
+            if not edge:
+                y += rng.uniform(-.17,.17) + .16*math.sin(i*1.7+j*.23)
+            row.append(bm.verts.new((-2+i/4+jitter,y,h*j/20+jitter)))
+            if i and j:
+                a,b = rows[-1][i-1:i+1]
+                bm.faces.new((a,b,row[i]))
+                bm.faces.new((a,row[i],row[i-1]))
+        rows.append(row)
+    pieces.append(mesh_obj('rim', bm, coll, M['F009']))
+    finish('F009')
+    for v in range(3):
+        for i in range(7+v*3):
+            x = rng.uniform(-1.4,1.4)
+            r = rng.uniform(.25,.7)
+            add('F007', (x,x*.5+rng.uniform(-.5,.5),r*.19),
+                (r*1.35,r*.66,r*(.38+.15*v)), 'ico', rng.uniform(-.6,.3))
+        finish('F007_' + str(v+1))
+
+    def run(x,y,n,turn=False):
+        def block(mat,u,z,w,t,d,offset=0):
+            pos = (x-offset,y+u,z) if turn else (x+u,y+offset,z)
+            add(mat,pos,(t,w,d) if turn else (w,t,d))
+        block('twig',0,1.15,n,.92,2.3)
+        for j in range(8):
+            for i in range(n+1):
+                start = i - .5*(j%2)
+                lo,hi = max(0,start),min(n,start+1)
+                if hi > lo:
+                    block('F042',(lo+hi-n)/2,.15+.29*j,hi-lo-.012,1,.28)
+        block('M065',0,2.41,n,1.08,.2)
+
+    for style in ('straight','lamp','crest','outer','inner','end'):
+        if style in ('outer','inner'):
+            run(0,0,4)
+            run(1.5,2 if style == 'outer' else -2,3,True)
+        elif style == 'end':
+            run(-.5,0,3)
+            add('F042',(1.5,0,1.3),(1,1.22,2.6))
+            add('M065',(1.5,0,2.68),(1,1.36,.18))
+        else:
+            run(0,0,4)
+        if style == 'crest':
+            vine(2.8, crest=True)
+        if style == 'lamp':
+            for x,c in [(-1,'red'),(1,'green')]:
+                add('twig',(x,-.54,1.62),(.56,.18,.82))
+                add(c,(x,-.73,1.65),(.19,.19,.27),'ico')
+                for z in (1.36,1.94):
+                    add('brass',(x,-.73,z),(.48,.47,.11))
+        finish('F042_' + style)
+    return props
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -475,6 +601,7 @@ def main():
         M[name] = make_material(name, dark, mid, light, kind, rough, bump)
     pc = bpy.data.collections.new('kit_props'); sc.collection.children.link(pc)
     props = build_props(pc, M)
+    props.extend(pilot_parts(pc, M))
     for m in M.values():
         m.asset_mark()
     for o in props:

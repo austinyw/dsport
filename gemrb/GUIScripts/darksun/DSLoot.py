@@ -10,8 +10,9 @@
 # labels and Done). DS2's window has no backpack half; GemRB's needs it to drop items into a pile.
 import GemRB
 import Container
+import DSUIMix
 from GUIDefines import *
-from ie_restype import RES_ARE, RES_PNG
+from ie_restype import RES_ARE, RES_BAM, RES_PNG
 
 ALIAS = "WIN_LOOT"
 BG = "DSLOOT"
@@ -22,11 +23,28 @@ SLOTS = {"ds1": ((108, 169, 239), (69, 135)),  # dialogui.LOOT_SLOTS: slot colum
 GOLD_H = 20                                    # the gold label over the backpack scroll bar
 DONE_H = 24                                    # the Done button under the backpack scroll bar
 GOLD, WEIGHT, LIMIT = 0x10000036, 0x10000045, 0x10000046
+BAR_W = 20                                     # DSSCRL's width (tools/storeui.py SCRL_W)
+BACKPACK = 54                                  # the demo's backpack icon (the encumbrance labels' parent)
 _orig = {}
 
 
 def _game():
 	return "ds2" if GemRB.HasResource("D2RG01", RES_ARE) else "ds1"
+
+
+def _ds_bar(win, cid):
+	"""Swap the CHU scroll bar `cid` for a DS stone one (DSUIMix.SCROLLBAR, as the store and text areas
+	use) under the same id, so Container.py's GetControl(cid) / SetVarAssoc keep working. -> the bar."""
+	old = win.GetControl(cid)
+	if not old or not GemRB.HasResource(DSUIMix.SCROLLBAR[0], RES_BAM):
+		return old
+	frame = dict(old.GetFrame(), w=BAR_W)
+	GemRB.RemoveView(old, True)
+	view = GemRB.CreateView(cid, IE_GUI_SCROLLBAR, frame, DSUIMix.SCROLLBAR)
+	sb = win.AddSubview(view)
+	GemRB.RemoveScriptingRef(view)            # as Window.CreateSubview: the id now lives in the window's group
+	sb.OnChange(Container.RedrawContainerWindow)
+	return sb
 
 
 def Dress(win):
@@ -54,20 +72,22 @@ def Dress(win):
 	top, bottom = ys[0], ys[1] + sh_
 	col = r + xs[2] - 4                         # the grey column left where the third slots were
 	colw = sw_ + 8
-	sb = win.GetControl(52)                     # pile scroll bar: right of its third column, before the pole
+	sb = _ds_bar(win, 52)                       # pile scroll bar: right of its third column, before the pole
 	if sb:
 		f = sb.GetFrame()
 		sb.SetFrame({"x": xs[2] + sw_ + 3, "y": top, "w": f["w"], "h": bottom - top})
-	sb = win.GetControl(53)                     # backpack scroll bar: the column's right edge
+	sb = _ds_bar(win, 53)                       # backpack scroll bar: the column's right edge
 	if sb:
 		sbw = sb.GetFrame()["w"]
 		sb.SetFrame({"x": col + colw - sbw, "y": top + GOLD_H, "w": sbw, "h": bottom - top - GOLD_H - DONE_H - 4})
 	lab = win.GetControl(GOLD)
 	if lab:
 		lab.SetFrame({"x": col, "y": top, "w": colw, "h": 16})   # the full column: 5000 needs it
-	# hidden: the container type icon (no room) and the encumbrance labels (Container.py gives them the
-	# NUMBER font, which draws nothing here); DS2's loot window shows neither
-	for cid in (50, WEIGHT, LIMIT):
+	# hidden: the container type icon (no room), the backpack icon (54: Container.py shades it when the
+	# backpack is full; left in place it lay over the pile frame's top bar, above the scroll bar) and the
+	# encumbrance labels (Container.py gives them the NUMBER font, which draws nothing here); DS2's loot
+	# window shows none of them
+	for cid in (50, BACKPACK, WEIGHT, LIMIT):
 		c = win.GetControl(cid)
 		if c:
 			c.SetVisible(False)
@@ -94,6 +114,7 @@ def _bars():
 def _open():
 	_orig["OpenContainerWindow"]()
 	Dress(Container.ContainerWindow)
+	_orig["UpdateContainerWindow"]()            # set the new bars' ranges (SetVarAssoc) as the stock open did
 	_bars()
 
 

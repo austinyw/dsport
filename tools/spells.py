@@ -20,9 +20,10 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
   target at once (speed 0 puts it on the target point; GemRB's PEF_NO_TRAVEL would explode it at the caster),
   a line is a box centred on the target along the caster's facing (PEF_WALL: Projectile::SetupWall, trigger
   radius = length along the facing, explosion radius = width; 612E:2A99), a cone spreads from the caster
-  (PAF_CONE). DS2's walls (DS2_AREA 'W') are PEF_WALL boxes across the caster's facing, one cell thick; a
-  lasting area (DS2_LASTING: Incendiary Cloud, Prismatic Wall, Blade Barrier) re-hits once a round (task
-  ds2-spell-walls).
+  (PAF_CONE). DS2's walls and Incendiary Cloud (DS2_AREA 'W') are PEF_WALL boxes across the caster's facing,
+  as thick as DS2.EXE's area template says (DS2_WALL_THICKNESS; selftest reads the templates, task
+  ds2-area-template-trace); a lasting area (DS2_LASTING: Incendiary Cloud, Prismatic Wall, Blade Barrier)
+  re-hits once a round (task ds2-spell-walls).
   None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee killed him in
   the arena bout (bout_pacing); DS1 spares the caster of a cone only (task spell-area-hits-caster).
 - Units (DSUN.EXE, task spell-area-size-check): DS areas and ranges are in sixteenths of a DS cell, and a DS
@@ -50,6 +51,9 @@ PSI_SECTYPE = 14
 # and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
 # the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
 WEAPON_PRO = ('DSPWEAPN', 200)
+# GemRB fires every melee hit with projectl.ids value 78 (ITMImporter, no MELEEHEADER_USESPROJECTILE): no area
+# projectile may have it, or each hit strikes everyone in the area (ds2-level2-4-priest-spell-effects)
+MELEE_PRO = 78
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
 DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
        'poison': 0x200000, 'magic': 0x400000, 'slashing': 0x1000000}
@@ -316,6 +320,37 @@ def bless(L):
     return [buff(54, 6 * ROUND, p1=1)] + [buff(op, 6 * ROUND, p1=1) for op in range(33, 38)]
 
 
+# DS1 conditions 24, 38, 72 (ds1-level1-priest-spell-effects; yuan-ti dsun-exe-reference "Conditions",
+# "Armour class", 80F5:119C saves, the effect handlers' 80/86/90 row).
+IE_ALIGN_EVIL = (0x13, 0x23, 0x33)   # alignmen.ids LE NE CE = DS alignment 3, 6, 9 (80F5:377E; actors.ds_alignment)
+IDS_ALIGNMENT, GEN_UNDEAD = 8, 4   # BonusAgainstCreature's ids 8; GENERAL UNDEAD (actors.cre_general, race 9)
+SHILLELAGH_ITM = 'DI30024'            # DS1 RDFF 30024, the 2d4 club 7372:0D93 puts in the caster's hand
+DS2_SHILLELAGH_ITM = 'DI06975'        # DS2 RDFF 6975 (+1 Shillelagh, 2d4 club; RDFF 30024 is Arrow of harm in DS2)
+
+
+def protection_from_evil(L):
+    """Protection from Evil (38): AC 2 better (80F5:39B7) and +2 to saves (80F5:119C) against an evil attacker or
+    caster. Opcode 219 ACVsCreatureType, one per evil alignment (EffectQueue::BonusAgainstCreature matches IDS 8
+    ALIGNMENT exactly; parameter 3 = 0 is GemRB's default bonus 2), which both Actor::GetDefense and the save read."""
+    return [buff(219, 3 * L * ROUND, p1=a, p2=IDS_ALIGNMENT) for a in IE_ALIGN_EVIL]
+
+
+def invisible_to_undead(L):
+    """Invisibility to Undead (24): an undead (race 9, the port's GENERAL UNDEAD) cannot see the warded creature
+    (80F5:31AB). Opcode 100 Protection:Creature with GENERAL (pair 3) UNDEAD: GemRB's object matching skips it
+    for an undead's script objects (Matching.cpp), so undead do not pick it as a target. Not ported: DS ends it
+    when the creature attacks or casts (one charge, 80F5:0008), GemRB has no such break for opcode 100."""
+    return [buff(100, 6 * ROUND, p1=GEN_UNDEAD, p2=IDS_GENERAL)]
+
+
+def shillelagh(L, itm=SHILLELAGH_ITM):
+    """Shillelagh (DS1 cond 72, DS2 SPIN 127): the caster's hand holds the 2d4 club (DS1 DI30024, DS2 DI06975)
+    while it lasts. Opcode 111 Item:CreateMagic puts it in the magic weapon slot (slottype.2da row 34) and equips
+    it; a timed one turns into Item:Remove when it ends (fx_create_magic_item, MaybeTransformTo). DS refuses with
+    a weapon in hand; GemRB's magic slot simply takes over from it until the club goes."""
+    return [dict(buff(111, (4 + L) * ROUND, p1=1), res=itm)]
+
+
 def stuck(seconds, save='spells', sb=0):
     """DS2 condition 66 Cannot Move: movement rate 0% (opcode 176), the creature still fights and casts."""
     return [cond(176, seconds, save, p1=0, p2=2, sb=sb)]
@@ -325,6 +360,105 @@ def no_attacks(seconds, save):
     """DS2 condition 65 No Attacks: as DS1's Can't Attack (Stinking Cloud), opcode 39 sleep that damage does
     not wake."""
     return [cond(39, seconds, save, p2=1)]
+
+
+# DS2's level 2-4 priest spells (task ds2-level2-4-priest-spell-effects). "exe" below is DS2 DSUN.EXE: the spell
+# handlers are ovr10's (file 0x642E0; switch at +0x140C, keyed by SPIN id - 1), the condition tests read a bitset
+# (bit = code) in the to-hit (0x8599E), armour class (0x85BA7) and initiative (0x8594B) functions.
+DS2_FLAME_BLADE_ITM, DS2_BRAMBLESTAFF_ITM, DS2_SPIRIT_HAMMER_ITM = 'DI06976', 'DI06978', 'DI06977'
+DS2_STONE_SHAPE_ITM = 'DI00608'       # RDFF 608, a great axe (exe +0x2363)
+SPLPROT_ALLY, SPLPROT_ENEMY, SPLPROT_GENERAL_EQ = 49, 51, 134
+SPLPROT_STR_GE, SPLPROT_STR_LT = 155, 156
+TARGET_PARTY = 3                      # SPL feature target: every party member
+ENTRANCED_SEX, IDS_SEX = 99, 7        # Music of the Spheres: the listener's GENDER mark; BonusAgainstCreature's ids 7
+DS2_DUST_DEVIL = 569                  # OJFF id of DS2's Dust devil
+STR_RANGE = range(4, 26)              # Strength of One: the scores it can raise a member to
+
+
+def conjured(itm, rounds):
+    """a conjured weapon in the caster's magic weapon slot for `rounds`, as Shillelagh (opcode 111)."""
+    return [dict(buff(111, rounds * ROUND, p1=1), res=itm)]
+
+
+def ds2_aid(L):
+    """Aid 128: Blessed (record condition 9) and 1d8 extra hit points (exe +0x2294) for 1 + L rounds."""
+    secs = (1 + L) * ROUND
+    return [dict(e, dur=secs) for e in bless(L)] + rolled(8, lambda k: buff(18, secs, p1=k))
+
+
+def ds2_barkskin(L):
+    """Barkskin 130: AC at worst 6 - level / 4 (exe 0x85C3A); +1 to saves (spell text)."""
+    secs = (4 + L) * ROUND
+    return [buff(0, secs, p1=6 - L // 4, p2=16)] + [buff(op, secs, p1=1) for op in range(33, 38)]
+
+
+def ds2_find_traps(L):
+    """Find Traps 134: Detect Traps for 3 turns. Opcode 150 looks once (param2 0: always finds), so one look every
+    other round, the first at once."""
+    return [buff(150, 0, timing=1)] + [buff(150, k * ROUND, timing=4) for k in range(2, 3 * TURN // ROUND, 2)]
+
+
+def ds2_music(L):
+    """Music of the Spheres 138: an Entranced creature (33) cannot pick the priest who cast it as its target (exe
+    0x5C526), 10 + L rounds, save vs spells. The listener's GENDER becomes a mark of its own (opcode 72) and the priest
+    has Protection:Creature (opcode 100) against that mark, so only the listeners that failed are barred."""
+    secs = (10 + L) * ROUND
+    return [cond(72, secs, p1=ENTRANCED_SEX, p2=5), dict(buff(100, secs, p1=ENTRANCED_SEX, p2=IDS_SEX), tgt=1)]
+
+
+def ds2_prayer_sub(ally, L):
+    return f'DSPRAY{"A" if ally else "E"}{L}'
+
+
+def ds2_prayer(L):
+    """Prayer 156: +1 to hit and saves for the priest's side, -1 for the other (exe 0x85A81, 0x83492), L rounds."""
+    return [apply_if(SPLPROT_ALLY, 0, ds2_prayer_sub(True, L)), apply_if(SPLPROT_ENEMY, 0, ds2_prayer_sub(False, L))]
+
+
+def ds2_remove_curse(L):
+    """Remove Curse 158: cursed items come off (opcode 26) and Cursed ends (spell text). The exe's handler (+0x2031)
+    restores drained Strength, which nothing in the port drains."""
+    return [buff(26, 0, timing=1)] + [dict(buff(321, 0, timing=1), res=resref(s)) for s, c in DS2_EFF.items() if c == 22]
+
+
+# Remove Paralysis 160 (exe +0x1EC0): ends Slowed, Paralyzed, Petrified, No Attacks, Cannot Move, Can't Cast and 67
+DS2_PARALYSIS = (91, 69, 70, 65, 66, 68, 67, 52)   # and 52, DS2's other 'Slowed' (Improved Slow), as the text says
+DS2_PARALYSIS_MONS = (270, 286, 287, 300, 304)     # the monster powers (MONS) that give one of them
+
+
+def ds2_remove_paralysis(L):
+    """cure hold (162) and stone to flesh (43); the rest by the spell that gave it (321)."""
+    gone = [resref(s) for s, c in DS2_EFF.items() if c in DS2_PARALYSIS]
+    gone += [mons_resref(p) for p in DS2_PARALYSIS_MONS] + [cond_res(c, True) for c in DS2_PARALYSIS if c in DS2_SCRIPT_COND]
+    return [buff(162, 0, timing=1), buff(43, 0, timing=1)] + [dict(buff(321, 0, timing=1), res=r) for r in gone]
+
+
+def ds2_strength_of_one(L):
+    """Strength of One 164: each party member gets the party's best Strength, no timer (exe +0x15D8). A member with
+    Strength v or more casts DSSOG<v> (splprot STR >= v), which gives those below v (STR < v) Strength v; v rises, so
+    the best score is the last to land."""
+    return [dict(apply_if(SPLPROT_STR_GE, v, f'DSSOG{v:02d}'), tgt=TARGET_PARTY) for v in STR_RANGE]
+
+
+DS2_RETURN_SPL = 'DSRETURN'
+
+
+def ds2_return_to_earth(L):
+    """Return to the Earth 187: an undead that fails its save vs spells is dust in 3 rounds (spell text; the exe only
+    sets condition 86, and no code that reads it was found)."""
+    return [dict(apply_if(SPLPROT_GENERAL_EQ, GEN_UNDEAD, DS2_RETURN_SPL), save='spells')]
+
+
+def ds2_subs():
+    """{resref: [effect]} of the sub-spells the DS2 priest spells cast by opcode 326."""
+    out = {DS2_RETURN_SPL: [dmg(0, 0, 10000, timing=4, delay=3 * ROUND)]}
+    for L in range(1, MAX_LEVEL + 1):
+        for ally, by in ((True, 1), (False, -1)):
+            out[ds2_prayer_sub(ally, L)] = [buff(op, L * ROUND, p1=by) for op in (54, *range(33, 38))]
+    for v in STR_RANGE:
+        out[f'DSSOG{v:02d}'] = [dict(apply_if(SPLPROT_STR_LT, v, f'DSSOS{v:02d}'), tgt=TARGET_PARTY)]
+        out[f'DSSOS{v:02d}'] = [buff(44, FIGHT, p1=v, p2=1)]
+    return out
 
 
 # DS2 SPIN id (extract/ds2/records/spells.json = RESOURCE.GFF DATA record + 1): every spell of DS2's creature sets
@@ -338,8 +472,12 @@ def no_attacks(seconds, save):
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 # The default party's cleric Terrannus's level-1 book, DS2 SPIN 116-127 (every level-1 priest spell): the USE capture
 # ds2-gog-2026-12-04/dsun_016 shows their 12 icons. CHARSAVE.GFF stores no priest book (his SPST is all 0; task
-# ds2-default-party-priest-books).
-DS2_PARTY_BOOK = set(range(116, 128))
+# ds2-default-party-priest-books). His levels 2-4 and druid Thy'rokh's levels 1-3: the USE pages ds2-gog-2026-12-12
+# dsun_023-026 and dsun_033-035 (task ds2-default-party-priest-books-higher; parties_ds2.txt holds each book).
+DS2_PARTY_BOOK = set(range(116, 128)) | {
+    128, 129, 130, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142,
+    145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165,
+    170, 174, 187, 189}
 DS2_SPELLS = {
     1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     # persons only: the Dark Sun boxed set (PDF p92) "all PC races except thri-kreen, plus the belgoi" (PHB
@@ -393,12 +531,66 @@ DS2_SPELLS = {
     # (SPELLS 71-80; 71, 75, 77, 78, 80 are added below, so written out here; selftest checks they match)
     117: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),        # enemies in the area, no save
     118: ('Cure Light Wounds', PRIEST, 1, -2, False, same(72)),
-    121: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),       # undead not told apart yet: not ported
-    123: ('Protection from Evil', PRIEST, 1, -2, True, NONE),          # DS condition: not ported
+    121: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),   # DS2 cond 54, 6 rounds
+    123: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),     # DS2 cond 75, 3 rounds a level
     124: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),     # ends Afraid (Cause Fear)
     125: ('Cause Fear', PRIEST, 1, 30, True, same(79)),                # Afraid L rounds
     126: ('Sanctuary', PRIEST, 1, -2, True, lambda L: [buff(153, (2 + L) * ROUND)]),   # 2d1+L rounds; DS2 only
-    127: ('Shillelagh', PRIEST, 1, -1, True, NONE),                    # a conjured weapon: not ported
+    127: ('Shillelagh', PRIEST, 1, -1, True, lambda L: shillelagh(L, DS2_SHILLELAGH_ITM)),   # 4 + L rounds, DI06975
+    # the default party's level 2-4 priest books (DS2_PARTY_BOOK, ds2-default-party-priest-books-higher): DS1's
+    # spell of the name where DS1 has one, else the DS2 exe's handler, the record or the spell text (ds2-level2-4-
+    # priest-spell-effects; the functions above)
+    128: ('Aid', PRIEST, 2, -2, True, ds2_aid),                        # Blessed + 1d8 HP, 1 + L rounds
+    # min(target's missing HP, caster's HP - 5) moves to the target (exe +0x21EA): Lend Health's own rule
+    129: ('Altruism', PRIEST, 2, -2, False, lambda L: PSIONICS[157][5](L)),
+    130: ('Barkskin', PRIEST, 2, -2, True, ds2_barkskin),              # AC 6 - L / 4, saves +1
+    132: ('Charm Mammal', PRIEST, 2, 200, False, lambda L: [cond(5, FIGHT)]),          # as Charm Monster
+    133: ('Dustdevil', PRIEST, 2, 90, True, lambda L: [summon_fx(DS2_DUST_DEVIL, 2 * L * ROUND)]),   # an ally
+    134: ('Find Traps', PRIEST, 2, -1, False, ds2_find_traps),         # 3 turns
+    135: ('Flame Blade', PRIEST, 2, -1, True, lambda L: conjured(DS2_FLAME_BLADE_ITM, 4 + L)),   # RDFF 6976
+    # Hesitating: initiative 4 later (exe 0x85963); GemRB: weapon speed and casting time 4 slower, L rounds
+    136: ('Hesitation', PRIEST, 2, 90, True,
+          lambda L: [cond(190, L * ROUND, p1=-4), cond(189, L * ROUND, p1=-4)]),
+    137: ('Hold Person', PRIEST, 2, 200, True, same(87)),
+    138: ('Music of the Spheres', PRIEST, 2, 150, True, ds2_music),    # Entranced: cannot target the priest
+    139: ('Resist Fire', PRIEST, 2, -2, True, lambda L: [buff(30, L * ROUND, p1=50)]),    # fire halved
+    140: ('Resist Cold', PRIEST, 2, -2, True, lambda L: [buff(28, L * ROUND, p1=50)]),    # cold halved
+    142: ('Spiritual Hammer', PRIEST, 2, -1, True, lambda L: conjured(DS2_SPIRIT_HAMMER_ITM, 3 + L)),
+    145: ('Bramblestaff', PRIEST, 3, 0, True, lambda L: conjured(DS2_BRAMBLESTAFF_ITM, 10 * L)),   # L turns
+    146: ('Create Smoke', PRIEST, 3, 120, False, lambda L: [cond(74, 4 * ROUND, 'poison')]),   # Blind 4 rounds
+    147: ('Cure Blindness', PRIEST, 3, -2, False, same(95)),
+    148: ('Cause Blindness', PRIEST, 3, -2, False, same(96)),
+    149: ('Cure Disease', PRIEST, 3, -2, False, same(97)),
+    150: ('Cause Disease', PRIEST, 3, -2, False, same(98)),
+    # AC at worst 5 - (level - 5) / 3 (exe 0x85BE6), 5 rounds a level; worn armour that is better counts instead
+    153: ('Magic Vestment', PRIEST, 3, -1, True,
+          lambda L: [buff(0, 5 * L * ROUND, p1=5 - max(0, L - 5) // 3, p2=16)]),
+    # Protected vs Life Drain: one charge (exe 0x84DD2 spends it); GemRB's immunity to level drain (216) has no
+    # charges, so an hour, as the port's other one-charge conditions
+    154: ('Negative Plane Protection', PRIEST, 3, -2, False, lambda L: [buff(101, HOUR, p2=216)]),
+    # Lowered Movement, no save, no timer; the exe's value is not traced: a tenth of the speed (2e PHB: movement
+    # rate 1 through the thicket), on those in the area when it is cast
+    155: ('Plant Growth', PRIEST, 3, 160, False, lambda L: [cond(176, FIGHT, None, p1=10, p2=2)]),
+    156: ('Prayer', PRIEST, 3, 20, True, ds2_prayer),                  # +1 the priest's side, -1 the other
+    157: ('Protection from Fire', PRIEST, 3, -2, True, lambda L: [buff(30, L * TURN, p1=50)]),   # as Resist Fire
+    158: ('Remove Curse', PRIEST, 3, -2, False, ds2_remove_curse),
+    160: ('Remove Paralysis', PRIEST, 3, 0, False, ds2_remove_paralysis),   # allies in the area
+    # spell text: save or 1d10 and Blind 1d6 rounds (the record has no dice); its cone is 1/16 cell: one target
+    161: ('Sand Spray', PRIEST, 3, -2, False,
+          lambda L: [dmg(1, 10, save='spells', half=False), cond(74, 3 * ROUND)]),
+    # movement 2/3 (exe +0x1658) for 3d4 + L turns, 2d4 (spell text) once; save negates
+    162: ('Spike Growth', PRIEST, 3, 720, True,
+          lambda L: [dmg(2, 4, kind='slashing', save='spells', half=False), cond(176, (7 + L) * TURN, p1=67, p2=2)]),
+    163: ('Stone Shape', PRIEST, 3, -2, False,                         # a great axe for the pack, to keep
+          lambda L: [dict(buff(122, 0, p1=1, timing=1), res=DS2_STONE_SHAPE_ITM)]),
+    164: ('Strength of One', PRIEST, 3, 120, False, ds2_strength_of_one),   # the party's best Strength
+    165: ('Summon Insects', PRIEST, 3, 90, True,                       # record: 4d1, Can't Cast L rounds, save
+          lambda L: [dmg(4, 1, save='spells', half=False), cond(38, L * ROUND)]),
+    170: ('Condense', PRIEST, 4, 200, False, lambda L: [dmg(3, 6, kind='crushing')]),   # 3d6, no save
+    # a field for 12 + L rounds (exe template 33); spell text: enemies cannot see, so Blind while in it. That it
+    # stops missiles is not ported
+    174: ('Dust Cloud', PRIEST, 4, 180, True, lambda L: [cond(74, MIN_ROUND, None)]),
+    187: ('Return to Earth', PRIEST, 4, 0, True, ds2_return_to_earth),      # undead, save or dust in 3 rounds
     131: ('Channel Stench', PRIEST, 2, 0, False, lambda L: no_attacks(MIN_ROUND, 'poison')),   # cone
     141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
     143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
@@ -429,7 +621,11 @@ DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 4
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52,
            # the party book: Cursed, Invisible to Undead, Protected vs Evil (121 and 123 not ported), Afraid removed
            # (-35) and set, Sanctuary
-           117: 22, 121: 54, 123: 75, 124: -35, 125: 35, 126: 87}
+           117: 22, 121: 54, 123: 75, 124: -35, 125: 35, 126: 87,
+           # the level 2-4 party books (ported or not, as 121 and 123)
+           128: 9, 130: 6, 132: 20, 134: 26, 136: 112, 137: 69, 138: 33, 139: 77, 140: 73, 146: 10, 147: -10,
+           148: 10, 149: -27, 150: 27, 153: 104, 154: 79, 155: 83, 156: 72, 157: 77, 161: 10, 162: 83, 164: 99,
+           165: 68, 187: 86}
 DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
 
 
@@ -497,27 +693,37 @@ def cond_spls():
 # PHB p307: "creatures" in a 40-ft cube, any side; ds2-haste-any-side, user decision 2026-12-11: the books' target
 # rules). The book's 1 creature/level cap, closest to the centre first, is not ported (GemRB's area projectiles
 # have no count).
-DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B', 80), 106: ('B', 120),
+DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 106: ('B', 120),
             181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40),
             8: ('B', 40), 17: ('B', 80), 25: ('B', 80), 120: ('B', 160), 141: ('B', 60), 151: ('B', 120),
             229: ('B', 480), 230: ('B', 120), 231: ('B', 120), 91: ('C', 40), 131: ('C', 40),
             30: ('O', 160), 116: ('A', 200), 117: ('E', 200),
-            70: ('C', 40), 101: ('W', (1, 160)), 209: ('W', 240), 223: ('W', (10, 80))}
-# DS2 walls (catalogue target 2, task ds2-spell-walls): a box centred on the point, across the caster's facing
-# (DS1's wall templates turn the line a quarter, +6 = 4), one DS cell thick (a field is a row of one-cell map
-# objects, 7D80:05C7) and as long as the record's area (the size is a (base, per level) pair). DS2's own wall
-# template is not traced; DS1's AI casts its walls with both points on one cell (8BEB:092D), the port uses the area.
-WALL_THICKNESS = 16   # sixteenths
+            70: ('C', 40), 101: ('W', (1, 160)), 209: ('B', 120), 223: ('W', (10, 80)), 94: ('W', 160),
+            # the level 2-4 priest spells (exe templates 68, 69, 71, 72, 32, 74, 33; 160 and 187 have none). Plant
+            # Growth's square is 160 a level between the two points the player picks, a screen at level 7: the port
+            # casts at one point, so one level's worth, aimed clear of the party
+            136: ('B', 20), 138: ('E', 40), 146: ('B', 120), 155: ('B', 80), 156: ('O', 240), 160: ('A', 80),
+            162: ('W', (0, 40)), 174: ('E', 120), 187: ('E', (0, 120))}
+# DS2 walls, chain and cloud (tasks ds2-spell-walls, ds2-area-template-trace): DS2.EXE's own area templates
+# (DS2_AOE_TABLE, ds2_template_shape). 'W' is a box centred on the point, the size its extent across the caster's
+# facing, DS2_WALL_THICKNESS its extent along it. A wall (target 2: Prismatic Wall 101, Firestorm 223) is as long
+# as its two points are apart (DS2.EXE file 0x922e8, as DS1's 8BEB:092D) and as thick as its template's fixed
+# length (60, 100); the port casts at one point, so the record's area stands in for the distance. Blade Barrier
+# 209 (target 2, template 82) is a circle as wide as the points are apart: radius 240 / 2. Incendiary Cloud 94
+# (target 1, template 52: width 1, length 2, a quarter turn) is a box 2 x 80 across the facing, 80 along it.
+# Chain Lightning 70 (template 45) is Cone of Cold's cone (5, 2).
+DS2_WALL_THICKNESS = {101: 60, 223: 100, 94: 80, 162: 40}   # sixteenths, along the caster's facing
 TICKS_PER_ROUND = 15 * ROUND   # GemRB game time: 15 ticks a second
 # DS2 areas that stay (DS1's fields re-give their effect each round to those in them): SPIN id: rounds at level L
 # (dice averaged). GemRB: a burst explodes again every round (Delay, explosion count), a wall re-hits each of
 # those in it once a round (Delay = TICKS_PER_ROUND, HasBeenHitRecently) for Delay * count ticks.
-DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L}
+DS2_LASTING = {94: lambda L: 7, 101: lambda L: 10 * L, 209: lambda L: 3 * L, 174: lambda L: 12 + L}
 # DS2 spells aimed at the caster alone (DS target 7)
-DS2_SELF = {13, 14, 43, 74, 127}
+DS2_SELF = {13, 14, 43, 74, 127, 133, 134, 135, 142, 145, 153, 163, 164}   # and a summons, by the caster
+DS2_SELF_AREA = {187}   # range 0: an area around the caster
 # the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
 DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
-                       64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120}
+                       64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120, 146: 120, 160: 120}
 DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power records (opends extract-catalogue)
 
 
@@ -610,13 +816,14 @@ SPELLS.update({
     8: ('Grease', WIZARD, 1, 120, False, DS2_SPELLS[8][5]),                          # cannot move a round
     10: ('Shield', WIZARD, 1, -1, True, lambda L: [buff(0, 5 * L * ROUND, p1=4, p2=16)]),   # AC 4, 5 rounds a level
     70: ('Bless', PRIEST, 1, 180, False, bless),                                      # allies in the area
-    71: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),       # Bless reversed, no save
+    # Curse: DS1 Cursed (12) is -1 to hit only (80F5:3849); 80F5:119C gives it no save penalty, unlike DS2's
+    71: ('Curse', PRIEST, 1, 180, False, lambda L: [cond(54, 6 * ROUND, None, p1=-1)]),   # no save
     74: ('Entangle', PRIEST, 1, 200, False, DS2_SPELLS[120][5]),                      # cannot move a round
-    75: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),   # undead are not told apart yet: not ported
-    76: ('Magical Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4)]),
-    77: ('Protection from Evil', PRIEST, 1, -2, True, NONE),      # DS condition 38: not ported
-    78: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),   # ends panic (Cause Fear)
-    80: ('Shillelagh', PRIEST, 1, -1, True, NONE),                # a conjured weapon: not ported
+    75: ('Invisibility to Undead', PRIEST, 1, -2, False, invisible_to_undead),        # 6 rounds (catalogue)
+    76: ('Magical Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),   # element bludgeoning
+    77: ('Protection from Evil', PRIEST, 1, -2, True, protection_from_evil),          # 3 rounds a level
+    78: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),   # Brave cancels Afraid
+    80: ('Shillelagh', PRIEST, 1, -1, True, shillelagh),                              # 4 rounds + 1 a level
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
              8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
@@ -670,10 +877,11 @@ def psi_subs():
 # .okf/gameplay/psionics.md "Port effects"); Extra Hit Points (69) last 600 rounds as Aid's (80F5:3142).
 PSIONICS.update({
     # Animal Affinity (61) / Body Weaponry (62): the natural attack's damage at least 1d10 / 2d4
-    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2. A fist item
-    # by opcode 143 does not hold: every GemRB.SetPlayerStat (DSPsionics.py's pool writes) puts FIST back
-    # (psionics.md "Port effects", scenario psionics_fist_slot_reset)
-    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=4)]),
+    # (Battle.Attacks.cs). The SPL only marks its user (opcode 282, SCRIPTINGSTATE23 = the fistweap.2da row); while
+    # it is up, DSPsionics.py sets the FistStat stat (gemrb.ini), so SetupFist itself picks the fist item with
+    # those dice (pregens.write_fists). A fist item by opcode 143 does not hold (psionics.md "Port effects",
+    # scenarios psionics_natural_attack_dice, psionics_fist_slot_reset)
+    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(282, HOUR, p1=1, p2=22)]),
     # Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each
     146: ('Energy Containment', INNATE, 1, -1, False,
           lambda L: [buff(op, HOUR, p1=100) for op in (28, 29, 30, 31)]),
@@ -690,7 +898,7 @@ PSIONICS.update({
     # Adrenalin Control (66): Strength + 1d6 (opcode 44 is not diced: rolled)
     149: ('Adrenalin Control', INNATE, 1, -1, False, lambda L: rolled(6, lambda k: buff(44, HOUR, p1=k))),
     150: ('Biofeedback', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=1)]),            # AC -1
-    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=3)]),
+    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(282, HOUR, p1=2, p2=22)]),
     152: ('Cell Adjustment', INNATE, 1, -2, False,     # heal 2, ends Diseased
           lambda L: [hp(0, 0, 2), *cure_disease()]),
     153: ('Displacement', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=2)]),           # AC -2
@@ -887,15 +1095,17 @@ def pro_name(shape, size, sid=None, level=1):
 
 
 def pro_key(sid, level, game='ds1'):
-    """(name, shape, DS area, rounds) of the area projectile spell `sid` casts at caster level `level`."""
+    """(name, shape, DS area, rounds, thickness) of the area projectile spell `sid` casts at caster level
+    `level`; thickness (sixteenths along the caster's facing) is a wall's, else 0."""
     shape = GAMES[game][1][sid][0]
     size, rounds = area_size(sid, level, game), lasting_rounds(sid, level, game)
     own = shape == 'W' or rounds
-    return pro_name(shape, size, sid if own else None, level if own else 1), shape, size, rounds
+    thick = DS2_WALL_THICKNESS[sid] if shape == 'W' else 0
+    return pro_name(shape, size, sid if own else None, level if own else 1), shape, size, rounds, thick
 
 
 def projectiles(game='ds1'):
-    """[(name, shape, DS area, rounds)] in projectl.ids order (value = position + 1); DS2's include its monster
+    """[(name, shape, DS area, rounds, thickness)] in projectl.ids order (value: pro_value); DS2's include its monster
     powers' (MONS_AREA)."""
     out = []
     for g in [game] + (['mons'] if game == 'ds2' else []):
@@ -908,6 +1118,11 @@ def projectiles(game='ds1'):
     return out
 
 
+def pro_value(i):
+    """the projectl.ids value of projectiles()[i]: from 1 up, past MELEE_PRO."""
+    return i + 1 + (i + 1 >= MELEE_PRO)
+
+
 def weapon_pro():
     """PRO V1.0 single-target missile for WEAPON_PRO: type 2, speed 20, no BAM; 0x300 bytes like pro(), since
     GemRB's PROImporter seeks to 0x1AC (a 0x100 file logs "Invalid seek position 428")."""
@@ -917,8 +1132,9 @@ def weapon_pro():
     return bytes(b)
 
 
-def pro(shape, size, rounds=0):
-    """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
+def pro(shape, size, rounds=0, thick=0):
+    """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout); `thick`: a wall's DS extent along the
+    caster's facing."""
     b = bytearray(0x300)
     b[0:8] = b'PRO V1.0'
     ext = PEF_WALL if shape in 'LW' else 0
@@ -933,9 +1149,8 @@ def pro(shape, size, rounds=0):
     struct.pack_into('<I', b, 0x200, aflags)
     width = explosion_radius(shape, size)
     # a wall (Projectile::SetupWall): trigger radius = its extent along the caster's facing, explosion radius =
-    # across it. A line is long along the facing, a DS2 wall long across it and one cell thick.
-    trigger = (width * LINE_LENGTH if shape == 'L' else WALL_THICKNESS * PX_PER_SIXTEENTH if shape == 'W'
-               else 0)
+    # across it. A line is long along the facing, a DS2 wall long across it and its template's thickness along.
+    trigger = (width * LINE_LENGTH if shape == 'L' else thick * PX_PER_SIXTEENTH if shape == 'W' else 0)
     struct.pack_into('<HH', b, 0x204, trigger, width)
     # a wall lasts Delay * explosion count ticks and re-hits a target after Delay (HasBeenHitRecently): count 0
     # ends it after one pass, so each target is hit once; a burst explodes count times, Delay ticks apart.
@@ -955,7 +1170,7 @@ def projectile_value(sid, level, game='ds1', build=None):
     if sid not in GAMES[game][1]:
         return 1
     names = [p[0] for p in projectiles(build or ('ds1' if game == 'psi' else game))]
-    return names.index(pro_key(sid, level, game)[0]) + 2
+    return pro_value(names.index(pro_key(sid, level, game)[0])) + 1
 
 
 def resref(sid):
@@ -1009,7 +1224,7 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
         own = psi_defence_fx(sid) if game == 'psi' and sid in PSI_ATTACK else effects(lv)
         fx = [feature(e, level) for e in hit_effects(sid, build) + own]
         ext = bytearray(0x28)
-        if game == 'mons' and sid in MONS_SELF:
+        if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
         elif sid in area:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
@@ -1054,10 +1269,10 @@ def write(ovr, strref, game='ds1'):
         open(os.path.join(ovr, resref(sid) + '.SPL'), 'wb').write(
             spl(sid, strref(table[sid][0]), strref(describe(sid, game)), game))
     rows = ['IDS V1.0']
-    for i, (name, shape, size, rounds) in enumerate(projectiles(game), 1):
-        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds))
-        rows.append(f'{i} {name}')
-    assert len(rows) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
+    for i, (name, shape, size, rounds, thick) in enumerate(projectiles(game)):
+        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds, thick))
+        rows.append(f'{pro_value(i)} {name}')
+    assert pro_value(len(rows)) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
     rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
     open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
@@ -1074,7 +1289,7 @@ def write(ovr, strref, game='ds1'):
         for name, fx in raise_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(strref(SPELLS[136][0]), fx, SPELLS[136][2]))
     elif game == 'ds2':
-        for name, fx in cond_spls().items():
+        for name, fx in {**cond_spls(), **ds2_subs()}.items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     for name, fx in psi_subs().items():
@@ -1213,6 +1428,57 @@ def ds2_duration(resource, sid, level):
     return min(total, 32767)
 
 
+# DS2 DSUN.EXE's area templates (task ds2-area-template-trace): 18-byte rows at file 0x47110 (segment-table entry
+# 0x3d0 = segment 0x41F1), indexed by the power record's signed byte +0x17 (-1 none). The area size routine (file
+# 0x92115, DS1's 8BEB:086F) is record area (+9 word) + per level (+0xB) * level, doubled for a circle, 8 for
+# targets 3, 4, 5, 7, 8; the area routine (file 0x921c3, DS1's 8BEB:092D) takes, for target 2, the distance
+# between the two points it is given instead (file 0x922e8: centre their midpoint, direction one to the other).
+# Row layout as DS1's (yuan-ti dsun-exe-reference "Areas"): +0 word the spell record index, +2 kind, +5 bits 2-3
+# shape (0 line, 1 circle, 2 cone), +6 high nibble a turn in sixteenths, +7 / +8 signed width / length factors,
+# +0xA..+0xC a field's time.
+DS2_AOE_TABLE, DS2_AOE_ROW = 0x47110, 18
+
+
+def ds2_template(exe, resource, sid):
+    """DS2 spell `sid`'s power record target, area (base, per level) and area template row fields
+    {index, rec, kind, shape, turn, w, l, dice, sides, per_level, unit}, or None without a template."""
+    rec = resource[DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1):][:DS2_POWER_SIZE]
+    area, per, target, index = struct.unpack_from('<HBB', rec, 9) + struct.unpack_from('<b', rec, 0x17)
+    if index < 0:
+        return None
+    row = exe[DS2_AOE_TABLE + DS2_AOE_ROW * index:][:DS2_AOE_ROW]
+    r, kind = struct.unpack_from('<hB', row, 0)
+    w, l = struct.unpack_from('<bb', row, 7)
+    unit, = struct.unpack_from('<h', row, 0xC)
+    return dict(target=target, area=(area, per), index=index, rec=r, kind=kind, shape=(row[5] >> 2) & 3,
+                turn=row[6] >> 4, w=w, l=l, dice=row[0xA] >> 2, sides=row[0xB] & 15, per_level=row[0xB] >> 4,
+                unit=unit)
+
+
+def ds2_template_shape(t, level):
+    """the port's (shape, size, thickness) for DS2 template fields `t` (ds2_template) at caster level `level`.
+    A wall's two points are taken as its record area apart (the port casts at one point). Circle: 'B' of radius
+    size / 2 (a wall's size is the distance; else doubled, so the area); cone: 'C' of the area; a line not turned
+    from the line of fire: 'L', its width across and length along the facing; else 'W', its extent across and
+    along it (a target-2 line runs from one point to the other, across the facing, before its turn)."""
+    s = t['area'][0] + t['area'][1] * level
+    if t['shape'] == 1:
+        return 'B', s // 2 if t['target'] == 2 else s, 0
+    if t['shape'] == 2:
+        return 'C', s, 0
+    w, l = t['w'], t['l']
+    width, length = (s, l * s // w if l > 0 else -l) if w > 0 else (-w, s)
+    across_turned = (t['turn'] % 8 == 4) != (t['target'] == 2)   # the box's length runs across the facing
+    if not across_turned and t['target'] != 2:
+        return 'L', width, length   # the port's 'L' is LINE_LENGTH widths long; a 2:2 template is a square
+    return ('W', length, width) if across_turned else ('W', width, length)
+
+
+def ds2_template_rounds(t, level):
+    """rounds a DS2 template's field stays (dice averaged; its time is in seconds, 60 a round)."""
+    return (t['dice'] * (t['sides'] + 1) // 2 + t['per_level'] * level) * t['unit'] // 60
+
+
 PERMANENT = -9999
 # DS2 DSUN.EXE code read by task ds2-spell-durations-exe (file offset: bytes)
 DS2_EXE_SITES = {
@@ -1220,6 +1486,17 @@ DS2_EXE_SITES = {
     0x7E2F0 + 0x17B6: '66817e0ef1d8ffff',      # ovr24+0x17B6 add condition: -9999 sets no timer, < 0 charges
     0x5B5B0: '662683065b033c9a34030001',  # ovr4+0xC90 combat round: clock += 60, then the timer poll
     0x5D1DC: '6a26ff3606429a20000806',         # Fire Shield: target has condition 38 -> hit the attacker
+    0x66577: '666801000800',                      # Aid: 1d8 extra hit points
+    0x664d7: '268b0705fbff',                      # Altruism: the caster keeps 5 HP
+    0x66671: 'c746d6411b',                        # Spiritual Hammer: RDFF 6977
+    0x66643: '66680f27feff57666801006002',        # Stone Shape: RDFF 608
+    0x661a0: '6a5b',                              # Remove Paralysis: 91 Slowed first
+    0x85c40: '6a06',                              # Barkskin: level of condition 6
+    0x85c4d: 'bb0400',                            # Barkskin: / 4
+    0x85c0f: 'b80500',                            # Magical Vestments: 5 - ...
+    0x5c526: '6a21',                              # Entranced: the AI skips its caster
+    0x85963: 'f646fe01740383ee04',                # Hesitating: initiative - 4
+    0x85a81: 'f646e50174756a48',                  # Prayer: to hit
 }
 
 
@@ -1277,7 +1554,7 @@ def selftest_ds2():
             bad.append(f'ds2 {sid} {name}: level {lv} vs catalogue {cat[sid][0]}')
         m = re.fullmatch(r'(\d+)d(\d+)', cat[sid][1])     # fixed dice: the first damage feature rolls them
         fx = [f for f in heads[0][2] if f['op'] == 12]
-        if m and fx and (fx[0]['n'], fx[0]['sides']) != (int(m[1]), int(m[2])):
+        if m and int(m[1]) and fx and (fx[0]['n'], fx[0]['sides']) != (int(m[1]), int(m[2])):
             bad.append(f'ds2 {sid} {name}: dice {fx[0]["n"]}d{fx[0]["sides"]} vs catalogue {cat[sid][1]}')
     try:
         import creature_spells
@@ -1303,13 +1580,36 @@ def selftest_ds2():
     ch = [(e['op'], e['p1']) for h in parse(spl(3, 1, 2, 'ds2'))[2] for e in h[2] if e['op'] == 5]
     if not ch or set(ch) != {(5, GEN_HUMANOID)}:
         bad.append(f'ds2 Charm Person 3: charm effects {ch}, want opcode 5 param1 {GEN_HUMANOID} only')
-    # the party book's DS1 namesakes (ds2-default-party-priest-books): the same effects at every level
-    for d2, d1 in ((117, 71), (118, 72), (121, 75), (123, 77), (124, 78), (125, 79), (127, 80)):
+    # the party book's DS1 namesakes (ds2-default-party-priest-books, ds2-level1-priest-spell-effects): the same
+    # effects at every level. Curse 117 stays DS2 Cursed 22 (to hit + saves) unlike DS1's to-hit-only Cursed 12;
+    # Shillelagh 127 uses DS2's DI06975 instead of DS1's DI30024 (checked below).
+    for d2, d1 in ((118, 72), (121, 75), (123, 77), (124, 78), (125, 79)):
         if [DS2_SPELLS[d2][5](L) for L in range(1, 10)] != [SPELLS[d1][5](L) for L in range(1, 10)]:
             bad.append(f'ds2 {d2} {DS2_SPELLS[d2][0]}: effects differ from DS1 {d1}')
+    sh2 = parse(spl(127, 1, 2, 'ds2'))[2]
+    if len(sh2) != MAX_LEVEL or not all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
+                                        [(111, DS2_SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh2, 1)):
+        bad.append(f'ds2 Shillelagh 127: want opcode 111 {DS2_SHILLELAGH_ITM} for 4+L rounds')
+    # the level 2-4 priest spells (ds2-level2-4-priest-spell-effects): none but Wall of Fog 12 is a stub, and every
+    # sub-spell they cast is written
+    stubs = [sid for sid, r in DS2_SPELLS.items() if not r[5](5)]
+    if stubs != [12]:
+        bad.append(f'ds2 spells with no effect: {stubs}')
+    subs = {**cond_spls(), **ds2_subs(), **psi_subs()}
+    for sid in DS2_PARTY_BOOK:
+        for L in (1, 9):
+            lost = {e['res'] for e in DS2_SPELLS[sid][5](L) if e['op'] == 326} - set(subs)
+            if lost:
+                bad.append(f'ds2 {sid}: casts unwritten {sorted(lost)}')
+    ac = [(DS2_SPELLS[130][5](L)[0]['p1'], DS2_SPELLS[153][5](L)[0]['p1']) for L in (1, 4, 7, 8)]
+    if ac != [(6, 5), (5, 5), (5, 5), (4, 4)]:
+        bad.append(f'ds2 Barkskin and Magic Vestment AC {ac}')
     if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
+    used = {h[4] for g in ('ds2', 'mons') for sid in GAMES[g][0] for h in parse(spl(sid, 1, 2, g, 'ds2'))[2]}
+    if MELEE_PRO + 1 in used or [pro_value(i) for i in (0, 76, 77)] != [1, 77, 79]:
+        bad.append('a spell uses projectl.ids 78, the melee projectile')
     if 'DSPB160' not in names or len(set(names)) != len(names) or any(len(n) > 8 for n in names):
         bad.append(f'ds2 projectiles {names}')
     if 'DSPA200' not in names or struct.unpack_from('<I', pro('A', 200), 0x200)[0] != PAF_ALLIES:
@@ -1324,33 +1624,62 @@ def selftest_ds2():
 def selftest_ds2_walls(cat):
     """the walls, chain and cloud (task ds2-spell-walls): shape, size and rounds against the catalogue, and
     the PROs GemRB reads."""
+    import math
     import re
+    import paths
+    from gff import game_file
     bad = []
+    try:
+        exe = open(game_file(paths.DS2_DATA, 'DSUN.EXE'), 'rb').read()
+        resource = open(game_file(paths.DS2_DATA, 'RESOURCE.GFF'), 'rb').read()
+    except OSError:
+        exe = None                                          # no DS2 install: the template check needs DS2.EXE
     for sid in (70, 94, 101, 209, 223):
-        shape, size = DS2_AREA[sid]
-        m = re.fullmatch(r'(\d+)(?:\+(\d+)/lvl)?', cat[sid][3])
-        want = (int(m[1]), int(m[2] or 0))
-        got = size if isinstance(size, tuple) else (0, size) if shape == 'C' else (size, 0)
-        if got != want or {'2': 'W', '6': 'C', '1': 'B'}[cat[sid][4]] != shape:
-            bad.append(f'ds2 {sid}: area {shape} {size} vs catalogue {cat[sid][3]} target {cat[sid][4]}')
+        shape = DS2_AREA[sid][0]
+        if exe is not None:
+            t = ds2_template(exe, resource, sid)
+            if t is None or t['rec'] != sid - 1:
+                bad.append(f'ds2 {sid}: DS2.EXE template {t} is not its own')
+                continue
+            if shape == 'C' and round(2 * math.degrees(math.atan2(t['w'], 2 * t['l']))) != CONE_WIDTH:
+                bad.append(f'ds2 {sid}: DS2.EXE cone {t["w"]}, {t["l"]} is not {CONE_WIDTH} degrees')
+            for L in range(1, MAX_LEVEL + 1):
+                got = (shape, area_size(sid, L, 'ds2'), DS2_WALL_THICKNESS.get(sid, 0) if shape == 'W' else 0)
+                if ds2_template_shape(t, L) != got:
+                    bad.append(f'ds2 {sid} level {L}: {got} vs DS2.EXE template {t["index"]} '
+                               f'{ds2_template_shape(t, L)}')
+                    break
+                field = ds2_template_rounds(t, L) if t['kind'] & 15 != 1 else 0   # a burst leaves no field
+                if (field if field > 1 else 0) != lasting_rounds(sid, L, 'ds2'):   # 1 round: one pass
+                    bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs DS2.EXE {field}')
+                    break
         d = re.fullmatch(r'(\d+)d(\d+)(?:\+(\d+)/lvl)? (rounds|turns)', cat[sid][5])
         for L in range(1, MAX_LEVEL + 1):
             rounds = (int(d[1]) * (int(d[2]) + 1) // 2 + int(d[3] or 0) * L) * (10 if d[4] == 'turns' else 1)
             if lasting_rounds(sid, L, 'ds2') != rounds:
                 bad.append(f'ds2 {sid} level {L}: {lasting_rounds(sid, L, "ds2")} rounds vs {cat[sid][5]}')
                 break
+    # the level 2-4 priest spells: size and thickness only (their sides are the spell text's); Dust Cloud's rounds
+    for sid in (146, 156, 162, 174) if exe is not None else ():
+        t = ds2_template(exe, resource, sid)
+        for L in range(1, MAX_LEVEL + 1):
+            got = (area_size(sid, L, 'ds2'), DS2_WALL_THICKNESS.get(sid, 0))
+            if t['rec'] != sid - 1 or ds2_template_shape(t, L)[1:] != got:
+                bad.append(f'ds2 {sid} level {L}: area {got} vs DS2.EXE {ds2_template_shape(t, L)}')
+        if sid == 174 and ds2_template_rounds(t, 5) != lasting_rounds(sid, 5, 'ds2'):
+            bad.append(f'ds2 Dust Cloud: {lasting_rounds(sid, 5, "ds2")} rounds vs {ds2_template_rounds(t, 5)}')
     def fields(sid, L):
         _, _, heads = parse(spl(sid, 1, 2, 'ds2'))
         h = heads[L - 1] if len(heads) > 1 else heads[0]
-        name, shape, size, rounds = projectiles('ds2')[h[4] - 2]
-        b = pro(shape, size, rounds)
+        name, shape, size, rounds, thick = {pro_value(i) + 1: p for i, p in enumerate(projectiles('ds2'))}[h[4]]
+        b = pro(shape, size, rounds, thick)
         return (name, h[3], struct.unpack_from('<I', b, 0x2c)[0], *struct.unpack_from('<HH', b, 0x204), *struct.unpack_from('<H', b, 0x210),
                 b[0x216], struct.unpack_from('<H', b, 0x224)[0])
     # name, target type, ext flags, trigger (along the facing), explosion radius (across), Delay, count, cone
-    want = {(101, 3): ('DSPW1013', 4, PEF_WALL, 48, 1443, 90, 30, 0),     # 481 sixteenths, 3 turns
-            (209, 2): ('DSPW2092', 4, PEF_WALL, 48, 720, 90, 6, 0),       # 240, 6 rounds
-            (223, 4): ('DSPW2234', 4, PEF_WALL, 48, 990, WALL_DELAY, 0, 0),   # 330, one pass
-            (94, 1): ('DSPB0941', 4, 0, 0, 240, 90, 7, 0),                # a circle of 80 for 7 rounds
+    want = {(101, 3): ('DSPW1013', 4, PEF_WALL, 180, 1443, 90, 30, 0),    # 481 x 60 sixteenths, 3 turns
+            (209, 2): ('DSPB2092', 4, 0, 0, 360, 90, 6, 0),               # a circle of 120, 6 rounds
+            (223, 4): ('DSPW2234', 4, PEF_WALL, 300, 990, WALL_DELAY, 0, 0),  # 330 x 100, one pass
+            (94, 1): ('DSPW0941', 4, PEF_WALL, 240, 480, 90, 7, 0),       # 160 x 80 for 7 rounds
             (70, 5): ('DSPC200', 4, 0, 0, 300, 0, 1, CONE_WIDTH)}         # Cone of Cold's at level 5
     for (sid, L), w in want.items():
         if fields(sid, L) != w:
@@ -1445,7 +1774,7 @@ def selftest():
           heads[0][3] == 5 and [(e['op'], e['p1'], e['p2']) for e in heads[0][2]] == [(282, 1, 4)])
     # DS2 monster powers (ds2-monster-attack-powers)
     kind, _l, heads = parse(spl(291, 1, 2, 'mons', 'ds2'))
-    names = [p[0] for p in projectiles('ds2')]
+    names = {pro_value(i) - 1: p[0] for i, p in enumerate(projectiles('ds2'))}
     check('Fire Drake breath: innate, 4d10 fire, save vs breath for half, a burst of 200 in DS2 projectl.ids',
           kind == INNATE and [(e['op'], e['n'], e['sides'], e['p2'], e['save'], e['half']) for e in heads[0][2]]
           == [(12, 4, 10, DMG['fire'], SAVE['breath'], 1)] and names[heads[0][4] - 2] == 'DSPB200')
@@ -1482,6 +1811,20 @@ def selftest():
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
+    pe = parse(spl(77, 1, 3))[2]
+    check('Protection from Evil: opcode 219 vs alignment LE NE CE (IDS 8), 3 rounds a level, no save',
+          len(pe) == MAX_LEVEL and all([(e['op'], e['p1'], e['p2'], e['dur'], e['save']) for e in h[2]] ==
+                                       [(219, a, 8, 18 * lv, 0) for a in (0x13, 0x23, 0x33)]
+                                       for lv, h in enumerate(pe, 1)))
+    iu = parse(spl(75, 1, 3))[2]
+    check('Invisibility to Undead: opcode 100 Protection:Creature GENERAL (3) UNDEAD (4), 6 rounds',
+          [(e['op'], e['p1'], e['p2'], e['dur']) for h in iu for e in h[2]] == [(100, 4, 3, 36)])
+    sh = parse(spl(80, 1, 3))[2]
+    check('Shillelagh: opcode 111 puts the club DI30024 in the hand for 4 rounds + 1 a level',
+          len(sh) == MAX_LEVEL and all([(e['op'], e['res'], e['dur']) for e in h[2]] ==
+                                       [(111, SHILLELAGH_ITM, 6 * (4 + lv))] for lv, h in enumerate(sh, 1)))
+    cu = parse(spl(71, 1, 3))[2][0][2]
+    check('DS1 Curse: -1 to hit only (opcode 54), no save penalty', [(e['op'], e['p1']) for e in cu] == [(54, -1)])
     hu = [e for e in parse(spl(32, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
     check('Hold Undead: opcode 185 (undead are immune to 175) matching GENERAL UNDEAD, save vs spells',
           [(e['op'], e['p1'], e['p2'], e['save']) for e in hu] == [(HOLD_UNDEAD_OP, 4, 3, 1)])

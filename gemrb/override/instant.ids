@@ -16,3 +16,8 @@
 61 StartTimer(I:ID*,I:Time*)
 115 SetGlobalTimer(S:Name*,S:Area*,I:Time*gtimes)
 403 SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*,I:Plus*)
+247 SetToken(S:Token*,I:STRREF*)
+335 SetTokenGlobal(S:GLOBAL*,S:Area*,S:Token*)
+414 ApplySpell(S:RES*,O:Target*)
+288 SetName(I:STRREF*)
+415 SetRegularNameStrRef(O:Object*,I:STRREF*)

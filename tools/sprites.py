@@ -202,10 +202,19 @@ PC_FIGURES = 14                 # animation IDs rules.PC_ANIM_BASE + figure (rul
 # at 0x348:0x25d..0x262, which match RESOURCE.GFF RDAT <region id> bytes 0-5: two (first, count, delay*10)
 # records, count 0 = slot stopped (region_cycles; region 07: 224-231 and 232-239, delay 2). GemRB BAMs have
 # no palette cycling, so the pixels of a range get one frame per ramp step, played at GemRB's 15 fps
-# (cycle_steps). DS2 arms no cycle (no static StartCycle call): no frames there.
+# (cycle_steps). DS2 (same StartCycle, file 0x2cee7) arms its own ranges: DS2_BOOT_CYCLES (file 0x69cf5, slots
+# 0-4, all delay 1; no 240-248 fire cycle) and one slot-5 range per region from the switch at file 0x68bee (keys
+# at cs:0x553, segment base file 0x68850; DS2_REGION_CYCLES): every other region calls StopCycle(5).
 TICK_HZ, ANIM_FPS = 18.2, 15
 BOOT_CYCLES = ((1, 5, 2), (6, 5, 2), (11, 5, 1), (240, 9, 2))
 FIRE_FIRST, FIRE_COUNT, FIRE_DELAY = 240, 9, 2
+DS2_BOOT_CYCLES = ((1, 5, 1), (6, 5, 1), (11, 5, 1), (16, 8, 1), (24, 8, 1))
+DS2_REGION_CYCLES = {55: (48, 5, 2), 58: (56, 8, 2), 60: (32, 5, 2), 61: (40, 8, 2), 62: (40, 8, 2), 63: (40, 8, 2)}
+
+
+def ds2_cycles(rid: int) -> list:
+    """The (first, count, delay) ranges a DS2 region runs: the boot slots 0-4 and its slot-5 range, if any."""
+    return list(DS2_BOOT_CYCLES) + ([DS2_REGION_CYCLES[rid]] if rid in DS2_REGION_CYCLES else [])
 
 
 def region_cycles(resource, rid: int) -> list:
@@ -237,17 +246,58 @@ def cycle_image(img: np.ndarray, first: int, count: int, step: int) -> np.ndarra
 def fire_cycle(img: np.ndarray) -> list:
     """The cycle of index images for one frame of a static sprite: [img] when it has no fire-ramp pixel,
     else one image per cycle_steps(FIRE_COUNT, FIRE_DELAY) frame."""
-    if not ((img >= FIRE_FIRST) & (img < FIRE_FIRST + FIRE_COUNT)).any():
+    return palette_cycle(img, [(FIRE_FIRST, FIRE_COUNT, FIRE_DELAY)])
+
+
+MAX_CYCLE_FRAMES, CYCLE_TOLERANCE = 60, 0.03    # frames in one static sprite loop; speed error allowed
+
+
+def common_timeline(ranges, max_frames: int = MAX_CYCLE_FRAMES) -> tuple:
+    """One loop of n frames for several (first, count, delay) ranges, each making a whole number of turns
+    in it (a BAM cycle plays every range at once). A range's own turn is count*delay*15/18.2 frames; n is
+    the shortest loop whose worst speed error is within CYCLE_TOLERANCE, else the loop of at most max_frames
+    with the least worst error. Returns (n, [turns per range]); a lone range keeps cycle_steps' own length."""
+    periods = [count * delay * ANIM_FPS / TICK_HZ for _f, count, delay in ranges]
+    if len(periods) == 1:
+        return max(1, round(periods[0])), [1]
+    best = None
+    for n in range(1, max_frames + 1):
+        turns = [max(1, round(n / p)) for p in periods]
+        err = max(abs(n / (t * p) - 1) for t, p in zip(turns, periods))
+        if err <= CYCLE_TOLERANCE:
+            return n, turns
+        if best is None or err < best[0] - 1e-9:
+            best = (err, n, turns)
+    return best[1], best[2]
+
+
+def palette_cycle(img: np.ndarray, ranges) -> list:
+    """The index images of one static sprite frame under DS1 palette cycling: one per frame of the common
+    timeline (common_timeline) of the (first, count, delay) ranges that turn and have a pixel in img;
+    [img] when none does. Frame k shows each range at step round(k*turns*count/n) mod count."""
+    live = [(f, c, d) for f, c, d in ranges if cycle_steps(c, d) and ((img >= f) & (img < f + c)).any()]
+    if not live:
         return [img]
-    return [cycle_image(img, FIRE_FIRST, FIRE_COUNT, s) for s in cycle_steps(FIRE_COUNT, FIRE_DELAY)]
+    n, turns = common_timeline(live)
+    out = []
+    for k in range(n):
+        lut = np.arange(256, dtype=np.uint8)
+        for (f, c, _d), t in zip(live, turns):
+            step = (2 * k * t * c + n) // (2 * n) % c
+            lut[f:f + c] = f + (np.arange(c) - step) % c
+        out.append(lut[img])
+    return out
 
 
 def static_bam(bmp_chunk: bytes, pal, anchor, frame=0, cycle=False) -> bytes:
-    """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: animate the fire ramp
-    (DS1; fire_cycle), every cycle then loops through the same fire frames."""
+    """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: True animates the fire
+    ramp, a list of (first, count, delay) ranges animates those (DS1: the placing region's area.cycles;
+    palette_cycle); every cycle then loops through the same frames."""
     f = dsimg.decode_object(bmp_chunk, frame)
     img, ax, ay = _frame(f, anchor=anchor)
-    frames = [(im, ax, ay) for im in (fire_cycle(img) if cycle else [img])]
+    if cycle is True:
+        cycle = [(FIRE_FIRST, FIRE_COUNT, FIRE_DELAY)]
+    frames = [(im, ax, ay) for im in (palette_cycle(img, cycle) if cycle else [img])]
     return F.write_bam(frames, [list(range(len(frames)))] * 48, pal)
 
 
