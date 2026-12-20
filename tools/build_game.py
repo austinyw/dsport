@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -306,6 +306,21 @@ def new_game_decree(src, area):
     area.script = area.name
 
 
+def unplaced_talk_dialogs(ctx, areas):
+    """{oid: dialog} for objects a region's MAS gives a talk handler (CREATE_TALKTO_TRIGGER) but no region places:
+    a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
+    CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
+    clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced)."""
+    placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
+    found = {}
+    for rid in areas:
+        for oid, ch, off in driver.talk_triggers(ctx.g, rid):
+            if oid not in placed:
+                found.setdefault(oid, set()).add(ctx.request_dialog(ch, off))   # built by translate_regions
+    return {oid: next(iter(ds)) for oid, ds in found.items() if len(ds) == 1}
+
+
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
                    pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
                    every=None, prior=None):
@@ -378,6 +393,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
             print(f'  dialogs: {dict(tstats)}')
+            ctx.talk_cre = ab.dialogs = unplaced_talk_dialogs(ctx, areas)
+            print(f'  {len(ab.dialogs)} script-created creatures get their talk dialog in the CRE: '
+                  f'{dict(sorted(ab.dialogs.items()))}')
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
@@ -525,6 +543,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     for r, cells in cell_doors.items():
         rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
+    buildslots.phase('dialog-dedupe')
+    # last: every .d and .baf is final, so identical script dialogs collapse to one file (dlgdedupe)
+    print(f'  {dlgdedupe.apply(ctx, src)}')
     return ctx, n_exits
 
 
