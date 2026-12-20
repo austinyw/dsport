@@ -170,6 +170,12 @@ def key(tree, cwd=paths.CHECKOUT, modules=None, game=None):
     scope rules (tree_rules) are those of `tree` itself, so a receipt written in a worktree and checked at finish on
     the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build,
     gate-lib-runner-run-tools). game: only the paths that reach that game (buildstamp.path_games; a scenario its own)."""
+    rows = _key_rows(tree, cwd, modules, game)
+    return hashlib.sha256(''.join(f'{m} {s} {p}\n' for m, s, p in rows).encode()).hexdigest()
+
+
+def _key_rows(tree, cwd=paths.CHECKOUT, modules=None, game=None):
+    """[(mode, sha, path)] of the in-scope blobs of `tree` that key() hashes."""
     import buildstamp
     gmods = buildstamp.game_modules(tree, cwd)
     modules = set().union(*gmods.values()) if modules is None else modules
@@ -183,7 +189,7 @@ def key(tree, cwd=paths.CHECKOUT, modules=None, game=None):
     if game is not None:
         own = _blob_games([sha for _, sha, path in rows if is_scenario(path)], cwd)
         rows = [r for r in rows if not is_scenario(r[2]) or own[r[1]] in (game, None)]
-    return hashlib.sha256(''.join(f'{m} {s} {p}\n' for m, s, p in rows).encode()).hexdigest()
+    return rows
 
 
 def is_current(r, rev, game, cwd, keys=None):
@@ -193,6 +199,27 @@ def is_current(r, rev, game, cwd, keys=None):
     if g not in keys:
         keys[g] = key(rev, cwd, game=g)
     return r.get('game_key' if g else 'key') == keys[g]
+
+
+def main_only_since(r, rev, game, base, cwd):
+    """The in-scope files of `game` that differ between receipt `r`'s commit and `rev`, when every one of them is now
+    main's (`base`) copy, so the difference came in by merging main and main's own baseline covers it; None when the
+    receipt was not written on its committed `head`, or the branch changed one of them since (adjust-not-refuse,
+    2026-12-19: merging main to resolve a conflict made both suite receipts stale, two suites for nothing)."""
+    head, g = r.get('head'), game if r.get('game_key') else None
+    if not head or key(head, cwd, game=g) != r.get('game_key' if g else 'key'):
+        return None
+    was = {p: s for _, s, p in _key_rows(head, cwd, game=g)}
+    now = {p: s for _, s, p in _key_rows(rev, cwd, game=g)}
+    changed = sorted(p for p in set(was) | set(now) if was.get(p) != now.get(p))
+    if not changed:
+        return None
+    for p in changed:
+        main_sha = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', f'{base}:{p}'], cwd=cwd,
+                                  capture_output=True, text=True).stdout.strip() or None
+        if now.get(p) != main_sha:
+            return None
+    return changed
 
 
 def receipt_file(game, out=paths.OUT):
@@ -810,7 +837,11 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
         except (OSError, ValueError):
             problems.append(f'{g}: no suite receipt ({receipt_file(g, out)}): {run}')
             continue
-        if not is_current(r, rev, g, cwd, keys):
+        merged = None if is_current(r, rev, g, cwd, keys) else main_only_since(r, rev, g, base, cwd)
+        if merged:
+            notes.append(f'{g}: the suite receipt of {r.get("at")} predates {len(merged)} file(s) merged from main '
+                         f'({", ".join(merged[:5])}{", ..." if len(merged) > 5 else ""}): kept, main\'s baseline covers them')
+        elif not is_current(r, rev, g, cwd, keys):
             problems.append(f'{g}: the suite receipt of {r.get("at")} is stale (the game, tests or harness changed '
                             f'since): {run}')
             continue
@@ -841,9 +872,9 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
     except RuntimeError:
         text = ''
     verify, none = task_verify(text)
-    if not verify and not none:
-        problems.append(f'task {slug} has no `verify: [scenario, ...]` (the scenarios that prove it) and no '
-                        f'`verify_none: <reason>` line: add one to its task file and commit')
+    if not verify and not none:     # adjust-not-refuse: the receipts above are its proof; naming them is a nicety
+        notes.append(f'task {slug} has no `verify:` or `verify_none:` line: its suite receipts (or the absence of any '
+                     f'build input) stand as its proof')
     for n in verify:
         if n not in results and out_of_suite(rev, n, cwd):
             problems.append(f'verify: {n} is {out_of_suite(rev, n, cwd)}, which `harness.py --gate` does not run, so no '
@@ -1395,14 +1426,27 @@ def selftest():
     # suite-gate-targeted: a branch behind main (main changed in-scope files after fork) with a passing gate receipt merges
     ahead = _commit(sbase, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# main moved on\n'}, cwd)
     expect('a branch behind main with a passing gate receipt merges', code, True, good, main=ahead)
+    # adjust-not-refuse: main merged into the branch after its gate; the receipt stays when what changed is main's
+    other = next(f for f in _git('ls-files', 'tools/translate', cwd=cwd).split()
+                 if f.endswith('.py') and in_scope(f, modules) and f != translator)
+    moved = _git('show', f'HEAD:{other}', cwd=cwd) + '\n# main moved on\n'
+    mainmv = _commit(sbase, {other: moved}, cwd)
+    merged = _commit(code, {other: moved}, cwd)
+    expect('a receipt from before a merge of main is kept', merged, True, dict(good, head=code),
+           has='merged from main', main=mainmv)
+    both = _commit(merged, {other: moved + '# and the branch\n'}, cwd)
+    expect('a merged file the branch changed too makes it stale', both, False, dict(good, head=code), has='stale',
+           main=mainmv)
+    expect('a receipt not of its committed head is stale', merged, False, dict(good, head=sbase), has='stale',
+           main=mainmv)
     flaky = dict(good, results={'sc_smoke': 'PASS', 'sc_a': 'FAIL', 'sc_b': 'PASS'}, flaky=['sc_a'])
     expect('flaky verify scenario passes and is noted', code, True, flaky, has='flaky', main=sbase)
     later = _commit(code, {'.okf/tasks/receipt-selftest-note.md': 'docs after the gate\n'}, cwd)
     expect('a docs-only commit after the gate keeps the receipt', later, True, good, main=sbase)
     nov = _commit(sbase, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# selftest\n',
                           verified: task('')}, cwd)
-    expect('no verify and no verify_none is refused', nov, False, dict(good, key=key(nov, cwd)),
-           has='verify_none', main=sbase)
+    expect('no verify and no verify_none merges, noted', nov, True, dict(good, key=key(nov, cwd)),
+           has='no `verify:` or `verify_none:` line', main=sbase)
     vnone = _commit(nov, {verified: task('verify_none: tooling only\n')}, cwd)
     expect('verify_none accepted', vnone, True, dict(good, key=key(vnone, cwd)), main=sbase)
     # gate-output-neutral: a build module declared output-neutral asks for no receipt; the declaration needs a

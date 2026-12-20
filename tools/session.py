@@ -620,6 +620,10 @@ def preflight_problems(slug, claims, reg, say=False):
         found = worker_preflight.claim_problems(slug, wt, _norm(wt) in reg, git)
     if found and say:
         print(f'PREFLIGHT {slug} refused: {"; ".join(found)}', file=sys.stderr)
+    if say and slug not in claims and not found:
+        notes = worker_preflight.claim_notes(slug, git)
+        if notes:
+            print(f'PREFLIGHT {slug} note: {"; ".join(notes)}', file=sys.stderr)
     return found
 
 
@@ -1425,14 +1429,16 @@ def preflight_checks():
     out = []
     good = ("---\ntype: task\ntitle: T\ndescription: D\ntask_state: open\npriority: 2\nsize: S\n"
             "touches: [{0}.txt]\nreads: [page.md:2]\n---\n\n# T\n\nDo it.\n")
-    bad = {'a-field': ('description: D\n', '', 'no `description:`'),
+    bad = {'a-title': ('title: T\n', '', 'no `title:`'),
            'b-number': ('priority: 2', 'priority: high', "priority: 'high' is not a whole number"),
-           'c-size': ('size: S', 'size: huge', "size: 'huge'"),
            'd-yaml': ('title: T', 'title: a: b', 'line 3: title: plain value holds'),
-           'e-body': ('Do it.\n', '', 'nothing to do'),
-           'f-read': ('page.md:2', 'gone.md', 'gone.md does not exist'),
-           'g-line': ('page.md:2', 'page.md:9', 'page.md:9 has only 2 lines'),
-           'h-draft': ('page.md:2', 'draft.md', 'draft.md is not committed')}
+           'e-body': ('Do it.\n', '', 'nothing to do')}
+    # adjust-not-refuse: what a default covers is a note, and the task is still claimed (P3: after y-next, z-good)
+    noted = {'m-field': ('description: D\n', '', 'no `description:`'),
+             'n-size': ('size: S', 'size: huge', "size: 'huge' is not one of S, M, L: taken as M"),
+             'o-read': ('page.md:2', 'gone.md', 'gone.md does not exist: skipped'),
+             'p-line': ('page.md:2', 'page.md:9', 'page.md:9 has only 2 lines'),
+             'q-draft': ('page.md:2', 'draft.md', 'draft.md is not committed')}
     setup = {'i-branch': 'branch task/i-branch exists already', 'j-folder': 'exists but is not a worktree',
              'k-new': 'k-new.md is not committed'}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -1469,6 +1475,9 @@ def preflight_checks():
             g('init', '-q', '-b', 'main')
             for s, (old, new, _) in bad.items():
                 put(s, old, new)
+            for s, (old, new, _) in noted.items():
+                with open(os.path.join(folder, s + '.md'), 'w', newline='\n') as f:
+                    f.write(good.format(s).replace(old, new).replace('priority: 2', 'priority: 3'))
             for s in ('i-branch', 'j-folder', 'y-next', 'z-good'):
                 put(s)
             g('add', '-A'); g('commit', '-q', '-m', 'base'); g('branch', 'task/i-branch')
@@ -1479,10 +1488,16 @@ def preflight_checks():
                 line = next((x for x in said.splitlines() if x.startswith(f'PREFLIGHT {s} refused: ')), '')
                 out.append((f'preflight: {s} passed over, reason named', why in line))
             out.append(('preflight: the dry run names the first sound task', 'WOULD CLAIM y-next' in said))
-            out.append(('preflight: --task refused, nothing claimed', 'EXIT a-field fails the worker preflight' in
-                        run('--task', 'a-field', '--worker') and not load() and not os.path.exists(os.path.join(wts, 'a-field'))))
-            said = run('--task', 'a-field', '--dry-run')
-            out.append(('preflight: an interactive start is not refused', 'WOULD CLAIM a-field' in said and 'PREFLIGHT' not in said))
+            for s, b in noted.items():
+                said = io.StringIO()
+                with contextlib.redirect_stderr(said):
+                    found = preflight_problems(s, load(), set(), say=True)
+                line = next((x for x in said.getvalue().splitlines() if x.startswith(f'PREFLIGHT {s} note: ')), '')
+                out.append((f'preflight: {s} noted, not refused', not found and b[2] in line))
+            out.append(('preflight: --task refused, nothing claimed', 'EXIT a-title fails the worker preflight' in
+                        run('--task', 'a-title', '--worker') and not load() and not os.path.exists(os.path.join(wts, 'a-title'))))
+            said = run('--task', 'a-title', '--dry-run')
+            out.append(('preflight: an interactive start is not refused', 'WOULD CLAIM a-title' in said and 'PREFLIGHT' not in said))
             out.append(('preflight: a worker claims what the dry run named', 'CLAIMED y-next' in run('--worker')))
             c = load(); c['y-next']['parked'] = 1; save(c)
             out.append(('preflight: a sound parked claim resumes', 'WOULD RESUME y-next' in run('--dry-run', '--worker')))
@@ -1499,8 +1514,8 @@ def preflight_checks():
             g('checkout', '-q', 'task/y-next', cwd=wt); os.remove(os.path.join(wt, '.okf', 'tasks', 'y-next.md'))
             out.append(('preflight: a worktree without a task file is passed over', 'no task file and no SESSION.md' in
                         run('--dry-run', '--worker')))
-            put('z-good', 'size: S', 'size: huge'); g('commit', '-qam', 'break the last one')
-            out.append(('preflight: no sound task left', 'EXIT no free ready task: each one fails' in run('--dry-run', '--worker')))
+            put('z-good', 'Do it.\n', ''); g('commit', '-qam', 'break the last P2 one')
+            out.append(('preflight: a task with notes only is claimed', 'WOULD CLAIM m-field' in run('--dry-run', '--worker')))
     return out
 
 
