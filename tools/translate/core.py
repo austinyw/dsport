@@ -6,7 +6,7 @@ hand-ported; generated IE text stays readable and editable.
 import functools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir
+import areaproj, gpl, gplir
 import rules
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
@@ -97,9 +97,30 @@ def resolve_aliases(acts):
     return out
 
 
+SELF_TRANSFORM_CREATE = 'CreateCreatureObjectOffset("'    # ...,Myself,[0.0]): what TRANSFORM of Myself leaves
+AT_SENDER_FEET = 'CreateCreatureImpassableAllowOverlap("'  # ...,[-1.-1],0): a CLONE at the transformed sender's cell
+
+
+def _clone_before_transform(acts):
+    """A CLONE at the cell of the sender a TRANSFORM just replaced (actions._create_at, [-1.-1]) is made before
+    the TRANSFORM's object: both stand on that cell, GemRB's click picks the first actor in Map::actors whose
+    feet circle covers the point, and the TRANSFORM's object is scenery without a dialog (freed prisoner 319
+    next to the stakes 2603: a click on him got the stakes, ds1-freed-prisoner-no-talk)."""
+    first = next((i for i, a in enumerate(acts) if a.startswith(SELF_TRANSFORM_CREATE)
+                  and a.endswith(',Myself,[0.0])')), None)
+    if first is None:
+        return acts
+    clones = [a for a in acts[first + 1:] if a.startswith(AT_SENDER_FEET) and a.endswith(',[-1.-1],0)')]
+    if not clones:
+        return acts
+    rest = [a for a in acts if a not in clones]
+    return rest[:first] + clones + rest[first:]
+
+
 def order_actions(acts):
-    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
-    acts = resolve_aliases(acts)
+    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
+    transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform)."""
+    acts = _clone_before_transform(resolve_aliases(acts))
     return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
 
 
@@ -111,6 +132,9 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+# Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
+# identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
+OTHER1_GLOBAL = 'DS_OTHER1'
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
 # that the RANGE before it found). BITSNOOP is computed in the VM (ref/opends gpl-opcodes, DS1 handler at file
@@ -126,6 +150,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
+    env.pop(f'_reg{k}_slot', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -1163,7 +1188,7 @@ def get_los_formula(ins, env, chunk):
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
-# area pixels, right/bottom exclusive). Needs env['_geom'] = (crop, scale) of the area (bafbuild sets it;
+# area pixels, right/bottom exclusive). Needs env['_geom'] = the area's areaproj.Proj (bafbuild sets it;
 # dialogs can't: the DLG text parser has no rectangles).
 CELL_PX = 16
 AXIS = {1: 0, 2: 1}                         # gname[1] = x, gname[2] = y
@@ -1188,26 +1213,27 @@ def meet(a, b):
     return out
 
 
-def cell_rect(geom, bnd):
-    """Bounds in DS cells -> area pixel rect (l, t, r, b) clamped to the crop, or None if empty."""
-    (x0, y0, x1, y1), s = geom
+def cell_rects(geom, bnd):
+    """Bounds in DS cells -> area pixel rects (l, t, r, b) whose union is the bounds clamped to the crop (one
+    rect in a ds-mode area, a few bands in an iso one: areaproj.Proj.rect_cover), [] if empty. geom: the
+    area's areaproj.Proj."""
+    x0, y0, x1, y1 = geom.crop
 
     def lo(c, a0, a1):
-        return 0 if c is None else (min(max(c * CELL_PX, a0), a1) - a0) * s
+        return a0 if c is None else min(max(c * CELL_PX, a0), a1)
 
     def hi(c, a0, a1):
-        return (a1 - a0) * s if c is None else (min(max((c + 1) * CELL_PX, a0), a1) - a0) * s
+        return a1 if c is None else min(max((c + 1) * CELL_PX, a0), a1)
     l, r = lo(bnd[0], x0, x1), hi(bnd[1], x0, x1)
     t, b = lo(bnd[2], y0, y1), hi(bnd[3], y0, y1)
-    return None if l >= r or t >= b else (l, t, r, b)
+    return [] if l >= r or t >= b else geom.rect_cover(l, t, r, b)
 
 
 def in_boxes(obj, dnf, geom):
     """Formula: obj stands in one of the boxes (a DNF list of bounds)."""
     lits = []
     for bnd in dnf:
-        r = cell_rect(geom, bnd)
-        if r:
+        for r in cell_rects(geom, bnd):
             lits.append(('lit', 'Exists(%s[%d.%d.%d.%d])' % ((obj,) + r)))
     return simplify(('or', lits)) if lits else ('const', False)
 
@@ -1347,6 +1373,79 @@ def batch_factor(ins, chunk):
     if chunk == 229 and ins.name == 'LONG*=' and ins.addr == 0x1511 and \
             ins.args[0][:3] == ('var', 'lbignum', 0) and unwrap(ins.args[1]) == ('num', 5):
         return 5
+
+
+OTHER1_IDS = {}     # chunk id -> ids that chunk's SET_OTHER(name(-n)) writes (scan_other1_ids)
+
+
+def scan_other1_ids(gpldata, field_types):
+    """OTHER1_IDS: for each GPL/MAS chunk the objects its SET_OTHER(name(-n)) calls (also inside ACCUM)
+    put in gname[12]; a field test of gname[12] with no static value tries each (other1_formula)."""
+    import gplir
+    OTHER1_IDS.clear()
+
+    def walk(x, ids):
+        if hasattr(x, 'args'):
+            a = unwrap(x.args[0]) if x.name == 'SET_OTHER' and x.args else None
+            if a and a[0] == 'name' and a[1] > 0:
+                ids.add(a[1])
+            for y in x.args:
+                walk(y, ids)
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                walk(y, ids)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            ids = set()
+            walk(ins_list, ids)
+            if ids:
+                OTHER1_IDS[num if tag == 'GPL ' else 1000 + num] = ids
+
+
+def drop_dead_other1(acts):
+    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger reads it, and none is evaluated
+    before the list ends unless an action between starts a dialog or a script (S1943EE6 SET_OTHERs 7 objects
+    in each of its 900 transitions)."""
+    if not isinstance(acts, list):
+        return acts
+    pre = f'SetGlobal("{OTHER1_GLOBAL}",'
+    out, later = [], False
+    for a in reversed(acts):
+        if a.startswith(pre):
+            if later:
+                continue
+            later = True
+        elif 'Dialog' in a or 'Script' in a or 'Execute' in a:
+            later = False
+        out.append(a)
+    out.reverse()
+    return out
+
+
+def other1_formula(l, op, r, env, chunk):
+    """A test of gname[12] (SET_OTHER's object) that no static value reaches: an earlier script set it
+    (GPL 138's doors call GPL 137@0x11a9, which asks `!= name(-29)`). DSUN.EXE keeps gname[12] across
+    handlers, the port in the global OTHER1_GLOBAL (actions SET_OTHER). An identity test reads the global;
+    another field is tried for each object the chunk's SET_OTHERs name (OTHER1_IDS), else None."""
+    v = (lambda i: ('lit', f'Global("{OTHER1_GLOBAL}","GLOBAL",{i})'))
+    if fpath(l) == F_ID:
+        r = unwrap(r)
+        if r[0] != 'name' or op not in ('==', '!='):
+            return None
+        return v(r[1]) if op == '==' else ('not', v(r[1]))
+    ids = sorted(OTHER1_IDS.get(chunk, ()))
+    if not ids or len(ids) > 8:
+        return None
+    alts = []
+    for i in ids:
+        e2 = dict(env)
+        set_register(e2, REG_OTHER1, f'"{obj_script_name(i)}"', i)
+        alts.append(simplify(('and', [v(i), field_formula(l, op, r, e2, chunk)])))
+    return simplify(('or', alts))
 
 
 def scan_var_values(gpldata, field_types):
@@ -1808,6 +1907,20 @@ def has_condition_formula(ins, env, chunk):
     return ('lit', f'StateCheck({who},{bit})')
 
 
+PARTY_SLOT_KEY = '_getparty_n_'    # dlgbuild: the slot a GETPARTY name loop is at, per loop variable
+
+
+def party_slots_of(env):
+    """The GETPARTY name loops' slots in `env` (dlgbuild: a WHILE pass per slot)."""
+    return tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith(PARTY_SLOT_KEY)))
+
+
+def party_slot_ref(base, env):
+    """obj_special(base) is gname[8] at a GETPARTY name loop's slot: its `PlayerN`, else None."""
+    k = base[1] - 0x20 if base[0] == 'special' else None
+    return env.get(f'_reg{k}') if k is not None and env.get(f'_reg{k}_slot') else None
+
+
 def party_member_reg(e, env):
     """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
     e = unwrap(e)
@@ -1945,9 +2058,15 @@ def mind_formula(o, obj, c, text):
 # villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its symmetric hostility matrix (DS2 EXE
 # 0x23821-0x23992; task ds2-faction-matrix-gaps): same allegiance never fights (0x23821 cmp); {0,4,5,6} vs {7..11}
 # (0x0071 vs 0x0f80), {2,7,8} vs {3,4,6,10,11} (0x0184 vs 0x0c58), {3,9,10} vs {2,5,6,8,11} (0x0608 vs 0x0964);
-# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY,
+# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> GOODBUTBLUE, its foes 7..11 -> ENEMY,
 # and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join faction infighting) -> NEUTRAL.
-DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+# The party's side is GOODBUTBLUE (29), not ALLY (4): GemRB lets the player select and order every EA up to
+# CONTROLLABLE (15) and selects them all on area entry (Map::SelectActors), so an ALLY NPC moved like a party member
+# (task ds2-start-npc-controllable: the Preserver, allegiance 4, at DS2's start). 29 is still below GOODCUTOFF, so
+# NearestEnemyOf, [GOODCUTOFF] and ENEMY's targets treat it as the party's side.
+EA_PARTY_SIDE = 29
+DS2_ALLEGIANCE_EA = {0: EA_PARTY_SIDE, 4: EA_PARTY_SIDE, 5: EA_PARTY_SIDE, 6: EA_PARTY_SIDE,
+                     7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
 # Every fighting DS2 allegiance (2..11) carries its own value in CRE SPECIFIC (task ds2-faction-matrix-gaps;
 # 0 party and 1 non-combatant carry 0), so DSCOMBAT's faction blocks (tools/dscombat.py FACTION_FOES) match the
 # exact 12x12 EXE matrix by object specifier [0.0.0.0.<value>].
@@ -1957,7 +2076,7 @@ DS2_FACTIONS = (2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 def ds2_specific(a):
     """DS2 allegiance a -> the CRE SPECIFIC value that marks its faction (0: none)."""
     return a if a in DS2_FACTIONS else 0
-_EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
+_EA_SIDE = {EA_PARTY_SIDE: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
 
 
 def ds2_allegiance_formula(obj, op, c, text):
@@ -2010,6 +2129,26 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), fpath(l)
+    slot = party_slot_ref(l[1], env)
+    if slot:
+        # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
+        # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
+        if path == (PLAYER_NAME_FIELD,) and op in ('==', '!=') and r[0] == 'field' and fpath(r) == path:
+            ro = field_obj(r[1], env)
+            if ro is not None and ro[0] == 'ref' and ro[1] == slot:
+                f = ('const', True)
+            elif ro is not None and ro[0] == 'ref' and ro[1] == 'LastTalkedToBy':
+                f = ('lit', f'IsGabber({slot})')       # the dialog's PC speaker (Triggers.cpp IsGabber)
+            elif ro is not None and ro[0] == 'ref' and re.fullmatch(r'Player\d', ro[1]):
+                f = ('const', False)
+            else:
+                raise Untranslatable(f'name comparison {text}')
+            f = ('not', f) if op == '!=' else f
+        else:
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
+            if f is None:
+                return None
+        return simplify(('and', [('lit', f'Exists({slot})'), f]))
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -2045,6 +2184,10 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
+        f = other1_formula(l, op, r, env, chunk)
+        if f is not None:
+            return f
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
@@ -3259,7 +3402,13 @@ def print_text(e, env, chunk):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
+    slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
+    if slot:
+        return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
+
+
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
 
 
 def print_number(e, env, chunk):

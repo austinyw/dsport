@@ -3,12 +3,19 @@
 usage: sprite3d.py bam <frames dir> <out dir> [--prefix D3HM] [--size H] [--free-palette]
        sprite3d.py install [<bam dir> [<game override dir>]]   (defaults: paths.SPRITE3D, paths.OVR)
        sprite3d.py sheet <frames dir> <out png>   (contact sheet: a row per sequence and direction 0, 1, 2, 4)
+       sprite3d.py preview <bam dir>[=label][,...] <out png> [--prefix D3TK] [--palette skin=88,...] [--bg2 ...]
+                   [--gear WPHS1]
+                   (the BAMs decoded and recoloured as GemRB draws them, beside BG2 sprites; 1x and _x3;
+                   --gear: that overlay drawn over the body)
+       sprite3d.py preview --selftest
 
 bam: one shared 256-colour palette. With a role pass in the frames (frames.json "roles", <frame>_id.png) it is
 the IE clown-colour layout (see CLOWN_BASE): every pixel goes to its material role's 12-shade range by its lit
-luminance, so GemRB recolours the figure from the CRE's colour stats (sprite3d.json "palette": 0). Without one,
+luminance, so GemRB recolours the figure from the CRE's colour stats (sprite3d.json "palette": 0). With a shadow
+pass (frames.json "shadow", <frame>_sh.png) the figure's cast shadow is index 1 (shadow_mask), which GemRB draws
+black, half transparent with the ini's "Translucent Shadows = 1" (gem-demo.ini, so darksun.ini; else opaque). Without one,
 or with --free-palette: 0 transparent, 1 shadow, the rest quantized from every frame ("palette": 1). Each frame
-cropped to its opaque pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
+cropped to its opaque and shadow pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
 and one BAM per IE_ANI_TWENTYTWO stance file (CharAnimations::AddMHRSuffix, table STANCES; see the
 asset-creation reference): <prefix><suffix>.BAM for orientations 0-9 and <prefix><suffix>E.BAM for 10-15, each
 stance a block of 8 direction cycles (FALLBACK for older renders); HIDE loads the bare prefix (and <prefix>E),
@@ -59,7 +66,9 @@ GEAR = {'sword': 'S1', 'shortsword': 'SS', 'dagger': 'DD', 'axe': 'AX', 'mace': 
 # until a rendered one (jab2h -> jab -> attack)
 FALLBACK = {'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
             'attack2h': ('attack', 'fwd'), 'jab2h': ('jab', 'fwd'),
-            'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last')}
+            'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last'),
+            # a stand/walk/attack review render (kiln_sheet.py, --seq stand,walk,attack): enough BAMs for a preview
+            'cast': ('stand', 'fwd'), 'hit': ('stand', 'fwd'), 'die': ('stand', 'last')}
 
 
 def load(frames_dir, tag=''):
@@ -87,20 +96,39 @@ def palette(imgs):
     return pal, pimg
 
 
-def to_frame(a, pimg, anchor):
+SHADOW_LUM = 0.5       # a shadow-pass pixel darker than this share of the lit ground is in the cast shadow
+
+
+def shadow_mask(sh):
+    """Shadow pass RGBA (render_sprites.py <frame>_sh.png: the white ground lit by the key alone, the figure
+    unseen) -> bool mask of the figure's cast shadow."""
+    ground = sh[..., 3] >= ALPHA_MIN
+    if not ground.any():
+        return ground
+    lit = lum(sh[..., :3].astype(np.float32))
+    m = ground & (lit < SHADOW_LUM * np.percentile(lit[ground], 99))
+    for _ in range(2):          # a 3x3 majority vote: the penumbra's speckles go, the outline stays a hard edge
+        votes = sum(np.roll(m, (dy, dx), (0, 1)).astype(np.int8) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+        m = votes >= 5
+    return m
+
+
+def to_frame(a, pimg, anchor, shadow=None):
     """RGBA array -> (indexed crop, cx, cy) or None when fully transparent. pimg: a PIL palette image to
-    quantize to (indices + 2), or a full-size index array already computed (clown colours)."""
+    quantize to (indices + 2), or a full-size index array already computed (clown colours). shadow: a bool mask
+    of the cast shadow, drawn as index 1 wherever the figure is not."""
     mask = a[..., 3] >= ALPHA_MIN
-    if not mask.any():
+    shade = shadow & ~mask if shadow is not None else np.zeros_like(mask)
+    if not (mask | shade).any():
         return None
-    ys, xs = np.nonzero(mask)
+    ys, xs = np.nonzero(mask | shade)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     if isinstance(pimg, np.ndarray):
         idx = pimg[y0:y1, x0:x1]
     else:
         rgb = Image.fromarray(np.ascontiguousarray(a[y0:y1, x0:x1, :3]), 'RGB')
         idx = np.asarray(rgb.quantize(palette=pimg, dither=Image.Dither.NONE), np.uint8) + 2
-    idx = np.where(mask[y0:y1, x0:x1], idx, 0).astype(np.uint8)
+    idx = np.where(mask[y0:y1, x0:x1], idx, np.where(shade[y0:y1, x0:x1], 1, 0)).astype(np.uint8)
     return idx, int(anchor[0] - x0), int(anchor[1] - y0)
 
 
@@ -189,9 +217,11 @@ def write_set(frames_dir, out_dir, prefix, free, label, hide=True):
         pal, pimg = palette(imgs)
         idxs = None
         kind = 'free palette'
+    shadows = load(frames_dir, '_sh')[1] if info.get('shadow') else {}
     frames, seen, fid = [], {}, {}
     for key, a in imgs.items():
-        f = to_frame(a, idxs[key] if idxs else pimg, info['anchor'])
+        sh = shadow_mask(shadows[key]) if key in shadows else None
+        f = to_frame(a, idxs[key] if idxs else pimg, info['anchor'], sh)
         if f is None:
             f = (np.zeros((1, 1), np.uint8), 0, 0)
         sig = (f[0].tobytes(), f[0].shape, f[1], f[2])
@@ -356,16 +386,209 @@ def sheet(frames_dir, out_png, dirs=(0, 1, 2, 4)):
     print('SHEET', out_png, out.size)
 
 
+# Game-view preview (sprite3d-game-view-preview): the written BAMs decoded back and coloured as GemRB draws them,
+# so look decisions are judged on what the player sees (ALPHA_MIN's hard edge, 12-shade role ramps, no alpha).
+PAL16 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'override', 'pal16.png')
+# (label, BAM suffix, first cycle, render direction, frame: 'first' / 'mid'); cycle = first + direction
+PREVIEW = [('stand S', 'G1', 16, 0, 'first'), ('stand W', 'G1', 16, 2, 'first'), ('stand N', 'G1', 16, 4, 'first'),
+           ('walk S', 'G1', 0, 0, 'mid'), ('attack S', 'A1', 0, 0, 'mid')]
+BG2_DIR = 'E:/games/Baldurs Gate 2'
+# BG2 reference sprites, read at run time (never copied): BAM:cycle[@CRE whose colour stats recolour it with BG2's
+# MPALETTE]. CHMF4G1 cycle 9: human fighter (plate) standing south, in Minsc's colours; MTROG1 9: a troll.
+BG2_REFS = ['CHMF4G1:9@MINSC7', 'CHMB1G1:9@ANOMEN7', 'MTROG1:9']
+# a typical PC's colour stats: Kitik's (pregen DSPG14, party 1's thri-kreen, as the build writes it); the table
+# entry's pc colours go on top, as set_pc_figure does, so every role is set and the palette is the engine's
+TYPICAL_PC = {'metal': 2, 'minor': 4, 'major': 5, 'skin': 0, 'leather': 3, 'armor': 1, 'hair': 1}
+GROUND = (112, 92, 66)                 # a DS1 sand-ground mid tone behind the figures
+SHADOW = (0, 0, 0, 128)                 # BAM index 1, drawn half-transparent black
+
+
+def read_bam(data):
+    from ui_art import read_bam as rb
+    return rb(data)
+
+
+def recolour(pal, rows, colours):
+    """A clown palette (256 rgb) with role ranges 4 + 12 r replaced by gradient rows (lightest first) chosen by
+    colours {role: row}; roles not given keep the BAM's own ramp (GemRB: the CRE's colour stats)."""
+    pal = list(pal)
+    for role, row in colours.items():
+        r = list(COLOUR_OFF).index(role)
+        for j in range(SHADES):
+            pal[CLOWN_BASE + SHADES * r + j] = tuple(int(v) for v in rows[row][j])
+    if colours:     # 88-255: 8-colour copies of other ranges, as GemRB's SetupPaperdollColours rebuilds them
+        for dst, src in PAPERDOLL_COPIES:
+            pal[dst:dst + 8] = pal[src:src + 8]
+        pal[1] = (0, 0, 0)
+    return pal[:256]
+
+
+# CharAnimations.cpp SetupPaperdollColours: (first entry, copied from) for 88-255 (minor 0x11, major 0x1d,
+# metal 0x05, leather 0x35, skin 0x29)
+PAPERDOLL_COPIES = ([(0x58, 0x11), (0x60, 0x1d), (0x68, 0x11), (0x70, 0x05), (0x78, 0x35), (0x80, 0x35),
+                     (0x88, 0x11)] + [(i, 0x35) for i in range(0x90, 0xA8, 8)] + [(0xB0, 0x29)]
+                    + [(i, 0x35) for i in range(0xB8, 0xFF, 8)])
+
+
+def to_rgba(frame, pal, key=0):
+    """(HxW indices, cx, cy) -> RGBA array as the engine draws it: key transparent, 1 the shadow, rest opaque."""
+    idx = frame[0]
+    lut = np.array([tuple(c) + (255,) for c in pal], np.uint8)
+    lut[key] = (0, 0, 0, 0)
+    if key != 1:
+        lut[1] = SHADOW
+    return lut[idx]
+
+
+def pal_rows(png):
+    a = np.asarray(Image.open(png).convert('RGB'))
+    return [a[y] for y in range(a.shape[0])]
+
+
+def over(a, cx, cy, b, bx, by):
+    """Two RGBA tiles with their anchors -> (b drawn over a, cx, cy) on a canvas holding both."""
+    left, up = max(cx, bx), max(cy, by)
+    w = left + max(a.shape[1] - cx, b.shape[1] - bx)
+    h = up + max(a.shape[0] - cy, b.shape[0] - by)
+    out = Image.new('RGBA', (w, h))
+    for t, tx, ty in ((a, cx, cy), (b, bx, by)):
+        out.alpha_composite(Image.fromarray(t, 'RGBA'), (left - tx, up - ty))
+    return np.asarray(out), left, up
+
+
+def preview_tiles(bam_dir, prefix, colours, gear=None):
+    """gear: an overlay resref prefix (WP<size><code>, e.g. WPHS1) drawn over the body as GemRB does."""
+    rows = pal_rows(PAL16)
+    out = []
+    for label, suffix, first, d, which in PREVIEW:
+        tile = None
+        for p in [prefix] + ([gear] if gear else []):
+            path = os.path.join(bam_dir, p + suffix + '.BAM')
+            if p == gear and not os.path.exists(path):
+                continue
+            frames, cycles, pal, key = read_bam(open(path, 'rb').read())
+            c = cycles[first + d]
+            f = frames[c[0] if which == 'first' else c[len(c) // 2]]
+            t = (to_rgba(f, recolour(pal, rows, colours), key), f[1], f[2])
+            tile = t if tile is None else over(*tile, *t)
+        out.append((label, *tile))
+    return out
+
+
+def bg2_tiles(refs, gamedir=BG2_DIR):
+    """BG2 sprites as the engine draws them: [(label, rgba, cx, cy)]; [] without the install."""
+    if not os.path.isdir(gamedir):
+        print('preview: no BG2 at', gamedir, '- reference sprites left out')
+        return []
+    import io
+    import ie_area_export as E
+    g = E.Game(gamedir)
+    rows = pal_rows(io.BytesIO(g.get('MPALETTE', E.T_BMP)))
+    out = []
+    for spec in refs:
+        res, _, cre = spec.partition('@')
+        name, _, cyc = res.partition(':')
+        frames, cycles, pal, key = read_bam(g.get(name, 0x3E8))
+        f = frames[cycles[int(cyc or 0)][0]]
+        colours = {}
+        if cre:
+            b = g.get(cre, 0x3F1)
+            colours = {r: b[o] for r, o in COLOUR_OFF.items()}
+        out.append(('BG2 ' + name, to_rgba(f, recolour(pal, rows, colours), key), f[1], f[2]))
+    return out
+
+
+def compose(rows, pad=6, label_h=12):
+    """rows: [(row label, [(tile label, rgba, cx, cy)])] -> RGB sheet, every figure's feet on its row's baseline."""
+    from PIL import ImageDraw
+    tiles = [t for _, ts in rows for t in ts]
+    up = max(cy for *_, cy in tiles)
+    down = max(a.shape[0] - cy for _, a, _, cy in tiles)
+    left = max(cx for _, _, cx, _ in tiles)
+    right = max(a.shape[1] - cx for _, a, cx, _ in tiles)
+    tw, th = left + right + pad, up + down + pad + label_h
+    head = 80
+    cols = max(len(ts) for _, ts in rows)
+    out = Image.new('RGB', (head + cols * tw, len(rows) * th), GROUND)
+    draw = ImageDraw.Draw(out)
+    for r, (name, ts) in enumerate(rows):
+        draw.text((2, r * th + th // 2), name, fill=(255, 255, 255))
+        for k, (lab, a, cx, cy) in enumerate(ts):
+            x0, y0 = head + k * tw, r * th
+            draw.text((x0 + 2, y0 + 1), lab, fill=(230, 230, 210))
+            im = Image.fromarray(a, 'RGBA')
+            out.paste(im, (x0 + pad // 2 + left - cx, y0 + label_h + pad // 2 + up - cy), im)
+    return out
+
+
+def preview(bam_dirs, out_png, prefix='D3TK', colours=None, refs=BG2_REFS, gear=None):
+    """Sheets of the figure(s) as the game draws them, 1x and 3x (<out>_x3.png): a row per BAM dir ('dir=label'),
+    then the BG2 reference sprites at the same zoom. colours: {role: pal16 row} over TYPICAL_PC, default the table
+    entry's pc colours."""
+    if colours is None:
+        colours = next((e['pc'].get('colours', {}) for e in read_table() if e['prefix'] == prefix and e.get('pc')), {})
+    colours = {**TYPICAL_PC, **colours}
+    rows = []
+    for spec in bam_dirs:
+        d, _, name = spec.partition('=')
+        rows.append((name or os.path.basename(os.path.normpath(d)), preview_tiles(d, prefix, colours, gear)))
+    ref = bg2_tiles(refs) if refs else []
+    if ref:
+        rows.append(('BG2', ref))
+    im = compose(rows)
+    im.save(out_png)
+    base, ext = os.path.splitext(out_png)
+    im.resize((im.width * 3, im.height * 3), Image.NEAREST).save(base + '_x3' + ext)
+    hs = {name: max(cy for _, _, _, cy in ts) for name, ts in rows}
+    print('PREVIEW', out_png, im.size, 'colours', colours, 'height above feet', hs)
+
+
+def preview_selftest():
+    """Round trip: a frame with transparent, shadow and every role's pixels -> write_bam -> read_bam gives the
+    same indices and anchor; recolour puts the pal16 row on the role's range and to_rgba keeps index 0 clear."""
+    rng = np.random.default_rng(1)
+    idx = rng.integers(0, 88, (37, 23)).astype(np.uint8)
+    pal = [(0, 255, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)] + [(i, i, i) for i in range(4, 256)]
+    data = F.write_bam([(idx, 11, 30), (idx[:5, :7].copy(), 2, 4)], [[0, 1], [1]], pal)
+    frames, cycles, pal2, key = read_bam(data)
+    assert key == 0 and cycles == [[0, 1], [1]], (key, cycles)
+    assert np.array_equal(frames[0][0], idx) and frames[0][1:] == (11, 30), frames[0][1:]
+    assert np.array_equal(frames[1][0], idx[:5, :7]) and frames[1][1:] == (2, 4)
+    assert [tuple(c) for c in pal2[1:]] == pal[1:], 'palette'
+    rows = pal_rows(PAL16)
+    p = recolour(pal2, rows, {'skin': 88})
+    s = CLOWN_BASE + SHADES * list(COLOUR_OFF).index('skin')
+    assert [tuple(c) for c in p[s:s + SHADES]] == [tuple(int(v) for v in c) for c in rows[88]], 'skin row'
+    assert p[CLOWN_BASE] == pal2[CLOWN_BASE], 'metal kept'
+    a = to_rgba(frames[0], p, key)
+    assert (a[..., 3][idx == 0] == 0).all() and (a[..., 3][idx == 1] == 128).all() and (a[..., 3][idx > 1] == 255).all()
+    print('preview selftest OK: 2 frames, 2 cycles, palette and pixels round-trip')
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['bam', 'install', 'sheet'])
+    ap.add_argument('cmd', choices=['bam', 'install', 'sheet', 'preview'])
     ap.add_argument('src', nargs='?')
     ap.add_argument('dst', nargs='?')
     ap.add_argument('--prefix', default='D3HM')
     ap.add_argument('--size', default='H', help='the avatars.2da SIZE letter in the gear overlay names')
     ap.add_argument('--free-palette', action='store_true', help='one quantized palette, no clown colours')
+    ap.add_argument('--palette', help='preview: role=pal16 row,... (default: the table entry pc colours)')
+    ap.add_argument('--bg2', default=','.join(BG2_REFS), help="preview: BG2 BAM:cycle[@CRE],... ('' for none)")
+    ap.add_argument('--gear', help='preview: a gear overlay prefix drawn over the body (WP<size><code>, e.g. WPHS1)')
+    ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
-    if a.cmd == 'bam':
+    if a.cmd == 'preview':
+        if a.selftest:
+            return preview_selftest()
+        if not (a.src and a.dst):
+            ap.error('preview needs <bam dir>[=label][,<bam dir>...] <out png>')
+        cols = None
+        if a.palette is not None:
+            cols = {k: int(v) for k, _, v in (p.partition('=') for p in a.palette.split(',') if p)}
+        preview(a.src.split(','), a.dst, a.prefix.upper(), cols, [r for r in a.bg2.split(',') if r],
+                (a.gear or '').upper() or None)
+    elif a.cmd == 'bam':
         if not (a.src and a.dst):
             ap.error('bam needs <frames dir> <out dir>')
         build(a.src, a.dst, a.prefix.upper(), a.size.upper(), a.free_palette)

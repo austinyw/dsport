@@ -30,7 +30,7 @@ from translate import dialogcache, driver, bafbuild, dlgportraits, instances, jo
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution, check_anims, sprite3d, crossregion
+import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, resources
@@ -342,20 +342,19 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 d.entrances.append((ent,) + to_area(d, tx * 16 + 8, ty * 16 + 8) + (0,))
             if a is None:
                 continue
-            p0 = to_area(a, bx * 16, by * 16); p1 = to_area(a, (bx + bw) * 16, (by + bh) * 16)
-            # a box outside the crop clamps to a line on its edge; GemRB asserts on an empty bounding box
-            # (Polygon.cpp), so keep at least one DS cell of it inside the area
-            w, h = (a.crop[2] - a.crop[0]) * S, (a.crop[3] - a.crop[1]) * S
-            p0, p1 = list(p0), list(p1)
-            for k, size in ((0, w), (1, h)):
-                if p1[k] - p0[k] < 16 * S:
-                    if p0[k] + 16 * S <= size:
-                        p1[k] = p0[k] + 16 * S
+            # clamped into the crop (original px); a box outside it clamps to a line on its edge, and GemRB
+            # asserts on an empty bounding box (Polygon.cpp), so keep at least one DS cell of it inside the area
+            lo, hi = list(a.crop[:2]), list(a.crop[2:])
+            p0 = [min(max(v, lo[k]), hi[k] - 1) for k, v in enumerate((bx * 16, by * 16))]
+            p1 = [min(max(v, lo[k]), hi[k] - 1) for k, v in enumerate(((bx + bw) * 16, (by + bh) * 16))]
+            for k in (0, 1):
+                if p1[k] - p0[k] < 16:
+                    if p0[k] + 16 <= hi[k]:
+                        p1[k] = p0[k] + 16
                     else:
-                        p0[k] = max(0, p1[k] - 16 * S)
-            p0, p1 = tuple(p0), tuple(p1)
+                        p0[k] = max(lo[k], p1[k] - 16)
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
-                              'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
+                              'poly': areaproj.of(a).rect_to_poly(p0[0], p0[1], p1[0], p1[1]),
                               'dest_area': rgn2area.area_name(tag, dr), 'dest_entrance': ent,
                               'handler': handler})   # bafbuild scripts it (and pops this key)
             n_exits += 1
@@ -368,6 +367,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+    if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
+        ctx.partial_stage = partial
     with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
                     serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool

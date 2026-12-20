@@ -29,7 +29,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
   session.py preflight [SLUG]   print what that check finds for every ready task (or one); exit 1 if anything.
   session.py gate [SLUG] [--build] [--missing] [--no-merge]   IN THE WORKTREE, before finish: merge main into
                      the branch first (tracked changes must be committed; a conflict is aborted and printed as
-                     RECONCILE FIRST, exit 3: resolve it with `git merge main`, commit, gate again), then run
+                     RECONCILE FIRST, exit 3: resolve it with `git merge main`, commit, gate again; a conflict in
+                     .okf/tasks/index.md is regenerated, never named, and alone merges), then run
                      `harness.py --gate SLUG [--ds2]` for every game finish will want a receipt for (a scenario file: its own game; any other build
                      input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
                      game build is built first with --build, else its build command is printed (exit 2).
@@ -233,16 +234,24 @@ def waits_on_user(c, slug):
 
 def answered_unmarked(c, slug):
     """The user answered (task_state: open) before any start saved the suspended mark: the last other state committed
-    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed."""
+    on the branch is needs-user. Commits up to the last resume (`reconciled`) do not count: that question is closed.
+    workers.py's own `open` commits (a failed gate, a refused finish, a verifier fail) are no answer: after one, only an
+    uncommitted edit of the task file or a later commit of it counts (gate-fail-not-answer, 2026-12-20)."""
     if wt_state(c, slug) != 'open':
         return False
     wt, rel = paths.local_path(c['worktree']), f'.okf/tasks/{slug}.md'
     skip = ['^' + git('rev-parse', 'HEAD').stdout.strip()] + (['^' + c['reconciled']] if c.get('reconciled') else [])
-    for rev in git('log', '--format=%H', 'HEAD', *skip, cwd=wt, check=False).stdout.split():
+    machine = re.compile(rf'docs\(tasks\): {re.escape(slug)}: (?:(?:gate failed|finish refused) \(\d+\)|verifier fail \d+), '
+                         r'task_state open$')
+    user = git('diff', '--quiet', 'HEAD', '--', rel, cwd=wt, check=False).returncode != 0    # uncommitted edit
+    touched = set(git('log', '--format=%H', 'HEAD', *skip, '--', rel, cwd=wt, check=False).stdout.split())
+    log = git('log', '--format=%H %s', 'HEAD', *skip, cwd=wt, check=False).stdout.splitlines()
+    for rev, _, subject in (line.partition(' ') for line in log):
         m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', git('show', f'{rev}:{rel}', cwd=wt, check=False).stdout)
         state = okf_tasks._scalar(m.group(1)) if m else None
         if state != 'open':
-            return state == 'needs-user'
+            return state == 'needs-user' and user
+        user = user or (rev in touched and not machine.match(subject))
     return False
 
 
@@ -729,7 +738,9 @@ _build_cmd = stageseed.build_cmd
 def _build_exit_why(game, rc):
     """The gate's line for a failed build: its exit code, and what a code with no Python error above it means."""
     why = f'GATE {game}: build exited {rc}'
-    if rc == 1:      # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
+    if rc == diskspace.REFUSED:    # gate-disk-refusal-message: diskspace.refuse, not a kill
+        why += ': refused: not enough disk space (see the free/needed line above)'
+    elif rc == 1:    # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
         why += ('; no Python error above it means the build was killed from outside (taskkill /F or Popen.kill; '
                 'gate-build-silent-exit: another session took this gate for its own)')
     elif rc in (0xFFFFFFFF, -1):   # Stop-Process (Process.Kill: TerminateProcess(h, -1)), measured 2026-12-19
@@ -739,6 +750,11 @@ def _build_exit_why(game, rc):
     elif rc & 0xC0000000 == 0xC0000000:
         why += f' (0x{rc & 0xFFFFFFFF:08X}: a native crash or the system ended it)'
     return why
+
+
+def _build_failed(game, rc):
+    """The gate's `failed:` entry for a build: names a disk refusal, so summary.log's tail says disk, not killed."""
+    return f'{game} build' + (' (refused: no disk space)' if rc == diskspace.REFUSED else '')
 
 
 def remove_worktree(c):
@@ -906,7 +922,7 @@ def gate(args):
                                 *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=gate_env)
             if r.returncode:
                 print(_build_exit_why(g, r.returncode), flush=True)
-                failed.append(f'{g} build')
+                failed.append(_build_failed(g, r.returncode))
                 continue
         if g not in gated:
             continue
@@ -921,11 +937,13 @@ def gate(args):
                                      '--full'], cwd=paths.CHECKOUT, env=gate_env).returncode
                 if rc:
                     print(_build_exit_why(g, rc), flush=True)
-                    failed.append(f'{g} build')
+                    failed.append(_build_failed(g, rc))
                     continue
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
                 if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
                     continue
+            if _main_fail_only(slug, g):
+                continue
             failed.append(g)
     if missing and not failed:          # last, asked again: a build above makes an older proof stale
         for n in missing_proofs(finish_problems(slug)[0]):
@@ -943,6 +961,43 @@ def gate(args):
     freed = diskspace.clear_prove(paths.OUT)
     if freed:
         print(f'GATE {slug}: deleted build/prove-base ({freed:.1f} GB)')
+
+
+def _main_fail_only(slug, game, out=None, base='main', cwd=None, main_out=None):
+    """gate-excuse-main-failures: after a failed `harness.py --gate`, mark the receipt's failures main's latest complete
+    baseline also fails (receipt.main_fails: not the branch's own or `verify:` scenarios) as MAIN-FAIL: print each line
+    and record them in the receipt (`main_fail`) for finish and the verifier. True when every failure is excused
+    (or quarantined), so the game's gate passes; False with any other failure, or no failure in the receipt at all
+    (the run broke for another reason)."""
+    import receipt
+    cwd = cwd or paths.CHECKOUT
+    path = receipt.receipt_file(game, out or paths.OUT)
+    try:
+        r = json.load(open(path, encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    failed = r.get('failed') or []
+    if not failed:
+        return False
+    try:
+        fork = git('merge-base', base, 'HEAD', cwd=cwd).stdout.strip()
+        quar = receipt._quarantine_for(base, 'HEAD', fork, cwd)
+        excused = receipt.main_fails(base, 'HEAD', slug, game, [n for n in failed if n not in quar], cwd,
+                                     main_out=main_out)
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        print(f'GATE {game}: main baseline check failed: {e}', flush=True)
+        return False
+    if not excused:
+        return False
+    for line in excused.values():
+        print(f'GATE {game}: {line}', flush=True)
+    r['main_fail'] = excused
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(r, f, indent=1)
+    rest = [n for n in failed if n not in excused and n not in quar]
+    if rest:
+        print(f'GATE {game}: still the branch\'s: {", ".join(rest)}', flush=True)
+    return not rest
 
 
 def _seed_gap_failed(lay):
@@ -1175,10 +1230,10 @@ def suspend_checks():
         def run(*a):
             buf = io.StringIO()
             try:
-                with contextlib.redirect_stdout(buf):
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
                     start(list(a))
             except SystemExit as e:
-                return f'EXIT {e.code}'
+                return f'EXIT {e}'      # a diskspace refusal's code is REFUSED, its str() the text
             return buf.getvalue()
 
         env = {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1', 'CLAUDE_HEADLESS_WORKER': '',
@@ -1264,6 +1319,17 @@ def suspend_checks():
                 out.append((f'suspend: answered before a mark was saved ({"" if commit else "un"}committed answer) '
                             'resumes at once with main merged', unmarked and 'RESUME s (suspended, answered)' in r
                             and 'main merged' in r and open(os.path.join(wt, 'a.txt')).read() == f'main {n}\n'))
+
+            # a failed gate on a needs-user commit (workers.record_finish_refusal sets open) is no answer;
+            # the user's edit of the task file after it, uncommitted or committed, is
+            state('needs-user'); g('commit', '-qam', 'ask gated', cwd=wt)
+            state('open'); g('commit', '-qam', 'docs(tasks): s: gate failed (1), task_state open', cwd=wt)
+            gated = not answered_unmarked(load()['s'], 's')
+            put(wt, '.okf/tasks/s.md', task('open', 'a.txt') + 'Answer: yes\n')
+            edited = answered_unmarked(load()['s'], 's')
+            g('commit', '-qam', 'answer after gate', cwd=wt)
+            out.append(('suspend: a failed gate on a needs-user commit is no answer; a later user edit is',
+                        gated and edited and answered_unmarked(load()['s'], 's')))
 
             # a marked claim set to in-progress by hand: an orphan, but not while another task holds its files
             state('needs-user'); g('commit', '-qam', 'ask last', cwd=wt); age(1)
@@ -1361,6 +1427,36 @@ def interrupt_checks(run, g, wt, runs):
     return out
 
 
+def gate_rerun_checks():
+    """gate-merge-stale-modules: a gate whose merge of main moved HEAD must not go on in this process (its modules,
+    e.g. buildstamp, are the pre-merge ones), but rerun `session.py gate` once in a fresh one with --no-merge (no
+    loop) and the same args, and pass its exit code on; a merge that left HEAD alone goes on in-process: [(name, ok)]"""
+    from unittest.mock import patch
+    out = []
+    for moved in (True, False):
+        heads = iter(['aaa', 'bbb' if moved else 'aaa'])
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 0, next(heads) + '\n' if a[:1] == ('rev-parse',) else '')
+        calls, planned = [], []
+        run = lambda argv, **k: calls.append(argv) or subprocess.CompletedProcess(argv, 7)
+        code = None
+        with patch.dict(globals(), {'git': fake, 'merge_main_for_gate': lambda slug: None,
+                                    'gate_plan': lambda **k: planned.append(1) or [],
+                                    'finish_precheck': lambda slug: None}), \
+                patch.object(subprocess, 'run', run):
+            try:
+                gate(['t', '--missing'])
+            except SystemExit as e:
+                code = e.code
+        if moved:
+            ok = (code == 7 and not planned and len(calls) == 1 and calls[0][0] == sys.executable
+                  and os.path.basename(calls[0][1]) == 'session.py' and calls[0][2:] == ['gate', 't', '--missing',
+                                                                                          '--no-merge'])
+            out.append((f'gate rerun: a merge that moved HEAD reruns the gate fresh with --no-merge, once ({calls})', ok))
+        else:
+            out.append(('gate rerun: no merge, the gate goes on in this process', planned == [1] and not calls))
+    return out
+
+
 def gate_merge_checks():
     """merge_main_for_gate on a throwaway repo and worktree: up to date, clean merge, uncommitted refusal, and a
     conflict aborted with RECONCILE FIRST and exit 3: [(name, ok)]."""
@@ -1413,7 +1509,120 @@ def gate_merge_checks():
                         and 'b.txt' in r and r.endswith('EXIT 3')
                         and open(os.path.join(wt, 'b.txt')).read() == 'task\n'
                         and not g('diff', '--name-only', '--diff-filter=U', cwd=wt).stdout))
+            # gate-merge-regen-index: a board conflict is regenerated (by the repo's own okf_tasks.py, a stub here)
+            g('reset', '-q', '--hard', 'HEAD~1', cwd=wt)            # drop the task's b.txt change
+            os.makedirs(os.path.join(main, '.okf', 'tasks')); os.makedirs(os.path.join(main, 'tools'))
+            put(main, 'tools/okf_tasks.py', "import os\nopen(os.path.join(os.path.dirname(os.path.abspath(__file__)), "
+                "'..', '.okf', 'tasks', 'index.md'), 'w', newline='\\n').write('regenerated\\n')\n")
+            put(main, BOARD, 'board main\n'); g('add', '-A'); g('commit', '-qm', 'board on main')
+            g('merge', '-q', '--no-edit', 'main', cwd=wt)
+            put(main, BOARD, 'board main 2\n'); g('commit', '-qam', 'board moved on main')
+            put(wt, BOARD, 'board task\n'); g('commit', '-qam', 'board moved on task', cwd=wt)
+            r = run()
+            out.append(('gate merge: a conflict only in index.md is regenerated and merged, no RECONCILE FIRST',
+                        'regenerated it' in r and 'RECONCILE FIRST' not in r and 'EXIT' not in r
+                        and open(os.path.join(wt, BOARD)).read() == 'regenerated\n'
+                        and not g('status', '--porcelain', cwd=wt).stdout.strip()
+                        and not g('merge-base', '--is-ancestor', 'main', 'HEAD', cwd=wt, check=False).returncode))
+            put(main, BOARD, 'board main 3\n'); put(main, 'b.txt', 'main again\n'); g('commit', '-qam', 'both')
+            put(wt, BOARD, 'board task 2\n'); put(wt, 'b.txt', 'task again\n'); g('commit', '-qam', 'both', cwd=wt)
+            r = run()
+            stop = r[r.find('RECONCILE FIRST'):]
+            out.append(('gate merge: index.md plus another conflict stops, RECONCILE FIRST names only the other',
+                        'RECONCILE FIRST' in r and 'b.txt' in stop and 'index.md' not in stop and r.endswith('EXIT 3')
+                        and open(os.path.join(wt, 'b.txt')).read() == 'task again\n'
+                        and not g('diff', '--name-only', '--diff-filter=U', cwd=wt).stdout))
             g('worktree', 'remove', '--force', wt)
+    return out
+
+
+def main_fail_checks():
+    """gate-excuse-main-failures on a throwaway repo: finish's receipt.check (its key, scope and proof parts stubbed)
+    and the gate's _main_fail_only with main's baseline failing a, b, c: a (untouched) is MAIN-FAIL and passes; b (in
+    the task's verify:), c (changed by the branch) and d (main passes it) still refuse; an older baseline says so."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    import receipt
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        repo, mout, bout, cfg = (os.path.join(tmp, n) for n in ('repo', 'main-build', 'build', 'gitconfig'))
+        for d in (os.path.join(repo, 'tests', 'scenarios'), os.path.join(repo, '.okf', 'tasks'), mout, bout):
+            os.makedirs(d)
+        with open(cfg, 'w') as f:
+            f.write('[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n')
+
+        def g(*a):
+            return git(*a, cwd=repo)
+
+        def put(rel, text):
+            with open(os.path.join(repo, rel), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+
+        def baseline(head, failed=('a', 'b', 'c')):
+            with open(os.path.join(mout, 'baseline.complete.json'), 'w', encoding='utf-8') as f:
+                json.dump({'at': '2026-12-20 05:00', 'head': head, 'failed': list(failed), 'flaky': []}, f)
+
+        def rec(failed):
+            with open(receipt.receipt_file('ds1', bout), 'w', encoding='utf-8') as f:
+                json.dump({'at': 'now', 'results': dict({n: 'PASS' for n in 'abcd'}, **{n: 'FAIL' for n in failed}),
+                           'failed': failed, 'flaky': []}, f)
+
+        def check():
+            return receipt.check('main', 'task/t', 't', bout, ['ds1'], cwd=repo, main_out=mout)
+
+        stubs = [patch.object(receipt, n, v) for n, v in (
+            ('neutral_paths', lambda *a, **k: ([], [])), ('touched_games', lambda *a, **k: ['ds1']),
+            ('is_current', lambda *a, **k: True), ('gate_scenarios', lambda *a, **k: []),
+            ('check_proves', lambda *a, **k: ([], [])), ('_quarantine_for', lambda *a, **k: {}))]
+        with patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1'}), \
+                contextlib.ExitStack() as stack:
+            for s in stubs:
+                stack.enter_context(s)
+            g('init', '-q', '-b', 'main')
+            for n in 'abcd':
+                put(f'tests/scenarios/{n}.json', '{}\n')
+            put('.okf/tasks/t.md', '---\ntask_state: open\n---\n')
+            g('add', '-A'); g('commit', '-q', '-m', 'base')
+            g('checkout', '-q', '-b', 'task/t')
+            put('tests/scenarios/c.json', '{"changed": 1}\n')
+            put('.okf/tasks/t.md', '---\ntask_state: done\nverify: [b]\n---\n')
+            g('commit', '-qam', 'task')
+            g('checkout', '-q', 'main')
+            main_head = g('rev-parse', 'HEAD').stdout.strip()
+            baseline(main_head)
+            rec(['a'])
+            p, n = check()
+            out.append(('main-fail: a failure main also fails passes finish, MAIN-FAIL noted',
+                        not p and any(x.startswith('MAIN-FAIL a:') and 'not proven' not in x for x in n)))
+            for name, why in (('b', 'in the task\'s verify:'), ('c', 'changed by the branch'), ('d', 'main passes it')):
+                rec([name])
+                p, n = check()
+                out.append((f'main-fail: {name} ({why}) still refuses',
+                            any('failing in gate receipt: ' + name in x for x in p) and not any('MAIN-FAIL' in x for x in n)))
+            rec(['a', 'd'])
+            p, n = check()
+            out.append(('main-fail: a excused, d still refuses', any('failing in gate receipt: d' in x for x in p)
+                        and any(x.startswith('MAIN-FAIL a:') for x in n)))
+            put('tests/scenarios/e.json', '{}\n'); g('add', '-A'); g('commit', '-q', '-m', 'main moved')
+            rec(['a'])
+            p, n = check()
+            out.append(('main-fail: a baseline older than main\'s build input change says so',
+                        not p and any(x.startswith('MAIN-FAIL a:') and 'not proven for HEAD' in x for x in n)))
+            # the gate side: _main_fail_only on the branch (HEAD), recording main_fail in the receipt
+            g('checkout', '-q', 'task/t')
+            for failed, ok in ((['a'], True), (['a', 'd'], False), (['b'], False), ([], False)):
+                rec(failed)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    got = _main_fail_only('t', 'ds1', out=bout, cwd=repo, main_out=mout)
+                r = json.load(open(receipt.receipt_file('ds1', bout), encoding='utf-8'))
+                good = got == ok and (('GATE ds1: MAIN-FAIL a:' in buf.getvalue() and 'a' in r.get('main_fail', {}))
+                                      if 'a' in failed else 'MAIN-FAIL' not in buf.getvalue())
+                out.append((f'main-fail gate: failures {failed or "none"} -> {"pass" if ok else "fail"}', good))
+            baseline(main_head, failed=())
+            rec(['a'])
+            out.append(('main-fail gate: no excuse when main\'s baseline passes a',
+                        not _main_fail_only('t', 'ds1', out=bout, cwd=repo, main_out=mout)))
     return out
 
 
@@ -1623,6 +1832,14 @@ def selftest():
             if agent({'--agent': 'codex'}) in (None, reserved):
                 fails.append('Codex exclusion for ' + reserved)
 
+    for name, rc, has in (('disk refusal named', diskspace.REFUSED, 'not enough disk space'),
+                          ('rc 1 still reads as a kill', 1, 'killed from outside')):
+        line = _build_exit_why('ds2', rc) + ' ' + _build_failed('ds2', rc)
+        good = has in line and ('disk' in line) == (rc == diskspace.REFUSED)
+        if not good:
+            fails.append(name)
+        print(('ok   ' if good else 'FAIL ') + f'{name}: {line}')
+
     def expect(name, text, ok, has=''):
         p = task_state_problem(text, 't')
         good = (p is None) == ok and (not has or has in (p or ''))
@@ -1640,7 +1857,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + gate_rerun_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
@@ -1688,10 +1905,9 @@ def finish(args):
                 if not bad:
                     sys.exit(f'{slug}: merge refused (nothing merged): main has uncommitted changes in files the branch '
                              f'changes. Ask the user to commit or drop them, then finish again.\n{r.stdout}{r.stderr}')
-                if bad and all(f == '.okf/tasks/index.md' for f in bad):
-                    subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN,
-                                   capture_output=True)
-                    git('add', '.okf/tasks/index.md', wsl=use_wsl_git)
+                if bad and all(f == BOARD for f in bad):
+                    regen_board(paths.CHECKOUT)
+                    git('add', BOARD, wsl=use_wsl_git)
                     git('commit', '--no-edit', '-q', wsl=use_wsl_git)
                 else:
                     git('merge', '--abort', check=False, wsl=use_wsl_git)
@@ -1700,9 +1916,9 @@ def finish(args):
                     sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
                              f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
             # the board in main: regenerate so it reflects the merged task states
-            subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN, capture_output=True)
-            if git('status', '--porcelain', '--', '.okf/tasks/index.md', wsl=use_wsl_git).stdout.strip():
-                git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md', wsl=use_wsl_git)
+            regen_board(paths.CHECKOUT)
+            if git('status', '--porcelain', '--', BOARD, wsl=use_wsl_git).stdout.strip():
+                git('commit', '-q', '-m', f'task board after merging {slug}', '--', BOARD, wsl=use_wsl_git)
             d = git('diff', '--name-only', before, 'HEAD', check=False)
             changed = d.stdout.split() if before and not d.returncode else None
         removed = remove_worktree(c)
@@ -1799,6 +2015,16 @@ def park(args):
     print(f'PARKED {slug}: {note}; {sm}; the next start resumes it')
 
 
+BOARD = '.okf/tasks/index.md'
+
+
+def regen_board(repo):
+    """Rewrite REPO's task board (BOARD, generated) with REPO's own tools/okf_tasks.py; True when it ran clean.
+    Used by finish (main) and by reconcile (a worktree's merge of main, before a gate or at a resume)."""
+    return not subprocess.run([sys.executable, os.path.join(repo, 'tools', 'okf_tasks.py')], cwd=repo,
+                              capture_output=True).returncode
+
+
 def reconcile(wt, slug, ref, why='resumed after suspension', wip=True):
     """Merge main (REF) into a worktree's branch: a suspended one (its files were free for other tasks meanwhile;
     WIP: commit an uncommitted answer first) or one about to gate. Returns (note, conflicting files); a conflict is
@@ -1812,13 +2038,17 @@ def reconcile(wt, slug, ref, why='resumed after suspension', wip=True):
     if not r.returncode:
         return 'main merged into the branch', []
     bad = git('diff', '--name-only', '--diff-filter=U', cwd=wt, check=False).stdout.splitlines()
-    board = '.okf/tasks/index.md'
-    if bad == [board]:                              # generated: main's copy will do, finish regenerates it
-        git('checkout', '--theirs', '--', board, cwd=wt)
-        git('add', board, cwd=wt)
+    # gate-merge-regen-index: the board is generated, so its conflict is never the session's to resolve
+    board_ok = BOARD in bad and regen_board(wt)
+    if board_ok and bad == [BOARD]:
+        git('add', BOARD, cwd=wt)
         git('commit', '--no-edit', '-q', cwd=wt)
-        return 'main merged into the branch (board conflict: took main\'s copy)', []
+        return 'main merged into the branch (board conflict: regenerated it)', []
     git('merge', '--abort', cwd=wt, check=False)
+    if board_ok:
+        bad = [f for f in bad if f != BOARD]
+        return (f'merging main failed (the {BOARD} conflict needs no resolving: after `git merge main` run '
+                f'tools/okf_tasks.py and add it): {(r.stdout + r.stderr).strip()}'), bad
     return f'merging main failed: {(r.stdout + r.stderr).strip()}', bad or ['(no file: see the message)']
 
 
