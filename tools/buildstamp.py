@@ -457,7 +457,16 @@ def current():
             os.remove(idx)
         env = dict(os.environ, GIT_INDEX_FILE=idx)
         dirs = [d for d in INPUTS if os.path.isdir(os.path.join(paths.CHECKOUT, d))]
-        _git('add', '-A', '--', *dirs, env=env)
+        # an input dir under an ignored parent (.gitignore has `art/` since 2026-12-20) makes a plain
+        # `git add` fail: add those with -f, so what is on disk is stamped either way
+        r = subprocess.run(['git', 'check-ignore', '--no-index', '--', *dirs], cwd=paths.CHECKOUT,
+                           capture_output=True, text=True)
+        ignored = {p.strip().rstrip('/') for p in r.stdout.splitlines() if p.strip()}
+        plain = [d for d in dirs if d not in ignored]
+        if plain:
+            _git('add', '-A', '--', *plain, env=env)
+        if ignored:
+            _git('add', '-A', '-f', '--', *[d for d in dirs if d in ignored], env=env)
         tree = _git('write-tree', env=env).strip()
         out = _git('ls-tree', '-r', tree, '--', *dirs)
     finally:
