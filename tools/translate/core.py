@@ -2879,8 +2879,31 @@ def simplify(f):
     if type(f) is _Simple:
         return f
     if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
-        return _cached(('simplify', formula_text(f)), lambda: _simplify(f))
+        t = formula_text(f)
+        return _cached(('simplify', t), lambda: _simplify_kept(f, t))
     return _simplify(f)
+
+
+# simplify results by formula text that survive _FORMULA_CACHE's clears: a big dialog has a few hundred thousand
+# distinct path conditions, so at FORMULA_CACHE_MAX the clears made it simplify each one ~10 times (DS2 S137DD86:
+# 3.35 M misses for 346 k texts; ds2-huge-dialog-build-time). Used only while COMPLEMENT is empty: simplify is then
+# a pure function of the text, so a kept result equals the recomputed one. COMPLEMENT only grows within a
+# formula_scope, so once it has an entry the kept results are dropped and no longer used.
+_SIMPLIFY_KEPT = {}
+SIMPLIFY_KEPT_MAX = 2000000
+
+
+def _simplify_kept(f, t):
+    if COMPLEMENT:
+        _SIMPLIFY_KEPT.clear()
+        return _simplify(f)
+    r = _SIMPLIFY_KEPT.get(t)
+    if r is None:
+        r = _simplify(f)
+        if len(_SIMPLIFY_KEPT) >= SIMPLIFY_KEPT_MAX:
+            _SIMPLIFY_KEPT.clear()
+        _SIMPLIFY_KEPT[t] = r
+    return r
 
 
 def _simplify(f):
@@ -3106,14 +3129,14 @@ class formula_scope:
     also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
-        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE = {}, {}, {}, {}
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
         return self
 
     def __exit__(self, *exc):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE = self.saved
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = self.saved
         return False
 
 
