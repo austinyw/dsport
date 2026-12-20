@@ -203,9 +203,11 @@ def new_game_line(src, area, line=True):
 
 
 @diskspace.stage_a(paths.DS2)
-def extract(regions=None):
+def extract(regions=None, reason=None):
     """Write DS2_SRCDIR.next, then swap it in (as build_game.extract does for DS1)."""
-    buildslots.stage_start('ds2', 'A' if regions is None else 'A-partial', 'ui-art')
+    buildslots.stage_start('ds2', 'A' if regions is None else 'A-partial', 'ui-art',   # reason: partialstage.reason
+                           reason=reason or ('direct' if regions is None else 'partial'),
+                           regions=None if regions is None else [f'{r:02X}' for r in regions])
     src = DS2_SRCDIR + '.next'                             # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
@@ -329,10 +331,11 @@ if __name__ == '__main__':
         if 'a' in stage:
             import partialstage                           # a worktree: the task's scenario regions, unless --full
             regions = partialstage.plan(args, 'ds2', START_REGION)
+            reason = partialstage.reason(args, regions)
             # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
             if not ((regions is None or len(regions) > SERIAL_REGIONS)
-                    and buildslots.remote_stage_a('ds2', regions)):
-                extract(regions)
+                    and buildslots.remote_stage_a('ds2', regions, reason=reason)):
+                extract(regions, reason)
                 buildslots.remote_local_ok('ds2 Stage A')
         elif args:
             sys.exit('region ids and --full are for Stage A only')

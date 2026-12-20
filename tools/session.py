@@ -897,12 +897,13 @@ def gate(args):
                       f'tools/{_build_cmd(lays[g])} {" ".join(full(s["stage"]))}   (or: session.py gate {slug} --build)')
         sys.exit(2)
     failed = []
+    gate_env = dict(GATE_BUILD_ENV, DSPORT_BUILD_REASON='gate')   # partialstage.reason: the timing row's `gate`
     for g in games:
         if stale[g]:
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
             # the script by its absolute path: the process list shows whose worktree the build is
             r = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])),
-                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=GATE_BUILD_ENV)
+                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=gate_env)
             if r.returncode:
                 print(_build_exit_why(g, r.returncode), flush=True)
                 failed.append(f'{g} build')
@@ -917,7 +918,7 @@ def gate(args):
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
                       f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
                 rc = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])), 'ab',
-                                     '--full'], cwd=paths.CHECKOUT, env=GATE_BUILD_ENV).returncode
+                                     '--full'], cwd=paths.CHECKOUT, env=gate_env).returncode
                 if rc:
                     print(_build_exit_why(g, rc), flush=True)
                     failed.append(f'{g} build')

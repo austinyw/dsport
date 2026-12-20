@@ -1,0 +1,41 @@
+{
+  "name": "ds1_encounter_resolve_chance",
+  "about": "DS1 GPL 98 call whose chance gnum[77] the walk cannot fold (task ds1-encounter-runtime-form, verifier fail 1): MAS 9's call after its gflag[245]/gflag[338] join, MAS 27's after its gflag[138] join, MAS 35's first call and GPL 78's (no set: the 0 the last call left). The call leaves DS_ENCP -7 and skips the tail's resets; region 9's area blocks read GN077 into DS_ENCP and GF394 into DS_ENCF, then reset both. The scenario lets D1RG09's own entry roll finish, puts the state such a call leaves (GN077 100, GF394 1, DS_ENCP -7), and expects the roll to pass, the values carried over and reset, and (forcing one group past DS's 25 % no-spawn quirk) one of region 9's 9 table monsters (162 278 158 168 149 293 290 166 169) out and hostile.",
+  "base_fails": {
+    "UNTIL timeout: Global(\"GF189\",\"GLOBAL\",1)": "main has no encounter area blocks: DS_ENCP -7 is never read",
+    "expect FAIL the chance read from GN077 (100) rolled and passed, gflag[189] set": "same cause",
+    "expect FAIL gflag[394] carried into DS_ENCF": "same cause",
+    "expect FAIL GN077 and GF394 reset as GPL 98's tail does": "same cause",
+    "UNTIL timeout: Global(\"DS_ENCP\",\"GLOBAL\",0)": "main has no encounter blocks to step DS_ENCP",
+    "expect FAIL a group of region 9's encounter monsters is out and hostile": "main spawns no encounter monsters"
+  },
+  "start": {
+    "area": "D1RG09",
+    "pos": [1896, 3912]
+  },
+  "watch": ["DS_AREA", "DS_ENCP", "DS_ENCF", "GN077", "GF394", "GF189"],
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1009)", "timeout": 8000},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"do": "SetGlobal(\"GF189\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"GN077\",\"GLOBAL\",100)"},
+    {"do": "SetGlobal(\"GF394\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCF\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"DS_ENCP\",\"GLOBAL\",-7)"},
+    {"until": "Global(\"GF189\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"GF189\",\"GLOBAL\",1)", "label": "the chance read from GN077 (100) rolled and passed, gflag[189] set"},
+    {"expect": "Global(\"DS_ENCF\",\"GLOBAL\",1)", "label": "gflag[394] carried into DS_ENCF"},
+    {"expect": ["Global(\"GN077\",\"GLOBAL\",0)", "Global(\"GF394\",\"GLOBAL\",0)"], "label": "GN077 and GF394 reset as GPL 98's tail does"},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"do": "SetGlobal(\"DS_ENCS\",\"GLOBAL\",1)"},
+    {"do": "SetGlobal(\"DS_ENCG\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"DS_ENCP\",\"GLOBAL\",-2)"},
+    {"until": "Global(\"DS_ENCP\",\"GLOBAL\",0)", "timeout": 20000},
+    {"wait": 1000},
+    {"expect": ["OR(9)", "Allegiance(\"DS162\",ENEMY)", "Allegiance(\"DS278\",ENEMY)", "Allegiance(\"DS158\",ENEMY)",
+                "Allegiance(\"DS168\",ENEMY)", "Allegiance(\"DS149\",ENEMY)", "Allegiance(\"DS293\",ENEMY)",
+                "Allegiance(\"DS290\",ENEMY)", "Allegiance(\"DS166\",ENEMY)", "Allegiance(\"DS169\",ENEMY)"],
+     "label": "a group of region 9's encounter monsters is out and hostile"}
+  ]
+}

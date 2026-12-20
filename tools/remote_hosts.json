@@ -22,6 +22,8 @@
     "python": "/home/katie/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13",
     "pool": "last",
     "games": ["ds1"],
+    "hours": "23:00-05:00",
+    "shutdown": true,
     "lanes": 1,
     "jobs": 4,
     "skip_packages": ["xbrz_py"],
@@ -31,6 +33,45 @@
       "DS_GEMRB": "~/gemrb-master",
       "DS_FLUIDSYNTH": "/usr/bin/fluidsynth",
       "DS_FLUIDSYNTH_DIR": "~/.local/share/dsport/fluidsynth"
+    }
+  },
+  "ebonhawk": {
+    "about": "the user's fast Windows 11 desktop (Ryzen 5 8400F 6C/12T, 32 GB), native Windows host (no WSL, user 2026-12-20): OpenSSH Server, sshd DefaultShell = Git Bash, python.org 3.13; inputs (game files, this PC's GemRB ship-install, fluidsynth) in ~/dsport-remote/inputs; soundfont: Windows' gm.dls, as here; ssh alias in ~/.ssh/config (LAN, never Tailscale)",
+    "os": "windows",
+    "root": "dsport-remote",
+    "python": "C:/Program Files/Python313/python.exe",
+    "pool": "first",
+    "hours": "23:00-05:00",
+    "shutdown": true,
+    "lanes": 2,
+    "jobs": 4,
+    "skip_packages": ["xbrz_py"],
+    "env": {
+      "DS_DS1": "~/dsport-remote/inputs/games/Dark Sun",
+      "DS_DS2": "~/dsport-remote/inputs/games/Dark Sun 2",
+      "DS_GEMRB": "~/dsport-remote/inputs/ship-install",
+      "DS_FLUIDSYNTH": "~/dsport-remote/inputs/fluidsynth/bin/fluidsynth.exe",
+      "DS_FLUIDSYNTH_DIR": "~/dsport-remote/inputs/fluidsynth"
+    }
+  },
+  "kidscompy": {
+    "about": "the user's slow Windows 10 desktop (i7-2600 4C/8T, 16 GB), native Windows host as ebonhawk (Git and Python installed from their signed installers: winget's source cannot update over ssh on it); ssh alias in ~/.ssh/config (LAN, never Tailscale)",
+    "os": "windows",
+    "root": "dsport-remote",
+    "python": "C:/Program Files/Python313/python.exe",
+    "pool": "last",
+    "games": ["ds1"],
+    "hours": "23:00-05:00",
+    "shutdown": true,
+    "lanes": 1,
+    "jobs": 4,
+    "skip_packages": ["xbrz_py"],
+    "env": {
+      "DS_DS1": "~/dsport-remote/inputs/games/Dark Sun",
+      "DS_DS2": "~/dsport-remote/inputs/games/Dark Sun 2",
+      "DS_GEMRB": "~/dsport-remote/inputs/ship-install",
+      "DS_FLUIDSYNTH": "~/dsport-remote/inputs/fluidsynth/bin/fluidsynth.exe",
+      "DS_FLUIDSYNTH_DIR": "~/dsport-remote/inputs/fluidsynth"
     }
   }
 }
