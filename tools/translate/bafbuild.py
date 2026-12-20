@@ -231,6 +231,7 @@ class InitBuilder:
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
+        self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         if gname is not None:
@@ -313,6 +314,7 @@ class InitBuilder:
         self.ctx.owner = self.owner
         if self.host in C.REGION_HOSTS:           # runs only in its own region: gname[4] (region) known
             C.GNAME_STATIC[C.REG_REGION] = self.rid
+        self.tail = False
         try:
             if stop is None:
                 ntodo = len(self.todo)
@@ -322,7 +324,7 @@ class InitBuilder:
                 # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
                 # handler's end, returning through the dialog's GPL calls; no stop address
                 self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
-                stop = -1
+                stop, self.tail = -1, True
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
@@ -608,6 +610,8 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        if self.pc == 'PD2RG33':
+            env0['_camp_init'] = True
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -657,17 +661,25 @@ class InitBuilder:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
 
-    def cut(self, key, addr, stack, env, path, actions, why):
+    def cut(self, key, addr, stack, env, path, actions, why, keep=()):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
         if self.side_ret is not None:
             raise _SideAbort
+        if self.pc == 'PD2RG33' and C.simplify(path) == ('const', False):
+            # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
+            # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
+            # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
+            return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
-        # carried lnum counters split one handler's resume points 28 -> 165
+        # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
+        # cuts come from the branch budget, not a loop, and its end uses them (the caravan's TELEPORT(32766,
+        # lnum[5], lnum[6], lnum[7]) after 13 cuts; MAX_LOCAL_VARIANTS still bounds the split)
+        kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
-            (k, v) for k, v in env.items() if self.is_local(k) and k[0] == 'lflag' and type(v) is int))
+            (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
         if locs and (key, addr, stack, locs) not in self.resume_ids and \
                 sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
             locs = ()
@@ -675,6 +687,7 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -1214,6 +1227,12 @@ class InitBuilder:
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
+                    if self.tail:
+                        # a reply tail resumes at this case, with the switch's state: re-run from COMPARE, the
+                        # first cases took the whole budget again and the unit resumed at itself (S096's
+                        # GN070 switch: unit 13 -> 13 forever, so cases 2..10 and their removals never ran)
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget',
+                                        keep=(ck, 'cmp_at'))
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
