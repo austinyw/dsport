@@ -609,15 +609,36 @@ def _diff(old, new):
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
-def incremental(a, b=None):
+def equivalence_path():
+    """The receipts tools/cache_equiv.py writes: {game: {code_hash: {...}}}, shared by all worktrees like the cache."""
+    return os.environ.get('DS_DIALOG_EQUIV') or os.path.join(paths.MAIN, 'work', 'dialog-cache', 'equivalence.json')
+
+
+def equivalent(game, code, receipts=None):
+    """True if tools/cache_equiv.py showed, for the whole game and with this dialog builder code
+    (dialogcache.code_hash, kept in an incremental stamp's label), that incremental Stage A trees are byte-identical to
+    a clean one in every case it runs (build-incremental-equivalence)."""
+    if not (game and code):
+        return False
+    if receipts is None:
+        receipts = _read(equivalence_path()) or {}
+    r = (receipts.get(game) or {}).get(code) or {}
+    return bool(r.get('passed') and r.get('full'))
+
+
+def incremental(a, b=None, game=None, receipts=None):
     """What to rebuild if Stage A (stamp `a`), or the game compiled from it (`b`), reused stored dialog translations
-    (DS_DIALOG_CACHE=on): {'stage', 'why'}, else None. A stamp without the label predates the cache: clean."""
+    (DS_DIALOG_CACHE=on) with code no equivalence receipt covers for `game` (equivalent()): {'stage', 'why'}, else
+    None. A stamp without the label predates the cache: clean."""
     def reused(stamp):
         t = (stamp or {}).get('translation') or {}
-        return t.get('reused', 0) if t.get('kind') == 'incremental' else 0
+        if t.get('kind') != 'incremental' or equivalent(game, t.get('code'), receipts):
+            return 0
+        return t.get('reused', 0)
     for stage, n in (('ab', reused(a)), ('b', reused((b or {}).get('a')))):
         if n:
-            return {'stage': stage, 'why': f'its Stage A reused {n} stored dialogs (DS_DIALOG_CACHE); gates, proofs, '
+            return {'stage': stage, 'why': f'its Stage A reused {n} stored dialogs (DS_DIALOG_CACHE) with dialog code '
+                                           f'tools/cache_equiv.py has not proven on the whole game; gates, proofs, '
                                            f'baselines and releases need a clean one'}
     return None
 
@@ -627,7 +648,8 @@ def stale(ignore_gui=False, lay=paths.DS1, full=False, clean=False):
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
     full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`, unless the full
     Stage A it replaced was kept and is still current: then that is restored here and only `b` is asked for.
-    clean (gates, proofs, baselines): a build from an incremental Stage A (incremental()) counts as stale too.
+    clean (gates, proofs, baselines): a build from an incremental Stage A (incremental()) counts as stale too,
+    unless an equivalence receipt covers its code (equivalent()).
     A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
     s = _stale(ignore_gui, lay)
     part = partial_regions(lay) if full else None
@@ -640,7 +662,7 @@ def stale(ignore_gui=False, lay=paths.DS1, full=False, clean=False):
                                           'the gate needs the full Stage A (--full)'}
     if s or not clean:
         return s
-    return incremental(_read(lay.stamp_a), _read(lay.stamp_b))
+    return incremental(_read(lay.stamp_a), _read(lay.stamp_b), lay.name)
 
 
 def a_stale(a, lay=paths.DS1, cur=None):
@@ -760,6 +782,13 @@ def selftest():
     case('incremental: the Stage A, the game made from one, neither, no label',
          [(incremental(*s) or {}).get('stage') for s in ((inc, {'a': inc}), (cln, {'a': inc}), (cln, {'a': cln}), ({}, {}))],
          ['ab', 'b', None, None])
+    inc = {'translation': {'kind': 'incremental', 'reused': 3, 'code': 'c1'}}
+    rec = {'ds1': {'c1': {'passed': True, 'full': True}, 'c2': {'passed': True, 'full': False},
+                   'c3': {'passed': False, 'full': True}}}
+    case('equivalence receipt: proven code, other game, regions only, failed, other code, no code (edited)',
+         [(incremental(dict(inc, translation=dict(inc['translation'], code=c)), {}, g, rec) or {}).get('stage')
+          for g, c in (('ds1', 'c1'), ('ds2', 'c1'), ('ds1', 'c2'), ('ds1', 'c3'), ('ds1', 'c9'), ('ds1', None))],
+         [None, 'ab', 'ab', 'ab', 'ab', 'ab'])
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 
