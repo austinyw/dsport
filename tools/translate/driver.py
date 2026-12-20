@@ -580,6 +580,21 @@ class _RecordCtx:
         self._tra_list = []
         self._tra_seen = {}
 
+    def _lookup(self, name, *args):
+        return self._reads.note('lookup', (name, args), getattr(self._base, name)(*args))
+
+    def has_region(self, r):
+        return self._lookup('has_region', r)
+
+    def region_area(self, r):
+        return self._lookup('region_area', r)
+
+    def point(self, r, tx, ty):
+        return self._lookup('point', r, tx, ty)
+
+    def door(self, oid):
+        return self._lookup('door', oid)
+
     def __getattr__(self, name):
         if name in _BASE_READS:
             return getattr(self._base, name)
@@ -788,6 +803,8 @@ def _worker_job(args, base=None):
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         seed, C.WALKER_FACING = _seed_facing(seed)
         rctx = _RecordCtx(base or _WCTX, snap, eff_region)
+        regions = C.REGION_AREAS
+        C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
@@ -820,6 +837,7 @@ def _worker_job(args, base=None):
         finally:
             C.RAND_CMP = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+            C.REGION_AREAS = regions
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
@@ -850,7 +868,10 @@ def open_cache(ctx):
     """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
     _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
     mode = dialogcache.mode()
-    if mode == 'off' or dialogcache.code_edited():
+    partial = getattr(ctx, 'partial_stage', None)
+    # Full DS2 builds seed partials even when gates require clean results.
+    seed = partial is False and mode == 'off'
+    if (mode == 'off' and not seed and not partial) or dialogcache.code_edited():
         return False
     gpl_path, item_types, records, areas, *rest = _worker_args(ctx)
     files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json')]
@@ -860,12 +881,17 @@ def open_cache(ctx):
         files.append(item_types)
         item_types = None
     values = (item_types, {r: (a.name, a.crop) for r, a in areas.items()}, rest)
+    if partial is not None:
+        # The areas and door map vary by partial. Validate individual queries on replay.
+        # Actor placements also vary. _can_commit rechecks every toggle_actor result.
+        values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
     try:
         fp = dialogcache.fingerprint(files, values)
     except TypeError as e:                                 # an input of a new type: build without the cache
         print(f'  {e}: cache off', flush=True)
         return False
-    return dialogcache.Cache(ctx.game, fp, verify=mode == 'verify')
+    cache_type = dialogcache.SeedCache if seed else dialogcache.Cache
+    return cache_type(ctx.game, fp, verify=mode == 'verify')
 
 
 def _snapshot(ctx):
