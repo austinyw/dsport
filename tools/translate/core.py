@@ -2490,8 +2490,9 @@ def cases_formula(e, env, chunk):
     if rid[0] == 'cull':
         # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
         # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
-        # taken as present (the usual case): the test's fork at the end of every path of G1200001 (GPL 114@0x0a76
-        # after GPL 125) grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg.
+        # taken as present: the test's fork at the end of every path of G1200001 (GPL 114@0x0a76 after GPL 125)
+        # grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg. dlgbuild.cull_gate takes the usual
+        # IF on it first (the standing copies run its body, actions.cull_overrides); this is what is left.
         if c != 0 or op not in _CMP:
             return None
         script = '_owner' in env or '_geom' in env
