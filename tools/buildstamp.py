@@ -376,9 +376,10 @@ def changed(old, new, lay, stage=None):
     return [p for p in diff if deps[p] and stage in (None, deps[p])]
 
 
-# tools that are no build input but are only checked by running GemRB (or rendering what it shows)
+# tools that are no build input but are checked by running GemRB or the harness (tools/blender/ stays out:
+# neither build nor harness runs Blender; rendered assets it produces under art/items3d and art/ui3d are in INPUTS)
 RUN_TOOLS = ('tools/harness.py', 'tools/play2scenario.py', 'tools/gemrb_', 'tools/sdl_hidden_probe.py',
-             'tools/visible_watch.py', 'tools/blender/',
+             'tools/visible_watch.py',
              'tools/lib_ticks')     # lib_ticks.py and lib_ticks/: the logic runner of "runner": "lib" scenarios
 
 
