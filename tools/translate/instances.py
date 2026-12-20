@@ -111,7 +111,10 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     m = DEFER_GLOBAL.match(s)
     if m:
         v = m.group(1)
-        if not v.startswith(('PA', 'PW', 'IX', 'AS')) and v not in multi_vars:
+        # DS_OTHER1 (the OTHER register, core.OTHER1_GLOBAL) stays with its SET_OTHER: deferred behind
+        # an OpenDoor in GPL 56's door handler (DS25), its atom pass left the follower idle after the
+        # door opened (scenario follow_opens_door)
+        if not v.startswith(('PA', 'PW', 'IX', 'AS')) and v != 'DS_OTHER1' and v not in multi_vars:
             return True
     return False
 
