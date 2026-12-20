@@ -11,6 +11,7 @@
   "watch": ["GF568", "GN093", "OR197", "AL196", "TL196"],
   "timeout": 120,
   "steps": [
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: this scenario drives the party itself (DPLAYER3 makes an idle PC attack the nearest enemy, ds1-arena-combat-stalls)"},
     {"do": "CreateCreatureObjectOffset(\"D1C00196\",Player1,[144.48])", "who": 1, "time": 800},
     {"do": "ActionOverride(\"DS196\",SetDialog(\"G1510199\"))", "who": 1, "time": 300},
     {"expect": "InMyArea(\"DS196\")", "label": "the Draj soldier (DS196) is in the area"},
