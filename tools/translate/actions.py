@@ -1471,5 +1471,5 @@ def allegiance_ea(a, game='ds1'):
     if a & 2:
         return 255
     if a & 1:
-        return 4
+        return C.EA_PARTY_SIDE          # GOODBUTBLUE: the party's side, not selectable like ALLY (4)
     return 128
