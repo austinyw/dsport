@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import driver, bafbuild, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -273,7 +273,7 @@ def extract(regions=None, reason=None):
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES, partial=partial)
+        buildstamp.write_a(SOURCES, translation=dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print('extracted', SRCDIR)
 
@@ -377,6 +377,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            if ctx.dialog_cache:
+                print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
@@ -576,7 +578,7 @@ def _refresh_rules():
     print(f"  {len(rules.write(bino, strref, exe))} rule tables")
     buildstamp.clear(buildstamp.STAMP_A)
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
-    buildstamp.write_a(SOURCES)
+    buildstamp.write_a(SOURCES, translation=stamp.get('translation'), partial=stamp.get('partial'))
     print('refreshed rule tables in', SRCDIR)
     return None
 
@@ -906,6 +908,8 @@ def compile_game(lay=paths.DS1):
 
 START_OFFS = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]   # party formation around the start point
 START_GAP = 32                                          # min px between two start slots (actors don't overlap)
+START_ROOM = (2, 1)         # walkable cells each side (x, y) that give a slot room (a size-2 actor walks out freely)
+START_CRAMPED = 96          # px a slot without that room counts as further away than it is
 
 
 def start_slots(sr_png, ex, ey):
@@ -913,15 +917,27 @@ def start_slots(sr_png, ex, ey):
     cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
     (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
     never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
-    (party-member-vanishes). `sr_png`: the area's _sr.png, or its search map as an array (area.sr, Stage A)."""
+    (party-member-vanishes). A cell without START_ROOM walkable cells around it counts START_CRAMPED px further:
+    the walkable cells nearest DS1's point are the pen's tunnel mouth, three cells wide, where Players 2 and 3
+    stood side by side under Player1 and plugged it, so Player1's first walk order found no path and often
+    halted in the pen (pen-first-move-stops-short). `sr_png`: the area's _sr.png, or its search map as an
+    array (area.sr, Stage A)."""
     from PIL import Image
     import numpy as np
     sr = np.array(Image.open(sr_png)) if isinstance(sr_png, str) else np.asarray(sr_png)
-    cys, cxs = np.where((sr == 1) | (sr == 3))
+    walk = (sr == 1) | (sr == 3)
+    rx, ry = START_ROOM
+    pad = np.pad(walk, ((ry, ry), (rx, rx)))
+    room = np.ones_like(walk)
+    for oy in range(2 * ry + 1):
+        for ox in range(2 * rx + 1):
+            room &= pad[oy:oy + walk.shape[0], ox:ox + walk.shape[1]]
+    cys, cxs = np.where(walk)
+    cramped = np.where(room[cys, cxs], 0, START_CRAMPED)
     px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
     slots = []
     for dx, dy in START_OFFS:
-        d = (px - (ex + dx)) ** 2 + (py - (ey + dy)) ** 2
+        d = np.hypot(px - (ex + dx), py - (ey + dy)) + cramped
         for k in np.argsort(d, kind='stable'):
             x, y = int(px[k]), int(py[k])
             if all((x - sx) ** 2 + (y - sy) ** 2 >= START_GAP ** 2 for sx, sy in slots):

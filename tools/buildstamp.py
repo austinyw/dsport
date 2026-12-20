@@ -586,9 +586,11 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
-def write_a(snap=None, lay=paths.DS1, partial=None):
-    """partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
-    _write(lay.stamp_a, dict(snap or snapshot(), **({'partial': list(partial)} if partial is not None else {})))
+def write_a(snap=None, lay=paths.DS1, translation=None, partial=None):
+    """translation: dialogcache.label(), whether Stage A reused stored dialogs (default: it did not).
+    partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
+    _write(lay.stamp_a, dict(snap or snapshot(), translation=translation or {'kind': 'clean', 'reused': 0},
+                             **({'partial': list(partial)} if partial is not None else {})))
 
 
 def partial_regions(lay=paths.DS1):
@@ -607,21 +609,38 @@ def _diff(old, new):
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
-def stale(ignore_gui=False, lay=paths.DS1, full=False):
+def incremental(a, b=None):
+    """What to rebuild if Stage A (stamp `a`), or the game compiled from it (`b`), reused stored dialog translations
+    (DS_DIALOG_CACHE=on): {'stage', 'why'}, else None. A stamp without the label predates the cache: clean."""
+    def reused(stamp):
+        t = (stamp or {}).get('translation') or {}
+        return t.get('reused', 0) if t.get('kind') == 'incremental' else 0
+    for stage, n in (('ab', reused(a)), ('b', reused((b or {}).get('a')))):
+        if n:
+            return {'stage': stage, 'why': f'its Stage A reused {n} stored dialogs (DS_DIALOG_CACHE); gates, proofs, '
+                                           f'baselines and releases need a clean one'}
+    return None
+
+
+def stale(ignore_gui=False, lay=paths.DS1, full=False, clean=False):
     """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them).
     full (the gate): a partial Stage A (partialstage.py) is stale too; rebuild it with `ab --full`, unless the full
     Stage A it replaced was kept and is still current: then that is restored here and only `b` is asked for.
+    clean (gates, proofs, baselines): a build from an incremental Stage A (incremental()) counts as stale too.
     A worktree with no Stage A of the game yet seeds it from main's first (stageseed.ensure_seeded)."""
     s = _stale(ignore_gui, lay)
     part = partial_regions(lay) if full else None
     if part is not None and not (s and s['stage'] == 'ab'):
         import partialstage                     # the full Stage A an iteration partial kept aside, when still current
         if partialstage.restore_full(lay):      # (partial-after-gate-rebuilds-full): only Stage B is left
-            return _stale(ignore_gui, lay)
-        return {'stage': 'ab', 'why': f'Stage A is partial (regions {", ".join(f"{r:02X}" for r in part)}): '
-                                      'the gate needs the full Stage A (--full)'}
-    return s
+            s = _stale(ignore_gui, lay)
+        else:
+            return {'stage': 'ab', 'why': f'Stage A is partial (regions {", ".join(f"{r:02X}" for r in part)}): '
+                                          'the gate needs the full Stage A (--full)'}
+    if s or not clean:
+        return s
+    return incremental(_read(lay.stamp_a), _read(lay.stamp_b))
 
 
 def a_stale(a, lay=paths.DS1, cur=None):
@@ -737,6 +756,10 @@ def selftest():
          ['build_ds2', 'build_game', 'm2', 'ma', 'mb', 'mc', 'md', 'me'])
     case('a module only build_ds2.py imports is no DS1 input', 'tools/m2.py' in m['ds1'][0], False)
     del _TREE_FILES['f' * 40]
+    inc, cln = {'translation': {'kind': 'incremental', 'reused': 3}}, {'translation': {'kind': 'clean', 'reused': 0}}
+    case('incremental: the Stage A, the game made from one, neither, no label',
+         [(incremental(*s) or {}).get('stage') for s in ((inc, {'a': inc}), (cln, {'a': inc}), (cln, {'a': cln}), ({}, {}))],
+         ['ab', 'b', None, None])
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 
