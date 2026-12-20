@@ -743,7 +743,7 @@ def accum_effects(e, env, chunk, ctx):
 
     def walk(x):
         if x[0] == 'call' and x[1].name == 'SET_OTHER':     # sets gname[12]; its 0/1 result stays a test
-            map_action(x[1], env, chunk, ctx)
+            acts.extend(map_action(x[1], env, chunk, ctx)[0])   # the DS_OTHER1 write
             return x
         if x[0] == 'call' and x[1].name == 'GIVE':
             a, why = map_action(x[1], env, chunk, ctx)
@@ -1055,11 +1055,16 @@ def map_action(ins, env, chunk, ctx):
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
-        C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
+        oid = owner_id(ins.args[0], ctx, env)
+        C.set_register(env, C.REG_OTHER1, who, oid)
         src = C.unwrap(ins.args[0])
         if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
             env[f'_reg{C.REG_OTHER1}_near'] = env[f'_reg{src[2]}_near']   # the nearest match (RANGE)
-        return [], None if who else 'SET_OTHER of a computed object'
+        # gname[12] is VM state that no handler entry resets (dsun-exe-reference "Trigger lists" sets only
+        # 0x363-0x367): a later script may test it, so the object id also goes to a runtime global (0: an
+        # object the translator cannot name). core.field_formula reads it when no static value reaches a test.
+        oid = oid if isinstance(oid, int) and not isinstance(oid, bool) and oid > 0 else 0
+        return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",{oid})'], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
         if getattr(ctx, 'game', 'ds1') == 'ds2' and code != 39:     # 39 (TRANSITION_LINE) is mapped below
@@ -1471,5 +1476,5 @@ def allegiance_ea(a, game='ds1'):
     if a & 2:
         return 255
     if a & 1:
-        return 4
+        return C.EA_PARTY_SIDE          # GOODBUTBLUE: the party's side, not selectable like ALLY (4)
     return 128

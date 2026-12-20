@@ -9,7 +9,7 @@
     {"do": "CreateCreatureObjectOffset(\"D1C00002\",Player1,[60.0])", "who": 1, "time": 800},
     {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[320.0])", "who": 1, "time": 800},
     {"do": "ActionOverride(\"DS208\",ChangeAIScript(\"NONE\",7))", "who": 1, "time": 300},
-    {"expect": ["Allegiance(\"DS2\",ALLY)", "Allegiance(\"DS208\",ENEMY)"], "label": "Aravinda (set 6) is an ally, the Draxan hostile"},
+    {"expect": ["Allegiance(\"DS2\",29)", "Allegiance(\"DS208\",ENEMY)"], "label": "Aravinda (set 6) is an ally, the Draxan hostile"},
     {
       "py": "import GemRB, DSHarness\ngid = DSHarness.SpeakerID('DS2')\nassert gid, 'Aravinda (DS2) not found'\ngot = {}\nfor lvl, res in ((3, 'DSSP171'), (4, 'DSSP195'), (5, 'DSSP211')):\n    got[res] = sum(1 for i in range(GemRB.GetMemorizedSpellsCount(gid, 0, lvl, False)) if GemRB.GetMemorizedSpell(gid, 0, lvl, i)['SpellResRef'].upper() == res)\nprint('DSHARNESS Aravinda', gid, 'memorised heals', got)\nassert all(got.values()), got",
       "label": "Aravinda's CRE comes with her heals memorised (priest levels 4-6, no scripted slots)"

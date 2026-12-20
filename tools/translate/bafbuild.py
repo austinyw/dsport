@@ -442,9 +442,12 @@ class InitBuilder:
             return any(a.startswith('//') and 'TODO' in a for _, ps in us for _, acts in ps for a in acts)
         def opened(paths):
             out = []
+            other1 = f'SetGlobal("{C.OTHER1_GLOBAL}",'
             for f, acts in paths:
+                # SET_OTHER(door) also writes DS_OTHER1 (0: a door has no object id): kept on the paths that
+                # open a door, but no effect of its own (a path that only writes it is one that does nothing)
                 real = [a for a in acts if not a.startswith('//') and not _LOCAL_SET.match(a)
-                        and not a.startswith(f'SetGlobal("{self.pc}"')]
+                        and not a.startswith(f'SetGlobal("{self.pc}"') and not a.startswith(other1)]
                 doors = [m.group(1) for a in real for m in [re.match(r'OpenDoor\("(\w+)"\)$', a)] if m]
                 if any(not re.match(r'(OpenDoor|Unlock)\("', a) for a in real) or (real and not doors):
                     return None
@@ -452,7 +455,7 @@ class InitBuilder:
                 if any(('lit', f'OpenState("{d}",FALSE)') not in both for d in doors):
                     return None
                 if real:
-                    out.append((f, [a for a in acts if a.startswith('//') or a in real]))
+                    out.append((f, [a for a in acts if a.startswith('//') or a in real or a.startswith(other1)]))
             return out
         got = [opened(ps) for _, ps in units]
         if None in got or not any(got) or len(units) == 1 and gaps(units):
@@ -1626,7 +1629,7 @@ def drop_dead_sets(acts):
             if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
                 continue
         out.append(a)
-    return out
+    return C.drop_dead_other1(out)
 
 
 # a trigger arm: SetGlobal, or a USEWITH registration's bit OR (actions.usewith_bit: BitGlobal mode 2)
@@ -2744,8 +2747,23 @@ def bout_blocks(ctx, rid):
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
     if rid not in getattr(ctx, 'bout_regions', ()):
         return ''
-    return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\nIF\n'
-            f'  Global("{A.BOUT_VAR}","GLOBAL",1)\n' + ''.join(f'  {l}\n' for l in A.bout_over()) +
+    # DSUN 87B3:11AC removes every 296, 171 and 269 left, whoever won, before GPL 2 goes on. A trigger on
+    # the name also sees corpses (Kill leaves HP, and the newest copy of a shared name wins the lookup), so
+    # count instead: copies - deaths - removed so far = survivors. ActionOverride skips a dead newest copy
+    # for a living one (GameScript::ExecuteAction, CheckDeadException), so each pass removes one survivor.
+    ended = f'IF\n  Global("{A.BOUT_VAR}","GLOBAL",1)\n' + ''.join(f'  {l}\n' for l in A.bout_over())
+    copies = {}
+    for oid in [A.BOUT_CELGOR, *(oid for oid, _, _ in A.BOUT_FOES)]:
+        copies[oid] = copies.get(oid, 0) + 1
+    cleanup = ''
+    for oid, n in copies.items():
+        name, rm = C.obj_script_name(oid), f'{A.BOUT_VAR}RM{oid}'
+        for dead in range(n):
+            cleanup += (ended + f'  Global("SPRITE_IS_DEAD{name}","GLOBAL",{dead})\n'
+                        f'  GlobalLT("{rm}","GLOBAL",{n - dead})\nTHEN\n  RESPONSE #100\n'
+                        f'    IncrementGlobal("{rm}","GLOBAL",1)\n'
+                        f'    ActionOverride("{name}",DestroySelf())\nEND\n\n')
+    return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\n' + cleanup + ended +
             f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 
