@@ -161,9 +161,10 @@ class Ctx:
             # the dialog is the same from every start that differs only in what it can't read (the stack past
             # core.stack_key, gname objects and register seeds it never reads): one job for all of them, built
             # from the first one's start and named (dlgdedupe.apply) after the lowest of their names, so the
-            # names scenarios use stay
+            # names scenarios use stay. Per host: a GLOBAL dialog_call of the dialog runs in its hosts' scripts, and
+            # a copy another host started would run it there too (S173000F's 16 copies differ only in that call)
             reads = lambda r: C.reads_reg_from(self, chunk, off, r, stack)
-            jkey = (chunk, off, C.stack_key(self, chunk, off, stack),
+            jkey = (host, chunk, off, C.stack_key(self, chunk, off, stack),
                     tuple((r, v) for r, v in site[3] if reads(r)),
                     tuple((s, v) for s, v in seed
                           if not C.seed_registers(s) or any(reads(r) for r in C.seed_registers(s)))) \
