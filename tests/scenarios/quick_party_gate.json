@@ -1,0 +1,82 @@
+{
+  "name": "quick_party_gate",
+  "about": "Quick Party through the portcullis and the second fight. Check every generated member after clearing the enemies.",
+  "covers_existing": "Investigating reported disappearance with Quick Party instead of pregens.",
+  "baf": {
+    "PPEN": "tests/baf/penprobe.baf"
+  },
+  "start": {
+    "area": "D1RG2A"
+  },
+  "timeout": 180,
+  "menu_steps": [
+    {
+      "py": "import Start, DSCharGen\nStart.ShowParties()\nStart.OpenCustomParty()\nDSCharGen.QuickPartyPressed()",
+      "time": 400
+    },
+    {
+      "py": "import DSCharGen\nDSCharGen.PartyBeginPressed()",
+      "time": 400
+    }
+  ],
+  "steps": [
+    {"until":"Global(\"GF009\",\"GLOBAL\",1)","timeout":10000},
+    {"wait":1500},
+    {"dialog":"S002E051"},
+    {"continue":true},
+    {"wait":1500},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"until":"Global(\"DSBOUT\",\"GLOBAL\",2)","timeout":15000},
+    {"wait":1500},
+    {"dialog":"S002C980"},
+    {"continue":true},
+    {"wait":1500},
+    {"until":"OpenState(\"DR2059\",TRUE)","timeout":15000},
+    {"wait":3000},
+    {"do":"ChangeAIScript(\"PPEN\",1)","who":0,"time":300},
+    {"until":"Global(\"DSPEN4\",\"GLOBAL\",1)","timeout":5000},
+    {"move":[1446,1100],"time":4000},
+    {"move":[1446,1100],"time":6000},
+    {"until":"Global(\"GN003\",\"GLOBAL\",2)","timeout":45000},
+    {"expect":"Global(\"GN003\",\"GLOBAL\",2)","label":"the whole party walked through the gate: stage 1 closed it behind them"},
+    {"dialog":"S002DEFB"},
+    {"continue":true},
+    {"continue":true},
+    {"continue":true},
+    {"continue":true},
+    {"wait":8000},
+    {"expect":"Allegiance(\"DS296\",255)","label":"stage 2's dialog ran to its end: Celgor turned on the party"},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"do":"Kill([ENEMY])","who":0,"time":300},
+    {"wait":2500},
+    {"dialog":"S002266D"},
+    {"continue":true},
+    {"wait":500},
+    {"py":"from ie_stats import IE_VISUALRANGE\nassert all(GemRB.GetPlayerStat(i, IE_VISUALRANGE)>0 for i in range(1,5))","time":200},
+    {"do":"MoveViewObject(Player1,0)","who":0,"time":1000},
+    {"shot":"fight_p1"},
+    {"do":"MoveViewObject(Player2,0)","who":0,"time":1000},
+    {"shot":"fight_p2"},
+    {"do":"MoveViewObject(Player3,0)","who":0,"time":1000},
+    {"shot":"fight_p3"},
+    {"do":"MoveViewObject(Player4,0)","who":0,"time":1000},
+    {"shot":"fight_p4"},
+    {"expect":["AreaCheckObject(\"D1RG2A\",Player1)","IsActive(Player1)","!StateCheck(Player1,16)","!StateCheck(Player1,2048)","Global(\"DSPEN1\",\"GLOBAL\",0)"],"label":"Player1 is in the arena, active, visible and alive"},
+    {"expect":["AreaCheckObject(\"D1RG2A\",Player2)","IsActive(Player2)","!StateCheck(Player2,16)","!StateCheck(Player2,2048)","Global(\"DSPEN2\",\"GLOBAL\",0)"],"label":"Player2 is in the arena, active, visible and alive"},
+    {"expect":["AreaCheckObject(\"D1RG2A\",Player3)","IsActive(Player3)","!StateCheck(Player3,16)","!StateCheck(Player3,2048)","Global(\"DSPEN3\",\"GLOBAL\",0)"],"label":"Player3 is in the arena, active, visible and alive"},
+    {"expect":["AreaCheckObject(\"D1RG2A\",Player4)","IsActive(Player4)","!StateCheck(Player4,16)","!StateCheck(Player4,2048)","Global(\"DSPEN4\",\"GLOBAL\",0)"],"label":"Player4 is in the arena, active, visible and alive"},
+    {"py":"GemRB.GameSelectPC(0, 0, 1)\nfor i in range(1, 5):\n\tGemRB.GameSelectPC(i, 1)\nbad = [i for i in range(1, 5) if not GemRB.GameIsPCSelected(i)]\nassert not bad, 'Player%s cannot be selected' % bad","time":300,"label":"every member can be selected"}
+  ]
+}
