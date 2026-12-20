@@ -1,0 +1,34 @@
+{
+  "name": "getparty_name_list",
+  "about": "Madame Larissa's greeting (G0260001 s2, GPL 26@0x00dc) names the talker's companions: a GETPARTY loop prints each living member's name but the talker's (26@0x0108: `gname[8].19 != gname[5].19 && gname[8].73 == 1`). The port unrolls the loop per party slot (dlgbuild.names_members): a page per companion, its name a <DSPCNAMEn> token that SetTokenObject fills first on the way in (before a BreakInstants, so before the page's text expands), guarded by Exists/!IsGabber/alive (task gap-cond-other1-runtime). Before, the test was assumed true and the name printed as '...'. Player1 talks, so the companion pages name Player2, Player3 and Player4.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [952, 2418],
+    "pre_globals": {"GF123": 0, "GF182": 1, "GF179": 1, "GF138": 1, "GF143": 0}
+  },
+  "base_fails": {
+    "('DSPCNAME2', 'None', 'Player2'": "main shows one page '...,' (s172) for every companion and never sets DSPCNAME2",
+    "('None', 'Navo')": "main's next page is 'all worthy adventurers.': Player3 (Navo) is never named",
+    "('None', 'Kitik')": "main's talk has moved on to 'What do you say?': Player4 (Kitik) is never named"
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"talk": "DS102", "dlg": "G0260001"},
+    {"continue": true},
+    {
+      "py": "tok = GemRB.GetToken('DSPCNAME2')\nname = GemRB.GetPlayerName(2)\nassert name and tok == name, ('DSPCNAME2', repr(tok), 'Player2', repr(name))\nprint('companion page names Player2: %r' % tok)",
+      "label": "the first companion page names Player2"
+    },
+    {"continue": true},
+    {
+      "py": "assert GemRB.GetToken('DSPCNAME3') == GemRB.GetPlayerName(3), (repr(GemRB.GetToken('DSPCNAME3')), GemRB.GetPlayerName(3))",
+      "label": "the next page names Player3"
+    },
+    {"continue": true},
+    {
+      "py": "assert GemRB.GetToken('DSPCNAME4') == GemRB.GetPlayerName(4), (repr(GemRB.GetToken('DSPCNAME4')), GemRB.GetPlayerName(4))",
+      "label": "the next page names Player4"
+    }
+  ]
+}

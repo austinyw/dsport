@@ -1,0 +1,30 @@
+{
+  "name": "other1_runtime_alarm",
+  "about": "gname[12] (SET_OTHER's object) left by an earlier script (task gap-cond-other1-runtime). Picking cell door DR2141's lock (G1380300, GPL 138@0x0300) calls GPL 137@0x11a9, which shouts 'Sound the alarm! Escaped prisoners!' only when gname[12] is not prisoner 29 (137@0x11c6). DSUN.EXE keeps gname[12] across handlers; the port keeps it in DS_OTHER1 (every SET_OTHER writes it). With DS_OTHER1 = 29 (as GPL 136@0x018b / 137@0x0dbd leave it) the lock page ends without the alarm page; the guards still come (TL29 = 1). Before, the test was assumed true and the alarm page always showed.",
+  "start": {
+    "area": "D1RG29",
+    "pos": [4000, 940],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"DS_OTHER1": 29, "L138F05": 0, "GF020": 0}
+  },
+  "base_fails": {
+    "the lock was picked and DR2141 opened": "main shows the alarm page s5 after the lock page (its 137@0x11c6 test is assumed true), so one continue leaves the talk open on s5, whose actions open the door",
+    "GPL 137@0x11a9 ran: prisoner 29 is hunted": "the hunt actions sit on s5's transition, still waiting on the alarm page",
+    "gname[12] holds prisoner 29: the lock page (s4) ends the talk by its no-alarm transition, no 'Sound the alarm! Escaped prisoners!' page (s5)": "main's s4 has one transition, to the alarm page s5"
+  },
+  "watch": ["DS_OTHER1", "DTG1380300", "L138F05", "TL29"],
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"D2141\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "OpenState(\"DR2141\",FALSE)", "label": "cell door DR2141 starts closed"},
+    {"py": "GemRB.SetPlayerStat(3, 26, 50)\nassert GemRB.GetPlayerStat(3, 26) >= 43, GemRB.GetPlayerStat(3, 26)", "time": 200},
+    {"talk": "DS2141", "dlg": "G1380300"},
+    {"say": "Yes"},
+    {"continue": true},
+    {"wait": 800},
+    {"expect": "OpenState(\"DR2141\",TRUE)", "label": "the lock was picked and DR2141 opened"},
+    {"expect": "Global(\"TL29\",\"GLOBAL\",1)", "label": "GPL 137@0x11a9 ran: prisoner 29 is hunted"},
+    {"expect": "Global(\"DTG1380300\",\"GLOBAL\",4002)", "label": "gname[12] holds prisoner 29: the lock page (s4) ends the talk by its no-alarm transition, no 'Sound the alarm! Escaped prisoners!' page (s5)"}
+  ]
+}

@@ -36,6 +36,7 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
+        C.scan_other1_ids(gpldata, self.ft)                 # objects each chunk's SET_OTHER names
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         C.STORED_NAMES.clear()
         C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
@@ -426,11 +427,20 @@ def root_pics(b: DialogBuilder, states):
                                      if r in b.root_pics])
 
 
+def _thin_other1(states):
+    """C.drop_dead_other1 on every transition's actions, before write_d merges equal transitions."""
+    for s in states:
+        for t in s['trans']:
+            if t.get('actions'):
+                t['actions'] = C.drop_dead_other1(t['actions'])
+
+
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
     states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    _thin_other1(states)
     text = dsrc.write_d(b.name, states, ctx.tra, head)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -715,7 +725,8 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
     path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
     then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
+    and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
@@ -745,14 +756,26 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                if name in DLG_TIME:
+                    started = time.perf_counter()
+                    outcome = 'ok'
+                    attempt_pics = pics
                 try:
                     return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                except CellsTooBig:
+                    outcome = 'CellsTooBig'
+                    raise
                 except TooBig as ex:
+                    outcome = type(ex).__name__
                     if pics:
                         pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                finally:
+                    if name in DLG_TIME:
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={attempt_pics} '
+                              f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
             continue
@@ -1098,6 +1121,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
                     t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
     todo = [todo_line(name, *t) for t in raw_todo]
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    _thin_other1(states)
     text = dsrc.write_d(name, states, ctx.tra, head)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)

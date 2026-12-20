@@ -806,7 +806,52 @@ def out_of_suite(rev, name, cwd):
     return None
 
 
-def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_cmd=None, history=None):
+def main_baseline(game, main_out=None):
+    """Main's latest complete baseline of `game` (the main checkout's build/baseline[-<game>].complete.json, written
+    by mainbuild after a full `--all` run), or None."""
+    name = 'baseline.complete.json' if game == 'ds1' else f'baseline-{game}.complete.json'
+    try:
+        return json.load(open(os.path.join(main_out or os.path.join(paths.MAIN, 'build'), name), encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def main_fails(base, rev, slug, game, failed, cwd=paths.MAIN, baseline=None, main_out=None):
+    """gate-excuse-main-failures: {scenario: 'MAIN-FAIL ...' line} for the gate failures `failed` of `game` that main's
+    latest complete baseline also fails (its `failed` or `flaky` list), so they are main's failure (its own
+    baseline-regression task), not the branch's. Strict where it matters: a scenario the branch's diff base...rev adds
+    or changes, or one named in the task's `verify:`, is never excused, nor one main's baseline passes. A baseline
+    older than an in-scope change of main (`base`) says so: the excuse is from that baseline, not proven for HEAD."""
+    b = baseline if baseline is not None else main_baseline(game, main_out)
+    if not b or not failed:
+        return {}
+    bad = set(b.get('failed') or []) | set(b.get('flaky') or [])
+    own = {os.path.basename(p)[:-len('.json')] for p in changed_scenarios(base, rev, cwd)}
+    try:
+        own |= set(task_verify(_git('show', f'{rev}:.okf/tasks/{slug}.md', cwd=cwd))[0])
+    except RuntimeError:
+        pass
+    hits = [n for n in failed if n in bad and n not in own]
+    if not hits:
+        return {}
+    head, age = b.get('head') or '', ''
+    try:
+        if not head:
+            age = '; the baseline names no main commit, not proven for main\'s HEAD'
+        elif _git('rev-parse', base, cwd=cwd).strip() != head:
+            import buildstamp
+            changed = [f for f in _git('diff', '--name-only', head, base, cwd=cwd).split()
+                       if in_scope(f, buildstamp.build_modules())]
+            if changed:
+                age = (f'; the baseline is older than main\'s HEAD build input change ({len(changed)} file(s), e.g. '
+                       f'{changed[0]}): the excuse is from that baseline, not proven for HEAD')
+    except RuntimeError:
+        age = f'; baseline commit {head[:8]} unknown here, not proven for main\'s HEAD'
+    return {n: f'MAIN-FAIL {n}: main\'s baseline of {b.get("at")} ({game}, main {head[:8] or "?"}) fails it too, '
+               f'left to its baseline-regression task{age}' for n in hits}
+
+
+def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_cmd=None, history=None, main_out=None):
     """Problems (empty: may merge) and notes for merging `rev` onto `base` (suite-gate-targeted). `out`: the
     worktree's build/ holding the receipts; `games`: names main keeps built. Every required gate scenario (smoke set,
     task verify:, branch-changed scenarios) must be present in the receipt, and every non-quarantined scenario in the
@@ -854,6 +899,9 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
         non_q_failed = [n for n in r.get('failed', []) if n not in quar]
         if q_failed:
             notes.append(f'{g}: quarantined failure(s) (ignored by gate): {", ".join(q_failed)}')
+        excused = main_fails(base, rev, slug, g, non_q_failed, cwd, main_out=main_out)
+        notes += list(excused.values())
+        non_q_failed = [n for n in non_q_failed if n not in excused]
         if non_q_failed:
             problems.append(f'{g}: failing in gate receipt: {", ".join(non_q_failed)} (fix them, then {run})')
         q_flaky = [n for n in r.get('flaky', []) if n in quar]
@@ -1016,7 +1064,8 @@ def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None)
             lines.append(f'receipt {g}: {r.get("summary")}, {r.get("at")}, scope {r.get("scope")}, '
                          + ('of this commit\'s sources' if rec[g]['current'] else 'STALE: the game, tests or harness '
                                                                                   'changed since')
-                         + f'; failed: {_few(r.get("failed") or [])}; flaky: {_few(r.get("flaky") or [])}')
+                         + f'; failed: {_few(r.get("failed") or [])}; flaky: {_few(r.get("flaky") or [])}'
+                         + (f'; MAIN-FAIL at gate: {_few(list(r["main_fail"]))}' if r.get('main_fail') else ''))
         if os.path.exists(prove_file(out)):
             shutil.copy(prove_file(out), dst)
         problems, notes = check(base, rev, slug, out, games, cwd=cwd)
