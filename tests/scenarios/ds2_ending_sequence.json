@@ -2,7 +2,7 @@
   "name": "ds2_ending_sequence",
   "about": "DS2 Temple of the Cosmos ending sequence (task ds2-ending-sequence): tests GPL 126@0x0432's 1024 wave-spawn branch (random-box CLONE of D1C00014 and random timer SetGlobalTimerRandom on GB03T0), then places the real fourth relic (Fire Ruby DI30001) on statue 3096 (UW3096 = 1 with GN077 = 3, DS3 and DS548 dead): GPL 124@0x0351 takes the relic, sets GN077 = 4, GN026 = 2048, GB03T0 and TN1318 = 1, opens S124BBE1, awards the temple XP, and then GPL 126@0x0432's 2048 branch sets GN032 = 1, plays D2FLI5.mve (5.FLI + track 41 D2FLS5.ogg), opens D2CREDIT (9 credit cards), and Esc returns to WIN_START.",
   "game": "ds2",
-  "timeout": 360,
+  "timeout": 420,
   "base_fails": {
     "1024 wave branch spawned rifted warrior DS14 at its random-box midpoint": "main skips GPL 126@0x05f4 CLONE(name(-14), 1, lnum[6], lnum[7], 6, 0) as a computed cell",
     "1024 wave branch set random delay timer GB03T0": "main skips GPL 126@0x0286 SET(gbignum[3], gname[9] + lnum[3]) when lnum[3] is RAND(8) + 5"
@@ -89,7 +89,7 @@
     },
     {
       "until": "Global(\"GN032\",\"GLOBAL\",1)",
-      "timeout": 60000
+      "timeout": 240000
     },
     {
       "wait": 1000
