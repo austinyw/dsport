@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import driver, bafbuild, dlgportraits, instances, journal, stores
+from translate import dialogcache, driver, bafbuild, dlgportraits, instances, journal, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -259,19 +259,19 @@ def extract(regions=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
         ex, ey = to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
     buildslots.phase('swap')
     with buildlock.stage_a(WORK):                         # a worktree seed never copies a half-swapped Stage A
         buildstamp.clear(buildstamp.STAMP_A)              # a failed swap leaves no stamp
         swap_dir(src, SRCDIR)
-        buildstamp.write_a(SOURCES, partial=partial)
+        buildstamp.write_a(SOURCES, translation=dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print('extracted', SRCDIR)
 
@@ -297,7 +297,7 @@ def new_game_decree(src, area):
         block += (f'// DS1 new game: the area\'s song again after the decree movie (ds2-new-game-start-music)\nIF\n'
                   f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
                   f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
-    open(path, 'w', encoding='utf-8').write(block + old)
+    open(path, 'w', encoding='utf-8', newline='\n').write(block + old)
     area.script = area.name
 
 
@@ -375,6 +375,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            if ctx.dialog_cache:
+                print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
             print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
@@ -533,26 +535,27 @@ def _rules_data(mod):
 
 @exclusive
 def refresh_rules():
-    """`build_game.py rb`: _refresh_rules under the Stage A swap lock."""
+    """`build_game.py rb`: _refresh_rules under the Stage A swap lock. Returns why a full Stage A is needed instead
+    (the caller then runs it: adjust-not-refuse), or None when the rule tables were refreshed."""
     with buildlock.stage_a(WORK, 'rule table refresh'):  # rewrites SRCDIR in place: no worktree seed copies it now
-        _refresh_rules()
+        return _refresh_rules()
 
 
 def _refresh_rules():
     """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
-    dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
+    dialog.tlk, a few seconds instead of a full Stage A. Returns why not (main then runs Stage A) unless tools/rules.py is the only
     Stage A input (buildstamp.dependencies) changed since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
     then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
     Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
     stamp = buildstamp._read(buildstamp.STAMP_A)
     if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
-        sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
+        return f'no stamped Stage A output in {SRCDIR}'
     changed = buildstamp.changed(stamp['files'], SOURCES['files'], paths.DS1, 'a')
     other = [p for p in changed if p != 'tools/rules.py']
     if other:
-        sys.exit(f'Stage A inputs changed besides rules.py: {", ".join(other)}: run build_game.py ab')
+        return f'Stage A inputs changed besides rules.py: {", ".join(other)}'
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
-        sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
+        return f'the GemRB demo files Stage A read differ in {GEMRB}'
     bino = os.path.join(SRCDIR, 'bin', 'override')
     exe = game_file(DS1_DATA, 'DSUN.EXE')
     if changed:
@@ -562,7 +565,7 @@ def _refresh_rules():
         was, now = _rules_data(old), _rules_data(rules)
         diff = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
         if diff:
-            sys.exit(f'rules.py changed data other modules read ({", ".join(diff)}): run build_game.py ab')
+            return f'rules.py changed data other modules read ({", ".join(diff)})'
         fake = {}
         gone = set(old.tables(old.read_grid(exe), lambda t: fake.setdefault(t, len(fake)))) | set(old.str_tables(exe))
         for name in gone:                                  # a table the new rules.py no longer writes
@@ -573,8 +576,9 @@ def _refresh_rules():
     print(f"  {len(rules.write(bino, strref, exe))} rule tables")
     buildstamp.clear(buildstamp.STAMP_A)
     strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
-    buildstamp.write_a(SOURCES)
+    buildstamp.write_a(SOURCES, translation=stamp.get('translation'), partial=stamp.get('partial'))
     print('refreshed rule tables in', SRCDIR)
+    return None
 
 
 def swap_dir(new, dest, tries=20):
@@ -720,6 +724,16 @@ def compile_game(lay=paths.DS1):
             if os.path.isdir(os.path.join(lay.game, d)):
                 shutil.rmtree(os.path.join(lay.game, d))
     os.makedirs(lay.ovr, exist_ok=True)
+    # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
+    import casecheck                                      # here, not at the top: a Stage B module only
+    written = [os.path.join(WORK, lay.name), lay.game, lay.gui]
+    check = (casecheck.ENABLED and (written + [GEMRB_DATA, SRC], os.path.join(paths.OUT, f'case-check-{lay.name}.log')))
+    pool_init = {}
+    if check:
+        if os.path.isfile(check[1]):
+            os.remove(check[1])
+        casecheck.install(*check)
+        pool_init = dict(initializer=casecheck.install, initargs=check)
     open(os.path.join(lay.game, 'chitin.key'), 'wb').write(empty_key())
     # 1. demo placeholder assets, then the Stage A binaries
     for f in os.listdir(os.path.join(DEMO, 'override')):
@@ -787,7 +801,7 @@ def compile_game(lay=paths.DS1):
     assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
     strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     buildslots.phase('dialogs')
-    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n),
+    with build_pool(f'{lay.name} Stage B', lambda n: ProcessPoolExecutor(max_workers=n, **pool_init),
                     slot=False, max_workers=STAGE_B_WORKERS) as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
         names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
@@ -881,13 +895,19 @@ def compile_game(lay=paths.DS1):
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
     if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
-    buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
+    if check:
+        casecheck.uninstall()
+        if casecheck.report(check[1], written):
+            sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
 
 START_OFFS = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]   # party formation around the start point
 START_GAP = 32                                          # min px between two start slots (actors don't overlap)
+START_ROOM = (2, 1)         # walkable cells each side (x, y) that give a slot room (a size-2 actor walks out freely)
+START_CRAMPED = 96          # px a slot without that room counts as further away than it is
 
 
 def start_slots(sr_png, ex, ey):
@@ -895,15 +915,27 @@ def start_slots(sr_png, ex, ey):
     cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
     (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
     never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
-    (party-member-vanishes). `sr_png`: the area's _sr.png, or its search map as an array (area.sr, Stage A)."""
+    (party-member-vanishes). A cell without START_ROOM walkable cells around it counts START_CRAMPED px further:
+    the walkable cells nearest DS1's point are the pen's tunnel mouth, three cells wide, where Players 2 and 3
+    stood side by side under Player1 and plugged it, so Player1's first walk order found no path and often
+    halted in the pen (pen-first-move-stops-short). `sr_png`: the area's _sr.png, or its search map as an
+    array (area.sr, Stage A)."""
     from PIL import Image
     import numpy as np
     sr = np.array(Image.open(sr_png)) if isinstance(sr_png, str) else np.asarray(sr_png)
-    cys, cxs = np.where((sr == 1) | (sr == 3))
+    walk = (sr == 1) | (sr == 3)
+    rx, ry = START_ROOM
+    pad = np.pad(walk, ((ry, ry), (rx, rx)))
+    room = np.ones_like(walk)
+    for oy in range(2 * ry + 1):
+        for ox in range(2 * rx + 1):
+            room &= pad[oy:oy + walk.shape[0], ox:ox + walk.shape[1]]
+    cys, cxs = np.where(walk)
+    cramped = np.where(room[cys, cxs], 0, START_CRAMPED)
     px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
     slots = []
     for dx, dy in START_OFFS:
-        d = (px - (ex + dx)) ** 2 + (py - (ey + dy)) ** 2
+        d = np.hypot(px - (ex + dx), py - (ey + dy)) + cramped
         for k in np.argsort(d, kind='stable'):
             x, y = int(px[k]), int(py[k])
             if all((x - sx) ** 2 + (y - sy) ** 2 >= START_GAP ** 2 for sx, sy in slots):
@@ -992,10 +1024,20 @@ if __name__ == '__main__':
                 print(note)
         if 'a' in stage and 'b' in stage:
             diskspace.before_build(paths.DS1, 'ab')       # not a Stage B refused after a long Stage A
-        if 'a' in stage:
+        def stage_a():
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(rest, 'ds1', START_REGION))
+            regions = partialstage.plan(rest, 'ds1', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds1', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds1 Stage A')
+        if 'a' in stage:
+            stage_a()
         if 'r' in stage:
-            refresh_rules()
+            why = refresh_rules()
+            if why:                                       # adjust-not-refuse: the full Stage A rb would have asked for
+                print(f'rb: {why}: running Stage A instead', flush=True)
+                stage_a()
         if 'b' in stage:
             compile_game()
