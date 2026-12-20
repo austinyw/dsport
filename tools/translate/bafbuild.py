@@ -3247,6 +3247,13 @@ def translate_inits(ctx, regions, src_dir):
                     order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
+            if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):
+                # a no-orders HUNT (DS: go after the active party member, gname[5]) as Attack(Player1): with
+                # Player1 dead the Attack ends at once, the list is empty again and this block refires every
+                # pass, so the creature's DSCOMBAT (default slot) never ran and it stood idle next to living
+                # PCs (ds1-arena-combat-stalls). DS moves the active member on to a living PC; here DSCOMBAT
+                # then attacks the enemy in sight or pursues the first living PC.
+                guard = guard + ['!StateCheck(Player1,2048)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard=letter in 'NLW' or talker_click,
