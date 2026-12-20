@@ -95,6 +95,8 @@ def carried_items(builder, oid):
         rec = builder.item_recs.get(rid, {})
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
+        if bt is not None and not items.quantity_counts(bt):
+            n = rec.get('charges', 0)                        # an effect id, not a count (Net, +1 Chatkcha)
         entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
@@ -353,7 +355,8 @@ def on_hit_effects(m):
     return '0123456789ABCDEFGHIJK'[code], names, fx
 
 
-GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
+GEN_HUMANOID, GEN_UNDEAD, GEN_MONSTER = 1, 4, 255   # GemRB general.ids HUMANOID / UNDEAD / MONSTER (CRE 0x271,
+# effect match type 3)
 # a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
 # "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
 # (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
@@ -373,19 +376,32 @@ PERSON_OIDS = frozenset({12, 140,                                  # Blind One
 # ruins whose treasure the oasis druid places with "the tribe of ssurrans" in the painted badlands (@3724). DS1 draws
 # him with the ssurran figure (BMP 280) and gives him the ssurran creature type 19: a ssurran (MC2 p104), not a person.
 NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shaman
+# DS2 race-0 and race-12 records that are people by figure and dialogue (task ds2-race12-persons; table there). Not
+# people: every race-12 "Guard", "Farmer", "Speaker" and named NPC of the fire temple (creature type 15) is a verini,
+# "a race of intelligent amphibians" (strings @386), the race-0 villagers (Kiril, Davin, Gilad, Velden, Danya, Helmine)
+# and Melantha are silt giants (@7827, @8135), the race-0 guards, Alhena, Masina, Jerrid and Asim Drac are jann, Aravinda
+# is a pyreen (@8271), Ptar a beasthead giant, Garzak a psurlon, the Lord Warrior a kaisharga.
+DS2_PERSON_OIDS = frozenset({167, 170,                             # VA Member (Veiled Alliance; race-1 figures)
+                             309,                                  # Female Hlfgnt (half-giant)
+                             456})                                 # Scout (halfling, @2673)
 
 
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
-    (rabbit.cre: 0)."""
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS; DS2's DS2_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
+    template's (rabbit.cre: 0). Any other monster is MONSTER, not 0: GemRB's opcode 100 Protection:Creature takes a source
+    stat of 0 as matching any value (EffectQueue::HasOpcodeWithParamPair), so with GENERAL 0 every animal and monster
+    would lose sight of a creature under Invisibility to Undead (GENERAL 4; ds1-level1-priest-spell-effects)."""
     race = m.get('race') if m else None
     if race == UNDEAD_RACE:
         return GEN_UNDEAD
-    oid = m.get('rdff_id') if m and not ds2 else None
-    person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
-    return GEN_HUMANOID if person else None
+    oid = m.get('rdff_id') if m else None
+    if ds2:
+        person = race in PERSON_RACES or (race in (0, 12) and oid in DS2_PERSON_OIDS)
+    else:
+        person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
+    return GEN_HUMANOID if person else GEN_MONSTER if m else None
 
 
 def ds_ac(ac):
@@ -431,7 +447,7 @@ class ActorBuilder:
         self.statics = {}                            # oid -> (animation id, anchor) of a static_bam actor
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.world_pal                    # PCs, script-created creatures: no region known
-        self.done_pal = {}                           # oid -> palette its BAM was written with
+        self.done_pal = {}                           # oid -> (palette, cycle ranges) its BAM was written with
         self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
@@ -474,8 +490,9 @@ class ActorBuilder:
         bmp, (_rf, rhx, rhy), (tf, thx, thy) = frames
         prefix = f'X{anim_id - ANIM_BASE:04X}'            # 5 chars like D<n>: files X0000G1 / X0000G1E
         # the toggled frame keeps the rest frame's place: its SCMD hot spot moves the anchor as DS draws it
-        bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), self.done_pal.get(oid, self.pal),
-                                 anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=not self.g.ds2)
+        pal, cycles = self.done_pal[oid]                  # build() wrote the resting BAM with these
+        bam = sprites.static_bam(self.g.objex.get('BMP ', bmp), pal,
+                                 anchor=(xo - rhx + thx, yo - rhy + thy), frame=tf, cycle=cycles)
         for suf in ('G1', 'G1E'):
             open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id + TOGGLE_ANIM_STEP:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
@@ -523,12 +540,15 @@ class ActorBuilder:
             self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} {CREATURE_TYPE:<10} {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
-    def build(self, oid, pal=None):
-        """pal: the palette of the region the object is placed in (None: the world palette, self.pal)."""
+    def build(self, oid, pal=None, cycles=None):
+        """pal: the palette of the region the object is placed in (None: the world palette, self.pal).
+        cycles: that region's palette-cycling ranges (area.cycles; None: the game's boot ranges)."""
         if oid in self.done:
             return self.done[oid]
         pal = self.pal if pal is None else pal
-        self.done_pal[oid] = pal
+        if cycles is None:
+            cycles = list(sprites.DS2_BOOT_CYCLES if self.g.ds2 else sprites.BOOT_CYCLES)
+        self.done_pal[oid] = (pal, list(cycles))
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
@@ -548,7 +568,7 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=not self.g.ds2)
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=cycles)
             if oid not in self.invisible:
                 self.statics[oid] = (anim_id, (xo, yo))
         atype = 3
@@ -611,12 +631,14 @@ class ActorBuilder:
     def add_to_area(self, area, pal=None):
         """pal: the region's palette. DS draws a region's sprites with the region's VGA palette, so its
         tinted (80-127, 224-239) and cycling (240-252) entries differ by region; a sprite placed in several
-        regions keeps the palette of the first one built (one BAM per object; see self.pal_clash)."""
+        regions keeps the palette and the cycling ranges (area.cycles) of the first one built (one BAM per
+        object; see self.pal_clash)."""
         seen = {}
+        cycles = getattr(area, 'cycles', None)
         for oid, x, y, mirror in area.placements:
-            if pal is not None and oid in self.done and self.done_pal.get(oid) != pal:
+            if pal is not None and oid in self.done and self.done_pal.get(oid) != (pal, list(cycles or [])):
                 self.pal_clash.add(oid)
-            cre = self.build(oid, pal)
+            cre = self.build(oid, pal, cycles)
             k = seen[oid] = seen.get(oid, 0) + 1
             act = {'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
                    'orient': 12 if mirror else 0}
@@ -625,16 +647,19 @@ class ActorBuilder:
             area.actors.append(act)
 
 
-def speaker_portraits(speakers, pics):
-    """{oid: PORT id} for speakers: the id their talk dialogs show most (SHOW_PIC), first reached on a tie.
-    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
-    seen = {}
+def speaker_portraits(speakers, pics, root_pics):
+    """{oid: PORT id} for speakers: dlgportraits.default_pic of their talk dialogs (SHOW_PIC).
+    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}; root_pics: {dialog: root_counts}. Returns (chosen, {oid: {id: count}})."""
+    from translate.dlgportraits import default_pic, may_open
+    seen, roots = {}, {}
     for dlg, oids in sorted(speakers.items()):
         for oid in oids:
-            for pid, n in pics.get(dlg, {}).items():
-                d = seen.setdefault(oid, {})
-                d[pid] = d.get(pid, 0) + n
-    chosen = {oid: max(d, key=lambda p, d=d, o=list(d): (d[p], -o.index(p))) for oid, d in seen.items()}
+            first = [(pid, n) for (pid, who), n in root_pics.get(dlg, {}).items() if may_open(oid, who)]
+            for items, out in ((pics.get(dlg, {}).items(), seen), (first, roots)):
+                for pid, n in items:
+                    d = out.setdefault(oid, {})
+                    d[pid] = d.get(pid, 0) + n
+    chosen = {oid: default_pic(d, roots.get(oid, {})) for oid, d in seen.items()}
     return chosen, seen
 
 
@@ -719,6 +744,46 @@ def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
         b[0x34:0x3C] = b[0x3C:0x44] = (f'{prefix}{pid:03d}L' if pid else '').encode('ascii').ljust(8, bytes(1))
         open(os.path.join(out_dir, f'D1NAR{pid:03d}.CRE'), 'wb').write(b)
     return len(ids)
+
+
+ITEM_DROP_SCRIPT, ITEM_MARK_SCRIPT = 'DSIDROP', 'DSIMARK'
+ITEM_DROP_BAF = '''// A script made a new item (CLONE/TRANSFORM of a carryable object): this helper lays it on the ground.
+IF
+  Global("DSIDROP","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSIDROP","LOCALS",1)
+    DropInventory()
+%sEND
+'''
+
+
+def write_item_drops(ab, out_dir, baf_dir, ids):
+    """Helpers that lay a new item on the ground (Ctx.creature of a carryable object): D1I<oid>.CRE, script name
+    DS<oid>, no name, the empty NARRATOR_ANIM sprite, off the search map, the item in its pack. It drops the item
+    and goes; when a script or dialog in `baf_dir`/../dlg refers to "DS<oid>" (Range to a bag of sand, Exists) it
+    stays as the object's place mark instead. Invisible (not clickable: the pile under it is), except for an
+    object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
+    named, seen = set(), set()
+    for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
+        for f in os.listdir(d):
+            t = open(os.path.join(d, f), encoding='utf-8').read()
+            named.update(map(int, re.findall(r'"DS(\d+)"', t)))
+            seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
+    for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
+        with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(ITEM_DROP_BAF % end)
+    for oid in ids:
+        rec = ab.item_recs.get(oid, {})
+        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)     # as carried_items
+        b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DS{oid}',
+                                 script_override=ITEM_MARK_SCRIPT if oid in named else ITEM_DROP_SCRIPT,
+                                 items=[(items.itm_name(oid), n)], slot_words=ab.backpack,
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+        if oid not in seen:
+            struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
+        open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
+    return len(ids), sorted(named & set(ids))
 
 
 def set_names(path, out_dir, strref):

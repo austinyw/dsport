@@ -22,6 +22,8 @@ not committed) writes into the build's override:
                 BMP 5016's stone with an orange triangle, the trough the 13007 slot's middle rows, tiled
 The DS2 build reads DS2's RESOURCE.GFF: the same ids except the panel stone (BMP 12003) and the button
 (BMP 19003), see dialogui.PANELS and BUTTONS (ds2-ui-art-rules).
+Every BMP here goes through ui3d.swap: the 3D render (art/ui3d/<game>/<id>.png, 3x) when there is one, brought
+down to each piece's own scale with Lanczos (ui3d-panels: 13001, the button; ui3d-raw-pieces: 13007, 10001).
 Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title;
 cost, value and party gold use DS2's gold (251,211,69), the colour of its prices and money.
 
@@ -132,9 +134,11 @@ def _bmp(res, pal, n):
 
 
 def stretch_bar(bar, w, h, cap=8):
-    """A bar picture -> w x h: its end caps kept, the middle stretched (its highlight line is not tileable)."""
+    """A bar picture -> w x h: its end caps kept, the middle stretched (its highlight line is not tileable).
+    A 3D render (ui3d.swap, info['prescale']) is first brought to its DS width (Lanczos)."""
     from PIL import Image
-    bar = bar.resize((bar.width, h), Image.NEAREST)
+    p = bar.info.get('prescale')
+    bar = bar.resize((bar.width // p if p else bar.width, h), Image.LANCZOS if p else Image.NEAREST)
     out = Image.new('RGBA', (w, h))
     out.paste(bar.crop((0, 0, cap, h)), (0, 0))
     out.paste(bar.crop((cap, 0, bar.width - cap, h)).resize((w - 2 * cap, h), Image.NEAREST), (cap, 0))
@@ -160,14 +164,16 @@ def art(game_dir, out_dir):
         bg.alpha_composite(ImageEnhance.Brightness(nine_slice(stone, x1 - x0, y1 - y0, scale=2)).enhance(0.55),
                            (x0, y0))
     tx, ty, tw, th = TITLE_BOX
-    bg.alpha_composite(stretch_bar(_bmp(res, pal, 10001).crop((0, 10, 188, 28)), tw, th), (tx, ty))
+    bar = ui3d.swap(res, 10001, _bmp(res, pal, 10001).crop((0, 10, 188, 28)))   # ui3d.ITEMS cuts it the same
+    bg.alpha_composite(stretch_bar(bar, tw, th), (tx, ty))
     bg.convert('RGB').save(os.path.join(out_dir, 'storewin.png'))
 
     up = nine_slice(ui3d.swap(res, button_bmp(res), button), BTN_W, BTN_H, scale=1, rim=8)   # 3D render if any
     _write_bam(os.path.join(out_dir, BTN.lower() + '.bam'), [up, _pressed(up), _disabled(up)])
-    _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(_bmp(res, pal, 13007)))
+    slot = ui3d.swap(res, 13007, _bmp(res, pal, 13007))
+    _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(slot))
     _write_bam(os.path.join(out_dir, SCRL.lower() + '.bam'),
-               scroll_frames(button, _bmp(res, pal, 13007)))
+               scroll_frames(ui3d.swap(res, button_bmp(res), button), slot))
 
 
 def _pressed(im):
@@ -208,7 +214,9 @@ def scroll_frames(stone, slot):
     ImageDraw.Draw(up).polygon([(w // 2, 5), (w - 6, w - 7), (5, w - 7)], fill=TEXT, outline=(90, 40, 0, 255))
     down = up.transpose(Image.FLIP_TOP_BOTTOM)
     slider = ImageEnhance.Brightness(nine_slice(stone, w - 4, w, scale=1, rim=4)).enhance(1.15)
-    trough = slot.resize((w, slot.height), Image.NEAREST).crop((0, 6, w, 12))
+    p = slot.info.get('prescale')        # a 3D render (ui3d.swap): its rows 6-12 at 3x, Lanczos to w x 6
+    trough = (slot.crop((0, 6 * p, slot.width, 12 * p)).resize((w, 6), Image.LANCZOS) if p
+              else slot.resize((w, slot.height), Image.NEAREST).crop((0, 6, w, 12)))
     return [up, _pressed(up), down, _pressed(down), slider, trough]
 
 

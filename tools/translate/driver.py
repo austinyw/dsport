@@ -1,12 +1,12 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, struct, sys, zlib
+import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import stores
+from translate import dlgportraits, stores
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -64,6 +64,8 @@ class Ctx:
         self.scale = scale
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
+        self.root_pics = {}           # dialog name -> dlgportraits.root_counts of its first pages
+        self.no_pics = []             # dialogs built without portrait actions (too big with them: build_tries)
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
@@ -129,7 +131,9 @@ class Ctx:
         just before the dialog); the dialog starts from them, and a start with other values is another copy."""
         site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
         sd = dict(seed or {})
-        if C.WALKER_FACING:       # started by a move-box handler: its facing tests fold the same way in the dialog
+        # started by a move-box handler: its facing tests fold the same way in the dialog (a click handler's
+        # facing, bafbuild.click_facing, stays out: its dialogs keep their seeds and names)
+        if C.WALKER_FACING and not C.CLICK_FACING:
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
         k = C.REG_OTHER
         if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
@@ -286,9 +290,10 @@ class Ctx:
         return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
-        """CRE resref for object `oid`, recorded so the build writes that CRE."""
+        """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
+        that lays it on the ground (actors.write_item_drops), never a creature that looks like the item."""
         self.creatures.add(oid)
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         """CRE resref of the helper creature for trap object `oid` (REQUEST 7), recorded so the build writes it
@@ -410,9 +415,16 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
 
 
 
-def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
+def root_pics(b: DialogBuilder, states):
+    """dlgportraits.root_counts of b's first pages; states: dialog_source(b), the roots first in b.roots' order."""
+    roots = list(dict.fromkeys(s for _, s in b.roots))
+    return dlgportraits.root_counts([(b.root_pics[r], dsrc._lines(s['trigger'])) for r, s in zip(roots, states)
+                                     if r in b.root_pics])
+
+
+def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
-    states = dialog_source(b)
+    states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     text = dsrc.write_d(b.name, states, ctx.tra, head)
@@ -507,6 +519,25 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     _WCTX = w
 
 
+class UnlistedCtxField(Exception):
+    """A dialog job read a Ctx field _RecordCtx neither copies nor lists in _BASE_READS. Not an AttributeError,
+    so getattr(ctx, name, default) cannot swallow it."""
+
+
+# Ctx fields and methods a dialog job may read from the worker's own Ctx (_WCTX): set once in Ctx.__init__ /
+# _init_worker from the game data, or caches of pure functions of it (chunks, doors, register analysis). The
+# shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
+# other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
+_BASE_READS = frozenset({
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'templates', 'transformed',
+    'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
+    '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
+    '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
+    'chunk', 'has_region', 'region_area', 'point', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
+    'song_for_track',
+})
+
+
 class _RecordCtx:
     """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
     def __init__(self, base, snap, region):
@@ -529,12 +560,18 @@ class _RecordCtx:
         self.bout_regions = set()
         self.opened_stores = set()
         self.click_host = {}          # actions._transform_clicked
+        self.missile_to = (None, None)   # REQUEST 47 -> 46 inside this dialog only (_build_one_serial)
         self._log = []
         self._tra_list = []
         self._tra_seen = {}
 
     def __getattr__(self, name):
-        return getattr(self._base, name)
+        if name in _BASE_READS:
+            return getattr(self._base, name)
+        if name.startswith('__'):
+            raise AttributeError(name)
+        raise UnlistedCtxField(f'dialog job read Ctx.{name}: copy it into _RecordCtx (or log it) if the build '
+                               f'changes it, else list it in driver._BASE_READS')
 
     def song_for_level(self, level):
         trk = self._base.region_tracks.get(self.region)
@@ -595,8 +632,7 @@ class _RecordCtx:
     def toggle_actor(self, oid):
         pics, placed = self._base.toggle_sets()
         ok = oid in pics and (oid in placed or oid in self.creatures)
-        if ok:
-            self._log.append(('toggle_actor', oid, None))
+        self._log.append(('toggle_actor', oid, ok))    # a False reads creatures too: _can_commit checks both
         return ok
 
     def cell_door(self, r, x, y):
@@ -625,7 +661,7 @@ class _RecordCtx:
     def creature(self, oid):
         self.creatures.add(oid)
         self._log.append(('creature', oid, None))
-        return C.cre_name(oid)
+        return C.made_name(oid)
 
     def trap(self, oid):
         self.creatures.add(oid)
@@ -649,8 +685,63 @@ def _seed_facing(seed):
     return ({k: v for k, v in seed.items() if k != '_facing'} if f else seed), (frozenset(f) if f else None)
 
 
+def build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    """Build one dialog, less exactly each time it is too big; the last DialogBuilder goes to holder. Returns
+    build()'s result; raises TooBig when even the last try is too big. Too big: first the same try without
+    SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
+    path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
+    then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    if name in DLG_TIME:
+        t0 = time.perf_counter()
+        try:
+            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        finally:
+            print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
+    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+
+
+DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
+
+
+def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
+             (0, True, True, True), (0, True, False, True))
+    pics = True
+    for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
+        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
+        queue = list(tries)
+        try:
+            while queue:
+                widen, collapse, forks, rand_cmp = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp):
+                    continue     # a lower widen limit would rebuild it identically and fail again
+                C.RAND_CMP = rand_cmp
+                b = DialogBuilder(ctx, name, widen, collapse)
+                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                try:
+                    return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                except TooBig as ex:
+                    if pics:
+                        pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
+                    if not forks or isinstance(ex, TooDeep):
+                        raise
+                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+            return None
+        except CellsTooBig:
+            continue
+    return None
+
+
 def _worker_build_dialog(args):
     """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
+    with C.formula_scope():          # as _build_one_serial
+        return _worker_job(args)
+
+
+def _worker_job(args):
     item, snap, region = args
     enabled = gc.isenabled()
     gc.disable()
@@ -673,33 +764,19 @@ def _worker_build_dialog(args):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-            for cells in (True, False):    # as _build_one_serial
-                moot = None
-                try:
-                    for widen, collapse, forks in tries:
-                        if moot == (collapse, forks):
-                            continue
-                        b = DialogBuilder(rctx, name, widen, collapse)
-                        b.fork_sets, b.cells = forks, cells
-                        try:
-                            ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                        except TooBig as ex:
-                            if not forks or isinstance(ex, TooDeep):
-                                raise
-                            moot = (collapse, forks) if b.widen_moot else None
-                    break
-                except CellsTooBig:
-                    continue
+            holder = []
+            ok = build_tries(rctx, name, item, ch, off, stack, seed, holder)
+            b = holder[-1]
             if not ok:
                 status = 'no_text'
                 msg = f'{name}: no text (needs BCS)'
             else:
                 states = dialog_source(b)
-                pics = dict(b.pics) if b.pics else {}
+                pics = (dict(b.pics), root_pics(b, states), not b.pic_actions)
                 todo = list(dict.fromkeys(b.todo))
                 nstates = len(b.states)
         except TooBig as ex:
+            b = holder[-1]
             status = 'too_big'
             deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
             msg = (f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
@@ -708,6 +785,7 @@ def _worker_build_dialog(args):
             status = 'recursion'
             msg = f'{name}: recursion limit'
         finally:
+            C.RAND_CMP = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
@@ -753,8 +831,15 @@ def _can_commit(ctx, log):
     walks = {}
     calls = None
     call_names = None
+    made = set()                  # creature / trap oids the log adds before a later toggle_actor reads them
     for kind, args, expected in log:
-        if kind == 'entity_handler':
+        if kind in ('creature', 'trap'):
+            made.add(args)
+        elif kind == 'toggle_actor':
+            pics, placed = ctx.toggle_sets()
+            if (args in pics and (args in placed or args in ctx.creatures or args in made)) != expected:
+                return False
+        elif kind == 'entity_handler':
             letter, oid, ch, off, rng, hkind, reg = args
             key = (letter, oid)
             hs = handlers.get(key)
@@ -825,7 +910,7 @@ def _apply_log(ctx, log, tra_list, deltas):
             if not hasattr(ctx, 'toggles'):
                 ctx.toggles = set()
             ctx.toggles.add(args)
-        elif kind == 'toggle_actor':
+        elif kind == 'toggle_actor' and _expected:
             if not hasattr(ctx, 'toggle_actors'):
                 ctx.toggle_actors = set()
             ctx.toggle_actors.add(args)
@@ -865,6 +950,22 @@ def _apply_log(ctx, log, tra_list, deltas):
 
 
 def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
+    """Build one dialog in this process. Like a pool job (_RecordCtx) it starts with no PROJECTILE_TARGET
+    (missile_to) and its own formula state (core.formula_scope), and leaves both of ctx's as they were, so
+    the scripts and dialogs built after it see the same state on the serial and the pooled path."""
+    had, prev = 'missile_to' in vars(ctx), vars(ctx).get('missile_to')
+    ctx.missile_to = (None, None)
+    try:
+        with C.formula_scope():
+            _build_one(ctx, item, src_dir, stats, reasons, todo_lines)
+    finally:
+        if had:
+            ctx.missile_to = prev
+        else:
+            del ctx.missile_to
+
+
+def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
     if len(item) == 2:
         (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
         what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
@@ -884,28 +985,12 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     C.WALKER_FACING = facing
+    holder = []
     try:
-        # too big: retry with less path sensitivity, then without forking on text-free IFs, then
-        # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
-        tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-        for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-            moot = None              # (collapse, forks) of a too-big try the widen limit did not affect
-            try:
-                for widen, collapse, forks in tries:
-                    if moot == (collapse, forks):
-                        continue     # a lower widen limit would rebuild it identically and fail again
-                    b = DialogBuilder(ctx, name, widen, collapse)
-                    b.fork_sets, b.cells = forks, cells
-                    try:
-                        ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                    except TooBig as ex:
-                        if not forks or isinstance(ex, TooDeep):
-                            raise
-                        moot = (collapse, forks) if b.widen_moot else None
-                break
-            except CellsTooBig:
-                continue
+        ok = build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        b = holder[-1]
     except TooBig as ex:
+        b = holder[-1]
         stats['too_big'] += 1
         deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
         todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
@@ -914,16 +999,20 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
+        C.RAND_CMP = True
         C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
         C.DIALOG_SPEAKERS = ()
     if not ok:
         stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
-    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
+    if not b.pic_actions:
+        stats['no_pics'] += 1; ctx.no_pics.append(name)
+    states = dialog_source(b)
+    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}', states)
     ctx.dialogs.append(name)
     if b.pics:
-        ctx.pics[name] = b.pics
+        ctx.pics[name], ctx.root_pics[name] = b.pics, root_pics(b, states)
     stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
     for c, a, txt, why in dict.fromkeys(b.todo):
         reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
@@ -983,8 +1072,11 @@ def _drain(ctx, src_dir, stats, reasons):
             with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             ctx.dialogs.append(name)
-            if pics:
-                ctx.pics[name] = pics
+            pics, dropped = pics[:2], pics[2]
+            if pics[0]:
+                ctx.pics[name], ctx.root_pics[name] = pics
+            if dropped:
+                stats['no_pics'] += 1; ctx.no_pics.append(name)
             stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
             for c, a, txt, why in raw_todo:
                 reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1

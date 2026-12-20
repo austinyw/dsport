@@ -31,8 +31,9 @@ KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()
 ONE_TICK = {
     'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
     'AddGlobals', 'GlobalSubGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
-    'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken',
+    'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal',
     'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
+    'SetScriptName',
 }
 DEFER_DIRECT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|OpenDoor|CloseDoor)\(')
 DEFER_OVERRIDE = re.compile(r'^ActionOverride\("DS\d+",(?:Attack|DestroySelf)\(')
@@ -44,7 +45,7 @@ MAX_ATOM_VARS = 4
 
 def expand_line(line, counts):
     m = FIRST_ARG.match(line)
-    if not m or int(m.group(2)) not in counts:
+    if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
         return [line]
     oid = int(m.group(2))
     return [line] + [f'{m.group(1)}"DS{oid}_{k}"{m.group(3)}' for k in range(2, counts[oid] + 1)]
@@ -69,7 +70,34 @@ def repeated_allegiance(s, last):
     return False
 
 
-def _is_deferrable(s, multi_vars, has_dialog=False):
+READ_VAR = re.compile(r'\b(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+READ_OBJ = re.compile(r'\b(Allegiance|Specifics)\(("?)(\w+)\2,')
+WRITE_KIND = {'SetGlobal': 'var', 'ChangeEnemyAlly': 'Allegiance', 'ChangeSpecifics': 'Specifics'}
+
+
+def _guard_reads(trig_lines, stem):
+    """What a block's condition reads: ('var', name) for a variable, ('Allegiance'|'Specifics', name) for
+    an object's allegiance or specifics (`Myself` is the creature's own name), ('obj', name) for any other
+    quoted name (a door's state)."""
+    reads = set()
+    me = stem.upper() if re.match(r'^DS\d+$', stem, re.I) else None
+    for t in trig_lines:
+        reads.update(('var', v) for v in READ_VAR.findall(t))
+        for kind, _, obj in READ_OBJ.findall(t):
+            reads.add((kind, me if obj == 'Myself' and me else obj))
+        reads.update(('obj', v) for v in VAR_NAME.findall(t))
+    return reads
+
+
+def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
+    # A write to something the block's own condition reads stays inline: deferred to an atom it can
+    # be queued behind an earlier atom's non-instant action (DestroySelf, Attack) and land a pass
+    # late, so the block matches again and repeats its inline actions (task
+    # instances-atoms-queued-guard-writes).
+    if reads and (DEFER_DIRECT.match(s) or DEFER_GLOBAL.match(s)):
+        m = VAR_NAME.search(s)
+        if m and (WRITE_KIND.get(s.split('(')[0], 'obj'), m.group(1)) in reads:
+            return False
     if DEFER_DIRECT.match(s):
         if has_dialog and s.startswith(('OpenDoor(', 'CloseDoor(')):
             return False
@@ -154,11 +182,12 @@ def _factor_baf(text, counts, stem):
                 if m:
                     var_counts[m.group(1)] += 1
         multi_vars = {v for v, c in var_counts.items() if c > 1}
-        block_info[idx] = (safe, deduped, multi_vars, has_dialog)
+        reads = _guard_reads(btrig, stem)
+        block_info[idx] = (safe, deduped, multi_vars, has_dialog, reads)
         if safe:
             seen_in_block = set()
             for a in real:
-                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog):
+                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog, reads):
                     seen_in_block.add(a)
                     occ[a].add(idx)
 
@@ -182,7 +211,7 @@ def _factor_baf(text, counts, stem):
                 out.extend(part[1])
             else:
                 _, btrig, rhdr, _, end_line = part
-                _, deduped, _, _ = block_info[idx]
+                deduped = block_info[idx][1]
                 out.extend(btrig)
                 out.append(rhdr)
                 for line in deduped:
@@ -234,7 +263,7 @@ def _factor_baf(text, counts, stem):
             out.extend(helpers)
             inserted = True
         _, btrig, rhdr, _, end_line = part
-        safe, deduped, multi_vars, has_dialog = block_info[idx]
+        safe, deduped, multi_vars, has_dialog, reads = block_info[idx]
         out.extend(btrig)
         out.append(rhdr)
         if not safe:
@@ -252,7 +281,7 @@ def _factor_baf(text, counts, stem):
                     out.append(line)
                     continue
                 ps = factored_map.get(s)
-                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog):
+                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog, reads):
                     vi, bit = atom_slot[ps]
                     masks[vi] |= bit
                     continue
@@ -263,8 +292,186 @@ def _factor_baf(text, counts, stem):
     return '\n'.join(out)
 
 
-def expand_text(text, counts, kind, stem=''):
+SELF_CREATE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(CreateCreatureObjectOffset\("D1C(\d{5})",Myself,\[0\.0\]\))\)$')
+OVERRIDE_ON = re.compile(r'^\s*ActionOverride\("DS(\d+)",(?:CreateCreatureObjectOffset|DestroySelf)\(')
+
+
+def self_create_first(text, counts, stem):
+    """A TRANSFORM of the script's own object (actions.py: ActionOverride on the sender, which GemRB appends to
+    the sender's own queue, behind the rest of the response) -> the plain CreateCreatureObjectOffset, so the new
+    creature exists for the response's later actions on it (GPL 97 in DS280.baf: ChangeEnemyAlly/ChangeSpecifics
+    on DS224; task transform-queue-order). Only when the object is placed once (sender_copy_first does
+    a multiply placed one, after its overrides are repeated for the other instances) and the new name is not itself replaced or removed
+    in that response (DS365 -> 366 while 366 -> 501: a later ActionOverride("DS366",DestroySelf()) must still find
+    the old 366, not the new one) or the sender's own name (DS139 -> 139)."""
+    m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
+    if not m or int(m.group(1)) in counts or 'CreateCreatureObjectOffset("D1C' not in text:
+        return text
+    own = int(m.group(1))
+    lines = text.split('\n')
+    start = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith('RESPONSE #'):
+            start = i + 1
+        elif s == 'END' and start is not None:
+            resp = range(start, i)
+            touched = {int(o.group(1)) for j in resp for o in [OVERRIDE_ON.match(lines[j])] if o}
+            for j in resp:
+                c = SELF_CREATE.match(lines[j])
+                if c and int(c.group(2)) == own and int(c.group(4)) not in touched | {own}:
+                    lines[j] = c.group(1) + c.group(3)
+            start = None
+    return '\n'.join(lines)
+
+
+def sender_copy_first(text, counts, stem):
+    """self_create_first for an object placed more than once, run on the expanded text: every copy shares the
+    script, so the copy that runs the response is known only by its name. The creates leave the response for one
+    Continue() block per copy above it, guarded with the same condition + Name("DS<n>_<k>",Myself): that copy's own
+    create is the plain action (first in its queue, the response's actions follow behind it), the other copies get
+    their ActionOverride as before. Done only when the response acts on the new creature after the create (DS1
+    DS67/DS68 -> 138: ActionOverride("DS138",Attack(Player1)); task transform-queue-order-multi) and does not
+    name it before."""
+    m = re.fullmatch(r'DS(\d+)', stem or '', re.I)
+    if not m or int(m.group(1)) not in counts or 'CreateCreatureObjectOffset("D1C' not in text:
+        return text
+    own = int(m.group(1))
+    names = [f'DS{own}'] + [f'DS{own}_{k}' for k in range(2, counts[own] + 1)]
+    lines, out, i = text.split('\n'), [], 0
+    while i < len(lines):
+        if lines[i].strip() != 'IF':
+            out.append(lines[i]); i += 1
+            continue
+        end = next(j for j in range(i, len(lines)) if lines[j].strip() == 'END')
+        block, i = lines[i:end + 1], end + 1
+        out += _sender_copy_blocks(block, own, names) or block
+    return '\n'.join(out)
+
+
+def _sender_copy_blocks(block, own, names):
+    """The blocks that replace one IF..END `block` (sender_copy_first), or None to keep it."""
+    resp = [j for j, line in enumerate(block) if line.strip().startswith('RESPONSE #')]
+    if len(resp) != 1:
+        return None
+    first = next((j for j in range(resp[0], len(block)) for c in [SELF_CREATE.match(block[j])]
+                  if c and int(c.group(2)) == own), None)
+    if first is None:
+        return None
+    c = SELF_CREATE.match(block[first])
+    new, create = f'"DS{int(c.group(4))}"', c.group(3)
+    moved = [f'{c.group(1)}ActionOverride("{n}",{create})' for n in names]
+    after = first + len(names)
+    touched = {int(o.group(1)) for line in block[resp[0]:] for o in [OVERRIDE_ON.match(line)] if o}
+    if block[first:after] != moved or int(c.group(4)) in touched | {own} or \
+            any(new in line for line in block[resp[0]:first]) or not any(new in line for line in block[after:]):
+        return None
+    out = []
+    for n, line in zip(names, moved):
+        out += block[:resp[0] - 1] + [f'  Name("{n}",Myself)'] + block[resp[0] - 1:resp[0] + 1]
+        out += [c.group(1) + create] + [x for x in moved if x != line] + [c.group(1) + 'Continue()', 'END', '']
+    return out + block[:first] + block[after:]
+
+
+PLAIN_CREATE = re.compile(r'^(\s*)CreateCreature(?:ObjectOffset|ImpassableAllowOverlap)?\("D1C(\d{5})"')
+
+
+def _name(oid, k):
+    return f'DS{oid}' if k == 1 else f'DS{oid}_{k}'      # = actors.instance_name
+
+
+def name_created_copies(text, counts, kind, placed=None):
+    """An action list that creates the same CRE more than once (D2RG43's init: three D1C00428) gets one script
+    name per copy, as placements do: every created copy is named DS<oid> by its CRE, and GemRB's object lookup
+    by name reaches one actor only, so the original's one order to all of object 428 reached one copy. Right
+    after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
+    area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
+    copy), and every later line of the list whose first argument is "DS<oid>" is repeated for the created names
+    the instance expansion (counts) does not reach. Only an oid the list orders after its create is renamed: a
+    renamed copy dies into SPRITE_IS_DEADDS<oid>_k, which the death handlers do not count. Creates inside an
+    ActionOverride run on another queue, after the list, and are left alone (task ds2-createcreature-copy-names)."""
+    if kind != 'baf' or placed is None or 'CreateCreature' not in text:
+        # a dialog's area (its placements) is unknown: a name could clash with a placed copy's
+        return text
+    lines, out, acts = text.split('\n'), [], None
+    for line in lines:
+        s = line.strip()
+        if acts is None:
+            out.append(line)
+            if (kind == 'baf' and s.startswith('RESPONSE #')) or \
+                    (kind != 'baf' and 'DO ~' in line and not re.search(r'DO ~.*~', line)):
+                acts = []
+            continue
+        if (kind == 'baf' and s == 'END') or (kind != 'baf' and s.startswith('~')):
+            out += _name_copies(acts, counts, placed) + [line]
+            acts = None
+        else:
+            acts.append(line)
+    if acts is not None:
+        out += acts
+    return '\n'.join(out)
+
+
+def _ordered_after(acts, oid):
+    """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
+    first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
+    return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid for s in acts[first + 1:])
+
+
+def _name_copies(acts, counts, placed):
+    n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
+    # only copies the list orders afterwards: a renamed copy's death counts in SPRITE_IS_DEADDS<oid>_k, not in the
+    # SPRITE_IS_DEADDS<oid> a death handler counts (D2RG4502's three umber hulks 404, ds2_fight_over)
+    multi = {oid for oid, c in n.items() if c > 1 and _ordered_after(acts, oid)}
+    if not multi:
+        return acts
+    made, out = collections.Counter(), []
+    for line in acts:
+        out.append(line)
+        c = PLAIN_CREATE.match(line)
+        if c and int(c.group(2)) in multi:
+            oid = int(c.group(2))
+            made[oid] += 1
+            k = placed.get(oid, 0) + made[oid]
+            if k > 1:
+                out.append(f'{c.group(1)}SetScriptName("DS{oid}","{_name(oid, k)}")')
+            continue
+        f = FIRST_ARG.match(line)
+        if f and made[int(f.group(2))] and f.group(1).strip() != 'SetScriptName(':
+            oid = int(f.group(2))
+            out += [f'{f.group(1)}"{_name(oid, j)}"{f.group(3)}'
+                    for j in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made[oid] + 1)]
+    return out
+
+
+def area_placements(src):
+    """{area script name: {oid: placements}} from <src>/areas/*.yaml (the actors list)."""
+    out = {}
+    for p in glob.glob(os.path.join(src, 'areas', '*.yaml')):
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        sec = t.split('\nactors:', 1)[1].split('\nregions:', 1)[0] if '\nactors:' in t else ''
+        s = re.search(r'^script: "(\w+)"', t, re.M)          # DS2: D24300.yaml holds area script D2RG43
+        out[(s.group(1) if s else os.path.splitext(os.path.basename(p))[0]).upper()] = collections.Counter(
+            int(m) for m in re.findall(r'^\s*- \{"oid": (\d+)', sec, re.M))
+    return out
+
+
+def script_area(stem, areas):
+    """The area whose own (D2RG43) or region (D2RG4305) script `stem` is, or None."""
+    s = stem.upper()
+    return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
+
+
+def expand_text(text, counts, kind, stem='', placed=None):
+    text = name_created_copies(text, counts, kind, placed)
+    text = _expand_text(text, counts, kind, stem)
+    return sender_copy_first(text, counts, stem) if kind == 'baf' else text
+
+
+def _expand_text(text, counts, kind, stem):
     if kind == 'baf':
+        text = self_create_first(text, counts, stem)
         factored = _factor_baf(text, counts, stem)
         if factored is not None:
             return factored
@@ -295,13 +502,14 @@ def expand_text(text, counts, kind, stem=''):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
-    paths, counts, kind = args
+    paths, counts, kind, areas = args
     added = 0
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
-        n = expand_text(t, counts, kind, stem=stem)
+        n = expand_text(t, counts, kind, stem=stem,
+                        placed=script_area(stem, areas) if kind == 'baf' else None)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -309,15 +517,61 @@ def _expand_chunk(args):
     return added
 
 
-def expand_sources(src, counts, pool=None):
-    """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped)."""
+def expand_sources(src, counts, pool=None, areas=None):
+    """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
+    `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
     added = 0
+    if areas is not None:
+        areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
+    else:
+        areas = area_placements(src)
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind))
+            added += _expand_chunk((paths, counts, kind, areas))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas) for i in range(0, len(paths), step)]
             added += sum(pool.map(_expand_chunk, chunks))
+    return added + forward_copy_deaths(src, areas)
+
+
+RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')
+
+
+def death_forward_blocks(names):
+    """BAF blocks that add each death of a renamed created copy (SPRITE_IS_DEADDS428_2) to its object's death
+    variable (SPRITE_IS_DEADDS428), which death handlers, Dead("DS428") and bout counts read: as DS2 counts by
+    object id. DSDF<name> counts the deaths already forwarded. Continue(): the blocks after still run."""
+    out = []
+    for oid, name in sorted(names):
+        dv, seen = f'SPRITE_IS_DEAD{name}', f'DSDF{name[2:]}'
+        out += ['IF', f'  GlobalsGT("{dv}","{seen}")', 'THEN', '  RESPONSE #100',
+                f'    IncrementGlobal("{seen}","GLOBAL",1)', f'    IncrementGlobal("SPRITE_IS_DEADDS{oid}","GLOBAL",1)',
+                '    Continue()', 'END', '']
+    return out
+
+
+def forward_copy_deaths(src, areas):
+    """Prepend death_forward_blocks to each area's own script for the copies its scripts rename -> lines added."""
+    per_area = collections.defaultdict(set)
+    for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
+        stem = os.path.splitext(os.path.basename(p))[0].upper()
+        area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
+        if area:
+            with open(p, encoding='utf-8') as f:
+                per_area[area] |= {(int(o), n) for o, n in RENAMED.findall(f.read())}
+    added = 0
+    for area, names in per_area.items():
+        p = os.path.join(src, 'baf', f'{area}.baf')
+        if not names or not os.path.exists(p):
+            continue
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        if '"DSDF' in t:
+            continue                        # forwarded already (a rerun on the same sources)
+        blocks = death_forward_blocks(names)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(blocks) + '\n' + t)
+        added += len(blocks)
     return added

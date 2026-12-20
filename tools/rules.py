@@ -115,16 +115,16 @@ DS2_START_LEVELS = (7, 6)
 # PROF_STAT); weapprof.2da ID = the proficiency stat. Preservers keep the 2e wizard weapon list.
 WEAPON_PROFS = [   # row, stat, name, description, preserver may use
     ('LONG_SWORD', 90, 'Long Sword', 'Long blades: swords, the draketooth and other great blades.', 0),
-    ('SHORT_SWORD', 91, 'Short Sword', 'Short blades and picks.', 0),
-    ('AXE', 92, 'Axe', 'Axes, from hand axes to the great axe.', 0),
+    ('SHORT_SWORD', 91, 'Short Sword', 'Short blades.', 0),
+    ('AXE', 92, 'Axe', 'Axes, from hand axes to the great axe, and picks.', 0),
     ('DAGGER', 96, 'Dagger', 'Daggers and knives.', 1),
     ('SPEAR', 98, 'Spear', 'Spears.', 0),
     ('POLEARM', 99, 'Polearm', 'Polearms: the gythka, the cahulak and their kin.', 0),
-    ('BLUNT', 101, 'Blunt Weapons', 'Maces, clubs, hammers and gloves.', 0),
+    ('BLUNT', 101, 'Blunt Weapons', 'Maces, clubs and hammers.', 0),
     ('QUARTERSTAFF', 102, 'Quarterstaff', 'The staff.', 1),
     ('CROSSBOW', 103, 'Crossbow', 'Crossbows.', 0),
     ('BOW', 104, 'Bow', 'Bows.', 0),
-    ('THROWN', 106, 'Thrown Weapons', 'Darts and the chatkcha.', 1),
+    ('THROWN', 106, 'Thrown Weapons', 'Darts, javelins, nets and the chatkcha.', 1),
     ('SLING', 107, 'Sling', 'Slings.', 1),
 ]
 # 2e PHB slots: initial, levels per new slot, star cap (weapprof.2da class columns: fighters may specialise and
@@ -159,7 +159,7 @@ def spl(effects, target=1, timing=1):
     param2)], each permanent (`timing` 1, or 9 = permanent after death for passive kit abilities so opcode 0
     modifies Generic AC once instead of mutating Base AC) on the caster (feature target 1), or with `target` 2 on
     the preset target: a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the
-    creature named. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    creature named. An effect's 4th element is its resource. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
     import struct
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
@@ -172,8 +172,8 @@ def spl(effects, target=1, timing=1):
     struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
     struct.pack_into('<H', ext, 0x10, 1)                      # level required
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b'', 0, 0, 0, 0)
-                     for op, p1, p2 in effects)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b''.join(res), 0, 0, 0, 0)
+                     for op, p1, p2, *res in effects)
     return bytes(hdr + ext) + feats
 
 # thief skills (BG2 skills.2da layout; BG2 points: 40 at level 1, 25 per level). DS1 has no detect illusion or

@@ -22,20 +22,31 @@ import gplir
 from translate import core as C
 from translate import actions as A
 from translate import stores
-from plain.dsrc import immediate
+from plain.dsrc import immediate, portrait_action, portrait_of
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:Set|Bit)Global\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
 
 
 @functools.lru_cache(maxsize=1 << 16)
 def _sets(a):
-    """The variables one action string SetGlobals (cached: run() scans every pending action per call)."""
+    """Global targets of one action (cached: run() scans every pending action per call)."""
     return tuple(_SETGLOBAL.findall(a))
 
 
 def written(actions):
     return frozenset(m for a in actions for m in _sets(a))
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def arithmetic_target(action):
+    match = _ARITH.match(action)
+    return match[1] if match else None
+
+
+def arithmetic_writes(actions):
+    return frozenset(name for a in actions if (name := arithmetic_target(a)))
 
 
 def stale_writes(actions):
@@ -49,7 +60,7 @@ def stale_writes(actions):
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
 # an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
-GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
+GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
               'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'COMPARE', 'IFCOMPARE', 'ORELSE',
               'CMPEND', 'FIGHT'}
 MAX_STEPS = 4000
@@ -61,6 +72,12 @@ MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pas
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
+# Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
+# (DialogBuilder.reply_tail_call): DS2 caravan from Tyr (3 copies), the underdark exit (13), the tunnel, "<CHARNAME> falls"
+REPLY_TAIL_TRIAL = frozenset(
+    ['S137850D', 'S137850E', 'S137850F', 'S2383027', 'S0090707']
+    + ['S096' + s for s in ('07F2', '10CC', '15B1', '3AA1', '4F8F', '5719', '8F55', 'A235', 'B50B', 'E97F', 'EFF1',
+                            'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') == '1' else frozenset()  # opt-in: see the task's Result
 
 
 def _is_yes_no(e):
@@ -156,6 +173,10 @@ class DialogBuilder:
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
+        self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
+        self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
+        self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
+        self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -274,7 +295,7 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), not stale_writes(actions), self.in_reply())
+                   written(actions), arithmetic_writes(actions), not stale_writes(actions), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -314,7 +335,7 @@ class DialogBuilder:
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
                 addr = nxt; continue                       # END/CLOSE marker with no text before it
-            if n in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE') or (n == 'PRINT_NUMBER' and self.number_of(ins, env, chunk)[0] is not None):
                 cut = self.split_text(chunk, addr, env)
                 if cut:                                    # a sentence cut by a switch: carry it into the cases
                     env['prefix'], addr = env.get('prefix', ()) + cut[0], cut[1]; continue
@@ -324,7 +345,7 @@ class DialogBuilder:
                 return [Alt(('const', True), [] if root else actions,
                             self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
             if n in NOOP:
-                self.show_pic(ins, env, chunk); addr = nxt; continue
+                self.show_pic(ins, env, chunk, actions); addr = nxt; continue
             if n == 'ACCUM' and (pay := self.pay_at_most(ch, k)):
                 var, addr = pay                            # take min(gold, var): one negative money action
                 actions.extend(A._money_computed(('bin', (var, '*', ('num', -1))), chunk))
@@ -381,9 +402,16 @@ class DialogBuilder:
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
+                got = A.cull_routine(tchunk, gplir.addr_of(ins.args[0]), env, chunk, self.ctx)
+                if got is not None:                       # the cull loop (actions.cull_routine)
+                    actions.extend(got[0])
+                    if got[1]:
+                        self.note(chunk, ins, got[1])
+                    addr = nxt; continue
                 if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
-                stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
+                stack = push(stack, (chunk, nxt)); chunk = tchunk
+                addr = C.call_entry(tchunk, gplir.addr_of(ins.args[0])); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     return [Alt(('const', True), actions, END)]
@@ -552,7 +580,7 @@ class DialogBuilder:
             forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
             if n == 'PRINT_STRING' and self.control(ins, {}, c):
                 work.append((c, nxt, depth)); continue
-            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL', 'FIGHT') or 'ASK_YES_NO' in txt:
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU', 'EXIT_GPL', 'FIGHT') or 'ASK_YES_NO' in txt:
                 return None, forks, reads
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if depth == 0:
@@ -605,6 +633,22 @@ class DialogBuilder:
         f = self.cond_of(cond_e, env, chunk, ins, guard=guard)
         if f[0] == 'const':
             return None
+        # GPL 159@0131 and @0182 test the new total in the same run. A trigger
+        # on the adding transition would test the old total. Resume the IF
+        # after the write, keeping the queued action order intact.
+        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions)):
+            key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+            idx = self.memo.get(key)
+            if idx is None:
+                idx = self.new_state(key, '...')
+                self.depth += 1
+                try:
+                    alts = self.branch(chunk, then_addr, else_addr, stack, env, [], cond_e, ins,
+                                       else_env=else_env, guard=guard)
+                    self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
+                finally:
+                    self.depth -= 1
+            return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
         out = []
@@ -826,6 +870,62 @@ class DialogBuilder:
 
     fork_sets = True     # driver's last retry for a too-big dialog turns it off
 
+    def page_value_set(self, ins, env, chunk):
+        """`SET(v, arithmetic of u)` inside a page's text, u unknown on the path but holding one of a few
+        constants (core.VAR_VALUES): GPL 229@0x14e2 `lbignum[1] = lbignum[0] * 5` between the PRINTs of the
+        batch question (task ds2-batch-quoted-total). Its actions would run on the page's exits, after the
+        text showed <v>, so it is recorded instead: build() splits every transition into a page that prints
+        <v> by u's value, each copy setting v first. True: recorded (v's token prints on this page)."""
+        tgt, val = ins.args
+        if tgt[0] != 'var' or tgt[1] not in ('gnum', 'gbignum', 'lnum', 'lbignum'):
+            return False
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        vs = {C.var_key(v, chunk): v for v in C._vars_in(val)}
+        if not name or len(vs) != 1 or C.unwrap(val)[0] != 'bin':
+            return False
+        ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
+        while k is not None and k < len(ch.ins) and ch.ins[k].name in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            k += 1                                         # only a value the page goes on to print
+        nx = ch.ins[k] if k is not None and k < len(ch.ins) else None
+        if nx is None or nx.name != 'PRINT_NUMBER' or C.unwrap(nx.args[-1]) != tgt:
+            return False
+        (k, u), = vs.items()
+        vals = C.VAR_VALUES.get(k)
+        if k in env or not vals or len(vals) > C.MAX_VAR_VALUES:
+            return False                                   # a path value, or no small constant set
+        uname = C.var_name(u[1], u[2], chunk)
+        cases = {}
+        for x in sorted(vals):
+            c = C.static(val, {**env, k: x}, chunk)
+            if not isinstance(c, int) or isinstance(c, bool):
+                return False
+            cases[x] = c
+        old = self.value_cases.get(name, (uname, cases))
+        self.value_cases[name] = (uname, cases, chunk, ins) if old and old[:2] == (uname, cases) else None
+        if self.value_cases[name] is None:                 # two different formulas for one variable
+            self.note(chunk, ins, 'assignment not expressible')
+        key = C.var_key(tgt, chunk)
+        for x in (f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+            env.pop(x, None)
+        env[key] = C.OPAQUE                                # PRINT_NUMBER: the <v> token
+        return True
+
+    def split_value_cases(self, t, v):
+        """Transition t into a page printing <v> (page_value_set) -> one copy per value of u, setting v from
+        it, plus a fallback for a value outside the set; None: t itself writes u (its trigger would read the
+        value before)."""
+        uname, cases = self.value_cases[v][:2]
+        if any(f'"{uname}"' in a for a in t['actions']):
+            return None
+        out = []
+        for x, c in cases.items():
+            g = ('lit', f'Global("{uname}","GLOBAL",{x})')
+            out.append(dict(t, cond=C.simplify(('and', [t['cond'], g])),
+                            actions=[f'SetGlobal("{v}","GLOBAL",{c})'] + t['actions']))
+        rest = [('not', ('lit', f'Global("{uname}","GLOBAL",{x})')) for x in cases]
+        out.append(dict(t, cond=C.simplify(('and', [t['cond']] + rest))))
+        return out
+
     def set_forks(self, ins, env, chunk):
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
@@ -889,14 +989,17 @@ class DialogBuilder:
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
-            m = C.rand_range(val)
-            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
-                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[key] = C.OPAQUE; return
+            a = C.rand_global_set(name, val, env, chunk, key)
+            if a is not None:                         # a RAND too wide to split on: a random value, in its global
+                actions.append(a); return
             acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
+            acts = A.runtime_copy(ins, env, chunk)
+            if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
@@ -936,18 +1039,32 @@ class DialogBuilder:
         v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
         return v if v in ('END', 'CLOSE') else None
 
-    def show_pic(self, ins, env, chunk):
+    def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
-        opends asset-bindings §3). GemRB draws the speaker's own portrait, so the ids only feed the CRE."""
+        opends asset-bindings §3). It stays until the next SHOW_PIC. GemRB draws the
+        owner's own portrait: the action changes it on the way to the next page, and translate/dlgportraits.py
+        drops the changes that change nothing once each speaker's own portrait is known."""
         if ins.name == 'SHOW_PIC':
             v = C.static(ins.args[0], env, chunk)
             if isinstance(v, int) and v > 0:
                 self.pics[v] = self.pics.get(v, 0) + 1
+                if self.pic_actions:
+                    actions.append(portrait_action(v))
+
+    def root_pic(self, idx, pending):
+        """Root state `idx` with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
+        pic = next((p for p in map(portrait_of, reversed(pending)) if p), None)
+        if pic:
+            self.root_pics[idx] = pic
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
         no separator), so 'Do not worry, ' + name + '. Your turn' joins as written."""
         return C.print_text(e, env, chunk)
+
+    def number_of(self, ins, env, chunk):
+        """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
+        return C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
 
     # ---------------------------------------------------------------- a sentence cut by a switch
     # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the
@@ -988,6 +1105,13 @@ class DialogBuilder:
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk))
             elif n == 'PRINT_NEWLINE':
                 lines.append('\n')
+            elif n == 'PRINT_NUMBER':
+                t, tok = self.number_of(ins, env, chunk)
+                if t is None:
+                    break
+                if tok:
+                    self.num_vars.add(tok)
+                lines.append(t)
             elif n == 'ACCUM':                             # the test of an IF (G0310001's CHA roll): no effects
                 acc, acts, _ = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 if acts:
@@ -1012,6 +1136,8 @@ class DialogBuilder:
         n = ins.name
         if n == 'PRINT_STRING':
             return not self.control(ins, env, chunk)
+        if n == 'PRINT_NUMBER':
+            return self.number_of(ins, env, chunk)[0] is not None
         if n in ('LOCAL_RET', 'END_FUNCTION'):
             return bool(stack)
         if n == 'IF':
@@ -1032,6 +1158,8 @@ class DialogBuilder:
         idx = self.memo.get(key)
         if idx is None:
             idx = self.new_state(key, C.join_text(list(pre)) or '...')
+            if root:
+                self.root_pic(idx, actions)
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
@@ -1047,6 +1175,8 @@ class DialogBuilder:
         if key in self.memo:
             return self.memo[key]
         idx = self.new_state(key, '')
+        if carry:
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             return self._text_state(idx, chunk, addr, stack, env, list(pending) if carry else [])
@@ -1069,13 +1199,21 @@ class DialogBuilder:
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)); addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 lines.append('\n'); addr = nxt; continue
+            if n == 'PRINT_NUMBER':
+                t, tok = self.number_of(ins, env, chunk)
+                if t is not None:
+                    if tok:
+                        self.num_vars.add(tok)
+                    lines.append(t); addr = nxt; continue
             if n in NOOP:
-                self.show_pic(ins, env, chunk); addr = nxt; continue
+                self.show_pic(ins, env, chunk, post); addr = nxt; continue
             if n == 'SET':
                 if self.yes_no_set(ins):
                     break                                  # the prompt: Yes / No replies (below)
                 if self.set_forks(ins, env, chunk):
                     break                                  # splits the transitions: run() takes it from here
+                if lines and self.page_value_set(ins, env, chunk):
+                    addr = nxt; continue                   # build() sets it on the way in
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') and self.addsub_forks(ins, env, chunk):
                 break                                      # splits the transitions: run() takes it from here
@@ -1112,7 +1250,11 @@ class DialogBuilder:
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
         else:
-            self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, post)))
+            # trial: the text-free rest after the last text ("<CHARNAME> falls headlong into the pit!", S0090707)
+            alts = self.reply_tail_call(chunk, addr, stack, env, post, False) \
+                if self.name in REPLY_TAIL_TRIAL and k is not None else None
+            self.states[idx]['trans'] = self.capped(self.continue_trans(
+                alts if alts is not None else self.run(chunk, addr, stack, env, post)))
         return idx
 
     def menu_state(self, chunk, addr, stack, env, _title, post, pending=(), carry=False):
@@ -1122,6 +1264,8 @@ class DialogBuilder:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
+        if carry:
+            self.root_pic(idx, pending)
         self.depth += 1
         try:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
@@ -1219,7 +1363,10 @@ class DialogBuilder:
                 sub.args = (set_ins.args[0], subst_yes_no(set_ins.args[1], v))
                 self.do_set(sub, e, p, chunk)
                 at = addr + set_ins.size
-            alts = self.reply_run(chunk, at, stack, e, p)
+            alts = self.reply_tail_call(chunk, at, stack, e, p, set_ins is None) \
+                if self.name in REPLY_TAIL_TRIAL else None
+            if alts is None:
+                alts = self.reply_run(chunk, at, stack, e, p)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 alts = self.exclusive_alts(alts)
             for a in alts:
@@ -1227,6 +1374,87 @@ class DialogBuilder:
                     continue
                 out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})
         return self.capped(out)
+
+    def reply_tail_call(self, chunk, at, stack, env, post, accum_if):
+        """Task dialog-reply-branch-script-trial: a yes/no reply whose whole rest of the handler (from `at`, returning
+        through the dialog's GPL calls `stack`) shows no text but branches on runtime state is one transition per
+        branch combination (DS2 caravan S137850D: 3,425). Instead the reply sets one dialog-call variable and the
+        dialog's host script runs that rest (driver.dialog_call with stop ('tail', stack); bafbuild writes runs
+        of independent IFs as Continue() side blocks). The script starts from the static values the rest reads and
+        does not write (the answer among them). `accum_if`: `at` is the IF testing ASK_YES_NO in the accumulator;
+        it must fold to a constant here. Returns [Alt] or None (normal transitions)."""
+        if accum_if:
+            ch = self.chunk(chunk); k = ch.index(at)
+            if k is None or ch.ins[k].name != 'IF':
+                return None
+            f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ch.ins[k], quiet=True)
+            if f[0] != 'const':
+                return None
+            at = at + ch.ins[k].size if f[1] else self.false_target(chunk, gplir.addr_of(ch.ins[k].args[0]))
+        written, forks, reads = self.tail_body(chunk, at, stack)
+        if written is None or not forks:
+            return None
+        self.script_reads |= reads
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        party = f'_reg{C.REG_OTHER}_party'
+        if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
+            seed[party] = True
+        var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
+        return [Alt(('const', True), list(post) + [f'SetGlobal("{var}","{scope}",1)'], END)]
+
+    def tail_body(self, chunk, start, stack):
+        """silent_body for the rest of a handler: walk from `start` to EXIT_GPL or the return out of the dialog's
+        outermost GPL call (`stack` [(chunk, return address)], innermost last). Returns (keys it may write, does it
+        branch?, keys it reads); written None if it can show text, a menu or ask yes/no before its first branch
+        (the reply would close the dialog and the script open one again at once) or fight or shop. Text behind a
+        branch (the caravan's copy-protection question, GPL 331, when gnum[29] != 7) is a dialog the script starts."""
+        written, seen, forks, reads = set(), set(), False, set()
+        work = [(chunk, start, 0, len(stack), False)]    # call depth inside the walk, dialog frames left, branched
+        while work:
+            c, a, depth, left, br = work.pop()
+            if (c, a, depth > 0, left, br) in seen:
+                continue
+            seen.add((c, a, depth > 0, left, br))
+            if len(seen) > 5000:
+                return None, forks, reads
+            ch = self.chunk(c); k = ch.index(a)
+            if k is None:
+                return None, forks, reads
+            ins = ch.ins[k]; n = ins.name; nxt = a + ins.size; txt = C.instr_text(ins)
+            forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
+            if n == 'PRINT_STRING' and self.control(ins, {}, c):
+                work.append((c, nxt, depth, left, br)); continue
+            if n in ('FIGHT', 'SHOP') or not br and (
+                    n in ('PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU') or 'ASK_YES_NO' in txt):
+                return None, forks, reads
+            if n == 'EXIT_GPL':
+                continue
+            if n in ('LOCAL_RET', 'END_FUNCTION'):
+                if depth == 0 and left:                    # back into the dialog's caller
+                    rc, ra = stack[left - 1]
+                    work.append((rc, ra, 0, left - 1, br))
+                continue
+            self._reads(ins.args, c, reads)
+            if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
+                written.add(C.var_key(ins.args[0], c))
+            if n in ('IF', 'WHILE', 'IFCOMPARE'):
+                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
+                work += [(c, nxt, depth, left, True),
+                         (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth, left, True)]
+                continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                work.append((c, gplir.addr_of(ins.args[0]), depth, left, br)); continue
+            if n == 'ORELSE':
+                work += [(c, nxt, depth, left, True), (c, gplir.addr_of(ins.args[0]), depth, left, True)]; continue
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
+                if not isinstance(tc, int) or depth > 8:
+                    return None, forks, reads
+                work += [(tc, gplir.addr_of(ins.args[0]) if n == 'CALL_LOCAL' else C.call_entry(tc, gplir.addr_of(ins.args[0])),
+                          depth + 1, left, br), (c, nxt, depth, left, br)]
+                continue
+            work.append((c, nxt, depth, left, br))
+        return written, forks, reads
 
     def in_reply(self):
         """Does run() build a player reply's transitions (not a state reached from one)?"""
@@ -1277,12 +1505,37 @@ class DialogBuilder:
         names = {_SETGLOBAL.match(a).group(1) for a in resets}
         used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
             [t['cond'] for t in s['trans']] for s in self.states]))) & names
-        used |= {C.var_name(*k) for k in self.script_reads if len(k) == 3} & names
+        used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
+
+    def separate_arithmetic_reads(self):
+        """A runtime sum cannot be carried through widening as a known value.
+        Give the queued actions a choice boundary before a dependent menu (Notaku,
+        GPL 159). Share the continue state across edges entering the same menu."""
+        bridges = {}
+        reads = {}
+        for state in self.states[:]:
+            for t in state['trans']:
+                dst = t['next']
+                if not isinstance(dst, int):
+                    continue
+                targets = arithmetic_writes(t['actions'])
+                if not targets:
+                    continue
+                if dst not in reads:
+                    reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(
+                        C.formula_text(u['cond']) for u in self.states[dst]['trans'])))
+                if targets.isdisjoint(reads[dst]):
+                    continue
+                if dst not in bridges:
+                    idx = self.new_state(('arithmetic', 0, dst, ()), '...')
+                    self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), [], dst)])
+                    bridges[dst] = idx
+                t['next'] = bridges[dst]
 
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
@@ -1317,11 +1570,35 @@ class DialogBuilder:
                 src = self.states[tgt]
                 clone = {'text': src['text'],
                          'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
-                self.states.append(clone); tgt = len(self.states) - 1
+                self.states.append(clone)
+                if tgt in self.root_pics:
+                    self.root_pics[len(self.states) - 1] = self.root_pics[tgt]
+                tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
+        if self.num_vars:
+            need = [[v for v in sorted(self.num_vars) if f'<{v}>' in s['text']] for s in self.states]
+            for s in self.states:
+                trans = []
+                for t in s['trans']:
+                    dst = t['next']
+                    if isinstance(dst, int) and need[dst]:
+                        for v in need[dst]:
+                            act = f'SetTokenGlobal("{v}","GLOBAL","{v}")'
+                            if act not in t['actions']:
+                                t['actions'].append(act)
+                        split = [v for v in need[dst] if self.value_cases.get(v)]
+                        copies = self.split_value_cases(t, split[0]) if len(split) == 1 else None
+                        if split and copies is None:
+                            for v in split:
+                                self.note(*self.value_cases[v][2:], 'assignment not expressible')
+                        if copies:
+                            trans.extend(copies); continue
+                    trans.append(t)
+                s['trans'] = trans
         if resets:
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
+        self.separate_arithmetic_reads()
         return True

@@ -9,9 +9,14 @@
 #     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO is the
 #     new-game intro story (the start area's script, build_ds2.new_game_line); with SkipIntroVideos (the test cfg)
 #     sequences are skipped unless the game global DSSHOWINTRO is set.
+#   DSDECREE (DS1, tasks ds1-decree-scroll, ds1-intro-playback): a movie, King Tectuktitlay's decree and the gate to
+#     the arena (CINE.GFF ACF 9-10, tools/acf2mve.py), played once on a new game by the start area's script
+#     (build_game.new_game_decree); any key ends it. Skipped like the sequences above.
 #
 # Shown modal over pure black, auto-dismissing after 14 s (~1000 VGA retraces in DSUN.EXE), or sooner on
 # click / Esc / Enter. Closing unpauses the game so the calling script continues.
+import time
+
 import GemRB
 from GUIDefines import *
 
@@ -31,6 +36,32 @@ _state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0}
 # The won ending's credits (DS2 REQUEST(19, .., 0, 1), ds2-ending-cinematic): never skipped as an intro, and the
 # game ends when they close (the translated block would otherwise show them again on its next tick).
 ENDINGS = ("D2CREDIT",)
+
+
+# Movies (movies/<name>.mve) shown through TextScreen() and not StartMovie(), which would ignore SkipIntroVideos.
+MOVIES = ("DSDECREE",)
+
+
+def _Skipped(name):
+	"""Intros (not the pictures and endings of the game's own scripts) are left out under SkipIntroVideos."""
+	if name in PICTURES or name in ENDINGS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
+		return False
+	print("[TextScreen] skip %s (SkipIntroVideos)" % name)
+	return True
+
+
+def PlayMovie(name, again=1):
+	"""Play movies/<name>.mve; returns when it has ended or a key was pressed. again=0: only the first time since
+	GemRB started (GemRB sets the variable <name> after a movie it found)."""
+	if not again and GemRB.GetVar(name):
+		return
+	if GemRB.GetVar("DSHarness"):
+		import DSHarness
+		DSHarness.MovieStarts(name)
+	print("[TextScreen] movie %s" % name)
+	start = time.time()   # the time tells a key press from the film's own end (ds1_intro, ds1_decree)
+	GemRB.PlayMovie(name, again)
+	print("[TextScreen] movie %s ended after %d s" % (name, time.time() - start))
 
 
 def _Frames(name):
@@ -112,6 +143,20 @@ def StartTextScreen():
 		GemRB.GamePause(0, 3)
 		return
 
+	if name in MOVIES:
+		if not _Skipped(name):
+			# GAMEWIN's pause hotkey otherwise intercepts Esc before the movie.
+			gamewin = GemRB.GetView("GAMEWIN")
+			if gamewin:
+				gamewin.SetDisabled(True)
+			try:
+				PlayMovie(name)
+			finally:
+				if gamewin:
+					gamewin.SetDisabled(False)
+		GemRB.GamePause(0, 3)
+		return
+
 	GemRB.GamePause(1, 3)
 	gamewin = GemRB.GetView("GAMEWIN")
 	if gamewin:
@@ -122,8 +167,7 @@ def StartTextScreen():
 
 	frames = _Frames(name)
 	if frames:
-		if len(frames) > 1 and name not in ENDINGS and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
-			print("[TextScreen] skip %s (SkipIntroVideos)" % name)
+		if _Skipped(name):
 			GemRB.GamePause(0, 3)
 			if gamewin:
 				gamewin.SetDisabled(False)

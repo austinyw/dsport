@@ -53,6 +53,7 @@ TAB_ALIAS = "PORTTAB"
 TAB = DSUIMix.RIM          # the hide button (top of the column's right rim) and the show tab: TAB x TAB
 HIDE_BTN = 90              # the column's hide button (PORTWIN)
 SHOW_BTN = 0               # the tab's show button (PORTTAB)
+KEY_SINK = 91              # PORTWIN's and PORTTAB's key-focus button (_KeySink)
 Hidden = False
 # STATE_ID bits (ie_stats STATE_*) shown instead of "Okay", first match wins
 STATUS = ((STATE_DEAD, "Dead"), (STATE_PETRIFIED, "Stone"), (STATE_HELPLESS, "Helpless"),
@@ -124,6 +125,7 @@ def Select(btn):
 	selected PC centres the view on it)."""
 	print("[DSPortraitColumn] press PC %d" % btn.Value)
 	GUICommonWindows.PortraitButtonOnPress(btn)
+	KeyFocus()
 
 
 def OpenInventory(btn):
@@ -131,7 +133,33 @@ def OpenInventory(btn):
 	import GUIINV
 	print("[DSPortraitColumn] double press PC %d" % btn.Value)
 	GemRB.GameSelectPC(btn.Value, True, SELECT_REPLACE)
+	KeyFocus()
 	GUIINV.OpenInventoryWindow()
+
+
+def DropItem(btn):
+	"""A click with an item on the cursor: give it to that PC (InventoryCommon.OnDropItemToPC, as BG2's
+	PortraitWindow does through GUICommonWindows.ButtonDragDestHandler). Without this drop action a GemRB
+	button ignores clicks while an item is dragged, so no item could reach another PC (ds-carry-refusal)."""
+	import InventoryCommon
+	print("[DSPortraitColumn] drop on PC %d" % btn.Value)
+	InventoryCommon.OnDropItemToPC(btn.Value)
+	KeyFocus()
+
+
+def _KeySink(win):
+	DSUIMix.KeySink(win, KEY_SINK)
+
+
+def KeyFocus(*args):
+	"""Give the key focus back to the column's and the tab's key sinks: a click focuses the clicked button."""
+	DSUIMix.KeyFocus("PORTWIN", KEY_SINK)
+	DSUIMix.KeyFocus(TAB_ALIAS, KEY_SINK)
+
+
+def _Leave(*args):
+	GemRB.GameControlLocateActor(-1)
+	KeyFocus()   # after a shift or ctrl click too
 
 
 def _Slot(win, i, pitch):
@@ -146,8 +174,9 @@ def _Slot(win, i, pitch):
 	btn.OnShiftPress(GUICommonWindows.PortraitButtonOnShiftPress)
 	btn.SetAction(GUICommonWindows.PortraitButtonOnShiftPress, IE_ACT_MOUSE_PRESS, GEM_MB_ACTION, GEM_MOD_CTRL, 1)
 	btn.OnDoublePress(OpenInventory)
+	btn.SetAction(DropItem, IE_ACT_DRAG_DROP_DST)
 	btn.SetAction(lambda b: GemRB.GameControlLocateActor(b.Value), IE_ACT_MOUSE_ENTER)
-	btn.SetAction(lambda: GemRB.GameControlLocateActor(-1), IE_ACT_MOUSE_LEAVE)
+	btn.SetAction(_Leave, IE_ACT_MOUSE_LEAVE)
 	btn.SetHotKey(chr(ord('0') + pc), 0, True)
 	# the frame on top of the face, on its own button that ignores events: as the portrait button's background
 	# its transparent opening made View::HitTest miss the button, so clicks on the face went to the window
@@ -184,6 +213,11 @@ def Open():
 	win = GemRB.CreateView(WIN_ID, 255, {'x': sw - COL_W, 'y': 0, 'w': COL_W, 'h': h})
 	win.AddAlias("PORTWIN")
 	win.AddAlias("HIDE_CUT", 2)
+	# the engine disables the NOT_DLG windows while a dialog is open (DialogHandler, ToggleViewsEnabled), as
+	# stock MessageWindow does with its portrait window (index 2; the demo's MessageWindow sets none): the slots'
+	# 1-6 hotkeys are global and EventMgr runs hotkeys before the reply list's key monitor, so in a dialog a digit
+	# up to the party size selected that PC instead of choosing the reply (task dialog-number-keys-unreliable)
+	win.AddAlias("NOT_DLG", 2)
 	DSUIMix.Frame(win)
 	for i in range(n):
 		_Slot(win, i, slot + gap)
@@ -192,6 +226,7 @@ def Open():
 	# handle on to it (Window::OnKeyPress -> event proxy), as the stock Container window does
 	_ToggleButton(win, COL_W - TAB, HIDE_BTN, False)   # after Frame: on top of its right rim
 	win.SetEventProxy(GUICommon.GameControl)
+	_KeySink(win)   # and the key releases too
 	_Tab(sw)
 	_Place(win)
 	win.Focus()
@@ -221,6 +256,7 @@ def _Tab(sw):
 		tab.SetBackground(bg)
 	_ToggleButton(tab, 0, SHOW_BTN, True)
 	tab.SetEventProxy(GUICommon.GameControl)   # in front, it may get the keys: pass keymap keys on
+	_KeySink(tab)
 	return tab
 
 
@@ -254,6 +290,7 @@ def Toggle(*args):
 	import DSActionBar
 	GemRB.SetTimer(DSActionBar._close_abilities, 1, 0)   # the chooser sits left of the shown column only
 	_Place(win)
+	KeyFocus()
 	print("[DSPortraitColumn] %s" % ("hidden" if Hidden else "shown"))
 
 

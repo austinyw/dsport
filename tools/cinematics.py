@@ -10,6 +10,7 @@ are flipped vertically. GemRB reads PNG for MOS backgrounds; we write 3x (DSCIN<
 screens and 2x (DSC<n>S.png, 640x400) for smaller screens (800x600).
 
 Called by build_game.extract (Stage A); standalone: cinematics.py <DS1 dir> <out override dir>.
+DS1's CINE.GFF movies (the intro, the new-game decree): tools/acf2mve.py.
 DS2 (no CMAT/CPAL): ds2(), called by build_ds2.extract; see the DS2 notes above it.
 """
 import os, sys
@@ -83,7 +84,7 @@ def ds2(game_dir, out):
         for n, i in enumerate(ids):
             w, h = sizes[i]
             rows.append(f'{n:<5} {big}{i} {3 * w:<4} {3 * h:<4} {small}{i} {2 * w:<4} {2 * h:<4} {hold}')
-        open(os.path.join(out, table + '.2da'), 'w').write('\n'.join(rows) + '\n')
+        open(os.path.join(out, table + '.2da'), 'w', encoding='ascii', newline='\n').write('\n'.join(rows) + '\n')
     print(f'cinematics: DS2 {len(DS2_STILLS)} stills, {len(DS2_CREDITS)} credit cards, {len(DS2_PAGES)} text pages, '
           f'tables {", ".join(t[0] for t in DS2_TABLES)}')
     return sizes

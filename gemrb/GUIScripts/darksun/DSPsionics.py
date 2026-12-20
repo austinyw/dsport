@@ -48,13 +48,18 @@
 # single kept roll; forced passes use GLOBAL DSPsiRoll, else 19). An attack that reaches a member marks it for a
 # round (ScriptingState HIT_STATE); a new mark while a defence mode gave D charges that mode's cost again.
 #
+# Animal Affinity (145) / Body Weaponry (151) (task psionics-fist-stat-route): DS makes the unarmed attack 1d10 / 2d4
+# (Body Weaponry's when both are up). gemrb.ini's FistStat names FIST_STAT, whose base value picks the fist item's
+# row in fistweap.2da; each pass writes the row of the power that is up, or 0 (FIST).
+#
 # Not here (follow-ups): monsters' pools, items that raise a rank, Domination's cost by the target's level
 # (charged as its lowest tier, 3), a Share Strength target outside the party (its half lasts the SPL's hour),
 # removing only the Borrowed half (RemoveEffects ends every DSPS158 effect on the target, its own Lent half too).
 import GemRB
 import CommonTables
 import GUICommon
-from GUIDefines import IE_SPELL_TYPE_INNATE
+import DSSlots
+from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
@@ -80,7 +85,8 @@ FAIL = "F"                        # DSPS<id>F: the power without effects, its re
 CHECK_VAR = "DSPsiCheck"          # scenarios: 1 every check passes, 2 every check fails, else rolled
 ROUND_SECS = 6                    # a round of game time (GemRB.GetGameTime seconds)
 # A PC's rank in a power, minus 1, in GLOBAL DSPR<party slot>_<power id> (unset = rank 1; keyed by party slot as
-# DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks
+# DSDeathBand's DSKO_N<slot>): a saved place per (PC, power), where the stats have no room for 34 ranks. DSSlots
+# moves them with their PC when the party's slots shift (a petrified PC leaves the party).
 RANK_VAR = "DSPR%d_%d"
 MAX_RANK = 30
 ATTACK_SPLS = frozenset("DSPS%d" % i for i in (159, 160, 161, 164, 165, 170))   # tools/spells.py PSI_ATTACK
@@ -90,6 +96,10 @@ DEF_STAT, ROLL_STAT = 162, 163    # SCRIPTINGSTATE7 / 8 (spells.PSI_DEF / PSI_RO
 HIT_STATE = 21                    # opcode 282 param2 of the attack mark (SCRIPTINGSTATE22, spells.PSI_HIT)
 DEF_MAX = 40                      # spells.PSI_DMAX
 ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
+FIST_STAT = 164                   # SCRIPTINGSTATE9, gemrb.ini's FistStat: its base value is the fistweap.2da row
+FIST_POWERS = (("DSPS151", 2), ("DSPS145", 1))   # (SPL, row), the first one up wins
+FIST_SLOT = 10                    # the fist's internal inventory slot (GetCombatDetails "Slot")
+NO_WEAPON = 1000                  # GemRB's IW_NO_EQUIPPED
 
 _costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
 _msg = None                       # strref of "Insufficient PSPs" (DSPSPOOL.2DA)
@@ -224,6 +234,28 @@ def RaiseRank(pc, spl):
 	return rank
 
 
+def ItemPower(itm):
+	"""The power SPL the item `itm` teaches (DSPSITEM.2DA, tools/items.py: DS1 RDFF 1419-1430), or None."""
+	T = GemRB.LoadTable("dspsitem", False, True)   # DS2 has no power items and no table
+	itm = itm.upper()
+	for r in range(T.GetRowCount() if T else 0):
+		if T.GetRowName(r).upper() == itm:
+			return T.GetValue(r, 0, GTV_STR).upper()
+	return None
+
+
+def StudyItem(pc, spl):
+	"""DS1's power item read (psionics.md "Items", 91F7:03D0): an unknown power is learned at rank 1, a known one
+	rises a rank (at most MAX_RANK); no class, discipline or count check. -> (rank, learned)."""
+	spl = spl.upper()
+	if spl in _known_powers(pc):
+		return RaiseRank(pc, spl), False
+	SetRank(pc, spl, 1)
+	GemRB.LearnSpell(pc, spl, 0)                     # the timer gives the sentinel and the ready copy
+	print("[DSPsionics] PC %d learned power %s from an item" % (pc, spl))
+	return 1, True
+
+
 def Score(pc, spl):
 	"""The power check's score: ability + modifier + rank - 1."""
 	_pid, _cost, _maint, ability, mod = Costs()[spl]
@@ -276,6 +308,19 @@ def _defend(pc):
 			d, mode = Defence(pc)
 	_set_base(pc, DEF_STAT, d)
 	_set_base(pc, ROLL_STAT, _attack_roll(pc))
+
+
+def _fist(pc):
+	"""Give `pc` the fist item of the natural-attack power that is up, or the plain fist."""
+	row = next((r for spl, r in FIST_POWERS if _up(pc, spl)), 0)
+	if GemRB.GetPlayerStat(pc, FIST_STAT, 1) == row:
+		return
+	GemRB.SetPlayerStat(pc, FIST_STAT, row, 0)        # CreateDerivedStats -> SetupFist swaps the item
+	# SetupFist leaves the cached weapon (its dice) alone; equipping the fist again caches the new item. With a
+	# weapon in hand nothing is stale: putting it away caches the fist.
+	if GemRB.GetCombatDetails(pc, 0)["Slot"] == FIST_SLOT:
+		GemRB.SetEquippedQuickSlot(pc, NO_WEAPON)
+	print("[DSPsionics] Player%d's fist is now fistweap.2da row %d" % (pc, row))
 
 
 def _passes(pc, spl):
@@ -518,15 +563,20 @@ def Tick():
 			return                # EnterGame before the first area (ExecuteString needs one)
 	except RuntimeError:          # "No game loaded!": the start menu after quitting a game (the timer keeps running)
 		return
+	DSSlots.Check()
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
 		_defend(pc)
+		_fist(pc)
 	_track_shares()
 
 
-def Install():
-	"""Called by Game.EnterGame: forget the last game's state and start the timer (once per process)."""
-	global _installed
+def _rank_vars(pc):
+	return [RANK_VAR % (pc, pid) for pid in sorted({c[0] for c in Costs().values()})]
+
+
+def _forget():
+	"""Drop the slot-keyed memory: a new game, or the party's slots shifted (DSSlots)."""
 	_left.clear()
 	_pending.clear()
 	_roll.clear()
@@ -534,6 +584,16 @@ def Install():
 	_given.clear()
 	_borrowed.clear()
 	_hits.clear()
+
+
+DSSlots.Register(_rank_vars, _forget)
+
+
+def Install():
+	"""Called by Game.EnterGame: forget the last game's state and start the timer (once per process)."""
+	global _installed
+	_forget()
+	DSSlots.Reset()
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS)

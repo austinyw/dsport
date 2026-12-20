@@ -7,16 +7,34 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
 import gplir
-import paths
 import rules
 import spells
 
-_REQ = {}
-_reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
-if os.path.exists(_reqf):
-    txt = open(_reqf, encoding='utf-8').read()
-    for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
-        _REQ[int(m.group(1))] = (m.group(2), m.group(3))
+# DS1 REQUEST codes: {code: (name, effect)}, for TODO texts. A copy of opends' tools/gpl-disasm/syms/requests.toml
+# (MIT; after Calvin Rodo's yuan-ti GplRequests.cs, MIT), kept here so the build reads nothing from the git-ignored
+# ref/, which no build stamp records (stamp-requests-toml).
+_REQ = {
+    1: ('REST_RAISE', 'the party rests; fallen members get up too'),
+    2: ('SET_DOOR', 'open (a = 0) or close (a = 1) the matching doors'),
+    3: ('SKILL_CHECK', 'a thief skill check: skill a, situation b'),
+    4: ('REST', 'the party rests'),
+    5: ('TOGGLE_STATE', "toggle the object's state and play its animation"),
+    6: ('CINEMATIC', 'play cinematic a; the script goes on after it'),
+    7: ('TRAP', 'a trap: item -who at (a, b), avoided or set off'),
+    8: ('RANDOM_MONSTER', "the region's random monster (a = 0), or how many of it (a != 0)"),
+    9: ('TRANSFORM', 'replace the object with OJFF a (b != 0: at its start)'),
+    10: ('BLOCK_CELL', 'cell (a, b) blocks movement'),
+    11: ('UNBLOCK_CELL', 'cell (a, b) no longer blocks movement'),
+    12: ('BLOCK_SIGHT', 'cell (a, b) blocks sight'),
+    13: ('UNBLOCK_SIGHT', 'cell (a, b) no longer blocks sight'),
+    14: ('ARENA_BOUT', 'the arena bout with Celgor at (a, b); the script goes on after it'),
+    15: ('MOVE_CURSOR', 'back to the move pointer'),
+    16: ('MUSIC_LEVEL', "the music's intensity level a"),
+    17: ('PLACE_OBJECT', 'place OJFF -who at cell (a, b)'),
+    18: ('SET_ALLEGIANCE', "the matching creatures' allegiance = a"),
+    19: ('GAME_OVER', 'the game is over'),
+    20: ('COUNT_CREATURES', 'how many creatures have an allegiance bit of a (all with 0)'),
+}
 
 # DS2 REQUEST codes (DSUN.EXE overlay 35: dispatcher +0x165, jump table +0x6c7, codes 1-53; read with
 # tools/x86dis16.py --ds2-request N; .okf/reference/ds2-request-codes.md). Codes 1-13, 15, 17-20 have DS1's arms
@@ -380,6 +398,14 @@ def _axis_offset(e, k, env, chunk):
     return d
 
 
+def _at_player(x, y, env, chunk):
+    """The player whose own cell (x, y) is (GETXY of them, or the event cell), else None."""
+    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0:
+        who = _getxy(env) or 'Player1'
+        return who if who in ('Player1', 'LastTalkedToBy') else None
+    return None
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
     """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object (or Player1 for the event
     cell when gname[1]/[2] is used directly), or a constant cell."""
@@ -432,7 +458,9 @@ def _cell_shift(env, v, chunk, d):
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
-        env.pop(f'_callv{C.var_key(v, chunk)}', None)   # no longer the call's result (core.call_var_set)
+        vk = C.var_key(v, chunk)
+        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
@@ -454,6 +482,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             env[C.var_key(v, chunk)] = C.OPAQUE
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     u = C.unwrap(amt)
+    if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and sign == -1 and \
+            (env.get(f'_cases{C.var_key(u, chunk)}') or ())[:1] == ('cull',):
+        cur = env.get(C.var_key(v, chunk))
+        if isinstance(cur, int) and not isinstance(cur, bool) and cur < COUNT_CAP_MIN:
+            # `gnum[85|95] -= gnum[62]` after a cull (cull_routine): the creature count the port keeps (COUNT_CREATURES
+            # plus its own spawns) is below every cap already, and fewer creatures keep it there: left as it is
+            return [], None
     if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and tuple(u[:3]) != tuple(v[:3]):
         # v +/-= w, both variables, w not known here (GPL 200@0x0ae4 `gnum[95] -= gnum[62]`, GPL 157@0x0c0f
         # `lnum[0] += gnum[62]`): AddGlobals (BG2 action.ids 255) / GlobalSubGlobal (IWD2's, merged scopes)
@@ -474,6 +509,39 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
     return [], 'arithmetic assignment not expressible'
+
+
+# GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
+# question both locals are runtime values; without the copies the player pays and gets no potions. Only these
+# audited sites: copies in general are task gap-assign-search-and-copies.
+RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+
+
+def runtime_copy(ins, env, chunk):
+    """Actions for `v = u * k` of RUNTIME_COPIES, u's global holding its value; None: not such a step."""
+    k = RUNTIME_COPIES.get((chunk, ins.addr))
+    if k is None:
+        return None
+    v, u = ins.args[0], C.unwrap(ins.args[1])
+    if k > 1:
+        if u[0] != 'bin' or len(u[1]) != 3 or u[1][1] != '*' or C.unwrap(u[1][2]) != ('num', k):
+            return None
+        u = C.unwrap(u[1][0])
+    if v[0] != 'var' or u[0] != 'var':
+        return None
+    w = env.get(C.var_key(u, chunk))
+    if w is C.OPAQUE or w is C.STALE:                # its global may never have been written
+        return None
+    name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
+    acts = [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+    for bit in bin(k)[3:]:                           # times k by doubling: 24 takes five AddGlobals, not 24
+        acts.append(f'AddGlobals("{name}","{name}")')
+        if bit == '1':
+            acts.append(f'AddGlobals("{name}","{src}")')
+    key = C.var_key(v, chunk)
+    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+        env.pop(x, None)                             # later tests read the global
+    return acts
 
 
 def _who_actions(who, action):
@@ -714,16 +782,55 @@ def is_count_creatures(e):
             and tuple(e[1].args[0]) == ('num', 20) and tuple(C.unwrap(e[1].args[1])[:3]) == ('var', 'gname', 8))
 
 
+COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test compares with
+
+
+# DS1 GPL 74@0x016a, the cull loop: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname[8], 255,
+# 99, 99); gnum[62]++ }` takes every copy of object gnum[4] in the party's region off the map and counts them.
+# Every caller sets gnum[4] = NAMETONUM(name(-n)) just before, so the call is the TELEPORT(name(-n), 255) action
+# (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
+# every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
+# cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
+# the block's actions run, else 0; in a dialog nonzero (the objects taken as present: a fork there doubles the
+# GPL 125 dialogs). After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
+CULL_ROUTINE = ('ds1', 74, 0x016a)
+CULL_OBJECT, CULL_COUNT = ('var', 'gnum', 4), ('var', 'gnum', 62)
+
+
+def cull_routine(tchunk, addr, env, chunk, ctx):
+    """CALL_GLOBAL(@addr, tchunk) of the cull loop (CULL_ROUTINE) -> (actions, todo reason), None: another call."""
+    if (C.GAME, tchunk, addr) != CULL_ROUTINE:
+        return None
+    key = C.var_key(CULL_COUNT, chunk)
+    cur, cases = env.get(key), env.get(f'_cases{key}')
+    oid = _static_object_id(CULL_OBJECT, env, chunk)
+    acts, why = ([], 'cull of a computed object') if oid is None else map_action(
+        gplir.Instr(addr, None, 'TELEPORT', [('name', oid), ('num', 255), ('num', 99), ('num', 99), ('num', 0)]),
+        env, chunk, ctx)
+    who = None if oid is None else _obj_ref(('name', oid), env, chunk, ctx)
+    env[key] = C.OPAQUE
+    if who and not why and (cur == 0 and not isinstance(cur, bool) or
+                            cur is C.OPAQUE and isinstance(cases, tuple) and cases[:1] == ('cull',)):
+        env[f'_cases{key}'] = ('cull', *(cases[1:] if cur is C.OPAQUE else ()), who)
+    else:
+        env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
+    return acts, why
+
+
 def set_call(val, env, chunk, ctx):
     """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
     tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    SET v = GIVE(n, ..): the items are given and v = n, since GIVE never fails in the port (accum_effects), so a
+    `v != n` branch that CLONEs the rest at the taker's feet folds away (GPL 229@0x15ae, Xarax's potions).
     -> (static value, actions, todo reason) or None when `val` is no such call."""
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
-    if e[0] != 'call' or e[1].name != 'CLONE':
+    if e[0] != 'call' or e[1].name not in ('CLONE', 'GIVE'):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
+    if e[1].name == 'GIVE':
+        return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
     return (None if why else 1), acts, why
 
 
@@ -825,6 +932,9 @@ def map_action(ins, env, chunk, ctx):
             return [], None
         env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
         env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
+        src = C.unwrap(ins.args[0])           # which copy of a placed object: C.scenery_cell_formula
+        env['getxy_near'] = env['_reg_getxy_near'] = \
+            env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
@@ -834,6 +944,16 @@ def map_action(ins, env, chunk, ctx):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
         return _addsub(ins, env, chunk, -1, ctx)
+    if factor := C.batch_factor(ins, chunk):
+        v = ins.args[0]
+        key = C.var_key(v, chunk)
+        name = C.var_name(v[1], v[2], chunk)
+        if isinstance(env.get(key), int):
+            env[key] *= factor
+            return [f'SetGlobal("{name}","GLOBAL",{env[key]})'], None
+        # Preserve the original unit price while adding four more copies.
+        return ([f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")']
+                + [f'AddGlobals("{name}","{MONEY_TMP}")'] * (factor - 1)), None
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)
@@ -914,6 +1034,11 @@ def map_action(ins, env, chunk, ctx):
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        if C.item_res(oid) and oid not in getattr(ctx, 'no_ojff', ()):
+            who = _at_player(ins.args[2], ins.args[3], env, chunk)
+            if who:                         # a new item at the player's own cell: into the pack (or at the feet)
+                C.set_register(env, C.REG_OTHER, None)
+                return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
@@ -925,6 +1050,9 @@ def map_action(ins, env, chunk, ctx):
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
+        src = C.unwrap(ins.args[0])
+        if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
+            env[f'_reg{C.REG_OTHER1}_near'] = env[f'_reg{src[2]}_near']   # the nearest match (RANGE)
         return [], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
@@ -951,7 +1079,9 @@ def map_action(ins, env, chunk, ctx):
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
-                # back to Sender->Pos in GemRB's CreateCreatureCore
+                # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
+                # override behind the rest of the response: instances.self_create_first makes it plain when that is
+                # safe (transform-queue-order)
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             src = env.get('_click_owner')
@@ -1075,7 +1205,10 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
-                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
+                # GemRB restarts the music after a movie under an empty playlist name and stays silent
+                # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
+                # (DS2 areas have day = night; task music-silent-after-movies)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")', 'StartMusic(0,1)'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
@@ -1220,7 +1353,8 @@ def ds2_set_allegiance(who, oid, a, ctx):
     """DS2 SET_ALLEGIANCE / SET_FIELD allegiance `a`: the EA, and the SPECIFIC faction mark DSCOMBAT's faction
     blocks test (core.ds2_specific; 0 clears an earlier faction). Like the EA, a template's mark is also mirrored in
     a GLOBAL (faction_var) that its CRE script applies (bafbuild.allegiance_blocks): it reaches every TRANSFORM/CLONE
-    copy, also one a TRANSFORM queues behind this action (GPL 97: ChangeSpecifics("DS224") runs before 224 exists)."""
+    copy, also one a TRANSFORM of another object queues behind this action (a self-TRANSFORM creates first:
+    instances.self_create_first)."""
     s = C.ds2_specific(a)
     acts = set_allegiance(who, oid, allegiance_ea(a, 'ds2'), ctx) + [f'ChangeSpecifics({who},{s})']
     if oid is not None and abs(oid) in ctx.templates:

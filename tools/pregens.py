@@ -5,7 +5,7 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
   DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
-  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSP (the member's `psp`: its PSP maximum, which
+  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), ORDER (class_order), PSP (the member's `psp`: its PSP maximum, which
                    SetupGame.py gives DSPsionics.SetMaxPSP; 0: DS1's formula), PSI1..PSIn (SPLs SetupGame.py
                    teaches; n = 3, or the most powers a DS2 roster member knows)
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
@@ -21,6 +21,7 @@ import json, os, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import rules
 import spells
+from fsnames import ci_path, replace_path
 from ie import formats as F
 
 PARTY_SIZE, PSI_MAX = 4, 3
@@ -107,7 +108,7 @@ def read(path):
 
 class Rules:
     def __init__(self, ovr):
-        t = lambda n: Table(os.path.join(ovr, n + '.2DA'))
+        t = lambda n: Table(ci_path(ovr, n + '.2DA'))     # rules.write lowercases
         self.classes, self.clskills, self.xp = t('CLASSES'), t('CLSKILLS'), t('XPLEVEL')
         self.thac0, self.races, self.profs = t('THAC0'), t('RACES'), t('PROFS')
         self.profsmax, self.weapprof, self.skills = t('PROFSMAX'), t('WEAPPROF'), t('SKILLS')
@@ -116,7 +117,7 @@ class Rules:
 
     def table(self, name):
         if name not in self._t:
-            self._t[name] = Table(os.path.join(self.ovr, name.upper() + '.2DA'))
+            self._t[name] = Table(ci_path(self.ovr, name.upper() + '.2DA'))
         return self._t[name]
 
     def row_of(self, keys):
@@ -310,6 +311,19 @@ def pc_general(race):
     return GEN_MONSTER if race == THRI_KREEN else GEN_HUMANOID
 
 
+def class_order(m, row):
+    """A multi-class's DS1 class order (dspregen.2da ORDER) as digits: the level-stat index (0-2: IE_LEVEL, IE_LEVEL2,
+    IE_LEVEL3, the row's member order) of each class in the order `class` lists it, which is DS1's stored order: DS1's
+    record screen lists a character's class slots as stored (records +0x21: SEGOBJEX 32003 Cilla preserver, druid,
+    thief; captures 014/015), and creation stores them as picked (DS1 CHARSAVE.GFF: cleric/fighter beside
+    fighter/psionicist/cleric). '*': a single class or a dual (DSRecord lists a dual's old class last)."""
+    keys = [rules._engine_key(k) for k in m['class']]
+    if len(keys) < 2 or m.get('dual'):
+        return '*'
+    members = [ROW_KEY[t] for t in Rules._split(row)]
+    return ''.join(str(members.index(k)) for k in keys)
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     clear_slots(b)
@@ -475,6 +489,24 @@ def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     return set_spl_icon(bytes(s), psi_icon(sid, game))
 
 
+FIST_DICE = (1, 2)    # FIST.ITM: (dice, sides)
+FISTS = {'DSFIST1': (1, 10), 'DSFIST2': (2, 4)}    # fistweap.2da rows 1, 2: Animal Affinity, Body Weaponry
+
+
+def write_fists(ovr):
+    """The fist items gemrb/override/fistweap.2da names for the two natural-attack powers: FIST.ITM (the demo's,
+    already in ovr) with other dice; and FIST.ITM itself rewritten to DS's 1d2 (FIST_DICE)."""
+    fist = open(os.path.join(ovr, 'fist.itm'), 'rb').read()
+    ext, n = struct.unpack_from('<IH', fist, 0x64)
+    assert n == 1, f'fist.itm: {n} abilities'
+    # FIST itself too: DS's default natural attack is 1d2 (the most common one in both games' monster records),
+    # not the demo's 1d4 (task pc-fist-1d2)
+    for res, (dice, sides) in list(FISTS.items()) + [('fist', FIST_DICE)]:
+        b = bytearray(fist)
+        b[ext + 0x16], b[ext + 0x18] = sides, dice
+        open(os.path.join(ovr, res + ('.itm' if res == 'fist' else '.ITM')), 'wb').write(bytes(b))
+
+
 def compile(src, ovr, template, strref, game='ds1', figures=None):
     """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr.
     figures: sprite3d.apply_pc_figures(), the rendered figures that replace a DS party figure in this build."""
@@ -486,7 +518,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
-    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ORDER  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     have = {n.upper() for n in os.listdir(ovr)}
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
@@ -500,7 +532,7 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
                 sprite3d.set_pc_figure(b, figures)
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(bytes(b))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
-            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0):<5}' +
+            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{class_order(m, f["row"]):<7}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
@@ -508,9 +540,10 @@ def compile(src, ovr, template, strref, game='ds1', figures=None):
     # human male instead of the demo's 0xC800 (CHMB1), which has no stance BAMs but stand/walk
     protagon = bytearray(template)
     struct.pack_into('<I', protagon, 0x28, rules.pc_anim_id(1, False))
-    open(os.path.join(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))
+    open(replace_path(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))   # Linux: not beside the demo's protagon.cre
     # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
     # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
+    write_fists(ovr)
     psi_rows = []
     costs = psi_costs(game)
     for sid, name, disc, desc in PSI_LIST:
