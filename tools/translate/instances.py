@@ -383,30 +383,76 @@ def _name(oid, k):
     return f'DS{oid}' if k == 1 else f'DS{oid}_{k}'      # = actors.instance_name
 
 
+def _baf_lists(text):
+    """The action lists (stripped lines between RESPONSE and END) of BAF `text`."""
+    lists, acts = [], None
+    for line in text.split('\n'):
+        s = line.strip()
+        if s.startswith('RESPONSE #'):
+            acts = []
+            lists.append(acts)
+        elif s == 'END':
+            acts = None
+        elif acts is not None:
+            acts.append(s)
+    return lists
+
+
+def created_copies(text):
+    """{oid: most plain creates of D1C<oid> in one action list of BAF `text`}."""
+    most = collections.Counter()
+    for acts in _baf_lists(text):
+        for oid, c in collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m).items():
+            most[oid] = max(most[oid], c)
+    return most
+
+
+def ordered_oids(text):
+    """Objects an action of BAF `text` names as its first argument ("DS<oid>"), renames left out."""
+    return {int(f.group(2)) for acts in _baf_lists(text) for s in acts
+            if (f := FIRST_ARG.match(s)) and f.group(1).strip() != 'SetScriptName('}
+
+
+def local_counts(text, counts, placed):
+    """The instance counts for an area's script (placed: that area's placements): an object the script creates
+    has the area's placements plus its renamed copies, not the game-wide count, so its orders name only actors
+    that exist there. D2RG33's camp creates one slaver 201 and three 205; the game-wide counts (2 and 3, from
+    other areas) made orders to DS201_2, which D2RG33 never has (task ds2-rg33-camp-copy-orders)."""
+    made, ordered, out = created_copies(text), ordered_oids(text), dict(counts)
+    for oid, c in made.items():
+        n = placed.get(oid, 0) + (c if c > 1 and oid in ordered else 0)
+        if n > 1:
+            out[oid] = n
+        else:
+            out.pop(oid, None)
+    return out
+
+
 def name_created_copies(text, counts, kind, placed=None):
     """An action list that creates the same CRE more than once (D2RG43's init: three D1C00428) gets one script
     name per copy, as placements do: every created copy is named DS<oid> by its CRE, and GemRB's object lookup
     by name reaches one actor only, so the original's one order to all of object 428 reached one copy. Right
     after its create, copy k is renamed to the next instance name after the `placed` placements of the script's
     area (SetScriptName("DS<oid>",...): Map::GetActor returns the most recently created actor of a name, the new
-    copy), and every later line of the list whose first argument is "DS<oid>" is repeated for the created names
-    the instance expansion (counts) does not reach. Only an oid the list orders after its create is renamed: a
-    renamed copy dies into SPRITE_IS_DEADDS<oid>_k, which the death handlers do not count. Creates inside an
-    ActionOverride run on another queue, after the list, and are left alone (task ds2-createcreature-copy-names)."""
+    copy). The instance expansion then repeats each order for all names, with `counts` from local_counts. Only
+    an oid the script orders somewhere (in this list or another: D2RG33's camp is created in one block and
+    ordered to attack in others) is renamed; renamed copies' deaths are forwarded (forward_copy_deaths).
+    Creates inside an ActionOverride run on another queue, after the list, and are left alone (tasks
+    ds2-createcreature-copy-names, ds2-rg33-camp-copy-orders)."""
     if kind != 'baf' or placed is None or 'CreateCreature' not in text:
-        # a dialog's area (its placements) is unknown: a name could clash with a placed copy's
+        # a dialog's area (its placements) is unknown: a name could clash with a placed copy
         return text
+    ordered = ordered_oids(text)
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
         s = line.strip()
         if acts is None:
             out.append(line)
-            if (kind == 'baf' and s.startswith('RESPONSE #')) or \
-                    (kind != 'baf' and 'DO ~' in line and not re.search(r'DO ~.*~', line)):
+            if s.startswith('RESPONSE #'):
                 acts = []
             continue
-        if (kind == 'baf' and s == 'END') or (kind != 'baf' and s.startswith('~')):
-            out += _name_copies(acts, counts, placed) + [line]
+        if s == 'END':
+            out += _name_copies(acts, counts, placed, ordered) + [line]
             acts = None
         else:
             acts.append(line)
@@ -415,17 +461,10 @@ def name_created_copies(text, counts, kind, placed=None):
     return '\n'.join(out)
 
 
-def _ordered_after(acts, oid):
-    """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
-    first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
-    return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid for s in acts[first + 1:])
-
-
-def _name_copies(acts, counts, placed):
+def _name_copies(acts, counts, placed, ordered):
     n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
-    # only copies the list orders afterwards: a renamed copy's death counts in SPRITE_IS_DEADDS<oid>_k, not in the
-    # SPRITE_IS_DEADDS<oid> a death handler counts (D2RG4502's three umber hulks 404, ds2_fight_over)
-    multi = {oid for oid, c in n.items() if c > 1 and _ordered_after(acts, oid)}
+    # only copies the script orders: a copy nobody addresses keeps the shared name (D2RG4502's umber hulks 404)
+    multi = {oid for oid, c in n.items() if c > 1 and oid in ordered}
     if not multi:
         return acts
     made, out = collections.Counter(), []
@@ -467,8 +506,9 @@ def script_area(stem, areas):
 
 
 def expand_text(text, counts, kind, stem='', placed=None):
-    text = name_created_copies(text, counts, kind, placed)
-    text = _expand_text(text, counts, kind, stem)
+    here = local_counts(text, counts, placed) if kind == 'baf' and placed is not None else counts
+    text = name_created_copies(text, here, kind, placed)
+    text = _expand_text(text, here, kind, stem)
     return sender_copy_first(text, counts, stem) if kind == 'baf' else text
 
 
