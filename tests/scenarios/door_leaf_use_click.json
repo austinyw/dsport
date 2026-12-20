@@ -1,0 +1,28 @@
+{
+  "name": "door_leaf_use_click",
+  "about": "A DS door leaf with a USE handler lies under its ARE door, and GemRB gives a click over a door to the door, never to an info point beneath it (GameControl 'ignore infopoints and containers beneath doors'). So the leaf's handler is the ARE door's own script, run on Clicked([ANYONE]) (GameControl::HandleDoor adds it; bafbuild.door_leaf_hosts, task door-leaf-use-unreachable). Door 2081 in D1RG27 (leaves 2081/2082, GPL 51@0x0001, script D1RG2709 on DR2081): clicked while closed with GN042 = 0 it shows the plaque text S051E634 (voice DSNAR018). The open-door branch (no text) is not checked: in a trial run the open door was closed again within 2 s of the click, before the door script's next 16-tick turn, and the click ended in the closed branch (not GemRB's toggle: the door is locked and the party has no key; most likely region 2701 west of the door, which gpl51_door_box_closes covers). Explore() first: an unexplored point gets GemRB's invalid cursor and the click never reaches the door.",
+  "base_fails": {
+    "\"msg\": \"dialog did not start\"": "main puts the handler on an info point under the door, which no click reaches, so no dialog starts",
+    "\"msg\": \"not in a known dialog state\"": "same cause: the continue and No steps find no dialog",
+    "expect FAIL the door's script ran leaf 2081's USE handler": "same cause: the handler never runs"
+  },
+  "start": {
+    "area": "D1RG27",
+    "pos": [3120, 2440],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF232": 1, "GN042": 0, "DS_OTHER1": 0}
+  },
+  "watch": ["DS_OTHER1", "GN042", "TU2081"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"TU2081\",\"GLOBAL\",1)", "timeout": 5000},
+    {"do": "Explore()", "who": 0, "time": 300},
+    {"expect": "OpenState(\"DR2081\",FALSE)", "label": "door 2081 starts closed"},
+    {"expect": "!Exists(\"DSNAR018\")", "label": "no plaque voice before the click"},
+    {"click": [3240, 2320]},
+    {"dialog": "S051E634"},
+    {"continue": true},
+    {"say": "No"},
+    {"expect": "Global(\"DS_OTHER1\",\"GLOBAL\",2081)", "label": "the door's script ran leaf 2081's USE handler"}
+  ]
+}

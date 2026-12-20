@@ -234,6 +234,7 @@ class Area:
             ci_first = len(verts); verts += cib
             struct.pack_into('<IHHI', rec, 0x48, oi_first, len(oib), len(cib), ci_first)
             struct.pack_into('<I', rec, 0x68, d.get('cursor', 30))
+            rec[0x80:0x88] = resref(d.get('script', ''))   # door script (a door leaf's USE/LOOK: Clicked)
             struct.pack_into('<I', rec, 0x8C, d.get('lock', 0))
             (u0x, u0y), (u1x, u1y) = d['use']
             struct.pack_into('<hhhh', rec, 0x90, u0x, u0y, u1x, u1y)
