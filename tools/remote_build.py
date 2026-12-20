@@ -315,6 +315,9 @@ def load_hosts(path=HOSTS):
             raise SystemExit(f'{path}: host {name} lacks {", ".join(missing)}')
         if not (isinstance(h['lanes'], int) and h['lanes'] > 0 and isinstance(h['jobs'], int) and h['jobs'] > 0):
             raise SystemExit(f'{path}: host {name}: lanes and jobs must be positive integers')
+        games = h.get('games', list(GAMES))         # optional: the games the build pool sends it (default both)
+        if not (isinstance(games, list) and games and set(games) <= set(GAMES)):
+            raise SystemExit(f'{path}: host {name}: games must be a non-empty list of {", ".join(GAMES)}')
     return hosts
 
 
