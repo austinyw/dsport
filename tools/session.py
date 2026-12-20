@@ -1427,6 +1427,36 @@ def interrupt_checks(run, g, wt, runs):
     return out
 
 
+def gate_rerun_checks():
+    """gate-merge-stale-modules: a gate whose merge of main moved HEAD must not go on in this process (its modules,
+    e.g. buildstamp, are the pre-merge ones), but rerun `session.py gate` once in a fresh one with --no-merge (no
+    loop) and the same args, and pass its exit code on; a merge that left HEAD alone goes on in-process: [(name, ok)]"""
+    from unittest.mock import patch
+    out = []
+    for moved in (True, False):
+        heads = iter(['aaa', 'bbb' if moved else 'aaa'])
+        fake = lambda *a, **k: subprocess.CompletedProcess(a, 0, next(heads) + '\n' if a[:1] == ('rev-parse',) else '')
+        calls, planned = [], []
+        run = lambda argv, **k: calls.append(argv) or subprocess.CompletedProcess(argv, 7)
+        code = None
+        with patch.dict(globals(), {'git': fake, 'merge_main_for_gate': lambda slug: None,
+                                    'gate_plan': lambda **k: planned.append(1) or [],
+                                    'finish_precheck': lambda slug: None}), \
+                patch.object(subprocess, 'run', run):
+            try:
+                gate(['t', '--missing'])
+            except SystemExit as e:
+                code = e.code
+        if moved:
+            ok = (code == 7 and not planned and len(calls) == 1 and calls[0][0] == sys.executable
+                  and os.path.basename(calls[0][1]) == 'session.py' and calls[0][2:] == ['gate', 't', '--missing',
+                                                                                          '--no-merge'])
+            out.append((f'gate rerun: a merge that moved HEAD reruns the gate fresh with --no-merge, once ({calls})', ok))
+        else:
+            out.append(('gate rerun: no merge, the gate goes on in this process', planned == [1] and not calls))
+    return out
+
+
 def gate_merge_checks():
     """merge_main_for_gate on a throwaway repo and worktree: up to date, clean merge, uncommitted refusal, and a
     conflict aborted with RECONCILE FIRST and exit 3: [(name, ok)]."""
@@ -1827,7 +1857,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + gate_rerun_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
