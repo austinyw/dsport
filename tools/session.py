@@ -926,6 +926,8 @@ def gate(args):
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
                 if not subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
                     continue
+            if _main_fail_only(slug, g):
+                continue
             failed.append(g)
     if missing and not failed:          # last, asked again: a build above makes an older proof stale
         for n in missing_proofs(finish_problems(slug)[0]):
@@ -943,6 +945,43 @@ def gate(args):
     freed = diskspace.clear_prove(paths.OUT)
     if freed:
         print(f'GATE {slug}: deleted build/prove-base ({freed:.1f} GB)')
+
+
+def _main_fail_only(slug, game, out=None, base='main', cwd=None, main_out=None):
+    """gate-excuse-main-failures: after a failed `harness.py --gate`, mark the receipt's failures main's latest complete
+    baseline also fails (receipt.main_fails: not the branch's own or `verify:` scenarios) as MAIN-FAIL: print each line
+    and record them in the receipt (`main_fail`) for finish and the verifier. True when every failure is excused
+    (or quarantined), so the game's gate passes; False with any other failure, or no failure in the receipt at all
+    (the run broke for another reason)."""
+    import receipt
+    cwd = cwd or paths.CHECKOUT
+    path = receipt.receipt_file(game, out or paths.OUT)
+    try:
+        r = json.load(open(path, encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    failed = r.get('failed') or []
+    if not failed:
+        return False
+    try:
+        fork = git('merge-base', base, 'HEAD', cwd=cwd).stdout.strip()
+        quar = receipt._quarantine_for(base, 'HEAD', fork, cwd)
+        excused = receipt.main_fails(base, 'HEAD', slug, game, [n for n in failed if n not in quar], cwd,
+                                     main_out=main_out)
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        print(f'GATE {game}: main baseline check failed: {e}', flush=True)
+        return False
+    if not excused:
+        return False
+    for line in excused.values():
+        print(f'GATE {game}: {line}', flush=True)
+    r['main_fail'] = excused
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(r, f, indent=1)
+    rest = [n for n in failed if n not in excused and n not in quar]
+    if rest:
+        print(f'GATE {game}: still the branch\'s: {", ".join(rest)}', flush=True)
+    return not rest
 
 
 def _seed_gap_failed(lay):
@@ -1417,6 +1456,96 @@ def gate_merge_checks():
     return out
 
 
+def main_fail_checks():
+    """gate-excuse-main-failures on a throwaway repo: finish's receipt.check (its key, scope and proof parts stubbed)
+    and the gate's _main_fail_only with main's baseline failing a, b, c: a (untouched) is MAIN-FAIL and passes; b (in
+    the task's verify:), c (changed by the branch) and d (main passes it) still refuse; an older baseline says so."""
+    import contextlib, io, tempfile
+    from unittest.mock import patch
+    import receipt
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        repo, mout, bout, cfg = (os.path.join(tmp, n) for n in ('repo', 'main-build', 'build', 'gitconfig'))
+        for d in (os.path.join(repo, 'tests', 'scenarios'), os.path.join(repo, '.okf', 'tasks'), mout, bout):
+            os.makedirs(d)
+        with open(cfg, 'w') as f:
+            f.write('[user]\n name = t\n email = t@example.invalid\n[core]\n autocrlf = false\n')
+
+        def g(*a):
+            return git(*a, cwd=repo)
+
+        def put(rel, text):
+            with open(os.path.join(repo, rel), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+
+        def baseline(head, failed=('a', 'b', 'c')):
+            with open(os.path.join(mout, 'baseline.complete.json'), 'w', encoding='utf-8') as f:
+                json.dump({'at': '2026-12-20 05:00', 'head': head, 'failed': list(failed), 'flaky': []}, f)
+
+        def rec(failed):
+            with open(receipt.receipt_file('ds1', bout), 'w', encoding='utf-8') as f:
+                json.dump({'at': 'now', 'results': dict({n: 'PASS' for n in 'abcd'}, **{n: 'FAIL' for n in failed}),
+                           'failed': failed, 'flaky': []}, f)
+
+        def check():
+            return receipt.check('main', 'task/t', 't', bout, ['ds1'], cwd=repo, main_out=mout)
+
+        stubs = [patch.object(receipt, n, v) for n, v in (
+            ('neutral_paths', lambda *a, **k: ([], [])), ('touched_games', lambda *a, **k: ['ds1']),
+            ('is_current', lambda *a, **k: True), ('gate_scenarios', lambda *a, **k: []),
+            ('check_proves', lambda *a, **k: ([], [])), ('_quarantine_for', lambda *a, **k: {}))]
+        with patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': cfg, 'GIT_CONFIG_NOSYSTEM': '1'}), \
+                contextlib.ExitStack() as stack:
+            for s in stubs:
+                stack.enter_context(s)
+            g('init', '-q', '-b', 'main')
+            for n in 'abcd':
+                put(f'tests/scenarios/{n}.json', '{}\n')
+            put('.okf/tasks/t.md', '---\ntask_state: open\n---\n')
+            g('add', '-A'); g('commit', '-q', '-m', 'base')
+            g('checkout', '-q', '-b', 'task/t')
+            put('tests/scenarios/c.json', '{"changed": 1}\n')
+            put('.okf/tasks/t.md', '---\ntask_state: done\nverify: [b]\n---\n')
+            g('commit', '-qam', 'task')
+            g('checkout', '-q', 'main')
+            main_head = g('rev-parse', 'HEAD').stdout.strip()
+            baseline(main_head)
+            rec(['a'])
+            p, n = check()
+            out.append(('main-fail: a failure main also fails passes finish, MAIN-FAIL noted',
+                        not p and any(x.startswith('MAIN-FAIL a:') and 'not proven' not in x for x in n)))
+            for name, why in (('b', 'in the task\'s verify:'), ('c', 'changed by the branch'), ('d', 'main passes it')):
+                rec([name])
+                p, n = check()
+                out.append((f'main-fail: {name} ({why}) still refuses',
+                            any('failing in gate receipt: ' + name in x for x in p) and not any('MAIN-FAIL' in x for x in n)))
+            rec(['a', 'd'])
+            p, n = check()
+            out.append(('main-fail: a excused, d still refuses', any('failing in gate receipt: d' in x for x in p)
+                        and any(x.startswith('MAIN-FAIL a:') for x in n)))
+            put('tests/scenarios/e.json', '{}\n'); g('add', '-A'); g('commit', '-q', '-m', 'main moved')
+            rec(['a'])
+            p, n = check()
+            out.append(('main-fail: a baseline older than main\'s build input change says so',
+                        not p and any(x.startswith('MAIN-FAIL a:') and 'not proven for HEAD' in x for x in n)))
+            # the gate side: _main_fail_only on the branch (HEAD), recording main_fail in the receipt
+            g('checkout', '-q', 'task/t')
+            for failed, ok in ((['a'], True), (['a', 'd'], False), (['b'], False), ([], False)):
+                rec(failed)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    got = _main_fail_only('t', 'ds1', out=bout, cwd=repo, main_out=mout)
+                r = json.load(open(receipt.receipt_file('ds1', bout), encoding='utf-8'))
+                good = got == ok and (('GATE ds1: MAIN-FAIL a:' in buf.getvalue() and 'a' in r.get('main_fail', {}))
+                                      if 'a' in failed else 'MAIN-FAIL' not in buf.getvalue())
+                out.append((f'main-fail gate: failures {failed or "none"} -> {"pass" if ok else "fail"}', good))
+            baseline(main_head, failed=())
+            rec(['a'])
+            out.append(('main-fail gate: no excuse when main\'s baseline passes a',
+                        not _main_fail_only('t', 'ds1', out=bout, cwd=repo, main_out=mout)))
+    return out
+
+
 def missing_checks():
     """gate --missing with receipt.check, builds and runs replaced: what it runs, in which order, and when nothing."""
     import contextlib
@@ -1640,7 +1769,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + main_fail_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
