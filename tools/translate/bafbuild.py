@@ -236,6 +236,7 @@ class InitBuilder:
             self.gname = dict(gname)
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
+        self.sight, self.wide, self.opens_doors = False, False, False    # open_doors_only (sight: LOS handlers only)
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
         self.prefixes = []           # shared prefixes of the current unit (prefix, resolve_prefixes)
         self.max_depth = MAX_DEPTH
@@ -313,7 +314,9 @@ class InitBuilder:
             C.GNAME_STATIC[C.REG_REGION] = self.rid
         try:
             if stop is None:
-                return self.build_units(('GPL ', chunk), off)
+                ntodo = len(self.todo)
+                units = self.build_units(('GPL ', chunk), off)
+                return self.open_doors_only(('GPL ', chunk), off, units, ntodo) if self.sight else units
             if isinstance(stop, tuple):
                 # ('tail', dialog stack): a reply's whole text-free rest (dlgbuild.reply_tail_call) runs to the
                 # handler's end, returning through the dialog's GPL calls; no stop address
@@ -423,6 +426,51 @@ class InitBuilder:
     # (path splitting with a static environment). Where that stops being exact or affordable, the path is
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
+    def open_doors_only(self, key, addr, units, ntodo):
+        """A sight handler whose only effect is to open closed doors (GPL 56@0x0605: a follower opens the door in
+        whose x column it stands) -> one unit with just the paths that open one, `self.opens_doors` set; any other
+        handler: `units` unchanged. Each path tests OpenState(door,FALSE), so its block stops matching once the door is
+        open, and it may go before the FOLLOW walk (follow_blocks), which starved it. The paths that do nothing must
+        go: their blocks would match on every pass and Stop() the walk. So must the writes of GPL locals, which
+        no other run reads (fresh_locals), and the branch budget's cut, whose block matches just as often: a handler
+        cut into several units is walked again with a larger budget (a resumed unit also loses SET_OTHER's door and
+        GETXY's object). `ntodo`: where this handler's TODOs start in self.todo."""
+        def gaps(us):
+            return any(a.startswith('//') and 'TODO' in a for _, ps in us for _, acts in ps for a in acts)
+        def opened(paths):
+            out = []
+            for f, acts in paths:
+                real = [a for a in acts if not a.startswith('//') and not _LOCAL_SET.match(a)
+                        and not a.startswith(f'SetGlobal("{self.pc}"')]
+                doors = [m.group(1) for a in real for m in [re.match(r'OpenDoor\("(\w+)"\)$', a)] if m]
+                if any(not re.match(r'(OpenDoor|Unlock)\("', a) for a in real) or (real and not doors):
+                    return None
+                both = f[1] if f[0] == 'and' else [f]
+                if any(('lit', f'OpenState("{d}",FALSE)') not in both for d in doors):
+                    return None
+                if real:
+                    out.append((f, [a for a in acts if a.startswith('//') or a in real]))
+            return out
+        got = [opened(ps) for _, ps in units]
+        if None in got or not any(got) or len(units) == 1 and gaps(units):
+            return units
+        if len(units) > 1:
+            todo, moves, snap = list(self.todo), list(self.moves), self.ctx_snapshot()
+            del self.todo[ntodo:]
+            self.wide = True
+            try:
+                wide = self.walk_units(key, addr)
+            finally:
+                self.wide = False
+            got = [opened(wide[0][1])]
+            if len(wide) > 1 or not got[0] or gaps(wide):
+                self.todo[:], self.moves[:] = todo, moves
+                self.ctx_restore(snap); self.units = units
+                return units
+        self.opens_doors = True
+        self.units = [(0, got[0])]
+        return self.units
+
     def build_units(self, key, addr, first=0):
         """Task ds2-bcs-shared-tail-units: every resume unit (and every split path inside one) that reaches the same
         point walks the rest of the code again with its own splits (DS438: GPL 245's tail after each WHILE loop
@@ -565,7 +613,8 @@ class InitBuilder:
         self.resets = set(resets)
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
-            self.unit, self.paths, self.max_paths, self.max_depth = uid, [], MAX_PATHS, MAX_DEPTH
+            self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
+            self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
@@ -1655,6 +1704,7 @@ def dialog_wait():
     return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
 
 
+_LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
 MAX_COVER_LITS = 12     # shared_resets: a truth table has at most 2^12 rows
 _GLOBAL_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\("([^"]+)","GLOBAL",(-?\d+)\)')
@@ -2570,7 +2620,8 @@ def follow_blocks(ctx, oid):
     and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
     beside the GPL handlers; in GemRB the first block that matches while an actor has actions queued Stop()s
     them unless it is the block that ran last (gemrb-facts, "A script block that matches while the actor has
-    an action"). So the walk block comes before the handlers (a not-in-sight handler that matches on every
+    an action"). Only a handler that just opens a closed door goes before it (open_doors_only: it matches once,
+    and only while the actor is idle). So the walk block comes before the handlers (a not-in-sight handler that matches on every
     pass, e.g. GPL 56@0x0605 for Mow, cut the walk and starved a walk block placed last: follow-order-flaky-
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
@@ -3115,6 +3166,7 @@ def translate_inits(ctx, regions, src_dir):
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
+            h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
             try:
@@ -3132,6 +3184,10 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
+                if h.opens_doors and host == 'actor':
+                    # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
+                    # find no path from where it stopped (Mow stayed at 1992,4332 for good)
+                    order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
