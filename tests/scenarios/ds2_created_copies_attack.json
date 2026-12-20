@@ -29,6 +29,7 @@
     {"dialog": "S017E7F5"},
     {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1067)", "label": "D2RG43's init ran"},
     {"continue": true},
+    {"py": "for pc in range(1, 5):\n    for slot in range(2, 8):\n        GemRB.SetPlayerScript(pc, '', slot)", "time": 100, "label": "clear PC combat AI (DPLAYER2/3) while keeping slot 1 DTCOPY active: otherwise PCs focus-fire and kill a 90-HP elemental before all three attack (ds1-arena-combat-stalls)"},
     {"expect": ["Exists(\"DS428\")", "Exists(\"DS428_2\")", "Exists(\"DS428_3\")"], "label": "the init's three elementals each carry their own name (DS428, DS428_2, DS428_3)"},
     {"expect": ["Allegiance(\"DS428\",ENEMY)", "Allegiance(\"DS428_2\",ENEMY)", "Allegiance(\"DS428_3\",ENEMY)"], "label": "all three elementals turn hostile (the init's ChangeEnemyAlly reaches each copy)"},
     {"until": ["Global(\"DTCC1\",\"GLOBAL\",1)", "Global(\"DTCC2\",\"GLOBAL\",1)", "Global(\"DTCC3\",\"GLOBAL\",1)"], "timeout": 150000},
