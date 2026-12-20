@@ -726,6 +726,21 @@ def print_task_brief(wt, slug):
 _build_cmd = stageseed.build_cmd
 
 
+def _build_exit_why(game, rc):
+    """The gate's line for a failed build: its exit code, and what a code with no Python error above it means."""
+    why = f'GATE {game}: build exited {rc}'
+    if rc == 1:      # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
+        why += ('; no Python error above it means the build was killed from outside (taskkill /F or Popen.kill; '
+                'gate-build-silent-exit: another session took this gate for its own)')
+    elif rc in (0xFFFFFFFF, -1):   # Stop-Process (Process.Kill: TerminateProcess(h, -1)), measured 2026-12-19
+        why += ': killed from outside (Stop-Process)'
+    elif rc in (0xC000013A, -1073741510):
+        why += ': interrupted (Ctrl+C or the console closed)'
+    elif rc & 0xC0000000 == 0xC0000000:
+        why += f' (0x{rc & 0xFFFFFFFF:08X}: a native crash or the system ended it)'
+    return why
+
+
 def remove_worktree(c):
     """Unregister and remove a worktree. Returns True if the folder is gone, False if a leftover folder remains."""
     wt = c['worktree']
@@ -819,6 +834,11 @@ def merge_main_for_gate(slug, cwd=None):
         sys.exit(3)
 
 
+# a gate's build runs Stage B with the case check (casecheck.py, case-sensitive-stage-b-check): a tool reading a file
+# by another case than the one on disk fails the gate, not a player's Linux install; about +20 s per Stage B
+GATE_BUILD_ENV = dict(os.environ, DS_CASE_CHECK='1', DS_DIALOG_CACHE='off')   # a gate takes no reused dialogs
+
+
 def gate(args):
     """session.py gate [SLUG] [--build]: run `harness.py --gate SLUG [--ds2]` for every game the branch touches
     (gate_plan), in this checkout. A game whose build is missing or stale is built first with --build
@@ -863,8 +883,12 @@ def gate(args):
     games += sorted({scenario_game(n) for n in proofs} - set(games))      # built for their proofs only
     print(f'GATE {slug}: receipts needed for {", ".join(gated) or "no game"}'
           + (f'; proofs: {", ".join(proofs)}' if proofs else ''), flush=True)
+    # gate-build-silent-exit: another session took a slugless `session.py gate --build` for its own and
+    # taskkill'ed it (exit 1, nothing printed). The pid and worktree name this gate in its log and process list.
+    print(f'GATE {slug}: pid {os.getpid()} in {paths.CHECKOUT}', flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
-    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True) for g in games}   # no partial Stage A
+    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True, clean=True)   # no partial, no reused dialogs
+             for g in games}
     full = lambda st: [st] + (['--full'] if 'a' in st else [])   # a worktree's a/ab is partial without it
     if not (opts.get('--build') or missing) and any(stale.values()):
         for g, s in stale.items():
@@ -873,12 +897,15 @@ def gate(args):
                       f'tools/{_build_cmd(lays[g])} {" ".join(full(s["stage"]))}   (or: session.py gate {slug} --build)')
         sys.exit(2)
     failed = []
+    gate_env = dict(GATE_BUILD_ENV, DSPORT_BUILD_REASON='gate')   # partialstage.reason: the timing row's `gate`
     for g in games:
         if stale[g]:
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
-            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), *full(stale[g]['stage'])],
-                               cwd=paths.CHECKOUT)
+            # the script by its absolute path: the process list shows whose worktree the build is
+            r = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])),
+                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT, env=gate_env)
             if r.returncode:
+                print(_build_exit_why(g, r.returncode), flush=True)
                 failed.append(f'{g} build')
                 continue
         if g not in gated:
@@ -890,8 +917,10 @@ def gate(args):
             if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
                       f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
-                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab', '--full'],
-                                  cwd=paths.CHECKOUT).returncode:
+                rc = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])), 'ab',
+                                     '--full'], cwd=paths.CHECKOUT, env=gate_env).returncode
+                if rc:
+                    print(_build_exit_why(g, rc), flush=True)
                     failed.append(f'{g} build')
                     continue
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
@@ -1087,7 +1116,10 @@ def conflict_checks():
     mod = {'load': lambda *a, **k: claims, 'registered_worktrees': lambda: set(), 'mark_suspended': lambda *a: [],
            'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0],
            'EXCLUSIVE': ('docs/x.md',)}
-    with patch.dict(globals(), mod), patch.object(okf_tasks, 'load', lambda: tasks), \
+    # not a worker: worker() reads CLAUDE_HEADLESS_WORKER too, and inside a workers.py session its preflight and
+    # needs-quiet rule would refuse these made-up tasks (session-selftest-worker-env)
+    with patch.dict(os.environ, {'CLAUDE_HEADLESS_WORKER': ''}), patch.dict(globals(), mod), \
+            patch.object(okf_tasks, 'load', lambda: tasks), \
             patch.object(okf_tasks, 'ready', lambda t: sorted(t.values(), key=lambda x: (x['prio'], x['slug']))):
         given(task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'), task('two', 'docs', 'tools/sub/b.py'))
         out = [('overlap: --task claims a shared file and names it',
@@ -1407,7 +1439,7 @@ def missing_checks():
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
                         merge_main_for_gate=lambda *a, **k: None), \
-                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, full=False:
+                patch.object(buildstamp, 'stale', lambda ignore_gui, lay, full=False, clean=False:
                              {'why': 'old', 'stage': stage} if lay.name in stale else None), \
                 patch.object(diskspace, 'clear_prove', lambda o: freed.append(o) or 1), \
                 patch.object(subprocess, 'run', run), contextlib.redirect_stdout(text):

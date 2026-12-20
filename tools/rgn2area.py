@@ -12,7 +12,7 @@ Search-map values (must match override/terrain.2da of the darksun game type):
 import argparse, copy, math, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS
+from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS, wall_x
 from ie import formats as F
 from plain.areasrc import write_art
 import doors as D
@@ -295,14 +295,14 @@ def wall_polygons(region: Region, crop, scale=SCALE):
         if y_top >= y1:
             continue
         by0, by1 = max(y_top, y0), min(y_base, y1)
-        bx0 = max(min(cx * T for cx, _ in frames), x0)
-        bx1 = min(max(cx * T + f.w for cx, f in frames), x1)
+        bx0 = max(min(wall_x(cx, f) for cx, f in frames), x0)
+        bx1 = min(max(wall_x(cx, f) + f.w for cx, f in frames), x1)
         if bx1 <= bx0 or by1 <= by0:
             continue
         bw, bh = bx1 - bx0, by1 - by0
         mask = bytearray(bw * bh)
         for cx, f in frames:
-            ox, oy = cx * T - bx0, y_base - f.h - by0
+            ox, oy = wall_x(cx, f) - bx0, y_base - f.h - by0
             for fy in range(f.h):
                 yy = oy + fy
                 if not 0 <= yy < bh:

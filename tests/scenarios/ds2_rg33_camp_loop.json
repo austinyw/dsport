@@ -1,0 +1,28 @@
+{
+  "name": "ds2_rg33_camp_loop",
+  "about": "Task ds2-rg33-resume-9-unreachable. D2RG33's area init (MAS 51) with GN085 bit 8192 set, bits 32 and 16384 clear and GF284 = 0 calls GPL 183@0x0001, whose first step is GPL 27's TELEPORT walk over objects 164..175 (gnum[34] = 164, gnum[35] = 175; WHILE lflag[0], lflag[0] = 0 once gnum[34] > gnum[35]). After it come the slaver camp's creatures (DS166, DS167, DS201, DS205, ...). The loop's end test compares two variables, which the translator did not write: the loop never ended (the BAF went resume 11 -> 28 -> 11 each tick, GN034 counting past 175) and no camp creature appeared. Now the test is GlobalsGT(\"GN034\",\"GN035\"): GN034 stops at 176 and the camp is created. One loop pass takes two area-script rounds (about 2 s), so the camp appears some 25 s after arrival.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG33",
+    "pos": [3176, 2502],
+    "pre_globals": {"GN085": 8192, "GF284": 0}
+  },
+  "timeout": 120,
+  "base_fails": {
+    "UNTIL timeout: InMyArea(\"DS201\")": "main stays in the GPL 27 loop, so DS201 is never created",
+    "expect FAIL the GPL 27 loop ran to its end": "main cannot test gnum[34] > gnum[35]: the loop never ends, GN034 counts on past 175",
+    "expect FAIL the slaver DS201 appears": "main never leaves the loop, so the camp creatures after it are never created",
+    "expect FAIL the slavers DS205 appear": "same: never created on main",
+    "expect FAIL the loop has stopped (GN034 still 176)": "on main GN034 keeps counting"
+  },
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"expect": "AreaCheck(\"D2RG33\")", "label": "the party starts in D2RG33"},
+    {"until": "InMyArea(\"DS201\")", "timeout": 60000},
+    {"expect": "Global(\"GN034\",\"GLOBAL\",176)", "label": "the GPL 27 loop ran to its end"},
+    {"expect": "InMyArea(\"DS201\")", "label": "the slaver DS201 appears"},
+    {"expect": "InMyArea(\"DS205\")", "label": "the slavers DS205 appear"},
+    {"wait": 3000},
+    {"expect": "Global(\"GN034\",\"GLOBAL\",176)", "label": "the loop has stopped (GN034 still 176)"}
+  ]
+}
