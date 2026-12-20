@@ -430,21 +430,6 @@ def trigger_oids(text):
     return out
 
 
-def tested_oids(src, areas):
-    """{area: objects a trigger names in the area's own or region scripts or in any other script (creature
-    scripts run in every area)}. A renamed copy is out of reach of such a trigger: DS's InMyArea(obj) or
-    StateCheck(obj, dead) looks at every object of that name, GemRB's at the one actor named DS<oid>, so
-    renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the first death."""
-    per_area, other = collections.defaultdict(set), set()
-    for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
-        stem = os.path.splitext(os.path.basename(p))[0].upper()
-        with open(p, encoding='utf-8') as f:
-            oids = trigger_oids(f.read())
-        area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
-        (per_area[area] if area else other).update(oids)
-    return {a: frozenset(per_area[a] | other) for a in areas}
-
-
 def _ordered_after(acts, oid):
     """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
     first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
@@ -463,14 +448,48 @@ def renamed_oids(text, tested=frozenset()):
     return out
 
 
-def local_counts(text, counts, placed, tested=frozenset()):
-    """The instance counts for an area's script (placed: that area's placements): an object the script creates
-    has the area's placements plus its renamed copies, not the game-wide count, so its orders name only actors
-    that exist there. D2RG33's camp creates one slaver 201 and three 205; the game-wide counts (2 and 3, from
-    other areas) made orders to DS201_2, which D2RG33 never has (task ds2-rg33-camp-copy-orders)."""
-    made, renamed, out = created_copies(text), renamed_oids(text, tested), dict(counts)
+def copies_made(text, tested=frozenset()):
+    """{oid: copies BAF `text` renames (most in one list), 0 if it creates the oid without renaming}."""
+    renamed = renamed_oids(text, tested)
+    return {oid: (c if oid in renamed else 0) for oid, c in created_copies(text).items()}
+
+
+def area_facts(src, areas):
+    """{area: (tested, made)} for the area's own and region scripts. tested: objects a trigger names in those
+    scripts or in any other script (creature scripts run in every area). A renamed copy is out of reach of such
+    a trigger: DS's InMyArea(obj) or StateCheck(obj, dead) looks at every object of that name, GemRB's at the
+    one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
+    first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
+    orders in every script of the area reach the copies another of its scripts creates."""
+    per_area, other = collections.defaultdict(list), set()
+    for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
+        stem = os.path.splitext(os.path.basename(p))[0].upper()
+        with open(p, encoding='utf-8') as f:
+            text = f.read()
+        area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
+        if area:
+            per_area[area].append(text)
+        else:
+            other |= trigger_oids(text)
+    out = {}
+    for area in areas:
+        tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))
+        made = {}
+        for x in per_area[area]:
+            for oid, c in copies_made(x, tested).items():
+                made[oid] = max(made.get(oid, 0), c)
+        out[area] = (tested, made)
+    return out
+
+
+def local_counts(counts, placed, made):
+    """The instance counts for an area's scripts (placed: the area's placements, made: area_facts): an object
+    they create has the area's placements plus its renamed copies, not the game-wide count, so their orders
+    name only actors that exist there. D2RG33's camp creates one slaver 201 and three 205; the game-wide counts
+    (2 and 3, from other areas) made orders to DS201_2, which D2RG33 never has (task ds2-rg33-camp-copy-orders)."""
+    out = dict(counts)
     for oid, c in made.items():
-        n = placed.get(oid, 0) + (c if oid in renamed else 0)
+        n = placed.get(oid, 0) + c
         if n > 1:
             out[oid] = n
         else:
@@ -555,8 +574,13 @@ def script_area(stem, areas):
     return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
 
 
-def expand_text(text, counts, kind, stem='', placed=None, tested=frozenset()):
-    here = local_counts(text, counts, placed, tested) if kind == 'baf' and placed is not None else counts
+def expand_text(text, counts, kind, stem='', placed=None, facts=None):
+    """facts: the script's area's (tested, made) from area_facts; without them this text's own."""
+    if kind == 'baf' and placed is not None:
+        tested, made = facts or (frozenset(), copies_made(text))
+        here = local_counts(counts, placed, made)
+    else:
+        tested, here = frozenset(), counts
     text = name_created_copies(text, here, kind, placed, tested)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(text, counts, stem) if kind == 'baf' else text
@@ -595,7 +619,7 @@ def _expand_text(text, counts, kind, stem):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
-    paths, counts, kind, areas, tested = args
+    paths, counts, kind, areas, facts = args
     added = 0
     for p in paths:
         with open(p, encoding='utf-8') as f:
@@ -603,7 +627,7 @@ def _expand_chunk(args):
         stem = os.path.splitext(os.path.basename(p))[0]
         n = expand_text(t, counts, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
-                        tested=script_area(stem, tested) or frozenset())
+                        facts=script_area(stem, facts) if kind == 'baf' else None)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -619,14 +643,14 @@ def expand_sources(src, counts, pool=None, areas=None):
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
         areas = area_placements(src)
-    tested = tested_oids(src, areas)
+    facts = area_facts(src, areas)
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind, areas, tested))
+            added += _expand_chunk((paths, counts, kind, areas, facts))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, tested) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas, facts) for i in range(0, len(paths), step)]
             added += sum(pool.map(_expand_chunk, chunks))
     return added + forward_copy_deaths(src, areas)
 
