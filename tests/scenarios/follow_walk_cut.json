@@ -4,7 +4,8 @@
   "base_fails": {
     "Mow reached the party after his walk was cut at about 2.7 s": "main's terrain.2da gives search-map value 0 only NO_SEE, so Mow's smoothed path crosses the wall cells and the cut leaves him inside them, where no path starts",
     "Mow reached the party after his walk was cut at about 3.3 s": "same: stuck inside the wall cells",
-    "Mow reached the party after his walk was cut at about 2 s": "same: stuck inside the wall cells"
+    "Mow reached the party after his walk was cut at about 2 s": "same: stuck inside the wall cells",
+    "UNTIL timeout: Global(\"FTNEAR\",\"GLOBAL\",1)": "same cause: Mow never reaches the party, so the follow script never sets FTNEAR"
   },
   "baf": {"FPOS": "tests/baf/followpos.baf"},
   "start": {
