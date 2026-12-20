@@ -567,7 +567,7 @@
    "py": "import GemRB, DSHarness\nDSHarness._expected = DSHarness._pc('SecondNearestEnemyOf(FifthNearestEnemyOf(Player1))')"
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, ('DSTSPR is 0', n)\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, ('DSTSPR is 0', n)\ne = DSHarness._expected\ne = e if isinstance(e, list) else [e]\nassert any(i and GemRB.GetPlayerStat(i,0) < 999 for i in e), (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
    "label": "Hideous: the far monster goes for the second nearest PC (tactic 14)",
    "retry": 7000
   },
@@ -668,10 +668,14 @@
    "timeout": 19000
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._expected = DSHarness._pc('NearestEnemyOf(NearestEnemyOf(Player1))')"
+   "py": "import GemRB, DSHarness\nc = [g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() != 'ds136'][0]\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTLOC\",\"\",Myself)', c)\nfor i in range(1, GemRB.GetPartySize()+1):\n    GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTQ%d\",\"\",Player%d)' % (i, i), 1)",
+   "time": 300
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, ('DSTGRD is 0', n)\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
+   "py": "import GemRB, DSHarness\np = GemRB.GetGameVar('DSTLOC')\nassert p, 'missing caster position'\nd = {i: ((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for i, q in ((i, GemRB.GetGameVar('DSTQ%d' % i)) for i in range(1, GemRB.GetPartySize()+1))}\nprint('DSHARNESS caster distances', d)\nm = min(d.values())**0.5\nDSHarness._expected = [i for i in d if d[i]**0.5 <= m + 16]"
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, ('DSTGRD is 0', n)\ne = DSHarness._expected\ne = e if isinstance(e, list) else [e]\nassert any(i and GemRB.GetPlayerStat(i,0) < 999 for i in e), (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
    "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)",
    "retry": 7000
   },

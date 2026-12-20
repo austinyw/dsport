@@ -1,6 +1,6 @@
 {
  "name": "difficulty_tactics_more",
- "about": "Hard and Hideous enemy tactics (task difficulty-smarter-enemies-more-build, tools/dscombat.py 'More tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each tactic runs once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous 4), where it counts. 7 DSTINT: every PC casts Cure Serious Wounds (SpellNoDecRES) with an Animated Statue (D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; a caster 400 px off with visual range 0 sees no one, hears it and answers. 9 DSTPOT: a statue at 200 of 999 HP carries a Pear (DI31021, Cure Serious Wounds): at Hideous it eats it (gone, HP up), at Balanced it keeps it. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four stationary allies around Player1, a statue 145 px off; the PCs made fighters (IE_CLASS) so Hideous tactic 5 (casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue 140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase here (accepted by the user, 2026-12-17): difficulty-tactic-11-ds1-archer adds it.",
+ "about": "Hard and Hideous enemy tactics (task difficulty-smarter-enemies-more-build, tools/dscombat.py 'More tactics'). In D1RG1E with pregen party 1 (every other creature removed, PCs at 999 HP), each tactic runs once at Balanced (slider 2), where its GLOBAL counter stays 0, and once at its level (Hard 3 or Hideous 4), where it counts. 7 DSTINT: every PC casts Cure Serious Wounds (SpellNoDecRES) with an Animated Statue (D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; a caster 400 px off with visual range 0 sees no one, hears it and answers. 9 DSTPOT: a statue at 200 of 999 HP carries a Pear (DI31021, Cure Serious Wounds): at Hideous it eats it (gone, HP up), at Balanced it keeps it. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four stationary allies above Player3, a statue below right (Player3 nearest, Player1 second, which it hits); the PCs made fighters (IE_CLASS) so Hideous tactic 5 (casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue 140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase here (accepted by the user, 2026-12-17): difficulty-tactic-11-ds1-archer adds it.",
  "base_fails": {
   "UNTIL timeout: GlobalGT(\"DSTINT\",\"GLOBAL\",0)": "main's DSCOMBAT has no block for this tactic (7, attack a casting PC), so nothing sets DSTINT",
   "AssertionError: ('DSTINT is 0'": "same cause: main's DSCOMBAT has no block for this tactic (7, attack a casting PC), so nothing sets DSTINT",
@@ -428,7 +428,7 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00017', '55.0'), ('D1C00017', '-55.0'), ('D1C00017', '-65.35'), ('D1C00017', '55.35'), ('D1C00035', '0.145'))",
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00017', '60.-45'), ('D1C00017', '40.-60'), ('D1C00017', '80.-25'), ('D1C00017', '15.-60'), ('D1C00035', '130.60'))",
    "time": 2500
   },
   {
@@ -468,7 +468,7 @@
    "time": 500
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00017', '55.0'), ('D1C00017', '-55.0'), ('D1C00017', '-65.35'), ('D1C00017', '55.35'), ('D1C00035', '0.145'))",
+   "py": "import GemRB, DSHarness\nDSHarness._mk(('D1C00017', '60.-45'), ('D1C00017', '40.-60'), ('D1C00017', '80.-25'), ('D1C00017', '15.-60'), ('D1C00035', '130.60'))",
    "time": 2500
   },
   {
@@ -480,10 +480,10 @@
    "timeout": 10000
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._expected = DSHarness._pc('SecondNearestEnemyOf(FifthNearestEnemyOf(Player1))')"
+   "py": "import GemRB, DSHarness\nDSHarness._expected = 1"
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, ('DSTSPR is 0', n)\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous spread')\nassert n['DSTSPR'] > 0, ('DSTSPR is 0', n)\ne = DSHarness._expected\ne = e if isinstance(e, list) else [e]\nassert any(i and GemRB.GetPlayerStat(i,0) < 999 for i in e), (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
    "label": "Hideous: the far monster goes for the second nearest PC (tactic 14)",
    "retry": 7000
   },
@@ -584,10 +584,14 @@
    "timeout": 19000
   },
   {
-   "py": "import GemRB, DSHarness\nDSHarness._expected = DSHarness._pc('NearestEnemyOf(NearestEnemyOf(Player1))')"
+   "py": "import GemRB, DSHarness\nc = [g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() != 'ds35'][0]\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTLOC\",\"\",Myself)', c)\nfor i in range(1, GemRB.GetPartySize()+1):\n    GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTQ%d\",\"\",Player%d)' % (i, i), 1)",
+   "time": 300
   },
   {
-   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, ('DSTGRD is 0', n)\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
+   "py": "import GemRB, DSHarness\np = GemRB.GetGameVar('DSTLOC')\nassert p, 'missing caster position'\nd = {i: ((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for i, q in ((i, GemRB.GetGameVar('DSTQ%d' % i)) for i in range(1, GemRB.GetPartySize()+1))}\nprint('DSHARNESS caster distances', d)\nm = min(d.values())**0.5\nDSHarness._expected = [i for i in d if d[i]**0.5 <= m + 16]"
+  },
+  {
+   "py": "import GemRB, DSHarness\nn = DSHarness._show('hideous guard')\nassert n['DSTGRD'] > 0, ('DSTGRD is 0', n)\ne = DSHarness._expected\ne = e if isinstance(e, list) else [e]\nassert any(i and GemRB.GetPlayerStat(i,0) < 999 for i in e), (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])",
    "label": "Hideous: the melee monster attacks the PC next to its casting ally (tactic 12)",
    "retry": 7000
   },

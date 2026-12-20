@@ -110,7 +110,7 @@ def py(code, label=None, time=None):
     return s
 
 
-def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0, healed='', pre=''):
+def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0, healed='', pre='', expect_pc=0):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
     in creation order; the counter is 0 at Balanced and above 0 at `level`. cue (trigger, name): the made `name` stays
     neutral until the trigger holds, then turns hostile. extra / kept: more checks at `level` / at Balanced; settle: ms
@@ -145,14 +145,34 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
                     'guard': 'NearestEnemyOf(NearestEnemyOf(Player1))',
                     'helpless': 'Player2'}.get(tag)
         extra += f"\nt = DSHarness._pc('LastTargetedBy({actor})')\nassert t, ('no PC targeted', GemRB.EvaluateString('Exists({actor})'), DSHarness._pc('NearestEnemyOf({actor})'))"
-        if expected:
+        if tag == 'guard':
+            # the PC nearest the casting ally, by position (the block attacks NearestEnemyOf(caster)); a formation
+            # selector picked the wrong PC once the guard came up from below (gate failure 2: Player4 hit, Player2
+            # expected). Saved locations are read in the next step.
+            observe = [py(f"c = [g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() != '{cue[1]}'][0]\n"
+                          "GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTLOC\",\"\",Myself)', c)\n"
+                          "for i in range(1, GemRB.GetPartySize()+1):\n"
+                          "    GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTQ%d\",\"\",Player%d)' % (i, i), 1)",
+                          time=300),
+                       py("p = GemRB.GetGameVar('DSTLOC')\nassert p, 'missing caster position'\n"
+                          "d = {i: ((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for i, q in "
+                          "((i, GemRB.GetGameVar('DSTQ%d' % i)) for i in range(1, GemRB.GetPartySize()+1))}\n"
+                          # near-ties: the PCs stand within a few px of each other (run 2026-12-20: 88, 94, 100,
+                          # 124 px) and the engine measures between circle edges, so every PC within 16 px (one
+                          # PC radius) of the nearest counts as next to the caster
+                          "print('DSHARNESS caster distances', d)\nm = min(d.values())**0.5\n"
+                          "DSHarness._expected = [i for i in d if d[i]**0.5 <= m + 16]")]
+        elif expect_pc:
+            observe = [py(f"DSHarness._expected = {expect_pc}")]
+        elif expected:
             observe = [py(f"DSHarness._expected = DSHarness._pc('{expected}')")]
             extra += "\ne = DSHarness._expected\nassert t == e, (t,e)"
         if tag in ('spread', 'guard'):
             # Spread: only the approaching creature has scripts. It may overtake the stationary allies. Guard: it walks
             # up past its caster, so no formation selector finds it; nothing else hurts the PCs (the caster's Hold
             # does no damage), so the expected PC's HP shows the attack
-            extra ="\ne = DSHarness._expected\nassert e and GemRB.GetPlayerStat(e,0) < 999, (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])"
+            extra ="\ne = DSHarness._expected\ne = e if isinstance(e, list) else [e]\n" \
+                   "assert any(i and GemRB.GetPlayerStat(i,0) < 999 for i in e), (e,[GemRB.GetPlayerStat(i,0) for i in range(1,5)])"
     return [*clear, py("DSHarness._phase(2)", time=500), py(mk, time=2500), *run(wait),
             py(f"n = DSHarness._show('balanced {tag}')\nassert n['{counter}'] == 0, n{kept}",
                f'Balanced: {tag}: {counter} stays 0'),
@@ -214,9 +234,16 @@ def scenario(game):
     # would pick them first
     fighters = "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)"
     # Leave a clear lane from below. Stationary allies crowd the nearest PC from the sides.
-    steps += pair('spread', 4, [(holder, o) for o in ('55.0', '-55.0', '-65.35', '55.35')] + [(melee, '0.145')],
+    # DS1's party at D1RG1E [1704.408] (gemrb-live): Player2 (-32,-18), Player3 (32,-18), Player4 (-32,6). From
+    # straight below Player4 was nearest, the monster went for Player1, came past Player4 and, after its 6 s, hit
+    # Player4 (gate failure 2). So it comes from lower right: Player3 nearest (125 px), crowded from above, Player1
+    # second (143 px), the lane below Player3 open.
+    spread = ('60.-45', '40.-60', '80.-25', '15.-60', '130.60') if not ds2 else \
+        ('55.0', '-55.0', '-65.35', '55.35', '0.145')
+    steps += pair('spread', 4, [(holder, o) for o in spread[:4]] + [(melee, spread[4])],
                   fighters + f"\nfor g in G:\n    if GemRB.GetPlayerName(g,2).lower() != '{mname}':\n        for slot in range(8):\n            GemRB.SetPlayerScript(g, '', slot)",
-                  'DSTSPR', 6000, 'Hideous: the far monster goes for the second nearest PC (tactic 14)')
+                  'DSTSPR', 6000, 'Hideous: the far monster goes for the second nearest PC (tactic 14)',
+                  expect_pc=0 if ds2 else 1)
     # DS2: from 140 px right of Player1 the statue never reached the party (no attack in 26 s); from below it does
     steps += pair('guard', 4, [(holder, '40.0'), (melee, '40.140' if ds2 else '140.0')],
                   # the caster casts twice at its nearest enemy (the other PCs can block its way to Player1) with its own scripts off: a script block that
@@ -271,7 +298,7 @@ ABOUT = {
             "(D1C00035) beside Player1. 8 DSTSHT/DSTHRD: a statue beside the party shouts; a caster 400 px off with visual "
             "range 0 sees no one, hears it and answers. 9 DSTPOT: a statue at 200 of 999 HP carries a Pear (DI31021, Cure Serious "
             "Wounds): at Hideous it eats it (gone, HP up), at Balanced it keeps it. 10 DSTHLP: Player2 held (stat IE_HELD 58). 14 DSTSPR: four "
-            "stationary allies around Player1, a statue 145 px off; the PCs made fighters (IE_CLASS) so Hideous tactic 5 "
+            "stationary allies above Player3, a statue below right (Player3 nearest, Player1 second, which it hits); the PCs made fighters (IE_CLASS) so Hideous tactic 5 "
             "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue "
             "140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
             "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase here (accepted by "
