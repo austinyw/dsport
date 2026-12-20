@@ -279,6 +279,7 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
+        rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)

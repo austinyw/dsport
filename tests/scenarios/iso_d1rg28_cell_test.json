@@ -1,0 +1,18 @@
+{
+  "name": "iso_d1rg28_cell_test",
+  "about": "Iso pilot (task area-iso-pilot-data): a translated script box test in D1RG28 on a ds-mode build and on the iso trial build (DS_ISO_AREAS=D1RG09,D1RG28). The area script keeps DSCY_LT_70 = Exists(Player1[<DS rows 0-69>]) for the worshippers' dialog (dialog_event_cell_row); in iso that box is up to 8 OR'ed bands (areaproj.Proj.rect_cover). Player1 starts at row 67 (DSCY_LT_70 = 1) and walks to row 74 (DSCY_LT_70 = 0), at DS cell 50,74: in iso the 8 bands over-cover the slanted row-70 edge by up to ~200 DS px, so most of rows 70-81 near here still count as above row 70 (cell 39,74 did); cells 49-52 of row 74 lie outside every band (follow-up area-iso-box-precision). Positions are DS original px (ds_px, tools/scenproj.py). PL10_1 keeps Mikquetzl's greeting out; the init is skipped (DS_AREA 1040: its talk arms opened the worshippers' S1271761 at the start), the cell-test blocks run anyway.",
+  "covers_existing": "on the ds-mode build the gate runs this checks the box test main already builds; the new part is the iso band cover, checked by running it on the DS_ISO_AREAS trial build",
+  "ds_px": true,
+  "start": {"area": "D1RG28", "pos": [748, 1073], "pre_globals": {"GF481": 1, "DS_AREA": 1040}, "globals": {"GF481": 1, "PL10_1": 1}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"expect": "Exists(Player1[ds:724.1056.772.1104])", "label": "Player1 starts at row 67 (DS cell 46,67)"},
+    {"expect": "Global(\"DSCY_LT_70\",\"GLOBAL\",1)", "label": "row 67: the area script's box test sets DSCY_LT_70 = 1"},
+    {"move": [808, 1192], "time": 8000},
+    {"expect": "Exists(Player1[ds:784.1168.832.1216])", "label": "Player1 walked to row 74 (DS cell 50,74)"},
+    {"expect": "Global(\"DSCY_LT_70\",\"GLOBAL\",0)", "label": "row 74: the box test clears DSCY_LT_70"},
+    {"do": "MoveViewPoint([ds:776.1130],0)", "who": 0, "time": 300},
+    {"shot": "row74"}
+  ]
+}

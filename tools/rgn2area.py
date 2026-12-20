@@ -345,6 +345,55 @@ def wall_polygons(region: Region, crop, scale=SCALE):
     return out
 
 
+# Iso placeholder background (area-iso-pilot-data): the colour each kind of cell or region is drawn in, matched
+# to the nearest entry of the region's palette that no palette cycle animates
+PLACEHOLDER_RGB = {
+    'walk': (200, 172, 116),        # GMAP walkable cell (search map 1)
+    'block': (96, 72, 52),          # GM_BLOCK (search map 2)
+    'los': (112, 120, 140),         # GM_LOS only (search map 3)
+    'solid': (40, 32, 28),          # GM_BLOCK | GM_LOS (search map 0)
+    'door_open': (236, 156, 52),    # a door's cells while the door is open
+    'door_closed': (184, 36, 28),   # ... while closed
+    'line': (64, 52, 40),           # cell outlines
+    'travel': (44, 96, 236),        # region outlines: travel (exits)
+    'info': (40, 184, 72),          #   info points
+    'trap': (176, 60, 200),         #   proximity triggers (move tiles / move boxes)
+    'entrance': (252, 252, 252),    # entrance markers
+}
+
+
+def placeholder_colours(pal, cycles):
+    """{kind: palette index} for PLACEHOLDER_RGB: nearest unused, uncycled index (never 0)."""
+    free = set(range(1, 256)) - {i for f, n, _d in cycles for i in range(f, f + n)}
+    out = {}
+    for kind, (r, g, b) in PLACEHOLDER_RGB.items():
+        k = min(free, key=lambda i: (pal[i][0] - r) ** 2 + (pal[i][1] - g) ** 2 + (pal[i][2] - b) ** 2)
+        free.discard(k)
+        out[kind] = k
+    return out
+
+
+def placeholder_regions(area):
+    """An iso area's placeholder background: outline its regions (travel, info, trap) and mark its entrances,
+    on the background and on the closed-door tiles. Called once translation has added the regions."""
+    if not areaproj.of(area).iso:
+        return
+    from PIL import Image, ImageDraw
+    pidx = placeholder_colours(area.art['pal'], area.cycles)
+    kinds = {0: 'trap', 1: 'info', 2: 'travel'}
+    for key in ('tiles', 'doors'):
+        im = Image.fromarray(area.art[key])
+        dr = ImageDraw.Draw(im)
+        for reg in area.regions:
+            pts = [tuple(p) for p in reg['poly']]
+            if len(pts) >= 2:
+                dr.line(pts + pts[:1], fill=pidx[kinds.get(reg['type'], 'trap')], width=3)
+        for _n, x, y, *_ in area.entrances:
+            dr.line([(x - 8, y - 8), (x + 8, y + 8)], fill=pidx['entrance'], width=3)
+            dr.line([(x - 8, y + 8), (x + 8, y - 8)], fill=pidx['entrance'], width=3)
+        area.art[key] = np.array(im, np.uint8)
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}
@@ -369,21 +418,40 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     ph, pw = -(-ah // 64) * 64, -(-aw // 64) * 64
     dark = int(np.argmin([sum(c) for c in r.pal]))
 
-    def to_canvas(img):
-        c = np.full((ph, pw), dark, np.uint8)
-        if P.iso:
-            # iso: each area pixel samples the DS pixel it projects back to (a stand-in until the area's
-            # rendered scene replaces the art; corners outside the crop stay dark)
+    cycles = (list(sprites.BOOT_CYCLES) + sprites.region_cycles(game.resource, rid) if tag == 'D1'
+              else sprites.ds2_cycles(rid))
+    if P.iso:
+        # placeholder background (area-iso-pilot-data): the projected GMAP cell grid drawn flat until the
+        # area's rendered scene exists; doors drawn open or closed per group, so the door tiles still work
+        pidx = placeholder_colours(r.pal, cycles)
+        gm_cls = np.frombuffer(r.gmap, np.uint8).reshape(H, W) & 0xC0
+        cls = np.select([gm_cls == 0x00, gm_cls == GM_BLOCK, gm_cls == GM_LOS],
+                        [pidx['walk'], pidx['block'], pidx['los']], pidx['solid']).astype(np.uint8)
+        door_cells = {d.oid: [(cx, cy) for cx, cy in d.cells if 0 <= cx < W and 0 <= cy < H]
+                      for d in door_list if not d.scenery}
+
+        def paint(closed_oids):
+            cell = cls.copy()
+            for oid, cells in door_cells.items():
+                for cx, cy in cells:
+                    cell[cy, cx] = pidx['door_closed' if oid in closed_oids else 'door_open']
+            c = np.full((ph, pw), dark, np.uint8)
             for Y in range(0, ph, 256):
                 ys, xs = np.mgrid[Y:min(Y + 256, ph), 0:pw]
                 ox, oy = P.from_px(xs, ys)
                 ok = P.inside(ox, oy)
-                c[ys[ok], xs[ok]] = img[oy[ok], ox[ok]]
+                v = cell[oy[ok] // T, ox[ok] // T]
+                edge = (ox[ok] % T == 0) | (oy[ok] % T == 0)       # cell outlines
+                c[ys[ok], xs[ok]] = np.where(edge, pidx['line'], v)
             return c
+        door_oids = {d.oid for d in door_list}
+
+    def to_canvas(img):
+        c = np.full((ph, pw), dark, np.uint8)
         big = np.kron(img[y0:y1, x0:x1], np.ones((SCALE, SCALE), np.uint8))
         c[:big.shape[0], :big.shape[1]] = big
         return c
-    canvas = to_canvas(bg)
+    canvas = paint(set()) if P.iso else to_canvas(bg)
     os.makedirs(out, exist_ok=True)
     w_t, h_t = pw // 64, ph // 64
     wr = lambda ext, data: open(os.path.join(out, name + ext), 'wb').write(data)
@@ -391,15 +459,15 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     wed_doors, secondary, extra, owner = [], {}, [], {}
     door_groups = []
     if door_list:
-        closed_canvas = to_canvas(bg_closed)
+        closed_canvas = paint(door_oids) if P.iso else to_canvas(bg_closed)
         for grp in D.groups(door_list):
             # from the bare background: a closed frame drawn over the open one would keep the open pixels it
             # doesn't cover (toggled scenery's closed frame may even be empty)
             one, mine = bytearray(base), {d.oid for d in grp}
-            for d in door_list:
+            for d in door_list if not P.iso else ():
                 D.blit(game, one, d, d.oid in mine)
-            if P.iso:                   # the canvas tiles whose projected pixels differ
-                ys_, xs_ = np.nonzero(canvas != to_canvas(as_np(one)))
+            if P.iso:                  # the canvas tiles whose projected pixels differ
+                ys_, xs_ = np.nonzero(canvas != paint(mine))
                 cells = sorted(set((ys_ // 64 * w_t + xs_ // 64).tolist()))
             else:
                 cells = sorted(_door_tiles(bg, as_np(one), (x0, y0, x1, y1), pw))
@@ -420,7 +488,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
         doors_canvas[ty*64:ty*64+64, tx*64:tx*64+64] = closed_canvas[ty*64:ty*64+64, tx*64:tx*64+64]
     # minimap at original 1x resolution (map window), doors as the region loads them
     if P.iso:
-        mini = to_canvas(bg_state)[::SCALE, ::SCALE][:ph // SCALE, :pw // SCALE].copy()
+        mini = paint({d.oid for d in door_list if d.closed})[::SCALE, ::SCALE][:ph // SCALE, :pw // SCALE].copy()
     else:
         mini = np.full((ph // SCALE, pw // SCALE), dark, np.uint8)
         mini[:src.shape[0], :src.shape[1]] = bg_state[y0:y1, x0:x1]
@@ -450,8 +518,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.proj = P
     # palette cycling: DS1's boot ranges and the region's RDAT ranges (sprites.region_cycles); DS2's boot
     # ranges and its per-region slot 5 (sprites.ds2_cycles)
-    a.cycles = (list(sprites.BOOT_CYCLES) + sprites.region_cycles(game.resource, rid) if tag == 'D1'
-                else sprites.ds2_cycles(rid))
+    a.cycles = cycles
     add_piles(a, r, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, P, sr, r.gmap) for wname, grp, _cells in door_groups]

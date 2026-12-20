@@ -1,0 +1,21 @@
+{
+  "name": "iso_d1rg09_exit_walk",
+  "about": "Iso pilot (task area-iso-pilot-data): an entrance -> exit route in D1RG09 on a ds-mode build and on the iso trial build (DS_ISO_AREAS=D1RG09,D1RG28). The party starts at entrance E069_004 (DS 1112,72) and Player1 walks north into the walk-in region Walk1 / travel region Exit1 (DS 1056-1136 x 16-32, projected to a 2:1 parallelogram in iso). The walk-in handler (D1RG0905, GPL 80) asks 'Do you wish to leave this area?' (narration dialog S08018E9); 'No' leaves Player1 standing in the exit. The init runs (DS_AREA 1009) and the 2-second arrival timer runs out first. Positions are DS original px (ds_px, tools/scenproj.py).",
+  "covers_existing": "on the ds-mode build the gate runs this checks the exit main already builds; the new part is the iso projection of the entrance and the regions, checked by running it on the DS_ISO_AREAS trial build",
+  "ds_px": true,
+  "start": {"area": "D1RG09", "pos": [1112, 72]},
+  "timeout": 60,
+  "steps": [
+    {"wait": 3000},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1009)", "label": "the area init ran"},
+    {"expect": "Exists(Player1[ds:1088.48.1136.96])", "label": "Player1 starts at entrance E069_004 (DS cell 69,4)"},
+    {"move": [1096, 24], "time": 1000},
+    {"dialog": "S08018E9", "timeout": 15000},
+    {"say": "No"},
+    {"wait": 1000},
+    {"expect": "Exists(Player1[ds:1072.0.1120.48])", "label": "Player1 walked north into the exit (DS cell 68,1) and its walk-in region asked 'Do you wish to leave this area?'"},
+    {"expect": "AreaCheckObject(\"D1RG09\",Player1)", "label": "'No' keeps the party in D1RG09"},
+    {"do": "MoveViewPoint([ds:1096.48],0)", "who": 0, "time": 300},
+    {"shot": "exit"}
+  ]
+}
