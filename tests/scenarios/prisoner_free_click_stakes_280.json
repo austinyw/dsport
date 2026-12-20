@@ -1,0 +1,40 @@
+{
+  "name": "prisoner_free_click_stakes_280",
+  "about": "Arena region 0x2A, the GF026=1 branch of the free (ds1-freed-prisoner-no-talk): freeing the prisoner there makes 280 (dialog G005092C) next to the stakes 2603. A real left click where their feet circles overlap must start 280's dialog, not hit the stakes (no dialog), as prisoner_free_click_stakes does for 319.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 1,
+      "GF031": 1,
+      "GF032": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "base_fails": {
+    "\"step\": 8, \"msg\": \"dialog did not start\"": "main creates the stakes 2603 before 280, so the click on the overlap hits the stakes, which have no dialog",
+    "\"step\": 10, \"msg\": \"not in a known dialog state\"": "knock-on: 280's dialog never opened",
+    "\"step\": 11, \"msg\": \"not in a known dialog state\"": "knock-on: 280's dialog never opened"
+  },
+  "record": true,
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS318"},
+    {"say": "free you"},
+    {"continue": true},
+    {"until": "Exists(\"DS280\")", "timeout": 3000},
+    {"until": "Exists(\"DS2603\")", "timeout": 3000},
+    {"wait": 500},
+    {"shot": "after_free"},
+    {"click": [2131, 1005]},
+    {"dialog": "G005092C"},
+    {"shot": "talk_280"},
+    {"say": "holding pen"},
+    {"continue": true}
+  ]
+}
