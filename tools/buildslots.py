@@ -19,7 +19,8 @@ tools/build_times.py reports them per game.
 Remote slots (remote-build-slots, 2026-12-19): remote_stage_a() runs a full or large Stage A on a LAN host
 (tools/remote_build.py) instead of here. A host of tools/remote_hosts.json takes part by its `pool` key: "first"
 (tried before the local slots: faster than this PC), "last" (only while every local slot is held) or "off" (the
-default). DS_REMOTE_SLOTS=0 turns remote slots off; DS_REMOTE_SLOTS=host[,host] uses only those hosts, "off" ones
+default). An optional `games` list (remote-host-games-filter, 2026-12-20) limits which game's Stage A a host is
+sent (default both: linuxbox takes ds1 only). DS_REMOTE_SLOTS=0 turns remote slots off; DS_REMOTE_SLOTS=host[,host] uses only those hosts, "off" ones
 too (as "first"). One remote slot per host lane: a lock file REMOTE_DIR/<host>-<lane>.lock held by the build process
 (the OS drops it when the process dies; the host frees its lane when the ssh connection drops). A host that is
 unreachable, short of disk or without its venv, or whose build failed where the local one then passed, is marked
@@ -317,6 +318,8 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
     local_busy = local_busy or busy
     what = f'{game} Stage A'
     for name, h, tier in hosts:
+        if game not in h.get('games', (game,)):  # remote-host-games-filter: a host may take one game only
+            continue
         if tier == 'last':
             held = local_busy()
             if held is not None and held < SLOTS:
@@ -498,6 +501,14 @@ def selftest():
             if not remote_down('mac') or _suspect:
                 bad.append('local pass after a remote build error did not mark the host down')
             os.remove(_down_file('mac'))
+            # remote-host-games-filter: a host whose `games` leaves a game out is never sent it
+            ran.clear()
+            one = [(n, dict(h, games=['ds1']) if n == 'lin' else h, t) for n, h, t in hosts]
+            if not remote_stage_a('ds1', None, fake({'mac': 75}), ok, full, one) or ran != ['mac', 'lin']:
+                bad.append(f'games: ds1 not sent to a ds1 host: ran {ran}')
+            ran.clear()
+            if remote_stage_a('ds2', None, fake({'mac': 75}), ok, full, one) or ran != ['mac']:
+                bad.append(f'games: ds2 sent to a ds1-only host: ran {ran}')
             # a lane held by another process is not handed out
             os.makedirs(REMOTE_DIR, exist_ok=True)
             holder = subprocess.Popen([sys.executable, '-c', 'import sys, time; sys.path.insert(0, sys.argv[1]); '
