@@ -1,10 +1,12 @@
 // Party AI for every PC (default script slot; GemRB gives PCs DPLAYER2/DPLAYER3 with HasDPLAYER = 1, and runs it
 // while the party AI is on, which SetupGame.py turns on). Before, the build shipped GemRB's demo DPLAYER3, which
 // does nothing here, so a PC stood idle once its target died (ds1-arena-combat-stalls). As BG's party AI: an idle
-// PC attacks the nearest enemy it sees; a player's order (move, attack, cast) is never cut, since the block only
+// PC attacks the nearest enemy it sees while a fight is on (CombatCounterGT(0): it continues a fight, never starts one;
+// get_los_druid_greets saw it attack a Castle Guard nobody had fought); a player's order (move, attack, cast) is never cut, since the block only
 // runs with an empty action list. DS keeps every combatant fighting each round until one side is gone.
 IF
   ActionListEmpty()
+  CombatCounterGT(0)
   Detect(NearestEnemyOf(Myself))
 THEN
   RESPONSE #100
