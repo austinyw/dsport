@@ -1,0 +1,45 @@
+{
+  "name": "follow_walk_cut",
+  "about": "A follower whose walk is cut mid-path walks on (walk-cut-mid-path-stuck). Mow (DS25, D1RG27) starts at 1896,4300 with his FOLLOW order on (OR25 = 11) and walks to Player1 at 2200,4400. GemRB's Theta* smoothing let his path cross the blocked + opaque cells (search-map value 0) south-east of him, because GetBlockedInLine only stops on a cell that is exactly IMPASSABLE and terrain.2da gave value 0 NO_SEE; an ActionOverride(ClearActions) about 2-3.3 s in left him inside them (x 1977-2004, y 4327-4336), where no path starts, and he stood there for good. terrain.2da now gives value 0 NO_SEE | DOOR_IMPASSABLE (36): GetBlockedInLine strips PASSABLE for it, so such a line is not walkable, while sight (SIDEWALL only) and fog (NO_SEE) stay as they were (SIDEWALL broke party_member_vanishes, follow_opens_door and creature_spell_damage). Each cycle jumps him back, cuts his walk and waits for him at the party; the py steps print where he ended (MOWPOS in the run log). Range via tests/baf/followpos.baf on Player1.",
+  "base_fails": {
+    "Mow reached the party after his walk was cut at about 2.7 s": "main's terrain.2da gives search-map value 0 only NO_SEE, so Mow's smoothed path crosses the wall cells and the cut leaves him inside them, where no path starts",
+    "Mow reached the party after his walk was cut at about 3.3 s": "same: stuck inside the wall cells",
+    "Mow reached the party after his walk was cut at about 2 s": "same: stuck inside the wall cells",
+    "UNTIL timeout: Global(\"FTNEAR\",\"GLOBAL\",1)": "same cause: Mow never reaches the party, so the follow script never sets FTNEAR"
+  },
+  "baf": {"FPOS": "tests/baf/followpos.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2200, 4400],
+    "globals": {"TL25": 0, "OR25": 0, "OF25": 0, "FW25": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR25", "FTNEAR"],
+  "timeout": 120,
+  "steps": [
+    {"do": "ActionOverride(\"DS25\",JumpToPoint([1896.4300]))", "time": 500},
+    {"do": "ChangeAIScript(\"FPOS\",0)", "who": 1, "time": 1500},
+    {"expect": "!Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow stands away from the party (out of range 8)"},
+    {"do": "SetGlobal(\"OR25\",\"GLOBAL\",11)", "time": 2700},
+    {"do": "ActionOverride(\"DS25\",ClearActions(Myself))", "time": 100},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 20000},
+    {"py": "GemRB.ExecuteString('ActionOverride(\"DS25\",SaveObjectLocation(\"GLOBALMOWPOS\",\"\",\"DS25\"))', 1)", "time": 1000},
+    {"py": "v = GemRB.GetGameVar('MOWPOS'); print('MOWPOS x=%d y=%d' % (v & 0xffff, v >> 16))", "time": 100},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow reached the party after his walk was cut at about 2.7 s"},
+
+    {"do": "ActionOverride(\"DS25\",JumpToPoint([1896.4300]))", "time": 3300},
+    {"expect": "!Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow was still away from the party before the second cut"},
+    {"do": "ActionOverride(\"DS25\",ClearActions(Myself))", "time": 100},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 20000},
+    {"py": "GemRB.ExecuteString('ActionOverride(\"DS25\",SaveObjectLocation(\"GLOBALMOWPOS\",\"\",\"DS25\"))', 1)", "time": 1000},
+    {"py": "v = GemRB.GetGameVar('MOWPOS'); print('MOWPOS x=%d y=%d' % (v & 0xffff, v >> 16))", "time": 100},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow reached the party after his walk was cut at about 3.3 s"},
+
+    {"do": "ActionOverride(\"DS25\",JumpToPoint([1896.4300]))", "time": 2000},
+    {"expect": "!Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow was still away from the party before the third cut"},
+    {"do": "ActionOverride(\"DS25\",ClearActions(Myself))", "time": 100},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 20000},
+    {"py": "GemRB.ExecuteString('ActionOverride(\"DS25\",SaveObjectLocation(\"GLOBALMOWPOS\",\"\",\"DS25\"))', 1)", "time": 1000},
+    {"py": "v = GemRB.GetGameVar('MOWPOS'); print('MOWPOS x=%d y=%d' % (v & 0xffff, v >> 16))", "time": 100},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow reached the party after his walk was cut at about 2 s"}
+  ]
+}
