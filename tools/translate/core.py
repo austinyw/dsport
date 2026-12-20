@@ -761,29 +761,6 @@ def _cmp(var_e, op, c, chunk):
             '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
-def _vars_cmp(l, op, r, env, chunk):
-    """`a op b`, two script variables neither known here -> GlobalsGT/GlobalsLT/GlobalsEqual (GemRB reads both
-    names in GLOBAL scope, where var_name puts every GPL variable). DS2 GPL 27@0x0034 `gnum[34] > gnum[35]` ends
-    the TELEPORT walk over objects 164..175 (task ds2-rg33-resume-9-unreachable): untranslated, its loop never
-    left and D2RG33's init never got past it. GemRB compares unsigned (ieDword): fine for counters and ids.
-    Not when TODO code writes either variable (env '_todo_w', bafbuild.InitBuilder.taint): its global then
-    holds a value the original would not have (DS1 GPL 14@0x02cb `lnum[1] == lnum[0]` compares two party
-    counts whose loop is TODO: both stay 0, and guard 1357 caught a hidden party; verifier fail 1)."""
-    if l[0] != 'var' or r[0] != 'var' or 'gname' in (l[1], r[1]):
-        return None
-    a, b = var_name(l[1], l[2], chunk), var_name(r[1], r[2], chunk)
-    if a is None or b is None:
-        return None
-    keys = {var_key(l, chunk), var_key(r, chunk)}
-    if keys & env.get('_todo_w', set()):
-        return None
-    if '_cmp_vars' in env:
-        env['_cmp_vars'].update(keys)                 # build_units re-walks if a later TODO writes one of them
-    g = lambda trig, x, y: ('lit', f'{trig}("{x}","{y}")')
-    return {'==': g('GlobalsEqual', a, b), '!=': ('not', g('GlobalsEqual', a, b)), '>': g('GlobalsGT', a, b),
-            '<': g('GlobalsLT', a, b), '>=': ('not', g('GlobalsLT', a, b)), '<=': ('not', g('GlobalsGT', a, b))}[op]
-
-
 def _bit_target(e, env, chunk):
     """A variable or DS2 obj.7 -> (IE global name, env key), or None."""
     if e[0] == 'var' and e[1] != 'gname':
@@ -2548,9 +2525,12 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
-            vv = _vars_cmp(unwrap(l), op, unwrap(r), env, chunk)
-            if vv is not None:
-                return vv
+            # DS2 GPL183 resets both counters to 164/175 before calling GPL27.
+            # Only its increment reaches this test between resets. Other scripts
+            # can have missing TODO writers, so don't generalize to arbitrary pairs.
+            if (GAME == 'ds2' and env.get('_camp_init') and chunk == 27 and op == '>'
+                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
+                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
