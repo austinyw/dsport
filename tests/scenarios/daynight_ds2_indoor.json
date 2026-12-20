@@ -1,0 +1,22 @@
+{
+  "name": "daynight_ds2_indoor",
+  "game": "ds2",
+  "about": "An indoor DS2 area keeps its look at night (task day-night-cycle): the caves (D2RG38) are indoor in daynight.py, so the ARE has neither AT_OUTDOOR nor AT_DAYNIGHT and Game::GetGlobalTint leaves them alone. The cave floor's lit rock shows the same pixels at 08:00 (the new game's clock) and at 00:00 (after two unchecked 8-hour rests).",
+  "covers_existing": "no area was tinted before the change; this guards the indoor half of the DS2 classification (an indoor area must stay untinted at night)",
+  "start": {
+    "area": "D2RG38",
+    "pos": [4150, 312],
+    "pre_globals": {"DS_AREA": 1056}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "!AreaType(1)", "label": "the caves (D2RG38) are not an outdoor area"},
+    {"expect": "!AreaType(2)", "label": "nor a day/night one"},
+    {"shot": "day"},
+    {"shot_pixels": "day", "rgb": [56, 24, 8], "tol": 8, "rect": [300, 120, 500, 200], "min": 3000, "label": "by day the cave floor shows its lit rock colour"},
+    {"py": "GemRB.RestParty(0, -1, 0)\nGemRB.RestParty(0, -1, 0)\nt = GemRB.GetGameTime()\nh = t // 300 % 24\nprint('time', t, 'hour', h)\nassert h in (23, 0, 1), 'not night after two rests (hour %d)' % h", "time": 1500, "label": "two 8-hour rests bring the clock to 00:00"},
+    {"shot": "night"},
+    {"shot_pixels": "night", "rgb": [56, 24, 8], "tol": 8, "rect": [300, 120, 500, 200], "min": 3000, "label": "at midnight the cave floor is untinted: the same lit rock"}
+  ]
+}
