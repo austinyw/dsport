@@ -1,0 +1,80 @@
+{
+  "name": "bout_celgor_wins",
+  "about": "REQUEST 14 ends the bout as DSUN.EXE 87B3:11AC: every surviving 296/171/269 is removed, whoever won, before the announcer's 'Step forward'.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1416,
+      312
+    ]
+  },
+  "watch": [
+    "DSBOUT"
+  ],
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"DSBOUT\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+      "timeout": 7000
+    },
+    {
+      "wait": 300
+    },
+    {
+      "expect": "!Dead(\"DS296\")",
+      "label": "Celgor won the bout (not killed)"
+    },
+    {
+      "expect": "!Exists(\"DS296\")",
+      "label": "the winning Celgor is removed after the bout, as DSUN.EXE 87B3:11AC does"
+    },
+    {
+      "expect": "Global(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",2)",
+      "label": "both sligs died in the bout"
+    },
+    {
+      "expect": "!Exists([ENEMY])",
+      "label": "no bout foe is left to join the party's fight"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002C980"
+    }
+  ],
+  "base_fails": {
+    "the winning Celgor is removed after the bout, as DSUN.EXE 87B3:11AC does": "main's bout end only sets DSBOUT to 2; nothing removes the survivors"
+  }
+}
