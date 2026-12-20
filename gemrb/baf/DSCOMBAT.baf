@@ -10925,6 +10925,7 @@ THEN
   RESPONSE #100
     IncrementGlobal("DSTSPR","GLOBAL",1)
     IncrementGlobal("DSTATK","GLOBAL",1)
+    SetGlobalTimer("DSSPREAD","LOCALS",6)
     Attack(SecondNearestEnemyOf(Myself))
 END
 
@@ -10940,11 +10941,13 @@ THEN
   RESPONSE #100
     IncrementGlobal("DSTSPR","GLOBAL",1)
     IncrementGlobal("DSTATK","GLOBAL",1)
+    SetGlobalTimer("DSSPREAD","LOCALS",6)
     Attack(SecondNearestEnemyOf(Myself))
 END
 
 IF
   Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
 THEN
   RESPONSE #100
     Attack(NearestEnemyOf(Myself))
