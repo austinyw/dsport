@@ -936,6 +936,12 @@ def map_action(ins, env, chunk, ctx):
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         return [], None if env['getxy'] else 'GETXY of a computed object'
+    if n == 'TOGGLE_ACCUM':
+        # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
+        # TOGGLE_ACCUM, IF: "Enter the passageway?" unless the handler set "x")
+        env['accum'] = ('toggle', env.get('accum', ('num', 0)))
+        env.pop('accumv', None)
+        return [], None
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
@@ -1205,7 +1211,10 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
-                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
+                # GemRB restarts the music after a movie under an empty playlist name and stays silent
+                # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
+                # (DS2 areas have day = night; task music-silent-after-movies)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")', 'StartMusic(0,1)'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'

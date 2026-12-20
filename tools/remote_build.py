@@ -4,7 +4,10 @@ Usage (the venv's python.exe, from Claude Code, Codex, or Antigravity through WS
   remote_build.py setup HOST              make HOST ready (idempotent): bare repo, one checkout per lane, venv with this
                                           venv's numpy/pillow, the records and voices inputs; checks its game files,
                                           GemRB demo files and fluidsynth
-  remote_build.py status [HOST]           reachable, free disk, venv, which lanes are busy
+  remote_build.py status [HOST]           reachable, free disk, venv, git objects, which lanes are busy; prunes
+                                          when the git objects pass PRUNE_OVER_GB
+  remote_build.py prune HOST              gc HOST's repo.git and its free lanes' clones (setup does too), with
+                                          the bytes freed
   remote_build.py run HOST GAME [ids | --full]
                                           Stage A of this checkout (uncommitted changes included) on HOST, its output
                                           into WORK/<GAME>/src and its stamp: what build_game.py / build_ds2.py `a` would
@@ -25,7 +28,11 @@ local side writes '.' every BEAT_S seconds and 'D' once the output is copied bac
 kills the build's process group and frees the lane).
 Copy back: the host sends a sha1 manifest of its src; only files that differ from the local src come over (tar on
 stdout), into a hard-linked copy of the local src (os.replace, so a kept full Stage A sharing those links is never
-written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD).
+written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD). The
+local side sends the names and a blank line and closes send's stdin only once it has read the whole tar; send waits
+for that EOF before it exits. Windows OpenSSH's ssh.exe (8.1p1) drops the last KBs of output when the host closes the
+channel while its reader is behind (remote-copy-back-truncated, 2026-12-20). Each copy-back is logged: one line in
+COPYBACK_LOG here, and the host's ROOT/logs/send-*.log and run-*.log (kept 3 days).
 """
 import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time
 
@@ -43,6 +50,9 @@ BUSY = 75
 GAMES = {'ds1': ('build_game.py', 0x2A), 'ds2': ('build_ds2.py', 0x32)}   # script, START_REGION (as in each script)
 INPUTS = ('ds1/records', 'ds2/records', 'voices')                       # under EXTRACT: what Stage A reads there
 REQUIRED = ('root', 'python', 'lanes', 'jobs', 'env')
+UNTRACKED_FILE_MAX = 5 * 2**20       # an untracked file over this stays out of the snapshot (snapshot)
+UNTRACKED_DIR_MAX = 20 * 2**20       # and a wholly untracked folder adding over this
+PRUNE_OVER_GB = 1.0                  # `status` prunes the host's git objects when they pass this
 
 # The host side. Runs under the host's python (stdlib only); argv: <b64 of this> <command> <json args>.
 REMOTE = r'''
@@ -52,6 +62,36 @@ root = os.path.expanduser('~/' + a['root'])
 
 def out(tag, obj):
     sys.stdout.write('@@' + tag + ' ' + json.dumps(obj) + '\n'); sys.stdout.flush()
+
+class Log:
+    """ROOT/logs/<kind>-<time>-<pid>.log, one line per event with a timestamp; logs older than LOG_DAYS go
+    (remote-copy-back-truncated: what a copy-back's host side did when its stream ended early)."""
+    def __init__(self, kind):
+        d = os.path.join(root, 'logs')
+        os.makedirs(d, exist_ok=True)
+        for f in os.listdir(d):
+            try:
+                if time.time() - os.path.getmtime(os.path.join(d, f)) > a.get('log_days', 3) * 86400:
+                    os.remove(os.path.join(d, f))
+            except OSError:
+                pass
+        self.path = os.path.join(d, '%s-%s-%d.log' % (kind, time.strftime('%Y%m%d-%H%M%S'), os.getpid()))
+        self.f = open(self.path, 'a', buffering=1)
+    def __call__(self, msg):
+        t = time.time()
+        try:
+            self.f.write('%s.%03d %s\n' % (time.strftime('%H:%M:%S', time.localtime(t)), int(t * 1000) % 1000, msg))
+        except (OSError, ValueError):
+            pass
+
+def log_signals(log, sigs=('SIGHUP', 'SIGTERM', 'SIGINT')):
+    """Log a fatal signal (and the parent's pid: an ended sshd session shows as ppid 1), then die of it as before."""
+    def h(sig, frame):
+        log('signal %s (ppid %d)' % (signal.Signals(sig).name, os.getppid()))
+        signal.signal(sig, signal.SIG_DFL)
+        os.kill(os.getpid(), sig)
+    for s in sigs:
+        signal.signal(getattr(signal, s), h)
 
 def manifest(top):
     m = {}
@@ -97,6 +137,7 @@ def take_lane(n):
     return None, None
 
 gone, done = threading.Event(), threading.Event()
+wlog = lambda msg: None
 
 def watch():
     fd, last = sys.stdin.fileno(), time.time()
@@ -105,11 +146,14 @@ def watch():
         if r:
             data = os.read(fd, 4096)
             if not data:
+                wlog('heartbeat: stdin EOF, gone')
                 gone.set(); return
             last = time.time()
             if b'D' in data:
+                wlog('heartbeat: D, copied back')
                 done.set()
         elif time.time() - last > a.get('beat_timeout', 90):
+            wlog('heartbeat: none for %d s, gone' % (time.time() - last))
             gone.set(); return
 
 def supervise(argv, cwd, env):
@@ -135,6 +179,15 @@ def supervise(argv, cwd, env):
 
 def git(d, *x):
     subprocess.run(['git', '-C', d, *x], check=True, stdout=subprocess.DEVNULL)
+
+def gitsize():
+    """{repo.git or lane-<n>: bytes of its git objects}"""
+    s = {}
+    for d in ['repo.git'] + ['lane-%d' % i for i in range(1, a['lanes'] + 1)]:
+        g = os.path.join(root, d, 'objects' if d == 'repo.git' else '.git/objects')
+        if os.path.isdir(g):
+            s[d] = sum(os.path.getsize(os.path.join(x, f)) for x, _, fs in os.walk(g) for f in fs)
+    return s
 
 def lane_env():
     env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']))
@@ -210,18 +263,56 @@ elif cmd == 'status':
         lanes.append({'lane': i, 'busy': bool(pid and alive(pid)), 'head': head.stdout.strip() or None})
     v = os.path.join(root, 'venv', 'bin', 'python')
     out('OK', {'free_gb': round(shutil.disk_usage(os.path.expanduser('~')).free / 2**30, 1), 'lanes': lanes,
+               'git': gitsize(),
                'venv': os.path.isfile(v), 'extract': os.path.isdir(os.path.join(root, 'extract'))})
+elif cmd == 'prune':
+    # unreferenced objects: each run's snap/* ref is deleted after its lane fetched it, and lanes move on, so a
+    # snapshot's objects stay until gc. 10 minutes of grace keep a push or fetch in flight; a snap ref left by a run
+    # that never started (ssh failed after the push) goes after a day; a busy lane is left alone
+    repo = os.path.join(root, 'repo.git')
+    r = subprocess.run(['git', '-C', repo, 'for-each-ref', '--format=%(refname) %(committerdate:unix)',
+                        'refs/heads/snap/'], capture_output=True, text=True)
+    for line in r.stdout.split('\n'):
+        if line and time.time() - int(line.split()[1]) > 86400:
+            subprocess.run(['git', '-C', repo, 'update-ref', '-d', line.split()[0]])
+    before, skipped = gitsize(), []
+    os.makedirs(os.path.join(root, 'locks'), exist_ok=True)
+    for d in before:
+        p = os.path.join(root, d)
+        if d == 'repo.git':
+            subprocess.run(['git', '-C', p, 'gc', '-q', '--prune=10.minutes.ago'], check=True)
+            continue
+        lock = os.path.join(root, 'locks', d)                      # held while we gc: no run fetches meanwhile
+        try:
+            os.mkdir(lock)
+        except FileExistsError:
+            skipped.append(d); continue
+        try:
+            open(os.path.join(lock, 'pid'), 'w').write(str(os.getpid()))
+            # runs before --refmap= kept each fetched snapshot as a remote-tracking ref
+            r = subprocess.run(['git', '-C', p, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/snap/'],
+                               capture_output=True, text=True)
+            for ref in r.stdout.split():
+                subprocess.run(['git', '-C', p, 'update-ref', '-d', ref])
+            subprocess.run(['git', '-C', p, 'reflog', 'expire', '--expire=now', '--all'], check=True)
+            subprocess.run(['git', '-C', p, 'gc', '-q', '--prune=now'], check=True)
+        finally:
+            shutil.rmtree(lock, ignore_errors=True)
+    out('OK', {'before': before, 'after': gitsize(), 'busy': skipped})
 elif cmd == 'run':
     lane, lock = take_lane(a['lanes'])
     if not lane:
         out('BUSY', {}); sys.exit(75)
+    wlog = Log('run')
+    wlog('lane %d, %s %s %s, ppid %d' % (lane, a['game'], a['script'], ' '.join(a['args']), os.getppid()))
+    log_signals(wlog)
     threading.Thread(target=watch, daemon=True).start()
     try:
         d = os.path.join(root, 'lane-%d' % lane)
         repo = os.path.join(root, 'repo.git')
         if not os.path.isdir(os.path.join(d, '.git')):
             subprocess.run(['git', 'clone', '-q', '--no-checkout', repo, d], check=True)
-        git(d, 'fetch', '-q', 'origin', a['ref'])
+        git(d, 'fetch', '-q', '--refmap=', 'origin', a['ref'])     # no refs/remotes/origin/snap/* kept here
         subprocess.run(['git', '-C', repo, 'update-ref', '-d', a['ref']])
         git(d, 'reset', '-q', '--hard', a['sha'])
         git(d, 'clean', '-fdq')                                    # ignored work/ stays: the lane's own Stage A
@@ -229,24 +320,55 @@ elif cmd == 'run':
         if a.get('caffeinate') and shutil.which('caffeinate'):
             argv = ['caffeinate', '-i'] + argv
         out('LANE', {'lane': lane})
+        wlog('build started')
         rc = supervise(argv, d, lane_env())
+        wlog('build ended, exit %s%s' % (rc, ', gone' if gone.is_set() else ''))
         if gone.is_set():
             sys.exit(rc or 1)
         if rc:
             out('EXIT', {'rc': rc}); sys.exit(rc)
         w = os.path.join(d, 'work', a['game'])
-        out('DONE', {'lane': lane, 'src': os.path.join(w, 'src'), 'files': manifest(os.path.join(w, 'src')),
+        files = manifest(os.path.join(w, 'src'))
+        wlog('DONE sent: %d files in %s' % (len(files), os.path.join(w, 'src')))
+        out('DONE', {'lane': lane, 'src': os.path.join(w, 'src'), 'files': files,
                      'stamp': json.load(open(os.path.join(w, 'buildstamp-a.json')))})
         while not (gone.is_set() or done.is_set()):                # the lane stays ours until copied back
             time.sleep(0.5)
+    except BaseException as e:
+        wlog('error %s: %s' % (type(e).__name__, e))
+        raise
     finally:
         shutil.rmtree(lock, ignore_errors=True)
+        wlog('lane %d freed' % lane)
 elif cmd == 'send':
-    names = sys.stdin.read().split('\n')
-    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as t:
-        for n in names:
-            if n:
-                t.add(os.path.join(a['src'], n), arcname=n, recursive=False)
+    slog = Log('send')
+    sys.stderr.write('@@SENDLOG %s\n' % slog.path); sys.stderr.flush()
+    slog('src %s, ppid %d' % (a['src'], os.getppid()))
+    log_signals(slog)
+    names = []
+    for line in iter(sys.stdin.readline, ''):                      # the names, then a blank line
+        if line in ('\n', ''):
+            break
+        names.append(line.rstrip('\n'))
+    slog('%d names read' % len(names))
+    sent = 0
+    try:
+        with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as t:
+            for n in names:
+                p = os.path.join(a['src'], n)
+                slog('add %s %d' % (n, os.path.getsize(p)) if os.path.exists(p) else 'add %s MISSING' % n)
+                t.add(p, arcname=n, recursive=False)
+                sent += 1
+        sys.stdout.buffer.flush()
+        slog('end: %d of %d sent' % (sent, len(names)))
+        # stay until the local side has read the whole tar and closes stdin: Windows OpenSSH's ssh.exe (8.1p1) drops
+        # the last KBs of output when the host closes the channel while its reader is behind (2026-12-20: 3 of 8
+        # sends to a reader writing each file lost 18-25 KB; host log complete, ssh exit 0)
+        sys.stdin.read()
+        slog('local side closed')
+    except BaseException as e:
+        slog('error after %d of %d: %s: %s' % (sent, len(names), type(e).__name__, e))
+        raise
 elif cmd == 'sleeptest':
     threading.Thread(target=watch, daemon=True).start()
     sys.exit(supervise(['sleep', str(a.get('secs', 600))], root, dict(os.environ)))
@@ -265,6 +387,9 @@ def load_hosts(path=HOSTS):
             raise SystemExit(f'{path}: host {name} lacks {", ".join(missing)}')
         if not (isinstance(h['lanes'], int) and h['lanes'] > 0 and isinstance(h['jobs'], int) and h['jobs'] > 0):
             raise SystemExit(f'{path}: host {name}: lanes and jobs must be positive integers')
+        games = h.get('games', list(GAMES))         # optional: the games the build pool sends it (default both)
+        if not (isinstance(games, list) and games and set(games) <= set(GAMES)):
+            raise SystemExit(f'{path}: host {name}: games must be a non-empty list of {", ".join(GAMES)}')
     return hosts
 
 
@@ -305,19 +430,62 @@ def _git(*args, env=None):
     return r.stdout.strip()
 
 
-def snapshot():
-    """A commit of this checkout as it is on disk (uncommitted and untracked files included, .gitignore applies),
-    made in a scratch index so the real one is untouched: HEAD itself when nothing differs."""
+def _mb(n):
+    return f'{n / 2**30:.1f} GB' if n >= 2**30 else f'{n / 2**20:.1f} MB'
+
+
+def untracked_split(top, entries, files, file_max=UNTRACKED_FILE_MAX, dir_max=UNTRACKED_DIR_MAX):
+    """(kept, skipped) untracked paths. entries: `git ls-files -o --directory` (a wholly untracked folder as one
+    'dir/' entry), files: the same without --directory (every file). A file over file_max, or a whole untracked
+    folder adding over dir_max (a copied work/ tree, a test install: build output, never a build input), is
+    skipped; skipped = [(path, bytes, files)]."""
+    size = lambda r: os.path.getsize(os.path.join(top, *r.split('/')))
+    kept, skipped = [], []
+    for e in entries:
+        if e.endswith('/'):
+            inside = {f: size(f) for f in files if f.startswith(e)}
+            small = [f for f, n in inside.items() if n <= file_max]
+            if sum(inside[f] for f in small) > dir_max:
+                skipped.append((e, sum(inside.values()), len(inside)))
+                continue
+            skipped += [(f, n, 1) for f, n in inside.items() if n > file_max]
+            kept += small
+        elif size(e) > file_max:
+            skipped.append((e, size(e), 1))
+        else:
+            kept.append(e)
+    return kept, skipped
+
+
+def snapshot(note=print):
+    """A commit of this checkout as it is on disk (tracked files as they are, untracked files .gitignore misses
+    unless untracked_split skips them: remote-snapshot-untracked-size, 2026-12-19, a stray 1.7 GB copy of Stage A
+    took the push from 11 s to 153 s), made in a scratch index so the real one is untouched: HEAD itself when
+    nothing differs."""
     real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index')
+    ls = lambda *x: [p for p in _git('ls-files', '-z', '--others', '--exclude-standard', *x).split('\0') if p]
+    kept, skipped = untracked_split(paths.CHECKOUT, ls('--directory', '--no-empty-directory'), ls())
+    for p, n, k in skipped:
+        d = p.endswith('/')
+        note(f'remote_build: snapshot skips untracked {p} ({_mb(n)}' + (f' in {k} files' if d else '') +
+             f'): over the {_mb(UNTRACKED_DIR_MAX if d else UNTRACKED_FILE_MAX)} an untracked '
+             + ('folder' if d else 'file') + ' may add; commit it, ignore it or remove it')
     fd, idx = tempfile.mkstemp(prefix='dsremote-', suffix='.idx')
     os.close(fd)
+    lst = idx + '.list'
     try:
         shutil.copyfile(real, idx)
         env = dict(os.environ, GIT_INDEX_FILE=idx)
-        _git('add', '-A', env=env)
+        _git('add', '-u', env=env)                                 # tracked: modified and deleted files always go
+        if kept:
+            with open(lst, 'wb') as f:
+                f.write(b'\0'.join(p.encode() for p in kept))
+            _git('add', '--pathspec-from-file=' + lst, '--pathspec-file-nul', env=env)
         tree = _git('write-tree', env=env)
     finally:
         os.remove(idx)
+        if os.path.exists(lst):
+            os.remove(lst)
     if tree == _git('rev-parse', 'HEAD^{tree}'):
         return _git('rev-parse', 'HEAD')
     return _git('commit-tree', tree, '-p', 'HEAD', '-m', 'remote_build.py snapshot')
@@ -373,6 +541,7 @@ def setup(name):
     push(name, h, _git('rev-parse', 'HEAD'), 'refs/heads/main')
     call(name, h, 'lanes')
     print(f'{name}: {h["lanes"]} lanes at this checkout\'s HEAD ({_git("rev-parse", "--short", "HEAD")})')
+    prune(name, h)
     pk = local_packages(h.get('skip_packages', ()))
     got = call(name, h, 'venv', {'packages': pk})
     print(f'{name}: venv {", ".join(pk)}' + (f' (installed {", ".join(got["installed"])})' if got['installed'] else ''))
@@ -399,6 +568,16 @@ def setup(name):
     return 1 if problems else 0
 
 
+def prune(name, h=None):
+    """gc the host's repo.git and free lanes' clones (REMOTE 'prune'); prints what it freed."""
+    r = call(name, h or host(name), 'prune')
+    b, a = sum(r['before'].values()), sum(r['after'].values())
+    print(f'{name}: git objects {_mb(b)} -> {_mb(a)}, freed {_mb(b - a)} ('
+          + ', '.join(f'{d} {_mb(n)} -> {_mb(r["after"].get(d, 0))}' for d, n in r['before'].items()) + ')'
+          + (f'; busy, left alone: {", ".join(r["busy"])}' if r['busy'] else ''))
+    return 0
+
+
 def status(names):
     hosts = load_hosts()
     rc = 0
@@ -411,16 +590,39 @@ def status(names):
             rc = 255
             continue
         lanes = ', '.join(f'{l["lane"]}: {"busy" if l["busy"] else "free"} at {l["head"]}' for l in s['lanes'])
+        g = sum(s.get('git', {}).values())
         print(f'{name}: {s["free_gb"]} GB free, venv {"ok" if s["venv"] else "missing"}, '
-              f'extract {"ok" if s["extract"] else "missing"}; lanes {lanes}')
+              f'extract {"ok" if s["extract"] else "missing"}, git objects {_mb(g)}; lanes {lanes}')
+        if g > PRUNE_OVER_GB * 2**30:
+            prune(name, h)
     return rc
 
 
-def apply(lay, info, fetch, note=print):
+class Counted:
+    """A read-only stream wrapper that counts bytes and notes when the first and last bytes came and when it hit EOF
+    (remote-copy-back-truncated: how far a cut copy-back got)."""
+    def __init__(self, f):
+        self.f, self.n, self.first, self.last, self.eof = f, 0, None, None, None
+
+    def read(self, size=-1):
+        b = self.f.read(size)
+        now = time.time()
+        if b:
+            self.n += len(b)
+            self.first = self.first or now
+            self.last = now
+        elif self.eof is None:
+            self.eof = now
+        return b
+
+
+def apply(lay, info, fetch, note=print, stats=None):
     """Put the host's Stage A output in place of lay.src: a hard-linked copy of the local src, files the host lacks
     removed, the differing ones from fetch(rels) (a tar stream), each os.replace'd in; then swapped in under WORK's
-    Stage A lock with the host's stamp. Returns the number of files fetched."""
+    Stage A lock with the host's stamp. Returns the number of files fetched. stats (a dict) gets need, got, last (the
+    last member started) as it goes."""
     import buildstamp, partialstage, diskspace
+    stats = {} if stats is None else stats
     want = info['files']
     base = lay.src if os.path.isdir(lay.src) else lay.src + '.base'      # no src: main's copy (base_from_main)
     have = manifest(base) if os.path.isdir(base) else {}
@@ -433,9 +635,11 @@ def apply(lay, info, fetch, note=print):
     for r in set(have) - set(want):
         os.remove(os.path.join(new, *r.split('/')))
     got = 0
+    stats.update(need=len(need), got=0, last=None)
     if need:
         with tarfile.open(fileobj=fetch(need), mode='r|') as t:
             for m in t:
+                stats['last'] = f'{m.name} ({m.size} bytes)'
                 if not m.isfile() or m.name not in want:
                     continue
                 p = os.path.join(new, *m.name.split('/'))
@@ -446,6 +650,7 @@ def apply(lay, info, fetch, note=print):
                     raise SystemExit(f'remote_build: {m.name} arrived damaged')
                 os.replace(p + '.part', p)                  # a new file: a hard link shared with a keep stays as it was
                 got += 1
+                stats['got'] = got
     if got != len(need):
         raise SystemExit(f'remote_build: {len(need) - got} of {len(need)} files did not arrive')
     for d, dirs, fs in os.walk(new, topdown=False):         # folders the host's src no longer has
@@ -458,7 +663,7 @@ def apply(lay, info, fetch, note=print):
         buildstamp._write(lay.stamp_a, stamp)
     if base != lay.src:
         shutil.rmtree(base, ignore_errors=True)
-    note(f'remote_build: {lay.name} Stage A from {info.get("host")} lane {info.get("lane")} in {lay.src}: '
+    note(f'remote_build: {lay.name} Stage A from {info.get("host")} (host lane {info.get("lane")}) in {lay.src}: '
          f'{got} of {len(want)} files copied, {len(set(have) - set(want))} removed')
     return got
 
@@ -499,6 +704,26 @@ def _stage_a_lock():
 
 
 _PLAN = object()
+
+
+COPYBACK_LOG = os.path.join(paths.MAIN, 'work', 'remote-slots', 'copyback.log')
+
+
+def copyback_report(name, info, st, stream, cb, q, err, states):
+    """One line on how a copy-back went (every one, ok or not, to COPYBACK_LOG; returned for a failure's message):
+    files and bytes that arrived, the last member, seconds from the host's DONE to the names sent, the first and last
+    byte and EOF, both ssh processes' state, the send's exit code and stderr (its @@SENDLOG names the host's log)."""
+    import buildslots
+    rel = lambda t: f'{t - cb["done"]:.1f}' if t else '-'
+    text = b''.join(err).decode('utf-8', 'replace')
+    hostlog = next((l.split(' ', 1)[1] for l in text.splitlines() if l.startswith('@@SENDLOG ')), '-')
+    rest = ' | '.join(l for l in text.splitlines() if l.strip() and not l.startswith('@@SENDLOG '))[-600:]
+    line = (f'{name} lane {info.get("lane")}: {st.get("got", 0)} of {st.get("need", "?")} files, {stream.n} bytes, '
+            f'last {st.get("last")}; s after DONE: names {rel(cb.get("names"))}, first byte {rel(stream.first)}, '
+            f'last byte {rel(stream.last)}, EOF {rel(stream.eof)}, failure {rel(cb.get("fail"))}; {states}; '
+            f'send exit {q.returncode}, stderr {rest or "-"}; host log {hostlog}')
+    buildslots.append(COPYBACK_LOG, f'{time.strftime("%Y-%m-%dT%H:%M:%S")}\t{os.getpid()}\t{line}\n')
+    return line
 
 
 def run(name, game, rest, regions=_PLAN, times=None):
@@ -551,18 +776,48 @@ def run(name, game, rest, regions=_PLAN, times=None):
                 return p.wait() or 255
             t2 = time.time()
             times['remote'] = t2 - t1
-            q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE)
+            err = []                               # q's stderr, drained so a chatty host cannot block it
+            drain = threading.Thread(target=lambda: err.extend(q.stderr), daemon=True)
+            drain.start()
+            st, cb = {}, {'done': t2}
+            stream = Counted(q.stdout)
 
             def fetch(rels):
-                q.stdin.write('\n'.join(rels).encode() + b'\n'); q.stdin.close()
-                return q.stdout
+                # names, a blank line; stdin stays open until the whole tar is read (send waits for its EOF), so
+                # the host never closes the channel first: see send in REMOTE
+                cb['names'] = time.time()
+                q.stdin.write('\n'.join(rels).encode() + b'\n\n'); q.stdin.flush()
+                return stream
+
+            def hang_up():
+                try:
+                    q.stdin.close()
+                except OSError:
+                    pass
             try:
-                apply(lay, info, fetch)
-            finally:
+                apply(lay, info, fetch, stats=st)
+                hang_up()
+                q.stdout.read()                    # what is left (all of an empty tar when nothing was fetched)
+            except BaseException as e:
+                cb['fail'] = time.time()
+                states = f'send ssh {q.poll()}, run ssh {p.poll()} at the failure'   # None = still running
+                hang_up()
                 try:
                     q.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     q.kill(); q.wait()
+                drain.join(5)
+                raise SystemExit(f'{type(e).__name__}: {e}; ' + copyback_report(name, info, st, stream, cb, q, err,
+                                                                                 states)) from e
+            else:
+                try:
+                    q.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    q.kill(); q.wait()
+                drain.join(5)
+                copyback_report(name, info, st, stream, cb, q, err, 'ok')
             times['copy-back'] = time.time() - t2
             p.stdin.write(b'D'); p.stdin.flush()
         finally:
@@ -601,6 +856,18 @@ def selftest():
         if (words[:3] != ['/p y', '-c', BOOT] or base64.b64decode(words[3]).decode() != REMOTE
                 or json.loads(words[5])['env'] != {'A': '~/a b'}):
             bad.append('remote command line')
+        # snapshot: a small file goes, a big one stays out; a folder of many small files over dir_max stays out
+        # whole; a small folder goes, minus its one big file
+        u = os.path.join(tmp, 'u')
+        for r, n in (('a.txt', 10), ('big.bin', 300), ('copy/1', 60), ('copy/2', 60), ('new/x.py', 10),
+                     ('new/huge', 300)):
+            os.makedirs(os.path.dirname(os.path.join(u, r)), exist_ok=True)
+            open(os.path.join(u, r), 'wb').write(b'x' * n)
+        kept, skipped = untracked_split(u, ['a.txt', 'big.bin', 'copy/', 'new/'],
+                                        ['a.txt', 'big.bin', 'copy/1', 'copy/2', 'new/x.py', 'new/huge'],
+                                        file_max=100, dir_max=100)
+        if kept != ['a.txt', 'new/x.py'] or skipped != [('big.bin', 300, 1), ('copy/', 120, 2), ('new/huge', 300, 1)]:
+            bad.append(f'untracked split {kept} {skipped}')
         # copy-back: a changed, a removed, a new and an unchanged file; a kept full Stage A sharing hard links with
         # the old src must keep its content
         import diskspace, partialstage, buildstamp
@@ -698,6 +965,8 @@ def main(argv):
         return setup(argv[1])
     if argv[0] == 'status':
         return status(argv[1:])
+    if argv[0] == 'prune' and len(argv) == 2:
+        return prune(argv[1])
     if argv[0] == 'run' and len(argv) >= 3:
         return run(argv[1], argv[2], argv[3:])
     print(__doc__)

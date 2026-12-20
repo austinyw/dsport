@@ -335,12 +335,13 @@ def missile_bam(objex, oid: int, pal) -> bytes:
 
 
 def is_creature_sprite(bmp_chunk: bytes, scmd_id: int) -> bool:
-    return scmd_id == 2 and dsimg.frame_count(bmp_chunk) >= 15
+    # The rampager (BMP 2426) uses its own walk and melee sequences.
+    return scmd_id in (2, 175) and dsimg.frame_count(bmp_chunk) >= 15
 
 
 def creature_scmd(objex, oid: int, ds2: bool):
     """The SCMD id a creature object animates with (creature_bam), or None (a static or effect object).
-    DS1: SCMD 2 on a 15+ frame BMP. DS2: OJFF +14 is 0 on every record and SCMD n belongs to BMP n
+    DS1: SCMD 2 or 175 on a 15+ frame BMP. DS2: OJFF +14 is 0 on every record and SCMD n belongs to BMP n
     (ds2-party-figures); a creature has a walk (action 1) slot in all four facings (131 BMPs; the rest are
     effects and props with 0-2 walking facings, ds2-creature-animation)."""
     import scmd

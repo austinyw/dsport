@@ -70,7 +70,7 @@
     {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 30000},
     {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 30000},
     {
-      "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\nstuck = [i + 1 for i in range(4) if XY[i][1] < 500]\nassert not stuck, 'Player%s did not walk from the start slots (y <= 390) towards y 600: %s' % (stuck, XY)",
+      "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\nstuck = [i + 1 for i in range(4) if XY[i][1] < 500]\nassert not stuck, 'Player%s did not walk from the start slots (y <= 402) towards y 600: %s' % (stuck, XY)",
       "time": 300,
       "label": "every member walks when ordered (Players 1-3 had stood on blocked cells)"
     },

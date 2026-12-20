@@ -860,7 +860,10 @@ def Aim(cur, now):
 	S.setdefault("aims", []).append(used)   # a py step can assert the path each click took (harness_aim_view)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
-		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+		# A short step time can expire during the driver's hover. Moving the view then
+		# changes the object under the mouse before GameControl handles mouse-up.
+		with open(os.path.join(DIR, "events.jsonl"), encoding="utf-8") as f:
+			S["recenter"] = (sum(1 for _ in f), now + 15)
 
 
 def ViewAt(cur, now):
@@ -1604,7 +1607,12 @@ def _Tick():
 			del S["page_wait"]
 		return
 
-	if S.get("recenter") and now >= S["recenter"]:
+	if S.get("recenter"):
+		need, deadline = S["recenter"]
+		if _DriverAck() < need:
+			if now < deadline:
+				return
+			Emit("fail", step=S["step"], msg="click: driver did not acknowledge mouse-up")
 		del S["recenter"]
 		from GUIDefines import SF_CENTERONACTOR, OP_OR
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
