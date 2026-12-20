@@ -1635,7 +1635,7 @@ def prove(arg, argv):
         if receipt.build_id(game, os.path.join(paths.MAIN, 'build')) != main_build:
             print(f'prove: main\'s {game} game was rebuilt during the run (no entry written): run it again')
             return 2
-    head, _ = half('this build', None, [])
+    head, _ = half('this build', None, ['--clean'])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
                                text=True).stdout.strip()
     if base.startswith('ERROR') or head.startswith('ERROR'):
@@ -1671,7 +1671,8 @@ def check_build(argv):
     A partial Stage A (partialstage.py) runs, but never for --gate: a receipt is for the full build."""
     import buildstamp
     gate = '--gate' in argv
-    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate)
+    clean = any(a in argv for a in ('--gate', '--clean', '--all'))   # receipts, prove entries (prove), baselines
+    s = buildstamp.stale(ignore_gui=True, lay=LAY, full=gate, clean=clean)
     tool = 'build_game.py' if LAY is paths.DS1 else f'build_{LAY.name}.py'
     part = buildstamp.partial_regions(LAY)
     if gate and part is not None:
