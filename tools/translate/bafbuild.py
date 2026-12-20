@@ -610,6 +610,8 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        if self.pc == 'PD2RG33':
+            env0['_camp_init'] = True
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -665,6 +667,11 @@ class InitBuilder:
         been changed by another run of the same chunk meanwhile."""
         if self.side_ret is not None:
             raise _SideAbort
+        if self.pc == 'PD2RG33' and C.simplify(path) == ('const', False):
+            # a never-true path gets no block (finish), so no resume point either: D2RG33's MAS 51 took GPL 183's
+            # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
+            # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
+            return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
