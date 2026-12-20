@@ -53,60 +53,36 @@ def flipped(f: Frame) -> Frame:
     return Frame(f.w, f.h, f.kind, bytearray(b''.join(bytes(r) for r in reversed(rows))))
 
 
-# Orientation (image-orientation-by-encoding, 2026-12-08): it follows the frame's encoding, not the game.
-# `_rle` writes rows bottom-up, which is right only for map TILE chunks and some DS1 WALL frames (wall_upright); every other RLE frame
-# (BMP, CBMP, ICON, PORT, CMAT in all three games) comes out upside down and must be flipped. PLNR and PLAN
-# frames (most of DS2's and DSO's art) are stored top-down and come out upright as decoded. Checked on
-# unflipped sheets: DS2 RESOURCE BMP 11000-11174 (every RLE one upside down, every PLNR/PLAN one upright),
-# DSO OBJEX BMP (PLNR throne/lamps upright, RLE figures upside down), DS1 everything RLE.
-BOTTOM_UP_TAGS = frozenset({'TILE', 'WALL'})
-
-
-def _opaque(f: Frame, row: int) -> int:
-    return sum(1 for v in f.px[row*f.w:(row+1)*f.w] if v)
-
-
-def wall_upright(f: Frame) -> Frame:
-    """A DS1 WALL frame the right way up. WALL chunks mix both row orders (ds1-canyon-edges-upside-down,
-    2026-12-11): most (529 of 664, e.g. D1RG02's canyon rims, whose stream starts with a 1-pixel tip) are
-    stored top-down, some (D1RG03's brick wall 17, which only joins the tile bricks beside it as decoded)
-    bottom-up, and no header or GMAP bit tells them apart. A wall stands on its cell's bottom edge, so its
-    foot row is at least as wide as its top: flip when the decoded bottom row is narrower than the top row."""
-    if isinstance(f, Exception) or f.kind != 'RLE' or _opaque(f, f.h - 1) >= _opaque(f, 0):
-        return f
-    return flipped(f)
+# Orientation (ds-rle-rows-top-down, 2026-12-20): every encoding decodes upright. An RLE row carries its
+# row number and row 0 is the top row in every chunk type (TILE, WALL, BMP, CBMP, ICON, PORT, CMAT), as
+# DSUN.EXE's region draw (0x22FD2) uses it; PLNR and PLAN are stored top-down. Proven on DOSBox captures:
+# DS1 regions 2A/0B/0A/07 match a fresh render 94-99.8% (43% when `_rle` wrote rows bottom-up and TILE and
+# some WALL frames were left that way), and DS2 region 0x32 matches outside the UI.
+# `upright`, `decode_upright` and `decode_object` are kept as names for the converters that call them.
 
 
 def upright(f: Frame, tag: str = 'BMP ') -> Frame:
-    """f the right way up: an RLE frame flipped unless `tag` is a bottom-up type (TILE; WALL by wall_upright)."""
-    if isinstance(f, Exception) or f.kind != 'RLE':
-        return f
-    if tag.strip() == 'WALL':
-        return wall_upright(f)
-    if tag.strip() in BOTTOM_UP_TAGS:
-        return f
-    return flipped(f)
+    """f as decoded: every frame decodes the right way up (the `tag` argument is kept for callers)."""
+    return f
 
 
 def decode_upright(chunk: bytes, idx: int = 0, tag: str = 'BMP ') -> Frame:
-    """Frame idx of a chunk of type `tag`, the right way up (see BOTTOM_UP_TAGS)."""
-    return upright(decode(chunk, idx), tag)
+    """Frame idx of a chunk, the right way up (the same as `decode`)."""
+    return decode(chunk, idx)
 
 
 def decode_all_upright(chunk: bytes, tag: str = 'BMP '):
-    return [upright(f, tag) for f in decode_all(chunk)]
+    return decode_all(chunk)
 
 
 def decode_object(chunk: bytes, idx: int = 0) -> Frame:
     """A frame of an object BMP/CBMP (scenery, NPCs, creatures, doors, items' ground sprites, effects),
-    upright: DS1's RLE frames flipped, DS2/DSO's PLNR/PLAN frames as decoded (sprite-orientation-audit,
-    2026-12-02, found the RLE flip on DS1, where every object is RLE; it was applied to every encoding
-    until image-orientation-by-encoding)."""
-    return decode_upright(chunk, idx)
+    upright (the same as `decode`)."""
+    return decode(chunk, idx)
 
 
 def decode_all_objects(chunk: bytes):
-    return decode_all_upright(chunk)
+    return decode_all(chunk)
 
 
 def decode_all(chunk: bytes):
@@ -128,7 +104,7 @@ def _rle(b, p, w, h):
             break
         if row >= h:
             raise ValueError('rle row out of range')
-        base = (h - row - 1) * w   # bottom-up: right for TILE/WALL only, see upright()
+        base = row * w             # row 0 is the top row (see the orientation note above)
         rows += 1
         while True:
             x = b[p]; flags = b[p+1]; clen = b[p+3]; p += 4
