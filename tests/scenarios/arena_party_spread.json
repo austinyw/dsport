@@ -1,0 +1,579 @@
+{
+ "name": "arena_party_spread",
+ "about": "Task arena-party-overlap: is the Quick Party's overlap with Celgor after the portcullis a lasting movement or selection loss, or only bunching? Quick Party through the portcullis and the first wave as quick_party_gate, S002266D ended. The arena's next stage opens S002A777 ('The crowd is awed...', GN003 3 -> 4) a few seconds later; while it is open every order and selection is frozen (an earlier probe read that as lost selection), so it is answered 'No' to the yell, the announcer's go-back-to-the-pens timers (GB01T5..240) are held, the second wave is killed and the party healed (in the fight members went Helpless at 1 HP and could not move). Then: MoveToPoint to four separate spots 200 ms apart, each member's position read by SaveObjectLocation (DSPP1-4, which runs only once its walk ends, so (0, 0) = still walking); each portrait press and each real click on each sprite selects only that member; a real formation click (all selected, floor click) leaves every member 12+ px from the others (formation slots are about 20 px apart); the harness's own move step (every member MoveToPoint one shared point) bunches them, sometimes two on one exact point (0 px), yet all arrive and each portrait still selects one member; one formation click from that stack separates them again. So the overlap the parent saw comes from the scenario's shared destination and lasts only until the next real order. Shots: spread, formation, shared, unstacked.",
+ "covers_existing": "No port fix: guards individual movement, portrait and sprite selection and formation spacing in the arena after the first wave, which already work on main; the overlap was the harness's shared destination, not the game.",
+ "baf": {
+  "PPEN": "tests/baf/penprobe.baf"
+ },
+ "start": {
+  "area": "D1RG2A"
+ },
+ "timeout": 180,
+ "menu_steps": [
+  {
+   "py": "import Start, DSCharGen\nStart.ShowParties()\nStart.OpenCustomParty()\nDSCharGen.QuickPartyPressed()",
+   "time": 400
+  },
+  {
+   "py": "import DSCharGen\nDSCharGen.PartyBeginPressed()",
+   "time": 400
+  }
+ ],
+ "steps": [
+  {
+   "until": "Global(\"GF009\",\"GLOBAL\",1)",
+   "timeout": 10000
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "dialog": "S002E051"
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+   "timeout": 15000
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "dialog": "S002C980"
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "until": "OpenState(\"DR2059\",TRUE)",
+   "timeout": 15000
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "do": "ChangeAIScript(\"PPEN\",1)",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "until": "Global(\"DSPEN4\",\"GLOBAL\",1)",
+   "timeout": 5000
+  },
+  {
+   "move": [
+    1446,
+    1100
+   ],
+   "time": 4000
+  },
+  {
+   "move": [
+    1446,
+    1100
+   ],
+   "time": 6000
+  },
+  {
+   "until": "Global(\"GN003\",\"GLOBAL\",2)",
+   "timeout": 45000
+  },
+  {
+   "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+   "label": "the whole party walked through the gate: stage 1 closed it behind them"
+  },
+  {
+   "dialog": "S002DEFB"
+  },
+  {
+   "continue": true
+  },
+  {
+   "continue": true
+  },
+  {
+   "continue": true
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 8000
+  },
+  {
+   "expect": "Allegiance(\"DS296\",255)",
+   "label": "stage 2's dialog ran to its end: Celgor turned on the party"
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "dialog": "S002266D"
+  },
+  {
+   "continue": true
+  },
+  {
+   "until": "Global(\"GN003\",\"GLOBAL\",4)",
+   "timeout": 20000
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "dialog": "S002A777"
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 800
+  },
+  {
+   "continue": true
+  },
+  {
+   "say": "No"
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "do": "SetGlobalTimer(\"GB01T5\",\"GLOBAL\",3000)",
+   "who": 0,
+   "time": 100
+  },
+  {
+   "do": "SetGlobalTimer(\"GB01T30\",\"GLOBAL\",3000)",
+   "who": 0,
+   "time": 100
+  },
+  {
+   "do": "SetGlobalTimer(\"GB01T60\",\"GLOBAL\",3000)",
+   "who": 0,
+   "time": 100
+  },
+  {
+   "do": "SetGlobalTimer(\"GB01T120\",\"GLOBAL\",3000)",
+   "who": 0,
+   "time": 100
+  },
+  {
+   "do": "SetGlobalTimer(\"GB01T240\",\"GLOBAL\",3000)",
+   "who": 0,
+   "time": 100
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nfor pc in range(1, 5):\n  GemRB.SetPlayerStat(pc, IE_HITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS))",
+   "time": 1000
+  },
+  {
+   "expect": "!Exists(NearestEnemyOf(Player1))",
+   "label": "the second wave is gone"
+  },
+  {
+   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)",
+   "time": 100
+  },
+  {
+   "do": "ActionOverride(Player1,MoveToPoint([1300.1040]))",
+   "who": 0,
+   "time": 200
+  },
+  {
+   "do": "ActionOverride(Player2,MoveToPoint([1580.1040]))",
+   "who": 0,
+   "time": 200
+  },
+  {
+   "do": "ActionOverride(Player3,MoveToPoint([1340.1150]))",
+   "who": 0,
+   "time": 200
+  },
+  {
+   "do": "ActionOverride(Player4,MoveToPoint([1550.1150]))",
+   "who": 0,
+   "time": 200
+  },
+  {
+   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
+   "time": 200
+  },
+  {
+   "py": "import GemRB\nwant = {1: (1300, 1040), 2: (1580, 1040), 3: (1340, 1150), 4: (1550, 1150)}\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nbad = {pc: at[pc] for pc, (x, y) in want.items() if abs(at[pc][0] - x) > 40 or abs(at[pc][1] - y) > 40}\nassert not bad, 'not at their own spots (pc: saved position; (0, 0) = still walking): %s' % bad\nprint('own spots', at)",
+   "retry": 20000,
+   "time": 200,
+   "label": "each member walks to its own spot (a lasting stop times out here and names who)"
+  },
+  {
+   "shot": "spread"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    0
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [1], 'portrait 1 selects %s' % sel",
+   "time": 100,
+   "label": "Player1's portrait selects only Player1"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    1
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [2], 'portrait 2 selects %s' % sel",
+   "time": 100,
+   "label": "Player2's portrait selects only Player2"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    2
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [3], 'portrait 3 selects %s' % sel",
+   "time": 100,
+   "label": "Player3's portrait selects only Player3"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    3
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [4], 'portrait 4 selects %s' % sel",
+   "time": 100,
+   "label": "Player4's portrait selects only Player4"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 0, 1)",
+   "time": 100
+  },
+  {
+   "click": [
+    1300,
+    1036
+   ],
+   "time": 500
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [1], 'a click on Player1 at its spot selects %s' % sel",
+   "time": 100,
+   "label": "a click on Player1's sprite selects only Player1"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 0, 1)",
+   "time": 100
+  },
+  {
+   "click": [
+    1580,
+    1036
+   ],
+   "time": 500
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [2], 'a click on Player2 at its spot selects %s' % sel",
+   "time": 100,
+   "label": "a click on Player2's sprite selects only Player2"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 0, 1)",
+   "time": 100
+  },
+  {
+   "click": [
+    1340,
+    1146
+   ],
+   "time": 500
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [3], 'a click on Player3 at its spot selects %s' % sel",
+   "time": 100,
+   "label": "a click on Player3's sprite selects only Player3"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 0, 1)",
+   "time": 100
+  },
+  {
+   "click": [
+    1550,
+    1146
+   ],
+   "time": 500
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [4], 'a click on Player4 at its spot selects %s' % sel",
+   "time": 100,
+   "label": "a click on Player4's sprite selects only Player4"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 1, 1)",
+   "time": 200
+  },
+  {
+   "click": [
+    1446,
+    1240
+   ],
+   "time": 6000
+  },
+  {
+   "shot": "formation"
+  },
+  {
+   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
+   "time": 200
+  },
+  {
+   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a formation click spreads the party: each member stops near the click, 12 px or more from the others', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 20000,
+   "time": 200,
+   "label": "a formation click spreads the party: each member stops near the click, 12 px or more from the others"
+  },
+  {
+   "move": [
+    1446,
+    1100
+   ],
+   "time": 6000
+  },
+  {
+   "shot": "shared"
+  },
+  {
+   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
+   "time": 200
+  },
+  {
+   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a shared-point move (harness move step) bunches the party, members may stack on one point, but every member arrives', at, 'closest pair', d)\nassert d[0] >= 0, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1100) > 120}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 20000,
+   "time": 200,
+   "label": "a shared-point move (harness move step) bunches the party, members may stack on one point, but every member arrives"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    0
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [1], 'portrait 1 selects %s' % sel",
+   "time": 100,
+   "label": "bunched: Player1's portrait still selects only Player1"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    1
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [2], 'portrait 2 selects %s' % sel",
+   "time": 100,
+   "label": "bunched: Player2's portrait still selects only Player2"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    2
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [3], 'portrait 3 selects %s' % sel",
+   "time": 100,
+   "label": "bunched: Player3's portrait still selects only Player3"
+  },
+  {
+   "press": [
+    "PORTWIN",
+    3
+   ],
+   "time": 400
+  },
+  {
+   "py": "import GemRB\nsel = [i for i in range(1, 5) if GemRB.GameIsPCSelected(i)]\nassert sel == [4], 'portrait 4 selects %s' % sel",
+   "time": 100,
+   "label": "bunched: Player4's portrait still selects only Player4"
+  },
+  {
+   "py": "GemRB.GameSelectPC(0, 1, 1)",
+   "time": 200
+  },
+  {
+   "click": [
+    1446,
+    1240
+   ],
+   "time": 6000
+  },
+  {
+   "shot": "unstacked"
+  },
+  {
+   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
+   "time": 200
+  },
+  {
+   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('from the stack a formation click separates every member again, 12 px or more apart', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 20000,
+   "time": 200,
+   "label": "from the stack a formation click separates every member again, 12 px or more apart"
+  }
+ ]
+}
