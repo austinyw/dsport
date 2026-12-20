@@ -156,6 +156,7 @@ class DialogBuilder:
         self.run_memo = {}          # see run()
         self.todo = []
         self.roots = []             # (cond formula, state)
+        self.exits = []             # conds of the handler's paths that end without text (driver.dialog_source)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
         self.variants2 = {}         # same, for the second widening (immediate writes, see widen)
         # True while no widen() call could have changed its environment: then the build is the same at any
@@ -1655,6 +1656,7 @@ class DialogBuilder:
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
+        self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
         groups = {}
         for a in alts:
             if a.cond == ('const', False) or a.target == END:
