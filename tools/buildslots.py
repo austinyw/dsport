@@ -25,7 +25,8 @@ too (as "first"). One remote slot per host lane: a lock file REMOTE_DIR/<host>-<
 unreachable, short of disk or without its venv, or whose build failed where the local one then passed, is marked
 down (REMOTE_DIR/<host>.down) for DOWN_MIN and skipped. Events go to LOG as `remote-take` / `remote-release`
 (slot = host-lane, minutes = the build's), `remote-busy`, `remote-down` (slot = host, minutes = 0, the reason in
-REMOTE_DIR/<host>.down); a remote Stage A's timing goes to TIMES with stage `A@<host>`.
+REMOTE_DIR/<host>.down, and every reason in REMOTE_DIR/down.log); a remote Stage A's timing goes to TIMES with stage
+`A@<host>`, each copy-back's details to remote_build.COPYBACK_LOG.
 """
 import contextlib, ctypes, json, os, time
 from ctypes import wintypes
@@ -258,9 +259,13 @@ def remote_down(name, now=None):
 
 
 def mark_down(name, why, what=''):
+    """Skip host `name` for DOWN_MIN: REMOTE_DIR/<name>.down holds the latest reason, REMOTE_DIR/down.log keeps
+    every one (remote-copy-back-truncated: the .down file alone lost all but the last)."""
     os.makedirs(REMOTE_DIR, exist_ok=True)
+    rec = {'until': time.time() + DOWN_MIN * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
     with open(_down_file(name), 'w', encoding='utf-8') as f:
-        json.dump({'until': time.time() + DOWN_MIN * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}, f)
+        json.dump(rec, f)
+    append(os.path.join(REMOTE_DIR, 'down.log'), json.dumps(dict(rec, host=name, what=what, pid=os.getpid())) + '\n')
     print(f'remote slots: {name} marked down for {DOWN_MIN} min: {why}', flush=True)
     log(what or 'remote', 'remote-down', name, '0')
 
