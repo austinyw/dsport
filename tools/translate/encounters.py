@@ -219,9 +219,13 @@ def copy_blocks(ctx, oid, regions):
         mons = encounter_tables(ctx).get(rid, ((),))[0]
         if rid not in ctx.areas or not (oid in mons or (oid == ESCORT and set(mons) & set(ESCORTED))):
             continue
-        _, v = _gen_vars(rid)
         here = f'AreaCheck("{ctx.region_area(rid)}")'
+        left, v = _gen_vars(rid)
         out += f'\n// GPL 99 removes the encounter copies of region {rid} on leaving it (encounters.py)\n'
+        # the region still marked left (the area script's flip is queued, so on re-entry the copies run a pass
+        # before it lands): only old copies see this; going now keeps a copy from opening a dialog first,
+        # which freezes its script (ds1_encounter_cleanup failed so)
+        out += f'IF\n  {here}\n  Global("{left}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    DestroySelf()\nEND\n'
         for gen in (0, 1):
             out += (f'IF\n  {here}\n  Global("{STAMP}","LOCALS",0)\n  Global("{v}","GLOBAL",{gen})\nTHEN\n'
                     f'  RESPONSE #100\n    SetGlobal("{STAMP}","LOCALS",{gen + 1})\n    Continue()\nEND\n')
