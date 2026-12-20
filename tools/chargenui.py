@@ -154,7 +154,7 @@ def win_alloc():
     ]
     for i in range(ALLOC_ROWS):
         y = 88 + i * 44
-        # 204 wide: BTNHOR's plank (x 25-254 of its art) then holds "BLUNT WEAPONS" (task ds-menu-option-text-fit)
+        # 198 px usable after padding, including room for BLUNT WEAPONS.
         c.append(button(10 + i, 24, y, 204, 34))
         c.append(label(LBL + 10 + i, 234, y, 54, 34, ALIGN_CENTER))
         c.append(button(20 + i, 292, y + 5, 22, 23, 'BTNPLSMN', PLSMN_FRAMES, cycle=0))

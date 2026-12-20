@@ -1972,12 +1972,28 @@ LABEL_SWEEP = {"bad": [], "offcentre": [], "colour": [], "views": 0}
 WHOLE_FACE = ("WIN_START", "DSOPTS")
 
 
+def _ButtonFace():
+	"""Check all frames of the built game's BTNHOR against the layout assumption."""
+	import struct, DSTextFit
+	gui = os.path.abspath(os.path.join(_here, "..", ".."))
+	game = "ds2" if os.path.basename(gui).endswith("-ds2") else "ds1"
+	with open(os.path.join(gui, "..", game, "override", "btnhor.bam"), "rb") as art:
+		data = art.read()
+	assert data[:8] == b"BAM V1  "
+	count, offset = struct.unpack_from("<H2xI", data, 8)
+	widths = {struct.unpack_from("<H", data, offset + 12 * i)[0] for i in range(count)}
+	assert widths == {DSTextFit.BTNHOR_FACE[1]}, widths
+	return (0, widths.pop())
+
+
 def _LabelCheck(alias, where):
 	"""Every text button of these windows is BTNHOR, measured on its plank, but WHOLE_FACE's stones."""
 	import DSTextFit
 	win = GemRB.GetView(alias)
 	assert win, "no window %s (%s)" % (alias, where)
-	face = None if alias in WHOLE_FACE else DSTextFit.BTNHOR_FACE
+	if not LABEL_SWEEP["views"]:
+		LABEL_SWEEP["face"] = _ButtonFace()
+	face = None if alias in WHOLE_FACE else LABEL_SWEEP["face"]
 	for m in DSTextFit.Misfits(win, face=face):
 		LABEL_SWEEP["bad"].append((where,) + m)
 	for m in DSTextFit.Offcentre(win, face=face):

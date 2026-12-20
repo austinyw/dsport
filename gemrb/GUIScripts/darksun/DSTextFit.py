@@ -2,10 +2,9 @@
 #
 # GemRB's Button centres its text in the control and, for a one-line label, first trims 5 px off every
 # side (Button::DrawLabel, ExpandAllSides(-5)); a label wider than that wraps, and the second line falls
-# outside the 32 px box. And the box people see is not the control: BTNHOR (the demo's 279x50 button) has
-# a curl on each side of its plank, so a label centred on the control sits left of the plank's centre
-# (12 px on a 160 px button) and a long one runs onto the curls. SetLabel instead places the label on the
-# plank: it measures the text (GemRB's Python API cannot, so WIDTHS holds DSFONT's glyph advances:
+# outside the box. The trimmed BTNHOR face starts at zero and clips at the control width. SetLabel
+# centres text on that visible face. It measures the text (GemRB Python cannot, so WIDTHS holds
+# DSFONT glyph advances from
 # tools/fonts.py, FONT 100 at SCALE 2, identical in DS1 and DS2, glyphs drawn with no extra spacing) and
 # left-aligns it at an anchor offset that centres it (Button::DrawLabel's IE_GUI_BUTTON_ANCHOR branch:
 # the label rect starts Anchor.x into the control, no 5 px trim). Selection is gold text, not the "> "
@@ -23,9 +22,8 @@ WIDTHS = (b'\x00' + b'\x01' * 31
 	+ b'\x0c\x0c\x0a\x0a\x0a\x0a\x0c\x0c\x0c\x0c\x0c\x0c\x0e\x0c\x0c\x0c')  # p-z { | } ~ DEL
 WIDE = 12          # characters past 127 (CP437 accents; the games' own text is 7-bit)
 MARGIN = 5         # Button::DrawLabel trims this off each side of a one-line centred label
-# x range of BTNHOR's plank in its art (opaque full height from x 25; the right curl starts at 254). A
-# control narrower than 254 crops the plank at its right edge
-BTNHOR_FACE = (25, 254)
+# tools/ui_art.py trims the curls before the game loads BTNHOR.
+BTNHOR_FACE = (0, 231)
 PAD = 3            # clear space kept between a label and the plank's ends
 
 GOLD = {'r': 255, 'g': 204, 'b': 0, 'a': 255}    # DSPortraitColumn.GOLD, DSJournal's open tab
