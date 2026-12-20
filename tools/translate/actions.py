@@ -431,6 +431,14 @@ def _create_at(cre, x, y, env, chunk, ctx):
         ox, oy = cell_offset(ctx, dx, dy)
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
+    if not isinstance(tx, int):
+        rb = C.rand_bounds(x, env, chunk)
+        if rb:
+            tx = (rb[0] + rb[1]) // 2
+    if not isinstance(ty, int):
+        rb = C.rand_bounds(y, env, chunk)
+        if rb:
+            ty = (rb[0] + rb[1]) // 2
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
         return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
