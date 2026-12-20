@@ -1715,6 +1715,14 @@ def selftest():
         expect(f'a branch adding {name} merges on its worktree receipt', ruled, True, rc_ruled, main=sbase)
         expect(f'a later edit under {name} makes that receipt stale', _commit(ruled, {path: 'x = 2\n'}, cwd),
                False, rc_ruled, has='stale', main=sbase)
+    # receipt-tools-non-build-scope: non-build tools/blender/*.py scripts are out of scope while RUN_TOOLS and build
+    # modules stay in scope.
+    bl_ok = (not in_scope('tools/blender/render_sprites.py', modules)
+             and in_scope('tools/harness.py', modules)
+             and in_scope(translator, modules))
+    print(('ok   ' if bl_ok else 'FAIL ') + 'tools/blender/*.py is out of scope while RUN_TOOLS and build modules stay in scope')
+    if not bl_ok:
+        fails.append('receipt-tools-non-build-scope: unexpected in_scope result for blender/harness/translator')
     # suite-flaky-quarantine: quarantined failures/flakes are noted and never refuse, unless named in verify:
     q_json = json.dumps({'sc_b': {'since': '2026-12-07', 'task': 'fix-b', 'why': 'load timeout'}}) + '\n'
     q_code = _commit(code, {QUARANTINE_REL: q_json}, cwd)
