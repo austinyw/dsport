@@ -241,7 +241,10 @@ def gitsize():
     return s
 
 def lane_env():
-    env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']))
+    # DS_REMOTE_SLOTS=0: a host builds its own Stage A (a Windows host's buildslots would pass it on to the pool:
+    # 2026-12-20, ebonhawk's first build sat blocked, 0.7 s of CPU in 26 min)
+    env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']),
+               DS_REMOTE_SLOTS='0')
     env.update({k: os.path.expanduser(v) for k, v in a['env'].items()})
     return env
 

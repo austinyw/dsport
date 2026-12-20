@@ -77,6 +77,7 @@ import resources  # noqa: E402
 import task_spend  # noqa: E402
 import worker_result  # noqa: E402
 import worker_run  # noqa: E402
+import worker_scaler  # noqa: E402
 import worker_status  # noqa: E402
 from worker_result import VERIFY_CHECKS, fields_of  # noqa: E402
 
@@ -1533,9 +1534,10 @@ def session_slot(wid, picked=False):
     memory to run in (not for a --task the user PICKED). Yields False when the workers were stopped first."""
     def stopped():
         return os.path.exists(STOP) or supervisor_stopped()
-    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS) >= paths.SESSION_SLOTS:
-        _board.set('waiting', f'for one of {paths.SESSION_SLOTS} session slots (DS_SESSION_SLOTS)')
-    with buildlock.slot(paths.SESSION_SLOTS_DIR, paths.SESSION_SLOTS, NAP_S, stop=stopped) as got:
+    cap = worker_scaler.session_slots()     # worker-autoscale: the scaler's cap, else DS_SESSION_SLOTS
+    if buildlock.slots_held(paths.SESSION_SLOTS_DIR, cap) >= cap:
+        _board.set('waiting', f'for one of {cap} session slots (worker_scaler / DS_SESSION_SLOTS)')
+    with buildlock.slot(paths.SESSION_SLOTS_DIR, cap, NAP_S, stop=stopped) as got:
         if got is not None and not picked:
             free = resources.available_gb()
             if free is not None and free < resources.SESSION_FLOOR_GB:
@@ -1546,9 +1548,58 @@ def session_slot(wid, picked=False):
         yield got is not None and not stopped()
 
 
+SCALE_NAP_S = 120                       # a paused worker rechecks the scaler's target this often
+SCALE_EVERY_S = 540                     # a supervisor recomputes work/worker-scale.json when it is older than this
+
+
+def keep_scaled():
+    """Recompute the scaler's targets (worker_scaler.compute: hosts up now, the hour) whenever SCALE is older than
+    SCALE_EVERY_S, for every supervisor at once (the first one to see it old does it; a lock keeps two from both
+    calling the hosts). Errors are logged and retried at the next turn: the last file stays until it goes stale."""
+    while not nap(30):
+        s = worker_scaler.read()
+        if s and time.time() - s['epoch'] < SCALE_EVERY_S:
+            continue
+        try:
+            with buildlock.held(os.path.dirname(worker_scaler.SCALE), 'scaler', timeout=0, name='.worker-scale.lock'):
+                s = worker_scaler.read()
+                if s and time.time() - s['epoch'] < SCALE_EVERY_S:
+                    continue
+                new = worker_scaler.compute()
+                worker_scaler.write(new)
+                if not s or (s['workers'], s['session_slots']) != (new['workers'], new['session_slots']):
+                    log(f'scale: {worker_scaler.describe(new)}')
+        except TimeoutError:
+            pass                            # another supervisor is computing it now
+        except Exception as e:              # noqa: BLE001 - a scaler failure must not stop the workers
+            log(f'scale: compute failed ({type(e).__name__}: {e}); retrying in {SCALE_EVERY_S // 60} min')
+            nap(SCALE_EVERY_S)
+_paused = set()
+
+
+def scaled_out(wid, backend):
+    """Why worker `wid` must not start a task now (its number is above worker_scaler's target for its backend), or
+    '' (no target, or within it). Logs each pause and resume once."""
+    t = worker_scaler.target(backend)
+    if t is not None and wid > t:
+        if wid not in _paused:
+            _paused.add(wid)
+            log(f'w{wid} paused: the scaled target for {backend} is {t} (work/worker-scale.json)')
+        return f'over the scaled target of {t} {backend} workers (worker_scaler)'
+    if wid in _paused:
+        _paused.discard(wid)
+        log(f'w{wid} resumed: the scaled target for {backend} is {t if t is not None else "off"}')
+    return ''
+
+
 def work_loop(wid, claude, idle, once, task, model, budget, verifier, backend):
     fails = 0
     while not os.path.exists(STOP) and not supervisor_stopped():
+        over = scaled_out(wid, backend) if not (once or task) else None
+        if over:                            # worker-autoscale: the soft stop, checked between tasks only
+            _board.set('paused', over, until=time.time() + SCALE_NAP_S)
+            nap(SCALE_NAP_S)
+            continue
         hold = _limit_until - time.time()
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
@@ -1607,6 +1658,22 @@ def selftest():
     git repos."""
     import tempfile
     from unittest.mock import patch
+    # worker-autoscale: no real work/worker-scale.json may steer these checks
+    worker_scaler.SCALE = os.path.join(tempfile.gettempdir(), f'no-worker-scale-{os.getpid()}.json')
+    with tempfile.TemporaryDirectory() as tmp:
+        p, logs = os.path.join(tmp, 'scale.json'), []
+        with patch.dict(globals(), log=logs.append, _paused=set()), patch.object(worker_scaler, 'SCALE', p):
+            if scaled_out(3, 'codex'):
+                raise AssertionError('paused without a scale file')
+            worker_scaler.write({'session_slots': 4, 'workers': {'claude': 1, 'codex': 2}, 'capacity': 2.7,
+                                 'hosts': {}}, None, p, os.path.join(tmp, 'l'))
+            assert scaled_out(3, 'codex') and not scaled_out(2, 'codex') and scaled_out(2, 'claude')
+            assert scaled_out(3, 'codex') and logs.count('w3 paused: the scaled target for codex is 2 '
+                                                         '(work/worker-scale.json)') == 1, logs
+            assert worker_scaler.session_slots() == 4
+            worker_scaler.write({'session_slots': 8, 'workers': {'claude': 2, 'codex': 6}, 'capacity': 5,
+                                 'hosts': {}}, None, p, os.path.join(tmp, 'l'))
+            assert not scaled_out(3, 'codex') and logs[-1] == 'w3 resumed: the scaled target for codex is 6', logs
     codex_limits.selftest()
     # Replay a headless permission denial through the supervisor, including
     # the next worker waiting on the launch lock. Never launch a real agent.
@@ -2457,6 +2524,8 @@ def main(args):
                for i in range(1, n + 1)]
     for t in threads:
         t.start()
+    if not (once or task):
+        threading.Thread(target=keep_scaled, daemon=True).start()
     try:
         beat = sampled = 0.0
         while any(t.is_alive() for t in threads):
