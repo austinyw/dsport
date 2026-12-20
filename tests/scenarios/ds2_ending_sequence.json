@@ -1,0 +1,134 @@
+{
+  "name": "ds2_ending_sequence",
+  "about": "DS2 Temple of the Cosmos ending sequence (task ds2-ending-sequence): tests GPL 126@0x0432's 1024 wave-spawn branch (random-box CLONE of D1C00014 and random timer SetGlobalTimerRandom on GB03T0), then places the real fourth relic (Fire Ruby DI30001) on statue 3096 (UW3096 = 1 with GN077 = 3, DS3 and DS548 dead): GPL 124@0x0351 takes the relic, sets GN077 = 4, GN026 = 2048, GB03T0 and TN1318 = 1, opens S124BBE1, awards the temple XP, and then GPL 126@0x0432's 2048 branch sets GN032 = 1, plays D2FLI5.mve (5.FLI + track 41 D2FLS5.ogg), opens D2CREDIT (9 credit cards), and Esc returns to WIN_START.",
+  "game": "ds2",
+  "timeout": 360,
+  "base_fails": {
+    "1024 wave branch spawned rifted warrior DS14 at its random-box midpoint": "main skips GPL 126@0x05f4 CLONE(name(-14), 1, lnum[6], lnum[7], 6, 0) as a computed cell",
+    "1024 wave branch set random delay timer GB03T0": "main skips GPL 126@0x0286 SET(gbignum[3], gname[9] + lnum[3]) when lnum[3] is RAND(8) + 5"
+  },
+  "start": {
+    "area": "D2RG44",
+    "globals": {
+      "GN026": 1024,
+      "GN028": 1,
+      "GN032": 0,
+      "GN077": 3,
+      "TN1318": 0
+    }
+  },
+  "steps": [
+    {
+      "do": "Kill(\"DS3\")",
+      "time": 100
+    },
+    {
+      "do": "Kill(\"DS548\")",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"TN1318\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN028\",\"GLOBAL\",2)",
+      "timeout": 15000
+    },
+    {
+      "expect": "Exists(\"DS14\")",
+      "label": "1024 wave branch spawned rifted warrior DS14 at its random-box midpoint"
+    },
+    {
+      "expect": "GlobalTimerNotExpired(\"GB03T0\",\"GLOBAL\")",
+      "label": "1024 wave branch set random delay timer GB03T0"
+    },
+    {
+      "do": "SetGlobal(\"TN1318\",\"GLOBAL\",0)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GN026\",\"GLOBAL\",0)",
+      "time": 100
+    },
+    {
+      "do": "ActionOverride(\"DS14\",DestroySelf())",
+      "time": 100
+    },
+    {
+      "do": "GiveItemCreate(\"DI30001\",Player1,0,0,0)",
+      "time": 100
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"UW3096\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN077\",\"GLOBAL\",4)",
+      "timeout": 15000
+    },
+    {
+      "expect": "!PartyHasItem(\"DI30001\")",
+      "label": "statue 3096 took the fourth relic (Fire Ruby)"
+    },
+    {
+      "expect": "Global(\"GN026\",\"GLOBAL\",2048)",
+      "label": "fourth relic set GN026 = 2048"
+    },
+    {
+      "expect": "Global(\"TN1318\",\"GLOBAL\",1)",
+      "label": "fourth relic armed TN1318"
+    },
+    {
+      "dialog": "S124BBE1"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"GN032\",\"GLOBAL\",1)",
+      "timeout": 60000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"GN032\",\"GLOBAL\",1)",
+      "label": "GPL 126@0x0432 2048 branch fired after placing the fourth relic"
+    },
+    {
+      "py": "assert GemRB.GetVar('D2FLI5') == 1, GemRB.GetVar('D2FLI5')"
+    },
+    {
+      "log": "Found 'D2FLI5\\.mve' in 'Movies'",
+      "label": "the ending movie D2FLI5.mve played"
+    },
+    {
+      "log": "Found 'D2FLS5\\.ogg' in 'Override'",
+      "label": "CD track 41 played beside D2FLI5"
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "py": "import TextScreen\nassert TextScreen.IsOpen() and len(TextScreen._state['frames']) == 9, TextScreen._state"
+    },
+    {
+      "log": "\\[TextScreen\\] show D2CREDIT",
+      "label": "D2CREDIT opened after the ending movie"
+    },
+    {
+      "key": "esc"
+    }
+  ],
+  "return_steps": [
+    {
+      "wait": 1500
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_START') is not None, 'not on the start menu'\nimport DSHarness\nDSHarness.Finish('steps done')"
+    }
+  ]
+}

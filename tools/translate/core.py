@@ -830,6 +830,50 @@ def rand_range(val):
     return n - 1 if n else None
 
 
+def rand_bounds(val, env, chunk, _depth=0):
+    """Inclusive integer bounds (lo, hi) of a RAND expression, a variable holding one (`_randx`),
+    or an affine combination of one with constants, else None."""
+    if _depth > 4:
+        return None
+    rl = rand_linear(val, env, chunk)
+    if rl:
+        n, base = rl
+        return base, base + n - 1
+    e = unwrap(val)
+    if e[0] == 'var':
+        rx = env.get(f'_randx{var_key(e, chunk)}')
+        if rx is not None:
+            return rand_bounds(rx, env, chunk, _depth + 1)
+    if e[0] == 'bin' and len(e[1]) == 3:
+        l, op, r = e[1]
+        if op == '*':
+            for a, b in ((l, r), (r, l)):
+                c = static(b, env, chunk)
+                if isinstance(c, int) and not isinstance(c, bool) and c > 0:
+                    rb = rand_bounds(a, env, chunk, _depth + 1)
+                    if rb:
+                        return rb[0] * c, rb[1] * c
+        elif op == '+':
+            for a, b in ((l, r), (r, l)):
+                c = static(b, env, chunk)
+                if isinstance(c, int) and not isinstance(c, bool):
+                    rb = rand_bounds(a, env, chunk, _depth + 1)
+                    if rb:
+                        return rb[0] + c, rb[1] + c
+        elif op == '-':
+            c = static(r, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                rb = rand_bounds(l, env, chunk, _depth + 1)
+                if rb:
+                    return rb[0] - c, rb[1] - c
+            c = static(l, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                rb = rand_bounds(r, env, chunk, _depth + 1)
+                if rb:
+                    return c - rb[1], c - rb[0]
+    return None
+
+
 # ------------------------------------------------------------------ conditions -> trigger formulas
 # formula: ('lit', 'Trigger(...)') | ('not', f) | ('and', [f]) | ('or', [f]) | ('const', bool)
 class Untranslatable(Exception):
@@ -2402,23 +2446,48 @@ def clock_formula(l, op, r, env, chunk):
 
 def clock_set(tgt, val, env, chunk, offsets):
     """SET v = gname[9] / d + c -> SetGlobalTimer actions for every offset K the game compares v with
-    (offsets: scan_clock's map), or None when val is not such a time. Marks v in env (clock_formula)."""
+    (offsets: scan_clock's map), or SetGlobalTimerRandom when the offset is a RAND expression (or var
+    holding one), or None when val is not such a time. Marks v in env (clock_formula)."""
     if tgt[0] != 'var':
         return None
-    lin = clock_lin(val, env, chunk)
     name = var_name(tgt[1], tgt[2], chunk)
-    if lin is None or lin[0] is not None or lin[2] <= 0 or name is None:
+    if name is None:
         return None
-    off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
     vk = var_key(tgt, chunk)
-    env[vk] = OPAQUE
-    env[f'_clock{vk}'] = off
-    env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
-    acts = []
-    for K in sorted(offsets.get(name, ())):
-        secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
-        acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
-    return acts
+    lin = clock_lin(val, env, chunk)
+    if lin is not None and lin[0] is None and lin[2] > 0:
+        off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
+        env[vk] = OPAQUE
+        env[f'_clock{vk}'] = off
+        env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
+        acts = []
+        for K in sorted(offsets.get(name, ())):
+            secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
+            acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
+        return acts
+    e = unwrap(val)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-'):
+        l, op, r = e[1]
+        pairs = ((l, r, 1), (r, l, 1)) if op == '+' else ((l, r, -1),)
+        for clk_e, rnd_e, sign in pairs:
+            lin = clock_lin(clk_e, env, chunk)
+            if lin is not None and lin[0] is None and lin[2] > 0:
+                rb = rand_bounds(rnd_e, env, chunk)
+                if rb:
+                    off, unit = lin[3] / lin[2], 1.0 / lin[2]
+                    d0, d1 = sign * rb[0], sign * rb[1]
+                    lo, hi = off + min(d0, d1) * unit, off + max(d0, d1) * unit
+                    env[vk] = OPAQUE
+                    env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+                    acts = []
+                    for K in sorted(offsets.get(name, ())):
+                        s_lo = max(0, round((lo + K) * CLOCK_TICKS / TICKS_PER_SEC))
+                        s_hi = max(0, round((hi + K) * CLOCK_TICKS / TICKS_PER_SEC))
+                        t = clock_timer(name, K)
+                        acts.append(f'SetGlobalTimer("{t}","GLOBAL",{s_lo})' if s_lo == s_hi
+                                    else f'SetGlobalTimerRandom("{t}","GLOBAL",{s_lo},{s_hi})')
+                    return acts
+    return None
 
 
 def clock_add(tgt, amt, sign, env, chunk, offsets):
