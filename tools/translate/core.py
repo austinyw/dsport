@@ -97,9 +97,30 @@ def resolve_aliases(acts):
     return out
 
 
+SELF_TRANSFORM_CREATE = 'CreateCreatureObjectOffset("'    # ...,Myself,[0.0]): what TRANSFORM of Myself leaves
+AT_SENDER_FEET = 'CreateCreatureImpassableAllowOverlap("'  # ...,[-1.-1],0): a CLONE at the transformed sender's cell
+
+
+def _clone_before_transform(acts):
+    """A CLONE at the cell of the sender a TRANSFORM just replaced (actions._create_at, [-1.-1]) is made before
+    the TRANSFORM's object: both stand on that cell, GemRB's click picks the first actor in Map::actors whose
+    feet circle covers the point, and the TRANSFORM's object is scenery without a dialog (freed prisoner 319
+    next to the stakes 2603: a click on him got the stakes, ds1-freed-prisoner-no-talk)."""
+    first = next((i for i, a in enumerate(acts) if a.startswith(SELF_TRANSFORM_CREATE)
+                  and a.endswith(',Myself,[0.0])')), None)
+    if first is None:
+        return acts
+    clones = [a for a in acts[first + 1:] if a.startswith(AT_SENDER_FEET) and a.endswith(',[-1.-1],0)')]
+    if not clones:
+        return acts
+    rest = [a for a in acts if a not in clones]
+    return rest[:first] + clones + rest[first:]
+
+
 def order_actions(acts):
-    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
-    acts = resolve_aliases(acts)
+    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
+    transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform)."""
+    acts = _clone_before_transform(resolve_aliases(acts))
     return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
 
 
