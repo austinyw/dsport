@@ -28,7 +28,11 @@ local side writes '.' every BEAT_S seconds and 'D' once the output is copied bac
 kills the build's process group and frees the lane).
 Copy back: the host sends a sha1 manifest of its src; only files that differ from the local src come over (tar on
 stdout), into a hard-linked copy of the local src (os.replace, so a kept full Stage A sharing those links is never
-written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD).
+written through), swapped in under WORK's Stage A lock with the host's stamp (commit = this checkout's HEAD). The
+local side sends the names and a blank line and closes send's stdin only once it has read the whole tar; send waits
+for that EOF before it exits. Windows OpenSSH's ssh.exe (8.1p1) drops the last KBs of output when the host closes the
+channel while its reader is behind (remote-copy-back-truncated, 2026-12-20). Each copy-back is logged: one line in
+COPYBACK_LOG here, and the host's ROOT/logs/send-*.log and run-*.log (kept 3 days).
 """
 import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time
 
@@ -58,6 +62,36 @@ root = os.path.expanduser('~/' + a['root'])
 
 def out(tag, obj):
     sys.stdout.write('@@' + tag + ' ' + json.dumps(obj) + '\n'); sys.stdout.flush()
+
+class Log:
+    """ROOT/logs/<kind>-<time>-<pid>.log, one line per event with a timestamp; logs older than LOG_DAYS go
+    (remote-copy-back-truncated: what a copy-back's host side did when its stream ended early)."""
+    def __init__(self, kind):
+        d = os.path.join(root, 'logs')
+        os.makedirs(d, exist_ok=True)
+        for f in os.listdir(d):
+            try:
+                if time.time() - os.path.getmtime(os.path.join(d, f)) > a.get('log_days', 3) * 86400:
+                    os.remove(os.path.join(d, f))
+            except OSError:
+                pass
+        self.path = os.path.join(d, '%s-%s-%d.log' % (kind, time.strftime('%Y%m%d-%H%M%S'), os.getpid()))
+        self.f = open(self.path, 'a', buffering=1)
+    def __call__(self, msg):
+        t = time.time()
+        try:
+            self.f.write('%s.%03d %s\n' % (time.strftime('%H:%M:%S', time.localtime(t)), int(t * 1000) % 1000, msg))
+        except (OSError, ValueError):
+            pass
+
+def log_signals(log, sigs=('SIGHUP', 'SIGTERM', 'SIGINT')):
+    """Log a fatal signal (and the parent's pid: an ended sshd session shows as ppid 1), then die of it as before."""
+    def h(sig, frame):
+        log('signal %s (ppid %d)' % (signal.Signals(sig).name, os.getppid()))
+        signal.signal(sig, signal.SIG_DFL)
+        os.kill(os.getpid(), sig)
+    for s in sigs:
+        signal.signal(getattr(signal, s), h)
 
 def manifest(top):
     m = {}
@@ -103,6 +137,7 @@ def take_lane(n):
     return None, None
 
 gone, done = threading.Event(), threading.Event()
+wlog = lambda msg: None
 
 def watch():
     fd, last = sys.stdin.fileno(), time.time()
@@ -111,11 +146,14 @@ def watch():
         if r:
             data = os.read(fd, 4096)
             if not data:
+                wlog('heartbeat: stdin EOF, gone')
                 gone.set(); return
             last = time.time()
             if b'D' in data:
+                wlog('heartbeat: D, copied back')
                 done.set()
         elif time.time() - last > a.get('beat_timeout', 90):
+            wlog('heartbeat: none for %d s, gone' % (time.time() - last))
             gone.set(); return
 
 def supervise(argv, cwd, env):
@@ -265,6 +303,9 @@ elif cmd == 'run':
     lane, lock = take_lane(a['lanes'])
     if not lane:
         out('BUSY', {}); sys.exit(75)
+    wlog = Log('run')
+    wlog('lane %d, %s %s %s, ppid %d' % (lane, a['game'], a['script'], ' '.join(a['args']), os.getppid()))
+    log_signals(wlog)
     threading.Thread(target=watch, daemon=True).start()
     try:
         d = os.path.join(root, 'lane-%d' % lane)
@@ -279,24 +320,55 @@ elif cmd == 'run':
         if a.get('caffeinate') and shutil.which('caffeinate'):
             argv = ['caffeinate', '-i'] + argv
         out('LANE', {'lane': lane})
+        wlog('build started')
         rc = supervise(argv, d, lane_env())
+        wlog('build ended, exit %s%s' % (rc, ', gone' if gone.is_set() else ''))
         if gone.is_set():
             sys.exit(rc or 1)
         if rc:
             out('EXIT', {'rc': rc}); sys.exit(rc)
         w = os.path.join(d, 'work', a['game'])
-        out('DONE', {'lane': lane, 'src': os.path.join(w, 'src'), 'files': manifest(os.path.join(w, 'src')),
+        files = manifest(os.path.join(w, 'src'))
+        wlog('DONE sent: %d files in %s' % (len(files), os.path.join(w, 'src')))
+        out('DONE', {'lane': lane, 'src': os.path.join(w, 'src'), 'files': files,
                      'stamp': json.load(open(os.path.join(w, 'buildstamp-a.json')))})
         while not (gone.is_set() or done.is_set()):                # the lane stays ours until copied back
             time.sleep(0.5)
+    except BaseException as e:
+        wlog('error %s: %s' % (type(e).__name__, e))
+        raise
     finally:
         shutil.rmtree(lock, ignore_errors=True)
+        wlog('lane %d freed' % lane)
 elif cmd == 'send':
-    names = sys.stdin.read().split('\n')
-    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as t:
-        for n in names:
-            if n:
-                t.add(os.path.join(a['src'], n), arcname=n, recursive=False)
+    slog = Log('send')
+    sys.stderr.write('@@SENDLOG %s\n' % slog.path); sys.stderr.flush()
+    slog('src %s, ppid %d' % (a['src'], os.getppid()))
+    log_signals(slog)
+    names = []
+    for line in iter(sys.stdin.readline, ''):                      # the names, then a blank line
+        if line in ('\n', ''):
+            break
+        names.append(line.rstrip('\n'))
+    slog('%d names read' % len(names))
+    sent = 0
+    try:
+        with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as t:
+            for n in names:
+                p = os.path.join(a['src'], n)
+                slog('add %s %d' % (n, os.path.getsize(p)) if os.path.exists(p) else 'add %s MISSING' % n)
+                t.add(p, arcname=n, recursive=False)
+                sent += 1
+        sys.stdout.buffer.flush()
+        slog('end: %d of %d sent' % (sent, len(names)))
+        # stay until the local side has read the whole tar and closes stdin: Windows OpenSSH's ssh.exe (8.1p1) drops
+        # the last KBs of output when the host closes the channel while its reader is behind (2026-12-20: 3 of 8
+        # sends to a reader writing each file lost 18-25 KB; host log complete, ssh exit 0)
+        sys.stdin.read()
+        slog('local side closed')
+    except BaseException as e:
+        slog('error after %d of %d: %s: %s' % (sent, len(names), type(e).__name__, e))
+        raise
 elif cmd == 'sleeptest':
     threading.Thread(target=watch, daemon=True).start()
     sys.exit(supervise(['sleep', str(a.get('secs', 600))], root, dict(os.environ)))
@@ -526,11 +598,31 @@ def status(names):
     return rc
 
 
-def apply(lay, info, fetch, note=print):
+class Counted:
+    """A read-only stream wrapper that counts bytes and notes when the first and last bytes came and when it hit EOF
+    (remote-copy-back-truncated: how far a cut copy-back got)."""
+    def __init__(self, f):
+        self.f, self.n, self.first, self.last, self.eof = f, 0, None, None, None
+
+    def read(self, size=-1):
+        b = self.f.read(size)
+        now = time.time()
+        if b:
+            self.n += len(b)
+            self.first = self.first or now
+            self.last = now
+        elif self.eof is None:
+            self.eof = now
+        return b
+
+
+def apply(lay, info, fetch, note=print, stats=None):
     """Put the host's Stage A output in place of lay.src: a hard-linked copy of the local src, files the host lacks
     removed, the differing ones from fetch(rels) (a tar stream), each os.replace'd in; then swapped in under WORK's
-    Stage A lock with the host's stamp. Returns the number of files fetched."""
+    Stage A lock with the host's stamp. Returns the number of files fetched. stats (a dict) gets need, got, last (the
+    last member started) as it goes."""
     import buildstamp, partialstage, diskspace
+    stats = {} if stats is None else stats
     want = info['files']
     base = lay.src if os.path.isdir(lay.src) else lay.src + '.base'      # no src: main's copy (base_from_main)
     have = manifest(base) if os.path.isdir(base) else {}
@@ -543,9 +635,11 @@ def apply(lay, info, fetch, note=print):
     for r in set(have) - set(want):
         os.remove(os.path.join(new, *r.split('/')))
     got = 0
+    stats.update(need=len(need), got=0, last=None)
     if need:
         with tarfile.open(fileobj=fetch(need), mode='r|') as t:
             for m in t:
+                stats['last'] = f'{m.name} ({m.size} bytes)'
                 if not m.isfile() or m.name not in want:
                     continue
                 p = os.path.join(new, *m.name.split('/'))
@@ -556,6 +650,7 @@ def apply(lay, info, fetch, note=print):
                     raise SystemExit(f'remote_build: {m.name} arrived damaged')
                 os.replace(p + '.part', p)                  # a new file: a hard link shared with a keep stays as it was
                 got += 1
+                stats['got'] = got
     if got != len(need):
         raise SystemExit(f'remote_build: {len(need) - got} of {len(need)} files did not arrive')
     for d, dirs, fs in os.walk(new, topdown=False):         # folders the host's src no longer has
@@ -611,6 +706,26 @@ def _stage_a_lock():
 _PLAN = object()
 
 
+COPYBACK_LOG = os.path.join(paths.MAIN, 'work', 'remote-slots', 'copyback.log')
+
+
+def copyback_report(name, info, st, stream, cb, q, err, states):
+    """One line on how a copy-back went (every one, ok or not, to COPYBACK_LOG; returned for a failure's message):
+    files and bytes that arrived, the last member, seconds from the host's DONE to the names sent, the first and last
+    byte and EOF, both ssh processes' state, the send's exit code and stderr (its @@SENDLOG names the host's log)."""
+    import buildslots
+    rel = lambda t: f'{t - cb["done"]:.1f}' if t else '-'
+    text = b''.join(err).decode('utf-8', 'replace')
+    hostlog = next((l.split(' ', 1)[1] for l in text.splitlines() if l.startswith('@@SENDLOG ')), '-')
+    rest = ' | '.join(l for l in text.splitlines() if l.strip() and not l.startswith('@@SENDLOG '))[-600:]
+    line = (f'{name} lane {info.get("lane")}: {st.get("got", 0)} of {st.get("need", "?")} files, {stream.n} bytes, '
+            f'last {st.get("last")}; s after DONE: names {rel(cb.get("names"))}, first byte {rel(stream.first)}, '
+            f'last byte {rel(stream.last)}, EOF {rel(stream.eof)}, failure {rel(cb.get("fail"))}; {states}; '
+            f'send exit {q.returncode}, stderr {rest or "-"}; host log {hostlog}')
+    buildslots.append(COPYBACK_LOG, f'{time.strftime("%Y-%m-%dT%H:%M:%S")}\t{os.getpid()}\t{line}\n')
+    return line
+
+
 def run(name, game, rest, regions=_PLAN, times=None):
     """regions: as partialstage.plan returned them for rest (buildslots.remote_stage_a has planned already); times:
     a dict that gets the seconds of each phase (push, remote, copy-back)."""
@@ -661,18 +776,48 @@ def run(name, game, rest, regions=_PLAN, times=None):
                 return p.wait() or 255
             t2 = time.time()
             times['remote'] = t2 - t1
-            q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            q = ssh(name, h, 'send', {'src': info['src']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE)
+            err = []                               # q's stderr, drained so a chatty host cannot block it
+            drain = threading.Thread(target=lambda: err.extend(q.stderr), daemon=True)
+            drain.start()
+            st, cb = {}, {'done': t2}
+            stream = Counted(q.stdout)
 
             def fetch(rels):
-                q.stdin.write('\n'.join(rels).encode() + b'\n'); q.stdin.close()
-                return q.stdout
+                # names, a blank line; stdin stays open until the whole tar is read (send waits for its EOF), so
+                # the host never closes the channel first: see send in REMOTE
+                cb['names'] = time.time()
+                q.stdin.write('\n'.join(rels).encode() + b'\n\n'); q.stdin.flush()
+                return stream
+
+            def hang_up():
+                try:
+                    q.stdin.close()
+                except OSError:
+                    pass
             try:
-                apply(lay, info, fetch)
-            finally:
+                apply(lay, info, fetch, stats=st)
+                hang_up()
+                q.stdout.read()                    # what is left (all of an empty tar when nothing was fetched)
+            except BaseException as e:
+                cb['fail'] = time.time()
+                states = f'send ssh {q.poll()}, run ssh {p.poll()} at the failure'   # None = still running
+                hang_up()
                 try:
                     q.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     q.kill(); q.wait()
+                drain.join(5)
+                raise SystemExit(f'{type(e).__name__}: {e}; ' + copyback_report(name, info, st, stream, cb, q, err,
+                                                                                 states)) from e
+            else:
+                try:
+                    q.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    q.kill(); q.wait()
+                drain.join(5)
+                copyback_report(name, info, st, stream, cb, q, err, 'ok')
             times['copy-back'] = time.time() - t2
             p.stdin.write(b'D'); p.stdin.flush()
         finally:
