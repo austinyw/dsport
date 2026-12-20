@@ -565,7 +565,7 @@ def apply(lay, info, fetch, note=print):
         buildstamp._write(lay.stamp_a, stamp)
     if base != lay.src:
         shutil.rmtree(base, ignore_errors=True)
-    note(f'remote_build: {lay.name} Stage A from {info.get("host")} lane {info.get("lane")} in {lay.src}: '
+    note(f'remote_build: {lay.name} Stage A from {info.get("host")} (host lane {info.get("lane")}) in {lay.src}: '
          f'{got} of {len(want)} files copied, {len(set(have) - set(want))} removed')
     return got
 

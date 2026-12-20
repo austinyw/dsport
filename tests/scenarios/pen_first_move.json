@@ -1,0 +1,41 @@
+{
+  "name": "pen_first_move",
+  "about": "pen-first-move-stops-short: a new game with the pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward' (stage 1 opens gate DR2059), then ONE move order from the start slots to the arena floor (1446,1100). Before the fix the first order halted the party in the pen (Player1 at y 409-444, the others at y 540-560) and only a second order walked on, so GN003 never reached 2. Cause: Players 2 and 3 started side by side in the pen's three-cell tunnel mouth right under Player1, so Player1's path failed ('Pathing failed for Arren', DebugMode 512) and GemRB re-pathed ignoring actors and had to bump through them, which halted the walk on some runs. Checks: no member's path fails (the deterministic sign; the halt itself is intermittent), and all four leave the pen on the one order (GN003 = 2, the game's own Exists([PC][pen rect]) test).",
+  "base_fails": {"expect FAIL the walk order finds a path for every member at once (no member plugs the way out)": "main's STARTPOS puts Players 2 and 3 side by side in the pen's three-cell tunnel mouth under Player1, so Player1's first FindPath fails (GN003 = 2 itself passes on most runs: the halt after the re-path is intermittent)"},
+  "debugmode": 512,
+  "start": {
+    "area": "D1RG2A",
+    "party": 3
+  },
+  "watch": [
+    "DSBOUT",
+    "GN003"
+  ],
+  "timeout": 150,
+  "steps": [
+    {"until": "Global(\"GF009\",\"GLOBAL\",1)", "timeout": 10000},
+    {"expect": "Exists(Player4)", "label": "the pregen party has four members"},
+    {"wait": 1500},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"DSBOUT\",\"GLOBAL\",1)", "label": "the opening dialog ended and started the bout"},
+    {"do": "Kill([ENEMY])", "who": 0, "time": 300},
+    {"do": "Kill([ENEMY])", "who": 0, "time": 300},
+    {"do": "Kill([ENEMY])", "who": 0, "time": 300},
+    {"until": "Global(\"DSBOUT\",\"GLOBAL\",2)", "timeout": 15000},
+    {"wait": 1500},
+    {"dialog": "S002C980"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"GN003\",\"GLOBAL\",1)", "label": "'Step forward': arena stage 1"},
+    {"until": "OpenState(\"DR2059\",TRUE)", "timeout": 15000},
+    {"wait": 3000},
+    {"expect": "OpenState(\"DR2059\",TRUE)", "label": "stage 1 opened the pen gate"},
+    {"move": [1446, 1100], "time": 1000, "label": "one walk order from the start slots"},
+    {"no_log": "Pathing failed for (Arren|Tessaly|Joran|Mira)", "label": "the walk order finds a path for every member at once (no member plugs the way out)"},
+    {"until": "Global(\"GN003\",\"GLOBAL\",2)", "timeout": 45000},
+    {"expect": "Global(\"GN003\",\"GLOBAL\",2)", "label": "one walk order brings the whole party out of the pen (stage 1 closed the gate)"},
+    {"shot": "out_of_pen"}
+  ]
+}
