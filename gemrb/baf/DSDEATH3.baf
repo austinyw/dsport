@@ -3,6 +3,16 @@
 IF
   HP(Myself,1)
   TookDamage()
+  Global("DSDTOG","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_LD3","GLOBAL",0)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  !Global("DSDTOG","LOCALS",0)
 THEN
   RESPONSE #100
     SetGlobal("DS_LD3","GLOBAL",0)
@@ -725,5 +735,15 @@ IF
 THEN
   RESPONSE #100
     IncrementGlobal("DS_LH3","GLOBAL",1)
+    IncrementGlobal("DSDTOG","LOCALS",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  GlobalGT("DSDTOG","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSDTOG","LOCALS",0)
     Continue()
 END
