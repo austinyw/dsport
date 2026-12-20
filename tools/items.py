@@ -120,6 +120,12 @@ WIZARD_SCROLL = 96
 # DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
 POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
 PSI_IDS = range(139, 173)
+# Healing fruit and potions (task difficulty-smarter-enemies-more-build): a one-charge item of the fruit/potion base
+# type (DS1 IT1R row 60, DS2 'ALL ' row 9) casts the spell whose id is its record's quantity, like a wizard scroll.
+# The healing ones get a Use header with that spell's effects on the user. The prices follow the spell level in both
+# games: DS1 Pears 400 / 800 (Cure Light / Serious); DS2 400 / 800 / 1200 / 1400 (Cure Light / Serious / Critical, Heal).
+FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
+HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
 # Weapon effect ids (task missile-item-effect-ids). After each hit DSUN.EXE's hit routine casts the attack item's
 # effect id - 1 (a castable: spell, psionic or innate power) at the creature hit, caster level 6, through the
 # castable router: DS1 file 0x58B63 reads instance byte +0x0F (0x598:0x89, ids < 0xC4), DS2 file 0x5D20D the word
@@ -395,6 +401,35 @@ def power_header(pid, icon):
     use[0x0C] = 5                                            # the user
     struct.pack_into('<HH', use, 0x22, 1, 1)                 # 1 charge, the item vanishes when used
     return bytes(use), [effect(171, 0, 0, timing=1, target=1, res=f'DSPS{pid}')]
+
+
+def heal_item(rec, ds2):
+    """The healing spell id a fruit or potion gives its user, or None."""
+    if rec['item_index'] == FRUIT_ROW[ds2] and rec['charges'] == 1 and rec['quantity'] in HEAL_SPELLS[ds2]:
+        return rec['quantity']
+    return None
+
+
+def heal_spell(sid, ds2):
+    """(name, level, effects) of healing spell sid."""
+    name, _, level, _, _, effects = spells.GAMES['ds2' if ds2 else 'ds1'][0][sid]
+    return name, level, effects(2 * level - 1)
+
+
+def heal_header(sid, ds2, icon):
+    """The Use header of a healing fruit or potion: the spell's effects on the user, once, then the item vanishes."""
+    _, level, fx = heal_spell(sid, ds2)
+    use = bytearray(ext_header(3, 3, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1, charges=1, depletion=1))
+    use[0x0C] = 5                                            # the user
+    return bytes(use), [spells.feature(e, level) for e in fx]
+
+
+def heal_text(sid, ds2):
+    """The description line of a healing fruit or potion."""
+    name, _, fx = heal_spell(sid, ds2)
+    n, sides, bonus = next((e['n'], e['sides'], e['p1']) for e in fx if e['op'] == 17)
+    amount = f'{n + bonus} to {n * sides + bonus}' if n else 'all'
+    return f'Use: heals {amount} hit points ({name}); used up'
 
 
 def scroll_headers(sid, icon):
@@ -732,7 +767,8 @@ def convert(game, records, out_dir, strref, report=None):
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
         pid = power_item(game, rec)
-        if pid is not None:
+        heal = heal_item(rec, ds2)
+        if pid is not None or heal is not None:
             itype = POTION
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
@@ -794,12 +830,16 @@ def convert(game, records, out_dir, strref, report=None):
         if pid is not None:
             exts.append(power_header(pid, F.resref(icon)))
             powers[itm_name(rdff)] = f'DSPS{pid}'
+        if heal is not None:
+            exts.append(heal_header(heal, ds2, F.resref(icon)))
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
         if pid is not None:
             text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
                     + text)
+        if heal is not None:
+            text = heal_text(heal, ds2) + '\n' + text
         stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
         stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
