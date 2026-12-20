@@ -402,6 +402,12 @@ class DialogBuilder:
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
+                got = A.cull_routine(tchunk, gplir.addr_of(ins.args[0]), env, chunk, self.ctx)
+                if got is not None:                       # the cull loop (actions.cull_routine)
+                    actions.extend(got[0])
+                    if got[1]:
+                        self.note(chunk, ins, got[1])
+                    addr = nxt; continue
                 if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
                 stack = push(stack, (chunk, nxt)); chunk = tchunk

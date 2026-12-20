@@ -620,6 +620,10 @@ def preflight_problems(slug, claims, reg, say=False):
         found = worker_preflight.claim_problems(slug, wt, _norm(wt) in reg, git)
     if found and say:
         print(f'PREFLIGHT {slug} refused: {"; ".join(found)}', file=sys.stderr)
+    if say and slug not in claims and not found:
+        notes = worker_preflight.claim_notes(slug, git)
+        if notes:
+            print(f'PREFLIGHT {slug} note: {"; ".join(notes)}', file=sys.stderr)
     return found
 
 
@@ -634,17 +638,34 @@ def preflight(args):
     sys.exit(1 if bad else 0)
 
 
-def prefer_no_build(free):
-    """The task start claims from the ready free tasks (best first): free[0], unless every build-pool slot is held
-    (buildslots.busy) and free[0] is P3 or lower; then the first task whose `touches` need no build, so the worker
-    works at once instead of queueing behind the held pools (start-prefer-no-build-when-slots-busy). A task with no
-    touches counts as needing a build."""
+def build_slots_held(bs=None):
+    """(held, total) Stage A slots: the local pool (buildslots.busy, DS_POOL_SLOTS) plus every lane of each remote
+    host in the build pool (`pool` first/last in tools/remote_hosts.json) that is not marked down; None when local
+    slots are off here (prefer-no-build-remote-slots, 2026-12-19: only the 3 local slots were counted, so workers
+    turned to no-build tasks while the Mac's and the Linux box's lanes sat free). BS: buildslots (a fake in tests)."""
+    if bs is None:
+        import buildslots as bs
+    held = bs.busy()
+    if held is None:
+        return None
+    total = bs.SLOTS
+    for name, h, _ in bs.remote_hosts():
+        if not bs.remote_down(name):
+            total += h['lanes']
+            held += bs.remote_held(name, h['lanes'])
+    return held, total
+
+
+def prefer_no_build(free, slots=None):
+    """The task start claims from the ready free tasks (best first): free[0], unless every Stage A slot, local and
+    remote (build_slots_held), is held and free[0] is P3 or lower; then the first task whose `touches` need no build,
+    so the worker works at once instead of queueing behind the held slots (start-prefer-no-build-when-slots-busy).
+    A task with no touches counts as needing a build. SLOTS: build_slots_held() (tests pass their own)."""
     first = free[0]
     if len(free) < 2 or first['prio'] <= 2:
         return first
-    import buildslots
-    held = buildslots.busy()
-    if held is None or held < buildslots.SLOTS:
+    held = build_slots_held() if slots is None else slots
+    if held is None or held[0] < held[1]:
         return first
     import buildstamp
     modules = buildstamp.build_modules()
@@ -653,7 +674,7 @@ def prefer_no_build(free):
     for t in free[1:]:
         if t['touches'] and not buildstamp.touched_inputs(t['touches'], modules):
             print(f'PREFERRED {t["slug"]} (P{t["prio"]}, needs no build) over {first["slug"]} (P{first["prio"]}): '
-                  f'all {buildslots.SLOTS} build-pool slots are held')
+                  f'all {held[1]} Stage A slots (local and remote) are held')
             return t
     return first
 
@@ -767,13 +788,16 @@ def _refused_lines(problems):
     return lines
 
 
-def gate_plan(base='main', rev='HEAD', cwd=None):
+def gate_plan(base='main', rev='HEAD', cwd=None, slug=''):
     """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
-    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds)."""
+    base...rev: a file proven to reach one game asks for that game, any other in-scope path for every game main builds).
+    The task's `output_neutral:` modules are left out (gate-output-neutral)."""
     import mainbuild
     import receipt
     games = [lay.name for lay in mainbuild.games()]
-    return receipt.touched_games(base, rev, games, cwd=cwd or paths.CHECKOUT)
+    cwd = cwd or paths.CHECKOUT
+    neutral = receipt.neutral_paths(rev, slug, cwd)[0]
+    return receipt.touched_games(base, rev, games, cwd=cwd, neutral=neutral)
 
 
 def merge_main_for_gate(slug, cwd=None):
@@ -819,9 +843,11 @@ def gate(args):
             sys.stdout.flush()
             sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__), 'gate', slug, *(a for a in args if a != slug),
                                      '--no-merge']).returncode)
-    games = gate_plan()
+    games = gate_plan(slug=slug)
     if not games:
-        print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
+        print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed, '
+              'or only the task\'s output_neutral modules)')
+        finish_precheck(slug)               # a bad output_neutral declaration shows here, not at finish
         return
     missing, proofs = opts.get('--missing'), []
     if missing:
@@ -960,6 +986,10 @@ def suite_gate(slug, c, force):
         print(f'{slug}: {n}')
     if not problems or force:     # once per merge, not per refused attempt
         receipt.log_flaky(slug, out, games, os.path.join(paths.MAIN, 'work', 'flaky.log'))
+        for n in notes:           # gate-output-neutral: every receipt a declaration spared, for the user to audit
+            if n.startswith('output-neutral: '):
+                with open(os.path.join(paths.MAIN, 'work', 'neutral.log'), 'a', encoding='utf-8') as f:
+                    f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {n[len("output-neutral: "):]}\n')
     if problems and force:
         with open(os.path.join(paths.MAIN, 'work', 'force.log'), 'a', encoding='utf-8') as f:
             f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {force} | {" / ".join(problems)}\n')
@@ -1373,7 +1403,7 @@ def missing_checks():
             ran.append(' '.join(os.path.basename(c) for c in cmd[1:]))
             return SimpleNamespace(returncode=rcs.pop(0) if rcs else 0)
         code, text = '', io.StringIO()
-        with patch.dict(globals(), gate_plan=lambda: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
+        with patch.dict(globals(), gate_plan=lambda **k: list(plan), scenario_game={'n1': 'ds2', 'v1': 'ds1'}.get,
                         finish_problems=lambda s: (checks.pop(0) if len(checks) > 1 else checks[0], []),
                         git=lambda *a, **k: SimpleNamespace(stdout=dirty), _seed_gap_failed=lambda lay: [],
                         merge_main_for_gate=lambda *a, **k: None), \
@@ -1409,6 +1439,26 @@ def missing_checks():
     return out
 
 
+def no_build_pick_checks():
+    """build_slots_held and prefer_no_build on fake slots: [(name, ok)]."""
+    import contextlib, io, types
+    hosts = {'mac': {'lanes': 3}, 'lin': {'lanes': 2}}
+    def fake(local, remote, down=()):
+        return types.SimpleNamespace(SLOTS=3, busy=lambda: local, remote_down=lambda n: 'x' if n in down else '',
+                                     remote_hosts=lambda: [(n, h, 'last') for n, h in hosts.items()],
+                                     remote_held=lambda n, lanes: remote[n])
+    out = [('slots: local and remote lanes counted', build_slots_held(fake(3, {'mac': 1, 'lin': 0})) == (4, 8)),
+           ('slots: a host marked down is left out', build_slots_held(fake(2, {'mac': 3, 'lin': 2}, ('lin',))) == (5, 6)),
+           ('slots: off here', build_slots_held(fake(None, {'mac': 0, 'lin': 0})) is None)]
+    build = {'slug': 'a-build', 'prio': 3, 'touches': ['tools/build_game.py']}
+    docs = {'slug': 'b-docs', 'prio': 3, 'touches': ['.okf/project/working-rules.md']}
+    with contextlib.redirect_stdout(io.StringIO()):
+        out += [('pick: local slots full, remote free: the first task', prefer_no_build([build, docs], (3, 8))['slug'] == 'a-build'),
+                ('pick: every slot held: a no-build task', prefer_no_build([build, docs], (8, 8))['slug'] == 'b-docs'),
+                ('pick: P2 first even when full', prefer_no_build([dict(build, prio=2), docs], (8, 8))['slug'] == 'a-build')]
+    return out
+
+
 def preflight_checks():
     """The worker preflight through start() itself, on a throwaway repo: [(name, ok)]."""
     import contextlib, io, tempfile
@@ -1416,14 +1466,16 @@ def preflight_checks():
     out = []
     good = ("---\ntype: task\ntitle: T\ndescription: D\ntask_state: open\npriority: 2\nsize: S\n"
             "touches: [{0}.txt]\nreads: [page.md:2]\n---\n\n# T\n\nDo it.\n")
-    bad = {'a-field': ('description: D\n', '', 'no `description:`'),
+    bad = {'a-title': ('title: T\n', '', 'no `title:`'),
            'b-number': ('priority: 2', 'priority: high', "priority: 'high' is not a whole number"),
-           'c-size': ('size: S', 'size: huge', "size: 'huge'"),
            'd-yaml': ('title: T', 'title: a: b', 'line 3: title: plain value holds'),
-           'e-body': ('Do it.\n', '', 'nothing to do'),
-           'f-read': ('page.md:2', 'gone.md', 'gone.md does not exist'),
-           'g-line': ('page.md:2', 'page.md:9', 'page.md:9 has only 2 lines'),
-           'h-draft': ('page.md:2', 'draft.md', 'draft.md is not committed')}
+           'e-body': ('Do it.\n', '', 'nothing to do')}
+    # adjust-not-refuse: what a default covers is a note, and the task is still claimed (P3: after y-next, z-good)
+    noted = {'m-field': ('description: D\n', '', 'no `description:`'),
+             'n-size': ('size: S', 'size: huge', "size: 'huge' is not one of S, M, L: taken as M"),
+             'o-read': ('page.md:2', 'gone.md', 'gone.md does not exist: skipped'),
+             'p-line': ('page.md:2', 'page.md:9', 'page.md:9 has only 2 lines'),
+             'q-draft': ('page.md:2', 'draft.md', 'draft.md is not committed')}
     setup = {'i-branch': 'branch task/i-branch exists already', 'j-folder': 'exists but is not a worktree',
              'k-new': 'k-new.md is not committed'}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -1460,6 +1512,9 @@ def preflight_checks():
             g('init', '-q', '-b', 'main')
             for s, (old, new, _) in bad.items():
                 put(s, old, new)
+            for s, (old, new, _) in noted.items():
+                with open(os.path.join(folder, s + '.md'), 'w', newline='\n') as f:
+                    f.write(good.format(s).replace(old, new).replace('priority: 2', 'priority: 3'))
             for s in ('i-branch', 'j-folder', 'y-next', 'z-good'):
                 put(s)
             g('add', '-A'); g('commit', '-q', '-m', 'base'); g('branch', 'task/i-branch')
@@ -1470,10 +1525,16 @@ def preflight_checks():
                 line = next((x for x in said.splitlines() if x.startswith(f'PREFLIGHT {s} refused: ')), '')
                 out.append((f'preflight: {s} passed over, reason named', why in line))
             out.append(('preflight: the dry run names the first sound task', 'WOULD CLAIM y-next' in said))
-            out.append(('preflight: --task refused, nothing claimed', 'EXIT a-field fails the worker preflight' in
-                        run('--task', 'a-field', '--worker') and not load() and not os.path.exists(os.path.join(wts, 'a-field'))))
-            said = run('--task', 'a-field', '--dry-run')
-            out.append(('preflight: an interactive start is not refused', 'WOULD CLAIM a-field' in said and 'PREFLIGHT' not in said))
+            for s, b in noted.items():
+                said = io.StringIO()
+                with contextlib.redirect_stderr(said):
+                    found = preflight_problems(s, load(), set(), say=True)
+                line = next((x for x in said.getvalue().splitlines() if x.startswith(f'PREFLIGHT {s} note: ')), '')
+                out.append((f'preflight: {s} noted, not refused', not found and b[2] in line))
+            out.append(('preflight: --task refused, nothing claimed', 'EXIT a-title fails the worker preflight' in
+                        run('--task', 'a-title', '--worker') and not load() and not os.path.exists(os.path.join(wts, 'a-title'))))
+            said = run('--task', 'a-title', '--dry-run')
+            out.append(('preflight: an interactive start is not refused', 'WOULD CLAIM a-title' in said and 'PREFLIGHT' not in said))
             out.append(('preflight: a worker claims what the dry run named', 'CLAIMED y-next' in run('--worker')))
             c = load(); c['y-next']['parked'] = 1; save(c)
             out.append(('preflight: a sound parked claim resumes', 'WOULD RESUME y-next' in run('--dry-run', '--worker')))
@@ -1490,8 +1551,8 @@ def preflight_checks():
             g('checkout', '-q', 'task/y-next', cwd=wt); os.remove(os.path.join(wt, '.okf', 'tasks', 'y-next.md'))
             out.append(('preflight: a worktree without a task file is passed over', 'no task file and no SESSION.md' in
                         run('--dry-run', '--worker')))
-            put('z-good', 'size: S', 'size: huge'); g('commit', '-qam', 'break the last one')
-            out.append(('preflight: no sound task left', 'EXIT no free ready task: each one fails' in run('--dry-run', '--worker')))
+            put('z-good', 'Do it.\n', ''); g('commit', '-qam', 'break the last P2 one')
+            out.append(('preflight: a task with notes only is claimed', 'WOULD CLAIM m-field' in run('--dry-run', '--worker')))
     return out
 
 
@@ -1547,7 +1608,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
