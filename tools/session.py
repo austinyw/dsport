@@ -1109,7 +1109,10 @@ def conflict_checks():
     mod = {'load': lambda *a, **k: claims, 'registered_worktrees': lambda: set(), 'mark_suspended': lambda *a: [],
            'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0],
            'EXCLUSIVE': ('docs/x.md',)}
-    with patch.dict(globals(), mod), patch.object(okf_tasks, 'load', lambda: tasks), \
+    # not a worker: worker() reads CLAUDE_HEADLESS_WORKER too, and inside a workers.py session its preflight and
+    # needs-quiet rule would refuse these made-up tasks (session-selftest-worker-env)
+    with patch.dict(os.environ, {'CLAUDE_HEADLESS_WORKER': ''}), patch.dict(globals(), mod), \
+            patch.object(okf_tasks, 'load', lambda: tasks), \
             patch.object(okf_tasks, 'ready', lambda t: sorted(t.values(), key=lambda x: (x['prio'], x['slug']))):
         given(task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'), task('two', 'docs', 'tools/sub/b.py'))
         out = [('overlap: --task claims a shared file and names it',
