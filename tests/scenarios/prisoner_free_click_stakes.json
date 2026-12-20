@@ -1,0 +1,39 @@
+{
+  "name": "prisoner_free_click_stakes",
+  "about": "Arena region 0x2A (user play-test 2026-12-20, ds1-freed-prisoner-no-talk): freeing the tied-up prisoner leaves the stakes (2603, no dialog) and the freed man (319) on the same spot. A real left click where their feet circles overlap must start his dialog G0051982: GemRB picks the first actor in Map::actors, and the stakes, created first, took the click (BeginDialog on a creature with no dialog, so nothing opened).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "base_fails": {
+    "\"step\": 9, \"msg\": \"dialog did not start\"": "main creates the stakes 2603 before 319, so the click on the overlap hits the stakes, which have no dialog",
+    "\"step\": 11, \"msg\": \"not in a known dialog state\"": "knock-on: 319's dialog never opened",
+    "\"step\": 12, \"msg\": \"not in a known dialog state\"": "knock-on: 319's dialog never opened"
+  },
+  "record": true,
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS318"},
+    {"say": "water"},
+    {"say": "free you"},
+    {"continue": true},
+    {"until": "Exists(\"DS319\")", "timeout": 3000},
+    {"until": "Exists(\"DS2603\")", "timeout": 3000},
+    {"wait": 500},
+    {"shot": "after_free"},
+    {"click": [2131, 1005]},
+    {"dialog": "G0051982"},
+    {"shot": "talk_319"},
+    {"say": "Goodbye"},
+    {"continue": true}
+  ]
+}
