@@ -531,17 +531,33 @@ class InitBuilder:
         return self.units
 
     def ctx_snapshot(self):
-        """The script dialogs a walk registered (driver.script_dialog), to undo a rejected join walk's."""
+        """The script dialogs and object trigger handlers a walk registered (driver.script_dialog,
+        entity_handler), to undo a rejected join walk's. A rejected walk's handler stayed registered and
+        shifted the numbers of later ones: DS2 object 1318 got a GPL 17 NOORDERS handler 1 that nothing
+        sets, so the ending's TN1318 became 2 (task bafbuild-switch-cut-self-loop, ds2_ending_movie)."""
         c = self.ctx
+        hs = handlers = getattr(c, 'handlers', None)
+        if hasattr(c, '_log'):
+            # a dialog worker's recording ctx (driver._RecordCtx) replays its log into the real ctx, rejected walks'
+            # registrations included: undoing them here only would number the later handlers differently there
+            hs = None
+        elif isinstance(handlers, dict):
+            hs = {k: list(v) for k, v in handlers.items()}
         if not hasattr(c, 'script_dialogs'):
-            return None
-        return (dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
-                {k: set(v) for k, v in c.dialog_hosts.items()},
-                {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()})
+            return (None, hs)
+        return ((dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
+                 {k: set(v) for k, v in c.dialog_hosts.items()},
+                 {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()}), hs)
 
     def ctx_restore(self, snap):
+        snap, hs = snap
+        c = self.ctx
+        if isinstance(hs, dict):                  # in place: the handler lists are the ctx's own
+            for k in [k for k in c.handlers if k not in hs]:
+                del c.handlers[k]
+            for k, v in hs.items():
+                c.handlers.setdefault(k, [])[:] = v
         if snap is not None:
-            c = self.ctx
             c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
             c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
             c.dialog_jobs = {k: (n, set(s)) for k, (n, s) in snap[4].items()}
@@ -1231,14 +1247,11 @@ class InitBuilder:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
-                    # the cases tested so far had no effects, so the switch can be re-run from COMPARE
-                    if self.tail:
-                        # a reply tail resumes at this case, with the switch's state: re-run from COMPARE, the
-                        # first cases took the whole budget again and the unit resumed at itself (S096's
-                        # GN070 switch: unit 13 -> 13 forever, so cases 2..10 and their removals never ran)
-                        return self.cut(key, addr, stack, env, path, actions, 'branch budget',
-                                        keep=(ck, 'cmp_at'))
-                    return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
+                    # resume at this case, with the switch's state: re-run from COMPARE, the first cases took
+                    # the whole budget again and the unit resumed at itself (S096's GN070 switch: unit 13 -> 13
+                    # forever, so cases 2..10 and their removals never ran; the same in handlers: DS2 D2RG3D,
+                    # DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget', keep=(ck, 'cmp_at'))
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
