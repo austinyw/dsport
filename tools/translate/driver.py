@@ -36,6 +36,7 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
+        C.scan_other1_ids(gpldata, self.ft)                 # objects each chunk's SET_OTHER names
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         C.STORED_NAMES.clear()
         C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
@@ -426,11 +427,20 @@ def root_pics(b: DialogBuilder, states):
                                      if r in b.root_pics])
 
 
+def _thin_other1(states):
+    """C.drop_dead_other1 on every transition's actions, before write_d merges equal transitions."""
+    for s in states:
+        for t in s['trans']:
+            if t.get('actions'):
+                t['actions'] = C.drop_dead_other1(t['actions'])
+
+
 def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
     states = states or dialog_source(b)
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    _thin_other1(states)
     text = dsrc.write_d(b.name, states, ctx.tra, head)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -570,6 +580,21 @@ class _RecordCtx:
         self._tra_list = []
         self._tra_seen = {}
 
+    def _lookup(self, name, *args):
+        return self._reads.note('lookup', (name, args), getattr(self._base, name)(*args))
+
+    def has_region(self, r):
+        return self._lookup('has_region', r)
+
+    def region_area(self, r):
+        return self._lookup('region_area', r)
+
+    def point(self, r, tx, ty):
+        return self._lookup('point', r, tx, ty)
+
+    def door(self, oid):
+        return self._lookup('door', oid)
+
     def __getattr__(self, name):
         if name in _BASE_READS:
             return getattr(self._base, name)
@@ -700,7 +725,8 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
     path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
     then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds."""
+    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
+    and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
@@ -730,14 +756,26 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                if name in DLG_TIME:
+                    started = time.perf_counter()
+                    outcome = 'ok'
+                    attempt_pics = pics
                 try:
                     return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                except CellsTooBig:
+                    outcome = 'CellsTooBig'
+                    raise
                 except TooBig as ex:
+                    outcome = type(ex).__name__
                     if pics:
                         pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                finally:
+                    if name in DLG_TIME:
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={attempt_pics} '
+                              f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
             continue
@@ -765,6 +803,8 @@ def _worker_job(args, base=None):
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         seed, C.WALKER_FACING = _seed_facing(seed)
         rctx = _RecordCtx(base or _WCTX, snap, eff_region)
+        regions = C.REGION_AREAS
+        C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
@@ -797,6 +837,7 @@ def _worker_job(args, base=None):
         finally:
             C.RAND_CMP = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+            C.REGION_AREAS = regions
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
@@ -827,7 +868,10 @@ def open_cache(ctx):
     """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
     _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
     mode = dialogcache.mode()
-    if mode == 'off' or dialogcache.code_edited():
+    partial = getattr(ctx, 'partial_stage', None)
+    # Full DS2 builds seed partials even when gates require clean results.
+    seed = partial is False and mode == 'off'
+    if (mode == 'off' and not seed and not partial) or dialogcache.code_edited():
         return False
     gpl_path, item_types, records, areas, *rest = _worker_args(ctx)
     files = [gpl_path, os.path.join(records, 'item_records.json'), os.path.join(records, 'monsters.json')]
@@ -837,12 +881,17 @@ def open_cache(ctx):
         files.append(item_types)
         item_types = None
     values = (item_types, {r: (a.name, a.crop) for r, a in areas.items()}, rest)
+    if partial is not None:
+        # The areas and door map vary by partial. Validate individual queries on replay.
+        # Actor placements also vary. _can_commit rechecks every toggle_actor result.
+        values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
     try:
         fp = dialogcache.fingerprint(files, values)
     except TypeError as e:                                 # an input of a new type: build without the cache
         print(f'  {e}: cache off', flush=True)
         return False
-    return dialogcache.Cache(ctx.game, fp, verify=mode == 'verify')
+    cache_type = dialogcache.SeedCache if seed else dialogcache.Cache
+    return cache_type(ctx.game, fp, verify=mode == 'verify')
 
 
 def _snapshot(ctx):
@@ -1072,6 +1121,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
                     t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
     todo = [todo_line(name, *t) for t in raw_todo]
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    _thin_other1(states)
     text = dsrc.write_d(name, states, ctx.tra, head)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
