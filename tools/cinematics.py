@@ -45,7 +45,9 @@ def main(game_dir, out):
 
 # DS2 (task ds2-intro-cinematic): no CINE.GFF and no CMAT; its pictures are RESOURCE.GFF BMPs.
 #   BMP 11150-11163: the Ravager intro, 320x200 stills with the story caption drawn in, each with PAL <same id>,
-#                    shown in id order (the captions read as one story; CSEQ 1000 is only a MIDI);
+#                    in id order (the captions read as one story; CSEQ 1000 is only a MIDI). Not shown at a new
+#                    game: DS2's intro is the voiced 1.FLI at startup (fli2mve, D2FLI1; ds2-new-game-movies-only-
+#                    intro); where DSUN.EXE uses these stills is open (ds2-intro-stills-use);
 #   BMP 11164:       11157's portal without its caption (not part of the intro, written for later use);
 #   BMP 11166-11174: credit cards (PAL 1000: gold letters, as the title screens);
 #   BMP 11101-11138: 122x154 text pages, the Lord Warrior's mid-game monologues (not the intro; PAL 1000 assumed).
