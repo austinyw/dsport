@@ -384,12 +384,21 @@ NON_PERSON_OIDS = frozenset({77})                                  # Rogue Shama
 DS2_PERSON_OIDS = frozenset({167, 170,                             # VA Member (Veiled Alliance; race-1 figures)
                              309,                                  # Female Hlfgnt (half-giant)
                              456})                                 # Scout (halfling, @2673)
+# DS2 race 1-7 records that are not people (task ds2-race1-7-non-persons): Magnolia 4 (race 6) is a jann, "daughter of
+# the Sultan of all the jann" (@1554); Bit o'Tarrasque 14 (race 1, own tiny figure 1736) is one of "the pieces of the
+# tarrasque" drawn to the urn (@12086); the Zombies 479-481 (races 1, 6, 7) are undead by name. The Zombies stay
+# GENERAL MONSTER, not UNDEAD: DS2 gives them human figures and stats, none of race 9's immunities, and they live only
+# inside one response of the region-01 dialogue S03054E0 (created and destroyed there), so nothing marks them undead.
+# Still people: Dream 498 (citizen figure, "busy mumbling gibberish to himself", @2373); Brainsniffer 499 is unplaced.
+DS2_NON_PERSON_OIDS = frozenset({4,                                # Magnolia (jann)
+                                 14,                               # Bit o'Tarrasque
+                                 479, 480, 481})                   # Zombie
 
 
 def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
     Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
-    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS; DS2's DS2_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
+    DS1's PERSON_OIDS, less DS1's NON_PERSON_OIDS; DS2's DS2_PERSON_OIDS less DS2_NON_PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; no record: None keeps the
     template's (rabbit.cre: 0). Any other monster is MONSTER, not 0: GemRB's opcode 100 Protection:Creature takes a source
     stat of 0 as matching any value (EffectQueue::HasOpcodeWithParamPair), so with GENERAL 0 every animal and monster
     would lose sight of a creature under Invisibility to Undead (GENERAL 4; ds1-level1-priest-spell-effects)."""
@@ -398,7 +407,7 @@ def cre_general(m, ds2=False):
         return GEN_UNDEAD
     oid = m.get('rdff_id') if m else None
     if ds2:
-        person = race in PERSON_RACES or (race in (0, 12) and oid in DS2_PERSON_OIDS)
+        person = (race in PERSON_RACES and oid not in DS2_NON_PERSON_OIDS) or (race in (0, 12) and oid in DS2_PERSON_OIDS)
     else:
         person = (race in PERSON_RACES and oid not in NON_PERSON_OIDS) or (race == 12 and oid in PERSON_OIDS)
     return GEN_HUMANOID if person else GEN_MONSTER if m else None
