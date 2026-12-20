@@ -3305,6 +3305,8 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
+        blocks.setdefault(('actor', oid), []).append((-7, E.copy_blocks(ctx, oid, list(area_text))))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
     # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
     # count must not wait for a handler

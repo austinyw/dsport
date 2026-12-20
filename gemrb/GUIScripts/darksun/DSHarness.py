@@ -12,7 +12,11 @@
 #   {"click": [x, y] | "DS318"}      left click on that area point (view centred there; camera
 #                                    stops following the party), e.g. an info point; or on a
 #                                    creature (its feet: GemRB hit-tests the selection circle),
-#                                    aimed at its screen position (Aim); "center": false keeps the view
+#                                    aimed at its screen position (Aim); "center": false keeps the view.
+#                                    A point on bare ground (no region, container or door) that is
+#                                    impassable or out of the party's sight (maybe unexplored) fails:
+#                                    GemRB drops such a click; "unseen": true allows an explored point
+#                                    out of sight
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
 #                                    who 0 clears the hovered actor first (GemRB runs slot 0 on the
 #                                    hover object); after a click or hover it also rests the mouse left
@@ -793,6 +797,25 @@ def Aim(cur, now):
 		     msg="click: target not in sight (the party cannot see %s at [%d.%d]; GemRB ignores a hovered actor in "
 		         "the fog of war): move the party where it can see the target first, or use talk" % (cur["click"], x, y))
 		return
+	if pt:
+		# GameControl turns the cursor on unexplored ground (Map::GetCursor INVALID) or on impassable bare ground
+		# into BLOCKED and drops the click (saneCursor), with no sign in the report (harness-ground-click-blocked).
+		# GUIScript cannot read the explored bitmap, so an unexplored point is caught as one out of the party's
+		# sight; "unseen": true on the step allows an explored point out of sight. harness.py's ground_clicks
+		# lists the points on bare ground (no region, container or door box) and the impassable ones
+		area = GemRB.GetAreaInfo()["CurrentArea"].upper()
+		ground = S["sc"].get("ground", {})
+		if [x, y] in ground.get("blocked", {}).get(area, []):
+			Emit("fail", step=S["step"], pos=[x, y], area=area,
+			     msg="click: [%d.%d] in %s is impassable bare ground (search map; no door, container or region there): "
+			         "GemRB shows the BLOCKED cursor and drops the click; click a passable point" % (x, y, area))
+			return
+		if not cur.get("unseen") and [x, y] in ground.get("bare", {}).get(area, []) and not GemRB.EvaluateString(seen, True) and GemRB.EvaluateString("!" + seen, True):
+			Emit("fail", step=S["step"], pos=[x, y], area=area,
+			     msg="click: [%d.%d] is out of the party's sight: on unexplored (black) ground GemRB shows the BLOCKED "
+			         "cursor and drops the click; move the party closer first, or set \"unseen\": true on the step "
+			         "when that ground is explored" % (x, y))
+			return
 	w, h =GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
 	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
