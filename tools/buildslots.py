@@ -220,10 +220,11 @@ MIN_FREE_GB = 15          # a Stage A lane needs ~10 GB (work/<game>/src, .next 
 POOL_TIERS = ('first', 'last')
 
 
-def remote_hosts(env=None, hosts=None):
+def remote_hosts(env=None, hosts=None, now=None):
     """[(name, config, tier)] buildslots may hand out, in tier order ("first" hosts, then "last" ones), each tier in
     remote_hosts.json's order. Empty off Windows (remote_build.py needs Windows OpenSSH; on a build host this keeps
-    its own Stage A local) or with DS_REMOTE_SLOTS=0."""
+    its own Stage A local) or with DS_REMOTE_SLOTS=0. A host outside its `hours` (in_hours) is left out, unless
+    DS_REMOTE_SLOTS names it (a test)."""
     env = os.environ.get('DS_REMOTE_SLOTS', '') if env is None else env
     if (os.name != 'nt' and hosts is None) or env.strip() == '0':
         return []
@@ -242,9 +243,21 @@ def remote_hosts(env=None, hosts=None):
             if names:
                 if name in names and (pool if pool in POOL_TIERS else 'first') == tier:
                     out.append((name, h, tier))
-            elif pool == tier:
+            elif pool == tier and in_hours(h, now):
                 out.append((name, h, tier))
     return out
+
+
+def in_hours(h, now=None):
+    """Whether host config h may take a build now: its `hours` ("23:00-05:00", local time, may wrap past midnight;
+    the end is exclusive) or always (offhours-hosts, 2026-12-20: the user's other machines are free only at night).
+    A build started inside the hours runs to its end; remote_build.py offhours then shuts the host down."""
+    if not h.get('hours'):
+        return True
+    t = time.localtime(now if now is not None else time.time())
+    m = t.tm_hour * 60 + t.tm_min
+    a, b = (int(x[:2]) * 60 + int(x[3:]) for x in h['hours'].split('-'))
+    return a <= m < b if a < b else (m >= a or m < b)
 
 
 def _down_file(name):
@@ -507,6 +520,19 @@ def selftest():
             if not remote_down('mac') or _suspect:
                 bad.append('local pass after a remote build error did not mark the host down')
             os.remove(_down_file('mac'))
+            # offhours-hosts: a host with `hours` is handed out only inside them (wrapping past midnight); a named one
+            # (DS_REMOTE_SLOTS) always
+            night = dict(cfg, lin=dict(cfg['lin'], hours='23:00-05:00'))
+            at = lambda hh, mm: time.mktime((2026, 12, 20, hh, mm, 0, 0, 0, -1))
+            for hh, mm, want in ((23, 0, True), (2, 30, True), (4, 59, True), (5, 0, False), (12, 0, False),
+                                 (22, 59, False)):
+                got = [n for n, _, _ in remote_hosts('', night, at(hh, mm))]
+                if ('lin' in got) != want or 'mac' not in got:
+                    bad.append(f'hours at {hh:02}:{mm:02}: {got}')
+            if [n for n, _, _ in remote_hosts('lin', night, at(12, 0))] != ['lin']:
+                bad.append('hours: a host named in DS_REMOTE_SLOTS left out')
+            if not in_hours({'hours': '09:00-17:00'}, at(9, 0)) or in_hours({'hours': '09:00-17:00'}, at(17, 0)):
+                bad.append('hours: a window inside one day')
             # remote-host-games-filter: a host whose `games` leaves a game out is never sent it
             ran.clear()
             one = [(n, dict(h, games=['ds1']) if n == 'lin' else h, t) for n, h, t in hosts]
