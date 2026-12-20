@@ -72,13 +72,15 @@ def _held(gid, res):     # GetSlotItem crashes on a creature (no PCStats)
 def _pc(obj):
     return next((i for i in range(1, GemRB.GetPartySize()+1)
                  if GemRB.EvaluateString('IsPlayerNumber(%s,%d)' % (obj,i))), 0)
-def _position(obj):
+def _position(obj):     # saved now, read by the next _distance (PCs move in a fight: their spots now, not at the start)
     GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTLOC","",%s)' % obj, 1)
+    for i in range(1, GemRB.GetPartySize()+1):
+        GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTQ%d","",Player%d)' % (i, i), 1)
 def _distance():
     p = GemRB.GetGameVar('DSTLOC')
     assert p, 'missing actor position'
     return min(((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2
-               for q in (GemRB.GetGameVar('DSTP%d' % i) for i in range(1,GemRB.GetPartySize()+1)))
+               for q in (GemRB.GetGameVar('DSTQ%d' % i) for i in range(1,GemRB.GetPartySize()+1)))
 DSHarness._pc, DSHarness._position, DSHarness._distance = _pc, _position, _distance
 def _show(tag):
     n = {v: GemRB.GetGameVar(v) for v in COUNTERS}
@@ -126,9 +128,10 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
     observe = []
     if tag in ('shout', 'archer'):
         obj = '"ds%d"' % int(made[-1][0][3:])
-        observe = [{'wait': 4000 if tag == 'shout' else 1800}]
-        extra += f"\nDSHarness._position('{obj}')"
-        extra += "\nd = DSHarness._distance()\nassert d " + ('< 300**2' if tag == 'shout' else '> 50**2') + ", d"
+        observe = [{'wait': 4000 if tag == 'shout' else 1800}, py(f"DSHarness._position('{obj}')", time=300)]
+        # read the spots saved by the step before (or by the try before), then save them again for a retry
+        extra += "\nd = DSHarness._distance()\nDSHarness._position('" + obj + "')\nassert d " + \
+                 ('< 300**2' if tag == 'shout' else '> 50**2') + ", d"
     elif tag == 'wasted':
         settle = 6000
         extra += "\nassert not any(GemRB.CountEffects(i,'State:Hold',-1,-1) for i in range(1,GemRB.GetPartySize()+1))"
@@ -207,7 +210,8 @@ def scenario(game):
     steps += pair('spread', 4, [(holder, o) for o in ('55.0', '-55.0', '-65.35', '55.35')] + [(melee, '0.145')],
                   fighters + f"\nfor g in G:\n    if GemRB.GetPlayerName(g,2).lower() != '{mname}':\n        for slot in range(8):\n            GemRB.SetPlayerScript(g, '', slot)",
                   'DSTSPR', 6000, 'Hideous: the far monster goes for the second nearest PC (tactic 14)')
-    steps += pair('guard', 4, [(holder, '40.0'), (melee, '140.0')],
+    # DS2: from 140 px right of Player1 the statue never reached the party (no attack in 26 s); from below it does
+    steps += pair('guard', 4, [(holder, '40.0'), (melee, '40.140' if ds2 else '140.0')],
                   # the caster casts twice at its nearest enemy (the other PCs can block its way to Player1) with its own scripts off: a script block that
                   # fires before the queue runs clears it (a queued SetInterrupt came too late)
                   fighters + f"""

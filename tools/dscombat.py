@@ -404,7 +404,14 @@ def shout_blocks(gate):
                          ['SetGlobal("DSSHOUT","LOCALS",1)', 'IncrementGlobal("DSTSHT","GLOBAL",1)',
                           f'Shout({SHOUT_ID})', 'Continue()']))
         out.append(block([HARD_UP, side, f'Heard({own},{SHOUT_ID})', f'!{SEE_ENEMY}'],
-                         ['IncrementGlobal("DSTHRD","GLOBAL",1)', 'MoveToObject(LastHeardBy(Myself))']))
+                         ['IncrementGlobal("DSTHRD","GLOBAL",1)', 'SetGlobal("DSANSWER","LOCALS",1)',
+                          'MoveToObject(LastHeardBy(Myself))']))
+    # Heard holds for one pass only: keep walking to the shouter until an enemy is in sight (a later block, such
+    # as a cast, would otherwise replace the walk after one round)
+    out.append(block([HARD_UP, 'Global("DSANSWER","LOCALS",1)', f'!{SEE_ENEMY}'],
+                     ['MoveToObject(LastHeardBy(Myself))']))
+    out.append(block([HARD_UP, 'Global("DSANSWER","LOCALS",1)', SEE_ENEMY],
+                     ['SetGlobal("DSANSWER","LOCALS",0)', 'Continue()']))
     return out
 
 
@@ -905,7 +912,7 @@ def selftest():
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
             if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK', 'DSTINT', 'DSTHLP',
-                                    'DSSHOUT', 'DSTHRD', 'DSPOT', 'DSARC', 'DSTGRD', 'DSTWST', 'DSTSPR',
+                                    'DSSHOUT', 'DSTHRD', 'DSANSWER', 'DSPOT', 'DSARC', 'DSTGRD', 'DSTWST', 'DSTSPR',
                                     'AnimState', 'Heard(', 'IsWeaponRanged')) or \
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b

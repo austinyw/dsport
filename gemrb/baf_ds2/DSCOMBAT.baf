@@ -1204,6 +1204,7 @@ IF
 THEN
   RESPONSE #100
     IncrementGlobal("DSTHRD","GLOBAL",1)
+    SetGlobal("DSANSWER","LOCALS",1)
     MoveToObject(LastHeardBy(Myself))
 END
 
@@ -1231,7 +1232,27 @@ IF
 THEN
   RESPONSE #100
     IncrementGlobal("DSTHRD","GLOBAL",1)
+    SetGlobal("DSANSWER","LOCALS",1)
     MoveToObject(LastHeardBy(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Global("DSANSWER","LOCALS",1)
+  !Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    MoveToObject(LastHeardBy(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Global("DSANSWER","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    SetGlobal("DSANSWER","LOCALS",0)
+    Continue()
 END
 
 IF
