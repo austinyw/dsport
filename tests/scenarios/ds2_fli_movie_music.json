@@ -1,0 +1,24 @@
+{
+  "name": "ds2_fli_movie_music",
+  "about": "DS2 music after a mid-game cinematic (task music-silent-after-movies): GemRB's PlayMovie ends the music (HardEnd clears the playlist name) before a movie and restarts it after under the empty name, finds no file and stays silent (gemrb-facts 'Making an MVE'), so the area played no music after every REQUEST 6 cinematic until a fight or an area change. The translator now follows StartMovie(\"D2FLI<n>\") with StartMusic(0,1), which force-plays the area's day song again (DS2 areas have day = night). Player1 walks into D2RG42's move region Move14, whose script D2RG4203 (GPL 1@0x1087) runs StartMovie(\"D2FLI4\") (33 s, CD track 40); after it the area's playlist ds2r42 must be playing again.",
+  "game": "ds2",
+  "timeout": 180,
+  "audio": true,
+  "base_fails": {
+    "expect FAIL after the cinematic D2FLI4 the area's own playlist ds2r42 plays again": "main's StartMovie is not followed by any music action, and GemRB's restart after the movie plays nothing (empty playlist name): no Loading/Playing line after the movie"
+  },
+  "start": {
+    "area": "D2RG42",
+    "pos": [4536, 1400]
+  },
+  "steps": [
+    {"wait": 1000},
+    {"expect": "AreaCheck(\"D2RG42\")", "label": "the party is in D2RG42"},
+    {"log": "Loading [^\\n]*ds2r42\\.mus", "label": "the area's playlist ds2r42 played at area load"},
+    {"do": "MoveToPoint([4536.1224])", "who": 1, "time": 300},
+    {"until": "Global(\"GF003\",\"GLOBAL\",1)", "timeout": 90000},
+    {"wait": 2000},
+    {"py": "assert GemRB.GetVar('D2FLI4') == 1, 'movie not played'"},
+    {"log": "(?s)Found 'D2FLI4\\.mve' in 'Movies'.*Loading [^\\n]*ds2r42\\.mus[^\\n]*\\n[^\\n]*Playing [^\\n]*DS2.DS2T\\d\\d", "label": "after the cinematic D2FLI4 the area's own playlist ds2r42 plays again"}
+  ]
+}
