@@ -306,6 +306,21 @@ def new_game_decree(src, area):
     area.script = area.name
 
 
+def unplaced_talk_dialogs(ctx, areas):
+    """{oid: dialog} for objects a region's MAS gives a talk handler (CREATE_TALKTO_TRIGGER) but no region places:
+    a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
+    CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
+    clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced)."""
+    placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
+    found = {}
+    for rid in areas:
+        for oid, ch, off in driver.talk_triggers(ctx.g, rid):
+            if oid not in placed:
+                found.setdefault(oid, set()).add(ctx.request_dialog(ch, off))   # built by translate_regions
+    return {oid: next(iter(ds)) for oid, ds in found.items() if len(ds) == 1}
+
+
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
                    pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
                    every=None, prior=None):
@@ -378,6 +393,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
             print(f'  dialogs: {dict(tstats)}')
+            ctx.talk_cre = ab.dialogs = unplaced_talk_dialogs(ctx, areas)
+            print(f'  {len(ab.dialogs)} script-created creatures get their talk dialog in the CRE: '
+                  f'{dict(sorted(ab.dialogs.items()))}')
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
             obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
