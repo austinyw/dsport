@@ -851,8 +851,12 @@ def run_task(wid, claude, task, model, budget, verifier=False, backend='claude',
         if not errors and fields['outcome'] == 'no-task':
             errors = [f'no-task, but {slug} was claimed for it']
         outcome = '' if errors else fields['outcome'].upper()
-        if backend == 'codex' and outcome != 'DONE' and permission_failure(' '.join(text)):
-            stop_for_permission(f'w{wid}', ' '.join(text))
+        # A sound report is judged on its `why` alone: its `consulted` list holds kb.py queries such as
+        # "--src pitfalls -- WinError 5" (a needs-user report stopped every Codex worker on that, 2026-12-19).
+        # Without a sound report the raw text is all there is.
+        said = fields.get('why', '') if not errors else ' '.join(text)
+        if backend == 'codex' and outcome != 'DONE' and permission_failure(said):
+            stop_for_permission(f'w{wid}', said)
             return False, False, False
         if limited:
             label = 'RATE-LIMIT'
@@ -1357,7 +1361,9 @@ def verify_once(wid, claude, slug, wt, model, budget, kind='claude'):
         res = {'is_error': True}
     f, errors = worker_result.read(res, 'verifier')
     verdict = '' if errors else f['verdict']
-    if kind == 'codex' and verdict != 'pass' and permission_failure(res.get('result') or ''):
+    # a sound fail verdict is judged on its reasons only: its checks' evidence may quote kb.py pitfall queries
+    said = f.get('reasons', '') if not errors else (res.get('result') or '')
+    if kind == 'codex' and verdict != 'pass' and permission_failure(said):
         stop_for_permission(f'w{wid} verifier {slug}', f.get('reasons') or str(out))
         return False
     cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
@@ -1981,6 +1987,34 @@ def selftest():
         assert got == want and logs[-1].startswith(f'w1 {label} '), (change, got, logs)
         assert verified == (['t'] if label == 'DONE' else []), (change, verified)
         assert landed == {'NEEDS-USER': ['needs-user'], 'PARKED': ['park']}.get(label, []), (change, landed)
+    # workers-permission-false-stop: a sound Codex report stops the supervisor on its `why` only, never on a kb.py
+    # pitfall query in `consulted` (2026-12-19: a needs-user report stopped all 8 workers); no report: its raw text
+    pitfall = ['kb.py --src pitfalls -- WinError 5', 'Access is denied']
+    for change, stops in (({'outcome': 'needs-user', 'consulted': pitfall}, False),
+                          ({'outcome': 'failed', 'consulted': pitfall}, False),
+                          ({'outcome': 'infra-error', 'consulted': pitfall}, False),
+                          ({'outcome': 'infra-error', 'why': 'PermissionError: [WinError 5] Access is denied'}, True),
+                          ({'outcome': 'needs-user', 'why': 'git index.lock: Permission denied'}, True),
+                          ({'outcome': 'done', 'why': 'Access is denied at first, then fixed'}, False),
+                          (None, True)):
+        report = {'structured_output': {**good, **change}} if change is not None else {}
+        msg = {'type': 'result', 'result': json.dumps(report.get('structured_output') or
+                                                       'git: index.lock: Permission denied'), 'num_turns': 1,
+               'total_cost_usd': 1, **report}
+
+        def codex_report(*args, **_kw):
+            with open(args[2], 'w', encoding='utf-8') as stream:
+                stream.write(json.dumps(msg) + '\n')
+            return 0
+        logs = []
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                globals(), LOGS=tmp, STOP=os.path.join(tmp, 'stop'), log=logs.append, launch=codex_report,
+                claim_task=lambda *a: ('t', tmp, 'CLAIMED t'), park=lambda wid, slug: None,
+                land=lambda *a: True, verify=lambda *a: True):
+            _permission_failed.clear()
+            run_session(1, None, None, MODEL, BUDGET, 'claude', backend='codex')
+            assert _permission_failed.is_set() == stops, (change, logs)
+    _permission_failed.clear()
     # worker-task-cumulative-budget: worker, verifier and resumed sessions share one cap, then the user is asked
     task_spend.selftest()
     with tempfile.TemporaryDirectory() as tmp:

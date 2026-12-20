@@ -3,7 +3,7 @@
     "about": "the user's MacBook Pro (M2 Pro 8P+4E, 32 GB), on Wi-Fi; ssh alias in ~/.ssh/config (LAN address, never Tailscale)",
     "root": "dsport-remote",
     "python": "/opt/homebrew/bin/python3.13",
-    "pool": "last",
+    "pool": "first",
     "lanes": 3,
     "jobs": 4,
     "caffeinate": true,
@@ -17,12 +17,12 @@
     }
   },
   "linuxbox": {
-    "about": "the user's Linux desktop (Mint 21.2, Athlon X4 860K: 4 cores, no SMT, 15 GB); ssh alias in ~/.ssh/config (LAN address, never Tailscale); 2 lanes x 2 workers (user, 2026-12-19); slow: a DS1 Stage A took 1599 s at 4 workers; python: uv's 3.13 (the system's 3.10 is too old for numpy 2.5.5)",
+    "about": "the user's Linux desktop (Mint 21.2, Athlon X4 860K: 4 cores, no SMT, 15 GB); ssh alias in ~/.ssh/config (LAN address, never Tailscale); 1 lane x 4 workers (user, 2026-12-19: more workers per build; was 2 x 2, which left 2 of 4 cores idle with one build; two 4-worker builds would need ~22 GB); slow: a DS1 Stage A took 1599 s at 4 workers; python: uv's 3.13 (the system's 3.10 is too old for numpy 2.5.5)",
     "root": "dsport-remote",
     "python": "/home/katie/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13",
     "pool": "last",
-    "lanes": 2,
-    "jobs": 2,
+    "lanes": 1,
+    "jobs": 4,
     "skip_packages": ["xbrz_py"],
     "env": {
       "DS_DS1": "~/games/darksun",
