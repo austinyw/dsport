@@ -97,9 +97,30 @@ def resolve_aliases(acts):
     return out
 
 
+SELF_TRANSFORM_CREATE = 'CreateCreatureObjectOffset("'    # ...,Myself,[0.0]): what TRANSFORM of Myself leaves
+AT_SENDER_FEET = 'CreateCreatureImpassableAllowOverlap("'  # ...,[-1.-1],0): a CLONE at the transformed sender's cell
+
+
+def _clone_before_transform(acts):
+    """A CLONE at the cell of the sender a TRANSFORM just replaced (actions._create_at, [-1.-1]) is made before
+    the TRANSFORM's object: both stand on that cell, GemRB's click picks the first actor in Map::actors whose
+    feet circle covers the point, and the TRANSFORM's object is scenery without a dialog (freed prisoner 319
+    next to the stakes 2603: a click on him got the stakes, ds1-freed-prisoner-no-talk)."""
+    first = next((i for i, a in enumerate(acts) if a.startswith(SELF_TRANSFORM_CREATE)
+                  and a.endswith(',Myself,[0.0])')), None)
+    if first is None:
+        return acts
+    clones = [a for a in acts[first + 1:] if a.startswith(AT_SENDER_FEET) and a.endswith(',[-1.-1],0)')]
+    if not clones:
+        return acts
+    rest = [a for a in acts if a not in clones]
+    return rest[:first] + clones + rest[first:]
+
+
 def order_actions(acts):
-    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
-    acts = resolve_aliases(acts)
+    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
+    transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform)."""
+    acts = _clone_before_transform(resolve_aliases(acts))
     return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
 
 
@@ -111,6 +132,9 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+# Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
+# identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
+OTHER1_GLOBAL = 'DS_OTHER1'
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
 # that the RANGE before it found). BITSNOOP is computed in the VM (ref/opends gpl-opcodes, DS1 handler at file
@@ -126,6 +150,7 @@ def set_register(env, k, ref, oid=None):
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
     env.pop(f'_reg{k}_near', None)
+    env.pop(f'_reg{k}_slot', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -1349,6 +1374,79 @@ def batch_factor(ins, chunk):
         return 5
 
 
+OTHER1_IDS = {}     # chunk id -> ids that chunk's SET_OTHER(name(-n)) writes (scan_other1_ids)
+
+
+def scan_other1_ids(gpldata, field_types):
+    """OTHER1_IDS: for each GPL/MAS chunk the objects its SET_OTHER(name(-n)) calls (also inside ACCUM)
+    put in gname[12]; a field test of gname[12] with no static value tries each (other1_formula)."""
+    import gplir
+    OTHER1_IDS.clear()
+
+    def walk(x, ids):
+        if hasattr(x, 'args'):
+            a = unwrap(x.args[0]) if x.name == 'SET_OTHER' and x.args else None
+            if a and a[0] == 'name' and a[1] > 0:
+                ids.add(a[1])
+            for y in x.args:
+                walk(y, ids)
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                walk(y, ids)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            ids = set()
+            walk(ins_list, ids)
+            if ids:
+                OTHER1_IDS[num if tag == 'GPL ' else 1000 + num] = ids
+
+
+def drop_dead_other1(acts):
+    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger reads it, and none is evaluated
+    before the list ends unless an action between starts a dialog or a script (S1943EE6 SET_OTHERs 7 objects
+    in each of its 900 transitions)."""
+    if not isinstance(acts, list):
+        return acts
+    pre = f'SetGlobal("{OTHER1_GLOBAL}",'
+    out, later = [], False
+    for a in reversed(acts):
+        if a.startswith(pre):
+            if later:
+                continue
+            later = True
+        elif 'Dialog' in a or 'Script' in a or 'Execute' in a:
+            later = False
+        out.append(a)
+    out.reverse()
+    return out
+
+
+def other1_formula(l, op, r, env, chunk):
+    """A test of gname[12] (SET_OTHER's object) that no static value reaches: an earlier script set it
+    (GPL 138's doors call GPL 137@0x11a9, which asks `!= name(-29)`). DSUN.EXE keeps gname[12] across
+    handlers, the port in the global OTHER1_GLOBAL (actions SET_OTHER). An identity test reads the global;
+    another field is tried for each object the chunk's SET_OTHERs name (OTHER1_IDS), else None."""
+    v = (lambda i: ('lit', f'Global("{OTHER1_GLOBAL}","GLOBAL",{i})'))
+    if fpath(l) == F_ID:
+        r = unwrap(r)
+        if r[0] != 'name' or op not in ('==', '!='):
+            return None
+        return v(r[1]) if op == '==' else ('not', v(r[1]))
+    ids = sorted(OTHER1_IDS.get(chunk, ()))
+    if not ids or len(ids) > 8:
+        return None
+    alts = []
+    for i in ids:
+        e2 = dict(env)
+        set_register(e2, REG_OTHER1, f'"{obj_script_name(i)}"', i)
+        alts.append(simplify(('and', [v(i), field_formula(l, op, r, e2, chunk)])))
+    return simplify(('or', alts))
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
@@ -1808,6 +1906,20 @@ def has_condition_formula(ins, env, chunk):
     return ('lit', f'StateCheck({who},{bit})')
 
 
+PARTY_SLOT_KEY = '_getparty_n_'    # dlgbuild: the slot a GETPARTY name loop is at, per loop variable
+
+
+def party_slots_of(env):
+    """The GETPARTY name loops' slots in `env` (dlgbuild: a WHILE pass per slot)."""
+    return tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith(PARTY_SLOT_KEY)))
+
+
+def party_slot_ref(base, env):
+    """obj_special(base) is gname[8] at a GETPARTY name loop's slot: its `PlayerN`, else None."""
+    k = base[1] - 0x20 if base[0] == 'special' else None
+    return env.get(f'_reg{k}') if k is not None and env.get(f'_reg{k}_slot') else None
+
+
 def party_member_reg(e, env):
     """`e` is gname[8] right after GETPARTY set it: the loop's party member, one of Player1-6."""
     e = unwrap(e)
@@ -1945,9 +2057,15 @@ def mind_formula(o, obj, c, text):
 # villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its symmetric hostility matrix (DS2 EXE
 # 0x23821-0x23992; task ds2-faction-matrix-gaps): same allegiance never fights (0x23821 cmp); {0,4,5,6} vs {7..11}
 # (0x0071 vs 0x0f80), {2,7,8} vs {3,4,6,10,11} (0x0184 vs 0x0c58), {3,9,10} vs {2,5,6,8,11} (0x0608 vs 0x0964);
-# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY,
+# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> GOODBUTBLUE, its foes 7..11 -> ENEMY,
 # and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join faction infighting) -> NEUTRAL.
-DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+# The party's side is GOODBUTBLUE (29), not ALLY (4): GemRB lets the player select and order every EA up to
+# CONTROLLABLE (15) and selects them all on area entry (Map::SelectActors), so an ALLY NPC moved like a party member
+# (task ds2-start-npc-controllable: the Preserver, allegiance 4, at DS2's start). 29 is still below GOODCUTOFF, so
+# NearestEnemyOf, [GOODCUTOFF] and ENEMY's targets treat it as the party's side.
+EA_PARTY_SIDE = 29
+DS2_ALLEGIANCE_EA = {0: EA_PARTY_SIDE, 4: EA_PARTY_SIDE, 5: EA_PARTY_SIDE, 6: EA_PARTY_SIDE,
+                     7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
 # Every fighting DS2 allegiance (2..11) carries its own value in CRE SPECIFIC (task ds2-faction-matrix-gaps;
 # 0 party and 1 non-combatant carry 0), so DSCOMBAT's faction blocks (tools/dscombat.py FACTION_FOES) match the
 # exact 12x12 EXE matrix by object specifier [0.0.0.0.<value>].
@@ -1957,7 +2075,7 @@ DS2_FACTIONS = (2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 def ds2_specific(a):
     """DS2 allegiance a -> the CRE SPECIFIC value that marks its faction (0: none)."""
     return a if a in DS2_FACTIONS else 0
-_EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
+_EA_SIDE = {EA_PARTY_SIDE: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
 
 
 def ds2_allegiance_formula(obj, op, c, text):
@@ -2010,6 +2128,26 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), fpath(l)
+    slot = party_slot_ref(l[1], env)
+    if slot:
+        # gname[8] at a GETPARTY name loop's slot (dlgbuild.names_members): the slot holds a member only if
+        # PlayerN exists. Names: PCs are told apart by object (DS1 GPL 26@0x0108: not the active member)
+        if path == (PLAYER_NAME_FIELD,) and op in ('==', '!=') and r[0] == 'field' and fpath(r) == path:
+            ro = field_obj(r[1], env)
+            if ro is not None and ro[0] == 'ref' and ro[1] == slot:
+                f = ('const', True)
+            elif ro is not None and ro[0] == 'ref' and ro[1] == 'LastTalkedToBy':
+                f = ('lit', f'IsGabber({slot})')       # the dialog's PC speaker (Triggers.cpp IsGabber)
+            elif ro is not None and ro[0] == 'ref' and re.fullmatch(r'Player\d', ro[1]):
+                f = ('const', False)
+            else:
+                raise Untranslatable(f'name comparison {text}')
+            f = ('not', f) if op == '!=' else f
+        else:
+            f = field_formula(l, op, r, {k: v for k, v in env.items() if k != f'_reg{REG_OTHER}_slot'}, chunk)
+            if f is None:
+                return None
+        return simplify(('and', [('lit', f'Exists({slot})'), f]))
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -2045,6 +2183,10 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
+        f = other1_formula(l, op, r, env, chunk)
+        if f is not None:
+            return f
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
@@ -2531,6 +2673,12 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
+            # DS2 GPL183 resets both counters to 164/175 before calling GPL27.
+            # Only its increment reaches this test between resets. Other scripts
+            # can have missing TODO writers, so don't generalize to arbitrary pairs.
+            if (GAME == 'ds2' and env.get('_camp_init') and chunk == 27 and op == '>'
+                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
+                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
@@ -2911,8 +3059,31 @@ def simplify(f):
     if type(f) is _Simple:
         return f
     if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
-        return _cached(('simplify', formula_text(f)), lambda: _simplify(f))
+        t = formula_text(f)
+        return _cached(('simplify', t), lambda: _simplify_kept(f, t))
     return _simplify(f)
+
+
+# simplify results by formula text that survive _FORMULA_CACHE's clears: a big dialog has a few hundred thousand
+# distinct path conditions, so at FORMULA_CACHE_MAX the clears made it simplify each one ~10 times (DS2 S137DD86:
+# 3.35 M misses for 346 k texts; ds2-huge-dialog-build-time). Used only while COMPLEMENT is empty: simplify is then
+# a pure function of the text, so a kept result equals the recomputed one. COMPLEMENT only grows within a
+# formula_scope, so once it has an entry the kept results are dropped and no longer used.
+_SIMPLIFY_KEPT = {}
+SIMPLIFY_KEPT_MAX = 2000000
+
+
+def _simplify_kept(f, t):
+    if COMPLEMENT:
+        _SIMPLIFY_KEPT.clear()
+        return _simplify(f)
+    r = _SIMPLIFY_KEPT.get(t)
+    if r is None:
+        r = _simplify(f)
+        if len(_SIMPLIFY_KEPT) >= SIMPLIFY_KEPT_MAX:
+            _SIMPLIFY_KEPT.clear()
+        _SIMPLIFY_KEPT[t] = r
+    return r
 
 
 def _simplify(f):
@@ -3005,28 +3176,57 @@ class CnfBudget(Exception):
 CNF_WORK = [0, None]              # [work, limit or None]: set around one cnf_ok() by merge_alts
 
 
+_CNF_CACHE = {}
+
+
 def cnf(f):
     """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
-    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
-    def neg(x):
-        return x[1] if x[0] == 'not' else ('not', x)
+    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big.
+    The result is shared (cached): callers must not mutate it.
+    And/or nodes are cached by formula text with the CNF_WORK they cost (merge_alts on DS2 G2090001 converts
+    the same sub-formulas millions of times; ds2-huge-dialog-build-time). A hit adds that work again, so a
+    budget is exceeded exactly where the uncached conversion would have exceeded it."""
+    if f[0] not in ('and', 'or'):
+        return _cnf(f)
+    key = formula_text(f)
+    hit = _CNF_CACHE.get(key)
+    if hit is None:
+        start = CNF_WORK[0]
+        try:
+            hit = (_cnf(f), None)
+        except Untranslatable as ex:
+            hit = (None, ex.args)
+        hit += (CNF_WORK[0] - start,)                      # CnfBudget is not cached: it propagates
+        if len(_CNF_CACHE) >= FORMULA_CACHE_MAX:
+            _CNF_CACHE.clear()
+        _CNF_CACHE[key] = hit
+    else:
+        CNF_WORK[0] += hit[2]
+        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
+            raise CnfBudget()
+    if hit[1] is not None:
+        raise Untranslatable(*hit[1])
+    return hit[0]
 
+
+def _cnf(f):
     def norm(cs):
-        if CNF_WORK[1] is not None:                        # x | !x below is quadratic in the clause length
-            CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1
-            if CNF_WORK[0] > CNF_WORK[1]:
-                raise CnfBudget()
+        CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1   # x | !x below is quadratic in the clause length
+        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
+            raise CnfBudget()
+        # Each clause's literal set is built once (DS2 G2090001 spent 300 s here re-scanning lists and
+        # rebuilding sets per comparison; ds2-huge-dialog-build-time). Same clauses, same order as before.
         out = []
         for c in cs:
-            c = list(dict.fromkeys(c))
-            if any(neg(x) in c for x in c):
+            s = dict.fromkeys(c)
+            if any((x[1] if x[0] == 'not' else ('not', x)) in s for x in s):
                 continue                                   # x | !x
-            out.append(c)
-        out.sort(key=len)
-        kept = []
-        for c in out:                                      # drop clauses that contain a kept one
-            if not any(set(k) <= set(c) for k in kept):
-                kept.append(c)
+            out.append((list(s), frozenset(s)))
+        out.sort(key=lambda e: len(e[0]))
+        kept, kept_sets = [], []
+        for c, s in out:                                   # drop clauses that contain a kept one
+            if not any(k <= s for k in kept_sets):
+                kept.append(c); kept_sets.append(s)
         if len(kept) > MAX_CLAUSES:
             raise Untranslatable('condition too big for CNF')
         return kept
@@ -3104,19 +3304,19 @@ def formula_text(f):
 
 class formula_scope:
     """`with formula_scope():` one dialog job (driver._build_one_serial, driver._worker_build_dialog) runs on
-    empty COMPLEMENT, _FORMULA_CACHE and _TEXT_CACHE, and the caller's are back afterwards. COMPLEMENT
+    empty COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE and _CNF_CACHE, and the caller's are back afterwards. COMPLEMENT
     (exclusive_cases) changes what simplify returns and _FORMULA_CACHE keeps those results; a cached cnf_ok
     also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = {}, {}, {}
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
         return self
 
     def __exit__(self, *exc):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = self.saved
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = self.saved
         return False
 
 
@@ -3201,7 +3401,13 @@ def print_text(e, env, chunk):
         return '<' + token_name(e[1], e[2], chunk) + '>'
     if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
+    slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
+    if slot:
+        return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
     return '...'
+
+
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
 
 
 def print_number(e, env, chunk):
