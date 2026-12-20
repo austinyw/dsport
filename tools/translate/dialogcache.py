@@ -8,7 +8,8 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
 - **reads**: each value the build read from the Ctx state that grows during Stage A (Reads below), compared with
   the Ctx at the moment the entry is used. The log's return values (handler numbers, call names, ...) are checked
   the same way by driver._can_commit. An entry file holds several variants, one per state seen.
-A build that touches a Ctx attribute not declared here (STATIC, or a method driver._RecordCtx logs) is not cached.
+What a build may read from the worker's own Ctx is driver._BASE_READS (fixed by the fingerprint); any other field
+raises driver.UnlistedCtxField (dialog-job-recording-gaps), and a Tracked dict read as a whole is not cached.
 
 DS_DIALOG_CACHE: 'off' (the default: gates, main's rebuild and releases take clean builds only, until task
 build-incremental-equivalence; a Stage A that reused a dialog is stamped `incremental`, label()), 'on', or 'verify' (build every dialog anyway and stop if a reusable entry differs).
@@ -26,13 +27,6 @@ VARIANTS = 8          # entries kept per dialog, the newest first
 _STARTED = time.time() - 10      # a little before the modules loaded ahead of this one were read
 _CODE = None
 _OPENED = []           # the caches this process opened (label)
-
-# Ctx attributes that are a function of the fingerprint: a build may read them without a record. The _reg_* ones are
-# memos of core.reads_reg_from.
-STATIC = frozenset('''g game ft consts returning talkers usewith clock templates transformed sensed areas scale sounds
-    song_idx region_tracks sound_prefix _track_max has_region region_area point door no_ojff missile_fx
-    song_for_track chunk toggle_sets _reg_chunk_info _reg_graph_reads _reg_live'''.split())
-
 
 class Reads:
     """What one dialog build read from the changing Ctx state: {(kind, key): value}. `opaque`: the first
@@ -94,8 +88,6 @@ def reads_hold(ctx, reads):
     for (kind, key), value in reads.items():
         if kind == 'owner':
             now = ctx.owner
-        elif kind == 'creature?':
-            now = key in ctx.creatures
         else:
             d = getattr(ctx, kind.rstrip('?'), {})
             now = key in d if kind.endswith('?') else _frozen(d.get(key))
@@ -259,14 +251,13 @@ def selftest():
     r = Reads()
     stores, speakers = Tracked(ctx.stores, 'stores', r), Tracked(ctx.speakers, 'speakers', r)
     assert 1 in stores and 2 not in stores and speakers.get('G1', ()) == {7} and speakers.get('G2', ()) == ()
-    r.note('owner', None, None); r.note('creature?', 6, False)
+    r.note('owner', None, None)
     assert r.opaque is None and reads_hold(ctx, r.seen)
-    ctx.speakers['G9'] = {1}; ctx.creatures.add(8); ctx.stores[3] = {}
+    ctx.speakers['G9'] = {1}; ctx.stores[3] = {}
     assert reads_hold(ctx, r.seen), 'state the build never read must not matter'
     for change, undo in ((lambda: ctx.stores.update({2: {}}), lambda: ctx.stores.pop(2)),
                          (lambda: ctx.speakers['G1'].add(8), lambda: ctx.speakers['G1'].discard(8)),
                          (lambda: ctx.speakers.update(G2={1}), lambda: ctx.speakers.pop('G2')),
-                         (lambda: ctx.creatures.add(6), lambda: ctx.creatures.discard(6)),
                          (lambda: setattr(ctx, 'owner', 4), lambda: setattr(ctx, 'owner', None))):
         change(); assert not reads_hold(ctx, r.seen); undo(); assert reads_hold(ctx, r.seen)
     list(stores); assert r.opaque
@@ -332,7 +323,12 @@ def selftest():
         ctx.creatures = change; assert not driver._holds(ctx, res), 'a changed toggle_actor result was accepted'
         ctx.creatures = {5}
     ctx.new_field = 1
-    assert rc.new_field == 1 and not driver._holds(ctx, res[:13] + [rc._reads.opaque]), 'an undeclared Ctx field'
+    try:
+        rc.new_field; raise AssertionError('an undeclared Ctx field was read')
+    except driver.UnlistedCtxField:
+        pass
+    res = [None] * 9 + [[], None, None, {}, 'stores read as a whole']
+    assert not driver._holds(ctx, res), 'an opaque read was accepted'
     print('dialogcache selftest ok')
 
 
