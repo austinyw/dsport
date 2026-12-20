@@ -30,7 +30,7 @@ from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
-from translate import journal
+from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -212,7 +212,7 @@ def new_game_line(src, area, line=True, song_idx=None):
         block += (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
                   f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
                   f'    SetGlobal("{NEW_GAME_LINE}","GLOBAL",1)\n    PlaySoundNotRanged("INTR49")\n    Continue()\nEND\n\n')
-    open(path, 'w', encoding='utf-8').write(block + old)
+    open(path, 'w', encoding='utf-8', newline='\n').write(block + old)
     area.script = area.name
 
 
@@ -300,12 +300,12 @@ def extract(regions=None):
     print(f'  {len(subs)} sub-map areas')
     for a in list(areas.values()) + subs:
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:                         # a partial build without it starts at its entry
         ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     buildslots.phase('items')
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
@@ -323,7 +323,7 @@ def extract(regions=None):
     with buildlock.stage_a(WORK):                         # as build_game.extract: seeds never copy half a swap
         buildstamp.clear(paths.DS2.stamp_a)               # a failed swap leaves no stamp
         swap_dir(src, DS2_SRCDIR)
-        buildstamp.write_a(SOURCES, paths.DS2, partial=partial)
+        buildstamp.write_a(SOURCES, paths.DS2, dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
@@ -342,7 +342,12 @@ if __name__ == '__main__':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(args, 'ds2', START_REGION))
+            regions = partialstage.plan(args, 'ds2', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds2', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds2 Stage A')
         elif args:
             sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:
