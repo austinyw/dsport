@@ -20,6 +20,9 @@ GemRB AppImage the player has (~/Applications, ~/Downloads, ...): that one is un
 data the build reads (stripped for its license): reported, not used. An installed Flatpak (org.gemrb.gemrb)
 comes last: the build reads its files/ tree on the host, the cfg names them as the sandbox sees them (/app/...),
 and install.py prints `flatpak run --filesystem=<out> --command=gemrb org.gemrb.gemrb -c <cfg>` to start it.
+On macOS every GemRB ensure() returns is checked by check_macos_deps(): the release links Homebrew formulas
+(Python, SDL2_mixer, freetype, ...) by absolute path and needs the macOS it was built on; missing formulas are
+brew-installed, a too old macOS stops the installer.
 """
 import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
     zipfile
@@ -293,6 +296,146 @@ def host_libs_hint(missing):
     return '\n'.join(lines)
 
 
+# macOS (installer-gemrb-macos-brew-deps): the official release bundles only libgemrb_core, SDL2 and SDL2_mixer;
+# its plugins link Homebrew by absolute path (/opt/homebrew/opt/python@3.14/..., sdl2_mixer, freetype, libpng,
+# libvorbis, ...; 0.9.5 arm64, 2026-12-12) and every binary carries the macOS it was built on as its minimum.
+# Read straight from the Mach-O load commands (pure Python: no otool on Windows, none needed on the Mac).
+LC_DYLIB_CMDS = {0xc, 0x20, 0x80000018, 0x8000001f, 0x80000023}  # LOAD, LAZY_LOAD, LOAD_WEAK, REEXPORT, LOAD_UPWARD
+LC_BUILD_VERSION, LC_VERSION_MIN_MACOSX = 0x32, 0x24
+CPU_ARM64, CPU_X86_64 = 0x0100000c, 0x01000007
+BREW_PREFIXES = ('/opt/homebrew/', '/usr/local/')          # Apple Silicon, Intel
+BREW_FORMULA_RE = re.compile(r'^(?:/opt/homebrew|/usr/local)/(?:opt|Cellar)/([^/]+)/')
+
+
+def _macho_slice(data, off):
+    """(cputype, [dylib paths], minos tuple or None) of the thin Mach-O at data[off:], or None if it is not one."""
+    import struct
+    magic = data[off:off + 4]
+    if magic in (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe'):
+        end, hdr = '<', 32 if magic[0] == 0xcf else 28
+    elif magic in (b'\xfe\xed\xfa\xcf', b'\xfe\xed\xfa\xce'):
+        end, hdr = '>', 32 if magic[3] == 0xcf else 28
+    else:
+        return None
+    cpu, _, _, ncmds, _ = struct.unpack_from(end + 'iIIII', data, off + 4)
+    dylibs, minos, p = [], None, off + hdr
+    for _ in range(ncmds):
+        cmd, size = struct.unpack_from(end + 'II', data, p)
+        if size < 8:
+            break
+        if cmd in LC_DYLIB_CMDS:
+            name_off = struct.unpack_from(end + 'I', data, p + 8)[0]
+            dylibs.append(data[p + name_off:p + size].split(b'\0', 1)[0].decode('utf-8', 'replace'))
+        elif cmd in (LC_BUILD_VERSION, LC_VERSION_MIN_MACOSX):
+            v = struct.unpack_from(end + 'I', data, p + (12 if cmd == LC_BUILD_VERSION else 8))[0]
+            minos = (v >> 16, (v >> 8) & 0xff, v & 0xff)
+        p += size
+    return cpu & 0xffffffff, dylibs, minos
+
+
+def macho_info(path):
+    """The slices of a thin or fat (universal) Mach-O file: [(cputype, [dylib paths], minos)]; [] if not Mach-O."""
+    import struct
+    with open(path, 'rb') as f:
+        data = f.read()
+    if data[:4] in (b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'):   # fat: big-endian header (fat64 uses 64-bit offsets)
+        fat64, n = data[3] == 0xbf, struct.unpack_from('>I', data, 4)[0]
+        if n > 64:                                             # 0xcafebabe is also a Java class file's magic
+            return []
+        slices = []
+        for i in range(n):
+            if fat64:
+                off = struct.unpack_from('>Q', data, 8 + i * 32 + 8)[0]
+            else:
+                off = struct.unpack_from('>I', data, 8 + i * 20 + 8)[0]
+            s = _macho_slice(data, off)
+            if s:
+                slices.append(s)
+        return slices
+    s = _macho_slice(data, 0)
+    return [s] if s else []
+
+
+def _host_cpu():
+    m = platform.machine().lower()
+    return CPU_ARM64 if m in ('arm64', 'aarch64') else CPU_X86_64 if m in ('x86_64', 'amd64') else None
+
+
+def bundle_binaries(root):
+    """The Mach-O files of the GemRB bundle at root: Contents/MacOS/*, PlugIns/*.so, Frameworks/*.dylib."""
+    contents = os.path.dirname(os.path.dirname(paths.gemrb_layout(root)[0]))
+    found = []
+    for pat in ('MacOS/*', 'PlugIns/*.so', 'Frameworks/*.dylib', 'Frameworks/*/*.dylib'):
+        found += sorted(p for p in glob.glob(os.path.join(contents, *pat.split('/'))) if os.path.isfile(p))
+    return found
+
+
+def brew_needs(binaries, cpu=None, exists=os.path.exists):
+    """What the binaries need from the host: (missing {formula: [paths]}, [other missing Homebrew paths],
+    newest minos, formulas present but lacking a linked file). Only the slice for cpu is read when a fat file
+    has one (all slices otherwise). Paths outside the Homebrew prefixes are the system's or @rpath: not checked."""
+    missing, other, stale, minos = {}, [], {}, None
+    for b in binaries:
+        slices = macho_info(b)
+        mine = [s for s in slices if s[0] == cpu] or slices
+        for _, dylibs, mo in mine:
+            if mo and (minos is None or mo > minos):
+                minos = mo
+            for d in dylibs:
+                if not d.startswith(BREW_PREFIXES) or exists(d):
+                    continue
+                m = BREW_FORMULA_RE.match(d)
+                if not m:
+                    if d not in other:
+                        other.append(d)
+                    continue
+                f = m[1]
+                into = stale if exists(d[:m.end(1)]) else missing  # formula there, file not: an older version
+                if d not in into.setdefault(f, []):
+                    into[f].append(d)
+    return missing, sorted(other), minos, stale
+
+
+def find_brew():
+    """The brew executable: PATH's, else Homebrew's default places (a Finder-started shell may lack them)."""
+    return shutil.which('brew') or next((b for b in ('/opt/homebrew/bin/brew', '/usr/local/bin/brew')
+                                         if os.access(b, os.X_OK)), None)
+
+
+def check_macos_deps(root, brew=None, run=subprocess.run, mac_ver=None, exists=os.path.exists,
+                     cpu=None):
+    """macOS: stop if this GemRB needs a newer macOS; brew install the Homebrew formulas it links that are
+    missing (say what and why first); without brew, stop with the Homebrew install line and the formulas.
+    Returns the formulas installed. A no-op elsewhere (brew, run, mac_ver, exists, cpu: the selftest's)."""
+    if sys.platform != 'darwin' and mac_ver is None:
+        return []
+    bins = bundle_binaries(root)
+    missing, other, minos, stale = brew_needs(bins, cpu or _host_cpu(), exists)
+    host = mac_ver if mac_ver is not None else platform.mac_ver()[0]
+    hv = tuple(int(x) for x in re.findall(r'\d+', host)[:3])
+    if minos and hv and hv + (0,) * (3 - len(hv)) < minos:
+        sys.exit(f'gemrb: this GemRB needs macOS {version_text(minos)} or newer (this Mac runs {host}): it was '
+                 f'built for it and cannot run here. Update macOS, or build GemRB on this Mac and give it with --gemrb.')
+    for f, ds in stale.items():
+        print(f'gemrb: Homebrew\'s {f} is installed but lacks {", ".join(ds)}; if GemRB fails to start, '
+              f'run: brew upgrade {f}')
+    for d in other:
+        print(f'gemrb: GemRB links {d}, which is missing (no Homebrew formula is named in the path)')
+    if not missing:
+        return []
+    formulas = sorted(missing)
+    why = f'GemRB ({root}) links these Homebrew libraries, which are not installed: {", ".join(formulas)}'
+    brew = brew or find_brew()
+    if not brew:
+        sys.exit(f'gemrb: {why}.\n  Install Homebrew (https://brew.sh): /bin/bash -c "$(curl -fsSL '
+                 f'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"\n'
+                 f'  then: brew install {" ".join(formulas)}\n  and run the installer again.')
+    print(f'gemrb: {why}; installing them: {brew} install {" ".join(formulas)}')
+    if run([brew, 'install'] + formulas).returncode:
+        sys.exit(f'gemrb: brew install {" ".join(formulas)} failed; fix what brew said and run the installer again')
+    return formulas
+
+
 def fetch(version=None, archive=None, dest=None):
     """Download (or take `archive`), verify and unpack the official release (RELEASE) for this platform; returns its root.
     Exits with a clear message when there is no asset for this platform, the download fails or the file differs."""
@@ -391,9 +534,11 @@ def ensure(gemrb=None, allow_fetch=True, archive=None):
             sys.exit(f'--gemrb {gemrb}: GemRB {describe(gemrb, v)}; this port needs GemRB {need} or newer. '
                      + manual_hint())
         print(f'gemrb: --gemrb {gemrb}: ' + (f'GemRB {describe(gemrb, v)}' if v else 'version not found'))
+        check_macos_deps(gemrb)
         return gemrb
     root, older = find()
     if root:
+        check_macos_deps(root)
         return root
     for d, v, why in older:
         print(f'gemrb: {d} has GemRB {describe(d, v)}; '
@@ -402,7 +547,9 @@ def ensure(gemrb=None, allow_fetch=True, archive=None):
         print(f'gemrb: no GemRB {need} or newer found')
     if not allow_fetch:
         sys.exit('gemrb: --no-fetch: ' + manual_hint())
-    return fetch(archive=archive)
+    root = fetch(archive=archive)
+    check_macos_deps(root)
+    return root
 
 
 def selftest():
@@ -520,6 +667,7 @@ def selftest():
             hint = host_libs_hint(['libasound.so.2', 'libjack.so.0', 'libfoo.so.1'])
             assert 'libjack-jackd2-0' in hint and 'jack2 or pipewire-jack' in hint and 'libfoo.so.1' in hint
             assert host_libs_hint([]) == '' and parse_ldd_missing('\tnot a dynamic executable\n') == []
+            _selftest_macho(tmp)
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')
@@ -531,6 +679,87 @@ def selftest():
         finally:
             del os.environ['DS_USER_DIR']
     print('gemrb_fetch selftest: ok')
+
+
+def _fake_macho(cpu, dylibs, minos, cmd=LC_BUILD_VERSION):
+    """A little-endian 64-bit Mach-O header plus a version command and one LC_LOAD_DYLIB per path."""
+    import struct
+    v = (minos[0] << 16) | (minos[1] << 8) | minos[2]
+    cmds = [struct.pack('<IIIIII', cmd, 24, 1, v, v, 0) if cmd == LC_BUILD_VERSION
+            else struct.pack('<IIII', cmd, 16, v, v)]
+    for d in dylibs:
+        name = d.encode() + b'\0'
+        name += b'\0' * (-(24 + len(name)) % 8)
+        cmds.append(struct.pack('<IIIIII', 0xc, 24 + len(name), 24, 2, 0x10000, 0x10000) + name)
+    body = b''.join(cmds)
+    return struct.pack('<IiIIIIII', 0xfeedfacf, cpu, 0, 2, len(cmds), len(body), 0, 0) + body
+
+
+def _selftest_macho(tmp):
+    """macho_info on thin and fat files, brew_needs' formula mapping, check_macos_deps' three outcomes."""
+    import struct
+    py = '/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/Python'
+    mixer = '/opt/homebrew/opt/sdl2_mixer/lib/libSDL2_mixer-2.0.0.dylib'
+    png = '/opt/homebrew/opt/libpng/lib/libpng16.16.dylib'
+    sysl = '/usr/lib/libSystem.B.dylib'
+    app = os.path.join(tmp, 'GemRB.app', 'Contents')
+    for d in ('MacOS', 'PlugIns', 'Frameworks', 'Resources'):
+        os.makedirs(os.path.join(app, d))
+    thin = _fake_macho(CPU_ARM64, [sysl, py, '@rpath/libgemrb_core.dylib'], (26, 0, 0))
+    with open(os.path.join(app, 'PlugIns', 'GUIScript.so'), 'wb') as fh:
+        fh.write(thin)
+    # fat: an x86_64 slice (Intel prefix, older minos) and an arm64 slice, each aligned at 4096
+    x86 = _fake_macho(CPU_X86_64, ['/usr/local/opt/freetype/lib/libfreetype.6.dylib'], (11, 0, 0),
+                      LC_VERSION_MIN_MACOSX)
+    arm = _fake_macho(CPU_ARM64, [mixer, png, '/opt/homebrew/lib/libodd.dylib'], (15, 2, 0))
+    fat = struct.pack('>II', 0xcafebabe, 2) + struct.pack('>iiIII', CPU_X86_64, 3, 4096, len(x86), 12) \
+        + struct.pack('>iiIII', CPU_ARM64, 0, 8192, len(arm), 12)
+    fat = fat.ljust(4096, b'\0') + x86.ljust(4096, b'\0') + arm
+    with open(os.path.join(app, 'MacOS', 'gemrb'), 'wb') as fh:
+        fh.write(fat)
+    with open(os.path.join(app, 'Frameworks', 'notes.txt'), 'w') as fh:
+        fh.write('not Mach-O')
+    assert macho_info(os.path.join(app, 'PlugIns', 'GUIScript.so')) == \
+        [(CPU_ARM64, [sysl, py, '@rpath/libgemrb_core.dylib'], (26, 0, 0))]
+    info = macho_info(os.path.join(app, 'MacOS', 'gemrb'))
+    assert info == [(CPU_X86_64, ['/usr/local/opt/freetype/lib/libfreetype.6.dylib'], (11, 0, 0)),
+                    (CPU_ARM64, [mixer, png, '/opt/homebrew/lib/libodd.dylib'], (15, 2, 0))], info
+    assert macho_info(os.path.join(app, 'Frameworks', 'notes.txt')) == []
+    root = os.path.dirname(app)
+    bins = bundle_binaries(root)
+    assert [os.path.basename(b) for b in bins] == ['gemrb', 'GUIScript.so'], bins
+    have = {'/usr/lib/libSystem.B.dylib', '/opt/homebrew/opt/libpng', '/opt/homebrew/opt/libpng/lib'}
+    missing, other, minos, stale = brew_needs(bins, CPU_ARM64, exists=have.__contains__)
+    assert missing == {'python@3.14': [py], 'sdl2_mixer': [mixer]} and other == ['/opt/homebrew/lib/libodd.dylib'] \
+        and minos == (26, 0, 0) and stale == {'libpng': [png]}, (missing, other, minos, stale)
+    missing, _, minos, _ = brew_needs(bins, CPU_X86_64, exists=have.__contains__)
+    assert sorted(missing) == ['freetype', 'python@3.14'] and minos == (26, 0, 0), missing
+    assert BREW_FORMULA_RE.match('/usr/local/Cellar/sdl2/2.30.1/lib/libSDL2.dylib')[1] == 'sdl2'
+    # check_macos_deps: too old a macOS stops; no brew stops with the formulas; brew present installs them
+    import types
+    calls = []
+    run = lambda argv: calls.append(argv) or types.SimpleNamespace(returncode=0)
+    kw = dict(run=run, exists=have.__contains__, cpu=CPU_ARM64)
+    for ver, brew, want in (('15.6.1', '/x/brew', 'needs macOS 26.0.0'),
+                            ('26.1', None, 'brew install python@3.14 sdl2_mixer')):
+        try:
+            check_macos_deps(root, brew=brew, mac_ver=ver, **kw) if brew else _no_brew(root, ver, **kw)
+            raise AssertionError(f'{ver}: did not stop')
+        except SystemExit as e:
+            assert want in str(e), e
+    assert not calls
+    got = check_macos_deps(root, brew='/x/brew', mac_ver='26.1', **kw)
+    assert got == ['python@3.14', 'sdl2_mixer'] and calls == [['/x/brew', 'install', 'python@3.14', 'sdl2_mixer']], calls
+
+
+def _no_brew(root, ver, **kw):
+    """check_macos_deps with find_brew finding nothing."""
+    global find_brew
+    saved, find_brew = find_brew, lambda: None
+    try:
+        check_macos_deps(root, mac_ver=ver, **kw)
+    finally:
+        find_brew = saved
 
 
 def main(argv):
