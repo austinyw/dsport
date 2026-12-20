@@ -375,9 +375,9 @@ def talk_triggers(gpldata, rid):
 
 def dialog_source(b: DialogBuilder, todo_lines=()):
     """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
-    root_of = {}
+    root_of, late, why = {}, [], {}
     for cond, s in b.roots:
-        if s in root_of:
+        if s in root_of or s in late:
             continue
         try:
             root_of[s] = C.to_triggers(cond) or 'True()'
@@ -385,7 +385,21 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
             if C.simplify(cond) == ('const', False):        # never true: not 'True()' (range-condition-folding)
                 root_of[s] = 'False()'
                 continue
+            late.append(s); why[s] = e
+    # A root whose condition does not translate (too big for CNF) goes after every other root. The roots are the
+    # handler's disjoint paths (DialogBuilder.build), so once no other root holds, only its own paths or one that
+    # ends without text (b.exits) are left: it gets `not any exit` (True() without exits) and loses nothing. Before,
+    # it kept its place as True() and hid every root after it (G0510001's 'told you all I know' hid the DS_OTHER1
+    # == 86 half of Soothsurg's greetings; ds2-g0510001-root-cnf). A second such root can only come after it: TODO.
+    for i, s in enumerate(late):
+        try:
+            if i:
+                raise why[s]
+            root_of[s] = (C.to_triggers(C.simplify(('not', ('or', b.exits)))) or 'True()') if b.exits else 'True()'
+        except C.Untranslatable as e:
             b.todo.append((None, -1, '', f'root condition: {e}')); root_of[s] = 'True()'
+    if late:
+        b.roots[:] = [r for r in b.roots if r[1] not in late] + [r for r in b.roots if r[1] in late]
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
     # only states a root reaches: a dropped alternative (core.unsat in merge_alts) or a root cloned with
