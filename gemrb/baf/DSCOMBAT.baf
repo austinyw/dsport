@@ -17,7 +17,9 @@
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 // Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
 // also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
-// tools/dscombat.py "Difficulty tactics". Easy and Balanced run none of them.
+// tools/dscombat.py "Difficulty tactics", and more (interrupt a casting enemy, call for help, keep an archer's
+// range, skip a spell the target already suffers; on Hideous also use a heal item, finish the helpless, guard a
+// casting ally, spread out on the party): tools/dscombat.py "More tactics". Easy and Balanced run none of them.
 
 IF
   Detect(NearestEnemyOf(Myself))
@@ -27,6 +29,103 @@ THEN
   RESPONSE #100
     SetGlobal("DSFOUGHT","LOCALS",1)
     Continue()
+END
+
+IF
+  DifficultyGT(3)
+  Allegiance(Myself,EVILCUTOFF)
+  Global("DSSHOUT","LOCALS",0)
+  Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    SetGlobal("DSSHOUT","LOCALS",1)
+    IncrementGlobal("DSTSHT","GLOBAL",1)
+    Shout(77)
+    Continue()
+END
+
+IF
+  DifficultyGT(3)
+  Allegiance(Myself,EVILCUTOFF)
+  Heard([EVILCUTOFF],77)
+  !Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHRD","GLOBAL",1)
+    SetGlobal("DSANSWER","LOCALS",1)
+    MoveToObject(LastHeardBy(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Allegiance(Myself,GOODCUTOFF)
+  Global("DSSHOUT","LOCALS",0)
+  Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    SetGlobal("DSSHOUT","LOCALS",1)
+    IncrementGlobal("DSTSHT","GLOBAL",1)
+    Shout(77)
+    Continue()
+END
+
+IF
+  DifficultyGT(3)
+  Allegiance(Myself,GOODCUTOFF)
+  Heard([GOODCUTOFF],77)
+  !Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHRD","GLOBAL",1)
+    SetGlobal("DSANSWER","LOCALS",1)
+    MoveToObject(LastHeardBy(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Global("DSANSWER","LOCALS",1)
+  !Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    MoveToObject(LastHeardBy(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Global("DSANSWER","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    SetGlobal("DSANSWER","LOCALS",0)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31021",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31021",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPOT","LOCALS",0)
+  HPPercentLT(Myself,35)
+  HasItem("DI31030",Myself)
+THEN
+  RESPONSE #100
+    StopMoving()
+    UseItem("DI31030",Myself)
+    SetGlobal("DSPOT","LOCALS",1)
+    IncrementGlobal("DSTPOT","GLOBAL",1)
 END
 
 IF
@@ -1863,6 +1962,18 @@ THEN
 END
 
 IF
+  DifficultyGT(3)
+  Global("DSROLL","LOCALS",1)
+  GlobalGT("DSR087","GLOBAL",0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR087","GLOBAL",0)
+    IncrementGlobal("DSTWST","GLOBAL",1)
+    Continue()
+END
+
+IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP109")
   Range(NearestEnemyOf(Myself),4)
@@ -2055,6 +2166,18 @@ THEN
 END
 
 IF
+  DifficultyGT(3)
+  Global("DSROLL","LOCALS",1)
+  GlobalGT("DSR096","GLOBAL",0)
+  StateCheck(NearestEnemyOf(Myself),262144)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR096","GLOBAL",0)
+    IncrementGlobal("DSTWST","GLOBAL",1)
+    Continue()
+END
+
+IF
   Global("DSROLL","LOCALS",1)
   HaveSpellRES("DSSP079")
   Range(NearestEnemyOf(Myself),22)
@@ -2072,6 +2195,18 @@ IF
 THEN
   RESPONSE #100
     SetGlobal("DSR079","GLOBAL",20)
+    Continue()
+END
+
+IF
+  DifficultyGT(3)
+  Global("DSROLL","LOCALS",1)
+  GlobalGT("DSR079","GLOBAL",0)
+  StateCheck(NearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    SetGlobal("DSR079","GLOBAL",0)
+    IncrementGlobal("DSTWST","GLOBAL",1)
     Continue()
 END
 
@@ -2562,6 +2697,258 @@ IF
 THEN
   RESPONSE #100
     RunAwayFrom(NearestEnemyOf(Myself),30)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",137)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP137",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC137","GLOBAL",1)
 END
 
 IF
@@ -4484,6 +4871,258 @@ IF
   Global("DSPICK","LOCALS",54)
   DifficultyGT(3)
   Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP054",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC054","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",54)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
   HPGT(NearestEnemyOf(Myself),0)
   HPPercentLT(NearestEnemyOf(Myself),35)
 THEN
@@ -5122,8 +5761,276 @@ IF
   Global("DSPICK","LOCALS",87)
   DifficultyGT(3)
   Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+  !CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+  !CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+  !CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+  !CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+  !CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+  !CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+  !CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+  !CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+  !CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+  !CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+  !CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+  !CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+  !CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+  !CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+  !CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP087",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC087","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",87)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
   HPGT(NearestEnemyOf(Myself),0)
   HPPercentLT(NearestEnemyOf(Myself),35)
+  !CheckStatGT(NearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -5140,6 +6047,7 @@ IF
   Detect(SecondNearestEnemyOf(Myself))
   HPGT(SecondNearestEnemyOf(Myself),0)
   HPPercentLT(SecondNearestEnemyOf(Myself),35)
+  !CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -5157,6 +6065,7 @@ IF
   Detect(ThirdNearestEnemyOf(Myself))
   HPGT(ThirdNearestEnemyOf(Myself),0)
   HPPercentLT(ThirdNearestEnemyOf(Myself),35)
+  !CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -5174,6 +6083,7 @@ IF
   Detect(FourthNearestEnemyOf(Myself))
   HPGT(FourthNearestEnemyOf(Myself),0)
   HPPercentLT(FourthNearestEnemyOf(Myself),35)
+  !CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -5191,6 +6101,7 @@ IF
   Detect(FifthNearestEnemyOf(Myself))
   HPGT(FifthNearestEnemyOf(Myself),0)
   HPPercentLT(FifthNearestEnemyOf(Myself),35)
+  !CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -5212,6 +6123,7 @@ IF
     LevelInClassGT(NearestEnemyOf(Myself),0,3)
     LevelInClassGT(NearestEnemyOf(Myself),0,11)
     LevelInClassGT(NearestEnemyOf(Myself),0,22)
+  !CheckStatGT(NearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -5232,6 +6144,7 @@ IF
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,3)
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,11)
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,22)
+  !CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -5253,6 +6166,7 @@ IF
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,3)
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,11)
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,22)
+  !CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -5274,6 +6188,7 @@ IF
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,3)
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,11)
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,22)
+  !CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -5295,6 +6210,7 @@ IF
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,3)
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,11)
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,22)
+  !CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -5760,6 +6676,258 @@ IF
   Global("DSPICK","LOCALS",9)
   DifficultyGT(3)
   Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP009",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",9)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
   HPGT(NearestEnemyOf(Myself),0)
   HPPercentLT(NearestEnemyOf(Myself),35)
 THEN
@@ -5954,6 +7122,258 @@ THEN
     SetGlobal("DSPICK","LOCALS",0)
     SetGlobal("DSSTEP","LOCALS",0)
     IncrementGlobal("DSC009","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",19)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP019",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC019","GLOBAL",1)
 END
 
 IF
@@ -6172,8 +7592,276 @@ IF
   Global("DSPICK","LOCALS",79)
   DifficultyGT(3)
   Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+  !StateCheck(NearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+  !StateCheck(SecondNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+  !StateCheck(ThirdNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+  !StateCheck(FourthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+  !StateCheck(FifthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+  !StateCheck(NearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+  !StateCheck(NearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",NearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+  !StateCheck(SecondNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+  !StateCheck(SecondNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",SecondNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+  !StateCheck(ThirdNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+  !StateCheck(ThirdNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",ThirdNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+  !StateCheck(FourthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+  !StateCheck(FourthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FourthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+  !StateCheck(FifthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+  !StateCheck(FifthNearestEnemyOf(Myself),4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    StopMoving()
+    SpellRES("DSSP079",FifthNearestEnemyOf(Myself))
+    SetGlobal("DSPICK","LOCALS",0)
+    SetGlobal("DSSTEP","LOCALS",0)
+    IncrementGlobal("DSC079","GLOBAL",1)
+END
+
+IF
+  Global("DSPICK","LOCALS",79)
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
   HPGT(NearestEnemyOf(Myself),0)
   HPPercentLT(NearestEnemyOf(Myself),35)
+  !StateCheck(NearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -6190,6 +7878,7 @@ IF
   Detect(SecondNearestEnemyOf(Myself))
   HPGT(SecondNearestEnemyOf(Myself),0)
   HPPercentLT(SecondNearestEnemyOf(Myself),35)
+  !StateCheck(SecondNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -6207,6 +7896,7 @@ IF
   Detect(ThirdNearestEnemyOf(Myself))
   HPGT(ThirdNearestEnemyOf(Myself),0)
   HPPercentLT(ThirdNearestEnemyOf(Myself),35)
+  !StateCheck(ThirdNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -6224,6 +7914,7 @@ IF
   Detect(FourthNearestEnemyOf(Myself))
   HPGT(FourthNearestEnemyOf(Myself),0)
   HPPercentLT(FourthNearestEnemyOf(Myself),35)
+  !StateCheck(FourthNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -6241,6 +7932,7 @@ IF
   Detect(FifthNearestEnemyOf(Myself))
   HPGT(FifthNearestEnemyOf(Myself),0)
   HPPercentLT(FifthNearestEnemyOf(Myself),35)
+  !StateCheck(FifthNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTWND","GLOBAL",1)
@@ -6262,6 +7954,7 @@ IF
     LevelInClassGT(NearestEnemyOf(Myself),0,3)
     LevelInClassGT(NearestEnemyOf(Myself),0,11)
     LevelInClassGT(NearestEnemyOf(Myself),0,22)
+  !StateCheck(NearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -6282,6 +7975,7 @@ IF
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,3)
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,11)
     LevelInClassGT(SecondNearestEnemyOf(Myself),0,22)
+  !StateCheck(SecondNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -6303,6 +7997,7 @@ IF
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,3)
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,11)
     LevelInClassGT(ThirdNearestEnemyOf(Myself),0,22)
+  !StateCheck(ThirdNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -6324,6 +8019,7 @@ IF
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,3)
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,11)
     LevelInClassGT(FourthNearestEnemyOf(Myself),0,22)
+  !StateCheck(FourthNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -6345,6 +8041,7 @@ IF
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,3)
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,11)
     LevelInClassGT(FifthNearestEnemyOf(Myself),0,22)
+  !StateCheck(FifthNearestEnemyOf(Myself),4)
 THEN
   RESPONSE #100
     IncrementGlobal("DSTCST","GLOBAL",1)
@@ -8827,6 +10524,290 @@ END
 
 IF
   DifficultyGT(3)
+  IsWeaponRanged(Myself)
+  Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),6)
+  !GlobalTimerNotExpired("DSARCW","LOCALS")
+THEN
+  RESPONSE #100
+    SetGlobalTimer("DSARCW","LOCALS",8)
+    SetGlobalTimer("DSARCT","LOCALS",2)
+    IncrementGlobal("DSTARC","GLOBAL",1)
+    Continue()
+END
+
+IF
+  DifficultyGT(3)
+  GlobalTimerNotExpired("DSARCT","LOCALS")
+  Detect(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    RunAwayFrom(NearestEnemyOf(Myself),30)
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,EVILCUTOFF)
+  Range([EVILCUTOFF],15)
+  AnimState([EVILCUTOFF],2)
+  NextTriggerObject([EVILCUTOFF])
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf([EVILCUTOFF]))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf([EVILCUTOFF]))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,EVILCUTOFF)
+  Range(SecondNearest([EVILCUTOFF]),15)
+  AnimState(SecondNearest([EVILCUTOFF]),2)
+  NextTriggerObject(SecondNearest([EVILCUTOFF]))
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf(SecondNearest([EVILCUTOFF])))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf(SecondNearest([EVILCUTOFF])))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,EVILCUTOFF)
+  Range(ThirdNearest([EVILCUTOFF]),15)
+  AnimState(ThirdNearest([EVILCUTOFF]),2)
+  NextTriggerObject(ThirdNearest([EVILCUTOFF]))
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf(ThirdNearest([EVILCUTOFF])))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf(ThirdNearest([EVILCUTOFF])))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,GOODCUTOFF)
+  Range([GOODCUTOFF],15)
+  AnimState([GOODCUTOFF],2)
+  NextTriggerObject([GOODCUTOFF])
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf([GOODCUTOFF]))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf([GOODCUTOFF]))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,GOODCUTOFF)
+  Range(SecondNearest([GOODCUTOFF]),15)
+  AnimState(SecondNearest([GOODCUTOFF]),2)
+  NextTriggerObject(SecondNearest([GOODCUTOFF]))
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf(SecondNearest([GOODCUTOFF])))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf(SecondNearest([GOODCUTOFF])))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,GOODCUTOFF)
+  Range(ThirdNearest([GOODCUTOFF]),15)
+  AnimState(ThirdNearest([GOODCUTOFF]),2)
+  NextTriggerObject(ThirdNearest([GOODCUTOFF]))
+  Range(NearestEnemyOf(Myself),8)
+  Detect(NearestEnemyOf(ThirdNearest([GOODCUTOFF])))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTGRD","GLOBAL",1)
+    Attack(NearestEnemyOf(ThirdNearest([GOODCUTOFF])))
+END
+
+IF
+  DifficultyGT(3)
+  Detect(NearestEnemyOf(Myself))
+  Range(NearestEnemyOf(Myself),12)
+  AnimState(NearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Detect(SecondNearestEnemyOf(Myself))
+  Range(SecondNearestEnemyOf(Myself),12)
+  AnimState(SecondNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Detect(ThirdNearestEnemyOf(Myself))
+  Range(ThirdNearestEnemyOf(Myself),12)
+  AnimState(ThirdNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Detect(FourthNearestEnemyOf(Myself))
+  Range(FourthNearestEnemyOf(Myself),12)
+  AnimState(FourthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  DifficultyGT(3)
+  Detect(FifthNearestEnemyOf(Myself))
+  Range(FifthNearestEnemyOf(Myself),12)
+  AnimState(FifthNearestEnemyOf(Myself),2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTINT","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FifthNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  StateCheck(NearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(NearestEnemyOf(Myself))
+  HPGT(NearestEnemyOf(Myself),0)
+  CheckStatGT(NearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  StateCheck(SecondNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(SecondNearestEnemyOf(Myself))
+  HPGT(SecondNearestEnemyOf(Myself),0)
+  CheckStatGT(SecondNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  StateCheck(ThirdNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(ThirdNearestEnemyOf(Myself))
+  HPGT(ThirdNearestEnemyOf(Myself),0)
+  CheckStatGT(ThirdNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  StateCheck(FourthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(FourthNearestEnemyOf(Myself))
+  HPGT(FourthNearestEnemyOf(Myself),0)
+  CheckStatGT(FourthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  StateCheck(FifthNearestEnemyOf(Myself),41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FifthNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Detect(FifthNearestEnemyOf(Myself))
+  HPGT(FifthNearestEnemyOf(Myself),0)
+  CheckStatGT(FifthNearestEnemyOf(Myself),0,58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTHLP","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    Attack(FifthNearestEnemyOf(Myself))
+END
+
+IF
+  DifficultyGT(3)
   Detect(NearestEnemyOf(Myself))
   HPGT(NearestEnemyOf(Myself),0)
   HPPercentLT(NearestEnemyOf(Myself),35)
@@ -8964,7 +10945,40 @@ THEN
 END
 
 IF
+  Difficulty(5)
+  Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),5)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  Range(SecondNearest([EVILCUTOFF]),5)
+  Detect(SecondNearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTSPR","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    SetGlobalTimer("DSSPREAD","LOCALS",6)
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Difficulty(5)
+  Allegiance(Myself,GOODCUTOFF)
+  Detect(NearestEnemyOf(Myself))
+  !Range(NearestEnemyOf(Myself),5)
+  NextTriggerObject(NearestEnemyOf(Myself))
+  Range(SecondNearest([GOODCUTOFF]),5)
+  Detect(SecondNearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSTSPR","GLOBAL",1)
+    IncrementGlobal("DSTATK","GLOBAL",1)
+    SetGlobalTimer("DSSPREAD","LOCALS",6)
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(NearestEnemyOf(Myself))
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
 THEN
   RESPONSE #100
     Attack(NearestEnemyOf(Myself))
