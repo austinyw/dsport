@@ -137,7 +137,11 @@ def main():
         return selftest()
     if a.last < 1:
         ap.error('--last must be at least 1')
-    recs = [r for r in read(a.log) if all(want is None or r.get(k) == want for k, want in
+    rows = read(a.log)
+    if a.by_reason and a.stage in ('A', 'A-partial'):
+        for row in rows:
+            row['stage'] = row['stage'].partition('@')[0]
+    recs = [r for r in rows if all(want is None or r.get(k) == want for k, want in
                                           (('game', a.game), ('stage', a.stage), ('workers', a.workers), ('tree', a.tree)))]
     print('\n'.join((by_reason(recs) if a.by_reason else report(recs, a.last))) if recs
           else f'{a.log}: no matching builds')
