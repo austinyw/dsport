@@ -1310,6 +1310,11 @@ class InitBuilder:
                 if who[0] == 'name' and who[1] in self.placed:
                     addr = nxt; continue              # the ARE actor's dialog field already has it
                 if not self.handler:
+                    o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
+                    talk_cre = getattr(self.ctx, 'talk_cre', {})
+                    if who[0] == 'name' and isinstance(o, int) and isinstance(c, int) \
+                            and who[1] in talk_cre and talk_cre[who[1]] == C.dlg_name(c, o):
+                        addr = nxt; continue          # the script-created CRE's dialog field has it (talk_cre)
                     self.note(key, ins, 'talk trigger for an object not placed in this region '
                               '(created by TRANSFORM/CLONE?)', actions)
                     addr = nxt; continue
