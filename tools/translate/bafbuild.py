@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
+from translate import encounters as E
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -1055,6 +1056,16 @@ class InitBuilder:
                     return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
                 self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
+            if addr == E.TAIL and key == ('GPL ', E.CHUNK):   # DS1 GPL 98's tail: the encounter's area blocks
+                mas = any(k == ('MAS ', self.rid) for k, _ in stack)   # from the region's MAS: its region
+                acts, why = E.start_actions(env, cid, self.ctx, self.rid if mas else None)
+                actions.extend(acts)
+                if why:
+                    self.note(key, ins, why, actions)
+                if E.RESOLVE_ACT in acts:       # chance and gflag[394] read at runtime: the area block resets them
+                    for v in E.RESOLVED:
+                        env[C.var_key(v, cid)] = 0
+                    addr = E.TAIL_RESOLVED; continue
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
@@ -2957,8 +2968,12 @@ def translate_inits(ctx, regions, src_dir):
                       for k, (ch, off, poly) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
+    # DS1 GPL 98 random encounters: the templates' sight handler, their AL<oid> hostility and the area blocks,
+    # before the handler loop writes the templates' DS<oid> scripts (encounters.py)
+    enc_handlers = E.register(ctx, list(area_text))
+    enc_text = {rid: E.area_blocks(ctx, rid, enc_handlers) for rid in area_text}
     # object triggers: handlers register more handlers, so work until nothing new appears
-    actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
@@ -3289,7 +3304,7 @@ def translate_inits(ctx, regions, src_dir):
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
-        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
