@@ -31,7 +31,7 @@ import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1im
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
-from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, swap_dir, translate_game
+from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -160,6 +160,8 @@ def split_submaps(areas, table=None, resource=None):
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
 NEW_GAME_INTRO = 'DS2INTRO'                                # the global that shows the intro story once per new game
+NEW_GAME_MUSIC = 'DS2STARTMUS'                             # the global that starts the area's song after the intro
+INTRO_PLAYLIST = 'ds2fli1'                                 # the opening cinematic's CD track 37 (1.FLI), under the intro
 
 
 def intr_lines(bino):
@@ -187,20 +189,30 @@ def speech_lines(bino):
     return ids
 
 
-def new_game_line(src, area, line=True):
+def new_game_line(src, area, line=True, song_idx=None):
     """Prepend to the start area's script: the intro story (TextScreen D2INTRO, cinematics.ds2; ds2-intro-cinematic),
     then INTR49, DS2's new-game line (area-transition-screens; only with the CD image), each once. TextScreen pauses
-    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed."""
+    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed.
+    With song_idx ({playlist: songlist row}): the intro plays INTRO_PLAYLIST (the opening cinematic's track), and
+    the area's own day song starts once it has closed, when the player gets control (ds2-new-game-start-music:
+    GemRB starts the area song at load, so before this it already played under the intro and simply went on)."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    music = song_idx is not None and INTRO_PLAYLIST in song_idx and area.songs and area.songs[0]
     block = (f'// DS2 new game: the intro story once (ds2-intro-cinematic)\nIF\n'
              f'  Global("{NEW_GAME_INTRO}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n    TextScreen("D2INTRO")\nEND\n\n')
+             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n'
+             + (f'    PlaySong({song_idx[INTRO_PLAYLIST]})\n' if music else '') +
+             f'    TextScreen("D2INTRO")\nEND\n\n')
+    if music:
+        block += (f'// DS2 new game: the area\'s song once the intro has closed (ds2-new-game-start-music)\nIF\n'
+                  f'  Global("{NEW_GAME_MUSIC}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                  f'    SetGlobal("{NEW_GAME_MUSIC}","GLOBAL",1)\n    PlaySong({area.songs[0]})\n    Continue()\nEND\n\n')
     if line:
         block += (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
                   f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
                   f'    SetGlobal("{NEW_GAME_LINE}","GLOBAL",1)\n    PlaySoundNotRanged("INTR49")\n    Continue()\nEND\n\n')
-    open(path, 'w', encoding='utf-8').write(block + old)
+    open(path, 'w', encoding='utf-8', newline='\n').write(block + old)
     area.script = area.name
 
 
@@ -271,6 +283,9 @@ def extract(regions=None):
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
     # journal.DS2_ENTRIES (DS2's main quest); DS2's sounds and portraits
     # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
+    if START_REGION in areas:                               # no walk-in exit region at the start slots (bafbuild)
+        sa = areas[START_REGION]
+        sa.arrivals = start_slots(sa.sr, *rgn2area.to_area(sa, *START_PX))
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
@@ -279,18 +294,18 @@ def extract(regions=None):
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:
-        new_game_line(src, areas[START_REGION], line=49 in intr)
+        new_game_line(src, areas[START_REGION], line=49 in intr, song_idx=song_idx)
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas')
     for a in list(areas.values()) + subs:
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:                         # a partial build without it starts at its entry
         ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     buildslots.phase('items')
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
@@ -327,7 +342,12 @@ if __name__ == '__main__':
             diskspace.before_build(paths.DS2, 'ab')       # not a Stage B refused after a long Stage A
         if 'a' in stage:
             import partialstage                           # a worktree: the task's scenario regions, unless --full
-            extract(partialstage.plan(args, 'ds2', START_REGION))
+            regions = partialstage.plan(args, 'ds2', START_REGION)
+            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
+            if not ((regions is None or len(regions) > SERIAL_REGIONS)
+                    and buildslots.remote_stage_a('ds2', regions)):
+                extract(regions)
+                buildslots.remote_local_ok('ds2 Stage A')
         elif args:
             sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:

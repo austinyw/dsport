@@ -482,6 +482,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             env[C.var_key(v, chunk)] = C.OPAQUE
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     u = C.unwrap(amt)
+    if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and sign == -1 and \
+            (env.get(f'_cases{C.var_key(u, chunk)}') or ())[:1] == ('cull',):
+        cur = env.get(C.var_key(v, chunk))
+        if isinstance(cur, int) and not isinstance(cur, bool) and cur < COUNT_CAP_MIN:
+            # `gnum[85|95] -= gnum[62]` after a cull (cull_routine): the creature count the port keeps (COUNT_CREATURES
+            # plus its own spawns) is below every cap already, and fewer creatures keep it there: left as it is
+            return [], None
     if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and tuple(u[:3]) != tuple(v[:3]):
         # v +/-= w, both variables, w not known here (GPL 200@0x0ae4 `gnum[95] -= gnum[62]`, GPL 157@0x0c0f
         # `lnum[0] += gnum[62]`): AddGlobals (BG2 action.ids 255) / GlobalSubGlobal (IWD2's, merged scopes)
@@ -773,6 +780,41 @@ def is_count_creatures(e):
     """`REQUEST(20, gname[8], ..)` in DS1 (unwrapped expression)."""
     return (C.GAME == 'ds1' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 1
             and tuple(e[1].args[0]) == ('num', 20) and tuple(C.unwrap(e[1].args[1])[:3]) == ('var', 'gname', 8))
+
+
+COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test compares with
+
+
+# DS1 GPL 74@0x016a, the cull loop: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname[8], 255,
+# 99, 99); gnum[62]++ }` takes every copy of object gnum[4] in the party's region off the map and counts them.
+# Every caller sets gnum[4] = NAMETONUM(name(-n)) just before, so the call is the TELEPORT(name(-n), 255) action
+# (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
+# every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
+# cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
+# the block's actions run, else 0; in a dialog nonzero (the objects taken as present: a fork there doubles the
+# GPL 125 dialogs). After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
+CULL_ROUTINE = ('ds1', 74, 0x016a)
+CULL_OBJECT, CULL_COUNT = ('var', 'gnum', 4), ('var', 'gnum', 62)
+
+
+def cull_routine(tchunk, addr, env, chunk, ctx):
+    """CALL_GLOBAL(@addr, tchunk) of the cull loop (CULL_ROUTINE) -> (actions, todo reason), None: another call."""
+    if (C.GAME, tchunk, addr) != CULL_ROUTINE:
+        return None
+    key = C.var_key(CULL_COUNT, chunk)
+    cur, cases = env.get(key), env.get(f'_cases{key}')
+    oid = _static_object_id(CULL_OBJECT, env, chunk)
+    acts, why = ([], 'cull of a computed object') if oid is None else map_action(
+        gplir.Instr(addr, None, 'TELEPORT', [('name', oid), ('num', 255), ('num', 99), ('num', 99), ('num', 0)]),
+        env, chunk, ctx)
+    who = None if oid is None else _obj_ref(('name', oid), env, chunk, ctx)
+    env[key] = C.OPAQUE
+    if who and not why and (cur == 0 and not isinstance(cur, bool) or
+                            cur is C.OPAQUE and isinstance(cases, tuple) and cases[:1] == ('cull',)):
+        env[f'_cases{key}'] = ('cull', *(cases[1:] if cur is C.OPAQUE else ()), who)
+    else:
+        env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
+    return acts, why
 
 
 def set_call(val, env, chunk, ctx):
@@ -1168,7 +1210,10 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
-                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
+                # GemRB restarts the music after a movie under an empty playlist name and stays silent
+                # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
+                # (DS2 areas have day = night; task music-silent-after-movies)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")', 'StartMusic(0,1)'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'

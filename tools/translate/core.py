@@ -939,28 +939,28 @@ def presence_formula(a, b, env):
     return here_formula(a)
 
 
-MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a creature-measured RANGE
+MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a mirrored RANGE
 
 
-def nto_lit(x, trigger):
-    """`trigger` evaluated with object `x` as its Sender: NextTriggerObject(x) on the line before it (GemRB #2616,
-    due in GemRB 0.9.6, the port's minimum (README); stock 0.9.5 put x into the trigger's object instead). One literal: a negation
-    goes on the trigger's line (_lit), and OR(n) does not count the NextTriggerObject line (ParseBCS merges it
-    into the next trigger). If no x matches, the pair is false, negated or not (Trigger::Evaluate). Scripts
-    only: a dialog's text triggers have no NextTriggerObject."""
-    return ('lit', f'NextTriggerObject({x})\r\n{trigger}')
+def mirror_var(oid, r, other=None):
+    """RANGE mirror of creature `oid` at `r` search-map units: MYAREA = how many of its copies in the area
+    have Player1 (or creature `other`, task range-creature-pair) within r, LOCALS (same name, per copy) =
+    this copy is counted (bafbuild.mirror_blocks)."""
+    return f'DSRG{oid}_{r}' if other is None else f'DSRG{oid}_{r}_{other}'
+
+
+def mirror_key_var(oid, key):
+    """mirror_var for a driver.range_mirrors key: r (party) or (r, other)."""
+    return mirror_var(oid, *key) if isinstance(key, tuple) else mirror_var(oid, key)
 
 
 def mirror_formula(a, b, op, n, env):
-    """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
-    NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
-    range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
-    `NextTriggerObject(X) Range(Player1, 3*cells)`. The party's side is measured as Player1 (the party moves
-    as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
-    (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
-    present and alive too. env['_mirror'] (driver.range_nto, set by bafbuild) gives the formula, None when
-    X makes no creature. Of several copies of X, GemRB takes the first match (the nearest to the owner).
-    None: not such a test."""
+    """RANGE(party, X) op n in a script whose owner is neither side, X a creature: no GemRB 0.9.5 trigger
+    measures between two objects that are not the Sender, so X's own script keeps a mirror global
+    (user decision 2026-12-01, task range-party-distance; bafbuild sets env['_mirror'] and writes the
+    blocks). The party's side is measured as Player1 (the party moves as one). RANGE(A, B) between two
+    distinct creatures works the same way (task range-creature-pair): B's script counts its copies with A
+    within r (Range("DS<A>", r)), or A's when B makes no CRE. None: not such a test."""
     if '_mirror' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
         return None
     cells = n if op in ('<=', '>') else n - 1          # near = within `cells` DS cells
@@ -1114,7 +1114,7 @@ def get_los_formula(ins, env, chunk):
     dsun-exe-reference "Queries", 1A0A:00B3; Bresenham over GMAP 0x80). The distance part is RANGE(a, b) <= r
     (range_formula: the owner or talker must be one side); a Range(X, n) result gets See(X) beside it, as
     the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
-    NextTriggerObject distance (neither side the owner) stays a distance test: GemRB has no sight test between two other
+    mirror global (neither side the owner) stays a distance test: GemRB has no sight test between two other
     objects, and DS's sight lines are mostly open where those scripts run."""
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
@@ -1633,9 +1633,32 @@ def field7_var(ref, env):
 # DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
 # fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
 # bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
-# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant. None elsewhere.
+# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant; any other test there
+# reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
 F_DS2_FACING = ('ds2', 32)
 WALKER_FACING = None
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
+
+def ds2_facing_of(orient):
+    """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
+    An odd orientation lies halfway between two DS directions; it counts as the cardinal one (N/E/S/W), the
+    directions DS move boxes mostly separate."""
+    d = (orient - 8) % 16
+    if d % 2 == 0:
+        return d // 2
+    lo, hi = d // 2, (d // 2 + 1) % 8
+    return lo if lo % 2 == 0 else hi
+
+
+def walker_facing_formula(obj, op, c):
+    """Runtime `facing(obj) op c` (DS2 field 32) for a box whose shape cannot decide it: the GemRB orientations
+    whose DS facing passes, as IsRotation(obj, o) ORs (trigger 0x40E8, tools/gen_ids.py)."""
+    hit = [o for o in range(16) if _CMP[op](ds2_facing_of(o), c)]
+    if not hit or len(hit) == 16:
+        return ('const', bool(hit))
+    return ('or', [('lit', f'IsRotation({obj},{o})') for o in hit])
+
+
 _CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b,
         '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
@@ -2099,6 +2122,8 @@ def field_formula(l, op, r, env, chunk):
             hits = {_CMP[op](d, c) for d in WALKER_FACING}
             if len(hits) == 1:
                 return ('const', hits.pop())
+        if WALKER_FACING and o and o[0] == 'ref' and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+            return walker_facing_formula(o[1], op, c)
         raise Untranslatable(f'walker facing {text}')
     if path == F_DS2_FIELD7:
         f7 = field7_var(l, env)
@@ -2365,14 +2390,9 @@ def _party_hurt():
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
 
 # Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
-# DS1 GPL 74@0x016a is the cull loop: `while RANGE(gname[5], NUMTONAME(gnum[4])) < 999 { TELEPORT(gname[8], 255,
-# 99, 99); gnum[62]++ }`, all copies of object gnum[4] off the map, counted in gnum[62]. Its RANGE on a runtime
-# name was never translated (the body was skipped in every dialog call and script unit), so the port culls
-# nothing; the count stays what the caller set (0: every caller resets it first). `gnum[62] != 0` is then false
-# (GPL 114@0x0a76: no gflag[429], no respawn of three more copies of object 156 next to the ones never culled)
-# and `gnum[85|95] -= gnum[62]` subtracts 0 from the creature count the port takes as 0 (actions.COUNT_CREATURES).
-# Task gap-cull-count-gnum62; translating the cull itself is task ds1-cull-loop-runtime.
-NOOP_ROUTINES = {('ds1', 74, 0x016a)}
+# None now: DS1 GPL 74@0x016a, the cull loop, was one (task gap-cull-count-gnum62) until task
+# ds1-cull-loop-runtime translated it (actions.cull_routine).
+NOOP_ROUTINES = set()
 
 
 # Global calls whose walk starts later in the callee: (game, chunk, address) -> the address walked instead.
@@ -2423,6 +2443,17 @@ def cases_formula(e, env, chunk):
     rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
     if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
         return None
+    if rid[0] == 'cull':
+        # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
+        # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
+        # taken as present (the usual case): the test's fork at the end of every path of G1200001 (GPL 114@0x0a76
+        # after GPL 125) grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg.
+        if c != 0 or op not in _CMP:
+            return None
+        script = '_owner' in env or '_geom' in env
+        here = ('or', [here_formula(w) for w in rid[1:]]) if script else ('const', True)
+        return {'!=': here, '>': here, '==': ('not', here), '<=': ('not', here),
+                '>=': ('const', True), '<': ('const', False)}[op]
     cases = KNOWN_ROUTINES[rid]()[key]
     hits = [f for val, f in cases if _CMP[op](val, c)]
     if len(hits) == len(cases):
@@ -3209,8 +3240,7 @@ def _lit(f):
     if f[0] == 'lit':
         return f[1]
     if f[0] == 'not' and f[1][0] == 'lit':
-        pre, _, t = f[1][1].rpartition('\r\n')       # nto_lit: the negation goes on the trigger, not its prefix
-        return pre + '\r\n!' + t if pre else '!' + t
+        return '!' + f[1][1]
     raise Untranslatable('condition too complex for CNF')
 
 
