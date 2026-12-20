@@ -6,6 +6,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
+import areaproj
 import gplir
 import rules
 import spells
@@ -82,6 +83,14 @@ F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 # 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Field 7 is the scratch word the
 # scripts read back (core.F_DS2_FIELD7: a GLOBAL F7_<oid>).
 F49_FIELD7 = 7
+
+
+def cell_offset(ctx, dx, dy):
+    """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
+    a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if a is None:
+        return dx * 16 * ctx.scale, dy * 16 * ctx.scale
+    return areaproj.of(a, ctx.scale).vec(dx * 16, dy * 16)
 
 
 def _field_base(e):
@@ -419,7 +428,8 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
-        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
+        ox, oy = cell_offset(ctx, dx, dy)
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
@@ -1306,8 +1316,7 @@ BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    cell = 16 * ctx.scale
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{dx * cell}.{dy * cell}])'
+    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
             for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
