@@ -1,0 +1,33 @@
+{
+  "name": "cull_loop_temple",
+  "about": "The cull loop GPL 74@0x016a (task ds1-cull-loop-runtime; before it, scenario cull_count_no_respawn of task gap-cull-count-gnum62 checked the no-op). Agreeing to help the Warren Chief (DS7, dialog G1200001, s1 -> s27 'I'll help save the temple' -> s47) runs GPL 114@0x0272: it culls every copy of the worshippers 242/63, the Skull Guardians 61, the Tari 65 and objects 214/59 (each `gnum[4] = NAMETONUM(name(-n)); CALL_GLOBAL(@016a, 74)`), then its local 0x0a5e sets gnum[62] = 0, culls object 156 (the three placed Tyrian Slimes DS156, DS156_2, DS156_3) and sets gflag[429] when gnum[62] != 0, i.e. when slimes were culled; it arms the respawn handler 0x0155 (TN1373). That handler's first pass clones the two Tari of gflag[427]; while gflag[429] is set it stays armed, and its next pass (0x022a) clones three Tyrian Slimes at the temple's slime cells and clears gflag[429]. The port now emits the cull as DestroySelf on every placed copy (actions.cull_routine) and, on this dialog path, takes the count as nonzero (the culled objects present: a presence fork made G1200001 too big to load, task ds1-cull-loop-leftovers); scripts test it as InMyArea of a culled name before the block's actions. The dialog is huge (181 MB .dlg), so the talk alone takes over a minute: timeout 240. main ran the cull as nothing: the placed slimes and worshippers stayed and gnum[62] stayed 0, so no slime respawn (gnum[85] = 0 + 2). Same-named copies can't be counted by a trigger (NumCreature counts one actor per script name in GemRB's EvaluateString), so the slime clones are seen through gnum[85], which the handler resets to 0 and raises by each CLONE batch. Start: GF455 = 1 and GF426 = 1 pick the Chief's plea page (s1); the party starts out of his greeting range with TL7 = 0 (pitfalls: in-sight greeting).",
+  "start": {
+    "area": "D1RG28",
+    "pos": [3700, 3300],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF424": 0, "GF442": 0, "GF430": 0, "GF431": 0, "GF432": 0, "GF440": 0, "GF449": 1, "GF455": 1, "GF429": 0, "GF426": 1, "TL7": 0, "TN7": 0}
+  },
+  "watch": ["GF429", "GF427", "L125F16", "TN1373", "GN085"],
+  "timeout": 240,
+  "steps": [
+    {"expect": "InMyArea(\"DS156_3\")", "label": "before the talk the third placed Tyrian Slime is in the temple"},
+    {"expect": "InMyArea(\"DS63_7\")", "label": "before the talk the seventh placed worshipper (object 63) is in the temple"},
+    {"talk": "DS7"},
+    {"say": "I'll help save the temple"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 4000},
+    {"expect": "Global(\"L125F16\",\"GLOBAL\",1)", "label": "the help branch ran GPL 114@0x0272 (L125F16 set)"},
+    {"expect": "!InMyArea(\"DS63_7\")", "label": "the cull took every placed worshipper of object 63 off the map (DS63_7 gone)"},
+    {"expect": "!InMyArea(\"DS156_3\")", "label": "the cull took every placed Tyrian Slime off the map (DS156_3 gone)"},
+    {"expect": "Global(\"TN1373\",\"GLOBAL\",0)", "label": "the respawn handler GPL 114@0x0155 (armed by 0x0a5e) ran and disarmed itself"},
+    {"expect": "Global(\"GF429\",\"GLOBAL\",0)", "label": "the slime respawn flag was consumed (GF429 = 0 again)"},
+    {"expect": "Global(\"GN085\",\"GLOBAL\",3)", "label": "the respawn handler's last pass (gnum[85] = creature count 0, then + what it CLONEs) cloned three Tyrian Slimes (GPL 114@0x022a: +3) after the cull counted the placed ones (gflag[429])"},
+    {"expect": "InMyArea(\"DS156\")", "label": "the respawned Tyrian Slimes (clones named DS156) stand in the temple"}
+  ],
+  "base_fails": {
+    "the cull took every placed worshipper of object 63 off the map (DS63_7 gone)": "main ran the cull loop GPL 74@0x016a as nothing (core.NOOP_ROUTINES): the worshippers stay",
+    "the cull took every placed Tyrian Slime off the map (DS156_3 gone)": "main ran the cull loop as nothing: the placed slimes stay",
+    "the respawn handler's last pass (gnum[85] = creature count 0, then + what it CLONEs) cloned three Tyrian Slimes (GPL 114@0x022a: +3) after the cull counted the placed ones (gflag[429])": "main kept gnum[62] at 0, so `gnum[62] != 0` was false, no gflag[429] and no slime respawn (gnum[85] = 2, the Tari pass)"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "walk_jog_default",
+  "about": "Jog by default after a new game and after loading a save (task walk-jog-default-regressed). The probe reads GameControl's own AlwaysRun flag, not just the var: GameControlToggleAlwaysRun sets the var to the flag's new value, so the flag before = 1 - var after one toggle; a second toggle restores it. The run button (what the player sees) reads JOG. The game is set to walk before it saves and quits to the menu, so the loaded game proves EnterGame turns jog back on.",
+  "covers_existing": "Game.EnterGame already sets jog on every entry (walk_jog_toggle checks the var after a new game); this adds the GameControl flag and the run button after a new game and after a save is loaded.",
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import DSMenuButtons as M\nv = GemRB.GetVar('Always Run')\nGemRB.GameControlToggleAlwaysRun()\nf = 1 - GemRB.GetVar('Always Run')\nGemRB.GameControlToggleAlwaysRun()\nt = M.Button('run').QueryText()\nprint('[walk_jog_default] new game: var %d flag %d button %s' % (v, f, t))\nassert (v, f, GemRB.GetVar('Always Run'), t) == (1, 1, 1, 'JOG'), (v, f, t)", "label": "a new game jogs"},
+    {"py": "import Game\nGame.ToggleAlwaysRun()\nassert GemRB.GetVar('Always Run') == 0, 'not walking'\nimport DSHarness\nDSHarness.SaveAs('harness jog')\nprint('saved walking')", "time": 1500},
+    {"to_menu": true},
+    {"wait": 800},
+    {"py": "import DSMenuButtons as M\nv = GemRB.GetVar('Always Run')\nGemRB.GameControlToggleAlwaysRun()\nf = 1 - GemRB.GetVar('Always Run')\nGemRB.GameControlToggleAlwaysRun()\nt = M.Button('run').QueryText()\nprint('[walk_jog_default] loaded game: var %d flag %d button %s' % (v, f, t))\nassert (v, f, GemRB.GetVar('Always Run'), t) == (1, 1, 1, 'JOG'), (v, f, t)", "label": "a loaded save jogs"}
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"press": ["WIN_START", 2]},
+    {"py": "import Start\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == 'harness jog', name", "time": 200},
+    {"press": ["WIN_START", 6]}
+  ]
+}

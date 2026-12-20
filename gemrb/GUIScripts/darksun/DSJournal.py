@@ -11,6 +11,7 @@
 # DS has no chapters: every chapter's entries are listed, newest first.
 import GemRB
 from GUIDefines import *
+import DSButtonFit
 import DSUIMix
 
 WIN_ID = DSUIMix.WINDOW_IDS["WIN_JRNL"]
@@ -31,7 +32,6 @@ CHAPTERS = 256                   # an entry's chapter is the CHAPTER global when
 TAB_COLOR = {'r': 0xe0, 'g': 0xd8, 'b': 0xc0, 'a': 255}
 TAB_OPEN_COLOR = {'r': 255, 'g': 204, 'b': 0, 'a': 255}   # DSPortraitColumn.GOLD
 TAB_OPEN_RIM = TAB_OPEN_COLOR
-TAB_CURL = 24                    # BTNHOR's left curl hangs past the face: the rim starts right of it
 
 _state = {"paused": False, "tab": None}
 
@@ -71,13 +71,13 @@ def Section():
 
 def MarkTab(win, s):
 	"""BTNHOR's pressed frame looks like its up frame, so the open tab gets the portrait column's selection
-	look: gold text and a 2 px gold rim (on the face, clear of the left curl); the others plain."""
+	look: gold text and a 2 px gold rim on the face's edge; the others plain."""
 	for i in range(len(SECTIONS)):
 		b = win.GetControl(TAB_BASE + i)
 		on = i == s
 		b.SetColor(TAB_OPEN_COLOR if on else TAB_COLOR)
 		for k in (0, 1):
-			b.SetBorder(k, TAB_OPEN_RIM, on, 0, b.GetInsetFrame(TAB_CURL + k, k, k, k))
+			b.SetBorder(k, TAB_OPEN_RIM, on, 0, b.GetInsetFrame(k, k, k, k))
 	_state["tab"] = s
 
 
@@ -118,7 +118,7 @@ def Open():
 	x0 = pad + (inner - n * tab_w - (n - 1) * TAB_GAP) // 2
 	for i, (name, _) in enumerate(SECTIONS):
 		b = win.CreateButton(TAB_BASE + i, x0 + i * (tab_w + TAB_GAP), 52, tab_w, TAB_H)
-		b.SetSprites("BTNHOR", 0, 0, 1, 1, 2)
+		DSButtonFit.SetSprites(b, 0, 0, 1, 1, 2)
 		b.SetFont("NORMAL")
 		b.SetText(name)
 		b.SetFlags(IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
@@ -132,7 +132,7 @@ def Open():
 	ta.SetColor(TEXT_COLOR, TA_COLOR_NORMAL)
 	win.SetEventProxy(ta)        # the mouse wheel scrolls the entries anywhere on the window (as GUIJRNL)
 	b = win.CreateButton(CLOSE_ID, (w - DSUIMix.RIM - TAB_W) // 2, close_y, TAB_W, TAB_H)
-	b.SetSprites("BTNHOR", 0, 0, 1, 0, 2)
+	DSButtonFit.SetSprites(b, 0, 0, 1, 0, 2)
 	b.SetFont("NORMAL")
 	b.SetText("Close")
 	b.OnPress(Close)
