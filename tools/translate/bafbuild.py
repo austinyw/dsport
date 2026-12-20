@@ -537,7 +537,11 @@ class InitBuilder:
         sets, so the ending's TN1318 became 2 (task bafbuild-switch-cut-self-loop, ds2_ending_movie)."""
         c = self.ctx
         hs = handlers = getattr(c, 'handlers', None)
-        if isinstance(handlers, dict):
+        if hasattr(c, '_log'):
+            # a dialog worker's recording ctx (driver._RecordCtx) replays its log into the real ctx, rejected walks'
+            # registrations included: undoing them here only would number the later handlers differently there
+            hs = None
+        elif isinstance(handlers, dict):
             hs = {k: list(v) for k, v in handlers.items()}
         if not hasattr(c, 'script_dialogs'):
             return (None, hs)
