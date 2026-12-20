@@ -23,7 +23,8 @@ session.py's claims lock, never during a merge (if the commit fails the task fil
 DS2 (ds2-main-build-baseline): when the DS2 install and its records are present (ds2_present; DS_NO_DS2=1 turns it
 off), serve keeps DS2 built the same way after DS1: `build_ds2.py <stage>` (every region) into .next, swap of ds2/ +
 gui-ds2/ + its cfgs + BUILD_STAMP-ds2.json, then `harness.py --all --ds2` into OUT/baseline-ds2.json (.txt).
-A failed build of one game does not stop the other's build or baseline.
+A failed build of one game does not stop the other's build or baseline. With both baselines missing, the game whose
+last baseline ran longest ago goes first (oldest_first), so merges landing during every run cannot starve one game.
 
 State: OUT/.rebuild.json ({"state": queued|running|built|failed|waiting-for-game|swap-failed|up-to-date, ...}),
 build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log.
@@ -539,6 +540,14 @@ def describe_baseline(lay=paths.DS1):
     return f'{why}: run {run} in the worktree after its build if the task needs a baseline'
 
 
+def oldest_first(lays, last_at):
+    """`lays` ordered for the next baseline run: the game whose last run (`last_at[name]`, 'YYYY-mm-dd HH:MM:SS',
+    None for never) is oldest first, games() order on a tie (mainbuild-baseline-oldest-first: with DS1 always first,
+    a merge landing during every ~35 min DS1 run kept DS2's baseline from running at all; 2026-12-20, 07:40 to 16:00
+    with none). Sorting by the last attempt, complete or not, makes the games take turns."""
+    return sorted(lays, key=lambda lay: last_at.get(lay.name) or '')
+
+
 def _step(failed):
     """One round of serve for every game in games() not in `failed` (names whose build failed): swap a finished
     build, else build a stale game, else run a missing baseline. Returns 'again' (state changed: look again),
@@ -557,7 +566,7 @@ def _step(failed):
     built = [lay for lay in games() if lay.name not in failed]
     if not failed and read_state().get('state') not in ('built',):
         set_state('up-to-date', head=buildstamp.head())
-    for lay in built:
+    for lay in oldest_first(built, {lay.name: (read_baseline(lay) or {}).get('at') for lay in built}):
         if BASELINE_ON and not os.path.exists(PENDING) and baseline_key(lay) and not baseline_current(lay):
             try:
                 run_baseline(lay)
@@ -649,6 +658,16 @@ def _selftest():
     bad = [(fs, want, request_reason(fs)) for fs, want in cases if request_reason(fs) != want]
     for fs, want, got in bad:
         print(f'FAIL request_reason({fs}) = {got}, want {want}')
+    d1, d2 = paths.DS1, paths.DS2
+    for at, want in (({'ds1': '2026-12-20 14:15:04', 'ds2': '2026-12-20 07:00:00'}, [d2, d1]),
+                     ({'ds1': '2026-12-20 07:00:00', 'ds2': '2026-12-20 14:15:04'}, [d1, d2]),
+                     ({'ds1': '2026-12-20 14:15:04', 'ds2': None}, [d2, d1]), ({}, [d1, d2]),
+                     ({'ds1': 't', 'ds2': 't'}, [d1, d2])):
+        if oldest_first([d1, d2], at) != want:
+            bad.append(f'oldest_first({at}) = {[l.name for l in oldest_first([d1, d2], at)]}')
+            print(f'FAIL {bad[-1]}')
+    if oldest_first([d1], {'ds1': None}) != [d1]:
+        bad.append('oldest_first with one game')
     bad += _selftest_regression()
     print('selftest: ' + ('FAILED' if bad else 'ok'))
     return 1 if bad else 0
