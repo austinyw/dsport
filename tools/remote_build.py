@@ -20,6 +20,12 @@ Usage (the venv's python.exe, from Claude Code, Codex, or Antigravity through WS
 Hosts: tools/remote_hosts.json (ssh alias = key; root under the remote home; python; lanes = builds at once; jobs =
 DS_JOBS per build; env = the host's game files, GemRB and fluidsynth, `~` expanded there). Only Windows OpenSSH works
 here (SSH below): its ssh-agent holds the key and it reads ~/.ssh/config; Git Bash's or WSL's ssh see neither.
+A host is macOS or Linux, or native Windows with `"os": "windows"` (remote-build-windows-host, 2026-12-20; no
+WSL): Windows' OpenSSH Server with this PC's key in administrators_authorized_keys (work/build-host-ssh.ps1), Git for
+Windows with sshd's DefaultShell set to its bash.exe (so commands keep POSIX quoting, `git push` finds its repo, and
+a command line may be 32,767 characters, not cmd.exe's 8,191), and a python.org Python. There REMOTE reads the
+heartbeat with a thread (select() takes sockets only), kills a build's tree with taskkill /T, checks a lane holder
+with OpenProcess (os.kill(pid, 0) would terminate it) and uses venv\\Scripts\\python.exe.
 
 On the host: ROOT/repo.git (bare: each run pushes a snapshot commit of this checkout to refs/heads/snap/*),
 ROOT/lane-<n> (one clone per lane, its own work/), ROOT/locks/lane-<n> (mkdir lock, the holder's pid), ROOT/venv,
@@ -34,7 +40,7 @@ for that EOF before it exits. Windows OpenSSH's ssh.exe (8.1p1) drops the last K
 channel while its reader is behind (remote-copy-back-truncated, 2026-12-20). Each copy-back is logged: one line in
 COPYBACK_LOG here, and the host's ROOT/logs/send-*.log and run-*.log (kept 3 days).
 """
-import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time
+import base64, hashlib, io, json, os, secrets, shlex, shutil, subprocess, sys, tarfile, tempfile, threading, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
@@ -56,9 +62,22 @@ PRUNE_OVER_GB = 1.0                  # `status` prunes the host's git objects wh
 
 # The host side. Runs under the host's python (stdlib only); argv: <b64 of this> <command> <json args>.
 REMOTE = r'''
-import hashlib, json, os, select, shutil, signal, subprocess, sys, tarfile, threading, time
-cmd, a = sys.argv[2], json.loads(sys.argv[3])
+import base64, hashlib, json, os, shutil, signal, subprocess, sys, tarfile, threading, time
+# JSON, or base64 of it (a Windows host: Git Bash and the C runtime's argument rules halve its backslashes)
+cmd, a = sys.argv[2], json.loads(sys.argv[3] if sys.argv[3].startswith('{') else base64.b64decode(sys.argv[3]))
 root = os.path.expanduser('~/' + a['root'])
+WIN = os.name == 'nt'                    # remote-build-windows-host: a native Windows host (sshd's shell: Git Bash)
+VPY = os.path.join('Scripts', 'python.exe') if WIN else os.path.join('bin', 'python')   # the venv's python, under it
+sys.stdout.reconfigure(newline='\n')     # Windows would write @@ lines with CRLF
+if WIN:
+    # A child that inherits a Windows sshd session's stdin makes our next read of it return EOF at once (2026-12-20,
+    # ebonhawk: "child stdout=PIPE" or no redirection -> b'' after 0.0 s; stdin=DEVNULL -> the data after 2.7 s), and
+    # an EOF there means "the local side is gone": every child (git, pip, the build) gets no stdin
+    class _NoStdin(subprocess.Popen):
+        def __init__(self, *x, **k):
+            k.setdefault('stdin', subprocess.DEVNULL)
+            super().__init__(*x, **k)
+    subprocess.Popen = _NoStdin
 
 def out(tag, obj):
     sys.stdout.write('@@' + tag + ' ' + json.dumps(obj) + '\n'); sys.stdout.flush()
@@ -91,7 +110,8 @@ def log_signals(log, sigs=('SIGHUP', 'SIGTERM', 'SIGINT')):
         signal.signal(sig, signal.SIG_DFL)
         os.kill(os.getpid(), sig)
     for s in sigs:
-        signal.signal(getattr(signal, s), h)
+        if hasattr(signal, s):           # Windows has no SIGHUP
+            signal.signal(getattr(signal, s), h)
 
 def manifest(top):
     m = {}
@@ -105,6 +125,19 @@ def manifest(top):
     return m
 
 def alive(pid):
+    if WIN:                              # os.kill(pid, 0) would terminate it there: ask for its exit code instead
+        import ctypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        hp = k.OpenProcess(0x1000, False, pid)                  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not hp:
+            return ctypes.get_last_error() == 5                 # access denied: it exists
+        hp = ctypes.c_void_p(hp)
+        try:
+            code = ctypes.c_ulong()
+            return bool(k.GetExitCodeProcess(hp, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        finally:
+            k.CloseHandle(hp)
     try:
         os.kill(pid, 0)
         return True
@@ -140,27 +173,46 @@ gone, done = threading.Event(), threading.Event()
 wlog = lambda msg: None
 
 def watch():
-    fd, last = sys.stdin.fileno(), time.time()
+    fd, last = sys.stdin.fileno(), [time.time()]
+    def got(data):
+        if not data:
+            wlog('heartbeat: stdin EOF, gone')
+            gone.set(); return False
+        last[0] = time.time()
+        if b'D' in data:
+            wlog('heartbeat: D, copied back')
+            done.set()
+        return True
+    if WIN:                              # select() takes sockets only there: a reader thread, timed out from here
+        def reader():
+            while got(os.read(fd, 4096)):
+                pass
+        threading.Thread(target=reader, daemon=True).start()
+        while not gone.wait(5):
+            if time.time() - last[0] > a.get('beat_timeout', 90):
+                wlog('heartbeat: none for %d s, gone' % (time.time() - last[0]))
+                gone.set(); return
+        return
+    import select
     while True:
         r, _, _ = select.select([fd], [], [], 5)
         if r:
-            data = os.read(fd, 4096)
-            if not data:
-                wlog('heartbeat: stdin EOF, gone')
-                gone.set(); return
-            last = time.time()
-            if b'D' in data:
-                wlog('heartbeat: D, copied back')
-                done.set()
-        elif time.time() - last > a.get('beat_timeout', 90):
-            wlog('heartbeat: none for %d s, gone' % (time.time() - last))
+            if not got(os.read(fd, 4096)):
+                return
+        elif time.time() - last[0] > a.get('beat_timeout', 90):
+            wlog('heartbeat: none for %d s, gone' % (time.time() - last[0]))
             gone.set(); return
 
 def supervise(argv, cwd, env):
     """Run argv in its own process group, its output to ours; kill the group when the local side is gone."""
-    p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if WIN else {'start_new_session': True}
+    p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **group)
     def killer():
         gone.wait()
+        if WIN:                          # the build and its pool workers: the whole tree
+            if p.poll() is None:
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+            return
         for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 0)):
             if p.poll() is None:
                 try:
@@ -190,7 +242,10 @@ def gitsize():
     return s
 
 def lane_env():
-    env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']))
+    # DS_REMOTE_SLOTS=0: a host builds its own Stage A (a Windows host's buildslots would pass it on to the pool:
+    # 2026-12-20, ebonhawk's first build sat blocked, 0.7 s of CPU in 26 min)
+    env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']),
+               DS_REMOTE_SLOTS='0')
     env.update({k: os.path.expanduser(v) for k, v in a['env'].items()})
     return env
 
@@ -213,14 +268,14 @@ elif cmd == 'lanes':
     out('OK', {})
 elif cmd == 'venv':
     v = os.path.join(root, 'venv')
-    vpy = os.path.join(v, 'bin', 'python')
+    vpy = os.path.join(v, VPY)
     # a venv made by another python (the host's "python" changed: linuxbox's first setup ran its 3.10) is rebuilt
     if os.path.isfile(vpy) and subprocess.run([vpy, '-c', 'import sys; print(sys.version)'], capture_output=True,
                                               text=True).stdout.strip() != sys.version:
         shutil.rmtree(v)
     if not os.path.isfile(vpy):
         subprocess.run([sys.executable, '-m', 'venv', v], check=True)
-    py = os.path.join(v, 'bin', 'python')
+    py = os.path.join(v, VPY)
     have = subprocess.run([py, '-m', 'pip', 'freeze'], capture_output=True, text=True).stdout.split()
     want = [p for p in a['packages'] if p.lower() not in [h.lower() for h in have]]
     if want:
@@ -248,7 +303,7 @@ elif cmd == 'check':
             'print(json.dumps({"ds1": os.path.isdir(paths.DS1_DATA), "ds2": os.path.isdir(paths.DS2_DATA), '
             '"gemrb": paths.GEMRB, "demo": buildstamp.demo_inputs(), "fluidsynth": music.find_fluidsynth(), '
             '"soundfont": music.find_soundfont()}))')
-    r = subprocess.run([os.path.join(root, 'venv', 'bin', 'python'), '-c', code], cwd=os.path.join(root, 'lane-1'),
+    r = subprocess.run([os.path.join(root, 'venv', VPY), '-c', code], cwd=os.path.join(root, 'lane-1'),
                        env=lane_env(), capture_output=True, text=True)
     out('OK' if r.returncode == 0 else 'ERR', json.loads(r.stdout) if r.returncode == 0 else {'err': r.stderr[-2000:]})
 elif cmd == 'status':
@@ -261,7 +316,7 @@ elif cmd == 'status':
             pid = None
         head = subprocess.run(['git', '-C', d, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True)
         lanes.append({'lane': i, 'busy': bool(pid and alive(pid)), 'head': head.stdout.strip() or None})
-    v = os.path.join(root, 'venv', 'bin', 'python')
+    v = os.path.join(root, 'venv', VPY)
     out('OK', {'free_gb': round(shutil.disk_usage(os.path.expanduser('~')).free / 2**30, 1), 'lanes': lanes,
                'git': gitsize(),
                'venv': os.path.isfile(v), 'extract': os.path.isdir(os.path.join(root, 'extract'))})
@@ -316,7 +371,7 @@ elif cmd == 'run':
         subprocess.run(['git', '-C', repo, 'update-ref', '-d', a['ref']])
         git(d, 'reset', '-q', '--hard', a['sha'])
         git(d, 'clean', '-fdq')                                    # ignored work/ stays: the lane's own Stage A
-        argv = [os.path.join(root, 'venv', 'bin', 'python'), '-u', os.path.join('tools', a['script']), 'a', *a['args']]
+        argv = [os.path.join(root, 'venv', VPY), '-u', os.path.join('tools', a['script']), 'a', *a['args']]
         if a.get('caffeinate') and shutil.which('caffeinate'):
             argv = ['caffeinate', '-i'] + argv
         out('LANE', {'lane': lane})
@@ -370,12 +425,50 @@ elif cmd == 'send':
         slog('error after %d of %d: %s: %s' % (sent, len(names), type(e).__name__, e))
         raise
 elif cmd == 'sleeptest':
+    wlog = Log('sleeptest')
+    sleeper = [sys.executable, '-c', 'import time; time.sleep(%d)' % a.get('secs', 600)] if WIN else \
+        ['sleep', str(a.get('secs', 600))]
     threading.Thread(target=watch, daemon=True).start()
-    sys.exit(supervise(['sleep', str(a.get('secs', 600))], root, dict(os.environ)))
+    rc = supervise(sleeper, root, dict(os.environ))
+    wlog('sleeper ended, exit %s%s' % (rc, ', gone' if gone.is_set() else ''))
+    sys.exit(rc)
 elif cmd == 'alive':
     out('OK', {'alive': alive(a['pid'])})
 '''
-BOOT = 'import base64,sys;exec(base64.b64decode(sys.argv[1]))'
+# A POSIX host gets REMOTE zlib-compressed on the command line (~8 KB instead of ~20 KB). A Windows host's sshd cuts a
+# command at 8,191 characters (2026-12-20, ebonhawk: 8,437 failed with "unexpected EOF while looking for matching"),
+# so REMOTE is staged there first as ROOT/remote-<sha>.py (stage_remote) and BOOT_WIN runs that file.
+BOOT = 'import base64,sys,zlib;exec(zlib.decompress(base64.b64decode(sys.argv[1])))'
+BOOT_WIN = "import os,sys;exec(open(os.path.expanduser('~/'+sys.argv[1]),encoding='utf-8').read())"
+STAGE_WIN = ("import os,sys,time;r=os.path.expanduser('~/'+sys.argv[1]);p=os.path.join(r,sys.argv[2]);"
+             "os.makedirs(r,exist_ok=True);d=sys.stdin.buffer.read()\n"
+             "if not os.path.exists(p):\n open(p+'.part','wb').write(d);os.replace(p+'.part',p)\n"
+             "for f in os.listdir(r):\n"
+             " q=os.path.join(r,f)\n"
+             " if f.startswith('remote-') and f.endswith('.py') and f!=sys.argv[2] and time.time()-os.path.getmtime(q)>86400:\n"
+             "  os.remove(q)\n"
+             "print('@@STAGED')")
+_staged = set()
+
+
+def remote_file():
+    """The name REMOTE is staged under on a Windows host: remote-<first 12 of its sha1>.py"""
+    return f'remote-{hashlib.sha1(REMOTE.encode()).hexdigest()[:12]}.py'
+
+
+def stage_remote(name, h):
+    """Put REMOTE on a Windows host as ROOT/remote-<sha>.py (once per process and host; sent over stdin, which has no
+    length cap). Other versions older than a day go: a worktree at another commit may still use a recent one."""
+    if (name, remote_file()) in _staged:
+        return
+    argv = [SSH, *SSH_OPTS, name, ' '.join(['MSYS_NO_PATHCONV=1', "MSYS2_ARG_CONV_EXCL='*'", shlex.quote(h['python']),
+                                            '-c', shlex.quote(STAGE_WIN), shlex.quote(h['root']), remote_file()])]
+    r = subprocess.run(argv, input=REMOTE.encode('utf-8'), capture_output=True)
+    if b'@@STAGED' not in r.stdout:
+        print(f'remote_build: staging the host side on {name} failed (exit {r.returncode}): '
+              f'{r.stderr.decode("utf-8", "replace").strip()[-500:]}', file=sys.stderr)
+        sys.exit(255)
+    _staged.add((name, remote_file()))
 
 
 def load_hosts(path=HOSTS):
@@ -390,6 +483,15 @@ def load_hosts(path=HOSTS):
         games = h.get('games', list(GAMES))         # optional: the games the build pool sends it (default both)
         if not (isinstance(games, list) and games and set(games) <= set(GAMES)):
             raise SystemExit(f'{path}: host {name}: games must be a non-empty list of {", ".join(GAMES)}')
+        if h.get('os', 'posix') not in ('posix', 'windows'):     # windows: sshd's DefaultShell is Git Bash
+            raise SystemExit(f'{path}: host {name}: os must be posix (default) or windows')
+        hours = h.get('hours')                      # offhours-hosts: "HH:MM-HH:MM", local time, may wrap midnight
+        if hours is not None and not (isinstance(hours, str) and len(hours) == 11 and hours[5] == '-' and all(
+                x[2] == ':' and x[:2].isdigit() and x[3:].isdigit() and int(x[:2]) < 24 and int(x[3:]) < 60
+                for x in (hours[:5], hours[6:]))):
+            raise SystemExit(f'{path}: host {name}: hours must look like "23:00-05:00"')
+        if h.get('shutdown') and not hours:
+            raise SystemExit(f'{path}: host {name}: shutdown needs hours (offhours shuts it down after them)')
     return hosts
 
 
@@ -401,13 +503,22 @@ def host(name):
 
 
 def remote_cmd(h, cmd, args):
-    """The command line the host's shell runs: its python, REMOTE as base64, the command, its JSON arguments."""
+    """The command line the host's shell runs: its python, REMOTE (as base64, or on a Windows host the staged file's
+    path), the command, its JSON arguments."""
     a = dict(args, root=h['root'], lanes=h['lanes'], jobs=h['jobs'], env=h['env'], beat_timeout=BEAT_TIMEOUT_S)
-    b64 = base64.b64encode(REMOTE.encode()).decode()
+    if h.get('os') == 'windows':
+        # its sshd runs Git Bash (DefaultShell): keep MSYS from rewriting path-like arguments of the native
+        # python.exe (the JSON holds paths and "a:b" strings)
+        return ' '.join(['MSYS_NO_PATHCONV=1', "MSYS2_ARG_CONV_EXCL='*'", shlex.quote(h['python']), '-c',
+                         shlex.quote(BOOT_WIN), shlex.quote(f'{h["root"]}/{remote_file()}'), cmd,
+                         base64.b64encode(json.dumps(a).encode()).decode()])   # Windows paths: no backslashes
+    b64 = base64.b64encode(zlib.compress(REMOTE.encode(), 9)).decode()
     return ' '.join([shlex.quote(h['python']), '-c', shlex.quote(BOOT), b64, cmd, shlex.quote(json.dumps(a))])
 
 
 def ssh(name, h, cmd, args=None, **kw):
+    if h.get('os') == 'windows':
+        stage_remote(name, h)
     return subprocess.Popen([SSH, *SSH_OPTS, name, remote_cmd(h, cmd, args or {})], **kw)
 
 
@@ -853,9 +964,35 @@ def selftest():
             pass
         cmdline = remote_cmd({'root': 'r', 'python': '/p y', 'lanes': 1, 'jobs': 4, 'env': {'A': '~/a b'}}, 'status', {})
         words = shlex.split(cmdline)
-        if (words[:3] != ['/p y', '-c', BOOT] or base64.b64decode(words[3]).decode() != REMOTE
+        if (words[:3] != ['/p y', '-c', BOOT] or zlib.decompress(base64.b64decode(words[3])).decode() != REMOTE
                 or json.loads(words[5])['env'] != {'A': '~/a b'}):
             bad.append('remote command line')
+        # remote-build-windows-host: a Windows host's line turns MSYS path conversion off; a POSIX one has no prefix
+        win = shlex.split(remote_cmd({'os': 'windows', 'root': 'r', 'python': 'C:/P y/python.exe', 'lanes': 1,
+                                      'jobs': 4, 'env': {}}, 'status', {}))
+        if (win[:3] != ['MSYS_NO_PATHCONV=1', 'MSYS2_ARG_CONV_EXCL=*', 'C:/P y/python.exe'] or len(cmdline) > 16000
+                or win[4:7] != [BOOT_WIN, f'r/{remote_file()}', 'status'] or len(' '.join(win)) > 2000
+                or json.loads(base64.b64decode(win[7]))['root'] != 'r'):
+            bad.append(f'windows command line: {win[:7]}, POSIX length {len(cmdline)}')
+        # the staged host side: STAGE_WIN writes it once, keeps a recent other version, drops one over a day old
+        home = os.path.join(tmp, 'home')
+        os.makedirs(os.path.join(home, 'r'))
+        for f, age in (('remote-old.py', 2 * 86400), ('remote-recent.py', 3600)):
+            open(os.path.join(home, 'r', f), 'w').close()
+            os.utime(os.path.join(home, 'r', f), (time.time() - age, time.time() - age))
+        env = dict(os.environ, HOME=home, USERPROFILE=home)
+        r = subprocess.run([sys.executable, '-c', STAGE_WIN, 'r', remote_file()], input=REMOTE.encode(), env=env,
+                           capture_output=True)
+        left = sorted(os.listdir(os.path.join(home, 'r')))
+        if (b'@@STAGED' not in r.stdout or left != sorted([remote_file(), 'remote-recent.py'])
+                or open(os.path.join(home, 'r', remote_file()), encoding='utf-8').read() != REMOTE):
+            bad.append(f'stage: {r.stdout!r} {r.stderr[-300:]!r} left {left}')
+        try:
+            json.dump({'x': {'root': 'r', 'python': 'p', 'lanes': 1, 'jobs': 1, 'env': {}, 'os': 'dos'}},
+                      open(cfg, 'w'))
+            load_hosts(cfg); bad.append('unknown os accepted')
+        except SystemExit:
+            pass
         # snapshot: a small file goes, a big one stays out; a folder of many small files over dir_max stays out
         # whole; a small folder goes, minus its one big file
         u = os.path.join(tmp, 'u')
@@ -911,6 +1048,7 @@ def selftest():
             apply(lay, info, fetch, note=lambda s: None)
         if asked != ['same.txt'] or manifest(lay.src) != info['files'] or os.path.exists(lay.src + '.base'):
             bad.append(f'copy-back on a base fetched {asked}')
+    bad += selftest_offhours()
     print('remote_build selftest:', 'ok' if not bad else 'FAILED: ' + '; '.join(bad))
     return 1 if bad else 0
 
@@ -925,6 +1063,62 @@ class mock_attr:
 
     def __exit__(self, *exc):
         setattr(self.obj, self.name, self.old)
+
+
+def selftest_offhours():
+    """offhours with fake hosts, clock, status and shutdown: [failures]."""
+    global OFFHOURS_LOG
+    import buildslots
+    bad, old = [], (OFFHOURS_LOG, buildslots.REMOTE_DIR)
+    with tempfile.TemporaryDirectory() as tmp:
+        OFFHOURS_LOG, buildslots.REMOTE_DIR = os.path.join(tmp, 'off.log'), os.path.join(tmp, 'rs')
+        try:
+            night = {'hours': '23:00-05:00', 'shutdown': True, 'lanes': 2}
+            hosts = {'win': dict(night, os='windows'), 'lin': dict(night), 'mac': {'lanes': 3},
+                     'gone': dict(night), 'day': dict(night, hours='05:00-23:00')}
+            clock = [time.mktime((2026, 12, 20, 5, 0, 30, 0, 0, -1))]
+            busy = {'win': [[1], [1], []], 'lin': [[]]}     # win: busy for two polls, then free
+            sent = []
+
+            def check(n, h):
+                if n == 'gone':
+                    raise SystemExit('ssh: connect timed out')
+                return busy[n].pop(0) if len(busy[n]) > 1 else busy[n][0]
+
+            def down(n, h):
+                sent.append((n, SHUTDOWN[h.get('os', 'posix')].split()[0], clock[0]))
+                return subprocess.CompletedProcess([], 0, '', '')
+            rc = offhours([], hosts=hosts, now=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s),
+                          check=check, down=down)
+            t0 = time.mktime((2026, 12, 20, 5, 0, 30, 0, 0, -1))
+            if rc != 0 or [(n, c) for n, c, _ in sent] != [('lin', 'sudo'), ('win', 'shutdown.exe')] \
+                    or sent[1][2] - t0 != 120:
+                bad.append(f'offhours: rc {rc}, sent {sent}')
+            log = open(OFFHOURS_LOG, encoding='utf-8').read()
+            if 'gone: unreachable' not in log or 'day: inside its hours' not in log or 'mac' in log:
+                bad.append(f'offhours log: {log}')
+            # this PC holding a slot of the host counts as busy; past the deadline it is left on, rc 1
+            sent.clear()
+            os.makedirs(buildslots.REMOTE_DIR, exist_ok=True)
+            if True:                                    # another process holds the slot (a lock is ours otherwise)
+                hp = subprocess.Popen([sys.executable, '-c', 'import sys, time; sys.path.insert(0, sys.argv[1]); '
+                                       'import buildlock; '
+                                       'cm = buildlock.held(sys.argv[2], "", timeout=0, name="lin-2.lock"); '
+                                       'cm.__enter__(); print("held", flush=True); sys.stdin.read()',
+                                       os.path.dirname(os.path.abspath(__file__)), buildslots.REMOTE_DIR],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                hp.stdout.readline()
+                try:
+                    rc = offhours(['lin'], wait_h=0.05, hosts={'lin': dict(night)}, now=lambda: clock[0],
+                                  sleep=lambda s: clock.__setitem__(0, clock[0] + s), check=lambda n, h: [],
+                                  down=down)
+                finally:                            # EOF ends it (a venv python.exe is a launcher: kill() would
+                    hp.stdin.close(); hp.wait(30)   # leave the real interpreter holding the lock)
+            if rc != 1 or sent:
+                bad.append(f'offhours with a held slot: rc {rc}, sent {sent}')
+        finally:
+            OFFHOURS_LOG, buildslots.REMOTE_DIR = old
+    return bad
 
 
 def selftest_host(name):
@@ -969,8 +1163,67 @@ def main(argv):
         return prune(argv[1])
     if argv[0] == 'run' and len(argv) >= 3:
         return run(argv[1], argv[2], argv[3:])
+    if argv[0] == 'offhours':
+        return offhours(argv[1:])
     print(__doc__)
     return 2
+
+
+SHUTDOWN = {'windows': 'shutdown.exe -s -t 60 -c "dsport: build hours over, no build running"',
+            'posix': 'sudo -n shutdown -h +1 "dsport: build hours over, no build running"'}
+OFFHOURS_LOG = os.path.join(paths.MAIN, 'work', 'remote-slots', 'offhours.log')
+
+
+def offhours(names, wait_h=10, poll_s=60, hosts=None, now=time.time, sleep=time.sleep, check=None, down=None):
+    """Shut down each host with `hours` and `"shutdown": true` that is outside its hours, once it runs no build: no
+    lane busy on the host (its own locks, which a run holds through its copy-back) and none of this PC's slot locks
+    for it held (a build between taking a slot and reaching the host). Waits up to wait_h hours for running builds.
+    Run at the end of the hours by a scheduled task (offhours-hosts, 2026-12-20). Exit 0 when every such host was
+    shut down, was already unreachable (off), or is inside its hours; 1 if one is still busy at the deadline or
+    refused the shutdown. check/down/hosts/now/sleep: for the selftest."""
+    import buildslots
+    hosts = load_hosts() if hosts is None else hosts
+    todo = {n: h for n, h in hosts.items() if h.get('shutdown') and h.get('hours') and (not names or n in names)}
+    check = check or (lambda n, h: [l['lane'] for l in call(n, h, 'status')['lanes'] if l['busy']])
+    down = down or (lambda n, h: subprocess.run([SSH, *SSH_OPTS, n, SHUTDOWN[h.get('os', 'posix')]],
+                                                capture_output=True, text=True))
+    os.makedirs(os.path.dirname(OFFHOURS_LOG), exist_ok=True)
+
+    def note(msg):
+        line = f'{time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now()))} {msg}'
+        print(line)
+        with open(OFFHOURS_LOG, 'a', encoding='utf-8') as f:
+            f.write(line + '\n')
+    rc, deadline = 0, now() + wait_h * 3600
+    while todo:
+        for n, h in list(todo.items()):
+            if buildslots.in_hours(h, now()):
+                note(f'{n}: inside its hours ({h["hours"]}), left on')
+                del todo[n]
+                continue
+            try:
+                busy = check(n, h)
+            except SystemExit as e:                 # ssh failed: off or asleep already
+                note(f'{n}: unreachable, taken as off ({str(e)[-200:]})')
+                del todo[n]
+                continue
+            held = buildslots.remote_held(n, h['lanes'])
+            if busy or held:
+                if now() >= deadline:
+                    note(f'{n}: still busy after {wait_h} h (host lanes {busy}, this PC\'s slots {held}): left on')
+                    rc = 1
+                    del todo[n]
+                continue
+            r = down(n, h)
+            if r.returncode:
+                note(f'{n}: shutdown refused (exit {r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}')
+                rc = 1
+            else:
+                note(f'{n}: no build running, shutdown sent')
+            del todo[n]
+        if todo:
+            sleep(poll_s)
+    return rc
 
 
 if __name__ == '__main__':
