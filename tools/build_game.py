@@ -383,6 +383,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+    if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
+        ctx.partial_stage = partial
     with build_pool(f'{game} Stage A' + (' (partial)' if small_pool else ''), lambda n: driver.open_pool(ctx, n),
                     serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
