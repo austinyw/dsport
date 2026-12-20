@@ -1,0 +1,236 @@
+{
+  "name": "jog_speed",
+  "about": "Jog is faster than walk (task jog-faster-than-walk): DSJog gives the party a MovementRateModifier (150 %, source DSJOG) while Always Run is on and the party is out of combat (CombatCounterGT(0)). Player1 walks east and west on a clear line in D1RG03; an idle Player4 probes its position (SaveObjectLocation) and the game tick (SetGlobalTimer 0) twice, 1.5 s apart, to give px per tick: jog ~10, walk ~7, jog in combat (StartCombatCounter) ~7. Melkor (ds233, no script) runs (RunToPoint) at the same speed with the party jogging or walking. A save made jogging and loaded again carries one bonus per PC.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "TK2014"
+  ],
+  "base_fails": {
+    "want 13": "main has no jog bonus: every PC keeps movement rate 9 while jogging",
+    "jog px per tick 7.00, want 9 or more": "main moves at 1500 / rate 9 = 7 px per tick whether Always Run is on or not",
+    "jog not 1.3x walk": "main's jog and walk both cover 7 px per tick",
+    "jog effects per PC [0, 0, 0, 0], want one each": "main applies no jog effect, so the loaded save has none"
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "Global(\"TK2014\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "assert GemRB.GetVar('Always Run') == 1, 'not jogging at start'"
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [13] * len(r), 'party rates %r, want 13' % r",
+      "retry": 2000,
+      "label": "jog on, out of combat: every PC moves at rate 13 (9 x 1.5)"
+    },
+    {
+      "py": "GemRB.ExecuteString('MoveToPoint([3812.4150])', 1)",
+      "time": 600
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGJT0\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGJP0\",\"\",Player1)', 4)",
+      "time": 1500
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGJT1\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGJP1\",\"\",Player1)', 4)",
+      "time": 300
+    },
+    {
+      "py": "g = GemRB.GetGameVar\nt0, t1 = g('JOGJT0'), g('JOGJT1')\nassert t1 > t0 > 0, ('probes not run yet', t0, t1)\nv = abs((g('JOGJP1') & 0xffff) - (g('JOGJP0') & 0xffff)) / float(t1 - t0)\nGemRB.SetVar('JogPxJ', int(v * 100))\nprint('[jog_speed] leg J: %.2f px per tick over %d ticks' % (v, t1 - t0))\n",
+      "retry": 2000
+    },
+    {
+      "py": "v = GemRB.GetVar('JogPxJ') / 100.0\nassert v >= 9.0, 'jog px per tick %.2f, want 9 or more' % v",
+      "label": "jog out of combat: Player1 covers at least 9 px per tick (walk: 7)"
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "py": "import Game\nGame.ToggleAlwaysRun()\nassert GemRB.GetVar('Always Run') == 0, 'not walking'"
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [9] * len(r), 'party rates %r, want 9' % r",
+      "retry": 2000,
+      "label": "walk: every PC is back at rate 9"
+    },
+    {
+      "py": "GemRB.ExecuteString('MoveToPoint([3012.4150])', 1)",
+      "time": 600
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGWT0\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGWP0\",\"\",Player1)', 4)",
+      "time": 1500
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGWT1\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGWP1\",\"\",Player1)', 4)",
+      "time": 300
+    },
+    {
+      "py": "g = GemRB.GetGameVar\nt0, t1 = g('JOGWT0'), g('JOGWT1')\nassert t1 > t0 > 0, ('probes not run yet', t0, t1)\nv = abs((g('JOGWP1') & 0xffff) - (g('JOGWP0') & 0xffff)) / float(t1 - t0)\nGemRB.SetVar('JogPxW', int(v * 100))\nprint('[jog_speed] leg W: %.2f px per tick over %d ticks' % (v, t1 - t0))\n",
+      "retry": 2000
+    },
+    {
+      "py": "w, j = GemRB.GetVar('JogPxW') / 100.0, GemRB.GetVar('JogPxJ') / 100.0\nassert w <= 7.5 and j >= 1.3 * w, 'walk %.2f, jog %.2f px per tick: jog not 1.3x walk' % (w, j)",
+      "label": "walk: Player1 covers about 7 px per tick, jog at least 1.3x that"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "py": "import Game\nGame.ToggleAlwaysRun()\nassert GemRB.GetVar('Always Run') == 1, 'not jogging'"
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [13] * len(r), 'party rates %r, want 13' % r",
+      "retry": 2000,
+      "label": "jog on again: rate 13"
+    },
+    {
+      "py": "GemRB.ExecuteString('StartCombatCounter()', 4)",
+      "time": 300
+    },
+    {
+      "py": "assert GemRB.EvaluateString('CombatCounterGT(0)', True), 'no combat'",
+      "retry": 1000,
+      "label": "combat is on (CombatCounter)"
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [9] * len(r), 'party rates %r, want 9' % r",
+      "retry": 2000,
+      "label": "jog on in combat: every PC moves at rate 9 (walk speed)"
+    },
+    {
+      "py": "GemRB.ExecuteString('MoveToPoint([3812.4150])', 1)",
+      "time": 600
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGCT0\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGCP0\",\"\",Player1)', 4)",
+      "time": 1500
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGCT1\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGCP1\",\"\",Player1)', 4)",
+      "time": 300
+    },
+    {
+      "py": "g = GemRB.GetGameVar\nt0, t1 = g('JOGCT0'), g('JOGCT1')\nassert t1 > t0 > 0, ('probes not run yet', t0, t1)\nv = abs((g('JOGCP1') & 0xffff) - (g('JOGCP0') & 0xffff)) / float(t1 - t0)\nGemRB.SetVar('JogPxC', int(v * 100))\nprint('[jog_speed] leg C: %.2f px per tick over %d ticks' % (v, t1 - t0))\n",
+      "retry": 2000
+    },
+    {
+      "py": "v = GemRB.GetVar('JogPxC') / 100.0\nassert v <= 7.5, v",
+      "label": "jog in combat: Player1 covers about 7 px per tick (walk speed)"
+    },
+    {
+      "py": "assert not GemRB.EvaluateString('CombatCounterGT(0)', True), 'combat still on'",
+      "retry": 12000
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [13] * len(r), 'party rates %r, want 13' % r",
+      "retry": 2000,
+      "label": "combat over: the jog bonus is back (rate 13)"
+    },
+    {
+      "py": "GemRB.ExecuteString('ActionOverride(\"ds233\",RunToPoint([2940.3621]))', 4)",
+      "time": 600
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGNT0\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGNP0\",\"\",\"ds233\")', 4)",
+      "time": 1500
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGNT1\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGNP1\",\"\",\"ds233\")', 4)",
+      "time": 300
+    },
+    {
+      "py": "g = GemRB.GetGameVar\nt0, t1 = g('JOGNT0'), g('JOGNT1')\nassert t1 > t0 > 0, ('probes not run yet', t0, t1)\nv = abs((g('JOGNP1') & 0xffff) - (g('JOGNP0') & 0xffff)) / float(t1 - t0)\nGemRB.SetVar('JogPxN', int(v * 100))\nprint('[jog_speed] leg N: %.2f px per tick over %d ticks' % (v, t1 - t0))\n",
+      "retry": 2000
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "py": "import Game\nGame.ToggleAlwaysRun()\nassert GemRB.GetVar('Always Run') == 0, 'not walking'"
+    },
+    {
+      "py": "GemRB.ExecuteString('ActionOverride(\"ds233\",RunToPoint([3540.3621]))', 4)",
+      "time": 600
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGMT0\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGMP0\",\"\",\"ds233\")', 4)",
+      "time": 1500
+    },
+    {
+      "py": "GemRB.ExecuteString('SetGlobalTimer(\"JOGMT1\",\"GLOBAL\",0)', 4)\nGemRB.ExecuteString('SaveObjectLocation(\"GLOBALJOGMP1\",\"\",\"ds233\")', 4)",
+      "time": 300
+    },
+    {
+      "py": "g = GemRB.GetGameVar\nt0, t1 = g('JOGMT0'), g('JOGMT1')\nassert t1 > t0 > 0, ('probes not run yet', t0, t1)\nv = abs((g('JOGMP1') & 0xffff) - (g('JOGMP0') & 0xffff)) / float(t1 - t0)\nGemRB.SetVar('JogPxM', int(v * 100))\nprint('[jog_speed] leg M: %.2f px per tick over %d ticks' % (v, t1 - t0))\n",
+      "retry": 2000
+    },
+    {
+      "py": "n, m = GemRB.GetVar('JogPxN') / 100.0, GemRB.GetVar('JogPxM') / 100.0\nassert abs(n - m) <= 0.6, (n, m)",
+      "label": "an NPC's RunToPoint is as fast with party jog on as with walk (no bonus for non-party actors)"
+    },
+    {
+      "py": "import Game\nGame.ToggleAlwaysRun()\nassert GemRB.GetVar('Always Run') == 1, 'not jogging'"
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [13] * len(r), 'party rates %r, want 13' % r",
+      "retry": 2000,
+      "label": "jog on before the save: rate 13"
+    },
+    {
+      "py": "import DSHarness\nDSHarness.SaveAs('harness jogspeed')\nprint('saved jogging')",
+      "time": 1500
+    },
+    {
+      "to_menu": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "py": "r = [GemRB.GetPlayerStat(pc, 251) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] party rates %r' % r)\nassert r == [13] * len(r), 'party rates %r, want 13' % r",
+      "retry": 2000,
+      "label": "the loaded save jogs at rate 13"
+    },
+    {
+      "py": "c = [GemRB.CountEffects(pc, 'MovementRateModifier', 150, 2) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[jog_speed] jog effects after load %r' % c)\nassert c == [1] * len(c), 'jog effects per PC %r, want one each' % c",
+      "label": "the loaded save carries one jog bonus per PC (no stacking)"
+    }
+  ],
+  "return_steps": [
+    {
+      "wait": 800
+    },
+    {
+      "press": [
+        "WIN_START",
+        2
+      ]
+    },
+    {
+      "py": "import Start\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == 'harness jogspeed', name",
+      "time": 200
+    },
+    {
+      "press": [
+        "WIN_START",
+        6
+      ]
+    }
+  ]
+}
