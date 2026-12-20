@@ -29,6 +29,7 @@ VARIANTS = 8          # entries kept per dialog, the newest first
 _STARTED = time.time() - 10      # a little before the modules loaded ahead of this one were read
 _CODE = None
 _OPENED = []           # the caches this process opened (label)
+SCRIPTS_REUSED = 0     # scripts phases scriptcache replayed (label)
 
 class Reads:
     """What one dialog build read from the changing Ctx state: {(kind, key): value}. `opaque`: the first
@@ -182,6 +183,9 @@ def code_edited():
 def label():
     """For the Stage A stamp (buildstamp.write_a): did this process take any dialog from the cache?"""
     n = sum(c.counts['reused'] for c in _OPENED)
+    if SCRIPTS_REUSED:               # scriptcache: a whole scripts phase replayed, which no receipt proves
+        # reused counts it too: buildstamp.incremental takes a stamp with reused 0 as clean
+        return {'kind': 'incremental', 'reused': n + SCRIPTS_REUSED, 'scripts_reused': SCRIPTS_REUSED, 'code': None}
     if not n:
         return {'kind': 'clean', 'reused': 0}
     # a gate takes it if that code is proven; code edited during the build: what ran is unknown, so nothing is
