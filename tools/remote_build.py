@@ -4,7 +4,10 @@ Usage (the venv's python.exe, from Claude Code, Codex, or Antigravity through WS
   remote_build.py setup HOST              make HOST ready (idempotent): bare repo, one checkout per lane, venv with this
                                           venv's numpy/pillow, the records and voices inputs; checks its game files,
                                           GemRB demo files and fluidsynth
-  remote_build.py status [HOST]           reachable, free disk, venv, which lanes are busy
+  remote_build.py status [HOST]           reachable, free disk, venv, git objects, which lanes are busy; prunes
+                                          when the git objects pass PRUNE_OVER_GB
+  remote_build.py prune HOST              gc HOST's repo.git and its free lanes' clones (setup does too), with
+                                          the bytes freed
   remote_build.py run HOST GAME [ids | --full]
                                           Stage A of this checkout (uncommitted changes included) on HOST, its output
                                           into WORK/<GAME>/src and its stamp: what build_game.py / build_ds2.py `a` would
@@ -43,6 +46,9 @@ BUSY = 75
 GAMES = {'ds1': ('build_game.py', 0x2A), 'ds2': ('build_ds2.py', 0x32)}   # script, START_REGION (as in each script)
 INPUTS = ('ds1/records', 'ds2/records', 'voices')                       # under EXTRACT: what Stage A reads there
 REQUIRED = ('root', 'python', 'lanes', 'jobs', 'env')
+UNTRACKED_FILE_MAX = 5 * 2**20       # an untracked file over this stays out of the snapshot (snapshot)
+UNTRACKED_DIR_MAX = 20 * 2**20       # and a wholly untracked folder adding over this
+PRUNE_OVER_GB = 1.0                  # `status` prunes the host's git objects when they pass this
 
 # The host side. Runs under the host's python (stdlib only); argv: <b64 of this> <command> <json args>.
 REMOTE = r'''
@@ -136,6 +142,15 @@ def supervise(argv, cwd, env):
 def git(d, *x):
     subprocess.run(['git', '-C', d, *x], check=True, stdout=subprocess.DEVNULL)
 
+def gitsize():
+    """{repo.git or lane-<n>: bytes of its git objects}"""
+    s = {}
+    for d in ['repo.git'] + ['lane-%d' % i for i in range(1, a['lanes'] + 1)]:
+        g = os.path.join(root, d, 'objects' if d == 'repo.git' else '.git/objects')
+        if os.path.isdir(g):
+            s[d] = sum(os.path.getsize(os.path.join(x, f)) for x, _, fs in os.walk(g) for f in fs)
+    return s
+
 def lane_env():
     env = dict(os.environ, PYTHONUNBUFFERED='1', DS_EXTRACT=os.path.join(root, 'extract'), DS_JOBS=str(a['jobs']))
     env.update({k: os.path.expanduser(v) for k, v in a['env'].items()})
@@ -210,7 +225,42 @@ elif cmd == 'status':
         lanes.append({'lane': i, 'busy': bool(pid and alive(pid)), 'head': head.stdout.strip() or None})
     v = os.path.join(root, 'venv', 'bin', 'python')
     out('OK', {'free_gb': round(shutil.disk_usage(os.path.expanduser('~')).free / 2**30, 1), 'lanes': lanes,
+               'git': gitsize(),
                'venv': os.path.isfile(v), 'extract': os.path.isdir(os.path.join(root, 'extract'))})
+elif cmd == 'prune':
+    # unreferenced objects: each run's snap/* ref is deleted after its lane fetched it, and lanes move on, so a
+    # snapshot's objects stay until gc. 10 minutes of grace keep a push or fetch in flight; a snap ref left by a run
+    # that never started (ssh failed after the push) goes after a day; a busy lane is left alone
+    repo = os.path.join(root, 'repo.git')
+    r = subprocess.run(['git', '-C', repo, 'for-each-ref', '--format=%(refname) %(committerdate:unix)',
+                        'refs/heads/snap/'], capture_output=True, text=True)
+    for line in r.stdout.split('\n'):
+        if line and time.time() - int(line.split()[1]) > 86400:
+            subprocess.run(['git', '-C', repo, 'update-ref', '-d', line.split()[0]])
+    before, skipped = gitsize(), []
+    os.makedirs(os.path.join(root, 'locks'), exist_ok=True)
+    for d in before:
+        p = os.path.join(root, d)
+        if d == 'repo.git':
+            subprocess.run(['git', '-C', p, 'gc', '-q', '--prune=10.minutes.ago'], check=True)
+            continue
+        lock = os.path.join(root, 'locks', d)                      # held while we gc: no run fetches meanwhile
+        try:
+            os.mkdir(lock)
+        except FileExistsError:
+            skipped.append(d); continue
+        try:
+            open(os.path.join(lock, 'pid'), 'w').write(str(os.getpid()))
+            # runs before --refmap= kept each fetched snapshot as a remote-tracking ref
+            r = subprocess.run(['git', '-C', p, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/snap/'],
+                               capture_output=True, text=True)
+            for ref in r.stdout.split():
+                subprocess.run(['git', '-C', p, 'update-ref', '-d', ref])
+            subprocess.run(['git', '-C', p, 'reflog', 'expire', '--expire=now', '--all'], check=True)
+            subprocess.run(['git', '-C', p, 'gc', '-q', '--prune=now'], check=True)
+        finally:
+            shutil.rmtree(lock, ignore_errors=True)
+    out('OK', {'before': before, 'after': gitsize(), 'busy': skipped})
 elif cmd == 'run':
     lane, lock = take_lane(a['lanes'])
     if not lane:
@@ -221,7 +271,7 @@ elif cmd == 'run':
         repo = os.path.join(root, 'repo.git')
         if not os.path.isdir(os.path.join(d, '.git')):
             subprocess.run(['git', 'clone', '-q', '--no-checkout', repo, d], check=True)
-        git(d, 'fetch', '-q', 'origin', a['ref'])
+        git(d, 'fetch', '-q', '--refmap=', 'origin', a['ref'])     # no refs/remotes/origin/snap/* kept here
         subprocess.run(['git', '-C', repo, 'update-ref', '-d', a['ref']])
         git(d, 'reset', '-q', '--hard', a['sha'])
         git(d, 'clean', '-fdq')                                    # ignored work/ stays: the lane's own Stage A
@@ -305,19 +355,62 @@ def _git(*args, env=None):
     return r.stdout.strip()
 
 
-def snapshot():
-    """A commit of this checkout as it is on disk (uncommitted and untracked files included, .gitignore applies),
-    made in a scratch index so the real one is untouched: HEAD itself when nothing differs."""
+def _mb(n):
+    return f'{n / 2**30:.1f} GB' if n >= 2**30 else f'{n / 2**20:.1f} MB'
+
+
+def untracked_split(top, entries, files, file_max=UNTRACKED_FILE_MAX, dir_max=UNTRACKED_DIR_MAX):
+    """(kept, skipped) untracked paths. entries: `git ls-files -o --directory` (a wholly untracked folder as one
+    'dir/' entry), files: the same without --directory (every file). A file over file_max, or a whole untracked
+    folder adding over dir_max (a copied work/ tree, a test install: build output, never a build input), is
+    skipped; skipped = [(path, bytes, files)]."""
+    size = lambda r: os.path.getsize(os.path.join(top, *r.split('/')))
+    kept, skipped = [], []
+    for e in entries:
+        if e.endswith('/'):
+            inside = {f: size(f) for f in files if f.startswith(e)}
+            small = [f for f, n in inside.items() if n <= file_max]
+            if sum(inside[f] for f in small) > dir_max:
+                skipped.append((e, sum(inside.values()), len(inside)))
+                continue
+            skipped += [(f, n, 1) for f, n in inside.items() if n > file_max]
+            kept += small
+        elif size(e) > file_max:
+            skipped.append((e, size(e), 1))
+        else:
+            kept.append(e)
+    return kept, skipped
+
+
+def snapshot(note=print):
+    """A commit of this checkout as it is on disk (tracked files as they are, untracked files .gitignore misses
+    unless untracked_split skips them: remote-snapshot-untracked-size, 2026-12-19, a stray 1.7 GB copy of Stage A
+    took the push from 11 s to 153 s), made in a scratch index so the real one is untouched: HEAD itself when
+    nothing differs."""
     real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index')
+    ls = lambda *x: [p for p in _git('ls-files', '-z', '--others', '--exclude-standard', *x).split('\0') if p]
+    kept, skipped = untracked_split(paths.CHECKOUT, ls('--directory', '--no-empty-directory'), ls())
+    for p, n, k in skipped:
+        d = p.endswith('/')
+        note(f'remote_build: snapshot skips untracked {p} ({_mb(n)}' + (f' in {k} files' if d else '') +
+             f'): over the {_mb(UNTRACKED_DIR_MAX if d else UNTRACKED_FILE_MAX)} an untracked '
+             + ('folder' if d else 'file') + ' may add; commit it, ignore it or remove it')
     fd, idx = tempfile.mkstemp(prefix='dsremote-', suffix='.idx')
     os.close(fd)
+    lst = idx + '.list'
     try:
         shutil.copyfile(real, idx)
         env = dict(os.environ, GIT_INDEX_FILE=idx)
-        _git('add', '-A', env=env)
+        _git('add', '-u', env=env)                                 # tracked: modified and deleted files always go
+        if kept:
+            with open(lst, 'wb') as f:
+                f.write(b'\0'.join(p.encode() for p in kept))
+            _git('add', '--pathspec-from-file=' + lst, '--pathspec-file-nul', env=env)
         tree = _git('write-tree', env=env)
     finally:
         os.remove(idx)
+        if os.path.exists(lst):
+            os.remove(lst)
     if tree == _git('rev-parse', 'HEAD^{tree}'):
         return _git('rev-parse', 'HEAD')
     return _git('commit-tree', tree, '-p', 'HEAD', '-m', 'remote_build.py snapshot')
@@ -373,6 +466,7 @@ def setup(name):
     push(name, h, _git('rev-parse', 'HEAD'), 'refs/heads/main')
     call(name, h, 'lanes')
     print(f'{name}: {h["lanes"]} lanes at this checkout\'s HEAD ({_git("rev-parse", "--short", "HEAD")})')
+    prune(name, h)
     pk = local_packages(h.get('skip_packages', ()))
     got = call(name, h, 'venv', {'packages': pk})
     print(f'{name}: venv {", ".join(pk)}' + (f' (installed {", ".join(got["installed"])})' if got['installed'] else ''))
@@ -399,6 +493,16 @@ def setup(name):
     return 1 if problems else 0
 
 
+def prune(name, h=None):
+    """gc the host's repo.git and free lanes' clones (REMOTE 'prune'); prints what it freed."""
+    r = call(name, h or host(name), 'prune')
+    b, a = sum(r['before'].values()), sum(r['after'].values())
+    print(f'{name}: git objects {_mb(b)} -> {_mb(a)}, freed {_mb(b - a)} ('
+          + ', '.join(f'{d} {_mb(n)} -> {_mb(r["after"].get(d, 0))}' for d, n in r['before'].items()) + ')'
+          + (f'; busy, left alone: {", ".join(r["busy"])}' if r['busy'] else ''))
+    return 0
+
+
 def status(names):
     hosts = load_hosts()
     rc = 0
@@ -411,8 +515,11 @@ def status(names):
             rc = 255
             continue
         lanes = ', '.join(f'{l["lane"]}: {"busy" if l["busy"] else "free"} at {l["head"]}' for l in s['lanes'])
+        g = sum(s.get('git', {}).values())
         print(f'{name}: {s["free_gb"]} GB free, venv {"ok" if s["venv"] else "missing"}, '
-              f'extract {"ok" if s["extract"] else "missing"}; lanes {lanes}')
+              f'extract {"ok" if s["extract"] else "missing"}, git objects {_mb(g)}; lanes {lanes}')
+        if g > PRUNE_OVER_GB * 2**30:
+            prune(name, h)
     return rc
 
 
@@ -458,7 +565,7 @@ def apply(lay, info, fetch, note=print):
         buildstamp._write(lay.stamp_a, stamp)
     if base != lay.src:
         shutil.rmtree(base, ignore_errors=True)
-    note(f'remote_build: {lay.name} Stage A from {info.get("host")} lane {info.get("lane")} in {lay.src}: '
+    note(f'remote_build: {lay.name} Stage A from {info.get("host")} (host lane {info.get("lane")}) in {lay.src}: '
          f'{got} of {len(want)} files copied, {len(set(have) - set(want))} removed')
     return got
 
@@ -601,6 +708,18 @@ def selftest():
         if (words[:3] != ['/p y', '-c', BOOT] or base64.b64decode(words[3]).decode() != REMOTE
                 or json.loads(words[5])['env'] != {'A': '~/a b'}):
             bad.append('remote command line')
+        # snapshot: a small file goes, a big one stays out; a folder of many small files over dir_max stays out
+        # whole; a small folder goes, minus its one big file
+        u = os.path.join(tmp, 'u')
+        for r, n in (('a.txt', 10), ('big.bin', 300), ('copy/1', 60), ('copy/2', 60), ('new/x.py', 10),
+                     ('new/huge', 300)):
+            os.makedirs(os.path.dirname(os.path.join(u, r)), exist_ok=True)
+            open(os.path.join(u, r), 'wb').write(b'x' * n)
+        kept, skipped = untracked_split(u, ['a.txt', 'big.bin', 'copy/', 'new/'],
+                                        ['a.txt', 'big.bin', 'copy/1', 'copy/2', 'new/x.py', 'new/huge'],
+                                        file_max=100, dir_max=100)
+        if kept != ['a.txt', 'new/x.py'] or skipped != [('big.bin', 300, 1), ('copy/', 120, 2), ('new/huge', 300, 1)]:
+            bad.append(f'untracked split {kept} {skipped}')
         # copy-back: a changed, a removed, a new and an unchanged file; a kept full Stage A sharing hard links with
         # the old src must keep its content
         import diskspace, partialstage, buildstamp
@@ -698,6 +817,8 @@ def main(argv):
         return setup(argv[1])
     if argv[0] == 'status':
         return status(argv[1:])
+    if argv[0] == 'prune' and len(argv) == 2:
+        return prune(argv[1])
     if argv[0] == 'run' and len(argv) >= 3:
         return run(argv[1], argv[2], argv[3:])
     print(__doc__)
