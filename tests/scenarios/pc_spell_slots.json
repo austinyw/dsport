@@ -4,6 +4,7 @@
   "start": {
     "area": "D1RG2A",
     "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
     "party": [
       {"name": "Mage", "race": "HUMAN", "sex": "M", "class": "MAGE"},
       {"name": "Brute", "race": "HUMAN", "sex": "M", "class": "FIGHTER"}

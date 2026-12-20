@@ -638,17 +638,34 @@ def preflight(args):
     sys.exit(1 if bad else 0)
 
 
-def prefer_no_build(free):
-    """The task start claims from the ready free tasks (best first): free[0], unless every build-pool slot is held
-    (buildslots.busy) and free[0] is P3 or lower; then the first task whose `touches` need no build, so the worker
-    works at once instead of queueing behind the held pools (start-prefer-no-build-when-slots-busy). A task with no
-    touches counts as needing a build."""
+def build_slots_held(bs=None):
+    """(held, total) Stage A slots: the local pool (buildslots.busy, DS_POOL_SLOTS) plus every lane of each remote
+    host in the build pool (`pool` first/last in tools/remote_hosts.json) that is not marked down; None when local
+    slots are off here (prefer-no-build-remote-slots, 2026-12-19: only the 3 local slots were counted, so workers
+    turned to no-build tasks while the Mac's and the Linux box's lanes sat free). BS: buildslots (a fake in tests)."""
+    if bs is None:
+        import buildslots as bs
+    held = bs.busy()
+    if held is None:
+        return None
+    total = bs.SLOTS
+    for name, h, _ in bs.remote_hosts():
+        if not bs.remote_down(name):
+            total += h['lanes']
+            held += bs.remote_held(name, h['lanes'])
+    return held, total
+
+
+def prefer_no_build(free, slots=None):
+    """The task start claims from the ready free tasks (best first): free[0], unless every Stage A slot, local and
+    remote (build_slots_held), is held and free[0] is P3 or lower; then the first task whose `touches` need no build,
+    so the worker works at once instead of queueing behind the held slots (start-prefer-no-build-when-slots-busy).
+    A task with no touches counts as needing a build. SLOTS: build_slots_held() (tests pass their own)."""
     first = free[0]
     if len(free) < 2 or first['prio'] <= 2:
         return first
-    import buildslots
-    held = buildslots.busy()
-    if held is None or held < buildslots.SLOTS:
+    held = build_slots_held() if slots is None else slots
+    if held is None or held[0] < held[1]:
         return first
     import buildstamp
     modules = buildstamp.build_modules()
@@ -657,7 +674,7 @@ def prefer_no_build(free):
     for t in free[1:]:
         if t['touches'] and not buildstamp.touched_inputs(t['touches'], modules):
             print(f'PREFERRED {t["slug"]} (P{t["prio"]}, needs no build) over {first["slug"]} (P{first["prio"]}): '
-                  f'all {buildslots.SLOTS} build-pool slots are held')
+                  f'all {held[1]} Stage A slots (local and remote) are held')
             return t
     return first
 
@@ -707,6 +724,21 @@ def print_task_brief(wt, slug):
 
 
 _build_cmd = stageseed.build_cmd
+
+
+def _build_exit_why(game, rc):
+    """The gate's line for a failed build: its exit code, and what a code with no Python error above it means."""
+    why = f'GATE {game}: build exited {rc}'
+    if rc == 1:      # taskkill /F and Popen.kill (TerminateProcess(h, 1)) end a process with 1 and no output
+        why += ('; no Python error above it means the build was killed from outside (taskkill /F or Popen.kill; '
+                'gate-build-silent-exit: another session took this gate for its own)')
+    elif rc in (0xFFFFFFFF, -1):   # Stop-Process (Process.Kill: TerminateProcess(h, -1)), measured 2026-12-19
+        why += ': killed from outside (Stop-Process)'
+    elif rc in (0xC000013A, -1073741510):
+        why += ': interrupted (Ctrl+C or the console closed)'
+    elif rc & 0xC0000000 == 0xC0000000:
+        why += f' (0x{rc & 0xFFFFFFFF:08X}: a native crash or the system ended it)'
+    return why
 
 
 def remove_worktree(c):
@@ -846,6 +878,9 @@ def gate(args):
     games += sorted({scenario_game(n) for n in proofs} - set(games))      # built for their proofs only
     print(f'GATE {slug}: receipts needed for {", ".join(gated) or "no game"}'
           + (f'; proofs: {", ".join(proofs)}' if proofs else ''), flush=True)
+    # gate-build-silent-exit: another session took a slugless `session.py gate --build` for its own and
+    # taskkill'ed it (exit 1, nothing printed). The pid and worktree name this gate in its log and process list.
+    print(f'GATE {slug}: pid {os.getpid()} in {paths.CHECKOUT}', flush=True)
     lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
     stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g], full=True) for g in games}   # no partial Stage A
     full = lambda st: [st] + (['--full'] if 'a' in st else [])   # a worktree's a/ab is partial without it
@@ -859,9 +894,11 @@ def gate(args):
     for g in games:
         if stale[g]:
             print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
-            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), *full(stale[g]['stage'])],
-                               cwd=paths.CHECKOUT)
+            # the script by its absolute path: the process list shows whose worktree the build is
+            r = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])),
+                                *full(stale[g]['stage'])], cwd=paths.CHECKOUT)
             if r.returncode:
+                print(_build_exit_why(g, r.returncode), flush=True)
                 failed.append(f'{g} build')
                 continue
         if g not in gated:
@@ -873,8 +910,10 @@ def gate(args):
             if hit:   # stage-a-seed-gap-fail-hint: once; the rebuilt Stage A is no seed any more
                 print(f'GATE {g}: {", ".join(hit)} failed with a seeded Stage A older than a change of main to it: '
                       f'rebuilding Stage A ({_build_cmd(lays[g])} ab --full) and running the gate again', flush=True)
-                if subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), 'ab', '--full'],
-                                  cwd=paths.CHECKOUT).returncode:
+                rc = subprocess.run([paths.VENV, os.path.join(paths.CHECKOUT, 'tools', _build_cmd(lays[g])), 'ab',
+                                     '--full'], cwd=paths.CHECKOUT).returncode
+                if rc:
+                    print(_build_exit_why(g, rc), flush=True)
                     failed.append(f'{g} build')
                     continue
                 print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
@@ -1070,7 +1109,10 @@ def conflict_checks():
     mod = {'load': lambda *a, **k: claims, 'registered_worktrees': lambda: set(), 'mark_suspended': lambda *a: [],
            'Lock': lambda: patch.dict({}, {}), 'print_read_first': lambda *a: None, 'prefer_no_build': lambda f: f[0],
            'EXCLUSIVE': ('docs/x.md',)}
-    with patch.dict(globals(), mod), patch.object(okf_tasks, 'load', lambda: tasks), \
+    # not a worker: worker() reads CLAUDE_HEADLESS_WORKER too, and inside a workers.py session its preflight and
+    # needs-quiet rule would refuse these made-up tasks (session-selftest-worker-env)
+    with patch.dict(os.environ, {'CLAUDE_HEADLESS_WORKER': ''}), patch.dict(globals(), mod), \
+            patch.object(okf_tasks, 'load', lambda: tasks), \
             patch.object(okf_tasks, 'ready', lambda t: sorted(t.values(), key=lambda x: (x['prio'], x['slug']))):
         given(task('one', 'tools/a.py', 'tools/ab.py', 'tests/scenarios'), task('two', 'docs', 'tools/sub/b.py'))
         out = [('overlap: --task claims a shared file and names it',
@@ -1422,6 +1464,26 @@ def missing_checks():
     return out
 
 
+def no_build_pick_checks():
+    """build_slots_held and prefer_no_build on fake slots: [(name, ok)]."""
+    import contextlib, io, types
+    hosts = {'mac': {'lanes': 3}, 'lin': {'lanes': 2}}
+    def fake(local, remote, down=()):
+        return types.SimpleNamespace(SLOTS=3, busy=lambda: local, remote_down=lambda n: 'x' if n in down else '',
+                                     remote_hosts=lambda: [(n, h, 'last') for n, h in hosts.items()],
+                                     remote_held=lambda n, lanes: remote[n])
+    out = [('slots: local and remote lanes counted', build_slots_held(fake(3, {'mac': 1, 'lin': 0})) == (4, 8)),
+           ('slots: a host marked down is left out', build_slots_held(fake(2, {'mac': 3, 'lin': 2}, ('lin',))) == (5, 6)),
+           ('slots: off here', build_slots_held(fake(None, {'mac': 0, 'lin': 0})) is None)]
+    build = {'slug': 'a-build', 'prio': 3, 'touches': ['tools/build_game.py']}
+    docs = {'slug': 'b-docs', 'prio': 3, 'touches': ['.okf/project/working-rules.md']}
+    with contextlib.redirect_stdout(io.StringIO()):
+        out += [('pick: local slots full, remote free: the first task', prefer_no_build([build, docs], (3, 8))['slug'] == 'a-build'),
+                ('pick: every slot held: a no-build task', prefer_no_build([build, docs], (8, 8))['slug'] == 'b-docs'),
+                ('pick: P2 first even when full', prefer_no_build([dict(build, prio=2), docs], (8, 8))['slug'] == 'a-build')]
+    return out
+
+
 def preflight_checks():
     """The worker preflight through start() itself, on a throwaway repo: [(name, ok)]."""
     import contextlib, io, tempfile
@@ -1571,7 +1633,7 @@ def selftest():
         expect(f'{s} merges', fm(f'task_state: {s}'), True)
     expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
     expect('no task file merges', None, True)
-    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks():
+    for name, ok in claims_log_checks() + conflict_checks() + suspend_checks() + gate_merge_checks() + missing_checks() + preflight_checks() + no_build_pick_checks():
         if not ok:
             fails.append(name)
         print(('ok   ' if ok else 'FAIL ') + name)
