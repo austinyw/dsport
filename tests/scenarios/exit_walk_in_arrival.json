@@ -1,0 +1,16 @@
+{
+  "name": "exit_walk_in_arrival",
+  "about": "Placement in the D1RG26 hole (inside its walk-in region Walk1) must stay quiet beyond the arrival timer, and a later walk-in must still prompt. The U around the hole is a dead end (wall south of it) whose cells are all covered by the hole's travel regions (Exit1-3), so a click into it is an exit click. The party jumps to the pocket south of the U where exit_walk_in starts and is sent to 4896,3800 (unreachable): the path detours east and around and ends in a leg of the U, which raises the walk-in prompt. The dialog wait is long because that detour takes 20 s or more under the gate's parallel load (a fixed-time move then a click raced it, 2026-12-19).",
+  "base_fails": {"arrival opened the hole prompt": "Placement raises Entered just like walking in."},
+  "start": {"area": "D1RG26", "pos": [4896, 3672]},
+  "timeout": 120,
+  "steps": [
+    {"wait": 4500},
+    {"py": "import DSHarness\nassert not DSHarness.InDialog(), 'arrival opened the hole prompt'"},
+    {"jump": [4808, 3990]},
+    {"wait": 800},
+    {"move": [4896, 3800], "time": 500},
+    {"dialog": "S0601469", "timeout": 70000, "label": "walking into the hole after the arrival still opens its prompt"},
+    {"say": "No"}
+  ]
+}
