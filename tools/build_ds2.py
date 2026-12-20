@@ -30,7 +30,7 @@ from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
 import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
-from translate import journal
+from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -323,7 +323,7 @@ def extract(regions=None):
     with buildlock.stage_a(WORK):                         # as build_game.extract: seeds never copy half a swap
         buildstamp.clear(paths.DS2.stamp_a)               # a failed swap leaves no stamp
         swap_dir(src, DS2_SRCDIR)
-        buildstamp.write_a(SOURCES, paths.DS2, partial=partial)
+        buildstamp.write_a(SOURCES, paths.DS2, dialogcache.label(), partial=partial)
     buildslots.stage_done()
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
