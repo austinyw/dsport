@@ -6,8 +6,9 @@
 #   DSCIN300: Kraxis (CMAT/CPAL 300, GPL 62)         — 318x198, 3x = 954x594 (2x DSC300S = 636x396)
 #   DSCIN100: ending (GPL 62)                        — placeholder victory panel until EndCredits exists
 #   D2INTRO, D2CREDIT (DS2, task ds2-intro-cinematic): sequences, one 2DA row per picture (tools/cinematics.ds2);
-#     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO is the
-#     new-game intro story (the start area's script, build_ds2.new_game_line); with SkipIntroVideos (the test cfg)
+#     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO, the
+#     captioned (voiceless) story stills, is no longer shown at a new game: DS2's intro is the voiced movie D2FLI1
+#     at startup (Start.PlayIntro; ds2-new-game-movies-only-intro); with SkipIntroVideos (the test cfg)
 #     sequences are skipped unless the game global DSSHOWINTRO is set.
 #   DSDECREE (DS1, tasks ds1-decree-scroll, ds1-intro-playback): a movie, King Tectuktitlay's decree and the gate to
 #     the arena (CINE.GFF ACF 9-10, tools/acf2mve.py), played once on a new game by the start area's script

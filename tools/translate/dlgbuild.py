@@ -156,6 +156,7 @@ class DialogBuilder:
         self.run_memo = {}          # see run()
         self.todo = []
         self.roots = []             # (cond formula, state)
+        self.exits = []             # conds of the handler's paths that end without text (driver.dialog_source)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
         self.variants2 = {}         # same, for the second widening (immediate writes, see widen)
         # True while no widen() call could have changed its environment: then the build is the same at any
@@ -359,6 +360,8 @@ class DialogBuilder:
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
+                    actions = new; addr = tgt; continue
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'WHILE' and f == ('const', True):
                     pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
@@ -487,6 +490,14 @@ class DialogBuilder:
                         for a in self.run(chunk, nxt, stack, t_env, actions + act):
                             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
                     return out
+            if (cs := A.cull_subtract(ins, env, chunk)) is not None:
+                # `gnum[95] -= gnum[62]` after a cull (GPL 193@0x0722, 195@0x06e4): one decrement per standing copy
+                new = A.cull_overrides(actions, *cs) if cs[1] else actions
+                if new is not None:
+                    actions = new
+                    if cs[1]:
+                        env.pop(C.var_key(ins.args[0], chunk), None)
+                    addr = nxt; continue
             # everything else: action mapping
             acts, why = A.map_action(ins, env, chunk, self.ctx)
             actions.extend(acts)
@@ -645,7 +656,41 @@ class DialogBuilder:
             work.append((c, nxt, depth))
         return written, forks, reads
 
-    def cond_of(self, e, env, chunk, ins, guard=False, quiet=False):
+    def cull_gate(self, chunk, ch, k, tgt, env, actions):
+        """IF (ch.ins[k]) on a cull count being nonzero whose body only sets variables to constants and subtracts
+        the count (GPL 114@0x0a76 `if (gnum[62] != 0) { gnum[85] -= gnum[62]; gflag[429] = 1 }`): the culled
+        copies that stand here run the body (A.cull_overrides), no fork. -> the new action list, None: another IF.
+        Updates env (the set variables become runtime globals)."""
+        who = A.cull_present_test(env.get('accum', ('num', 0)), env, chunk)
+        if not who:
+            return None
+        acts, runtime = [], []
+        for ins in ch.ins[k + 1:]:
+            if ins.addr >= tgt:
+                break
+            tv = ins.args[0] if ins.args else None
+            if ins.name == 'SET' and tv[0] == 'var' and tv[1] == 'gflag' and (name := C.var_name(tv[1], tv[2], chunk)) \
+                    and C.static(ins.args[1], env, chunk) == 1:
+                # `gflag[n] = 1`: IncrementGlobal, not SetGlobal: the port's instant.ids makes SetGlobal
+                # instant, and a corpse runs an instant override; a non-instant one is looked up again among the
+                # living (CheckDeadException). The flag ends at the number of standing copies, which a flag read
+                # (`gflag[n]`, `== 0`: Global(..,0)) takes as set. GF429's reads are all such (GPL 114)
+                acts.append(f'IncrementGlobal("{name}","GLOBAL",1)'); runtime.append(C.var_key(tv, chunk)); continue
+            cs = A.cull_subtract(ins, env, chunk)
+            if cs is None or cs[0] != who:
+                return None
+            acts += cs[1]
+            if cs[1]:
+                runtime.append(C.var_key(tv, chunk))
+        new = A.cull_overrides(actions, who, acts) if acts else actions
+        if new is None:
+            return None
+        for key in runtime:
+            env.pop(key, None); env.pop(f'_cases{key}', None)
+        env.pop('accum', None)
+        return new
+
+    def cond_of(self,e, env, chunk, ins, guard=False, quiet=False):
         """An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
         out of range or the target is dead): assuming that true would drop the whole handler."""
         try:
@@ -1611,6 +1656,7 @@ class DialogBuilder:
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
+        self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
         groups = {}
         for a in alts:
             if a.cond == ('const', False) or a.target == END:
