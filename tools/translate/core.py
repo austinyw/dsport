@@ -654,6 +654,9 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
+        v = static(e[1], env, chunk)
+        return UNKNOWN if v is UNKNOWN else int(not v)
     return UNKNOWN
 
 
@@ -769,6 +772,34 @@ def _bit_target(e, env, chunk):
     return field7_var(e, env)
 
 
+def door_closed(v, env):
+    """`v` is field 0 of a door, the item flags whose bit 1 is its state (doors.CLOSED) -> the literal "that ARE
+    door is closed", else None. Not for toggled scenery (closed = flag 0x40). The object may be the handler's
+    owner (gname[7] of a door's USE/talk handler, GPL 114@0x075d, 138@0x0461: ('id', oid)), the RANGE result in
+    gname[8] (GPL 74@0x0615 after RANGE(gname[5], NUMTONAME(gnum[59])), whose callers set gnum[59] to a door) or
+    SET_OTHER's (GPL 56@0x0657). In a dialog (no env['_door']) DIALOG_DOOR finds the door; OpenState is false for
+    a door outside the area, where DS's RANGE guard before the test fails too."""
+    if v[0] != 'field' or fpath(v) != F_FLAGS:
+        return None
+    fo = field_obj(v[1], env)
+    ref = fo[1] if fo and fo[0] == 'ref' else (
+        f'"{obj_script_name(fo[1])}"' if fo and fo[0] == 'id' and isinstance(fo[1], int) else None)
+    door = door_of(ref, env)
+    if door is None and '_door' not in env and DIALOG_DOOR is not None and ref:
+        m = re.fullmatch(r'"DS(\d+)"', ref)
+        if m:
+            ds = [DIALOG_DOOR(int(m.group(1)))]
+        else:   # gname[7] = Myself of a USE handler's dialog, set on both leaves of one door (GPL 138@0x0300)
+            k7 = v[1][:2] == ('special', 0x27)
+            hosts = sorted(USE_HOSTS.get(DIALOG_ENTRY, ())) if ref == 'Myself' and k7 else []
+            ds = [DIALOG_DOOR(o) for o in hosts] or [None]
+        d = ds[0] if all(x is not None and x.name == ds[0].name for x in ds) else None
+        door = (d, True) if d else None
+    if door is None or not door[1] or not door[0].cells:
+        return None
+    return ('lit', f'OpenState("{door[0].name}",FALSE)')
+
+
 def _bit_test(l, op, rv, env, chunk):
     """`(v & k) op c` (k, c constants; GPL 137@0x0c30 `(gnum[84] & 1) > 0`, the DS2 Tyr caravan gate, or
     DS2 obj.7 bits like GPL 137@0x01eb `(obj_special(0x2c).7 & lnum[0]) > 0`) -> BitCheck (GemRB: v & k != 0),
@@ -779,6 +810,10 @@ def _bit_test(l, op, rv, env, chunk):
     v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
     if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
         return None
+    closed = door_closed(v, env) if k == 1 else None
+    if closed:                                     # `(door.0 & 1) > 0` (GPL 56@0x0657), `== 0` (GPL 51@0x0012)
+        at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+        return ('const', at0) if at0 == at1 else closed if at1 else ('not', closed)
     bt = _bit_target(v, env, chunk)
     if bt is None:
         return None
@@ -1819,30 +1854,10 @@ def bitsnoop_formula(ins, env, chunk):
         a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
         if a[0] == 'field' and a[1] in PC_SPECIAL and fpath(a) == F_CLASS_BITS and isinstance(b, int):
             return party_class_formula(b)
-        # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
-        # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
-        # The object may be the handler's owner (gname[7] of a door's USE/talk handler, GPL 114@0x075d, 138@0x0461:
-        # ('id', oid)) or the RANGE result in gname[8] (GPL 74@0x0615 after RANGE(gname[5], NUMTONAME(gnum[59])),
-        # whose callers set gnum[59] to a door). In a dialog (no env['_door']) DIALOG_DOOR finds the door; OpenState
-        # is false for a door outside the area, where DS's RANGE guard before the test fails too.
-        fo = field_obj(a[1], env) if a[0] == 'field' and fpath(a) == F_FLAGS else None
-        ref = fo[1] if fo and fo[0] == 'ref' else (
-            f'"{obj_script_name(fo[1])}"' if fo and fo[0] == 'id' and isinstance(fo[1], int) else None)
-        door = door_of(ref, env)
-        k7 = a[0] == 'field' and a[1][:2] == ('special', 0x27)
-        if door is None and '_door' not in env and DIALOG_DOOR is not None and ref:
-            m = re.fullmatch(r'"DS(\d+)"', ref)
-            if m:
-                ds = [DIALOG_DOOR(int(m.group(1)))]
-            else:   # gname[7] = Myself of a USE handler's dialog, set on both leaves of one door (GPL 138@0x0300)
-                hosts = sorted(USE_HOSTS.get(DIALOG_ENTRY, ())) if ref == 'Myself' and k7 else []
-                ds = [DIALOG_DOOR(o) for o in hosts] or [None]
-            d = ds[0] if all(x is not None and x.name == ds[0].name for x in ds) else None
-            door = (d, True) if d else None
-        if door is not None and door[1] and door[0].cells and b == 1:
-            return ('lit', f'OpenState("{door[0].name}",FALSE)')
         # BITSNOOP(v, k) on a variable is `(v & k) == k` (all bits of k set; GPL 186's `BITSNOOP(gnum[72], 4)`,
-        # the villages allied) -> BitCheck, an AND of BitChecks for several bits (task gap-cond-bitsnoop)
+        # the villages allied) -> BitCheck, an AND of BitChecks for several bits (task gap-cond-bitsnoop);
+        # BITSNOOP(door.0, 1) is a door's state (door_closed): GPL 17@0x03cd opens a lever's door when closed,
+        # else closes it
         if isinstance(b, int) and not isinstance(b, bool) and b > 0:
             f = _bit_test(('bin', (ins.args[0], '&', ins.args[1])), '==', b, env, chunk)
             if f is not None:
@@ -2411,6 +2426,8 @@ def formula(e, env, chunk):
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
     t = e[0]
+    if t == 'toggle':
+        return simplify(('not', formula(e[1], env, chunk)))
     if t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
@@ -2606,9 +2623,23 @@ def orders_formula(ins, op, c, env, chunk):
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set
 # together at startup), 2 CD audio only, 0 none. The port ships the SPCH lines (build_ds2.speech_lines): 1.
 DS2_CD_SPEECH = 1
+def string_compare_formula(ins, env, chunk):
+    """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
+    known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
+    called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
+    untranslatable (the exe's case rule is not traced)."""
+    a, b = (static(x, env, chunk) for x in ins.args[:2])
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b:
+            return ('const', True)
+        if a.lower() != b.lower():
+            return ('const', False)
+    raise Untranslatable('condition on command STRING_COMPARE')
+
+
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
-              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula}
+              'NEXTTO': nextto_formula, 'GET_LOS': get_los_formula, 'STRING_COMPARE': string_compare_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
