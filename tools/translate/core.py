@@ -125,6 +125,7 @@ def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
     env.pop(f'_reg{k}_party', None)
+    env.pop(f'_reg{k}_near', None)
     if ref:
         env[f'_reg{k}'] = ref
         if oid is not None:
@@ -329,7 +330,8 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                     cache[ck] = (True, False)
                     local[(cid, start)] = (True, False, False)
                     return True, False, False
-                cr, cret, ccyc = walk(ins.args[1][1], gplir.addr_of(ins.args[0]), nxt_active)
+                cr, cret, ccyc = walk(ins.args[1][1], call_entry(ins.args[1][1], gplir.addr_of(ins.args[0])),
+                                      nxt_active)
                 if cr:
                     cache[ck] = (True, False)
                     local[(cid, start)] = (True, False, False)
@@ -388,7 +390,11 @@ def _clobber_walk(x, env):
                 v = name_value(v) if isinstance(v, tuple) else v
                 oid = v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
+            # the match nearest to a (several placements of one scenery object: scenery_cell_formula)
+            near = obj_ref(unwrap(args[0]), env, None) if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
+            if near:
+                env[f'_reg{REG_OTHER}_near'] = near
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
@@ -944,6 +950,9 @@ def presence_formula(a, b, env):
     """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
     and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
     another object X is InMyArea(X) and alive. None: not such a test."""
+    for x, y in ((a, b), (b, a)):
+        if y is not None and y not in PARTY_SIDE and scenery_of(x, env) and not scenery_of(y, env):
+            return here_formula(y)       # X is placed here for good: "both here" is "Y here" (MAS 51@0x0113)
     if b not in PARTY_SIDE:
         a, b = b, a
     if b not in PARTY_SIDE or a is None or a in PARTY_SIDE:
@@ -1082,6 +1091,10 @@ def range_formula(ins, op, n, env, chunk):
         # body acts on every copy by name, a no-op on absent ones, and a presence test forked every path of
         # the area script (D1RG1D.baf 10k -> 19k lines). One pass: bafbuild (WEND), dlgbuild (passes).
         return ('const', op in ('<', '<='))
+    if script and n >= RANGE_ABSENT and a == b and scenery_of(a, env):
+        # RANGE(copy of X, name(-X)) for a placed scenery object X (MAS 51@0x0103, 1002 in D2RG33): X is in the
+        # region for good, so a match is always found (task ds2-scenery-exists-rect)
+        return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env)
         if mirror is not None:
@@ -1222,11 +1235,56 @@ def cell_var_bounds(name):
     return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
 
 
+def _in_bounds(cell, bnd):
+    return all(bnd[2 * k] is None or cell[k] >= bnd[2 * k] for k in (0, 1)) and \
+        all(bnd[2 * k + 1] is None or cell[k] <= bnd[2 * k + 1] for k in (0, 1))
+
+
+def scenery_cell_formula(ref, dnf, env):
+    """GETXY of a scenery object (scenery_of: an info point, no actor has its name, so Exists("DS<oid>"[rect])
+    never matched; task ds2-scenery-exists-rect), its cell in one of the boxes `dnf` -> formula, else None.
+    Its placements in this region (env['_placed'](oid): DS cells) are fixed: all in -> true, none -> false.
+    Mixed: GETXY read the copy a RANGE(X, name(-oid)) found nearest to X (env['getxy_near']; D2RG33, a map
+    drawn twice side by side, places 1002 at cells x 6 and 70 and MAS 51 tests "x > 60" to learn which half the
+    party is in). When the copies differ along one axis only, the nearest copy is the one whose stretch
+    between the midpoints holds X: X in those boxes. Otherwise None."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    cells = sorted(set(env['_placed'](int(m.group(1))))) if m and '_placed' in env else []
+    if not cells:
+        return None
+    inside = [any(_in_bounds(c, bnd) for bnd in dnf) for c in cells]
+    if all(inside) or not any(inside):
+        return ('const', inside[0])
+    near = env.get('getxy_near')
+    if not near:
+        return None
+    near = 'Player1' if near in PARTY_SIDE else near      # an area script: the party moves as one
+    for k in (0, 1):
+        if len({c[1 - k] for c in cells}) != 1:
+            continue
+        xs = [c[k] for c in cells]                         # sorted, distinct along axis k
+        boxes = []
+        for i, x in enumerate(xs):
+            if not inside[i]:
+                continue
+            lo = None if i == 0 else (xs[i - 1] + x) // 2 + 1
+            hi = None if i == len(xs) - 1 else (x + xs[i + 1]) // 2
+            b = [None] * 4
+            b[2 * k], b[2 * k + 1] = lo, hi
+            boxes.append(b)
+        return in_boxes(near, boxes, env['_geom'])
+    return None
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] in AXIS:
             c = static(b, env, chunk)
+            if isinstance(c, int) and env.get('_geom') and env.get('getxy') and scenery_of(env['getxy'], env):
+                f = scenery_cell_formula(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env)
+                if f is not None:
+                    return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
@@ -1530,9 +1588,32 @@ def field7_var(ref, env):
 # DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
 # fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
 # bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
-# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant. None elsewhere.
+# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant; any other test there
+# reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
 F_DS2_FACING = ('ds2', 32)
 WALKER_FACING = None
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
+
+def ds2_facing_of(orient):
+    """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
+    An odd orientation lies halfway between two DS directions; it counts as the cardinal one (N/E/S/W), the
+    directions DS move boxes mostly separate."""
+    d = (orient - 8) % 16
+    if d % 2 == 0:
+        return d // 2
+    lo, hi = d // 2, (d // 2 + 1) % 8
+    return lo if lo % 2 == 0 else hi
+
+
+def walker_facing_formula(obj, op, c):
+    """Runtime `facing(obj) op c` (DS2 field 32) for a box whose shape cannot decide it: the GemRB orientations
+    whose DS facing passes, as IsRotation(obj, o) ORs (trigger 0x40E8, tools/gen_ids.py)."""
+    hit = [o for o in range(16) if _CMP[op](ds2_facing_of(o), c)]
+    if not hit or len(hit) == 16:
+        return ('const', bool(hit))
+    return ('or', [('lit', f'IsRotation({obj},{o})') for o in hit])
+
+
 _CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b,
         '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
@@ -1942,6 +2023,8 @@ def field_formula(l, op, r, env, chunk):
             hits = {_CMP[op](d, c) for d in WALKER_FACING}
             if len(hits) == 1:
                 return ('const', hits.pop())
+        if WALKER_FACING and o and o[0] == 'ref' and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+            return walker_facing_formula(o[1], op, c)
         raise Untranslatable(f'walker facing {text}')
     if path == F_DS2_FIELD7:
         f7 = field7_var(l, env)
@@ -2203,12 +2286,34 @@ def _party_hurt():
 
 KNOWN_ROUTINES = {('ds1', 74, 0x0588): lambda: {('gnum', 27): ((1, _party_hurt()), (255, ('not', _party_hurt())))}}
 
+# Engine routines the port runs as nothing: the callee is not walked and every variable keeps its static value.
+# None now: DS1 GPL 74@0x016a, the cull loop, was one (task gap-cull-count-gnum62) until task
+# ds1-cull-loop-runtime translated it (actions.cull_routine).
+NOOP_ROUTINES = set()
+
+
+# Global calls whose walk starts later in the callee: (game, chunk, address) -> the address walked instead.
+# DS1 GPL 98@0x0001 is the region-entry random encounter: `IF RAND(99) < gnum[77]` picks monsters from a
+# per-region table, counts and spawn cells with RANDs and CLONEs NUMTONAME(lnum[1]) in a retry WHILE. Forked
+# statically it never reaches a CLONE (the monster is a runtime value), yet grew the region BAFs 6.7 -> 10.2 MB,
+# spread the MAS inits over ~1,000 more ticks of resume units and set gflag[189] (monsters about) with none
+# made (task ds1-region-random-encounters). Only its tail runs (0x0280: gnum[77], gflag[394], gflag[395] = 0)
+# until a compact runtime form exists ([ds1-encounter-runtime-form](/tasks/ds1-encounter-runtime-form.md)).
+CALL_ENTRY = {('ds1', 98, 0x0001): 0x0280}
+
+
+def call_entry(tchunk, addr):
+    """Where the walk of CALL_GLOBAL(@addr, tchunk) starts (CALL_ENTRY), normally addr."""
+    return CALL_ENTRY.get((GAME, tchunk, addr), addr)
+
 
 def known_routine(tchunk, addr, env):
     """CALL_GLOBAL(@addr, tchunk) of a KNOWN_ROUTINES entry: the callee is not run; each variable it sets becomes
     OPAQUE (never written as an IE global) with its value cases under env['_cases<key>'] (cases_formula).
-    -> True when handled."""
+    A NOOP_ROUTINES call is skipped with env unchanged. -> True when handled."""
     rid = (GAME, tchunk, addr)
+    if rid in NOOP_ROUTINES:
+        return True
     if rid not in KNOWN_ROUTINES:
         return False
     for key in KNOWN_ROUTINES[rid]():
@@ -2235,6 +2340,17 @@ def cases_formula(e, env, chunk):
     rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
     if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
         return None
+    if rid[0] == 'cull':
+        # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
+        # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
+        # taken as present (the usual case): the test's fork at the end of every path of G1200001 (GPL 114@0x0a76
+        # after GPL 125) grew it 177 -> 455 MB of .d and GemRB hung loading the 360 MB .dlg.
+        if c != 0 or op not in _CMP:
+            return None
+        script = '_owner' in env or '_geom' in env
+        here = ('or', [here_formula(w) for w in rid[1:]]) if script else ('const', True)
+        return {'!=': here, '>': here, '==': ('not', here), '<=': ('not', here),
+                '>=': ('const', True), '<': ('const', False)}[op]
     cases = KNOWN_ROUTINES[rid]()[key]
     hits = [f for val, f in cases if _CMP[op](val, c)]
     if len(hits) == len(cases):
@@ -2931,7 +3047,7 @@ def cnf_ok(f):
 
 # unsat / cnf_ok results by formula text: DialogBuilder.merge_alts asks about the same few thousand path
 # conditions hundreds of thousands of times per dialog (DS2 S0465BEF: 288,838 unsat calls, 2,291 distinct;
-# ds2-region01-dialog-cost). Both are pure functions of the formula, so the cache lives across dialogs.
+# ds2-region01-dialog-cost). simplify depends on COMPLEMENT too, so each dialog job gets its own (formula_scope).
 _FORMULA_CACHE = {}
 FORMULA_CACHE_MAX = 200000
 
@@ -2964,6 +3080,24 @@ def formula_text(f):
         _TEXT_CACHE.clear()
     _TEXT_CACHE[id(f)] = (f, t)
     return t
+
+
+class formula_scope:
+    """`with formula_scope():` one dialog job (driver._build_one_serial, driver._worker_build_dialog) runs on
+    empty COMPLEMENT, _FORMULA_CACHE and _TEXT_CACHE, and the caller's are back afterwards. COMPLEMENT
+    (exclusive_cases) changes what simplify returns and _FORMULA_CACHE keeps those results; a cached cnf_ok
+    also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
+    in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
+    def __enter__(self):
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = {}, {}, {}
+        return self
+
+    def __exit__(self, *exc):
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = self.saved
+        return False
 
 
 def _unsat(f):

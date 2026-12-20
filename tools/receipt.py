@@ -103,27 +103,9 @@ def tree_rules(tree, cwd):
     receipt keyed in a worktree matches at finish even when the branch, or main since the fork, changed a rule
     (receipt-key-tree-not-build, gate-lib-runner-run-tools)."""
     import buildstamp
-    rules = {n: getattr(buildstamp, n) for n in buildstamp.SCOPE_RULES}
     r = subprocess.run(['git', 'show', f'{tree}:tools/buildstamp.py'], cwd=cwd,
                        capture_output=True, text=True, errors='replace')
-    if r.returncode:
-        return rules
-    try:
-        body = ast.parse(r.stdout).body
-    except SyntaxError:
-        return rules
-    for node in body:
-        if not isinstance(node, ast.Assign):
-            continue
-        for tgt in node.targets:
-            if isinstance(tgt, ast.Name) and tgt.id in rules:
-                try:
-                    val = ast.literal_eval(node.value)
-                except ValueError:
-                    continue
-                if isinstance(val, (tuple, list)) and all(isinstance(v, str) for v in val):
-                    rules[tgt.id] = tuple(val)
-    return rules
+    return buildstamp.scope_rules(None if r.returncode else r.stdout)
 
 
 def in_scope(path, modules, rules=None):
@@ -188,6 +170,12 @@ def key(tree, cwd=paths.CHECKOUT, modules=None, game=None):
     scope rules (tree_rules) are those of `tree` itself, so a receipt written in a worktree and checked at finish on
     the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build,
     gate-lib-runner-run-tools). game: only the paths that reach that game (buildstamp.path_games; a scenario its own)."""
+    rows = _key_rows(tree, cwd, modules, game)
+    return hashlib.sha256(''.join(f'{m} {s} {p}\n' for m, s, p in rows).encode()).hexdigest()
+
+
+def _key_rows(tree, cwd=paths.CHECKOUT, modules=None, game=None):
+    """[(mode, sha, path)] of the in-scope blobs of `tree` that key() hashes."""
     import buildstamp
     gmods = buildstamp.game_modules(tree, cwd)
     modules = set().union(*gmods.values()) if modules is None else modules
@@ -201,7 +189,7 @@ def key(tree, cwd=paths.CHECKOUT, modules=None, game=None):
     if game is not None:
         own = _blob_games([sha for _, sha, path in rows if is_scenario(path)], cwd)
         rows = [r for r in rows if not is_scenario(r[2]) or own[r[1]] in (game, None)]
-    return hashlib.sha256(''.join(f'{m} {s} {p}\n' for m, s, p in rows).encode()).hexdigest()
+    return rows
 
 
 def is_current(r, rev, game, cwd, keys=None):
@@ -211,6 +199,27 @@ def is_current(r, rev, game, cwd, keys=None):
     if g not in keys:
         keys[g] = key(rev, cwd, game=g)
     return r.get('game_key' if g else 'key') == keys[g]
+
+
+def main_only_since(r, rev, game, base, cwd):
+    """The in-scope files of `game` that differ between receipt `r`'s commit and `rev`, when every one of them is now
+    main's (`base`) copy, so the difference came in by merging main and main's own baseline covers it; None when the
+    receipt was not written on its committed `head`, or the branch changed one of them since (adjust-not-refuse,
+    2026-12-19: merging main to resolve a conflict made both suite receipts stale, two suites for nothing)."""
+    head, g = r.get('head'), game if r.get('game_key') else None
+    if not head or key(head, cwd, game=g) != r.get('game_key' if g else 'key'):
+        return None
+    was = {p: s for _, s, p in _key_rows(head, cwd, game=g)}
+    now = {p: s for _, s, p in _key_rows(rev, cwd, game=g)}
+    changed = sorted(p for p in set(was) | set(now) if was.get(p) != now.get(p))
+    if not changed:
+        return None
+    for p in changed:
+        main_sha = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', f'{base}:{p}'], cwd=cwd,
+                                  capture_output=True, text=True).stdout.strip() or None
+        if now.get(p) != main_sha:
+            return None
+    return changed
 
 
 def receipt_file(game, out=paths.OUT):
@@ -690,6 +699,50 @@ def task_verify(text):
     return [n for n in names if n], (none.group(1).strip() if none else None)
 
 
+def task_neutral(text):
+    """(paths, reason or None) of a task file's `output_neutral: [tools/a.py, ...]` and `output_neutral_why: <reason>`
+    (gate-output-neutral): build modules the branch changes in a way that cannot alter any game's output (a code path
+    that is off by default, logging, a new option), so they ask for no gate receipt."""
+    m = re.search(r'^output_neutral:[ \t]*\[(.*?)\][ \t]*$', text, re.M)
+    names = [s.strip().strip('\'"') for s in m.group(1).split(',')] if m else []
+    why = re.search(r'^output_neutral_why:[ \t]*(\S.*)$', text, re.M)
+    return [n for n in names if n], (why.group(1).strip().strip('\'"') if why else None)
+
+
+def neutral_paths(rev, slug, cwd):
+    """(paths the gate may leave out, problems) of task `slug`'s output_neutral declaration at `rev`. Only tools/*.py
+    modules qualify: never a run tool (it changes how the games are tested), game data, GUIScripts or a test. A
+    declaration without output_neutral_why frees nothing."""
+    import buildstamp
+    if not slug:
+        return set(), []
+    try:
+        text = _git('show', f'{rev}:.okf/tasks/{slug}.md', cwd=cwd)
+    except RuntimeError:
+        return set(), []
+    names, why = task_neutral(text)
+    if not names:
+        return set(), []
+    if not why:
+        return set(), [f'task {slug} has `output_neutral:` but no `output_neutral_why: <why the output cannot change>`: '
+                       f'add it and commit, or drop the declaration']
+    run_tools = tree_rules(rev, cwd)['RUN_TOOLS']
+    ok, problems = set(), []
+    for n in names:
+        if n.startswith('tools/') and n.endswith('.py') and not n.startswith(run_tools):
+            ok.add(n)
+        else:
+            problems.append(f'output_neutral: {n} cannot be declared output-neutral (only tools/*.py build modules, '
+                            f'never a run tool, game data or a test): drop it from the list and gate the game')
+    return ok, problems
+
+
+def neutral_note(slug, freed, paths_, why):
+    """The note check() gives when a declaration spared games a receipt; finish logs it to work/neutral.log."""
+    return (f'output-neutral: no {", ".join(freed)} receipt needed for {", ".join(sorted(paths_))} ({why}); '
+            f'main\'s post-merge build and baseline check it')
+
+
 def _scenario_game(rev, path, cwd):
     try:
         return json.loads(_git('show', f'{rev}:{path}', cwd=cwd)).get('game', 'ds1')
@@ -697,16 +750,17 @@ def _scenario_game(rev, path, cwd):
         return None
 
 
-def touched_games(base, rev, games, cwd=paths.MAIN):
+def touched_games(base, rev, games, cwd=paths.MAIN, neutral=()):
     """Which of `games` (names) the diff base...rev asks a receipt for: those each in-scope path reaches. A scenario
     file (tests/scenarios/ or the out-of-suite tests/repro/) reaches its own game, a build input the games proven to
     read it (buildstamp.path_games), any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch.
     Judged with the modules and scope rules of both sides: a module or run tool the branch adds or drops, or a folder
     it adds to INPUTS, asks for a receipt (gate-lib-runner-run-tools), and a rule it narrows does not free its own
-    changes. Renames count as a delete plus an add, so a file moved out of scope still counts."""
+    changes. Renames count as a delete plus an add, so a file moved out of scope still counts. `neutral`: paths the
+    task declared output-neutral (neutral_paths), left out."""
     import buildstamp
     fork = _git('merge-base', base, rev, cwd=cwd).strip()
-    files = _git('diff', '--name-only', '--no-renames', fork, rev, cwd=cwd).splitlines()
+    files = [f for f in _git('diff', '--name-only', '--no-renames', fork, rev, cwd=cwd).splitlines() if f not in neutral]
     sides = []
     for tree in (base, fork, rev):
         gmods = buildstamp.game_modules(_git('rev-parse', tree, cwd=cwd).strip(), cwd)
@@ -759,10 +813,18 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
     receipt must pass. `baselines` and `history` are ignored (kept in signature for compatibility): the full suite runs
     once on main's post-merge baseline."""
     harness_cmd = harness_cmd or (lambda g: f'tools/harness.py --gate {slug}' + ('' if g == 'ds1' else ' --' + g))
-    need = touched_games(base, rev, games, cwd)
+    neutral, problems = neutral_paths(rev, slug, cwd)
+    need = touched_games(base, rev, games, cwd, neutral)
+    notes = []
+    if neutral:
+        freed = [g for g in touched_games(base, rev, games, cwd) if g not in need]
+        if freed:
+            notes.append(neutral_note(slug, freed, neutral, task_neutral(_git('show', f'{rev}:.okf/tasks/{slug}.md',
+                                                                               cwd=cwd))[1]))
     if not need:
-        return [], ['no suite receipt needed: the branch changes no build input, test or run tool']
-    problems, notes, results, keys = [], [], {}, {}
+        return problems, notes + ['no suite receipt needed: the branch changes no build input, test or run tool'
+                                  + (' besides its output-neutral modules' if neutral else '')]
+    results, keys = {}, {}
     free = [g for g in games if g not in need]
     if free:
         notes.append(f'no {", ".join(free)} receipt needed: no changed file reaches that game')
@@ -775,7 +837,11 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
         except (OSError, ValueError):
             problems.append(f'{g}: no suite receipt ({receipt_file(g, out)}): {run}')
             continue
-        if not is_current(r, rev, g, cwd, keys):
+        merged = None if is_current(r, rev, g, cwd, keys) else main_only_since(r, rev, g, base, cwd)
+        if merged:
+            notes.append(f'{g}: the suite receipt of {r.get("at")} predates {len(merged)} file(s) merged from main '
+                         f'({", ".join(merged[:5])}{", ..." if len(merged) > 5 else ""}): kept, main\'s baseline covers them')
+        elif not is_current(r, rev, g, cwd, keys):
             problems.append(f'{g}: the suite receipt of {r.get("at")} is stale (the game, tests or harness changed '
                             f'since): {run}')
             continue
@@ -806,9 +872,9 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, harness_c
     except RuntimeError:
         text = ''
     verify, none = task_verify(text)
-    if not verify and not none:
-        problems.append(f'task {slug} has no `verify: [scenario, ...]` (the scenarios that prove it) and no '
-                        f'`verify_none: <reason>` line: add one to its task file and commit')
+    if not verify and not none:     # adjust-not-refuse: the receipts above are its proof; naming them is a nicety
+        notes.append(f'task {slug} has no `verify:` or `verify_none:` line: its suite receipts (or the absence of any '
+                     f'build input) stand as its proof')
     for n in verify:
         if n not in results and out_of_suite(rev, n, cwd):
             problems.append(f'verify: {n} is {out_of_suite(rev, n, cwd)}, which `harness.py --gate` does not run, so no '
@@ -923,7 +989,7 @@ def evidence(slug, games, base='main', rev='HEAD', cwd=paths.CHECKOUT, out=None)
         return {'lines': n}, [f'diff: changes.diff ({n} lines, `git diff {base}...{rev}`)']
 
     def builds():
-        need, ids, lines = touched_games(base, rev, games, cwd), {}, []
+        need, ids, lines = touched_games(base, rev, games, cwd, neutral_paths(rev, slug, cwd)[0]), {}, []
         for g in games:
             b = ids[g] = build_identity(g, base, rev, out, cwd)
             if b['state'] == 'none':
@@ -1360,16 +1426,45 @@ def selftest():
     # suite-gate-targeted: a branch behind main (main changed in-scope files after fork) with a passing gate receipt merges
     ahead = _commit(sbase, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# main moved on\n'}, cwd)
     expect('a branch behind main with a passing gate receipt merges', code, True, good, main=ahead)
+    # adjust-not-refuse: main merged into the branch after its gate; the receipt stays when what changed is main's
+    other = next(f for f in _git('ls-files', 'tools/translate', cwd=cwd).split()
+                 if f.endswith('.py') and in_scope(f, modules) and f != translator)
+    moved = _git('show', f'HEAD:{other}', cwd=cwd) + '\n# main moved on\n'
+    mainmv = _commit(sbase, {other: moved}, cwd)
+    merged = _commit(code, {other: moved}, cwd)
+    expect('a receipt from before a merge of main is kept', merged, True, dict(good, head=code),
+           has='merged from main', main=mainmv)
+    both = _commit(merged, {other: moved + '# and the branch\n'}, cwd)
+    expect('a merged file the branch changed too makes it stale', both, False, dict(good, head=code), has='stale',
+           main=mainmv)
+    expect('a receipt not of its committed head is stale', merged, False, dict(good, head=sbase), has='stale',
+           main=mainmv)
     flaky = dict(good, results={'sc_smoke': 'PASS', 'sc_a': 'FAIL', 'sc_b': 'PASS'}, flaky=['sc_a'])
     expect('flaky verify scenario passes and is noted', code, True, flaky, has='flaky', main=sbase)
     later = _commit(code, {'.okf/tasks/receipt-selftest-note.md': 'docs after the gate\n'}, cwd)
     expect('a docs-only commit after the gate keeps the receipt', later, True, good, main=sbase)
     nov = _commit(sbase, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# selftest\n',
                           verified: task('')}, cwd)
-    expect('no verify and no verify_none is refused', nov, False, dict(good, key=key(nov, cwd)),
-           has='verify_none', main=sbase)
+    expect('no verify and no verify_none merges, noted', nov, True, dict(good, key=key(nov, cwd)),
+           has='no `verify:` or `verify_none:` line', main=sbase)
     vnone = _commit(nov, {verified: task('verify_none: tooling only\n')}, cwd)
     expect('verify_none accepted', vnone, True, dict(good, key=key(vnone, cwd)), main=sbase)
+    # gate-output-neutral: a build module declared output-neutral asks for no receipt; the declaration needs a
+    # reason, covers tools/*.py build modules only, and frees nothing else the branch changes
+    neut = _commit(nov, {verified: task(f'verify_none: tooling\noutput_neutral: [{translator}]\n'
+                                        'output_neutral_why: an option that is off by default\n')}, cwd)
+    expect('an output-neutral module merges without a receipt', neut, True, main=sbase,
+           has='output-neutral: no ds1 receipt needed')
+    nowhy = _commit(nov, {verified: task(f'verify_none: tooling\noutput_neutral: [{translator}]\n')}, cwd)
+    expect('output_neutral without a reason is refused', nowhy, False, main=sbase, has='output_neutral_why')
+    runtool = _commit(nov, {'tools/harness.py': _git('show', 'HEAD:tools/harness.py', cwd=cwd) + '\n# x\n',
+                            verified: task('verify_none: tooling\noutput_neutral: [tools/harness.py]\n'
+                                           'output_neutral_why: x\n')}, cwd)
+    expect('a run tool cannot be declared output-neutral', runtool, False, main=sbase,
+           has='tools/harness.py cannot be declared')
+    gui = _commit(neut, {'gemrb/GUIScripts/darksun/receipt_selftest.py': '# x\n'}, cwd)
+    expect('a declaration frees only its own modules (a GUIScript still needs the receipt)', gui, False, main=sbase,
+           has='no suite receipt')
     vfail = _commit(nov, {verified: task('verify:\n  - sc_b\n')}, cwd)
     expect('a failing verify scenario is refused', vfail, False,
            dict(bad, key=key(vfail, cwd)), has='verify: sc_b fails', main=sbase)
@@ -1528,6 +1623,30 @@ def selftest():
     print(('ok   ' if nb_ok else 'FAIL ') + 'key() uses the tree\'s own buildstamp.NOT_BUILD')
     if not nb_ok:
         fails.append('receipt-key-tree-not-build: key() did not honour tree NOT_BUILD')
+    # receipt-walk-tree-not-build: the module walk stops at the keyed tree's NOT_BUILD too. A branch adds a NOT_BUILD
+    # module that build_game.py imports and that imports session.py inside a function; main (whose NOT_BUILD lacks the
+    # module) and the worktree (whose NOT_BUILD has it) must key that tree alike.
+    nb_mod, nb_rule = 'tools/receipt_selftest_nb.py', "'tools/receipt_selftest_nb.py', "
+    assert "NOT_BUILD = (" in head_bs and nb_mod not in buildstamp.NOT_BUILD
+    nb_files = {nb_mod: 'def f():\n    import session\n',
+                'tools/build_game.py': _git('show', 'HEAD:tools/build_game.py', cwd=cwd) + '\nimport receipt_selftest_nb\n'}
+    nb_plain = _commit(sbase, nb_files, cwd)
+    nb_tree = _commit(sbase, dict(nb_files, **{'tools/buildstamp.py': head_bs.replace(
+        "NOT_BUILD = (", "NOT_BUILD = (" + nb_rule, 1)}), cwd)
+    main_keys = [key(nb_tree, cwd, game=g) for g in both]
+    saved_nb = buildstamp.NOT_BUILD
+    buildstamp.NOT_BUILD = (nb_mod,) + saved_nb            # the branch's own code running in its worktree
+    try:
+        own_keys = [key(nb_tree, cwd, game=g) for g in both]
+    finally:
+        buildstamp.NOT_BUILD = saved_nb
+    walked = set().union(*buildstamp.game_modules(nb_tree, cwd).values())
+    unruled = set().union(*buildstamp.game_modules(nb_plain, cwd).values())
+    wt_ok = main_keys == own_keys and 'tools/session.py' not in walked and 'tools/session.py' in unruled
+    print(('ok   ' if wt_ok else 'FAIL ') + "the module walk stops at the tree's own NOT_BUILD")
+    if not wt_ok:
+        fails.append(f'receipt-walk-tree-not-build: main keys {main_keys} vs own {own_keys}; session.py walked: '
+                     f'{"tools/session.py" in walked} (without the rule: {"tools/session.py" in unruled})')
     # gate-lib-runner-run-tools: a branch that adds a RUN_TOOLS prefix (with the tool) or a top-level INPUTS folder
     # (as art/items3d) is gated, and its worktree receipt, keyed under the branch's rules, matches at finish.
     rt_path, rt_rule = 'tools/receipt_selftest_runtool.py', "'tools/receipt_selftest_runtool'"

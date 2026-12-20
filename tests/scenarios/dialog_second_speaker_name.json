@@ -1,0 +1,111 @@
+{
+  "name": "dialog_second_speaker_name",
+  "about": "The name GemRB prints before a dialog line follows the face (task dialog-second-speaker-name, translate/dlgportraits.py, dsrc.name_actions): the transition that switches Tanelyv's dialog (DS13, D1RG2C, G1610001) to the Blind One's face also runs SetName and SetRegularNameStrRef (actions 288 and 415, instant.ids) with his name, and the one back to Tanelyv's face sets Tanelyv's again. DS prints no name; GemRB used to print 'Tanelyv - I have dreamt of you' next to the Blind One's face. Same talks as dialog_portrait_switch; each check reads the name GemRB prints before the page's line (GetPlayerName(id, -1) = Actor::GetDefaultName, the name DisplayStringName uses) while the page shows; the shots show it: 'Blind One - I have dreamt of you' beside his face.",
+  "base_fails": {
+    "AssertionError: s92: Tanelyv's dialog prints 'Tanelyv' before the line": "main's dialog keeps the owner's name on every page: 'Tanelyv - I have dreamt of you' beside the Blind One's face"
+  },
+  "start": {
+    "area": "D1RG2C",
+    "pos": [
+      1256,
+      1866
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "GF046": 0,
+      "GF047": 1,
+      "GF038": 1,
+      "GF049": 0,
+      "TL13": 0
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00140\",\"DS13\",[60.40])"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "talk": "DS13"
+    },
+    {
+      "shot": "tanelyv_greets"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "healed"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv_answers"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00012\",\"DS13\",[60.40])"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "talk": "DS13"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv"
+    },
+    {
+      "py": "import DSHarness\nname = GemRB.GetPlayerName(DSHarness.SpeakerID('DS13'), -1)\nassert name == 'Tanelyv', 's91: Tanelyv\\'s dialog prints %r before the line' % name"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "blind_one"
+    },
+    {
+      "py": "import DSHarness\nname = GemRB.GetPlayerName(DSHarness.SpeakerID('DS13'), -1)\nassert name == 'Blind One', 's92: Tanelyv\\'s dialog prints %r before the line' % name"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "tanelyv_again"
+    },
+    {
+      "py": "import DSHarness\nname = GemRB.GetPlayerName(DSHarness.SpeakerID('DS13'), -1)\nassert name == 'Tanelyv', 's93: Tanelyv\\'s dialog prints %r before the line' % name"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    }
+  ]
+}
