@@ -1181,6 +1181,38 @@ THEN
 END
 
 IF
+  Difficulty(5)
+  Global("DSFRUIT","LOCALS",0)
+  Allegiance(Myself,EVILCUTOFF)
+  General(Myself,1)
+  !HasItem("DI31930",Myself)
+  !HasItem("DI31925",Myself)
+  !HasItem("DI31980",Myself)
+  !HasItem("DI31921",Myself)
+  !HasItem("DI31970",Myself)
+  !HasItem("DI31900",Myself)
+  !HasItem("DI31941",Myself)
+THEN
+  RESPONSE #100
+    CreateItem("DI31941",1,0,0)
+    SetItemFlags(Myself,"DI31941",8,1)
+    SetGlobal("DSFRUIT","LOCALS",1)
+    IncrementGlobal("DSTFRT","GLOBAL",1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSFRUIT","LOCALS",0)
+  Allegiance(Myself,EVILCUTOFF)
+  General(Myself,1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSFRUIT","LOCALS",1)
+    Continue()
+END
+
+IF
   DifficultyGT(3)
   OR(2)
     CombatCounterGT(0)
