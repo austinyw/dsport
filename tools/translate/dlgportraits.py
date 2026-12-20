@@ -6,6 +6,9 @@ dsrc.portrait_action; this pass, run once every owner's own portrait is known, k
 shows, puts them in front of their transition (so they run before the next page is drawn, dsrc.starts_immediate)
 and gives the owner its own portrait back at the end of the dialog. A dialog's first page always shows the owner's
 own portrait: no action runs before it, so default_pic prefers what DS shows there.
+GemRB also prints the owner's name before each page's text (DS prints none): where the face is another's, the same
+transition sets the owner's name to that face's creature's or to none (dsrc.name_actions, face_names), and the
+owner's own name comes back with its own face (task dialog-second-speaker-name).
 """
 import os
 import re
@@ -56,58 +59,86 @@ def root_counts(pages):
 
 
 def _flow(states, owners):
-    """{label: {(the owner's own portrait, the one it has while the page shows)}} over all owners and paths."""
+    """{label: {(speaker, its own portrait, the one it has while the page shows)}} over all owners and paths."""
     by = {s['label']: s for s in states}
     shown = {s['label']: set() for s in states}
     work = []
     for s in states:
         if s['trigger']:
             who = root_owners(s['trigger'])
-            own = {p for o, p in owners.items() if may_open(o, who)} or set(owners.values())
-            shown[s['label']] |= {(p, p) for p in own}; work.append(s['label'])
+            own = {(o, p) for o, p in owners.items() if may_open(o, who)} or set(owners.items())
+            shown[s['label']] |= {(o, p, p) for o, p in own}; work.append(s['label'])
     while work:
         lab = work.pop()
         for t in by[lab]['trans']:
             if t['next'] is None:
                 continue
-            new = {(p, t['pic']) for p, _ in shown[lab]} if t['pic'] is not None else shown[lab]
+            new = {(o, p, t['pic']) for o, p, _ in shown[lab]} if t['pic'] is not None else shown[lab]
             if not new <= shown[t['next']]:
                 shown[t['next']] |= new; work.append(t['next'])
     return shown
 
 
-def switch(states, owners, restore, have):
+def face_names(chosen, names):
+    """{PORT id: the name printed while a page shows it on another owner}: the name of the one creature with that
+    portrait, else ' ' (no name; GemRB trims the name, and an empty one prints no "Name - "). DS prints no name at
+    all, but GemRB's is the owner's, which is wrong on such a page (task dialog-second-speaker-name).
+    chosen: {speaker: own portrait}; names: {speaker: name}."""
+    by = {}
+    for o, p in chosen.items():
+        by.setdefault(p, set()).add((names.get(o) or '').strip())
+    return {p: next(iter(n)) if len(n) == 1 and next(iter(n)) else ' ' for p, n in by.items()}
+
+
+def switch(states, owners, restore, have, names=None, faces=None, ref=None):
     """Rewrite the portrait actions of parsed D states in place -> (changes kept, ends that cannot set the owner's
-    own portrait back because owners with different ones reach them). owners: {speaker: own portrait, 0 = none};
-    restore: set it back at the end; have: ids with art (others show none)."""
+    own portrait or name back because owners with different ones reach them). owners: {speaker: own portrait,
+    0 = none}; restore: set it back at the end; have: ids with art (others show none). names: {speaker: its name,
+    None or missing = not known}; faces: face_names; ref: text -> @id
+    (TraTable.ref). Without names the owner's name stays on every page."""
     for s in states:
         for t in s['trans']:
             pics = [p for p in map(dsrc.portrait_of, t['actions']) if p is not None]
             t['pic'] = (pics[-1] if pics[-1] in have else 0) if pics else None
-            t['actions'] = [a for a in t['actions'] if dsrc.portrait_of(a) is None]
+            t['actions'] = [a for a in t['actions'] if dsrc.portrait_of(a) is None and not dsrc.is_name_action(a)]
     shown, n, lost = _flow(states, owners), 0, 0
+
+    def name(o, own, now):
+        if own != now:
+            return (faces or {}).get(now, ' ')
+        return names.get(o)
+
     for s in states:
         for t in s['trans']:
             pic, before = t.pop('pic'), shown[s['label']]
             if t['next'] is None:
                 pic = None
-                if restore and any(own != now for own, now in before):
-                    if len({own for own, _ in before}) == 1:
-                        pic = next(iter(before))[0]
+                if restore and any(own != now for _, own, now in before):
+                    if len({own for _, own, _ in before}) == 1:
+                        pic = next(iter(before))[1]
                     else:
                         lost += 1
-            if pic is None or all(now == pic for _, now in before):
+            if pic is None or all(now == pic for _, _, now in before):
                 continue
             n += 1
-            rest = t['actions']
-            t['actions'] = [dsrc.portrait_action(pic)] + (
+            rest, set_name = t['actions'], []
+            if names is not None:
+                cur = [(name(o, own, now), name(o, own, pic)) for o, own, now in before]
+                after = {b for _, b in cur}
+                if any(a != b for a, b in cur) and None not in {a for a, _ in cur} | after:   # None: not known
+                    if len(after) == 1:
+                        set_name = dsrc.name_actions(ref(next(iter(after))))
+                    elif t['next'] is None:
+                        lost += 1
+            t['actions'] = [dsrc.portrait_action(pic)] + set_name + (
                 [dsrc.BREAK] if rest and not dsrc.immediate(rest) else []) + rest
     return n, lost
 
 
-def apply(src_dir, tra, pics, owners, talk, have):
+def apply(src_dir, tra, pics, owners, talk, have, names=None, faces=None):
     """Every dialog with a SHOW_PIC (pics): rewrite its .d. owners: {dialog: {speaker: own portrait}}; talk: dialogs
-    whose owner stays in the world (a script dialog's helper leaves with the dialog, bafbuild.narrator_dialogs).
+    whose owner stays in the world (a script dialog's helper leaves with the dialog, bafbuild.narrator_dialogs; it
+    has no name); names: {speaker: CRE name}; faces: face_names (switch).
     -> ({dialog: changes}, {dialog: ends not set back (switch)}, PORT ids the changes use)."""
     out, lost, used = {}, {}, set()
     for name in sorted(pics):
@@ -119,7 +150,8 @@ def apply(src_dir, tra, pics, owners, talk, have):
             continue
         head = text[:text.index('BEGIN ~')]
         _, states = dsrc.parse_d(text, p)
-        n, bad = switch(states, owners.get(name) or {None: 0}, name in talk, have)
+        who = names if name in talk or names is None else {**names, None: ' '}
+        n, bad = switch(states, owners.get(name) or {None: 0}, name in talk, have, who, faces, tra.ref)
         plain = lambda ref: tra.text[ref[1]] if ref[0] == 'ref' else ref[1]
         for s in states:
             s['text'] = plain(s['text'])
