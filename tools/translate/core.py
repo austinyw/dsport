@@ -2973,28 +2973,57 @@ class CnfBudget(Exception):
 CNF_WORK = [0, None]              # [work, limit or None]: set around one cnf_ok() by merge_alts
 
 
+_CNF_CACHE = {}
+
+
 def cnf(f):
     """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
-    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
-    def neg(x):
-        return x[1] if x[0] == 'not' else ('not', x)
+    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big.
+    The result is shared (cached): callers must not mutate it.
+    And/or nodes are cached by formula text with the CNF_WORK they cost (merge_alts on DS2 G2090001 converts
+    the same sub-formulas millions of times; ds2-huge-dialog-build-time). A hit adds that work again, so a
+    budget is exceeded exactly where the uncached conversion would have exceeded it."""
+    if f[0] not in ('and', 'or'):
+        return _cnf(f)
+    key = formula_text(f)
+    hit = _CNF_CACHE.get(key)
+    if hit is None:
+        start = CNF_WORK[0]
+        try:
+            hit = (_cnf(f), None)
+        except Untranslatable as ex:
+            hit = (None, ex.args)
+        hit += (CNF_WORK[0] - start,)                      # CnfBudget is not cached: it propagates
+        if len(_CNF_CACHE) >= FORMULA_CACHE_MAX:
+            _CNF_CACHE.clear()
+        _CNF_CACHE[key] = hit
+    else:
+        CNF_WORK[0] += hit[2]
+        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
+            raise CnfBudget()
+    if hit[1] is not None:
+        raise Untranslatable(*hit[1])
+    return hit[0]
 
+
+def _cnf(f):
     def norm(cs):
-        if CNF_WORK[1] is not None:                        # x | !x below is quadratic in the clause length
-            CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1
-            if CNF_WORK[0] > CNF_WORK[1]:
-                raise CnfBudget()
+        CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1   # x | !x below is quadratic in the clause length
+        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
+            raise CnfBudget()
+        # Each clause's literal set is built once (DS2 G2090001 spent 300 s here re-scanning lists and
+        # rebuilding sets per comparison; ds2-huge-dialog-build-time). Same clauses, same order as before.
         out = []
         for c in cs:
-            c = list(dict.fromkeys(c))
-            if any(neg(x) in c for x in c):
+            s = dict.fromkeys(c)
+            if any((x[1] if x[0] == 'not' else ('not', x)) in s for x in s):
                 continue                                   # x | !x
-            out.append(c)
-        out.sort(key=len)
-        kept = []
-        for c in out:                                      # drop clauses that contain a kept one
-            if not any(set(k) <= set(c) for k in kept):
-                kept.append(c)
+            out.append((list(s), frozenset(s)))
+        out.sort(key=lambda e: len(e[0]))
+        kept, kept_sets = [], []
+        for c, s in out:                                   # drop clauses that contain a kept one
+            if not any(k <= s for k in kept_sets):
+                kept.append(c); kept_sets.append(s)
         if len(kept) > MAX_CLAUSES:
             raise Untranslatable('condition too big for CNF')
         return kept
@@ -3072,19 +3101,19 @@ def formula_text(f):
 
 class formula_scope:
     """`with formula_scope():` one dialog job (driver._build_one_serial, driver._worker_build_dialog) runs on
-    empty COMPLEMENT, _FORMULA_CACHE and _TEXT_CACHE, and the caller's are back afterwards. COMPLEMENT
+    empty COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE and _CNF_CACHE, and the caller's are back afterwards. COMPLEMENT
     (exclusive_cases) changes what simplify returns and _FORMULA_CACHE keeps those results; a cached cnf_ok
     also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = {}, {}, {}
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
+        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE = {}, {}, {}, {}
         return self
 
     def __exit__(self, *exc):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE = self.saved
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE
+        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE = self.saved
         return False
 
 
