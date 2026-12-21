@@ -1,0 +1,76 @@
+{
+  "name": "rear_attack_save_load",
+  "about": "The party's rear-attack +2 (DSRearAttack) ends after a save and load (task guiscript-timing8-save-load). DSRearAttack applies it with timing 8 (FX_DURATION_PERMANENT_UNSAVED), so the save's v1 CRE, which drops SourceRef, holds no copy that RemoveEffects(pc, source) misses. GemRB refuses a save during combat, but the combat counter also runs out while nobody can reach a target (Player3 is gone, Player2 walks after it and Player1 after Player2), and an attacker keeps its target then: Player1 still has the +2 when the save works. After the load Player1, attacking nobody, has no bonus, and gets exactly +2 when it attacks from behind again. First: GemRB refuses to save while a PC is knocked out (SaveGame returns 5), so DSDeathBand's State:Helpless never reaches a save. Players 1-3 have 999 HP so nobody dies.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [2620, 2388],
+    "pre_globals": {"DS_AREA": 1029}
+  },
+  "base_fails": {
+    "after the load, attacking nobody: Player1 to-hit +2, want 0": "main uses timing 9; the save keeps the effect without its source, so Install cannot remove it",
+    "after the load, attacking from behind again: Player1 to-hit +4, want +2": "main adds a second +2 to the one left over from the save"
+  },
+  "watch": ["DSKO_N4"],
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nassert GemRB.GetPartySize() >= 4, 'party of %d, want 4' % GemRB.GetPartySize()\nfor pc in (1, 2, 3):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.SetPlayerStat(4, IE_HITPOINTS, 8)\nDSHarness._ras_hit = lambda: GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\nDSHarness._ras_base = DSHarness._ras_hit()\nDSHarness._ras_save = 'harness rear attack'",
+      "label": "Players 1-3 have 999 HP, Player4 8; Player1's base to-hit read",
+      "time": 600
+    },
+    {"do": "ApplyDamage(Player4,8,0)", "who": 1, "time": 500},
+    {"until": "StateCheck(Player4,33)", "timeout": 3000},
+    {
+      "py": "import DSHarness\nerr = DSHarness.SaveAs(DSHarness._ras_save)\nassert err == 5, 'save with a knocked-out PC: %r, want 5 (refused)' % err",
+      "label": "GemRB refuses to save while Player4 is knocked out"
+    },
+    {"py": "from ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(4, IE_HITPOINTS, 14)", "label": "Player4 is healed"},
+    {"until": "Global(\"DSKO_N4\",\"GLOBAL\",0)", "timeout": 3000},
+    {"wait": 500},
+    {"expect": "!StateCheck(Player4,33)", "label": "Player4 is awake"},
+    {"py": "for pc in (1, 2, 3):\n    GemRB.ExecuteString('JumpToPoint([2000.2388])', pc)", "label": "Players 1-3 stand together on open ground", "time": 500},
+    {"do": "Attack(Player3)", "who": 2},
+    {"do": "Attack(Player2)", "who": 1},
+    {
+      "py": "import DSHarness\nd = DSHarness._ras_base - DSHarness._ras_hit()\nassert d == 2, 'before the save: Player1 to-hit %+d, want +2' % d",
+      "retry": 5000,
+      "label": "Player1 attacks Player2 from behind: +2"
+    },
+    {"py": "from ie_stats import IE_MOVEMENTRATE\nimport DSHarness\nDSHarness._ras_rate = [GemRB.GetPlayerStat(pc, IE_MOVEMENTRATE, 1) for pc in (1, 2)]\nGemRB.SetPlayerStat(1, IE_MOVEMENTRATE, 1)", "label": "Player1 is slowed"},
+    {"do": "JumpToPoint([2620.2388])", "who": 3, "time": 2500},
+    {"py": "from ie_stats import IE_MOVEMENTRATE\nGemRB.SetPlayerStat(2, IE_MOVEMENTRATE, 1)", "label": "Player2, chasing Player3, is slowed too: nobody is in reach"},
+    {"until": "CombatCounter(0)", "timeout": 40000},
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_MOVEMENTRATE\nd = DSHarness._ras_base - DSHarness._ras_hit()\nassert d == 2, 'fight lapsed: Player1 to-hit %+d, want +2 still' % d\nfor pc in (1, 2):\n    GemRB.SetPlayerStat(pc, IE_MOVEMENTRATE, DSHarness._ras_rate[pc - 1])\nerr = DSHarness.SaveAs(DSHarness._ras_save)\nassert err == 0, 'save after the fight: %r, want 0' % err",
+      "label": "the combat counter ran out, Player1 still has the +2, and the game saves",
+      "time": 1500
+    },
+    {"to_menu": true},
+    {"wait": 1500},
+    {
+      "py": "import DSHarness\nd = DSHarness._ras_base - DSHarness._ras_hit()\nassert d == 0, 'after the load, attacking nobody: Player1 to-hit %+d, want 0' % d",
+      "retry": 2000,
+      "label": "after the load: Player1 attacks nobody and has no bonus"
+    },
+    {"py": "for pc in (1, 2, 3):\n    GemRB.ExecuteString('JumpToPoint([2000.2388])', pc)", "label": "Players 1-3 stand together on open ground", "time": 500},
+    {"do": "Attack(Player3)", "who": 2},
+    {"do": "Attack(Player2)", "who": 1},
+    {"until": "Exists(LastTargetedBy(LastTargetedBy(Player1)))", "timeout": 20000},
+    {"wait": 1500},
+    {
+      "py": "import DSHarness\nd = DSHarness._ras_base - DSHarness._ras_hit()\nassert d == 2, 'after the load, attacking from behind again: Player1 to-hit %+d, want +2' % d",
+      "retry": 3000,
+      "label": "after the load: attacking Player2 from behind again gives exactly +2"
+    }
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"press": ["WIN_START", 2]},
+    {
+      "py": "import Start, DSHarness\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == DSHarness._ras_save, (name, DSHarness._ras_save)",
+      "time": 200
+    },
+    {"press": ["WIN_START", 6]}
+  ]
+}
