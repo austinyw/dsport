@@ -425,8 +425,11 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                   f'{dict(sorted(ab.dialogs.items()))}')
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
-            # {oid: creature script}; a partial DS2 Stage A replays an earlier run on the same input (scriptcache)
-            obj_scripts = scriptcache.translate_inits(ctx, list(areas), src)
+            # {oid: creature script}; a partial Stage A replays an earlier run on the same input (scriptcache). DS2's
+            # DS_DLG_CACHE=0 turns that off too (partial_stage unset); DS1 never sets partial_stage: its dialogs are
+            # translated, not reused.
+            replay = partial and (game == 'ds1' or getattr(ctx, 'partial_stage', None) is True)
+            obj_scripts = scriptcache.translate_inits(ctx, list(areas), src, partial=replay)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
