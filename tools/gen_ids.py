@@ -104,7 +104,10 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  # GemRB SetScriptName (Actions.cpp): renames the target. Map::GetActor(name) returns the most
                  # recently created actor of that name, so right after a create it renames the new copy
                  # (instances.name_created_copies; task ds2-createcreature-copy-names)
-                 416: 'SetScriptName(O:Object*,S:ScriptName*)'}
+                 416: 'SetScriptName(O:Object*,S:ScriptName*)',
+                 # GemRB SetItemFlags (BGEE; Actions.cpp): sets (Set 1) or clears an inventory item's CRE flags on
+                 # the object (none: the sender). DSCOMBAT marks the Hideous fruit undroppable (dscombat.FRUIT)
+                 417: 'SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)'}
 
 
 def triggers():

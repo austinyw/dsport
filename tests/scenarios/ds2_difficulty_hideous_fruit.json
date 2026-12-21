@@ -1,0 +1,112 @@
+{
+ "name": "ds2_difficulty_hideous_fruit",
+ "about": "Hideous fruit (task difficulty-hideous-enemy-fruit, tools/dscombat.py fruit_blocks). DS2 (tools/dscombat.py FRUIT ds2: the Cure Light fruit DI31941), in the DS2 start area with its party (every other creature removed, PCs at 999 HP, their AI off), a hostile person (DS2 D1C00006, GENERAL HUMANOID, script name ds6) is made beside Player1. At Balanced (slider 2) it gets no fruit and DSTFRT stays 0. At Hideous (slider 4) it is given one fruit (DI31941, Cure Light Wounds); at 200 of 999 HP it eats it (tactic 9: the fruit is gone, HP over 200). A second person (D1C00010, ds10) given its fruit at Hideous is also handed a Cure Light potion DI31900 by the scenario (droppable) and killed: DI31900 drops to the ground, the given fruit stays on the corpse (undroppable), so Hideous gives no extra loot.",
+ "base_fails": {
+  "UNTIL timeout: GlobalGT(\"DSTFRT\",\"GLOBAL\",0)": "main's DSCOMBAT has no Hideous fruit block, so nobody is given one and DSTFRT stays 0",
+  "\"step\": 11, \"msg\": \"py: AssertionError: {'DSTFRT': 0": "same cause: no fruit given at Hideous",
+  "UNTIL timeout: GlobalGT(\"DSTPOT\",\"GLOBAL\",0)": "same cause: with no fruit, tactic 9 has nothing to eat, so DSTPOT stays 0",
+  "\"step\": 14, \"msg\": \"py: AssertionError: {'DSTFRT': 0": "same cause: no fruit eaten",
+  "\"step\": 21, \"msg\": \"py: AssertionError:": "same cause: the second person has no fruit, so the step stops before the kill",
+  "UNTIL timeout: StateCheck(\"ds10\",2048)": "same cause: the kill is never queued (step 21 stopped first)",
+  "AssertionError: ('the fruit left the corpse'": "same cause: the person never had the fruit"
+ },
+ "timeout": 150,
+ "steps": [
+  {
+   "wait": 1000
+  },
+  {
+   "py": "import GemRB, DSHarness\ndef _names():\n    out, miss, gid = {}, 0, 10000\n    while miss < 400:\n        gid += 1\n        try:\n            out[gid] = GemRB.GetPlayerName(gid, 2).lower()\n            miss = 0\n        except RuntimeError:\n            miss += 1\n    return out\nPARTY = {GemRB.GetPlayerName(pc, 2).lower() for pc in range(1, GemRB.GetPartySize() + 1)}\ndef _clear():\n    for gid, n in _names().items():\n        if n not in PARTY:\n            for i in range(8):\n                GemRB.SetPlayerScript(gid, '', i)\n            GemRB.ClearActions(gid)\n            GemRB.ExecuteString('DestroySelf()', gid)\ndef _phase(level):\n    _clear()\n    GemRB.SetVar('Difficulty Level', level)\n    for pc in range(1, GemRB.GetPartySize() + 1):\n        for st, v in ((83, 1), (1, 999), (0, 999)):\n            GemRB.SetPlayerStat(pc, st, v)\n        for slot in range(8):\n            GemRB.SetPlayerScript(pc, '', slot)\n    for v in ('DSTFRT', 'DSTPOT'):\n        GemRB.SetGlobal(v, 'GLOBAL', 0)\ndef _mk(cre):\n    DSHarness._before = set(_names())\n    GemRB.ExecuteString('CreateCreatureObjectOffset(\"%s\",Player1,[40.0])' % cre, 1)\ndef _new(name):\n    new = [g for g, n in _names().items() if g not in DSHarness._before and n == name]\n    assert len(new) == 1, (name, new)\n    gid = new[0]\n    for st, v in ((83, 1), (1, 999), (0, 999)):\n        GemRB.SetPlayerStat(gid, st, v)\n    GemRB.ExecuteString('ChangeEnemyAlly(Myself,ENEMY)', gid)\n    print('DSHARNESS made', gid, name)\n    return gid\ndef _show(tag, gid):\n    n = {v: GemRB.GetGameVar(v) for v in ('DSTFRT', 'DSTPOT')}\n    print('DSHARNESS', tag, 'slider', GemRB.GetVar('Difficulty Level'), n, 'pear slot', GemRB.FindItem(gid, 'DI31941'))\n    return n\nDSHarness._clear, DSHarness._phase, DSHarness._mk, DSHarness._new, DSHarness._show = _clear, _phase, _mk, _new, _show\n_clear()",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(2)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk('D1C00006')",
+   "time": 2500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._G = DSHarness._new('ds6')",
+   "time": 4000
+  },
+  {
+   "py": "import GemRB, DSHarness\ng = DSHarness._G\nn = DSHarness._show('balanced', g)\nassert n['DSTFRT'] == 0 and GemRB.FindItem(g, 'DI31941') < 0, n",
+   "label": "Balanced: the hostile person carries no fruit (no inventory change below Hideous)"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._phase(4)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._clear()",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk('D1C00006')",
+   "time": 2500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._G = DSHarness._new('ds6')",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTFRT\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\ng = DSHarness._G\nn = DSHarness._show('hideous given', g)\nassert n['DSTFRT'] == 1 and GemRB.FindItem(g, 'DI31941') >= 0, n\nGemRB.SetPlayerStat(g, 0, 200)",
+   "label": "Hideous: the hostile person is given one fruit",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTPOT\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "py": "import GemRB, DSHarness\ng = DSHarness._G\nn = DSHarness._show('hideous eaten', g)\nassert n['DSTPOT'] == 1 and GemRB.FindItem(g, 'DI31941') < 0, n",
+   "label": "Hideous: at 20 % HP it eats the fruit (tactic 9)"
+  },
+  {
+   "expect": "HPGT(\"ds6\",200)",
+   "label": "Hideous: the fruit heals it"
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._clear()",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._clear()\nGemRB.SetGlobal('DSTFRT', 'GLOBAL', 0)",
+   "time": 500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._mk('D1C00010')",
+   "time": 2500
+  },
+  {
+   "py": "import GemRB, DSHarness\nDSHarness._G = DSHarness._new('ds10')",
+   "time": 300
+  },
+  {
+   "until": "GlobalGT(\"DSTFRT\",\"GLOBAL\",0)",
+   "timeout": 10000
+  },
+  {
+   "py": "import GemRB, DSHarness\ng = DSHarness._G\nassert GemRB.FindItem(g, 'DI31941') >= 0\nGemRB.CreateItem(g, 'DI31900')\nassert GemRB.FindItem(g, 'DI31900') >= 0\nGemRB.ExecuteString('Kill(\"ds10\")', 1)",
+   "time": 3000
+  },
+  {
+   "until": "StateCheck(\"ds10\",2048)",
+   "timeout": 5000
+  },
+  {
+   "py": "import GemRB, DSHarness\ng = DSHarness._G\nn = DSHarness._show('hideous killed', g)\nassert GemRB.FindItem(g, 'DI31900') < 0, ('the control fruit DI31900 was not dropped', n)\nassert GemRB.FindItem(g, 'DI31941') >= 0, ('the fruit left the corpse', n)",
+   "label": "Hideous: a person killed before eating keeps its fruit (no extra loot)"
+  }
+ ],
+ "game": "ds2"
+}
