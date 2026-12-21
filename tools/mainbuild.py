@@ -733,8 +733,8 @@ def _selftest_equivalence():
                 if got != want:
                     bad.append(f'run_equivalence exit {code}: {got}')
             beat = os.path.join(d, 'beat')                    # a grandchild, as a Stage A under cache_equiv is
-            child = ('import sys, time\\nopen(sys.argv[2], "w").close()\\n'
-                     'while 1:\\n open(sys.argv[1], "a").write("x")\\n time.sleep(0.1)')
+            child = ('import sys, time\nopen(sys.argv[2], "w").close()\n'
+                     'while 1:\n open(sys.argv[1], "a").write("x")\n time.sleep(0.1)')
             parent = f'import subprocess, sys; subprocess.run([sys.executable, "-c", {child!r}, *sys.argv[1:]])'
             got = run_equivalence(paths.DS1, [sys.executable, '-c', parent, beat, PENDING])
             n = os.path.getsize(beat)
