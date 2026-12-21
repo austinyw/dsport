@@ -1,0 +1,39 @@
+{
+  "name": "party_ai_off_death_band",
+  "about": "DS1 death band with party AI turned off (task party-ai-off-death-band): GemRB runs only the override script (slot 0) of a party member while CS_PARTY_AI is off (Scriptable.cpp:323). DSDeathBand now places DSDEATH<n> on SCR_OVERRIDE (falling back to SCR_RACE only if another script holds slot 0), so with party AI off a PC hit from 8 HP or 1 HP to 0..-9 HP still falls unconscious and a PC hit to -10 HP is still killed outright.",
+  "base_fails": {
+    "UNTIL timeout: Global(\"DSKO_N2\",\"GLOBAL\",4)": "main: DSDEATH2 sits on SCR_RACE (slot 5), which GemRB skips while CS_PARTY_AI is off, so DSKO_N2 stays 0",
+    "with party AI off, Player2 hit from 8 HP for 11 (-3 HP) falls unconscious": "main: DSDEATH2 sits on SCR_RACE (slot 5), which GemRB skips while CS_PARTY_AI is off, so the hit is never counted and Player2 stays awake at 1 HP",
+    "with party AI off, DSKO_N2 tracks virtual HP -3 (4)": "main: DSDEATH2 never runs with party AI off, so DSKO_N2 stays 0",
+    "UNTIL timeout: Global(\"DSKO_N3\",\"GLOBAL\",4)": "main: DSDEATH3 sits on SCR_RACE (slot 5), which GemRB skips while CS_PARTY_AI is off, so DSKO_N3 stays 0",
+    "with party AI off, Player3 hit at 1 HP for 4 (-3 HP) falls unconscious": "main: DSDEATH3 never runs with party AI off, so Player3 stays awake at 1 HP",
+    "UNTIL timeout: StateCheck(Player4,2048)": "main: DSDEATH4 sits on SCR_RACE (slot 5), which GemRB skips while CS_PARTY_AI is off, so Player4 stays alive at 1 HP",
+    "with party AI off, Player4 hit from 4 HP for 14 (-10 HP) is killed outright": "main: DSDEATH4 never runs with party AI off, so Player4 stays alive at 1 HP"
+  },
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["DSKO_N2", "DSKO_N3", "DS_LD2", "DS_LH2", "DS_LH3", "DS_LH4"],
+  "timeout": 45,
+  "steps": [
+    {"wait": 500},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 200, "label": "turn party AI off"},
+    {"py": "from ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(2, IE_HITPOINTS, 8)\nGemRB.SetPlayerStat(3, IE_HITPOINTS, 5)\nGemRB.SetPlayerStat(4, IE_HITPOINTS, 4)"},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player2,11,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N2\",\"GLOBAL\",4)", "timeout": 3000},
+    {"expect": "!StateCheck(Player2,2048)", "label": "Player2 at -3 HP is not dead"},
+    {"expect": "StateCheck(Player2,33)", "label": "with party AI off, Player2 hit from 8 HP for 11 (-3 HP) falls unconscious"},
+    {"expect": "Global(\"DSKO_N2\",\"GLOBAL\",4)", "label": "with party AI off, DSKO_N2 tracks virtual HP -3 (4)"},
+    {"do": "ApplyDamage(Player3,4,0)", "who": 1, "time": 500},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player3,4,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",4)", "timeout": 3000},
+    {"expect": "StateCheck(Player3,33)", "label": "with party AI off, Player3 hit at 1 HP for 4 (-3 HP) falls unconscious"},
+    {"do": "ApplyDamage(Player4,14,0)", "who": 1, "time": 500},
+    {"until": "StateCheck(Player4,2048)", "timeout": 3000},
+    {"expect": "StateCheck(Player4,2048)", "label": "with party AI off, Player4 hit from 4 HP for 14 (-10 HP) is killed outright"}
+  ]
+}
