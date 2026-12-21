@@ -405,24 +405,26 @@ def seed_registers(key):
 def stack_key(ctx, chunk, addr, stack):
     """What of the calls `stack` [(chunk, return addr)] a dialog built from GPL `(chunk, addr)` can depend on
     (task dialog-dedupe-stack-key): two starts with the same key build the same dialog.
-    - The whole stack when the dialog's code (or the callers' code it returns into) reaches an instruction
-      right before one of its return addresses
-      (any chunk: a call there pushes a frame the stack holds, and dlgbuild.push folds the stack back to it).
     - () when the dialog never returns into the stack.
-    - Else the stack with each return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
-      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack."""
+    - Else, frame by frame, its return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
+      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack.
+    - But a frame stays as it is ('fold') when the dialog's code (or the callers' code it returns into) reaches an
+      instruction right before its return address (any chunk): a call there pushes a frame the stack holds, and
+      dlgbuild.push folds the stack back to it. Only that frame: the others are followed as above (GPL 125's
+      three 79 MB dialogs were built 10 times for outer frames that just return; dialog-jobs-across-hosts)."""
     stack = tuple(stack)
     if not stack:
         return ()
-    ras = frozenset(ra for _, ra in stack)
-    if reads_reg_from(ctx, chunk, addr, ('stack', ras), stack, hit=lambda ins: ins.addr + ins.size in ras):
-        return stack
-    if not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
+    folds = {ra for ra in {ra for _, ra in stack}
+             if reads_reg_from(ctx, chunk, addr, ('stack', ra), stack, hit=lambda ins: ins.addr + ins.size == ra)}
+    if not folds and not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
         return ()
     import gplir
-    frames = list(stack)
-    while frames:
-        rc, ra = frames.pop()
+    out = []                              # innermost first
+    for n, (rc, ra) in reversed(list(enumerate(stack))):
+        if ra in folds:
+            out.append((rc, ra, 'fold'))
+            continue
         try:
             ch = ctx.chunk(rc)
         except Exception:
@@ -431,7 +433,8 @@ def stack_key(ctx, chunk, addr, stack):
         while True:
             idx = ch.index(a)
             if idx is None or a in seen:
-                return tuple(frames) + ((rc, a),)
+                out.append((rc, a))
+                break
             seen.add(a)
             ins = ch.ins[idx]
             if ins.name == 'ENDIF':
@@ -441,10 +444,14 @@ def stack_key(ctx, chunk, addr, stack):
             elif ins.name in ('LOCAL_RET', 'END_FUNCTION'):
                 break                     # returns at once: the next frame's code runs
             elif ins.name == 'EXIT_GPL':
-                return ()
+                if not any(o in folds for _, o in stack[:n]):
+                    return tuple(reversed(out))      # nothing outside it runs, or is folded back to
+                out.append((rc, a))
+                break
             else:
-                return tuple(frames) + ((rc, a),)
-    return ()
+                out.append((rc, a))
+                break
+    return tuple(reversed(out))
 
 
 def clobber_registers(e, env):
