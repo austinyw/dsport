@@ -2,7 +2,7 @@
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
-                   [--gear sword,axe,...|all|weapons|none] [--grime G (default 0.5, 0 = off)]
+                   [--gear sword,axe,...|all|weapons|none] [--grime G (default 0.5, 0 = off)] [--seams S (default 1, 0 = off)]
                    [--light bg2|flat] [--key BEARING,ELEV] [--shadow 1|0]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
@@ -207,7 +207,116 @@ def grime_nodes(m, bsdf, rgb, role, rough):
     bsdf.inputs['Roughness'].default_value = min(1.0, rough + 0.2 * g)
 
 
-def material(name, rgb, role, rough=0.8):
+# --seams S (sprite3d-seams-noise; default 1, 0 = off): BG2's figures read by texture, dark seams 1-2 px wide and
+# mottling, not geometry. Every lit material gets (a) cavity darkening by the body's 'cavity' attribute
+# (cavity_attrs: rest-pose occlusion within CAVITY_DIST, baked per vertex by rays against every body part), dark
+# in the creases where a rigid part meets the skin, folds and joints; EEVEE's own AO (AO_DISTANCE) and its Ambient
+# Occlusion shader node changed under 1.5 % of a frame's pixels by more than 8 levels at 6-12 cm, so the
+# seams were baked instead; and (b) its surface's pattern (SURFACES, by material name, else
+# by role), drawn both in the base colour (a seam is dark at any light, so it shows on the shadow side too) and as
+# bump. Sizes are in metres; at 60 px/m one pixel is about 1.7 cm, so a seam is 1.5-2.5 cm wide and a plate
+# 8-15 cm. Patterns run on the 'rest' attribute (rest-pose position, grime_attrs), so they do not swim in the walk.
+#   cells: plate size (Voronoi edge lines, the seams between scales or plates), 0 = none; line: seam width
+#   bands: segment spacing along the rest-pose height (abdomen and limb segment lines), 0 = none
+#   mottle: brightness noise, +-; grain: its feature size; dark: how dark a seam is (base colour x 1 - dark)
+#   bump: normal strength of seams and grain
+# Gear (material(seams=False): build_gear, free_mesh) gets no pattern and no cavity: a blade is 1-2 px wide, so
+# mottle there is single pixels, and the item icons (render_items.py) stay as they were
+SEAMS = opt('--seams', 1.0)
+CAVITY_DIST, CAVITY_DARK, CAVITY_RAYS = 0.06, 0.8, 16   # m, the rays' reach; darkness at full occlusion; rays
+SURFACES = {
+    'chitin':  dict(cells=0.17, line=0.026, bands=0.09, mottle=0.14, grain=0.03, dark=0.75, bump=0.6),
+    'plate':   dict(cells=0.24, line=0.026, bands=0.0, mottle=0.12, grain=0.04, dark=0.75, bump=0.6),
+    'hide':    dict(cells=0.0, line=0.0, bands=0.0, mottle=0.14, grain=0.025, dark=0.0, bump=0.3),
+    'cloth':   dict(cells=0.0, line=0.0, bands=0.0, mottle=0.16, grain=0.05, dark=0.0, bump=0.3),
+    'leather': dict(cells=0.07, line=0.012, bands=0.0, mottle=0.18, grain=0.03, dark=0.35, bump=0.4),
+    'bone':    dict(cells=0.09, line=0.012, bands=0.0, mottle=0.18, grain=0.03, dark=0.35, bump=0.0),
+}
+SURFACE_OF = {'chitin': 'chitin', 'plate': 'plate', 'band': 'bone', 'eye': None, 'skin': 'hide', 'hair': 'cloth',
+              'cloth': 'cloth', 'tunic': 'cloth', 'sleeves': 'cloth', 'strap': 'leather', 'trousers': 'cloth',
+              'leather': 'leather', 'belt': 'leather'}
+SURFACE_OF_ROLE = {'skin': 'hide', 'major': 'cloth', 'minor': 'cloth', 'armor': 'cloth', 'leather': 'leather',
+                   'hair': 'cloth', 'metal': None}
+
+
+def seam_nodes(m, bsdf, name, role):
+    """Cavity darkening and the material's SURFACES pattern over whatever drives its base colour now."""
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    k = min(SEAMS, 1.0)
+    base_in = bsdf.inputs['Base Color']
+    c = base_in.links[0].from_socket if base_in.links else tuple(base_in.default_value)[:3]
+
+    def op(kind, a, b, clamp=False):
+        n = nodes.new('ShaderNodeMath')
+        n.operation, n.use_clamp = kind, clamp
+        for sock, v in zip(n.inputs, (a, b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                links.new(v, sock)
+            else:
+                sock.default_value = v
+        return n.outputs[0]
+
+    def ramp(sock, lo, hi):                     # lo..hi -> 0..1, clamped (lo > hi inverts)
+        n = nodes.new('ShaderNodeMapRange')
+        n.inputs['From Min'].default_value, n.inputs['From Max'].default_value = lo, hi
+        links.new(sock, n.inputs['Value'])
+        return n.outputs['Result']
+
+    cav = nodes.new('ShaderNodeAttribute')     # 0 where the attribute is missing (gear): no darkening
+    cav.attribute_name = 'cavity'
+    shade = op('SUBTRACT', 1.0, op('MULTIPLY', cav.outputs['Fac'], CAVITY_DARK * k))
+    s = SURFACES.get(SURFACE_OF[name] if name in SURFACE_OF else SURFACE_OF_ROLE.get(role))
+    height = None
+    if s:
+        rest = nodes.new('ShaderNodeAttribute')
+        rest.attribute_name = 'rest'
+        groove = None
+        if s['cells']:                          # seams between plates: within line / 2 of a Voronoi cell edge
+            v = nodes.new('ShaderNodeTexVoronoi')
+            v.feature = 'DISTANCE_TO_EDGE'
+            v.inputs['Scale'].default_value = 1.0 / s['cells']
+            v.inputs['Randomness'].default_value = 0.85
+            links.new(rest.outputs['Vector'], v.inputs['Vector'])
+            # Distance is in cell units: a seam line / 2 m from the edge is line / 2 / cells of them
+            half = s['line'] / 2 / s['cells']
+            groove = ramp(v.outputs['Distance'], half * 1.6, half * 0.6)
+        if s['bands']:                          # segment lines across the rest-pose height, a little wavy
+            w = nodes.new('ShaderNodeTexWave')
+            w.wave_type, w.bands_direction, w.wave_profile = 'BANDS', 'Z', 'SAW'
+            # Wave bands: period 2 pi / 20 / scale m
+            w.inputs['Scale'].default_value = 2 * math.pi / 20 / s['bands']
+            w.inputs['Distortion'].default_value = 1.5
+            w.inputs['Detail Scale'].default_value = 0.5
+            links.new(rest.outputs['Vector'], w.inputs['Vector'])
+            frac = 0.025 / s['bands']           # a 2.5 cm line at the top of each segment
+            band = ramp(w.outputs['Fac'], 1.0 - frac * 1.6, 1.0 - frac * 0.4)
+            groove = band if groove is None else op('MAXIMUM', groove, band)
+        n = nodes.new('ShaderNodeTexNoise')
+        n.inputs['Scale'].default_value = 1.0 / s['grain']
+        n.inputs['Detail'].default_value = 2.0
+        n.inputs['Roughness'].default_value = 0.6
+        links.new(rest.outputs['Vector'], n.inputs['Vector'])
+        mot = ramp(n.outputs['Fac'], 0.3, 0.7)  # 0..1, crisp at game size
+        # brightness x (1 - mottle .. 1 + mottle), seams x (1 - dark)
+        shade = op('MULTIPLY', shade, op('ADD', 1.0 - s['mottle'] * k, op('MULTIPLY', mot, 2 * s['mottle'] * k)))
+        height = op('MULTIPLY', mot, 0.4)
+        if groove is not None:
+            shade = op('MULTIPLY', shade, op('SUBTRACT', 1.0, op('MULTIPLY', groove, s['dark'] * k)))
+            height = op('SUBTRACT', height, groove)
+    out = _mix(nodes, links, 'MULTIPLY', 1.0, c, (1, 1, 1))
+    mul = out.node
+    links.new(shade, [i for i in mul.inputs if i.enabled][2])
+    links.new(out, base_in)
+    if height is not None and s['bump']:
+        bump = nodes.new('ShaderNodeBump')
+        bump.inputs['Strength'].default_value = s['bump'] * k
+        bump.inputs['Distance'].default_value = 0.01
+        links.new(height, bump.inputs['Height'])
+        links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+
+
+
+def material(name, rgb, role, rough=0.8, seams=True):
     """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
     Workbench role pass draws."""
     m = bpy.data.materials.new(name)
@@ -221,6 +330,8 @@ def material(name, rgb, role, rough=0.8):
             grime_nodes(m, bsdf, rgb, role, rough)
         if PAINT:
             paint_nodes(m, bsdf)
+        if SEAMS > 0 and seams:            # gear passes seams=False (see SURFACES)
+            seam_nodes(m, bsdf, name, role)
     return m
 
 
@@ -319,6 +430,46 @@ def grime_attrs(body, gear, rig):
                 val.append(max(foot, hand))
             gr = me.attributes.get('grime') or me.attributes.new('grime', 'FLOAT', 'POINT')
             gr.data.foreach_set('value', val)
+
+
+def cavity_attrs(body):
+    """The 'cavity' point attribute (0 open .. 1 enclosed) on every body mesh, in the rest pose: the share of
+    CAVITY_RAYS rays (a fixed cosine-weighted hemisphere round the vertex normal) that hit any body part within
+    CAVITY_DIST. A rigid part sitting on the skin darkens the skin round it and its own underside; the result
+    moves with the skin, so it does not flicker in the walk."""
+    from mathutils.bvhtree import BVHTree
+    trees = []
+    for o in body:
+        mw = o.matrix_world
+        trees.append(BVHTree.FromPolygons([mw @ v.co for v in o.data.vertices],
+                                          [tuple(p.vertices) for p in o.data.polygons]))
+    golden = math.pi * (3 - math.sqrt(5))
+    dirs = []                                  # local hemisphere (z up), cosine-weighted, Fibonacci spread
+    for i in range(CAVITY_RAYS):
+        r = math.sqrt((i + 0.5) / CAVITY_RAYS)
+        a = i * golden
+        dirs.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r))))
+    t0 = time.time()
+    for o in body:
+        me, mw = o.data, o.matrix_world
+        nm = mw.to_3x3().inverted().transposed()
+        val = []
+        for v in me.vertices:
+            n = (nm @ v.normal).normalized()
+            if n.length < 0.5:
+                val.append(0.0)
+                continue
+            rot = Vector((0, 0, 1)).rotation_difference(n).to_matrix()
+            p = mw @ v.co + n * 0.002
+            hits = 0
+            for d in dirs:
+                w = rot @ d
+                if any(t.ray_cast(p, w, CAVITY_DIST)[0] is not None for t in trees):
+                    hits += 1
+            val.append(hits / CAVITY_RAYS)
+        cav = me.attributes.get('cavity') or me.attributes.new('cavity', 'FLOAT', 'POINT')
+        cav.data.foreach_set('value', val)
+    print('CAVITY', sum(len(o.data.vertices) for o in body), 'verts', round(time.time() - t0, 1), 's')
 
 
 def mannequin_parts():
@@ -820,7 +971,7 @@ def gear_object(name, scale=1.0, recolour=None):
         mesh = free_mesh(name, mesh, item_mat[0], recolour)
     else:
         for mname, rgb, role in mats:
-            mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role))
+            mesh.materials.append(material(mname, (recolour or {}).get(mname, rgb), role, seams=False))
     o = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(o)
     return o
@@ -845,7 +996,7 @@ def free_mesh(name, ph, hard_name, recolour):
         rgb, role, rough = FREE_MATS[kind]
         mname = hard_name if kind == matmap['hard'] else kind
         rgb = (recolour or {}).get(mname, rgb)
-        m = material(mname, rgb, role, rough)
+        m = material(mname, rgb, role, rough, seams=False)
         if kind != 'obsidian' and GRIME <= 0 and not PAINT and (recolour or {}).get(mname) is None:
             grain(m, kind, rgb)
         mesh.materials.append(m)
@@ -1496,8 +1647,10 @@ def main():
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
         GRIP = grip_points(arm)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
-    if GRIME > 0 or PAINT:
+    if GRIME > 0 or PAINT or SEAMS > 0:
         grime_attrs(body, gear, rig if BODY == 'mpfb' else arm)
+    if SEAMS > 0:
+        cavity_attrs(body)
     start = animate(arm)
     plane = shadow_catcher(sc) if SHADOW else None
     from bpy_extras.object_utils import world_to_camera_view
@@ -1564,6 +1717,7 @@ def main():
         times[tag or '_lit'] = round(time.time() - t0, 1)
     info['shadow'] = SHADOW
     info['light'] = LIGHT
+    info['seams'] = SEAMS
     nframes = sum(info['seqs'].values()) * 8
     info['render_s'] = {**times, 'per_body_frame': round(sum(times.values()) / (nframes * len(passes)), 3)}
     for item, out in passes:
