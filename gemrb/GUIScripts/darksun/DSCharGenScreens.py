@@ -90,8 +90,7 @@ P = {
 	"voice": 0,         # index of the chosen voice set in voices
 }
 
-# Clip played by the voice row's Play button: command 1, present in every PC set (male001 d, f-k;
-# female1-3 a, e, i-m)
+# Clip played by the voice row's Play button: command 1, present in male001 (d, f-k)
 VOICE_SAMPLE = "i"
 
 
