@@ -31,7 +31,12 @@ for(const id of Object.keys(offsets).sort()){
   const pair=root+'camera/region-'+id
   const section=document.createElement('section')
   section.id=id
-  section.innerHTML='<h2>'+name+(right?' · Right ↘':' · Left ↙')+'</h2><div></div>'
+  const fixed=['27','28','29'].includes(id)
+  section.innerHTML='<h2>'+name+(right?' · Right ↘':' · Left ↙')+(fixed?' · Fixed indoor lighting':'')+'</h2><div></div>'
+  const source=document.createElement('a')
+  source.href='../extract/ds1/regions/rgn'+id.slice(0,2)+'_obj.png'
+  source.textContent=id.includes('_house')?'View parent map':'View original object map'
+  section.firstElementChild.append(' · ',source)
   for(const [label,url] of [
     ['Approved',root+'region-'+id+'-straight'+(id==='2a'?'-spaced':'')+'.png'],
     ['2 pm',pair+'-2pm.png'],['Night',pair+'-night.png']]){
