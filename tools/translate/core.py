@@ -1176,6 +1176,13 @@ def mirror_key_var(oid, key):
     return mirror_var(oid, *key) if isinstance(key, tuple) else mirror_var(oid, key)
 
 
+def alive_var(oid):
+    """Alive-copy count of creature `oid` in the current area (MYAREA; LOCALS per copy = counted).
+    Used when a script tests presence of a multi-copy object (e.g. DS1 arena wave-over check, GPL 3@0x004f):
+    GemRB's name lookup returns only the newest copy, which can be a corpse while other copies still live."""
+    return f'DSAL{oid}'
+
+
 def mirror_formula(a, b, op, n, env):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: no GemRB 0.9.5 trigger
     measures between two objects that are not the Sender, so X's own script keeps a mirror global
