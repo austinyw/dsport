@@ -1,7 +1,8 @@
 """Public export: a filtered, signed copy of dsport's main for GitHub (.okf/tasks/public-export.md).
 
 dsport keeps tracking its agent files (the worktree workflow needs .okf/, the hooks and the agent notes in every
-branch); only this copy leaves the machine. Each commit of main is rewritten without the top-level paths in DROP,
+branch); only this copy leaves the machine. Each commit of main is rewritten without the paths in DROP (files or
+folders, at any depth; a folder left empty goes too),
 keeping author, committer, dates and message, with its parents mapped, and is signed again with the user's SSH key
 (`git commit-tree -S`, user.signingkey from the global config). A commit left with no change is dropped
 (filter-branch's --prune-empty). The export is a bare repo (default ROOT/dsport-public.git) that reads dsport's
@@ -21,8 +22,15 @@ import sys
 
 import paths
 
-DROP = ('art', '.claude', '.codex', 'AGENTS.md', 'CLAUDE.md', 'CODEX.md', 'GEMINI.md', '.mcp.json', '.gitignore')
+DROP = ('art', '.claude', '.codex', '.okf', 'AGENTS.md', 'CLAUDE.md', 'CODEX.md', 'GEMINI.md', '.mcp.json', '.gitignore',
+        'patches/ds1/areas')
 MAP = 'export-map'
+DROPPED = 'export-drop'    # the DROP list the map was made with: another list starts the export over
+
+
+def dropped(path, drop=DROP):
+    """True when PATH (a file or folder, '/'-separated) is a DROP path or inside one."""
+    return any(path == d or path.startswith(d + '/') for d in drop)
 IDENT = re.compile(rb'^(.*) <(.*)> (\d+ [+-]\d{4})$')
 
 
@@ -36,7 +44,8 @@ def git(repo, *args, data=None, env=None):
 class Objects:
     """One `cat-file --batch` reader and one `mktree -z --batch` writer for the export repo."""
 
-    def __init__(self, repo):
+    def __init__(self, repo, drop=DROP):
+        self.drop = drop
         self.cat = subprocess.Popen(['git', '-C', repo, 'cat-file', '--batch'], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE)
         self.mk = subprocess.Popen(['git', '-C', repo, 'mktree', '-z', '--batch'], stdin=subprocess.PIPE,
@@ -53,28 +62,40 @@ class Objects:
         self.cat.stdout.read(1)
         return head[1].decode(), body
 
-    def filtered_tree(self, tree):
-        """TREE without the top-level DROP names (TREE itself when it has none)."""
-        if tree in self.trees:
-            return self.trees[tree]
+    def filtered_tree(self, tree, path=''):
+        """TREE (the folder PATH, '' = the root) without the DROP paths in it: TREE itself when it holds none, None
+        when nothing is left. Descends only into folders a DROP path lies under."""
+        key = (tree, path)
+        if key in self.trees:
+            return self.trees[key]
         _, body = self.read(tree)
-        entries, keep, i = [], True, 0
+        entries, changed, i = [], False, 0
         while i < len(body):
             sp, nul = body.index(b' ', i), body.index(b'\0', i)
             mode, name, sha = body[i:sp], body[sp + 1:nul], body[nul + 1:nul + 21].hex()
             i = nul + 21
-            if name.decode('utf-8', 'surrogateescape') in DROP:
-                keep = False
+            sub = path + name.decode('utf-8', 'surrogateescape')
+            if dropped(sub, self.drop):
+                changed = True
                 continue
+            if mode == b'40000' and any(d.startswith(sub + '/') for d in self.drop):
+                new = self.filtered_tree(sha, sub + '/')
+                if new != sha:
+                    changed = True
+                if new is None:
+                    continue
+                sha = new
             kind = b'tree' if mode == b'40000' else b'commit' if mode == b'160000' else b'blob'
             entries.append(mode.rjust(6, b'0') + b' ' + kind + b' ' + sha.encode() + b'\t' + name + b'\0')
-        if keep:
+        if not changed:
             out = tree
+        elif not entries and path:
+            out = None                                 # an emptied folder goes, as git keeps no empty trees
         else:
             self.mk.stdin.write(b''.join(entries) + b'\0')
             self.mk.stdin.flush()
             out = self.mk.stdout.readline().strip().decode()
-        self.trees[tree] = out
+        self.trees[key] = out
         return out
 
     def close(self):
@@ -135,13 +156,25 @@ def load_map(out):
     return m
 
 
-def export(src, out, ref='main', sign=True, log=print):
-    """Rewrite SRC's REF into OUT's main. Returns (exported tip, commits signed this run, commits dropped)."""
+def export(src, out, ref='main', sign=True, log=print, drop=DROP):
+    """Rewrite SRC's REF into OUT's main. Returns (exported tip, commits signed this run, commits dropped).
+    A map made with another DROP list (or before the list was recorded) is set aside as export-map.old and the
+    export starts over: every commit then gets a new hash, so the next push must be a force push."""
     init_export(out, src)
+    want = ''.join(d + '\n' for d in drop)
+    mp, dp = os.path.join(out, MAP), os.path.join(out, DROPPED)
+    have = open(dp, encoding='utf-8').read() if os.path.exists(dp) else None
+    if have != want:
+        if os.path.exists(mp):
+            os.replace(mp, mp + '.old')
+            log(f'DROP list changed: starting the export over (old map kept as {MAP}.old); the next push needs '
+                f'--force')
+        with open(dp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(want)
     done = load_map(out)
     revs = git(src, 'rev-list', '--reverse', '--topo-order', '--parents', ref).decode().split('\n')
     todo = [line.split() for line in revs if line and line.split()[0] not in done]
-    objs, made, pruned = Objects(out), 0, 0
+    objs, made, pruned = Objects(out, drop), 0, 0
     try:
         with open(os.path.join(out, MAP), 'a', encoding='ascii', newline='\n') as mapf:
             for n, (sha, *_) in enumerate(todo, 1):
@@ -169,7 +202,7 @@ def export(src, out, ref='main', sign=True, log=print):
     return tip, made, pruned
 
 
-def check(src, out, ref='main'):
+def check(src, out, ref='main', drop=DROP):
     """Problems with OUT's main (empty list = good): every commit signed (G), no DROP path in any commit, its tip =
     SRC's REF minus DROP."""
     bad = []
@@ -177,11 +210,11 @@ def check(src, out, ref='main'):
     unsigned = [s for s in sigs if s and not s.startswith('G ')]
     if unsigned:
         bad.append(f'{len(unsigned)} commit(s) not signed G: {", ".join(unsigned[:5])}')
-    names = git(out, 'log', '--format=', '--name-only', 'main', '--', *DROP).decode().split()
+    names = git(out, 'log', '--format=', '--name-only', 'main', '--', *drop).decode().split()
     if names:
         bad.append(f'dropped paths still in history: {", ".join(sorted(set(names))[:5])}')
     diff = git(out, 'diff', '--name-only', git(src, 'rev-parse', ref).decode().strip(), 'main').decode().split()
-    extra = [f for f in diff if f.split('/')[0] not in DROP]
+    extra = [f for f in diff if not dropped(f, drop)]
     if extra:
         bad.append(f'tip differs from {ref} outside the dropped paths: {", ".join(extra[:5])}')
     return bad
@@ -207,6 +240,7 @@ def selftest():
 
         put('a.txt', '1\n', 'one', '1700000000 +0000')
         put('CLAUDE.md', 'x\n', 'agent only', '1700000100 +0000')
+        put('pat/ds1/areas/n.png', 'n\n', 'areas only', '1700000150 +0000')    # its folders empty out: pruned
         put('.okf/t.md', 'kept\n', 'okf', '1700000200 +0000')
         g('branch', 'side')
         put('a.txt', '2\n', 'main two', '1700000300 +0000')
@@ -216,31 +250,45 @@ def selftest():
         g('checkout', '-q', 'main')
         git(src, '-c', 'commit.gpgsign=false', 'merge', '-q', '--no-edit', '-m', 'merge side', 'side',
             env=dict(os.environ, GIT_AUTHOR_DATE='1700000600 +0000', GIT_COMMITTER_DATE='1700000600 +0000'))
+        put('pat/ds1/keep.txt', 'k\n', 'pat', '1700000650 +0000')               # kept beside the dropped folder
+        put('pat/ds1/areas/n.png', 'n2\n', 'areas change', '1700000660 +0000')
         put('.gitignore', 'build/\n', 'ignore', '1700000700 +0000')
 
+        drop = ('art', 'CLAUDE.md', '.gitignore', 'pat/ds1/areas')
+        run = lambda o, d=drop: export(src, o, sign=False, log=lambda s: None, drop=d)
         out = os.path.join(tmp, 'pub.git')
-        tip, made, pruned = export(src, out, sign=False, log=lambda s: None)
+        tip, made, pruned = run(out)
         subjects = git(out, 'log', '--format=%s', 'main').decode().split('\n')[:-1]
         errs = []
-        if (made, pruned) != (5, 3):
-            errs.append(f'made/pruned {made}/{pruned}, want 5/3')
-        if subjects != ['merge side', 'side b', 'main two', 'okf', 'one'][:len(subjects)] or len(subjects) != 5:
+        if (made, pruned) != (6, 5):
+            errs.append(f'made/pruned {made}/{pruned}, want 6/5')
+        if subjects != ['pat', 'merge side', 'side b', 'main two', 'okf', 'one']:
             errs.append(f'subjects {subjects}')
         files = git(out, 'ls-tree', '-r', '--name-only', 'main').decode().split()
-        if files != ['.okf/t.md', 'a.txt', 'b.txt']:
+        if files != ['.okf/t.md', 'a.txt', 'b.txt', 'pat/ds1/keep.txt']:
             errs.append(f'tip files {files}')
-        if git(out, 'log', '-1', '--format=%an %ae %ad', '--date=raw', 'main^2').decode().strip() \
+        if git(out, 'log', '-1', '--format=%an %ae %ad', '--date=raw', 'main~1^2').decode().strip() \
                 != 'T t@x 1700000500 +0000':
             errs.append('author or date not kept')
-        if export(src, out, sign=False, log=lambda s: None) != (tip, 0, 0):
+        bad = [b for b in check(src, out, drop=drop) if 'not signed' not in b]    # the selftest does not sign
+        if bad:
+            errs.append(f'check: {bad}')
+        if run(out) != (tip, 0, 0):
             errs.append('rerun was not a no-op')
         again = os.path.join(tmp, 'pub2.git')
-        if export(src, again, sign=False, log=lambda s: None)[0] != tip:
+        if run(again)[0] != tip:
             errs.append('re-export from scratch gave another tip')
         put('c.txt', 'c\n', 'new', '1700000800 +0000')
-        t2, made2, _ = export(src, out, sign=False, log=lambda s: None)
+        t2, made2, _ = run(out)
         if made2 != 1 or git(out, 'rev-parse', 'main~1').decode().strip() != tip:
             errs.append('incremental run did not add exactly one commit on top')
+        more = drop + ('.okf',)
+        t3, made3, _ = run(out, more)
+        files = git(out, 'ls-tree', '-r', '--name-only', 'main').decode().split()
+        if not os.path.exists(os.path.join(out, MAP + '.old')) or made3 != 6 or '.okf/t.md' in files:
+            errs.append(f'a changed DROP list did not start over: made {made3}, files {files}')
+        if run(out, more) != (t3, 0, 0):
+            errs.append('rerun after the DROP change was not a no-op')
         for e in errs:
             print('FAIL', e)
         print('public_export selftest:', 'FAIL' if errs else 'ok')

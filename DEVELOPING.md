@@ -47,6 +47,3 @@ The archive `build/release/dsport-<version>-<platform>.zip` includes the install
 - `gemrb/override/`: hand-written and generated GemRB override tables and UI assets for the `darksun` game type.
 - `gemrb/GUIScripts/darksun/`: custom GemRB GUIScripts for `darksun`.
 - `tests/`: automated play-test scenarios and test BAF scripts.
-- `.okf/`: the project knowledge base (architecture, decisions, reference docs, and the task board).
-
-For detailed architecture notes, build and test commands, and the task board, see [.okf/index.md](.okf/index.md) and [.okf/reference/repository-layout.md](.okf/reference/repository-layout.md).
