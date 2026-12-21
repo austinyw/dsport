@@ -7,8 +7,9 @@
 #     matching AD&D 2e dying rules and preventing softlock if all PCs are knocked out.
 #
 # GemRB's pcf_hitpoint kills any actor at HP <= 0 unless IE_MINHITPOINTS >= 1. Each living PC keeps
-# IE_MINHITPOINTS = 1 and runs gemrb/baf/DSDEATH<pc>.baf (tools/dsdeath.py) on SCR_RACE (slot 5, unused on
-# PCs): whenever a hit clamps HP to 1 (HP(Myself,1) + TookDamage()), DSDEATH<pc> records actor->LastDamage into
+# IE_MINHITPOINTS = 1 and runs gemrb/baf/DSDEATH<pc>.baf (tools/dsdeath.py) on SCR_OVERRIDE (slot 0, which
+# still runs when CS_PARTY_AI is off; falls back to SCR_RACE if another script holds slot 0): whenever a hit
+# clamps HP to 1 (HP(Myself,1) + TookDamage()), DSDEATH<pc> records actor->LastDamage into
 # GLOBAL DS_LD<pc> and increments DS_LH<pc>. This module's timer reads DS_LH<pc>/DS_LD<pc>:
 #   - net_hp = prev_hp - dmg: <= -10 kills (clears IE_MINHITPOINTS, applies Death);
 #     <= 0 knocks out (State:Helpless param2=1 timing=9 source="DSKO", stores ko = 1 - net_hp in DSKO_N<pc>).
@@ -22,6 +23,7 @@ import DSSlots
 from ie_stats import IE_HITPOINTS, IE_MINHITPOINTS, IE_STATE_ID, STATE_DEAD, STATE_HELPLESS
 
 TICK_MS = 100
+SCR_OVERRIDE = 0
 SCR_RACE = 5
 FX_PERM_AFTER_BONUSES = 9
 FX_PERM = 1
@@ -81,10 +83,20 @@ def Tick():
 
 		if GemRB.GetPlayerStat(pc, IE_MINHITPOINTS) != 1:
 			GemRB.SetPlayerStat(pc, IE_MINHITPOINTS, 1)
-		# the script follows its actor, the variables follow the slot: re-check after a party reorder
+		# the script follows its actor, the variables follow the slot: re-check after a party reorder.
+		# Keep DSDEATH on SCR_OVERRIDE (slot 0) so it still runs with CS_PARTY_AI off (Scriptable.cpp:323);
+		# if another script (e.g. a scenario probe) holds slot 0, leave it alone and fall back to SCR_RACE.
 		want = "DSDEATH%d" % pc
-		if (GemRB.GetPlayerScript(pc, SCR_RACE) or "").upper() != want:
-			GemRB.SetPlayerScript(pc, want, SCR_RACE)
+		ovr = (GemRB.GetPlayerScript(pc, SCR_OVERRIDE) or "").upper()
+		race = (GemRB.GetPlayerScript(pc, SCR_RACE) or "").upper()
+		if ovr in ("", "NONE") or ovr.startswith("DSDEATH"):
+			if ovr != want:
+				GemRB.SetPlayerScript(pc, want, SCR_OVERRIDE)
+			if race.startswith("DSDEATH"):
+				GemRB.SetPlayerScript(pc, "", SCR_RACE)
+		else:
+			if race != want:
+				GemRB.SetPlayerScript(pc, want, SCR_RACE)
 
 		cur_hp = GemRB.GetPlayerStat(pc, IE_HITPOINTS)
 		ko = GemRB.GetGameVar(_ko_var(pc))
