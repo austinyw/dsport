@@ -46,6 +46,7 @@ class Ctx:
         recs = json.load(open(recs)) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
+        C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
@@ -452,10 +453,18 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
 
 
 def root_pics(b: DialogBuilder, states):
-    """dlgportraits.root_counts of b's first pages; states: dialog_source(b), the roots first in b.roots' order."""
-    roots = list(dict.fromkeys(s for _, s in b.roots))
-    return dlgportraits.root_counts([(b.root_pics[r], dsrc._lines(s['trigger'])) for r, s in zip(roots, states)
-                                     if r in b.root_pics])
+    """dlgportraits.root_counts of b's first pages (from b.root_pic_conds, before speakers sharing a root state
+    merged their triggers)."""
+    pages = []
+    for pic, cond in b.root_pic_conds:
+        try:
+            trig = C.to_triggers(cond) or 'True()'
+        except C.Untranslatable:
+            if C.simplify(cond) == ('const', False):
+                continue
+            trig = 'True()'
+        pages.append((pic, dsrc._lines(trig)))
+    return dlgportraits.root_counts(pages)
 
 
 def _thin_other1(states):
@@ -771,16 +780,15 @@ DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
-    pics = True
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
         moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-        queue = list(tries)
+        queue = [(t, True) for t in tries]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp = queue.pop(0)
+                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
                 if moot == (collapse, forks, rand_cmp):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
@@ -790,7 +798,6 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 if name in DLG_TIME:
                     started = time.perf_counter()
                     outcome = 'ok'
-                    attempt_pics = pics
                 try:
                     return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
                 except CellsTooBig:
@@ -798,14 +805,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     raise
                 except TooBig as ex:
                     outcome = type(ex).__name__
-                    if pics:
-                        pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
+                    if pics and b.pics and not isinstance(ex, TooDeep):
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={attempt_pics} '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:

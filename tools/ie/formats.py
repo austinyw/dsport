@@ -160,15 +160,15 @@ ANIM_BACKGROUND = 0x1 | 0x4 | 0x40 | 0x100 | 0x1000
 CONTAINER_PILE = 4
 
 
-AT_CITY, AT_CAN_REST_INDOORS = 0x8, 0x80     # ARE area type bits (GemRB Map.h)
+AT_OUTDOOR, AT_DAYNIGHT, AT_CITY, AT_CAN_REST_INDOORS = 0x1, 0x2, 0x8, 0x80     # ARE area type bits (GemRB Map.h)
 
 
 class Area:
     def __init__(self, name, w, h):
         self.name, self.w, self.h = name, w, h
         self.flags = 0
-        # city | can-rest-indoors (no AT_OUTDOOR: AREImporter forces DOOR_TRANSPARENT on outdoor doors, and an
-        # outdoor area may always be rested in); DS1 drops can-rest (build_game.py, rest-fire-rings-healing)
+        # city | can-rest-indoors; DS1 drops can-rest (build_game.py, rest-fire-rings-healing). Stage B adds
+        # outdoor | day/night to the outdoor DS1/DS2 areas (daynight.py, day-night-cycle)
         self.area_type = AT_CITY | AT_CAN_REST_INDOORS
         self.script = ''
         self.actors = []    # dicts: oid, name, x, y, cre, orient, dialog

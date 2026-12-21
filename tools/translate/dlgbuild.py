@@ -80,6 +80,18 @@ REPLY_TAIL_TRIAL = frozenset(
                             'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') == '1' else frozenset()  # opt-in: see the task's Result
 
 
+def _split_pic(actions):
+    """(actions without portrait_action, last portrait id or None)."""
+    pic, out = None, []
+    for a in actions:
+        p = portrait_of(a)
+        if p is not None:
+            pic = p
+        else:
+            out.append(a)
+    return out, pic
+
+
 def _is_yes_no(e):
     return isinstance(e, tuple) and len(e) >= 2 and e[0] == 'call' and getattr(e[1], 'name', None) == 'ASK_YES_NO'
 
@@ -174,7 +186,7 @@ class DialogBuilder:
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
-        self.root_pics = {}         # root state -> the PORT id DS shows on it (driver.root_pics)
+        self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
@@ -239,6 +251,7 @@ class DialogBuilder:
                                                                    '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
@@ -340,11 +353,13 @@ class DialogBuilder:
                 cut = self.split_text(chunk, addr, env)
                 if cut:                                    # a sentence cut by a switch: carry it into the cases
                     env['prefix'], addr = env.get('prefix', ()) + cut[0], cut[1]; continue
-                return [Alt(('const', True), [] if root else actions,
-                            self.text_state(chunk, addr, stack, env, actions, carry=root))]
+                non_pic, pic = _split_pic(actions) if root else (actions, None)
+                return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
+                            self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
             if n == 'MENU':
-                return [Alt(('const', True), [] if root else actions,
-                            self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
+                non_pic, pic = _split_pic(actions) if root else (actions, None)
+                return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
+                            self.menu_state(chunk, addr, stack, env, None, [], non_pic, carry=root))]
             if n in NOOP:
                 self.show_pic(ins, env, chunk, actions); addr = nxt; continue
             if n == 'ACCUM' and (pay := self.pay_at_most(ch, k)):
@@ -759,15 +774,22 @@ class DialogBuilder:
         for a, t in zip(alts, texts):
             if self.budgeted(t, lambda: C.unsat(a.cond, t)):
                 continue
-            key = (tuple(a.actions), a.target)
+            non_pic, pic = _split_pic(a.actions)
+            if a.target == END:
+                acts = non_pic
+            elif pic is not None:
+                acts = non_pic + [portrait_action(pic)]
+            else:
+                acts = a.actions
+            key = (tuple(acts), a.target)
             i = at.get(key)
             if i is not None:
                 f = C.simplify(('or', [out[i].cond, a.cond]))
                 if self.budgeted(C.formula_text(f), lambda: C.cnf_ok(f), merge=True):
-                    out[i] = Alt(f, out[i].actions, out[i].target)
+                    out[i] = Alt(f, acts, a.target)
                     continue
             at[key] = len(out)
-            out.append(a)
+            out.append(Alt(a.cond, acts, a.target) if acts is not a.actions else a)
         return out
 
     def budgeted(self, text, check, merge=False):
@@ -1096,6 +1118,9 @@ class DialogBuilder:
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
+            acts = C.field86_read_actions(tgt, val, env, chunk)
+            if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
@@ -1103,6 +1128,9 @@ class DialogBuilder:
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
         acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
+        if acts is not None:
+            actions.extend(acts); return
+        acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
         r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
@@ -1147,13 +1175,8 @@ class DialogBuilder:
             if isinstance(v, int) and v > 0:
                 self.pics[v] = self.pics.get(v, 0) + 1
                 if self.pic_actions:
+                    actions[:] = [a for a in actions if portrait_of(a) is None]
                     actions.append(portrait_action(v))
-
-    def root_pic(self, idx, pending):
-        """Root state `idx` with these pre-actions: the portrait DS shows on it (GemRB shows the owner's own there)."""
-        pic = next((p for p in map(portrait_of, reversed(pending)) if p), None)
-        if pic:
-            self.root_pics[idx] = pic
 
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
@@ -1252,19 +1275,18 @@ class DialogBuilder:
     def flush_prefix(self, chunk, addr, stack, env, actions, root):
         """The carried text as its own page, going on from `addr` (where it was cut short)."""
         env = dict(env); pre = env.pop('prefix')
-        key = ('P', pre, tuple(actions) if root else (), chunk, addr, stack, self.fz(env))
+        non_pic, pic = _split_pic(actions) if root else (actions, None)
+        key = ('P', pre, tuple(non_pic) if root else (), chunk, addr, stack, self.fz(env))
         idx = self.memo.get(key)
         if idx is None:
             idx = self.new_state(key, C.join_text(list(pre)) or '...')
-            if root:
-                self.root_pic(idx, actions)
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
-                    self.run(chunk, addr, stack, env, list(actions) if root else [])))
+                    self.run(chunk, addr, stack, env, list(non_pic) if root else [])))
             finally:
                 self.depth -= 1
-        return [Alt(('const', True), [] if root else actions, idx)]
+        return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions, idx)]
 
     def text_state(self, chunk, addr, stack, env, pending=(), carry=False):
         """carry: a root state (no incoming transition): the pending pre-actions become this state's
@@ -1273,8 +1295,6 @@ class DialogBuilder:
         if key in self.memo:
             return self.memo[key]
         idx = self.new_state(key, '')
-        if carry:
-            self.root_pic(idx, pending)
         self.depth += 1
         try:
             return self._text_state(idx, chunk, addr, stack, env, list(pending) if carry else [])
@@ -1362,8 +1382,6 @@ class DialogBuilder:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
-        if carry:
-            self.root_pic(idx, pending)
         self.depth += 1
         try:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
@@ -1657,12 +1675,17 @@ class DialogBuilder:
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
         self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
-        groups = {}
+        groups, root_pic_groups = {}, {}
         for a in alts:
             if a.cond == ('const', False) or a.target == END:
                 continue
-            k = (a.target, tuple(a.actions))
+            acts, pic = _split_pic(a.actions)
+            if pic:
+                root_pic_groups.setdefault((a.target, tuple(acts), pic), []).append(a.cond)
+            k = (a.target, tuple(acts))
             groups.setdefault(k, []).append(a.cond)
+        for (_, _, pic), cs in root_pic_groups.items():
+            self.root_pic_conds.append((pic, C.simplify(('or', cs)) if len(cs) > 1 else cs[0]))
         for (tgt, acts), cs in groups.items():
             cond = C.simplify(('or', cs)) if len(cs) > 1 else cs[0]
             if acts:                                       # actions before the first line: clone, push onto exits
@@ -1670,8 +1693,6 @@ class DialogBuilder:
                 clone = {'text': src['text'],
                          'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
                 self.states.append(clone)
-                if tgt in self.root_pics:
-                    self.root_pics[len(self.states) - 1] = self.root_pics[tgt]
                 tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
