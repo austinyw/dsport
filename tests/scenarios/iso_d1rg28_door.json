@@ -1,0 +1,23 @@
+{
+  "name": "iso_d1rg28_door",
+  "about": "Iso pilot (task area-iso-pilot-data): D1RG28's door DR1131 (DS cells 49-51 row 60, a one-cell passage at x 50 between the room at rows 54-57 and the hall below) on a ds-mode build and on the iso trial build (DS_ISO_AREAS=D1RG09,D1RG28). Positions are DS original px (ds_px, tools/scenproj.py), so the same steps check the projected door: its closed impeded cells keep Player1 in the room (GemRB does not move a PC toward an unreachable point), OpenDoor from the area (no lock check, as door_blocks) opens it, and the party walks through to row 64. Positive Exists boxes are the box inside the projected DS rect in iso. The init is skipped (DS_AREA 1040).",
+  "covers_existing": "on the ds-mode build the gate runs this checks DR1131 as main already builds it; the new part is the iso projection, checked by running it on the DS_ISO_AREAS trial build (tools/harness.py with DS_ISO_AREAS, DS_WORK and DS_OUT of that build)",
+  "ds_px": true,
+  "start": {"area": "D1RG28", "pos": [808, 904], "pre_globals": {"DS_AREA": 1040}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"expect": "OpenState(\"DR1131\",FALSE)", "label": "DR1131 starts closed"},
+    {"expect": "Exists(Player1[ds:776.872.840.936])", "label": "Player1 starts in the room north of the door"},
+    {"move": [808, 1032], "time": 6000},
+    {"expect": "Exists(Player1[ds:776.872.840.936])", "label": "the closed door keeps Player1 in the room"},
+    {"do": "MoveViewPoint([ds:808.960],0)", "who": 0, "time": 300},
+    {"shot": "door_closed"},
+    {"do": "OpenDoor(\"DR1131\")", "who": 0, "time": 500},
+    {"expect": "OpenState(\"DR1131\",TRUE)", "label": "OpenDoor from the area opened DR1131"},
+    {"move": [808, 1032], "time": 10000},
+    {"expect": "Exists(Player1[ds:776.1000.840.1064])", "label": "Player1 walked through the open door to row 64"},
+    {"do": "MoveViewPoint([ds:808.960],0)", "who": 0, "time": 300},
+    {"shot": "door_open"}
+  ]
+}

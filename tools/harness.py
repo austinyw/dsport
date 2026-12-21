@@ -1439,7 +1439,8 @@ def load_scenario(arg):
         p = os.path.join(DSPORT, 'tests', 'scenarios', arg + ('' if arg.endswith('.json') else '.json'))
     sc = json.load(open(p, encoding='utf-8'))
     sc.setdefault('name', os.path.splitext(os.path.basename(p))[0])
-    return sc
+    import scenproj                                  # "ds_px": positions in DS px, per the area's mode
+    return scenproj.project(sc)
 
 
 def archive(cur, name, text):
