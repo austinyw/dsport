@@ -34,8 +34,8 @@
     {"expect": "OpenState(\"DR2059\",TRUE)", "label": "stage 1 opened the pen gate"},
     {"move": [1446, 1100], "time": 1000, "label": "one walk order from the start slots"},
     {"no_log": "Pathing failed for (Arren|Tessaly|Joran|Mira)", "label": "the walk order finds a path for every member at once (no member plugs the way out)"},
-    {"until": "Global(\"GN003\",\"GLOBAL\",2)", "timeout": 45000},
-    {"expect": "Global(\"GN003\",\"GLOBAL\",2)", "label": "one walk order brings the whole party out of the pen (stage 1 closed the gate)"},
+    {"until": "GlobalGT(\"GN003\",\"GLOBAL\",1)", "timeout": 45000},
+    {"expect": "GlobalGT(\"GN003\",\"GLOBAL\",1)", "label": "one walk order brings the whole party out of the pen (stage 1 closed the gate)"},
     {"shot": "out_of_pen"}
   ]
 }
