@@ -38,7 +38,7 @@
     {"wait": 1500},
     {"until": "OpenState(\"DR2059\",TRUE)", "timeout": 15000},
     {"move": [1446, 1100], "time": 6000},
-    {"until": "Global(\"GN003\",\"GLOBAL\",2)", "timeout": 45000},
+    {"until": "GlobalGT(\"GN003\",\"GLOBAL\",1)", "timeout": 45000},
     {"dialog": "S002DEFB"},
     {"continue": true},
     {"continue": true},
