@@ -1,0 +1,91 @@
+{
+  "name": "difficulty_party_save_load",
+  "about": "DSDiffParty's difficulty to-hit bonus does not stack across saves and loads (task diffparty-bonus-stacks-on-load): DSDiffParty applies ToHitModifier with timing 8 (FX_DURATION_PERMANENT_UNSAVED) so saves do not write a SourceRef-less copy to the v1 CRE. On Easy (+1 to hit), save and load twice; Player1's ToHit Generic stays at Balanced - 1 and every PC carries exactly one ToHitModifier(+1, 0) effect. Returning to Balanced removes it cleanly (0 bonus, 0 effects).",
+  "start": {
+    "area": "D1RG03",
+    "pos": [3012, 4150],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "base_fails": {
+    "load 1: party to-hit +2, want +1": "main uses timing 9; the save strips SourceRef so load 1 stacks a second +1",
+    "load 1: ToHitModifier counts [2, 2, 2, 2], want 1 each": "main leaves the saved SourceRef-less effect and adds a second one on load 1",
+    "load 2: party to-hit +3, want +1": "main saves both effects and stacks a third +1 on load 2",
+    "load 2: ToHitModifier counts [3, 3, 3, 3], want 1 each": "main stacks a third ToHitModifier effect on load 2",
+    "back to Balanced: party to-hit +2, want 0": "main cannot remove the two saved SourceRef-less effects when returning to Balanced",
+    "back to Balanced: ToHitModifier counts [2, 2, 2, 2], want 0 each": "main leaves the two saved SourceRef-less effects after RemoveEffects"
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {
+      "py": "GemRB.SetVar('Difficulty Level', 2)",
+      "time": 1200
+    },
+    {
+      "py": "import DSHarness\nc = [GemRB.CountEffects(pc, 'ToHitModifier', 1, 0) for pc in range(1, GemRB.GetPartySize() + 1)]\nassert c == [0] * len(c), 'Balanced start: ToHitModifier counts %r, want 0 each' % (c,)\nDSHarness._diff_base = GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\nprint('[diff_sl] Balanced base ToHit: %d' % DSHarness._diff_base)",
+      "retry": 2000,
+      "label": "Balanced: baseline ToHit recorded with 0 ToHitModifier(+1) effects"
+    },
+    {
+      "py": "GemRB.SetVar('Difficulty Level', 1)",
+      "time": 1200
+    },
+    {
+      "py": "import DSHarness\nhit = GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\ngot = DSHarness._diff_base - hit\nassert got == 1, 'Easy new game: party to-hit %+d, want +1 (ToHit %d, base %d)' % (got, hit, DSHarness._diff_base)\nc = [GemRB.CountEffects(pc, 'ToHitModifier', 1, 0) for pc in range(1, GemRB.GetPartySize() + 1)]\nassert c == [1] * len(c), 'Easy new game: ToHitModifier counts %r, want 1 each' % (c,)\nprint('[diff_sl] Easy new game: to-hit %+d, counts %r' % (got, c))",
+      "retry": 2000,
+      "label": "Easy (new game): +1 to hit and 1 ToHitModifier effect per PC"
+    },
+    {
+      "py": "import DSHarness\nDSHarness._diff_want_save = 'harness diffparty 1'\nDSHarness.SaveAs(DSHarness._diff_want_save)\nprint('[diff_sl] saved 1')",
+      "time": 1500
+    },
+    {"to_menu": true},
+    {"wait": 1500},
+    {
+      "py": "import DSHarness\nhit = GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\ngot = DSHarness._diff_base - hit\nassert got == 1, 'load 1: party to-hit %+d, want +1' % got",
+      "retry": 2000,
+      "label": "Easy after load 1: party to-hit stays +1"
+    },
+    {
+      "py": "c = [GemRB.CountEffects(pc, 'ToHitModifier', 1, 0) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[diff_sl] load 1 counts %r' % (c,))\nassert c == [1] * len(c), 'load 1: ToHitModifier counts %r, want 1 each' % (c,)",
+      "label": "Easy after load 1: 1 ToHitModifier effect per PC"
+    },
+    {
+      "py": "import DSHarness\nDSHarness._diff_want_save = 'harness diffparty 2'\nDSHarness.SaveAs(DSHarness._diff_want_save)\nprint('[diff_sl] saved 2')",
+      "time": 1500
+    },
+    {"to_menu": true},
+    {"wait": 1500},
+    {
+      "py": "import DSHarness\nhit = GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\ngot = DSHarness._diff_base - hit\nassert got == 1, 'load 2: party to-hit %+d, want +1' % got",
+      "retry": 2000,
+      "label": "Easy after load 2: party to-hit stays +1"
+    },
+    {
+      "py": "c = [GemRB.CountEffects(pc, 'ToHitModifier', 1, 0) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[diff_sl] load 2 counts %r' % (c,))\nassert c == [1] * len(c), 'load 2: ToHitModifier counts %r, want 1 each' % (c,)",
+      "label": "Easy after load 2: 1 ToHitModifier effect per PC"
+    },
+    {
+      "py": "GemRB.SetVar('Difficulty Level', 2)",
+      "time": 1200
+    },
+    {
+      "py": "import DSHarness\nhit = GemRB.GetCombatDetails(1, 0)['ToHitStats']['Generic']\ngot = DSHarness._diff_base - hit\nassert got == 0, 'back to Balanced: party to-hit %+d, want 0' % got",
+      "retry": 2000,
+      "label": "back to Balanced after loads: party to-hit returns to 0"
+    },
+    {
+      "py": "c = [GemRB.CountEffects(pc, 'ToHitModifier', 1, 0) for pc in range(1, GemRB.GetPartySize() + 1)]\nprint('[diff_sl] Balanced counts %r' % (c,))\nassert c == [0] * len(c), 'back to Balanced: ToHitModifier counts %r, want 0 each' % (c,)",
+      "label": "back to Balanced after loads: 0 ToHitModifier effects per PC"
+    }
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"press": ["WIN_START", 2]},
+    {
+      "py": "import Start, DSHarness\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == DSHarness._diff_want_save, (name, DSHarness._diff_want_save)",
+      "time": 200
+    },
+    {"press": ["WIN_START", 6]}
+  ]
+}
