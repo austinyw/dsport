@@ -1,0 +1,28 @@
+{
+  "name": "ds2_big_dialog_portrait_switch",
+  "about": "Big dialogs that fall back to a lower widen limit still keep SHOW_PIC portrait switching (task dialog-portraits-big-dialogs). Traxiss (DS5, D2RG36, GPL 122@0x0001 -> G1220001) failed WIDEN=3 even without portraits, so _build_tries previously left pic_actions=False for its winning widen=1 try and G1220001 showed only Traxiss's face (D2P139L) throughout. With Runner (DS7) beside Traxiss, page 1 shows Traxiss (139), page 2 ('Intimately.') switches to Runner's face (167, D2P167L), and page 3 ('Then introductions are not required.') switches back to Traxiss (139).",
+  "game": "ds2",
+  "base_fails": {
+    "expect FAIL Runner's face on his line": "main's G1220001 was built without portrait actions, so Traxiss's own face (D2P139L) stays on Runner's line",
+    "expect FAIL not Traxiss's": "main's G1220001 was built without portrait actions, so Traxiss's own face (D2P139L) stays on Runner's line"
+  },
+  "start": {
+    "area": "D2RG36",
+    "pos": [2400, 3627]
+  },
+  "timeout": 90,
+  "steps": [
+    {"do": "ActionOverride(\"DS7\",JumpToPoint([2500.3627]))"},
+    {"wait": 500},
+    {"talk": "DS5"},
+    {"shot": "traxiss_greets"},
+    {"continue": true},
+    {"shot": "runner_answers"},
+    {"continue": true},
+    {"shot": "traxiss_again"},
+    {"shot_pixels": "traxiss_greets", "rgb": [16, 32, 16], "rect": [36, 444, 96, 96], "min": 100, "label": "the first page shows Traxiss's own face"},
+    {"shot_pixels": "runner_answers", "rgb": [112, 64, 32], "rect": [36, 444, 96, 96], "min": 100, "label": "Runner's face on his line"},
+    {"shot_pixels": "runner_answers", "rgb": [16, 32, 16], "rect": [36, 444, 96, 96], "max": 20, "label": "not Traxiss's"},
+    {"shot_pixels": "traxiss_again", "rgb": [16, 32, 16], "rect": [36, 444, 96, 96], "min": 100, "label": "Traxiss's own face on the line after it"}
+  ]
+}

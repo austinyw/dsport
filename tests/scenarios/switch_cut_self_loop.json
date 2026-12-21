@@ -1,0 +1,20 @@
+{
+  "name": "switch_cut_self_loop",
+  "about": "A branch-budget cut inside a switch resumes past the cases already tested (task bafbuild-switch-cut-self-loop). Kurzak's sight handler (DS29, D1RG29, GPL 141@0x026c, handler variable PL29_2) switches on GN091 in its resume unit 5; the first cases took the whole branch budget, so the cut re-ran the switch from its COMPARE and the unit resumed at itself (PL29_2 = 5 -> 5 for good when GN091 is past case 4). Now the cut resumes at the next case (unit 7), whose GN091 == 7 case unlocks and opens the door DR2145. Starts the handler at unit 5 with GN091 = 7.",
+  "base_fails": {
+    "Kurzak's handler left unit 5 (it no longer resumes at itself)": "main's unit 5 budget cut resumes at unit 5 (re-run from the COMPARE)",
+    "the GN091 == 7 case ran: door DR2145 is open": "main never reaches the cases after the cut, so the door stays closed"
+  },
+  "game": "ds1",
+  "start": {
+    "area": "D1RG29",
+    "party": 1,
+    "globals": {"GN091": 7, "PL29_2": 5}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 3000},
+    {"expect": "!Global(\"PL29_2\",\"GLOBAL\",5)", "label": "Kurzak's handler left unit 5 (it no longer resumes at itself)"},
+    {"expect": "OpenState(\"DR2145\",TRUE)", "label": "the GN091 == 7 case ran: door DR2145 is open"}
+  ]
+}

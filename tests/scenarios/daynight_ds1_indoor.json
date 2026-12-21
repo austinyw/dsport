@@ -1,0 +1,21 @@
+{
+  "name": "daynight_ds1_indoor",
+  "about": "An indoor DS1 area keeps its look at night (task day-night-cycle): the temple (D1RG28) is indoor in daynight.py, so its ARE has neither AT_OUTDOOR nor AT_DAYNIGHT and Game::GetGlobalTint leaves it alone. Its pale floor shows the same pixels at 08:00 (the new game's clock) and at 00:00 (after two unchecked 8-hour rests).",
+  "covers_existing": "no area was tinted before the change; this guards the indoor half of the classification (an indoor area must stay untinted at night)",
+  "start": {
+    "area": "D1RG28",
+    "pos": [3700, 3300],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "!AreaType(1)", "label": "the temple (D1RG28) is not an outdoor area"},
+    {"expect": "!AreaType(2)", "label": "nor a day/night one"},
+    {"shot": "day"},
+    {"shot_pixels": "day", "rgb": [171, 125, 98], "tol": 20, "rect": [800, 300, 300, 150], "min": 2000, "label": "by day the temple floor is its pale stone colour"},
+    {"py": "GemRB.RestParty(0, -1, 0)\nGemRB.RestParty(0, -1, 0)\nt = GemRB.GetGameTime()\nh = t // 300 % 24\nprint('time', t, 'hour', h)\nassert h in (23, 0, 1), 'not night after two rests (hour %d)' % h", "time": 1500, "label": "two 8-hour rests bring the clock to 00:00"},
+    {"shot": "night"},
+    {"shot_pixels": "night", "rgb": [171, 125, 98], "tol": 20, "rect": [800, 300, 300, 150], "min": 2000, "label": "at midnight the indoor floor is untinted: the same pale stone"}
+  ]
+}

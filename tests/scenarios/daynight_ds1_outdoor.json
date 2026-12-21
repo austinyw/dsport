@@ -1,0 +1,31 @@
+{
+  "name": "daynight_ds1_outdoor",
+  "about": "An outdoor DS1 area darkens at night on the GemRB clock and still cannot be rested in from the Rest button (task day-night-cycle). Teaqua village (D1RG03) is outdoor (daynight.py), so its ARE has AT_OUTDOOR | AT_DAYNIGHT and Game::GetGlobalTint tints it dark blue 23:00-01:59. The new game's clock reads 08:00: the ground is its day sand colour. The Rest button (DSMenuButtons.Rest, GemRB.RestParty(15, ...)) refuses with DS1's fire-ring text and no time passes: AT_OUTDOOR would allow the rest, but gemrb.ini's AreaVisitedVar = 1 makes outdoor not enough (Game::CanPartyRest), and DS1 areas lack AT_CAN_REST_INDOORS. Two unchecked rests (RestParty(0, ...), 8 hours each) bring the clock to 00:00: the same view's ground is now the dark night colour and no pixel of the day colour is left.",
+  "base_fails": {
+    "is an outdoor area (ARE area type AT_OUTDOOR)": "main writes every DS1 area as AT_CITY only (formats.Area), no AT_OUTDOOR",
+    "and a day/night one (AT_DAYNIGHT)": "main sets no AT_DAYNIGHT either",
+    "at midnight the same ground has the dark night tint": "without AT_OUTDOOR | AT_DAYNIGHT GetGlobalTint returns no tint, so the ground keeps its day colour",
+    "and no daylight sand is left": "same cause: the untinted ground still shows the day sand at midnight"
+  },
+  "start": {
+    "area": "D1RG03",
+    "pos": [4600, 1860],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "AreaType(1)", "who": 0, "label": "Teaqua (D1RG03) is an outdoor area (ARE area type AT_OUTDOOR)"},
+    {"expect": "AreaType(2)", "who": 0, "label": "and a day/night one (AT_DAYNIGHT): GemRB tints it on the clock"},
+    {"py": "import DSHarness\nDSHarness._dn_t = GemRB.GetGameTime()\nh = DSHarness._dn_t // 300 % 24\nprint('time', DSHarness._dn_t, 'hour', h)\nassert 4 <= h <= 20, 'the new game does not start in daylight (hour %d)' % h", "label": "the new game's clock is in daylight (08:00)"},
+    {"shot": "day"},
+    {"shot_pixels": "day", "rgb": [146, 89, 45], "tol": 20, "rect": [300, 120, 300, 160], "min": 20000, "label": "by day the village ground is its sand colour"},
+    {"shot_pixels": "day", "rgb": [73, 45, 39], "tol": 20, "rect": [300, 120, 300, 160], "max": 500, "label": "and not the night colour"},
+    {"py": "import DSMenuButtons\nDSMenuButtons.Rest()", "time": 800},
+    {"py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nassert GemRB.GetGameTime() - DSHarness._dn_t < 60, 'the Rest button rested in an outdoor area (time passed)'\ninfo = GemRB.RestParty(15, -1, 0)\nmsg = GemRB.GetString(info['ErrorMsg']) if info['Error'] else ''\nprint('rest button check:', info, repr(msg))\nassert info['Error'], 'the rest checks allow a rest in an outdoor area'\nassert 'fire ring' in msg, 'the refusal is %r, not the DS1 one' % msg", "label": "the Rest button refuses in the outdoor area with DS1's fire-ring text and no time passes"},
+    {"py": "GemRB.RestParty(0, -1, 0)\nGemRB.RestParty(0, -1, 0)\nt = GemRB.GetGameTime()\nh = t // 300 % 24\nprint('time', t, 'hour', h)\nassert h in (23, 0, 1), 'not night after two rests (hour %d)' % h", "time": 1500, "label": "two 8-hour rests bring the clock to 00:00"},
+    {"shot": "night"},
+    {"shot_pixels": "night", "rgb": [73, 45, 39], "tol": 20, "rect": [300, 120, 300, 160], "min": 20000, "label": "at midnight the same ground has the dark night tint"},
+    {"shot_pixels": "night", "rgb": [146, 89, 45], "tol": 20, "rect": [300, 120, 300, 160], "max": 500, "label": "and no daylight sand is left"}
+  ]
+}
