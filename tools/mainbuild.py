@@ -26,6 +26,11 @@ gui-ds2/ + its cfgs + BUILD_STAMP-ds2.json, then `harness.py --all --ds2` into O
 A failed build of one game does not stop the other's build or baseline. With both baselines missing, the game whose
 last baseline ran longest ago goes first (oldest_first), so merges landing during every run cannot starve one game.
 
+Dialog cache receipts (dialog-cache-receipt-refresh), off unless DS_AUTO_EQUIV=1: with every game built and
+baselined, serve runs `cache_equiv.py <game> --main` for a game whose dialog builder code has no receipt yet, at low
+priority, against main's own clean Stage A (output OUT/equiv-<game>.txt). A merge that asks for a build or baseline
+stops it within seconds (EQUIV_POLL); the next idle time starts it over.
+
 State: OUT/.rebuild.json ({"state": queued|running|built|failed|waiting-for-game|swap-failed|up-to-date, ...}),
 build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log.
 
@@ -51,6 +56,8 @@ BUILD_LOG = os.path.join(paths.OUT, 'build_last.txt')
 SERVE_LOG = os.path.join(paths.OUT, 'rebuild.log')
 BASELINE_ON = os.environ.get('DS_NO_BASELINE') != '1'
 DS2_ON = os.environ.get('DS_NO_DS2') != '1'
+EQUIV_ON = os.environ.get('DS_AUTO_EQUIV') == '1'
+EQUIV_POLL = 5
 GAME_POLL, GAME_WAIT = 15, 24 * 3600
 
 
@@ -548,6 +555,43 @@ def oldest_first(lays, last_at):
     return sorted(lays, key=lambda lay: last_at.get(lay.name) or '')
 
 
+def _kill_tree(p):
+    if sys.platform == 'win32':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, stdin=subprocess.DEVNULL)
+    else:
+        import signal
+        os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+
+
+def run_equivalence(lay, cmd=None):
+    """`cache_equiv.py <game> --main` (it returns at once when the code has a receipt), stopped with its builds when a
+    request arrives: 'proven' | 'failed' | 'interrupted'. cmd: another command (selftest)."""
+    root = os.path.join(paths.OUT, 'cache-equiv', lay.name)
+    out = os.path.join(paths.OUT, f'equiv-{lay.name}.txt')
+    cmd = cmd or [sys.executable, os.path.join(paths.HERE, 'cache_equiv.py'), lay.name, '--main', '--root', root]
+    kw = ({'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if sys.platform == 'win32'   # its builds inherit it
+          else {'start_new_session': True})
+    os.makedirs(paths.OUT, exist_ok=True)
+    t = time.time()
+    with open(out, 'w', encoding='utf-8') as f:
+        p = subprocess.Popen(cmd, cwd=paths.CHECKOUT, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, **kw)
+        while p.poll() is None:
+            if os.path.exists(PENDING):
+                _kill_tree(p)
+                shutil.rmtree(root, ignore_errors=True)      # several GB of trees
+                log(f'dialog cache receipt {lay.name}: stopped after {time.time() - t:.0f} s, a merge came in')
+                return 'interrupted'
+            try:
+                p.wait(EQUIV_POLL)
+            except subprocess.TimeoutExpired:
+                pass
+    last = open(out, encoding='utf-8', errors='replace').read().strip().splitlines()[-1:]
+    log(f'dialog cache receipt {lay.name}: {"ok" if not p.returncode else "FAILED"} in {time.time() - t:.0f} s: '
+        f'{"".join(last)} (log {out})')
+    return 'failed' if p.returncode else 'proven'
+
+
 def _step(failed):
     """One round of serve for every game in games() not in `failed` (names whose build failed): swap a finished
     build, else build a stale game, else run a missing baseline. Returns 'again' (state changed: look again),
@@ -574,6 +618,9 @@ def _step(failed):
                 log(f'baseline {lay.name} error: {e!r}')
                 return 'stop'
             return 'again'                    # a merge during the run: build that first
+    for lay in built if EQUIV_ON else ():
+        if os.path.exists(PENDING) or run_equivalence(lay) == 'interrupted':
+            return 'again'
     return 'idle'
 
 
@@ -669,8 +716,36 @@ def _selftest():
     if oldest_first([d1], {'ds1': None}) != [d1]:
         bad.append('oldest_first with one game')
     bad += _selftest_regression()
+    bad += _selftest_equivalence()
     print('selftest: ' + ('FAILED' if bad else 'ok'))
     return 1 if bad else 0
+
+
+def _selftest_equivalence():
+    """run_equivalence with fake commands: its result by exit code, and a request stops the run and its children."""
+    global PENDING
+    bad, real = [], (PENDING, paths.OUT)
+    with tempfile.TemporaryDirectory() as d:
+        paths.OUT, PENDING = d, os.path.join(d, 'pending')
+        try:
+            for code, want in ((0, 'proven'), (1, 'failed')):
+                got = run_equivalence(paths.DS1, [sys.executable, '-c', f'raise SystemExit({code})'])
+                if got != want:
+                    bad.append(f'run_equivalence exit {code}: {got}')
+            beat = os.path.join(d, 'beat')                    # a grandchild, as a Stage A under cache_equiv is
+            child = ('import sys, time\\nopen(sys.argv[2], "w").close()\\n'
+                     'while 1:\\n open(sys.argv[1], "a").write("x")\\n time.sleep(0.1)')
+            parent = f'import subprocess, sys; subprocess.run([sys.executable, "-c", {child!r}, *sys.argv[1:]])'
+            got = run_equivalence(paths.DS1, [sys.executable, '-c', parent, beat, PENDING])
+            n = os.path.getsize(beat)
+            time.sleep(1)
+            if got != 'interrupted' or os.path.getsize(beat) != n:
+                bad.append(f'run_equivalence with a request: {got}, child still running: {os.path.getsize(beat) != n}')
+        finally:
+            PENDING, paths.OUT = real
+    for b in bad:
+        print('FAIL ' + b)
+    return bad
 
 
 def _selftest_regression():
