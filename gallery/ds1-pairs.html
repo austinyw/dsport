@@ -15,8 +15,10 @@ a{color:#c9bdac;text-decoration:none}
 img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:black;margin-top:.5rem}
 @media(max-width:700px){div{grid-template-columns:1fr}}
 </style>
-<header><h1>DS1 · Camera redraws</h1>
-<label>Jump to <select></select></label> &nbsp; Open an image for full size.
+<header><h1>DS1 · Background redraws</h1>
+<label>Jump to <select></select></label>
+<label><input type="checkbox" id="previous"> Previous paintings</label>
+ &nbsp; Open an image for full size.
 </header>
 <main></main>
 <script>
@@ -28,12 +30,14 @@ for(const id of Object.keys(offsets).sort()){
   menu.add(new Option(name,id))
   const right=offsets[id]<0
   const root='../art/area_art/ds1/'
-  const pair=root+'camera/region-'+id
+  const pending=['06','07','08','09','0a','23','26','2a','2b','2c','2d'].includes(id)
+  const pair=root+(pending?'camera':'scale')+'/region-'+id
   const section=document.createElement('section')
   section.id=id
-  const fixed=['27','28','29'].includes(id)
+  const fixed=['27','28','29','2c'].includes(id)
   section.innerHTML='<h2>'+name+(right?' · Right ↘':' · Left ↙')+(fixed?' · Fixed indoor lighting':'')+'</h2><div></div>'
   const source=document.createElement('a')
+  if(pending) section.firstElementChild.append(' · Previous pair only')
   source.href='../extract/ds1/regions/rgn'+id.slice(0,2)+'_obj.png'
   source.textContent=id.includes('_house')?'View parent map':'View original object map'
   section.firstElementChild.append(' · ',source)
@@ -47,11 +51,21 @@ for(const id of Object.keys(offsets).sort()){
     img.loading='lazy'
     img.alt=name+' '+label
     img.src=url
+    if(url.startsWith(pair)) a.dataset.painting=url
     a.append(img)
     section.lastElementChild.append(a)
   }
   document.querySelector('main').append(section)
 }
 menu.onchange=()=>document.getElementById(menu.value).scrollIntoView()
+const previous=document.getElementById('previous')
+function showPaintings(){
+  for(const a of document.querySelectorAll('a[data-painting]')){
+    const url=a.dataset.painting
+    a.href=a.querySelector('img').src=previous.checked?url.replace('/scale/','/camera/'):url
+  }
+}
+previous.onchange=showPaintings
+window.addEventListener('pageshow',showPaintings)
 </script>
 </html>
