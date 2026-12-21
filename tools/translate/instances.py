@@ -51,6 +51,32 @@ def expand_line(line, counts):
     return [line] + [f'{m.group(1)}"DS{oid}_{k}"{m.group(3)}' for k in range(2, counts[oid] + 1)]
 
 
+OVERRIDE_TARGET = re.compile(r'^\s*ActionOverride\(("[^"]+"),DestroySelf\(\)\)\s*$')
+
+
+def _guarded_runs(lines):
+    """Split an atom's expanded lines into (extra conditions, lines) blocks. An atom made only of
+    ActionOverride("X",DestroySelf()) lines (storage TELEPORT cleanups, one per copy an encounter may have
+    created: `ActionOverride("DS433",DestroySelf())`) gets one block per target, guarded by Exists(X): the
+    lookup GameScript::ExecuteAction makes first for an override (GetScriptableFromObject, no filter; only a
+    dead match is looked up again without the dead, for actions a corpse may not run). An absent target is
+    then skipped quietly instead of logging "ActionOverride failed" (DS2 D2RG01's arrival logged 17 on a
+    first visit). Destroy-only: Exists is tested when the pass reads the block, before earlier blocks'
+    queued actions run, so an atom with any action that could create or move a target (or any other line)
+    stays one unguarded block."""
+    who = [OVERRIDE_TARGET.match(x) for x in lines]
+    if not lines or not all(who):
+        return [([], lines)]
+    runs = []
+    for line, m in zip(lines, who):
+        name = m.group(1)
+        if runs and runs[-1][0] == name:
+            runs[-1][1].append(line)
+        else:
+            runs.append((name, [line]))
+    return [([f'  Exists({n})'], body) for n, body in runs]
+
+
 def _expand_weight(line, counts):
     m = FIRST_ARG.match(line)
     return counts[int(m.group(2))] if m and int(m.group(2)) in counts else 1
@@ -244,11 +270,10 @@ def _factor_baf(text, counts, stem):
     for ps in kept:
         vi, bit = atom_slot[ps]
         vname = f'{var_prefix}{vi}'
-        helpers += ['', 'IF', f'  BitCheck("{vname}","{scope}",{bit})', 'THEN', '  RESPONSE #100']
-        for a in atoms[ps]:
-            for exp in expand_line('    ' + a, counts):
-                helpers.append(exp)
-        helpers += ['    Continue()', 'END']
+        check = f'  BitCheck("{vname}","{scope}",{bit})'
+        lines = [exp for a in atoms[ps] for exp in expand_line('    ' + a, counts)]
+        for guard, body in _guarded_runs(lines):
+            helpers += ['', 'IF', check] + guard + ['THEN', '  RESPONSE #100'] + body + ['    Continue()', 'END']
     for vi in range(n_vars):
         vname = f'{var_prefix}{vi}'
         helpers += ['', 'IF', f'  !Global("{vname}","{scope}",0)', 'THEN', '  RESPONSE #100',
