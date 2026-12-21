@@ -1,6 +1,6 @@
 r"""Build the player release zip for this platform from the repo (one repo; a release is a zip built from it).
 
-usage: make_release.py <version> [--installer DIR] [--out DIR] [--allow-dirty] [--test-gemrb DIR]
+usage: make_release.py <version> [--installer DIR] [--out DIR] [--allow-dirty] [--test-gemrb DIR] [--art-root DIR]
 
 Writes <OUT>/release/dsport-<version>-<platform>.zip (OUT from paths.py) holding one folder
 dsport-<version>-<platform>/ with:
@@ -8,12 +8,12 @@ dsport-<version>-<platform>/ with:
   tools/                    only the tools the installer runs: the import closure of ENTRIES (plus scripts they
                             start by name and the data files they name), from git-tracked files
   gemrb/                    GUIScripts, override, BAF sources and the other inputs Stage B compiles (git-tracked)
-  art/items3d/, art/portraits-game/   item icons and the painted L-size portraits Stage A reads (git-tracked)
+  art/...                   approved art from the maintainer's disk (tools/release/shipped_art.py, never git)
   COPYING, LICENSES/        licences; the README's licence section is copied from README.md (the source of truth)
   README.md                 the player README (tools/release/README-player.md + that licence section)
   VERSION, MANIFEST.txt     version, commit and platform; every file's SHA-256 and size
-Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, ref/, build/, the female voice pack
-(the user's decision, 2026-12-10: install.py fetches it from its source, task installer-voice-pack) and any Dark
+Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, ref/, build/, the old test voice pack
+(dropped, task drop-test-voice-pack; never shipped or fetched) and any Dark
 Sun data; check_contents() refuses the zip if one slips in.
 A test bundle (--test-gemrb DIR, version label such as 0.0.0-launchertest): its README opens with the install
 command that names DIR (our ship build, gemrb-build/ship-install, until GemRB 0.9.6 is out), and VERSION records
@@ -32,7 +32,7 @@ import gemrb_fetch
 
 ENTRIES = ('install.py',)              # what install.exe runs; every other tool comes in by import or by name
 TOP_FILES = ('COPYING',)
-TOP_DIRS = ('gemrb', 'LICENSES', 'patches', 'art/items3d', 'art/portraits-game')   # item icons, painted portraits: the install's build reads them
+TOP_DIRS = ('gemrb', 'LICENSES', 'patches')   # git-tracked; approved art/ folders come from disk via shipped_art.py
 # Checked on the final file list (lower-cased, '/'-separated, relative to the release folder)
 FORBIDDEN_DIRS = ('.okf', 'tests', 'work', 'extract', 'ref', 'build', '.claude', '.venv', 'voices')
 FORBIDDEN_TOOLS = ('harness.py', 'session.py', 'workers.py', 'workers_api.py', 'kb.py', 'run_capture.ps1',
@@ -190,8 +190,8 @@ def check_contents(files):
     return bad
 
 
-def stage(dest, installer, version, test_gemrb=None):
-    """Fill dest from the frozen installer folder and git-tracked sources."""
+def stage(dest, installer, version, test_gemrb=None, art_root=None, art_files=None):
+    """Fill dest from the frozen installer folder, git-tracked sources and approved art from disk."""
     for name in os.listdir(installer):                       # install.exe, _internal/ (freeze's copies left out)
         if name in ('tools', 'gemrb', 'patches', 'art', 'COPYING', 'LICENSES', 'README.md'):
             continue
@@ -199,11 +199,16 @@ def stage(dest, installer, version, test_gemrb=None):
         (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(dest, name))
     kept = needed_tools()
     check_rules_data(kept)
+    art_list = freeze_installer.shipped_art_files(art_root) if art_files is None else art_files
     files = kept + [p for d in TOP_DIRS for p in tracked(d + '/')] + [f for f in TOP_FILES]
     for p in files:
         out = os.path.join(dest, *p.split('/'))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copy2(os.path.join(paths.CHECKOUT, *p.split('/')), out)
+    for rel, src in art_list:
+        out = os.path.join(dest, *rel.split('/'))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        shutil.copy2(src, out)
     with open(os.path.join(dest, 'README.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(player_readme(version, test_gemrb))
     commit = git('rev-parse', 'HEAD').strip()
@@ -228,6 +233,8 @@ def main(argv):
                          'that does not match the contents)')
     ap.add_argument('--test-gemrb', metavar='DIR',
                     help='make a test bundle: its README tells the tester to install with --gemrb DIR')
+    ap.add_argument('--art-root', metavar='DIR',
+                    help='folder holding untracked art/ (default: this checkout, or main in a worktree)')
     a = ap.parse_args(argv)
     if a.test_gemrb:
         a.test_gemrb = os.path.abspath(a.test_gemrb)
@@ -236,13 +243,15 @@ def main(argv):
         sys.exit(f'bad version {a.version!r}: letters, digits, . + - only')
     if git('status', '--porcelain', '--untracked-files=no').strip() and not a.allow_dirty:
         sys.exit('tracked files have uncommitted changes: commit them, or pass --allow-dirty')
+    art_files = freeze_installer.shipped_art_files(a.art_root)
     name = f'dsport-{a.version}-{freeze_installer.platform_tag()}'
     outdir = os.path.abspath(a.out or os.path.join(paths.OUT, 'release'))
     os.makedirs(outdir, exist_ok=True)
     installer = a.installer
     if not installer:
         installer = os.path.join(outdir, f'dsport-installer-{freeze_installer.platform_tag()}')
-        freeze_installer.main(['--out', installer])
+        freeze_args = ['--out', installer] + (['--art-root', a.art_root] if a.art_root else [])
+        freeze_installer.main(freeze_args)
     exe = 'install.exe' if os.name == 'nt' else 'install'
     if not os.path.isfile(os.path.join(installer, exe)):
         sys.exit(f'{installer} has no {exe}: not a freeze_installer.py output')
@@ -250,7 +259,7 @@ def main(argv):
     try:
         dest = os.path.join(tmp, name)
         os.makedirs(dest)
-        kept = stage(dest, installer, a.version, a.test_gemrb)
+        kept = stage(dest, installer, a.version, a.test_gemrb, a.art_root, art_files=art_files)
         files = all_files(dest)
         bad = check_contents(files)
         if bad:
@@ -263,7 +272,7 @@ def main(argv):
         os.replace(part, zpath)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print(f'{len(files)} files ({len(kept)} of {len(tracked("tools/"))} tracked tools), '
+    print(f'{len(files)} files ({len(kept)} of {len(tracked("tools/"))} tracked tools, {len(art_files)} art), '
           f'{os.path.getsize(zpath) / 1e6:.1f} MB: {zpath}')
 
 

@@ -1,11 +1,12 @@
 r"""Freeze the installer: a release folder whose install.exe (install on Linux/macOS) needs no Python on the player's PC.
 
-usage: freeze_installer.py [--out DIR] [--keep-venv]
+usage: freeze_installer.py [--out DIR] [--art-root DIR]
 
 Output (default <OUT>/release/dsport-installer-<platform>, OUT from paths.py):
   install.exe        PyInstaller one-folder bootloader (tools/release/frozen_main.py): runs tools/install.py
   _internal/         Python 3.13 runtime, the standard-library modules the tools import, numpy, Pillow
-  tools/ gemrb/ patches/ art/items3d/ art/portraits-game/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
+  tools/ gemrb/ patches/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
+  art/...                                              approved untracked art from disk (tools/release/shipped_art.py)
 One-folder, not one-file: it starts without unpacking to %TEMP% and trips fewer antivirus heuristics.
 
 Why the tools stay .py beside the exe instead of frozen into it: the build reads its own sources
@@ -28,12 +29,66 @@ import argparse, ast, os, shutil, subprocess, sys, sysconfig
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
+sys.path.insert(0, HERE)
 import paths
+import shipped_art
 
 PINS = ('pyinstaller==6.22.3', 'numpy==2.5.5', 'pillow==13.0.0')
 EXTRA = ('numpy', 'PIL', 'PIL.Image')                      # third-party roots the tools use
-COPY = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/portraits-game', 'COPYING', 'LICENSES', 'README.md')
+COPY = ('tools', 'gemrb', 'patches', 'COPYING', 'LICENSES', 'README.md')
+SKIP_ART_FILES = ('.ds_store', 'thumbs.db', 'desktop.ini')
 SKIP_DIRS = ('__pycache__', 'blender', 'hooks', 'tracy')   # dev-only parts of tools/ (Blender scripts, Claude hooks)
+
+
+def default_art_root():
+    """Checkout holding untracked art/: this checkout if it has art/, else main (for worktrees)."""
+    return paths.CHECKOUT if os.path.isdir(os.path.join(paths.CHECKOUT, 'art')) else paths.MAIN
+
+
+def shipped_art_entries(entries=None):
+    """Approved art/ paths from tools/release/shipped_art.py (folders or files, '/'-separated)."""
+    items = shipped_art.SHIPPED_ART if entries is None else entries
+    if not items:
+        sys.exit('tools/release/shipped_art.py: SHIPPED_ART must be non-empty')
+    out = []
+    for raw in items:
+        if not isinstance(raw, str):
+            sys.exit(f'tools/release/shipped_art.py: entry must be a string, got {raw!r}')
+        rel = raw.replace('\\', '/').strip().rstrip('/')
+        parts = rel.split('/')
+        if not rel or os.path.isabs(rel) or '..' in parts or parts[0] != 'art' or len(parts) < 2:
+            sys.exit(f'tools/release/shipped_art.py: invalid art entry {raw!r} (must be a relative path under art/)')
+        out.append(rel)
+    return out
+
+
+def shipped_art_files(art_root=None, entries=None):
+    """(rel_path, abs_path) pairs for every approved art file from disk (never git).
+    Exits if any listed folder or file is missing or if a listed folder holds no files."""
+    root = os.path.abspath(art_root) if art_root else default_art_root()
+    seen, problems = {}, []
+    for entry in shipped_art_entries(entries):
+        src = os.path.join(root, *entry.split('/'))
+        if os.path.isfile(src):
+            seen[entry] = src
+        elif os.path.isdir(src):
+            found = []
+            for dp, dn, fn in os.walk(src):
+                dn[:] = sorted(d for d in dn if d != '__pycache__')
+                for f in sorted(fn):
+                    if f.lower() in SKIP_ART_FILES:
+                        continue
+                    full = os.path.join(dp, f)
+                    found.append((os.path.relpath(full, root).replace(os.sep, '/'), full))
+            if not found:
+                problems.append(f'{entry}: folder is empty under {root}')
+            for rel, full in found:
+                seen[rel] = full
+        else:
+            problems.append(f'{entry}: missing under {root}')
+    if problems:
+        sys.exit('shipped art missing or empty (from tools/release/shipped_art.py):\n  ' + '\n  '.join(problems))
+    return sorted(seen.items())
 
 
 def platform_tag():
@@ -84,7 +139,7 @@ def ensure_venv(venv):
     return py
 
 
-def copy_sources(dest):
+def copy_sources(dest, art_root=None, art_files=None):
     def ignore(d, names):
         return [n for n in names if n in SKIP_DIRS or n.endswith(('.pyc', '.pyo'))]
     for name in COPY:
@@ -93,12 +148,19 @@ def copy_sources(dest):
             shutil.copytree(src, os.path.join(dest, name), ignore=ignore)
         elif os.path.isfile(src):
             shutil.copy2(src, dest)
+    for rel, src in (shipped_art_files(art_root) if art_files is None else art_files):
+        out = os.path.join(dest, *rel.split('/'))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        shutil.copy2(src, out)
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', help='release folder to write (replaced)')
+    ap.add_argument('--art-root', metavar='DIR',
+                    help='folder holding untracked art/ (default: this checkout, or main in a worktree)')
     a = ap.parse_args(argv)
+    art_files = shipped_art_files(a.art_root)
     name = f'dsport-installer-{platform_tag()}'
     dest = os.path.abspath(a.out or os.path.join(paths.OUT, 'release', name))
     freeze = os.path.join(paths.OUT, 'freeze')
@@ -114,8 +176,8 @@ def main(argv):
         cmd += ['--hidden-import', m]
     subprocess.run(cmd + [os.path.join(HERE, 'frozen_main.py')], check=True)
     os.replace(os.path.join(os.path.dirname(dest), 'install'), dest)
-    copy_sources(dest)
-    print(f'frozen installer: {dest}')
+    copy_sources(dest, a.art_root, art_files=art_files)
+    print(f'frozen installer: {dest} ({len(art_files)} art files)')
 
 
 if __name__ == '__main__':
