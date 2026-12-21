@@ -1,0 +1,50 @@
+{
+  "name": "death_band_hit_while_down",
+  "about": "Death band, hits on a PC that is already unconscious (task death-band-hit-while-unconscious): GemRB runs no script of a STATE_HELPLESS actor, so these hits went uncounted and only the bleed killed. DSKOW<n>.SPL flags them and the global script reads the damage. Player2 at -3 HP hit for 7 (-10 HP) dies at once; Player3 at -3 HP hit for 4 stays down at -7 HP, healed to 1 HP it wakes and stays awake (the old hit is not counted again); Player4 at 0 HP dies of two hits of 5.",
+  "base_fails": {},
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["DSKO_N2", "DSKO_N3", "DSKO_N4", "DS_LD2", "DS_LD3", "DS_LD4", "DS_LH2", "DS_LH3", "DS_LH4", "DSKOH2", "DSKOH3", "DSKOH4", "DS_WK3"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"py": "from ie_stats import IE_HITPOINTS\nfor pc in (2, 3, 4): GemRB.SetPlayerStat(pc, IE_HITPOINTS, 8)"},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player2,11,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N2\",\"GLOBAL\",4)", "timeout": 3000},
+    {"expect": "StateCheck(Player2,33)", "label": "Player2 at -3 HP is unconscious"},
+    {"expect": "!StateCheck(Player2,2048)", "label": "and not dead"},
+    {"do": "ApplyDamage(Player2,7,0)", "who": 1, "time": 500},
+    {"until": "StateCheck(Player2,2048)", "timeout": 3000},
+    {"expect": "StateCheck(Player2,2048)", "label": "a hit of 7 on the unconscious Player2 (-3 -> -10 HP) kills it at once"},
+
+    {"do": "ApplyDamage(Player3,11,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",4)", "timeout": 3000},
+    {"do": "ApplyDamage(Player3,4,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",8)", "timeout": 3000},
+    {"expect": "Global(\"DSKO_N3\",\"GLOBAL\",8)", "label": "a hit of 4 on the unconscious Player3 takes it from -3 to -7 HP"},
+    {"expect": "StateCheck(Player3,33)", "label": "Player3 at -7 HP is still unconscious"},
+    {"expect": "!StateCheck(Player3,2048)", "label": "and not dead"},
+    {"py": "from ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(3, IE_HITPOINTS, 1 + GemRB.GetGameVar('DSKO_N3'))"},
+    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",0)", "timeout": 3000},
+    {"wait": 2500},
+    {"expect": "!StateCheck(Player3,33)", "label": "healed to 1 HP, Player3 wakes and stays awake: the hit it took while down is not counted again"},
+    {"expect": "HP(Player3,1)", "label": "Player3 is at 1 HP"},
+    {"do": "ApplyDamage(Player3,3,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",3)", "timeout": 3000},
+    {"expect": "StateCheck(Player3,33)", "label": "a new hit of 3 at 1 HP (-2 HP) knocks Player3 out again"},
+
+    {"do": "ApplyDamage(Player4,8,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N4\",\"GLOBAL\",1)", "timeout": 3000},
+    {"do": "ApplyDamage(Player4,5,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N4\",\"GLOBAL\",6)", "timeout": 3000},
+    {"expect": "Global(\"DSKO_N4\",\"GLOBAL\",6)", "label": "a hit of 5 on the unconscious Player4 takes it from 0 to -5 HP"},
+    {"expect": "!StateCheck(Player4,2048)", "label": "which does not kill it"},
+    {"do": "ApplyDamage(Player4,5,0)", "who": 1, "time": 500},
+    {"until": "StateCheck(Player4,2048)", "timeout": 3000},
+    {"expect": "StateCheck(Player4,2048)", "label": "an equal second hit of 5 (-10 HP) kills it"}
+  ]
+}

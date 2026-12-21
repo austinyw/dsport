@@ -3,6 +3,14 @@
 IF
   HP(Myself,1)
   TookDamage()
+  Global("DS_WK4","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_WK4","GLOBAL",0)
+END
+IF
+  HP(Myself,1)
+  TookDamage()
   Global("DSDTOG","LOCALS",0)
 THEN
   RESPONSE #100
