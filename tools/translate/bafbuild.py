@@ -3375,9 +3375,11 @@ def translate_inits(ctx, regions, src_dir):
                 # a no-orders HUNT (DS: go after the active party member, gname[5]) as Attack(Player1): with
                 # Player1 dead the Attack ends at once, the list is empty again and this block refires every
                 # pass, so the creature's DSCOMBAT (default slot) never ran and it stood idle next to living
-                # PCs (ds1-arena-combat-stalls). DS moves the active member on to a living PC; here DSCOMBAT
-                # then attacks the enemy in sight or pursues the first living PC.
-                guard = guard + ['!StateCheck(Player1,2048)']
+                # PCs (ds1-arena-combat-stalls). With Player1 knocked out (STATE_HELPLESS = 32, DSDeathBand.py;
+                # 2048 | 32 = 2080) Map::UpdateScripts skips DSDEATH1 (Map.cpp:757), so Attack(Player1) also
+                # locks foes onto an unconscious PC for up to 60 s of bleed-out (ds1-arena-foe-ignores-attacker).
+                # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
+                guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard=letter in 'NLW' or talker_click,

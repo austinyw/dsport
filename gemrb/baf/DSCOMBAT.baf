@@ -11005,6 +11005,51 @@ END
 
 IF
   Detect(NearestEnemyOf(Myself))
+  !StateCheck(NearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  Detect(SecondNearestEnemyOf(Myself))
+  !StateCheck(SecondNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(ThirdNearestEnemyOf(Myself))
+  !StateCheck(ThirdNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(FourthNearestEnemyOf(Myself))
+  !StateCheck(FourthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(FifthNearestEnemyOf(Myself))
+  !StateCheck(FifthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FifthNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSSPREAD","LOCALS")
 THEN
   RESPONSE #100

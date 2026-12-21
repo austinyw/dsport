@@ -15483,6 +15483,66 @@ IF
     CombatCounterGT(0)
     See([PC])
   Detect(NearestEnemyOf(Myself))
+  !StateCheck(NearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(SecondNearestEnemyOf(Myself))
+  !StateCheck(SecondNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(ThirdNearestEnemyOf(Myself))
+  !StateCheck(ThirdNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(FourthNearestEnemyOf(Myself))
+  !StateCheck(FourthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(FifthNearestEnemyOf(Myself))
+  !StateCheck(FifthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FifthNearestEnemyOf(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSSPREAD","LOCALS")
 THEN
   RESPONSE #100
