@@ -6,12 +6,14 @@
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off (DPLAYER3): the PCs would kill the Draxan (60 HP) before the 15 s below end (4 of 4 runs), and a dead caster proves no weight-0 spell"},
     {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[200.0])", "who": 1, "time": 1000},
     {"expect": "Allegiance(\"DS208\",ENEMY)", "label": "the Draxan (D1C00208, set 7) is hostile"},
     {"until": ["OR(2)", "GlobalGT(\"DSC151\",\"GLOBAL\",0)", "GlobalGT(\"DSC199\",\"GLOBAL\",0)"], "timeout": 45000},
     {"shot": "ds2_dscombat_draxan"},
     {"expect": ["OR(2)", "GlobalGT(\"DSC151\",\"GLOBAL\",0)", "GlobalGT(\"DSC199\",\"GLOBAL\",0)"], "label": "the Draxan cast Dispel Magic or Flame Strike (DS2 ids: DS1's DSCOMBAT lists neither; of set 7 it has only 120, so it cast Entangle alone)"},
     {"wait": 15000},
+    {"expect": "HPPercentGT(\"DS208\",0)", "label": "the Draxan is still alive after the 15 s, so it could have cast"},
     {"expect": ["Global(\"DSC141\",\"GLOBAL\",0)", "Global(\"DSC189\",\"GLOBAL\",0)", "Global(\"DSC209\",\"GLOBAL\",0)", "Global(\"DSC212\",\"GLOBAL\",0)", "Global(\"DSC223\",\"GLOBAL\",0)"], "label": "after 15 s more, no weight-0 set-7 spell was cast (Silence, Thorns, Blade Barrier, Harm, Firestorm)"},
     {"expect": ["Global(\"DSC046\",\"GLOBAL\",0)", "Global(\"DSC073\",\"GLOBAL\",0)", "Global(\"DSC132\",\"GLOBAL\",0)", "Global(\"DSC137\",\"GLOBAL\",0)"], "label": "and no DS1-only pick (DS1's DSCOMBAT is not the one running)"},
     {"py": "import GemRB\nprint('DSHARNESS casts', {s: GemRB.GetGameVar('DSC%03d' % s) for s in (120, 122, 151, 199)})"}
