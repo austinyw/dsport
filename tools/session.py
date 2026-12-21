@@ -19,7 +19,7 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      answer it; the resume waits until no held task blocks it, then merges main into the branch first.
                      --task: that task (refused if held or blocked; resumes a parked, suspended or interrupted
                      worker's claim, and an unanswered one only in an interactive session); --new: a task the session will write itself.
-                     Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
+                     Tasks tagged `claude-only` / `gemini-only` / `codex-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
                      Antigravity, CODEX_THREAD_ID = Codex). Tasks tagged `needs-quiet` are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
@@ -1831,6 +1831,9 @@ def selftest():
         with patch.dict(os.environ, {}, clear=True):
             if agent({'--agent': 'codex'}) in (None, reserved):
                 fails.append('Codex exclusion for ' + reserved)
+    for name in ('claude', 'gemini', 'codex'):
+        if okf_tasks._harness(['art', name + '-only']) != name:
+            fails.append(name + '-only tag')
 
     for name, rc, has in (('disk refusal named', diskspace.REFUSED, 'not enough disk space'),
                           ('rc 1 still reads as a kill', 1, 'killed from outside')):
