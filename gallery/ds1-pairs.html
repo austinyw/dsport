@@ -15,7 +15,7 @@ a{color:#c9bdac;text-decoration:none}
 img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:black;margin-top:.5rem}
 @media(max-width:700px){div{grid-template-columns:1fr}}
 </style>
-<header><h1>DS1 · Scene pairs</h1>
+<header><h1>DS1 · Camera redraws</h1>
 <label>Jump to <select></select></label> &nbsp; Open an image for full size.
 </header>
 <main></main>
@@ -28,10 +28,10 @@ for(const id of Object.keys(offsets).sort()){
   menu.add(new Option(name,id))
   const right=offsets[id]<0
   const root='../art/area_art/ds1/'
-  const pair=root+'angled/region-'+id+(right?'-minus20':'-plus20')
+  const pair=root+'camera/region-'+id
   const section=document.createElement('section')
   section.id=id
-  section.innerHTML='<h2>'+name+(right?' · −20° ↘':' · +20° ↙')+'</h2><div></div>'
+  section.innerHTML='<h2>'+name+(right?' · Right ↘':' · Left ↙')+'</h2><div></div>'
   for(const [label,url] of [
     ['Approved',root+'region-'+id+'-straight'+(id==='2a'?'-spaced':'')+'.png'],
     ['2 pm',pair+'-2pm.png'],['Night',pair+'-night.png']]){
