@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DS1 · Scene pairs</title>
+<style>
+body{background:#171614;color:#f4ead9;font:16px system-ui;margin:0 3vw 4rem}
+header{position:sticky;top:0;background:#171614f5;padding:1rem 0;border-bottom:1px solid #55493b}
+h1{margin:0 0 .6rem;font:28px Georgia,serif}
+select{background:#302c26;color:inherit;font:inherit;padding:.35rem;border:1px solid #87745b}
+section{scroll-margin-top:8rem}
+h2{font-size:18px;font-weight:500;color:#eac28e}
+div{display:grid;grid-template-columns:repeat(3,1fr);gap:1vw}
+a{color:#c9bdac;text-decoration:none}
+img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:black;margin-top:.5rem}
+@media(max-width:700px){div{grid-template-columns:1fr}}
+</style>
+<header><h1>DS1 · Scene pairs</h1>
+<label>Jump to <select></select></label> &nbsp; Open an image for full size.
+</header>
+<main></main>
+<script>
+// Snapshot of the requested offsets for this batch, independent of future picker edits.
+const offsets={"12":-20,"14":-20,"21":20,"22":20,"23":20,"26":-20,"27":-20,"28":-20,"29":-20,"02":-20,"03":20,"03_house":20,"04":20,"05":-20,"06":20,"07":-20,"08":-20,"09":-20,"0a":-20,"0b":-20,"0b_house01":-20,"0b_house02":-20,"0b_house03":-20,"0b_house04":-20,"0d":-20,"0e":-20,"0f":-20,"1a":-20,"1b":20,"1c":20,"1d":20,"1e":20,"1f":20,"2a":-20,"2b":-20,"2c":-20,"2d":-20}
+const menu=document.querySelector('select')
+for(const id of Object.keys(offsets).sort()){
+  const name=id.toUpperCase().replace('_HOUSE',' · House ')
+  menu.add(new Option(name,id))
+  const right=offsets[id]<0
+  const root='../art/area_art/ds1/'
+  const pair=root+'angled/region-'+id+(right?'-minus20':'-plus20')
+  const section=document.createElement('section')
+  section.id=id
+  section.innerHTML='<h2>'+name+(right?' · −20° ↘':' · +20° ↙')+'</h2><div></div>'
+  for(const [label,url] of [
+    ['Approved',root+'region-'+id+'-straight'+(id==='2a'?'-spaced':'')+'.png'],
+    ['2 pm',pair+'-2pm.png'],['Night',pair+'-night.png']]){
+    const a=document.createElement('a')
+    a.href=url
+    a.textContent=label
+    const img=new Image()
+    img.loading='lazy'
+    img.alt=name+' '+label
+    img.src=url
+    a.append(img)
+    section.lastElementChild.append(a)
+  }
+  document.querySelector('main').append(section)
+}
+menu.onchange=()=>document.getElementById(menu.value).scrollIntoView()
+</script>
+</html>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DS1 · Scene offsets</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141513;color:#efe7d7;font:15px/1.5 system-ui;--gold:#edbd7a;--mint:#99dac8}
+header{position:sticky;top:0;z-index:2;background:#1d1e1afa;border-bottom:1px solid #4d473b;padding:12px 3vw;box-shadow:0 4px 20px #0004}
+.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+h1,h2{margin:0;font:normal 26px Georgia}h2{font-size:21px;padding:12px 16px}
+p{margin:8px 3vw;color:#c9c1ae}
+#state{color:var(--mint)}#state.error{color:#ffab89}
+progress{width:100%;height:6px;display:block;margin-top:10px;accent-color:var(--gold)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px;padding:10px 3vw 36px}
+article{border-radius:10px;overflow:hidden;background:#222320;border:1px solid #474539}
+article a{display:grid;background:#0a0b09;cursor:zoom-in}
+img{width:100%;aspect-ratio:4/3;object-fit:contain}
+footer{padding:12px;gap:8px}
+button{font:600 15px system-ui;border:1px solid #635e51;border-radius:6px;background:#2b2c28;color:inherit;padding:10px 14px;cursor:pointer}
+button:hover{border-color:white}button:disabled{opacity:.5;cursor:default}
+footer button{flex:1}footer button:last-child{flex:0;font-weight:400}
+button[aria-pressed=true]{background:var(--mint);color:#151913}
+button.pos[aria-pressed=true]{background:var(--gold)}
+button[aria-pressed=true]::before{content:"✓ "}
+label{cursor:pointer}input{accent-color:var(--gold)}
+[hidden]{display:none}
+</style>
+<header>
+<div class="row"><h1>DS1 · Scene offsets</h1><strong id="count"></strong>
+<label><input id="filter" type="checkbox"> Undecided only</label>
+<span role="status" id="state">Loading choices…</span>
+<button id="connect" hidden>Open ds1-angles.json</button></div>
+<progress max="37" value="0"></progress>
+</header>
+<p>Pick the offset for both final renders. −20° matches Region 2A. +20° uses the opposite angle. Click a straight-on image to inspect it at full size.</p>
+<p id="local" hidden>In Edge or Chrome, open <b>art/area_art/ds1/ds1-angles.json</b> once to enable automatic saving.</p>
+<main></main>
+<script>
+'use strict'
+const ids='02 03 03_house 04 05 06 07 08 09 0a 0b 0b_house01 0b_house02 0b_house03 0b_house04 0d 0e 0f 12 14 1a 1b 1c 1d 1e 1f 21 22 23 26 27 28 29 2a 2b 2c 2d'.split(' ')
+const names=['Northwest','North center','Northeast','West']
+const $=s=>document.querySelector(s)
+const local=location.protocol==='file:'
+let handle,choices,busy=false
+function status(message,error=false){
+ $('#state').textContent=message
+ $('#state').className=error?'error':''
+}
+const cards=ids.map(id=>{
+ const card=document.createElement('article')
+ const title=id==='03_house'?'03 · Central house':id.includes('_')?'0B · House '+id.slice(-2)+' · '+names[+id.at(-1)-1]:'Region '+id.toUpperCase()
+ const path=(local?'../art/area_art/ds1/':'/')+'region-'+id+'-straight'+(id==='2a'?'-spaced':'')+'.png'
+ card.innerHTML='<h2>'+title+'</h2><a href="'+path+'" target="_blank"><img loading="lazy" alt="'+title+'" src="'+path+'"></a><footer></footer>'
+ for(const angle of [-20,20,null]){
+  const b=document.createElement('button')
+  b.disabled=true
+  b.textContent=angle===null?'Clear':angle===20?'+20°':'−20°'
+  b.className=angle===20?'pos':''
+  b.setAttribute('aria-label',title+' '+b.textContent)
+  b.onclick=()=>save(id,angle)
+  card.querySelector('footer').append(b)
+ }
+ $('main').append(card)
+ return card
+})
+function update(){
+ let neg=0,pos=0
+ cards.forEach((card,i)=>{
+  const value=choices?.[ids[i]]??null
+  if(value===-20)neg++
+  if(value===20)pos++
+  card.hidden=$('#filter').checked && value!==null
+  card.querySelectorAll('button').forEach((b,j)=>{
+   b.disabled=!choices||busy||(j===2&&value===null)
+   if(j<2)b.setAttribute('aria-pressed',value===[-20,20][j])
+  })
+ })
+ $('progress').value=neg+pos
+ $('#count').textContent=(neg+pos)+' / 37 chosen · '+neg+' negative · '+pos+' positive'
+}
+function check(data){
+ if(!data||Object.keys(data).length!==ids.length||!ids.every(id=>[null,20,-20].includes(data[id])))throw Error('Unexpected choices file')
+ return data
+}
+async function read(){
+ if(local)return check(JSON.parse(await (await handle.getFile()).text()))
+ const r=await fetch('/choices',{cache:'no-store'})
+ if(!r.ok)throw Error('Cannot read choices')
+ return check(await r.json())
+}
+async function save(id,angle){
+ if(busy||!choices)return
+ busy=true
+ update()
+ status('Saving…')
+ try{
+  if(local){
+   const data=await read()
+   data[id]=angle
+   const stream=await handle.createWritable()
+   await stream.write(JSON.stringify(data,null,2)+'\n')
+   await stream.close()
+   choices=data
+  }else{
+   const r=await fetch('/choices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,angle})})
+   if(!r.ok)throw Error()
+   choices=check(await r.json())
+  }
+  status('Saved · '+id.toUpperCase())
+ }catch{status('Not saved. Reopen the picker and retry.',true)}
+ finally{busy=false;update()}
+}
+async function start(){
+ try{choices=await read();update();status('Autosave on')}
+ catch{status('Cannot load ds1-angles.json',true)}
+}
+$('#filter').onchange=update
+if(local){
+ $('#local').hidden=false
+ $('#connect').hidden=false
+ status('Connect the choices file')
+ $('#connect').onclick=async()=>{
+  try{
+   const [file]=await showOpenFilePicker()
+   if(file.name!=='ds1-angles.json')throw Error()
+   if(await file.requestPermission({mode:'readwrite'})!=='granted')throw Error()
+   handle=file
+   choices=null
+   update()
+   await start()
+  }catch{status('Open ds1-angles.json with write access in Edge or Chrome',true)}
+ }
+}else start()
+</script></html>
