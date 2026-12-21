@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
 from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -440,6 +440,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             ab.invisible.update(trap_ids)
             obj_scripts.update(traps.write(trap_ids, recs, bino, os.path.join(src, 'baf')))
             difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
+            dsdeath.write(bino)                                    # DSKOW/DSKOH<n>.SPL: hits on an unconscious PC
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
@@ -474,8 +475,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
             ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
-            # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
-            shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
+            # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
+            shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries)]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
