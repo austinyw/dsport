@@ -2,7 +2,7 @@
 
 Usage (the venv's python.exe, from Claude Code, Codex, or Antigravity through WSL interop with `< /dev/null` and -u):
   remote_build.py setup HOST              make HOST ready (idempotent): bare repo, one checkout per lane, venv with this
-                                          venv's numpy/pillow, the records and voices inputs; checks its game files,
+                                          venv's numpy/pillow, and the records inputs; checks its game files,
                                           GemRB demo files and fluidsynth
   remote_build.py status [HOST]           reachable, free disk, venv, git objects, which lanes are busy; prunes
                                           when the git objects pass PRUNE_OVER_GB
@@ -29,7 +29,7 @@ with OpenProcess (os.kill(pid, 0) would terminate it) and uses venv\\Scripts\\py
 
 On the host: ROOT/repo.git (bare: each run pushes a snapshot commit of this checkout to refs/heads/snap/*),
 ROOT/lane-<n> (one clone per lane, its own work/), ROOT/locks/lane-<n> (mkdir lock, the holder's pid), ROOT/venv,
-ROOT/extract (records, voices). The remote side is REMOTE below, sent as an argument (stdin carries the heartbeat: the
+ROOT/extract (records). The remote side is REMOTE below, sent as an argument (stdin carries the heartbeat: the
 local side writes '.' every BEAT_S seconds and 'D' once the output is copied back; EOF or BEAT_TIMEOUT_S of silence
 kills the build's process group and frees the lane).
 Copy back: the host sends a sha1 manifest of its src; only files that differ from the local src come over (tar on
@@ -54,7 +54,7 @@ BEAT_S = 15
 BEAT_TIMEOUT_S = 90
 BUSY = 75
 GAMES = {'ds1': ('build_game.py', 0x2A), 'ds2': ('build_ds2.py', 0x32)}   # script, START_REGION (as in each script)
-INPUTS = ('ds1/records', 'ds2/records', 'voices')                       # under EXTRACT: what Stage A reads there
+INPUTS = ('ds1/records', 'ds2/records')                                 # under EXTRACT: what Stage A reads there
 REQUIRED = ('root', 'python', 'lanes', 'jobs', 'env')
 UNTRACKED_FILE_MAX = 5 * 2**20       # an untracked file over this stays out of the snapshot (snapshot)
 UNTRACKED_DIR_MAX = 20 * 2**20       # and a wholly untracked folder adding over this
