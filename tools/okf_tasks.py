@@ -62,11 +62,11 @@ def _list(v):
     return [_scalar(x) for x in re.split(r',\s*(?![^()]*\))', v[1:-1]) if x.strip()]
 
 
-HARNESS_TAGS = {'claude-only': 'claude', 'gemini-only': 'gemini'}
+HARNESS_TAGS = {'claude-only': 'claude', 'gemini-only': 'gemini', 'codex-only': 'codex'}
 
 
 def _harness(tags):
-    """The one harness allowed to take the task ('claude' = Claude Code, 'gemini' = Antigravity), or None."""
+    """The one harness allowed to take the task ('claude' = Claude Code, 'gemini' = Antigravity, 'codex'), or None."""
     return next((HARNESS_TAGS[t] for t in tags if t in HARNESS_TAGS), None)
 
 
