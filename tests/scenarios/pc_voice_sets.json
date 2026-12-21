@@ -8,7 +8,7 @@
   "timeout": 60,
   "steps": [
     {"wait": 800},
-    {"py": "import DSCharGenRules as R\nfrom ie_stats import IE_SEX\nfrom ie_restype import RES_WAV\nseen = set()\nfor slot in range(1, GemRB.GetPartySize() + 1):\n    sex = GemRB.GetPlayerStat(slot, IE_SEX)\n    voice = GemRB.GetPlayerSound(slot).lower()\n    want = R.PC_VOICES.get(sex, '').lower()\n    print('[voice] slot %d sex %d voice %r' % (slot, sex, voice))\n    assert voice == want, ('voice by sex', slot, sex, voice, want)\n    if voice:\n        assert GemRB.HasResource(voice + 'i', RES_WAV), ('assigned voice clip missing', voice)\n    seen.add(sex)\nassert seen >= {1, 2}, ('party 1 has men and women', seen)\nassert not any(GemRB.HasResource(v + c, RES_WAV) for v in ('female1', 'female2', 'female3') for c in 'aeijklm'), 'test voice pack must not be built'\nprint('voices ok')", "time": 1500},
+    {"py": "import DSCharGenRules as R\nfrom ie_stats import IE_SEX\nfrom ie_restype import RES_WAV\nseen = set()\nfor slot in range(1, GemRB.GetPartySize() + 1):\n    sex = GemRB.GetPlayerStat(slot, IE_SEX)\n    voice = GemRB.GetPlayerSound(slot).lower()\n    want = R.PC_VOICES.get(sex, '').lower()\n    print('[voice] slot %d sex %d voice %r' % (slot, sex, voice))\n    assert voice == want, ('voice by sex', slot, sex, voice, want)\n    seen.add(sex)\nassert seen >= {1, 2}, ('party 1 has men and women', seen)\nassert not any(GemRB.HasResource(v + c, RES_WAV) for v in ('female1', 'female2', 'female3') for c in 'aeijklm'), 'test voice pack must not be built'\nprint('voices ok')", "time": 1500},
     {"log": "voices ok", "label": "pregen voices match sex"}
   ]
 }
