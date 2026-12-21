@@ -335,7 +335,16 @@ POTION_PCT = 35
 # DS1 Pears (Cure Serious, Cure Light); DS2 Heal potion, Cure Critical potion and fruit, Cure Serious potion and fruit, Cure Light potion and fruit
 HEAL_ITEMS = {'ds1': ('DI31021', 'DI31030'),
               'ds2': ('DI31930', 'DI31925', 'DI31980', 'DI31921', 'DI31970', 'DI31900', 'DI31941')}
-HELPLESS_STATES = 0x29                      # STATE_SLEEP | STATE_STUNNED | STATE_HELPLESS (ie_stats.h)
+# Hideous fruit (task difficulty-hideous-enemy-fruit): on Hideous every enemy person (CRE GENERAL HUMANOID, which
+# actors.cre_general gives people: humans, elves, dwarves, muls, half-giants, ...; animals, monsters and undead carry
+# no food) that carries no heal item of its own is given one Cure Light fruit, once (LOCALS DSFRUIT), so tactic 9 has
+# something to eat. SetItemFlags marks it undroppable (CRE item flag 8): a creature killed before it eats keeps it
+# (Actor::Die drops only droppable items), so Hideous gives no extra healing loot; HasItem and UseItem still find
+# it. A creature that has its own heal item gets nothing (CreateItem could stack onto it and the flag would then keep
+# its loot too). Other levels never run the block, so their inventories stay as built. GLOBAL counter DSTFRT (gifts).
+FRUIT = {'ds1': 'DI31030', 'ds2': 'DI31941'}   # DS1 Pear (Cure Light Wounds); DS2 Cure Light fruit
+UNDROPPABLE = 8                             # IE_INV_ITEM_UNDROPPABLE (Inventory.h)
+HELPLESS_STATES = 0x29                     # STATE_SLEEP | STATE_STUNNED | STATE_HELPLESS (ie_stats.h)
 IE_HELD = 58                                # stats: set by Hold (opcodes 175, 185), not a state bit
 ARCHER_WAIT = 6
 GUARD_REACH, GUARD_CLOSE = 15, 8
@@ -443,6 +452,16 @@ def potion_blocks(game):
                    f'HasItem("{r}",Myself)'],
                   ['StopMoving()', f'UseItem("{r}",Myself)', 'SetGlobal("DSPOT","LOCALS",1)',
                    'IncrementGlobal("DSTPOT","GLOBAL",1)']) for r in HEAL_ITEMS[game]]
+
+
+def fruit_blocks(game):
+    """Hideous fruit: once, an enemy person without a heal item of its own is given FRUIT, undroppable."""
+    base = [HIDEOUS, 'Global("DSFRUIT","LOCALS",0)', 'Allegiance(Myself,EVILCUTOFF)', 'General(Myself,1)']
+    f = FRUIT[game]
+    return [block(base + [f'!HasItem("{r}",Myself)' for r in HEAL_ITEMS[game]],
+                  [f'CreateItem("{f}",1,0,0)', f'SetItemFlags(Myself,"{f}",{UNDROPPABLE},1)',
+                   'SetGlobal("DSFRUIT","LOCALS",1)', 'IncrementGlobal("DSTFRT","GLOBAL",1)', 'Continue()']),
+            block(base, ['SetGlobal("DSFRUIT","LOCALS",1)', 'Continue()'])]
 
 
 def archer_blocks(gate):
@@ -738,7 +757,7 @@ def baf(game='ds1'):
         out += heal_blocks()
     else:
         out.append(fought_block())
-    out += shout_blocks(gate) + potion_blocks(game)
+    out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
         out += mons_blocks(gate)
@@ -949,6 +968,11 @@ def selftest():
         for r in HEAL_ITEMS[game]:
             pot = [b for b in text.split('END\n') if f'UseItem("{r}",Myself)' in b]
             assert len(pot) == 1 and HIDEOUS in pot[0] and pot[0].index('UseItem(') < pot[0].index('SetGlobal("DSPOT"'), pot
+        # Hideous fruit: one give block, Hideous only, before the heal item blocks, the flag after the give
+        give = [b for b in text.split('END\n') if 'CreateItem(' in b]
+        assert len(give) == 1 and HIDEOUS in give[0] and FRUIT[game] in HEAL_ITEMS[game], give
+        assert give[0].index('SetItemFlags(') < give[0].index('SetGlobal("DSFRUIT"') and \
+            text.index('CreateItem(') < text.index('UseItem('), give
         recs = os.path.join(paths.DS2_RECORDS if game == 'ds2' else paths.RECORDS, 'item_records.json')
         if os.path.exists(recs):
             heals = {items.itm_name(r['rdff']): items.heal_item(r, game == 'ds2')
@@ -956,6 +980,8 @@ def selftest():
             assert set(heals) == set(HEAL_ITEMS[game]), heals
             lv = [items.heal_spell(heals[r], game == 'ds2')[1] for r in HEAL_ITEMS[game]]
             assert lv == sorted(lv, reverse=True), lv
+            # Hideous fruit: the weakest heal (Cure Light Wounds) of a fruit record
+            assert lv[-1] == items.heal_spell(heals[FRUIT[game]], game == 'ds2')[1], (FRUIT[game], lv)
             print(f'  {game}: HEAL_ITEMS match the item records ({len(heals)})')
         else:
             print(f'  ({game}: no item records: HEAL_ITEMS not checked)')
