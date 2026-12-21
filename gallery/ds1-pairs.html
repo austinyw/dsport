@@ -30,14 +30,12 @@ for(const id of Object.keys(offsets).sort()){
   menu.add(new Option(name,id))
   const right=offsets[id]<0
   const root='../art/area_art/ds1/'
-  const pending=['06','07','08','09','0a','23','26','2a','2b','2c','2d'].includes(id)
-  const pair=root+(pending?'camera':'scale')+'/region-'+id
+  const pair=root+'scale/region-'+id
   const section=document.createElement('section')
   section.id=id
   const fixed=['27','28','29','2c'].includes(id)
   section.innerHTML='<h2>'+name+(right?' · Right ↘':' · Left ↙')+(fixed?' · Fixed indoor lighting':'')+'</h2><div></div>'
   const source=document.createElement('a')
-  if(pending) section.firstElementChild.append(' · Previous pair only')
   source.href='../extract/ds1/regions/rgn'+id.slice(0,2)+'_obj.png'
   source.textContent=id.includes('_house')?'View parent map':'View original object map'
   section.firstElementChild.append(' · ',source)

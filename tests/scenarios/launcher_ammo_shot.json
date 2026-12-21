@@ -1,6 +1,7 @@
 {
   "name": "launcher_ammo_shot",
   "about": "DS1 bows fire arrows (task launcher-ammo-qualifier): the Bow's launcher header (type 4) carries the arrow qualifier word (ITM ext header 0x32; with none GemRB 0.9.5 ITMImporter makes a bow header a crossbow, so Inventory::FindRangedProjectile never matched the quiver's arrows). DS1 ammo base types have no weapon bits (IT1R equip 0), so Arrows had no header at all; now they get a type-2 header that needs a bow (0x10 = 1), is an arrow, and carries the Bow's 1d8 with no bonus: DSUN takes a shot's damage and to-hit from the hand item (612E:1359 / 612E:234A), GemRB rolls the ammo header's dice and adds the launcher header's bonuses. The DS1 Bow (DI01017) and Arrows (DI01070) are material 128 (0x80: no material penalty), so the shot has no to-hit modifier. With the Bow in the weapon slot and Arrows in the quiver, GetEquippedAmmunition is a quiver slot and attacking a Dark Spider (D1C00054, DS54) uses up arrows.",
+  "start": {"pre_globals": {"DS_AREA": 1042}},
   "timeout": 90,
   "steps": [
     {
