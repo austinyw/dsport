@@ -312,6 +312,14 @@ class Ctx:
         name = f'"{C.obj_script_name(oid)}"'
         return ('and', [near] + C.here_formula(name)[1])
 
+    def alive_mirror(self, oid):
+        """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
+        and return the variable name (bafbuild.alive_blocks)."""
+        if not hasattr(self, 'alive_mirrors'):
+            self.alive_mirrors = set()
+        self.alive_mirrors.add(oid)
+        return C.alive_var(oid)
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
         that lays it on the ground (actors.write_item_drops), never a creature that looks like the item."""
