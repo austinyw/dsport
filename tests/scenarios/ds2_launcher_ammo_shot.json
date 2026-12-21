@@ -8,6 +8,11 @@
       "wait": 500
     },
     {
+      "py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI",
+      "time": 100,
+      "label": "party AI off (DPLAYER3): only Player1, by the Attack order, may fight the Draxan; the other PCs would join in and could kill it"
+    },
+    {
       "py": "import os, struct\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef hdr(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n = struct.unpack_from('<IH', b, 0x64)\n    h = ext\n    return dict(kind=b[h], launcher=b[h + 0x10], sides=b[h + 0x16], dice=b[h + 0x18], dmg=struct.unpack_from('<h', b, h + 0x1A)[0], qual=struct.unpack_from('<HHH', b, h + 0x32))\nbow, arrow = hdr('DI00700'), hdr('DI00701')\nprint('[ds2_launcher_ammo_shot] bow %s arrow %s' % (bow, arrow))\nassert bow['kind'] == 4 and bow['qual'] == (1, 0, 0), 'Bow: launcher header with the arrow qualifier %s' % (bow,)\nassert arrow['kind'] == 2 and arrow['launcher'] == 1 and arrow['qual'] == (1, 0, 0), 'Arrow: needs a bow, is an arrow %s' % (arrow,)\nassert (arrow['dice'], arrow['sides'], arrow['dmg']) == (1, 8, 0), 'Arrow: the Bow 1d8, no bonus (DSUN: the launcher damage) %s' % (arrow,)\nn = GemRB.GetSlotType(-1)['Count']\nweapon = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nif GemRB.GetSlotItem(1, weapon):\n    GemRB.RemoveItem(1, weapon)\nGemRB.CreateItem(1, 'DI00633', weapon)\nGemRB.SetEquippedQuickSlot(1, 0)",
       "label": "Bow header carries the arrow qualifier, Arrow header the Bow's 1d8; equip the +1 Longsword"
     },

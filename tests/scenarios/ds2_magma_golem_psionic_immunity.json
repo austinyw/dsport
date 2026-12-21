@@ -6,6 +6,7 @@
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off (DPLAYER3): the PCs would attack the hostile golem, and the casts queued on Player1 would wait behind that attack"},
     {"expect": "!Exists(\"DS414\")", "label": "no Magma Golem DS414 in the area yet"},
     {
       "py": "from ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00414\",Player1,0,0,0)')",
