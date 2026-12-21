@@ -219,8 +219,8 @@
       "label": "party left the pen: gate closed (gflag[5])"
     },
     {
-      "expect": "Global(\"GN003\",\"GLOBAL\",2)",
-      "label": "arena stage advanced to 2"
+      "expect": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
+      "label": "arena stage advanced to 2 (or 3: stage 2 immediately advances GN003 to 3 and opens S002DEFB on the next PN2059_1 pass)"
     },
     {
       "expect": "OpenState(\"DR2059\",FALSE)",

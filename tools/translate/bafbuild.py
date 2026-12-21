@@ -1093,6 +1093,25 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if (self.ctx.game == 'ds1' and key == ('GPL ', 3) and addr == 0x004f and self.side_ret is None):
+                # DS1 arena wave-over check (GPL 3@0x004f-0x014a, task ds1-arena-wave-over-check): for each non-zero
+                # gnum[5..11], RANGE(gname[5], NUMTONAME(gnum[k])) != 999 -> EXIT_GPL. Emit one block per wave
+                # monster id (in its own resume unit so 0x014b's Continue() prefixes never hoist above them): if any
+                # copy is alive in the area (newest copy alive, or MYAREA alive-copy count DSAL<oid> > 0 for
+                # multi-copy waves where the newest copy died first), reset PC and exit; else cut to 0x014b.
+                if self.unit == 0 or path != ('const', True) or actions:
+                    return self.cut(key, addr, stack, env, path, actions, 'wave check')
+                for oid in _arena_wave_ids(self):
+                    name = C.obj_script_name(oid)
+                    v = self.ctx.alive_mirror(oid)
+                    f_alive = ('and', [
+                        ('or', [('lit', f'Global("GN0{g:02d}","GLOBAL",{oid})') for g in range(5, 12)]),
+                        ('lit', f'InMyArea("{name}")'),
+                        ('or', [('not', ('lit', f'StateCheck("{name}",{C.STATE_DEAD})')),
+                                ('lit', f'GlobalGT("{v}","MYAREA",0)')]),
+                    ])
+                    self.finish(f_alive, [f'SetGlobal("{self.pc}","GLOBAL",0)'], reset=False)
+                return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
@@ -2809,6 +2828,45 @@ def mirror_blocks(ctx, oid):
     return out
 
 
+def _arena_wave_ids(builder):
+    """Sorted creature object ids that DS1 GPL 2 writes into gnum[5..11] via NAMETONUM(name(-oid))."""
+    cached = getattr(builder.ctx, '_arena_wave_ids', None)
+    if cached is not None:
+        return cached
+    ids = set()
+    def walk(x):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == 'call' and x[1].name == 'NAMETONUM' and x[1].args:
+                a = C.unwrap(x[1].args[0])
+                if a[0] == 'name':
+                    ids.add(abs(a[1]))
+            for y in x:
+                walk(y)
+        elif isinstance(x, list):
+            for y in x:
+                walk(y)
+        elif hasattr(x, 'args'):
+            for y in x.args:
+                walk(y)
+    for ins in builder.chunk(('GPL ', 2)).ins:
+        walk(ins)
+    res = sorted(ids)
+    builder.ctx._arena_wave_ids = res
+    return res
+
+
+def alive_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
+    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
+    Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
+    v = C.alive_var(oid)
+    return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
+            f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
+            f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\n    Continue()\nEND\n')
+
+
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -2830,8 +2888,10 @@ def bout_blocks(ctx, rid):
                         f'  GlobalLT("{rm}","GLOBAL",{n - dead})\nTHEN\n  RESPONSE #100\n'
                         f'    IncrementGlobal("{rm}","GLOBAL",1)\n'
                         f'    ActionOverride("{name}",DestroySelf())\nEND\n\n')
+    al_resets = ''.join(f'    SetGlobal("{C.alive_var(oid)}","MYAREA",0)\n'
+                        for oid in copies if oid in getattr(ctx, 'alive_mirrors', ()))
     return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\n' + cleanup + ended +
-            f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
+            f'THEN\n  RESPONSE #100\n{al_resets}    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 
 def cell_regions(ctx, placed_in):
@@ -3362,6 +3422,11 @@ def translate_inits(ctx, regions, src_dir):
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
             blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
+    read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
+                             + ''.join(area_text.values()) + ''.join(region_text.values())))
+    for oid in sorted(getattr(ctx, 'alive_mirrors', ())):
+        if C.alive_var(oid) in read_al:
+            blocks.setdefault(('actor', oid), []).append((-6, alive_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:
