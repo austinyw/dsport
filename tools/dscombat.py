@@ -808,6 +808,14 @@ def baf(game='ds1'):
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)
+    # Prefer a standing enemy over a knocked-out one (STATE_HELPLESS = 32, DSDeathBand.py): in GemRB
+    # Map::UpdateScripts skips an actor's scripts while STATE_HELPLESS is set (Map.cpp:757), so hits on an
+    # unconscious PC never reach DSDEATH<n> and foes locked on a knocked-out PC waste up to 60 s waiting for
+    # bleed-out while standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
+    for n in range(1, len(NTH) + 1):
+        e = nth_enemy(n)
+        out.append(block(gate + [f'Detect({e})', f'!StateCheck({e},32)', '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'],
+                         [f'Attack({e})']))
     out.append(block(gate + [SEE_ENEMY, '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     if game == 'ds1':
