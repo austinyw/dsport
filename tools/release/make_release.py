@@ -12,8 +12,8 @@ dsport-<version>-<platform>/ with:
   COPYING, LICENSES/        licences; the README's licence section is copied from README.md (the source of truth)
   README.md                 the player README (tools/release/README-player.md + that licence section)
   VERSION, MANIFEST.txt     version, commit and platform; every file's SHA-256 and size
-Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, ref/, build/, the female voice pack
-(the user's decision, 2026-12-10: install.py fetches it from its source, task installer-voice-pack) and any Dark
+Never in it: .okf/, tests/, the harness and other dev tools, work/, extract/, ref/, build/, the old test voice pack
+(dropped, task drop-test-voice-pack; never shipped or fetched) and any Dark
 Sun data; check_contents() refuses the zip if one slips in.
 A test bundle (--test-gemrb DIR, version label such as 0.0.0-launchertest): its README opens with the install
 command that names DIR (our ship build, gemrb-build/ship-install, until GemRB 0.9.6 is out), and VERSION records
