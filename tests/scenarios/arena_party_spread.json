@@ -1,6 +1,6 @@
 {
  "name": "arena_party_spread",
- "about": "Task arena-party-overlap: is the Quick Party's overlap with Celgor after the portcullis a lasting movement or selection loss, or only bunching? Quick Party through the portcullis and the first wave as quick_party_gate, S002266D ended. The second wave is killed, which opens the arena's next stage, S002A777 ('The crowd is awed...', GN003 3 -> 4; only once the wave is down since ds1-arena-wave-over-check); while it is open every order and selection is frozen (an earlier probe read that as lost selection), so it is answered 'No' to the yell, the announcer's go-back-to-the-pens timers (GB01T5..240) are held and the party healed (in the fight members went Helpless at 1 HP and could not move). Then: MoveToPoint to four separate spots 200 ms apart, each member's position polled by an area-side SaveObjectLocation (DSPP1-4, helper module dspp) until all four have stood still for 1 s (queued on the member itself it could run before the walk order under load and save the old position: arena-party-spread-load-flaky); each portrait press and each real click on each sprite selects only that member; a real formation click (all selected, floor click) spreads the party (formation slots are about 20 px apart; the engine's bumping can still leave one pair on one point, seen in 1 of 12 runs, so one pair closer than 12 px is allowed); the harness's own move step (every member MoveToPoint one shared point) bunches them, sometimes two on one exact point (0 px), yet all arrive and each portrait still selects one member; one formation click from that stack separates them again. So the overlap the parent saw comes from the scenario's shared destination and lasts only until the next real order. Shots: spread, formation, shared, unstacked.",
+ "about": "Task arena-party-overlap: is the Quick Party's overlap with Celgor after the portcullis a lasting movement or selection loss, or only bunching? Quick Party through the portcullis and the first wave as quick_party_gate, S002266D ended. The second wave is killed, which opens the arena's next stage, S002A777 ('The crowd is awed...', GN003 3 -> 4; only once the wave is down since ds1-arena-wave-over-check); while it is open every order and selection is frozen (an earlier probe read that as lost selection), so it is answered 'No' to the yell, the announcer's go-back-to-the-pens timers (GB01T5..240) are held and the party healed (in the fight members went Helpless at 1 HP and could not move). Then: MoveToPoint to four separate spots 200 ms apart, each member's position polled by an area-side SaveObjectLocation (DSPP1-4, helper module dspp) until all four have stood still for 1 s (queued on the member itself it could run before the walk order under load and save the old position: arena-party-spread-load-flaky); each portrait press and each real click on each sprite selects only that member; a real formation click (all selected, floor click) leaves every member 12+ px from the others (formation slots are about 20 px apart). The shipped engine's bump ghost (Movable::BumpAway leaves SMPos behind, so the next bumped member can be put on the same cell; fixed upstream in c6a372110, task ship-bump-ghost-fix) left a pair on one point in 1 of about 30 runs: only then the scenario clicks the floor once more, at (1446, 1100), and that click must leave all pairs 12+ px apart; otherwise the step is replaced by a short wait. Then the harness's own move step (every member MoveToPoint one shared point) bunches them, sometimes two on one exact point (0 px), yet all arrive and each portrait still selects one member; one formation click from that stack separates them again. So the overlap the parent saw comes from the scenario's shared destination and lasts only until the next real order. Shots: spread, formation, shared, unstacked.",
  "covers_existing": "No port fix: guards individual movement, portrait and sprite selection and formation spacing in the arena after the first wave, which already work on main; the overlap was the harness's shared destination, not the game.",
  "baf": {
   "PPEN": "tests/baf/penprobe.baf"
@@ -486,10 +486,27 @@
    "time": 100
   },
   {
-   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a formation click spreads the party: each member stops near the click, at most one pair closer than 12 px', at, 'closest pair', d)\nnear = [(a, b) for a in at for b in at if a < b and math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]) < 12]\nassert len(near) <= 1, 'more than one pair closer than 12 px %s: %s' % (near, at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "py": "import GemRB, math, dspp, DSHarness\nat = dspp.Rest()\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\ndspp.ordered = (1446, 1240)\nif d[0] < 12:\n  dspp.ordered = (1446, 1100)\n  print('STACKED PAIR (engine bump ghost), clicking the floor again', at, 'closest pair', d)\nelse:\n  DSHarness.S['sc']['steps'][DSHarness.S['step'] + 1] = {'wait': 100}",
    "retry": 40000,
    "time": 200,
-   "label": "a formation click spreads the party: each member stops near the click, at most one pair closer than 12 px"
+   "label": "the formation click brings every member near the clicked point"
+  },
+  {
+   "click": [
+    1446,
+    1100
+   ],
+   "time": 6000
+  },
+  {
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
+  },
+  {
+   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('after a formation click every member rests near the click, 12 px or more from the others', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nx, y = dspp.ordered\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - x, p[1] - y) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 40000,
+   "time": 200,
+   "label": "after a formation click every member rests near the click, 12 px or more from the others"
   },
   {
    "move": [
@@ -578,10 +595,10 @@
    "time": 100
   },
   {
-   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('from the stack a formation click separates them again, at most one pair closer than 12 px', at, 'closest pair', d)\nnear = [(a, b) for a in at for b in at if a < b and math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]) < 12]\nassert len(near) <= 1, 'more than one pair closer than 12 px %s: %s' % (near, at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('from the stack a formation click separates every member again, 12 px or more apart', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nx, y = 1446, 1240\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - x, p[1] - y) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
    "retry": 40000,
    "time": 200,
-   "label": "from the stack a formation click separates them again, at most one pair closer than 12 px"
+   "label": "from the stack a formation click separates every member again, 12 px or more apart"
   }
  ]
 }
