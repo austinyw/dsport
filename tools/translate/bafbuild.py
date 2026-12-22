@@ -3385,7 +3385,7 @@ def translate_inits(ctx, regions, src_dir):
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
-        return {o for o in ctx.creatures if C.item_res(o) is None}
+        return {o for o in ctx.creatures if C.item_res(o) is None} | C.renamed_ids()
 
     def scenery_sight(letter, oid, rid):
         # A sight/attack handler of an object that a CLONE/TRANSFORM makes a creature somewhere, but that is
@@ -3577,6 +3577,8 @@ def translate_inits(ctx, regions, src_dir):
                 where = f'{a.name} info point of object {oid}'
             elif sensor:
                 where = f'{a.name} sensor of object {oid}'
+            if guard is None and C.GAME == 'ds1' and letter in CLICK_ORDER and (rid, oid) in C.ABSENT_CLICKS:
+                continue                       # nothing to click on in this region, in DS either
             if guard is None or (host == 'area' and a is None):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))

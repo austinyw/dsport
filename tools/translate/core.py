@@ -79,6 +79,21 @@ def unwrap(e):
 
 ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (actions.rename_actions)
 
+# DS1 ids that exist only as the new name of a renamed creature (`obj.72 = name(-N)`: no OJFF record, or, 276, only
+# the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
+# real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
+# gap-unplaced-object-triggers).
+RENAMED_IDS = frozenset({142, 144, 254, 270, 273, 274, 275, 276})
+# (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
+# but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
+# at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
+ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
+                           (0x29, 1223)})
+
+
+def renamed_ids():
+    return RENAMED_IDS if GAME == 'ds1' else frozenset()
+
 
 def resolve_aliases(acts):
     """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""

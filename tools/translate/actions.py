@@ -1698,6 +1698,7 @@ def set_allegiance(who, oid, ea, ctx):
 # -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
 MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
 SCR_DEFAULT = 7
+SCR_SPECIFICS = 2       # no converted CRE uses it; a renamed creature's DS<N> script (rename_actions)
 
 
 def mind_script(mind):
@@ -1723,7 +1724,10 @@ def rename_actions(ref, value, env, chunk):
     object, the register keeps pointing at it. The object now answers to name(-N), so later actions on
     "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
     longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
-    260 to 160 and then makes every 160 hostile)."""
+    260 to 160 and then makes every 160 hostile).
+    An id that only renames make (core.RENAMED_IDS) is renamed for real, so other scripts reach the creature by it,
+    and its handlers (the script DS<N>) go in the creature's SPECIFICS slot: the script it already has may be the
+    one running this rename. The register then names the creature by its new name."""
     if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
@@ -1733,7 +1737,12 @@ def rename_actions(ref, value, env, chunk):
         return [], 'id (field 72) write on a computed object/value'
     if not who:
         return [], None
-    return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+    name = C.obj_script_name(abs(n))
+    if abs(n) in C.renamed_ids():
+        if ref[1][0] == 'special' and who.startswith('"'):
+            C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
+        return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
+    return [f'{C.ALIAS} "{name}" {who}'], None
 
 
 def mind_actions(ref, value, env, chunk):
