@@ -84,6 +84,7 @@ def preload(ctx, facts, built):
     ctx.foreign_handlers = {((letter, oid), i) for letter, oid, hs in facts.get('handlers', ())
                             for i, h in enumerate(hs) if h[4] not in built}
     ctx.outside_actors = frozenset(o for r, oids in facts['actors'].items() if int(r) not in built for o in oids)
+    ctx.outside_instances = {int(o): n for o, n in facts.get('instances', {}).items()}   # driver.range_mirror
     ctx.preloaded_creatures = frozenset(facts['creatures'])
     if facts.get('toggles'):
         if not hasattr(ctx, 'toggles'):

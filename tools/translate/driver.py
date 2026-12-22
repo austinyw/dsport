@@ -319,6 +319,8 @@ class Ctx:
           scenario dialog_event_cell_row). A dead copy leaves the count (Die()); it is an area variable, so
           copies in an area the party left do not count elsewhere.
         None: `oid` is no creature the build makes or places (no actor to find or to carry the script).
+        "Created" is a scan of the GPL (core.scan_created), not self.creatures: that set grows while scripts are
+        translated, so the answer would depend on their order (task range-mirror-static-copies).
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999)."""
         if not hasattr(self, 'range_mirrors'):
@@ -328,9 +330,15 @@ class Ctx:
                 per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
                 for o, k in per.items():
                     self._placed[o] = max(self._placed[o], k)
-        if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
+            # a partial Stage A: the regions it leaves out (crossregion.preload)
+            for o in getattr(self, 'outside_actors', ()):
+                self._placed[o] = max(self._placed[o], 1)
+            for o, k in getattr(self, 'outside_instances', {}).items():
+                self._placed[o] = max(self._placed[o], k)
+            self._made = self.templates | C.scan_created(self.g, self.ft)
+        if any(o is not None and not self._placed[o] and o not in self._made for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
-        if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
+        if self._placed[oid] > 1 or oid in self._made:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
             return ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
         x = f'"{C.obj_script_name(oid)}"'

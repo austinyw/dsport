@@ -692,6 +692,83 @@ def scan_templates(gpldata, field_types):
     return scan_transforms(gpldata, field_types)[0]
 
 
+CREATED_VALUES = 4096    # scan_created: an expression that can take more values than this is given up
+CREATED_BARE = 100       # ... a plain number below this in an operand's variable is a counter, not an object id
+
+
+def _calls_in(e):
+    """Every instruction called inside argument(s) `e`: ACCUM(CLONE(..)) > IF tests the CLONE's result."""
+    if hasattr(e, 'args'):
+        return [e] + _calls_in(e.args)
+    return [c for x in e for c in _calls_in(x)] if isinstance(e, (tuple, list)) else []
+
+
+def scan_created(gpldata, field_types):
+    """Object ids a CLONE, TRANSFORM (REQUEST 9) or TRAP (REQUEST 7) can make, also inside an expression, and
+    with computed operands (NUMTONAME(lnum[1]), lnum[4] + 6000): every value the scripts SET to the operand's
+    variables anywhere (locals per chunk). Which path runs is not looked at, so it can hold ids nothing makes
+    (a variable's plain numbers below CREATED_BARE are left out: scripts write small ids as name(-N)), and it
+    misses an operand read from the game's state (an object's field, a REQUEST's result). It depends on the GPL
+    data alone, unlike driver.Ctx.creatures, which grows as scripts are translated (driver.range_mirror, task
+    range-mirror-static-copies)."""
+    import gplir
+    writes, steps, operands = {}, {}, []
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for c in _calls_in(ins):
+                    if c.name == 'CLONE':
+                        operands.append((c.args[0], cid))
+                    elif c.name == 'REQUEST' and len(c.args) > 2 and tuple(c.args[0]) in (('num', 9), ('num', 7)):
+                        operands.append((c.args[2 if c.args[0][1] == 9 else 1], cid))
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',) and len(t) == 3):
+                    continue
+                if ins.name == 'SET':
+                    writes.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+                elif ins.name in _ADDS:
+                    steps.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+
+    def values(e, cid, seen):
+        """{(value, True when a name(-N) is part of it)}"""
+        e = unwrap(e)
+        if e[0] in ('num', 'name'):
+            return {(abs(e[1]), e[0] == 'name')} if isinstance(e[1], int) else set()
+        if e[0] == 'call' and e[1].name in ('NAMETONUM', 'NUMTONAME') and e[1].args:
+            return values(e[1].args[0], cid, seen)
+        if e[0] == 'call' and e[1].name == 'RAND' and e[1].args and e[1].args[0][0] == 'num':
+            n = e[1].args[0][1]
+            return {(v, False) for v in range(n + 1)} if n < CREATED_VALUES else set()
+        if e[0] == 'var':
+            k = var_key(e, cid)
+            if k in seen:
+                return set()
+            seen = seen | {k}
+            out = set().union(*(values(v, c, seen) for v, c in writes.get(k, ())))
+            for v, c in steps.get(k, ()):                             # v += c: once
+                out |= add(out, values(v, c, seen), 1)
+            return out
+        if e[0] == 'bin' and all(o in ('+', '-') for o in e[1][1::2]):
+            out = values(e[1][0], cid, seen)
+            for o, x in zip(e[1][1::2], e[1][2::2]):
+                out = add(out, values(x, cid, seen), 1 if o == '+' else -1)
+            return out
+        return set()
+
+    def add(xs, ys, sign):
+        if len(xs) * len(ys) > CREATED_VALUES:
+            return set()
+        return {(a + sign * b, m or n) for a, m in xs for b, n in ys}
+
+    return {v for e, cid in operands for v, named in values(e, cid, frozenset())
+            if v >= CREATED_BARE or (named and v > 0)}
+
+
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
 
