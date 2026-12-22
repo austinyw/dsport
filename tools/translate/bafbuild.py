@@ -46,6 +46,7 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+GETXY_STATE = tuple(f'{p}{s}' for p in ('getxy', '_reg_getxy') for s in ('', '_oid', '_near'))   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
@@ -681,6 +682,7 @@ class InitBuilder:
         env0.update(self.seed)
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
+        self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -783,6 +785,25 @@ class InitBuilder:
         ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
         return {ref: env[ref], oid: env[oid]} if ref in env and oid in env else {}
 
+    def cell_object(self, key, addr, stack, env, keep=()):
+        """Whose cell gname[1]/[2] hold, for a cut to (key, addr, stack): the object of the path's last GETXY, when
+        it is not the one every unit starts with (the event cell) and the code from there on reads the cell before
+        a GETXY of its own. Otherwise (): DS14's loop over copies would get a second, equal resume unit.
+        A region script's LastTrigger is not carried either: its handler starts on Entered(Player1), but on a later
+        tick a member who stepped in after the leader is LastTrigger (every Entered sets it, svtriobj.ids). The
+        event cell (Player1) stays the walker's."""
+        held = tuple((k, env.get(k)) for k in GETXY_STATE)
+        if all(v == self.start_cell.get(k) for k, v in held):
+            return ()
+        if env.get('getxy') == 'LastTrigger' and self.start_cell.get('getxy') == 'Player1':
+            return ()
+        cid = lambda k: k[1] if k[0] == 'GPL ' else k
+        calls = [(cid(k), a) for k, a in stack]
+        if any(C.uses_register(env[k][0], r) for k in keep if isinstance(k, tuple) and k in env for r in C.AXIS) or \
+                any(C.reads_reg_from(self.ctx, cid(key), addr, r, calls) for r in C.AXIS):
+            return held
+        return ()
+
     def cut(self, key, addr, stack, env, path, actions, why, keep=()):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
@@ -819,6 +840,7 @@ class InitBuilder:
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
+        locs += self.cell_object(key, addr, stack, env, keep)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1

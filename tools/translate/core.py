@@ -229,8 +229,11 @@ def click_range_call(c):
         tuple(unwrap(a)[:3]) == ('var', 'gname', 7) for a in c.args[:2])
 
 
-def _kills_register(ins, k):
+def _kills_register(ins, k, ctx=None):
     """Does executing `ins` unconditionally overwrite register `k` (checked only after `uses_register`)?"""
+    if k in AXIS:                         # gname[1]/[2]: GETXY writes them, unless its object never exists
+        who = unwrap(ins.args[0]) if ins.name == 'GETXY' else None
+        return who is not None and not (who[0] == 'name' and who[1] in getattr(ctx, 'no_ojff', ()))
     if k != REG_OTHER:
         return False
     if ins.name == 'CLONE' or (ins.name == 'REQUEST' and ins.args and ins.args[0] == ('num', 9)):
@@ -340,7 +343,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                 cache[ck] = (True, False)
                 local[(cid, start)] = (True, False, False)
                 return True, False, False
-            if _kills_register(ins, k):
+            if _kills_register(ins, k, ctx):
                 continue
             if n in ('EXIT_GPL', 'SHOP', 'FIGHT'):
                 continue

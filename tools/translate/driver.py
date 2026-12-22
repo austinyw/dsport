@@ -193,8 +193,10 @@ class Ctx:
         return self.script_dialogs[key]
 
     def chunk(self, num):
+        """A GPL chunk by number, or a MAS as ('MAS ', n) (core.reads_reg_from from an area script)."""
         if num not in self._chunks:
-            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, 'GPL ', num, self.ft))
+            tag, n = num if isinstance(num, tuple) else ('GPL ', num)
+            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, tag, n, self.ft))
         return self._chunks[num]
 
     def has_region(self, r):
