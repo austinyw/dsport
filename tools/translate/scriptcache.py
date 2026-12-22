@@ -141,14 +141,15 @@ def src_digest(src_dir, files):
 
 def fingerprint(ctx):
     """The folder's hash (code and game files), as driver.open_cache's files."""
-    import gff
+    import fli2mve, gff
     gpl_path = ctx.g.path
     files = [gpl_path, os.path.join(ctx._records, 'item_records.json'), os.path.join(ctx._records, 'monsters.json')]
     for name in ('OBJEX.GFF' if ctx.game == 'ds2' else 'SEGOBJEX.GFF', 'RESOURCE.GFF'):
         files.append(gff.game_file(os.path.dirname(gpl_path), name))
     if isinstance(ctx._item_types_path, str):
         files.append(ctx._item_types_path)
-    return dialogcache.fingerprint(files, ('scripts', ctx.game, ctx.scale), code=code_files())
+    flis = fli2mve.installed(paths.DS2_DATA) if ctx.game == 'ds2' else ()      # REQUEST 6: a movie or its stills
+    return dialogcache.fingerprint(files, ('scripts', ctx.game, ctx.scale, flis), code=code_files())
 
 
 def _put(cur, new):
