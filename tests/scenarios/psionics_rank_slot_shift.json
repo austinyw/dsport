@@ -1,6 +1,7 @@
 {
   "name": "psionics_rank_slot_shift",
   "about": "Power ranks and knock-out counters stay with their PC when the party's slots shift (task psionics-rank-slot-shift, darksun/DSSlots.py). Ranks live in GLOBAL DSPR<party slot>_<power> and DSDeathBand's knock-out in DSKO_N<slot>; the port's Prismatic Spray / Wall petrify with opcode 134, whose fx_set_petrified_state runs LeaveParty, so the members after the petrified one move down a slot. On the default party Player2..4 get Biofeedback (150) ranks 2, 5 and 7, and Player4 is knocked out (HP 1, DSKO_N4 = 5, bleeding 1 a round); Player2 is petrified (State:Petrification): the party has 3 members, the old Player3 and Player4 are now Player2 and Player3 and keep ranks 5 and 7, the knock-out moved to DSKO_N3 (5..10, still bleeding) and the new Player3 is still helpless, slot 4's rank and knock-out are cleared, Player1's rank 1 is untouched.",
+  "start": {"pre_globals": {"DS_AREA": 1042}},
   "timeout": 60,
   "base_fails": {"AssertionError: [1, 2, 5]": "main keeps the ranks on the slot: after the shift the old Player3 and Player4 read slots 2 and 3's ranks 2 and 5", "expect FAIL DSSlots saw the shift": "main has no DSSlots"},
   "steps": [

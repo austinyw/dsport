@@ -76,14 +76,16 @@ def _pc(obj):
     return next((i for i in range(1, GemRB.GetPartySize()+1)
                  if GemRB.EvaluateString('IsPlayerNumber(%s,%d)' % (obj,i))), 0)
 def _position(obj):     # saved now, read by the next _distance (PCs move in a fight: their spots now, not at the start)
-    GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTLOC","",%s)' % obj, 1)
+    GemRB.SetGlobal('DSTLOC', 'GLOBAL', 0)
+    GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTLOC","",%s)' % obj, 0)
     for i in range(1, GemRB.GetPartySize()+1):
-        GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTQ%d","",Player%d)' % (i, i), 1)
+        GemRB.SetGlobal('DSTQ%d' % i, 'GLOBAL', 0)
+        GemRB.ExecuteString('SaveObjectLocation("GLOBALDSTQ%d","",Player%d)' % (i, i), 0)
 def _distance():
     p = GemRB.GetGameVar('DSTLOC')
-    assert p, 'missing actor position'
-    return min(((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2
-               for q in (GemRB.GetGameVar('DSTQ%d' % i) for i in range(1,GemRB.GetPartySize()+1)))
+    qs = [GemRB.GetGameVar('DSTQ%d' % i) for i in range(1, GemRB.GetPartySize()+1)]
+    assert p and all(qs), ('missing actor/PC position', p, qs)
+    return min(((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for q in qs)
 DSHarness._pc, DSHarness._position, DSHarness._distance = _pc, _position, _distance
 def _show(tag):
     n = {v: GemRB.GetGameVar(v) for v in COUNTERS}
@@ -110,11 +112,12 @@ def py(code, label=None, time=None):
     return s
 
 
-def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0, healed='', pre='', expect_pc=0):
+def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept='', settle=0, healed='', pre='', expect_pc=0,
+         retry=7000):
     """Balanced (slider 2) then `level`: create `made` [(cre, offset)], then run `post` with G = their global ids
     in creation order; the counter is 0 at Balanced and above 0 at `level`. cue (trigger, name): the made `name` stays
     neutral until the trigger holds, then turns hostile. extra / kept: more checks at `level` / at Balanced; settle: ms
-    between the counter and the checks at `level`; healed: a trigger, false at Balanced and true at `level`."""
+    between the counter and the checks at `level`; retry: ms the check at `level` may take; healed: a trigger, false at Balanced and true at `level`."""
     if ONLY and tag not in ONLY:
         return []
     lv = {3: 'Hard', 4: 'Hideous'}[level]
@@ -148,20 +151,19 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
         if tag == 'guard':
             # the PC nearest the casting ally, by position (the block attacks NearestEnemyOf(caster)); a formation
             # selector picked the wrong PC once the guard came up from below (gate failure 2: Player4 hit, Player2
-            # expected). Saved locations are read in the next step.
-            observe = [py(f"c = [g for g in DSHarness._G if GemRB.GetPlayerName(g, 2).lower() != '{cue[1]}'][0]\n"
-                          "GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTLOC\",\"\",Myself)', c)\n"
-                          "for i in range(1, GemRB.GetPartySize()+1):\n"
-                          "    GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSTQ%d\",\"\",Player%d)' % (i, i), 1)",
-                          time=300),
-                       py("p = GemRB.GetGameVar('DSTLOC')\nassert p, 'missing caster position'\n"
-                          "d = {i: ((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for i, q in "
-                          "((i, GemRB.GetGameVar('DSTQ%d' % i)) for i in range(1, GemRB.GetPartySize()+1))}\n"
+            # expected). Saved locations are read in the next step. Not saved by the caster: the save waited behind its
+            # casts, and the reader took the spot an earlier phase had left in DSTLOC.
+            caster = '"ds%d"' % int(made[0][0][3:])
+            observe = [py(f"DSHarness._position('{caster}')", time=300),
+                       dict(py("p = GemRB.GetGameVar('DSTLOC')\n"
+                          "qs = {i: GemRB.GetGameVar('DSTQ%d' % i) for i in range(1, GemRB.GetPartySize()+1)}\n"
+                          "assert p and all(qs.values()), ('missing caster/PC position', p, qs)\n"
+                          "d = {i: ((p & 65535)-(q & 65535))**2 + ((p >> 16)-(q >> 16))**2 for i, q in qs.items()}\n"
                           # near-ties: the PCs stand within a few px of each other (run 2026-12-20: 88, 94, 100,
                           # 124 px) and the engine measures between circle edges, so every PC within 16 px (one
                           # PC radius) of the nearest counts as next to the caster
                           "print('DSHARNESS caster distances', d)\nm = min(d.values())**0.5\n"
-                          "DSHarness._expected = [i for i in d if d[i]**0.5 <= m + 16]")]
+                          "DSHarness._expected = [i for i in d if d[i]**0.5 <= m + 16]"), retry=5000)]
         elif expect_pc:
             observe = [py(f"DSHarness._expected = {expect_pc}")]
         elif expected:
@@ -182,7 +184,7 @@ def pair(tag, level, made, post, counter, wait, label, extra='', cue=None, kept=
             *([{'wait': settle}] if settle else []),
             *observe,
             dict(py(f"n = DSHarness._show('{lv.lower()} {tag}')\nassert n['{counter}'] > 0, ('{counter} is 0', n){extra}", label),
-                 retry=7000 if not healed and tag != 'wasted' else 0),
+                 retry=retry if not healed and tag != 'wasted' else 0),
             *([{'expect': healed}] if healed else [])]
 
 
@@ -193,10 +195,18 @@ def scenario(game):
     holder = 'D1C00160' if ds2 else 'D1C00017'   # memorises Hold Monster DSSP064 (DS2) / Hold Person DSSP087 (DS1)
     gspell = 'DSSP064'      # guard: casting speed 5, cast at the nearest PC (DS1's has a short range)
     cure = 'DSSP195' if ds2 else 'DSSP113'  # casting Hold could disable the attacker before its attack
-    bow, arrows = 'DI00700', 'DI00701'   # DS2 only (see the archer pair)
+    bow, arrows = ('DI00700', 'DI00701') if ds2 else ('DI01017', 'DI01070')
     heal = 'DI31930' if ds2 else 'DI31021'      # DS2's Heal potion, DS1's Pear (Cure Serious Wounds)
     steps = [{'wait': 1000}, py(HELPERS[len('import GemRB, DSHarness\n'):], 'helpers; every other creature removed',
                                 1500)]
+    if not ds2:
+        # The party's spots after the start travel vary: Player3 and Player4 stood at (-32,30) and (0,-18) from
+        # Player1 in 2 of 4 runs of 2026-12-21, so Player4 was second nearest in the spread phase, not Player1. _phase
+        # puts the PCs on these spots.
+        steps.append(py("p = GemRB.GetGameVar('DSTP1')\n"
+                        "for pc, (x, y) in ((2, (-32, -18)), (3, (32, -18)), (4, (-32, 6))):\n"
+                        "    GemRB.SetGlobal('DSTP%d' % pc, 'GLOBAL', (((p >> 16) + y) << 16) | ((p & 65535) + x))",
+                        "every phase starts from the same formation"))
     # arrows in the first quiver row, the bow in the first weapon row (rows: GemRB.GetSlots; CreateItem equips),
     # then EquipRanged (queued first, before _new's ChangeEnemyAlly)
     archer = (f"W, Q = GemRB.GetSlots(G[0], 256, 0), GemRB.GetSlots(G[0], 512, 0)\n"
@@ -225,11 +235,18 @@ def scenario(game):
                        f"assert DSHarness._held(G[0], '{heal}')", settle=500,
                   # GetPlayerStat hides a creature's HP ("?"): a trigger reads it
                   healed=f'HPGT("{mname}",{LOW_HP})')
-    if ds2:     # the DS1 phase is difficulty-tactic-11-ds1-archer's
-        # above Player1 (40 px from it, 51 from Player2), where the lane is open: DS2's party stands tight (Player2
-        # 32 px right, Player3 48 left, Player4 36 below), so from the right or below it fled from one PC into another
-        steps += pair('archer', 3, [(melee, '0.-40')], archer + '\nGemRB.SetGlobal("DSTLOC","GLOBAL",0)', 'DSTARC', 6000,
-                      'Hard: the archer steps back from the enemy next to it (tactic 11)')
+    # DS2: above Player1 (40 px from it, 51 from Player2), where the lane is open: DS2's party stands tight (Player2
+    # 32 px right, Player3 48 left, Player4 36 below), so from the right or below it fled from one PC into another.
+    # DS1: left of the party, the most open side (28 px from Player2). RunAwayFrom takes random turns once its way is
+    # blocked (PathFinder.cpp Map::RunAway) and about 1 retreat in 4 went nowhere (7 traced), so the check waits for up
+    # to three more: the tactic starts again every 8 s while an enemy is close.
+    # The arrows must be nocked at both levels (DS1), or a 0 at Balanced could just mean no ranged weapon.
+    nocked = '' if ds2 else ("\na = GemRB.GetEquippedAmmunition(DSHarness._G[0])\n"
+                             "assert a >= 0, ('the bow has no arrows equipped', a)")
+    steps += pair('archer', 3, [(melee, '0.-40' if ds2 else '-60.-20')],
+                  archer + '\nGemRB.SetGlobal("DSTLOC","GLOBAL",0)', 'DSTARC', 6000,
+                  'Hard: the archer steps back from the enemy next to it (tactic 11)', nocked, kept=nocked,
+                  retry=7000 if ds2 else 26000)
     # no casters in the party (IE_CLASS 232 = fighter; DS2's Player1 is class 53, a caster multiclass): Hideous tactic 5
     # would pick them first
     fighters = "for pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 232, 2)"
@@ -301,8 +318,9 @@ ABOUT = {
             "stationary allies above Player3, a statue below right (Player3 nearest, Player1 second, which it hits); the PCs made fighters (IE_CLASS) so Hideous tactic 5 "
             "(casters first) does not pick them. 12 DSTGRD: D1C00017 casts Hold Monster at the nearest PC; a statue "
             "140 px off turns hostile once the cast stance shows (AnimState) and guards it. 13 DSTWST: D1C00017 memorises Hold Person (DSSP087) and every PC is held. 12 and 13 run "
-            "last: their Hold leaves PCs held. Tactic 11 (archers) has no DS1 phase here (accepted by "
-            "the user, 2026-12-17): difficulty-tactic-11-ds1-archer adds it."),
+            "last: their Hold leaves PCs held. 11 DSTARC (task difficulty-tactic-11-ds1-archer): a statue 28 px left "
+            "of Player2 given a Bow (DI01017) and Arrows (DI01070) and EquipRanged has its arrows equipped at both levels; "
+            "at Hard it steps back until it stands over 50 px from every PC."),
     'ds2': ("DS2's DSCOMBAT has the same tactics (task difficulty-smarter-enemies-more-build): the steps of "
             "difficulty_tactics_more in DS2's start area with DS2 creatures (melee D1C00136; 9: the Heal potion DI31930; Hold Monster caster D1C00160), plus "
             "11 DSTARC: the melee creature given a bow (DI00700) and arrows (DI00701) and EquipRanged."),
