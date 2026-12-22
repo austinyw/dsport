@@ -621,11 +621,67 @@ def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
 
-# AWARD(32766, n) pays n to EACH party member (DS2 DSUN.EXE handler, file 0xd3a9: a GETPARTY loop around the
-# single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
-# AddXP2DA pays the whole xplist.2da value to every living member. The constants DS2's GPL awards the party:
-DS2_PARTY_AWARDS = (5, 100, 250, 400, 500, 1000, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000,
-                    25000, 30000, 32000, 70000, 100000, 170000, 200000)
+# AWARD(32766, n) pays n to EACH party member (handler: DS1 DSUN.EXE file 0xa8bc, DS2 0xd3a9: a GETPARTY loop around
+# the single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
+# AddXP2DA pays the whole xplist.2da value to every living member. The amounts each game's GPL awards the party, as
+# constants or through its award variable (DS1 gnum[16], DS2 gnum[3]); award_blocks pays any other amount as a sum.
+PARTY_AWARDS = {
+    'ds1': (1, 5, 10, 25, 50, 100, 200, 250, 350, 500, 750, 1000, 1500, 2000, 3000, 3500, 4000, 5000, 6000, 8000,
+            12000, 20000),
+    'ds2': (1, 5, 50, 100, 250, 400, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 11000, 12000, 13000,
+            14000, 15000, 20000, 25000, 30000, 32000, 70000, 100000, 170000, 200000)}
+XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the PC marked with XP_MARK
+XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
+
+
+def _award(ins, env, chunk):
+    """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
+    only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
+    gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
+    the one gname[5] names; our gname[6] is the object itself, which earns nothing."""
+    party = C.static(ins.args[0], env, chunk) == 32766
+    who = ins.args[0]
+    if tuple(who[:3]) == ('var', 'gname', 6):
+        who = ('var', 'gname', 5)
+    who = None if party else C.obj_ref(who, env, chunk)
+    if not party and not who:
+        return [], 'xp award to an unknown object'
+    v = C.static(ins.args[1], env, chunk)
+    if isinstance(v, int):
+        if not party:
+            return [f'AddXPObject({who},{v})'], None
+        if v not in PARTY_AWARDS[C.GAME]:
+            return [], f'xp award {v} has no xplist.2da row (PARTY_AWARDS)'
+        return [f'AddXP2DA("XP{v}")'], None
+    x = _unwrap(ins.args[1])
+    name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+    if not name:
+        return [], 'xp award not static'
+    if party:
+        return [f'AddGlobals("{XP_PARTY}","{name}")'], None
+    return [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
+
+
+def award_blocks():
+    """Global-script blocks paying XP_PARTY to every living member and XP_ONE to the marked PC: the largest amount
+    of PARTY_AWARDS that fits, one per AI update, until nothing is left. No Continue(), so an update pays only
+    once (its actions run after all its triggers): these must be the script's last blocks."""
+    out = ['// AWARD of a variable amount, undivided (actions.award_blocks)\n']
+
+    def block(var, n, trigger, acts):
+        body = ''.join(f'    {a}\n' for a in acts + [f'IncrementGlobal("{var}","GLOBAL",-{n})'])
+        out.append(f'IF\n  GlobalGT("{var}","GLOBAL",{n - 1})\n{trigger}THEN\n  RESPONSE #100\n{body}END\n')
+
+    amounts = sorted(PARTY_AWARDS[C.GAME], reverse=True)
+    for n in amounts:
+        block(XP_PARTY, n, '', [f'AddXP2DA("XP{n}")'])
+    for n in amounts:
+        for k in range(1, 7):
+            block(XP_ONE, n, f'  CheckStat(Player{k},1,{XP_MARK})\n', [f'AddXPObject(Player{k},{n})'])
+    for k in range(1, 7):                            # paid: take the mark off, or the next award pays this PC too
+        out.append(f'IF\n  Global("{XP_ONE}","GLOBAL",0)\n  CheckStat(Player{k},1,{XP_MARK})\n'
+                   f'THEN\n  RESPONSE #100\n    ChangeStat(Player{k},{XP_MARK},0,FALSE)\nEND\n')
+    return '\n'.join(out)
 
 
 def award_counters(ctx, chunk):
@@ -649,9 +705,9 @@ def award_counters(ctx, chunk):
     return cache[chunk]
 
 
-def write_xplist(ovr):
-    """xplist.2da with a row XP<n> per DS2_PARTY_AWARDS value, read by AddXP2DA (column "0")."""
-    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in DS2_PARTY_AWARDS]
+def write_xplist(ovr, game):
+    """xplist.2da with a row XP<n> per PARTY_AWARDS value, read by AddXP2DA (column "0")."""
+    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in PARTY_AWARDS[game]]
     with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
 
@@ -1180,18 +1236,7 @@ def map_action(ins, env, chunk, ctx):
         acts = _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
-        v = C.static(ins.args[1], env, chunk)
-        if C.GAME == 'ds2' and isinstance(v, int) and C.static(ins.args[0], env, chunk) == 32766:
-            if v not in DS2_PARTY_AWARDS:
-                return [], f'xp award {v} has no xplist.2da row (DS2_PARTY_AWARDS)'
-            return [f'AddXP2DA("XP{v}")'], None
-        if isinstance(v, int):
-            return [f'AddexperienceParty({v})'], None
-        x = _unwrap(ins.args[1])
-        name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
-        if name:
-            return [f'AddExperiencePartyGlobal("{name}","GLOBAL")'], None
-        return [], 'xp award not static'
+        return _award(ins, env, chunk)
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)
         if who:

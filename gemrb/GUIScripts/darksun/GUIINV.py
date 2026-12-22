@@ -377,6 +377,8 @@ def _ReadItemWindow (item, pc):
 # Tynan's heart, ...) has an itemdial.2da row whose DIALOG is the area variable IU<oid> (bafbuild.write_item_uses),
 # so its info window shows [Use]. Using it sets that variable in the user's area; the area script runs the handler
 # if one is registered there, else clears it. The inventory closes so the handler's text shows.
+# It is set directly, not by a SetGlobal action of the user: ExecuteString queues that behind the user's current
+# action, and an Attack does not end by itself, so a use in melee was lost (task ds2-item-use-lost-in-fight).
 _dialog_item_window = InventoryCommon.DialogItemWindow
 
 
@@ -385,7 +387,7 @@ def _DialogItemWindow (slot_item, pc):
 	if not var.upper ().startswith ("IU"):
 		_dialog_item_window (slot_item, pc)
 		return
-	GemRB.ExecuteString ('SetGlobal("' + var + '","MYAREA",1)', pc)
+	GemRB.SetGlobal (var, GemRB.GetCurrentArea (), 1)
 	win = GemRB.GetView ("WIN_INV")
 	if win:
 		win.Close ()
