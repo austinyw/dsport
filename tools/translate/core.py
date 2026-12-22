@@ -3961,7 +3961,7 @@ def print_text(e, env, chunk):
     return '...'
 
 
-PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (dlginst.ids 248)
 
 
 def print_number(e, env, chunk):

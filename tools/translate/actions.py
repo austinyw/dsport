@@ -942,7 +942,7 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
 # `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
 # GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
 # the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
-# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# looked up again among the living for a non-instant action (CheckDeadException; the port's dlginst.ids makes
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.

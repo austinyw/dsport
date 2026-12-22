@@ -62,7 +62,7 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
              'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
-# GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
+# GemRB runs a Continue() block's instant actions (gemrb/override/scrinst.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
 _INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
 _INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
@@ -2035,7 +2035,7 @@ _VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
 
 def queue_holds(blocks, guard):
     """For each (cond, acts, side) block: True when it is a Continue() block that sets, with an instant action
-    (instant.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
+    (scrinst.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
     GemRB runs an instant action at once when the queue is empty (`Scriptable::AddAction`), so such a block run
     first in a pass changed the variable before the later blocks were tested: D1RG1E's init side block set
     GN095 = 26 and its spawn blocks (`Global("GN095","GLOBAL",255)`) never matched (task
@@ -2784,7 +2784,7 @@ CALL_PC = 'PW@CALL'                            # placeholder PC of a call's unit
 
 def call_claim(var, local, header, resume_guard):
     """A script dialog sets the GLOBAL call var (its Myself is Player1): the first idle host claims the call
-    by moving it to its LOCALS var `local`. SetGlobal is instant (instant.ids), so the other copies of a
+    by moving it to its LOCALS var `local`. SetGlobal is instant (scrinst.ids), so the other copies of a
     multiply placed host (they share the CRE script) see 0 in the same pass; without the claim each would run
     an iteration per pass, and IncrementGlobal is queued, so they would all read the same counter. `local` may
     be another call's var whose units are the same code (dialog_calls shares them): the claim waits until

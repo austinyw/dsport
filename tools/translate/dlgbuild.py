@@ -52,7 +52,7 @@ def arithmetic_writes(actions):
 def stale_writes(actions):
     """Variables a transition's `actions` write that the next state's triggers still see with their old value.
     GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
-    of SetGlobals only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (instant.ids) before
+    of SetGlobals (and copies) only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (dlginst.ids) before
     the next state's triggers are evaluated: nothing is stale."""
     if not actions or immediate(actions):
         return frozenset()
@@ -188,6 +188,8 @@ class DialogBuilder:
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
+        self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
+        self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
@@ -710,7 +712,7 @@ class DialogBuilder:
             tv = ins.args[0] if ins.args else None
             if ins.name == 'SET' and tv[0] == 'var' and tv[1] == 'gflag' and (name := C.var_name(tv[1], tv[2], chunk)) \
                     and C.static(ins.args[1], env, chunk) == 1:
-                # `gflag[n] = 1`: IncrementGlobal, not SetGlobal: the port's instant.ids makes SetGlobal
+                # `gflag[n] = 1`: IncrementGlobal, not SetGlobal: the port's dlginst.ids makes SetGlobal
                 # instant, and a corpse runs an instant override; a non-instant one is looked up again among the
                 # living (CheckDeadException). The flag ends at the number of standing copies, which a flag read
                 # (`gflag[n]`, `== 0`: Global(..,0)) takes as set. GF429's reads are all such (GPL 114)
@@ -1154,7 +1156,8 @@ class DialogBuilder:
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
-            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times)
+            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times) if self.var_copies else None
+            self.vars_copied |= acts is not None
             if acts is None:
                 acts = C.search_flag_set(tgt, val, env, chunk)
             if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
@@ -1697,7 +1700,7 @@ class DialogBuilder:
                 if not isinstance(dst, int):
                     continue
                 targets = arithmetic_writes(t['actions'])
-                if not targets:
+                if not targets or immediate(t['actions']):      # immediate: they run before the menu is tested
                     continue
                 if dst not in reads:
                     reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(

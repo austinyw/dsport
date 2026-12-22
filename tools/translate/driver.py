@@ -804,10 +804,13 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     build()'s result; raises TooBig when even the last try is too big. Too big: less path sensitivity, then
     without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True), then without forking on
     text-free IFs, then without forking on SEARCH / RAND assignments (several independent flags fork 2^n
-    variants). Only when no try fits, all again without SHOW_PIC portrait actions (they keep paths apart): a
-    try without them after each too-big one never fitted either and cost four DS1 dialogs 7 s each time
-    (big-dialog-double-tries). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
-    and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
+    variants). Each of these steps is tried once more without variable copies (core.copy_set) before the next, less
+    exact one: a copy is worth one assumed test, not the lines the next step loses (the Teaquetzl villagers,
+    G1870250: 1357 states became 173, whole sentences and RAND variety gone). Only when no try fits, all
+    again without SHOW_PIC portrait actions (they keep paths apart): a try without them after each too-big one
+    never fitted either and cost four DS1 dialogs 7 s each time (big-dialog-double-tries). Dev: env
+    DS_DLG_TIME="NAME ..." prints those dialogs' build seconds and, per try, its flags, outcome (ok, TooBig,
+    CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
@@ -821,20 +824,20 @@ DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-             (0, True, True, True), (0, True, False, True))
+    steps = (((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True)),
+             ((WIDEN, False, True, False), (1, False, True, False), (0, False, True, False)),
+             ((0, True, True, True),), ((0, True, False, True),))
+    tries = [(*t, copies) for step in steps for copies in (True, False) for t in step]
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did not affect
+        moot = None              # (collapse, forks, rand_cmp, copies, pics) of a too-big try the widen limit did not affect
+        copied = set()           # (collapse, forks, rand_cmp, pics) of the too-big tries that copied a variable
         queue = [(*t, True) for t in tries]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp, pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp, pics):
-                    continue     # a lower widen limit would rebuild it identically and fail again
+                widen, collapse, forks, rand_cmp, copies, pics = queue.pop(0)
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
-                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -848,14 +851,21 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = type(ex).__name__
                     if isinstance(ex, TooDeep):
                         raise
+                    if b.widen_moot:
+                        moot = (collapse, forks, rand_cmp, copies, pics)
+                    if b.vars_copied:
+                        copied.add((collapse, forks, rand_cmp, pics))
+                    # a lower widen limit, or no copies where there were none, would fail again identically
+                    while queue and (queue[0][1:] == moot or not queue[0][4]
+                                     and (*queue[0][1:4], queue[0][5]) not in copied):
+                        queue.pop(0)
                     if not queue:
                         if not (pics and b.pics):
                             raise
                         queue = [(*t, False) for t in tries]
-                    moot = (collapse, forks, rand_cmp, pics) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {copies=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
