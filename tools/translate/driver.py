@@ -800,11 +800,12 @@ def _seed_facing(seed):
 
 def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     """Build one dialog, less exactly each time it is too big; the last DialogBuilder goes to holder. Returns
-    build()'s result; raises TooBig when even the last try is too big. Too big: first the same try without
-    SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
-    path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
-    then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
+    build()'s result; raises TooBig when even the last try is too big. Too big: less path sensitivity, then
+    without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True), then without forking on
+    text-free IFs, then without forking on SEARCH / RAND assignments (several independent flags fork 2^n
+    variants). Only when no try fits, all again without SHOW_PIC portrait actions (they keep paths apart): a
+    try without them after each too-big one never fitted either and cost four DS1 dialogs 7 s each time
+    (big-dialog-double-tries). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
     and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
@@ -823,12 +824,12 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-        queue = [(t, True) for t in tries]
+        moot = None              # (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did not affect
+        queue = [(*t, True) for t in tries]
         try:
             while queue:
-                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp):
+                widen, collapse, forks, rand_cmp, pics = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp, pics):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
@@ -844,11 +845,13 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     raise
                 except TooBig as ex:
                     outcome = type(ex).__name__
-                    if pics and b.pics and not isinstance(ex, TooDeep):
-                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
-                    if not forks or isinstance(ex, TooDeep):
+                    if isinstance(ex, TooDeep):
                         raise
-                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                    if not queue:
+                        if not (pics and b.pics):
+                            raise
+                        queue = [(*t, False) for t in tries]
+                    moot = (collapse, forks, rand_cmp, pics) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
