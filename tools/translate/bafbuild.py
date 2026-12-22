@@ -848,6 +848,9 @@ class InitBuilder:
         if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
                for s, a in zip(stay, actions)) < PREFIX_MIN:
             return actions
+        kept = [a for s, a in zip(stay, actions) if s]
+        if idle_copies(kept) is not kept:                 # copies into locals alone: `finish` must see them
+            return actions
         pid = f'{self.PREFIX}{len(self.prefixes)}'
         out = [a for s, a in zip(stay, actions) if not s]
         self.prefixes.append((pid, len(self.paths), path, [a for s, a in zip(stay, actions) if s], out, list(actions)))
