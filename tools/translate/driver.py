@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, gff, gpl, gplir, items
+import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, stores
@@ -933,6 +933,8 @@ def open_cache(ctx):
         # The areas and door map vary by partial. Validate individual queries on replay.
         # Actor placements also vary. _can_commit rechecks every toggle_actor result.
         values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
+    if ctx.game == 'ds2':                                 # REQUEST 6: a movie, or stills when the FLI is missing
+        values += (('flis', fli2mve.installed(paths.DS2_DATA)),)
     try:
         fp = dialogcache.fingerprint(files, values)
     except TypeError as e:                                 # an input of a new type: build without the cache
