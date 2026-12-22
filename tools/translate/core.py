@@ -2416,6 +2416,8 @@ def field_obj(base, env):
     if k == 7 and env.get('_usewith_item') is not None:    # USEWITH: gname[7] is the item used (bafbuild)
         return ('id', env['_usewith_item'], False)
     own = env.get('_owner')
+    if k == 6 and env.get('_reg6'):
+        return ('ref', env['_reg6'])                      # an attack handler's attacker (learn_attacker)
     if k in (6, 7) and own:
         return ('id',) + own
     if k == 7 and env.get('_click_gname7') and env.get('_click_owner') is not None:
@@ -2536,6 +2538,75 @@ def status_formula(obj, op, c, talking=False):
     return f if yes else ('not', f)
 
 
+ATTACKED_BY_PC = 'AttackedBy([PC],0)'
+ATTACKER = 'LastAttackerOf(Myself)'      # GemRB records no attack by a PC there: right only for the other attackers
+
+
+def actor_test(e):
+    """The operator ('==' / '!=') when `e` compares the actor with the active party member: `gname[6]` against
+    `gname[5]`, as the registers or their ids; else None."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('==', '!='):
+        return None
+    return e[1][1] if {_register_id(e[1][0]), _register_id(e[1][2])} == {5, 6} else None
+
+
+def _register_id(x):
+    """k when `x` is gname[k] or the id of the object in it, else None."""
+    x = unwrap(x)
+    if x[0] == 'field' and x[1][0] == 'special' and fpath(x) == F_ID:
+        return x[1][1] - 0x20
+    return x[2] if x[0] == 'var' and x[1] == 'gname' else None
+
+
+def reads_actor_test(x):
+    """Does instruction or expression `x` hold an actor_test (MENU replies' texts and conditions count)? So does
+    a case of COMPARE(gname[6]'s id) against the active member's (DS2 GPL 142@0x013a), the other way round too."""
+    if hasattr(x, 'args'):
+        if x.name == 'IFCOMPARE' and _register_id(x.args[0]) in (5, 6):
+            return True
+        return any(reads_actor_test(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            reads_actor_test(t) or reads_actor_test(c) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if len(x) == 2 and x[0] == 'bin' and actor_test(x):
+        return True
+    return any(reads_actor_test(y) for y in x)
+
+
+def actor_formula(op, env, text):
+    """Is the actor the active party member? DSUN.EXE sets gname[6] per event (yuan-ti dsun-exe-reference,
+    "Trigger lists" and CREATE_INLOS_TRIGGER; env['_actor'], task gap-cond-object-identity):
+    'owner'    sight and no-orders scripts: the creature that runs them, never the active member;
+    'pc'       talk, look, use, pick up, move: the party member who did it;
+    'attacker' attack triggers: who attacked. AttackedBy holds only in the tick the handler starts, so a resumed
+               unit ('attacked') knows it only when the path tested it before (learn_attacker, `_reg6`)."""
+    who, ref = env.get('_actor'), env.get('_reg6')
+    if who in ('owner', 'pc'):
+        f = ('const', who == 'pc')
+    elif who and ref:
+        f = ('const', ref == 'Player1')
+    elif who == 'attacker':
+        f = ('lit', ATTACKED_BY_PC)
+    else:
+        raise Untranslatable(f'object identity {text}')
+    return simplify(('not', f) if op == '!=' else f)
+
+
+def learn_attacker(e, env, truth):
+    """On the branch of an attack handler where condition `e` is `truth`: gname[6] is the party (Player1 stands in)
+    or LastAttackerOf (which GemRB sets for an attacker that is no PC)."""
+    if env.get('_actor') not in ('attacker', 'attacked') or env.get('_reg6'):
+        return
+    e = unwrap(e)
+    op = actor_test(e)
+    if op:
+        set_register(env, 6, 'Player1' if (op == '==') == truth else ATTACKER)
+    elif e[0] == 'bin' and len(e[1]) > 1 and all(o == ('&&' if truth else '||') for o in e[1][1::2]):
+        for x in e[1][::2]:
+            learn_attacker(x, env, truth)
+
+
 def field_formula(l, op, r, env, chunk):
     """A comparison on an object field -> formula, else None (not a field comparison) or Untranslatable."""
     if l[0] != 'field' and r[0] == 'field':
@@ -2543,6 +2614,8 @@ def field_formula(l, op, r, env, chunk):
     if l[0] != 'field':
         return None
     text = gpl_text(('bin', [l, op, r]))
+    if actor_test(('bin', [l, op, r])):
+        return actor_formula(op, env, text)
     o, path = field_obj(l[1], env), fpath(l)
     slot = party_slot_ref(l[1], env)
     if slot:
@@ -2636,10 +2709,8 @@ def field_formula(l, op, r, env, chunk):
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
-        elif r[0] == 'field' and fpath(r) == F_ID and r[1] == ('special', 0x25) and o[0] == 'id' and not o[2]:
-            # a non-creature owner (an item a PICKUP handler started a dialog for) is never the active party
-            # member (GPL 114@0x004a, gap-cond-register-leftovers)
-            f = ('const', False)
+        elif r[0] == 'num' and 0 < r[1] < 0x8000:
+            f = ('const', False)                      # ids are negative (name(-N)): GPL 3@0x03e5 `.72 != 2` always holds
         else:
             raise Untranslatable(f'object identity {text}')
         return simplify(('not', f) if neg else f)
@@ -3080,6 +3151,8 @@ def formula(e, env, chunk):
             abr = _ability_roll_cmp(l, op, r, env, chunk)
             if abr is not None:
                 return abr
+            if actor_test(('bin', items)):                # gname[6] != gname[5], the registers themselves
+                return actor_formula(op, env, gpl_text(('bin', items)))
             fld = field_formula(used_item_field7(l, env) or unwrap(l), op, unwrap(r), env, chunk)
             if fld is not None:
                 return fld
