@@ -1262,6 +1262,10 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'WHILE' and self.rename_loop(ch, nxt):
+                    self.note(key, ins, 'loop that renames each copy it finds (names are fixed here, so it would '
+                              'never end); left out', actions)
+                    addr = tgt; continue
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
@@ -1519,6 +1523,18 @@ class InitBuilder:
     #                                          ELSE done = 1
     # -> flag = v if Exists([PC][rect]) for one of the boxes (the same member must satisfy one conjunction,
     #    so each conjunction is one rectangle).
+    @staticmethod
+    def rename_loop(ch, addr):
+        """The WHILE body at addr only renames objects (GPL 96@0x0dcb: `WHILE RANGE(party, name(-5152)) < 15`
+        { other.id = name(-5154) }): in DS each pass takes one copy out of the condition."""
+        k, seen = ch.index(addr), False
+        while k is not None and k < len(ch.ins) and ch.ins[k].name != 'WEND':
+            ins = ch.ins[k]
+            if ins.name not in ('SET', 'SETRECORD') or ins.args[0][0] != 'field' or C.fpath(ins.args[0]) != C.F_ID:
+                return False
+            k, seen = k + 1, True
+        return seen
+
     def party_scan(self, key, addr, end, cid):
         """WHILE at addr (loop exit at end) -> ((flag var, value, DNF of bounds), iterator var, (done var, value))
         or None if the loop is not exactly that idiom."""
