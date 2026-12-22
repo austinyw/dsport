@@ -2,12 +2,13 @@
 
 Extend this table as hand-porting reveals the right IE equivalent; keep each mapping small and readable.
 """
-import os, re, sys
+import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
 import areaproj
 import gplir
+import paths
 import rules
 import spells
 
@@ -997,6 +998,11 @@ def _damage_actions(ins, env, chunk, ctx):
     return [act(who)], None
 
 
+@functools.lru_cache(None)
+def _installed_flis():
+    return fli2mve.installed(paths.DS2_DATA)
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
@@ -1333,6 +1339,8 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
+                if cid not in _installed_flis():                 # DSUN.EXE: its captioned stills instead
+                    return [f'TextScreen("{fli2mve.stills_name(cid)}")'], None
                 # GemRB restarts the music after a movie under an empty playlist name and stays silent
                 # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
                 # (DS2 areas have day = night; task music-silent-after-movies)

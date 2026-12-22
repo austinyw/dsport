@@ -41,6 +41,20 @@ def sound_name(n: int) -> str:
     return f'D2FLS{n}'
 
 
+def stills_name(n: int) -> str:
+    """The captioned stills shown in place of n.FLI when the player's DS2 lacks it (cinematics.DS2_STORY)."""
+    return f'D2STL{n}'
+
+
+def fli_file(ds2_dir: str, n: int):
+    return gamedirs.find(ds2_dir, f'{n}.FLI') or gamedirs.cd_file(ds2_dir, f'{n}.FLI')
+
+
+def installed(ds2_dir: str) -> tuple:
+    """The cinematics whose FLI this DS2 has: the build writes a movie for these only."""
+    return tuple(n for n in MOVIES if fli_file(ds2_dir, n))
+
+
 def _seg(kind: int, payload: bytes = b'', version: int = 0) -> bytes:
     return struct.pack('<HBB', len(payload), kind, version) + payload
 
@@ -185,10 +199,10 @@ def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
     os.makedirs(movies_dir, exist_ok=True)
     rows, done = [], []
     for n in MOVIES:
-        fli = gamedirs.find(ds2_dir, f'{n}.FLI') or gamedirs.cd_file(ds2_dir, f'{n}.FLI')
+        fli = fli_file(ds2_dir, n)
         ogg = gamedirs.cd_file(ds2_dir, f'MUSIC/Track{n + 36:02d}.ogg')
         if not fli:
-            print(f'  fli2mve: no {n}.FLI in {ds2_dir}, skipped')
+            print(f'  fli2mve: no {n}.FLI in {ds2_dir}, its stills {stills_name(n)} stand in')
             continue
         info = encode(fli, os.path.join(movies_dir, movie_name(n) + '.mve'), FRAME_MS,
                       DELAY_MS.get(n, DEFAULT_DELAY_MS))
