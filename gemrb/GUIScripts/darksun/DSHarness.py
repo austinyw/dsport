@@ -395,6 +395,11 @@ def WantsIntro():
 	return S.get("phase") == "menu" and bool(S["sc"].get("start", {}).get("pre_globals", {}).get("DSSHOWINTRO"))
 
 
+def LacksMovie(name):
+	"""Start.py: does the scenario play a game built from a DS2 without this FLI (start.no_movies: [name, ..])?"""
+	return name in S.get("sc", {}).get("start", {}).get("no_movies", [])
+
+
 def MovieStarts(name):
 	"""TextScreen.PlayMovie: a movie blocks the game, our timer too, so the scenario's "movies": {name: [{"shot": ..},
 	{"key": ..}]} go to the driver beforehand; each waits its "delay" ms after the one before (harness.py runs such a scenario with window input)."""
