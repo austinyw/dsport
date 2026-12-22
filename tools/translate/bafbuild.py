@@ -348,6 +348,9 @@ class InitBuilder:
                 self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
                 stop, self.tail = -1, True
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
+            for k, v in self.seed.items():
+                if isinstance(k, str) and k.startswith('_srch'):     # dlgbuild.search_seed
+                    self.seed[k] = (('call', C.chunk_search(self.chunk(('GPL ', v[0])), v[1])), v[2])
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)

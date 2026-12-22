@@ -2892,10 +2892,11 @@ def forget_copies(env, key):
 SEARCHED = 2                    # the global of a flag that still means "what its SEARCH says" (search_flag_set)
 
 
-def search_flag_set(tgt, val, env, chunk):
+def search_flag_set(tgt, val, env, chunk, ins):
     """Dialogs too big to fork on `flag = SEARCH(..)` (15 fruits: 2^15 paths, DS1 GPL 213@0x0216): the flag's
     global gets SEARCHED and every test of the flag runs the search itself (search_flag_formula); a later `flag = 0`
-    or 1 is stored as usual. Only a chunk's locals (no other script reads the global). -> actions, or None."""
+    or 1 is stored as usual. Only a chunk's locals (no other script reads the global). `ins`: the chunk's
+    instructions; a flag they never set to anything but 0 or a search needs no test for 1. -> actions, or None."""
     e = unwrap(val)
     if tgt[0] != 'var' or tgt[1] != 'lflag' or e[0] != 'call' or e[1].name != 'SEARCH' \
             or not _stable_arg(e[1].args[0]):
@@ -2905,8 +2906,17 @@ def search_flag_set(tgt, val, env, chunk):
     except Untranslatable:
         return None
     key = var_key(tgt, chunk)
-    env[key], env[f'_srch{key}'] = OPAQUE, e
+    ones = any(i.args and unwrap(i.args[0])[:3] == tgt[:3] and i.name.endswith(('SET', 'INC', 'DEC', '='))
+               and not (i.name == 'SET' and (unwrap(i.args[1]) == ('num', 0) or unwrap(i.args[1])[0] == 'call'
+                                             and unwrap(i.args[1])[1].name == 'SEARCH')) for i in ins)
+    env[key], env[f'_srch{key}'] = OPAQUE, (e, ones)
     return [f'SetGlobal("{var_name(tgt[1], tgt[2], chunk)}","GLOBAL",{SEARCHED})']
+
+
+def chunk_search(ch, addr):
+    """The SEARCH call at `addr` that an instruction of `ch` assigns (its key in search_flag_set)."""
+    return next(e[1] for i in ch.ins if i.name == 'SET' and (e := unwrap(i.args[1]))[0] == 'call'
+                and e[1].name == 'SEARCH' and e[1].addr == addr)
 
 
 def search_flag_formula(e, env, chunk):
@@ -2925,9 +2935,12 @@ def search_flag_formula(e, env, chunk):
     call = env.get(f'_srch{key}')
     if call is None or env.get(key, OPAQUE) is not OPAQUE:
         return None
-    on = search_formula(call[1], env, chunk)
+    (_, search), ones = call
+    on = search_formula(search, env, chunk)
     if key not in env:
-        on = ('or', [_cmp(v, '==', 1, chunk), ('and', [_cmp(v, '==', SEARCHED, chunk), on])])
+        on = ('and', [_cmp(v, '==', SEARCHED, chunk), on])
+        if ones:
+            on = ('or', [_cmp(v, '==', 1, chunk), on])
     at0, at1 = _CMP[op](0, c), _CMP[op](1, c)
     return ('const', at0) if at0 == at1 else simplify(on if at1 else ('not', on))
 

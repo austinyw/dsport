@@ -212,7 +212,13 @@ class DialogBuilder:
     def live_registers(self, chunk, addr, stack, env):
         """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
         before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
-        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled)."""
+        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled).
+        Nor the searches of flags (core.search_flag_set) whose chunk's call has returned: locals are per call, and
+        Algernon's four menus (G2110001) multiplied each other's."""
+        dead = [x for x in env if isinstance(x, str) and x.startswith('_srch')
+                and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
+        if dead:
+            env = {x: v for x, v in env.items() if x not in dead}
         k = C.REG_OTHER
         if f'_reg{k}' not in env:
             return env
@@ -574,14 +580,24 @@ class DialogBuilder:
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+                and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
+        seed.update(self.search_seed(env, reads))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
             env[v] = C.OPAQUE
+
+    @staticmethod
+    def search_seed(env, reads):
+        """The flags a called script reads that stand for a search (core.search_flag_set) -> its seed entries:
+        (chunk, address) of each search, as a seed is compared across processes (bafbuild.build_handler). None
+        for their known values: the globals hold those, and each combination would be a script of its own."""
+        return {f'_srch{v}': (v[2], env[f'_srch{v}'][0][1].addr, env[f'_srch{v}'][1])
+                for v in reads if f'_srch{v}' in env}
 
     @staticmethod
     def _reads(x, c, out):
@@ -1137,7 +1153,7 @@ class DialogBuilder:
                 actions.extend(acts); return
             acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.clock)
             if acts is None:
-                acts = C.search_flag_set(tgt, val, env, chunk)
+                acts = C.search_flag_set(tgt, val, env, chunk, self.chunk(chunk).ins)
             if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
@@ -1527,8 +1543,10 @@ class DialogBuilder:
         if written is None or not forks:
             return None
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+                and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
+        seed.update(self.search_seed(env, reads))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True
         var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
