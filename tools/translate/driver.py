@@ -144,7 +144,8 @@ class Ctx:
         sd = dict(seed or {})
         # started by a move-box handler: its facing tests fold the same way in the dialog (a click handler's
         # facing, bafbuild.click_facing, stays out: its dialogs keep their seeds and names)
-        if C.WALKER_FACING and not C.CLICK_FACING:
+        # Not DS1's boxes of any direction: no DS1 dialog tests a facing, the seed would only make copies
+        if C.WALKER_FACING and not C.CLICK_FACING and (C.GAME == 'ds2' or len(C.WALKER_FACING) < 8):
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
         k = C.REG_OTHER
         if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):

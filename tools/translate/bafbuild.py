@@ -2145,7 +2145,8 @@ def box_poly(area, scale, box):
     return areaproj.of(area, scale).rect_to_poly(ax, ay, bx1, by1)
 
 
-FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
+ALL_FACINGS = frozenset(range(8))
+FACING_EDGE = 192        # pixels: a box this close to a map edge is walked into toward that edge
 
 
 FACING_OVERRIDE = {
@@ -2156,7 +2157,7 @@ FACING_OVERRIDE = {
 
 
 def walk_in_facing(area, scale, polys, handler=None):
-    """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
+    """Move boxes test the walker's facing (DS2 field 32, DS1 95, 0-7 clockwise from north: core.F_FACING) to fire
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
@@ -2174,8 +2175,8 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
-            return frozenset(range(8)) if C.GAME == 'ds2' else None
+        else:
+            return ALL_FACINGS
         dirs |= d
     return frozenset(dirs) or None
 
@@ -3573,6 +3574,10 @@ def translate_inits(ctx, regions, src_dir):
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
+            elif letter == 'L' and C.GAME == 'ds1':
+                # a party member seen by the object faces any way (GPL 28@0x0605: the ambush at the caravan camp
+                # comes from the side Player1 faces); the DS2 sight handlers test no facing
+                C.WALKER_FACING, C.CLICK_FACING = ALL_FACINGS, True
             try:
                 hu = h.build_handler(ch, off)
             finally:
