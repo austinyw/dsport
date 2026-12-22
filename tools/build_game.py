@@ -506,7 +506,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), actions.award_blocks()]))
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
+                 actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')

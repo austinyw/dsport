@@ -1888,9 +1888,44 @@ class ArmSets:
         return '\n'.join(out) + '\n', text
 
 
-def dialog_wait():
-    """blocks_baf dlg_guard: the extra trigger lines of a block that starts a dialog."""
+# a dialog that an attack handler started: 1 = in Player1's queue, 2 = started, 3 = ended a script pass ago, 0 = done
+# (attack_dialog_block)
+ATTACK_DLG = 'DSATTDLG'
+
+
+def dialog_wait(dlg_guard=True):
+    """blocks_baf dlg_guard: the extra trigger lines of a block that starts a dialog. An attack handler
+    (dlg_guard 'attack') does not wait for an idle Player1, who is busy for a whole fight; it waits only while
+    another attack handler's dialog is pending. DS runs the text inside the handler, so the next one sees what
+    it changed; here it sits in Player1's queue for seconds, and D2RG37's yuan-ti 434 and 467 both queued their
+    copy of the prisoners' escape, 10000 xp each (task ds2-prisoner-escape-twice)."""
+    if dlg_guard == 'attack':
+        return [f'Global("{ATTACK_DLG}","GLOBAL",0)']
     return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
+
+
+def mark_attack_dialog(acts):
+    """The actions of an attack handler's block with ATTACK_DLG = 1 behind each dialog start; Player1 sets it to 2
+    from its own queue, behind the dialog's start action."""
+    out = []
+    for a in acts:
+        out.append(a)
+        if a.startswith(DIALOG_START[:40]):
+            out += [f'SetGlobal("{ATTACK_DLG}","GLOBAL",1)',
+                    f'ActionOverride(Player1,SetGlobal("{ATTACK_DLG}","GLOBAL",2))']
+    return out
+
+
+def attack_dialog_block():
+    """Global-script blocks counting ATTACK_DLG down to 0, one step per pass (last step first). Scripts stand still
+    while a dialog is open, but the actions of its last page (GF138 = 1, the xp) run on its owner's queue only after
+    it closed: cleared at once, the next handler still read the old GF138 and opened its copy. 1 with an idle
+    Player1: a new order cleared the queue and the dialog never opened."""
+    out = ["// an attack handler's dialog has ended (bafbuild.dialog_wait)\n"]
+    for old, new, trigger in ((3, 0, ''), (2, 3, ''), (1, 3, '  ObjectActionListEmpty(Player1)\n')):
+        out.append(f'IF\n  Global("{ATTACK_DLG}","GLOBAL",{old})\n{trigger}THEN\n  RESPONSE #100\n'
+                   f'    SetGlobal("{ATTACK_DLG}","GLOBAL",{new})\n    Continue()\nEND\n')
+    return '\n'.join(out)
 
 
 _LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
@@ -1982,7 +2017,7 @@ def shared_resets(paths, guard_len, dlg_guard):
 
     def waits(acts):
         return dlg_guard and any('StartDialogOverride' in a for a in acts)
-    wait = ('and', [('not', ('lit', x[1:])) if x.startswith('!') else ('lit', x) for x in dialog_wait()])
+    wait = ('and', [('not', ('lit', x[1:])) if x.startswith('!') else ('lit', x) for x in dialog_wait(dlg_guard)])
     nowait = [f for f, acts in paths if not waits(acts)]
     if covers(f for f, _acts in paths):     # a path matches whenever the wait holds or a non-waiting path does
         f = ('const', True) if len(nowait) == len(paths) else ('or', [wait] + nowait)
@@ -2030,7 +2065,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
-    at once; actions.arena_bout)."""
+    at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait)."""
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -2067,7 +2102,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     for (cond, acts, side), held in zip(blocks, hold):
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
-            g += dialog_wait()
+            g += [x for x in dialog_wait(dlg_guard) if x not in g]
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
@@ -2075,6 +2110,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             out += ['    ' + a for a in ([HOLD] if held else []) + drop_dead_sets(list(acts))]
         else:
             acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+            if dlg_guard == 'attack':
+                acts = mark_attack_dialog(acts)
             out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
         out += ['END']
     return '\n'.join(out) + '\n'
@@ -2152,12 +2189,19 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top)."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
-    guard0 = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
+    guard_start = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
+
+    def held(paths):
+        """An attack unit with both side blocks and a dialog waits as a whole: its Continue() blocks would run
+        again on every tick the dialog's block waits."""
+        return dialog_wait(dlg_guard) if dlg_guard == 'attack' and any(a[-1:] == [CONTINUE] for _, a in paths) \
+            and any('StartDialogOverride' in x for _, a in paths for x in a) else []
 
     def start(paths):
         """Unit 0, its shared local resets (shared_resets) first in one entry block. Only the blocks that end the
         tick count: a Continue() block (side, prefix) runs only together with one of them, which it precedes."""
         last = [p for p in paths if p[1][-1:] != [CONTINUE]]
+        guard0 = guard_start + held(paths)
         resets, cond = shared_resets(last, len(guard0), dlg_guard)
         if not resets:
             return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
@@ -2173,7 +2217,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         return '\n'.join(entry) + blocks_baf(paths, guard0, start_tail, '', dlg_guard, start_head, arms)
     out = [start(paths)
            if uid == 0 else
-           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
+           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard) + held(paths), (),
                       f'resume point {uid} of {pc}', dlg_guard, arms=arms)
            for uid, paths in units]
     if not arms:
@@ -3538,7 +3582,7 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard=letter in 'NLW' or talker_click,
+                             dlg_guard='attack' if letter == 'A' else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
             for t in h.todo:
