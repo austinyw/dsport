@@ -35,6 +35,43 @@ GONE_VARS = (('var', 'lnum', 21), ('var', 'lnum', 22))  # GPL 45@0x0d23: RANGE t
 CALM = ['OR(2)', '!Allegiance(Myself,ENEMY)', 'Global("DSFOUGHT","LOCALS",0)']
 
 
+CAME = 'DSCAME'                     # LOCAL of an escort: it has left the spawn cell
+PASSING = 'DSPASS'                  # LOCAL of a soldier: it walks through others (passage_blocks)
+BESIDE = ((-48, -24), (48, 24), (-48, 24), (48, -24))   # px from the leader, outside the cells it blocks
+
+
+def passage_blocks(oid):
+    """A neutral soldier walks through the others, a hostile one is solid. The copies come at one cell and crowd round
+    their leader, and GemRB NPCs whose circles overlap block each other's every step, some for good
+    (Movable::DoStep); NPCBUMP does not free two that both walk. Stat 75 DONOTJUMP = 2 (UNHINDERED) skips that test, 190
+    NPCBUMP lets the path search ignore actors when they stand all round. A jump to its own place, once the stat
+    holds, takes the soldier's own mark off the search map, and moves one that turns solid to a free cell."""
+    def block(tests, on, why):
+        return (f'\n// soldier {oid}: {why}\nIF\n' + ''.join(f'  {t}\n' for t in tests)
+                + f'THEN\n  RESPONSE #100\n    SetGlobal("{PASSING}","LOCALS",{on})\n    ChangeStat(Myself,190,{on},FALSE)\n'
+                f'    ChangeStat(Myself,75,{2 * on},FALSE)\n    SmallWait(2)\n'
+                '    SaveObjectLocation("LOCALSDSHERE","",Myself)\n    MoveToSavedLocation("DSHERE","LOCALS")\nEND\n')
+    return (block(['!Allegiance(Myself,ENEMY)', f'!Global("{PASSING}","LOCALS",1)', 'ActionListEmpty()'], 1,
+                  'walks through its mates')
+            + block(['Allegiance(Myself,ENEMY)', f'Global("{PASSING}","LOCALS",1)'], 0, 'hostile, solid again'))
+
+
+def escort_steps_off(oid, tgt, order):
+    """A block before the FOLLOW walk: a new escort leaves the spawn cell at once, for a place beside the leader (which
+    is in FOLLOW range there), so the next CLONE does not land on it. `order` = its FOLLOW triggers."""
+    return (f'\n// FOLLOW: escort {oid} just came: off the cell where the next one comes\n'
+            f'IF\n{order}  !Global("{CAME}","LOCALS",1)\n  ActionListEmpty()\nTHEN\n'
+            + escort_walk(tgt, f'    SetGlobal("{CAME}","LOCALS",1)\n') + 'END\n')
+
+
+def escort_walk(tgt, start):
+    """The responses of an escort's FOLLOW walk (bafbuild.follow_blocks) to the leader `tgt`; `start` = its first line.
+    A point beside the leader, because the leader blocks its own cell: the search for that one floods the area, every
+    second tick."""
+    return ''.join(f'  RESPONSE #25\n{start}'
+                   f'    MoveToObjectOffset({tgt},[{x}.{y}])\n' for x, y in BESIDE)
+
+
 def group_of(oid):
     """(leader, escort) of the group soldier `oid` belongs to, else None."""
     return next(((a, b) for a, b in GROUPS.items() if oid in (a, b)), None)

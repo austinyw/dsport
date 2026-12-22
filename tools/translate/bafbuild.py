@@ -2927,15 +2927,22 @@ def follow_blocks(ctx, oid):
     (reached only when the walk block no longer matches) clears the flag."""
     out = ''
     fw = C.follow_walk_var(oid)
+    mates = ctx.game == 'ds2' and patrol.group_of(oid)      # up to 4 copies run this script: one flag each
+    scope = 'LOCALS' if mates else 'GLOBAL'
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        if mates:
+            out += patrol.escort_steps_off(oid, tgt, f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
+                                                     f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n')
         out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
                 f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  !Range({tgt},{FOLLOW_RANGE})\n'
-                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","GLOBAL",1)\n'
-                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    MoveToObject({tgt})\nEND\n')
+                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","{scope}",1)\nTHEN\n')
+        start = f'    SetGlobal("{fw}","{scope}",1)\n'
+        out += patrol.escort_walk(tgt, start) if mates else f'  RESPONSE #100\n{start}    MoveToObject({tgt})\n'
+        out += 'END\n'
     if out:
         out += (f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
-                f'IF\n  Global("{fw}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",0)\n'
+                f'IF\n  Global("{fw}","{scope}",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","{scope}",0)\n'
                 f'    Continue()\nEND\n')
     return out
 
@@ -3670,6 +3677,7 @@ def translate_inits(ctx, regions, src_dir):
         for host, bl in blocks.items():
             if host[0] == 'actor' and patrol.group_of(host[1]):
                 blocks[host] = [(o, patrol.leave_counted(host[1], t)) for o, t in bl]
+                blocks[host].append((-5.8, patrol.passage_blocks(host[1])))
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
                              + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):

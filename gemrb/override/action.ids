@@ -391,3 +391,4 @@
 415 SetRegularNameStrRef(O:Object*,I:STRREF*)
 416 SetScriptName(O:Object*,S:ScriptName*)
 417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
+418 MoveToObjectOffset(O:Target*,P:Offset*)
