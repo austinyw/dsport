@@ -392,30 +392,12 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
 _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
-OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
-GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))   # ... on gname[1..2]
-
-
-def dead_registers(ctx, chunk, addr, stack, env):
-    """The entries of `env` about OTHER (gname[8]) and about GETXY's object (read only through gname[1|2]) that
-    nothing reachable from `(chunk, addr, stack)` can read before overwriting them. RANGE/NEXTTO/GET_LOS and GETXY
-    set them on every call, so dead ones split states that differ in nothing the dialog uses (S039F66F / S039F670)."""
-    out = ()
-    for keys, regs in ((OTHER_KEYS, (REG_OTHER,)), (GETXY_KEYS, tuple(AXIS))):
-        have = tuple(k for k in keys if k in env)
-        if not have or (keys is GETXY_KEYS and env.get('_cellvar')):       # a variable that holds GETXY's cell
-            continue
-        if any(uses_register(v, r) for key, v in env.items()
-               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp') for r in regs):
-            continue
-        if not any(reads_reg_from(ctx, chunk, addr, r, stack) for r in regs):
-            out += have
-    return out
-
-
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
-    else ()."""
+    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
+    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key.
+    Dropping it from the build's environment too moves the size limits: DS2 G1570001 went over them and lost its
+    random rumours (dialog-jobs-across-hosts)."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)

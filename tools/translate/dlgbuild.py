@@ -210,10 +210,18 @@ class DialogBuilder:
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
     def live_registers(self, chunk, addr, stack, env):
-        """env without core.dead_registers: dead values would split states that differ in nothing the dialog
-        uses (Outcast G2010001 went over budget, S184E627 doubled)."""
-        dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
-        return {x: v for x, v in env.items() if x not in dead} if dead else env
+        """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
+        before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
+        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled)."""
+        k = C.REG_OTHER
+        if f'_reg{k}' not in env:
+            return env
+        if any(C.uses_register(v, k) for key, v in env.items()
+               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp')):
+            return env
+        if C.reads_reg_from(self.ctx, chunk, addr, k, stack):
+            return env
+        return {x: v for x, v in env.items() if x not in (f'_reg{k}', f'_regid{k}')}
 
     def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the

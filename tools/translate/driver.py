@@ -170,15 +170,12 @@ class Ctx:
             # a copy another host started would run it there too (S173000F's 16 copies differ only in that call).
             # Whether there is a call is known only once it is built, so another host's job follows the first one
             # (dialog_followers) and _drain builds it only if that one registered a call
-            # A dead OTHER or GETXY value goes out of the build's seed too (not of `key`: names stay)
-            dead = C.dead_registers(self, chunk, off, stack, sd)
-            seed = tuple((s, v) for s, v in seed if s not in dead)
             reads = lambda r: C.reads_reg_from(self, chunk, off, r, stack)
             jkey = (host, chunk, off, C.stack_key(self, chunk, off, stack),
                     tuple((r, v) for r, v in site[3] if reads(r)),
                     tuple((s, v) for s, v in seed
                           if not C.seed_registers(s) or any(reads(r) for r in C.seed_registers(s)))) \
-                + key[len(site) + bool(sd):]
+                + key[len(site) + bool(seed):]
             job = self.dialog_jobs.get(jkey)
             if job is None:
                 self.dialog_jobs[jkey] = (name, {name})
