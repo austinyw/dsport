@@ -238,6 +238,10 @@ class Ctx:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 
+    def placed_actor(self, oid):
+        """Is object `oid` placed as an actor in an area (or in the storage region)?"""
+        return oid in self.toggle_sets()[1]
+
     def toggle(self, door):
         """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
         that has a door of that name (an object placed in two regions has one DoorRef)."""
@@ -673,6 +677,9 @@ class _RecordCtx:
 
     def door(self, oid):
         return self._lookup('door', oid)
+
+    def placed_actor(self, oid):
+        return self._lookup('placed_actor', oid)
 
     def __getattr__(self, name):
         if name in _BASE_READS:

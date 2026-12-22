@@ -1241,11 +1241,14 @@ def scenery_of(ref, env):
 
 
 def dialog_door(ref, env):
-    """In a dialog: IE object text '"DS<oid>"' is a door (an ARE door, no actor: InMyArea is always false). Taken
-    as present: the state test after the guard (door_closed) and OpenDoor find nothing in another area."""
+    """In a dialog: IE object text '"DS<oid>"' is a door and no actor (InMyArea is always false). Taken as
+    present: the state test after the guard (door_closed) and OpenDoor find nothing in another area. A door that
+    is placed as an actor too (DIALOG_ACTOR: guard 281 of D1RG1D, doors that can be attacked: 1139, 2187) keeps
+    its InMyArea test: its attack handler removes it."""
     m = re.fullmatch(r'"DS(\d+)"', ref or '')
     return bool(m and range_objects() and '_door' not in env and DIALOG_DOOR is not None
-                and DIALOG_DOOR(int(m.group(1))) is not None)
+                and DIALOG_DOOR(int(m.group(1))) is not None
+                and not (DIALOG_ACTOR is not None and DIALOG_ACTOR(int(m.group(1)))))
 
 
 def presence_formula(a, b, env):
@@ -1543,6 +1546,7 @@ def in_boxes(obj, dnf, geom):
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
 # current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
 DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
+DIALOG_ACTOR = None                  # in a dialog build: oid -> is it placed as an actor (dialog_door)
 DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
 DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
