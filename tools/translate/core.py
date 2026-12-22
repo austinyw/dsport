@@ -2763,6 +2763,7 @@ def known_routine(tchunk, addr, env):
     if rid not in KNOWN_ROUTINES:
         return False
     for key in KNOWN_ROUTINES[rid]():
+        forget_copies(env, key)
         env[key] = OPAQUE
         env[f'_cases{key}'] = rid                 # hashable (envs are keys); cases_formula rebuilds the cases
     return True
@@ -2832,7 +2833,11 @@ def call_var_set(tgt, val, env, chunk):
         return
     key = var_key(tgt, chunk)
     env.pop(f'_callv{key}', None)
+    env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
+    forget_copies(env, key)
+    if f'_srch{key}' in env and not isinstance(static(val, env, chunk), int):
+        env.pop(f'_srch{key}')                   # a constant keeps it: other paths' global still means it
     u = unwrap(val)
     if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
         return
@@ -2840,9 +2845,96 @@ def call_var_set(tgt, val, env, chunk):
         env[f'_callv{key}'] = u
 
 
+COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a number copied to a flag is cut to a bit
+_COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
+
+
+def copy_set(tgt, val, env, chunk, unknown, clocks):
+    """SET v = u, both variables, u not known here -> `SetGlobal(v,0)`, `AddGlobals(v,u)`, or None. (IE scripts
+    have no variable-to-variable copy; both actions are instant.) The copy runs with the block's other actions,
+    so a test of v before that reads u instead (`_callv`, call_var_formula) until u changes (forget_copies).
+    `unknown`: what v is to later tests that can't: STALE in scripts (cut to a new block), OPAQUE in dialogs.
+    None when u's global may not hold its value: OPAQUE (its own SET was not translated), known bits only, or a
+    time (`clocks`, scan_clock's map: those live in timers)."""
+    u = unwrap(val)
+    if tgt[0] != 'var' or u[0] != 'var' or u[1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS) \
+            or tgt[1] not in _COPY_NUMS:
+        return None
+    name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
+    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
+        return None
+    key, uk = var_key(tgt, chunk), var_key(u, chunk)
+    if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
+        return None
+    w = env.get(uk)
+    if w is STALE:
+        env[key] = STALE
+    elif w is None or (w is OPAQUE and f'_copyu{uk}' in env):
+        env[key] = unknown
+        if w is None and (tgt[1].startswith('l') or u[1].startswith('g')):      # a local means one chunk's
+            env[key] = OPAQUE
+            env[f'_callv{key}'], env[f'_copyu{key}'] = u, unknown
+    else:
+        return None
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+
+
+def forget_copies(env, key):
+    """The variable `key` changes: tests of its copies (copy_set) can't read it any more."""
+    for k in [k for k in env if isinstance(k, tuple) and k[0] in _COPY_NUMS and f'_copyu{k}' in env]:
+        u = env.get(f'_callv{k}')
+        if u is not None and var_key(u, k[2] if len(k) > 2 else None) == key:
+            env.pop(f'_callv{k}')
+            if env[k] is OPAQUE:
+                env[k] = env[f'_copyu{k}']
+
+
+SEARCHED = 2                    # the global of a flag that still means "what its SEARCH says" (search_flag_set)
+
+
+def search_flag_set(tgt, val, env, chunk):
+    """Dialogs too big to fork on `flag = SEARCH(..)` (15 fruits: 2^15 paths, DS1 GPL 213@0x0216): the flag's
+    global gets SEARCHED and every test of the flag runs the search itself (search_flag_formula); a later `flag = 0`
+    or 1 is stored as usual. Only a chunk's locals (no other script reads the global). -> actions, or None."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] != 'lflag' or e[0] != 'call' or e[1].name != 'SEARCH' \
+            or not _stable_arg(e[1].args[0]):
+        return None
+    try:
+        search_formula(e[1], env, chunk)
+    except Untranslatable:
+        return None
+    key = var_key(tgt, chunk)
+    env[key], env[f'_srch{key}'] = OPAQUE, e
+    return [f'SetGlobal("{var_name(tgt[1], tgt[2], chunk)}","GLOBAL",{SEARCHED})']
+
+
+def search_flag_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a flag set by search_flag_set -> formula, else None. Right after the SET
+    the search; where the path to here is not known (dlgbuild.widen dropped v) the global tells which it is."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _CMP:
+        v, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    key = var_key(v, chunk)
+    call = env.get(f'_srch{key}')
+    if call is None or env.get(key, OPAQUE) is not OPAQUE:
+        return None
+    on = search_formula(call[1], env, chunk)
+    if key not in env:
+        on = ('or', [_cmp(v, '==', 1, chunk), ('and', [_cmp(v, '==', SEARCHED, chunk), on])])
+    at0, at1 = _CMP[op](0, c), _CMP[op](1, c)
+    return ('const', at0) if at0 == at1 else simplify(on if at1 else ('not', on))
+
+
 def call_var_formula(e, env, chunk):
-    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) and not
-    changed since (still OPAQUE) -> the formula of the same test on the call, else None."""
+    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) or copied from
+    another one (copy_set), and not changed since (still OPAQUE) -> the same test on the call or source, else None."""
     e = unwrap(e)
     if e[0] == 'var':
         v, op, c = e, '!=', 0
@@ -2881,6 +2973,8 @@ def formula(e, env, chunk):
     if f is not None:
         return f
     f = call_var_formula(e, env, chunk)
+    if f is None:
+        f = search_flag_formula(e, env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):

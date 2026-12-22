@@ -246,13 +246,17 @@ class DialogBuilder:
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
-            return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                   '_owner'))) or
+            # and the search a flag's global may stand for (core.search_flag_set)
+            out = {k: v for k, v in env.items() if (isinstance(k, str) and
+                                                    k.startswith(('_reg', 'prefix', '_click', '_cases',
+                                                                  '_owner', '_srch'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
+            for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
+                out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
+            return out
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
@@ -485,6 +489,7 @@ class DialogBuilder:
                 if alts:                                   # SEARCH / RAND: one alternative per value
                     C.clobber_registers(ins.args[1], env)
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
+                    C.forget_copies(env, key)
                     out = []
                     for f, v in alts:
                         t_env = dict(env); t_env[key] = v
@@ -499,6 +504,7 @@ class DialogBuilder:
                     sign = 1 if n.endswith('+=') else -1
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     cur = env[key]
+                    C.forget_copies(env, key)
                     out = []
                     for f, dv in alts:
                         delta = sign * dv
@@ -1129,6 +1135,11 @@ class DialogBuilder:
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
+            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.clock)
+            if acts is None:
+                acts = C.search_flag_set(tgt, val, env, chunk)
+            if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
@@ -1626,6 +1637,8 @@ class DialogBuilder:
         names = {_SETGLOBAL.match(a).group(1) for a in resets}
         used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
             [t['cond'] for t in s['trans']] for s in self.states]))) & names
+        used |= {m for s in self.states for t in s['trans'] for a in t['actions'] if arithmetic_target(a)
+                 for m in re.findall(r'"(\w+)"', a)[1:]} & names          # AddGlobals(v, local)
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:

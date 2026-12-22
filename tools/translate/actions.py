@@ -455,10 +455,22 @@ def _create_at(cre, x, y, env, chunk, ctx):
     return [], 'creature placed at a computed cell'
 
 
+def changed_in_place(env, key):
+    """`v += n`: v is no longer the result of a call or a copy (core.call_var_set, copy_set), and its copies keep
+    the old value."""
+    C.forget_copies(env, key)
+    env.pop(f'_callv{key}', None)
+    if f'_copyu{key}' in env and env.get(key) is C.OPAQUE:
+        env[key] = env[f'_copyu{key}']
+    if env.pop(f'_srch{key}', None) is not None:
+        env[key] = C.OPAQUE
+
+
 def _inc(ins, env, chunk, delta):
     v = ins.args[0]
     _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
+        changed_in_place(env, C.var_key(v, chunk))
         name = C.var_name(v[1], v[2], chunk)
         if name:
             key = C.var_key(v, chunk)
@@ -496,7 +508,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
-        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        changed_in_place(env, vk)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
@@ -550,7 +562,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
-# audited sites: copies in general are task gap-assign-search-and-copies.
+# audited sites (copies in general: core.copy_set, tried after these).
 # GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
 # price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
 RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
@@ -582,7 +594,7 @@ def runtime_copy(ins, env, chunk):
         if bit == '1':
             acts.append(f'AddGlobals("{name}","{src}")')
     key = C.var_key(v, chunk)
-    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+    for x in (key, f'_cases{key}', f'_callv{key}', f'_copyu{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
     if (chunk, ins.addr) in RUNTIME_ALIASES:
         env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source

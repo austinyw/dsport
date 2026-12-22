@@ -77,10 +77,13 @@ def instant_hits(conds, acts):
     set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
     text = repr(conds)
     vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    queued = set()                  # names a queued AddGlobals / GlobalSubGlobal before here reads or writes
     for a in acts:
         m = _INSTANT_VAR.match(a)
-        if m and m.group(1) in vars_:
-            return True
+        if m and (m.group(1) in vars_ or m.group(1) in queued):
+            return True             # ... in `queued`: the write would run before the copy it follows (core.copy_set)
+        if a.startswith(('AddGlobals(', 'GlobalSubGlobal(')):
+            queued.update(re.findall(r'"(\w+)"', a))
         m = _INSTANT_OBJ.match(a)
         if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
             return True
@@ -1378,6 +1381,7 @@ class InitBuilder:
                         self.max_paths, self.max_depth = MAX_SWITCH_PATHS, MAX_DEPTH + 3
                     C.clobber_registers(ins.args[1], env)
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                    C.forget_copies(env, vk)
                     actions = self.prefix(path, actions)
                     for f, v in alts[:-1]:
                         t_env = dict(env); t_env[vk] = v
@@ -1646,6 +1650,9 @@ class InitBuilder:
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
+            acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.clock)
+            if acts is not None:                      # v = u at run time
                 actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
