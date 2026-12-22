@@ -29,6 +29,16 @@
 // (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE).
 
 IF
+  Detect(NearestEnemyOf(Myself))
+  Allegiance(Myself,ENEMY)
+  Global("DSFOUGHT","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSFOUGHT","LOCALS",1)
+    Continue()
+END
+
+IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
   Detect(NearestEnemyOf(Myself))
@@ -15943,4 +15953,190 @@ IF
 THEN
   RESPONSE #100
     Attack(LastSeenBy(Myself))
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player1)
+  !StateCheck(Player1,2048)
+  !StateCheck(Player1,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player1)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player2)
+  !StateCheck(Player2,2048)
+  !StateCheck(Player2,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player2)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player3)
+  !StateCheck(Player3,2048)
+  !StateCheck(Player3,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player3)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player4)
+  !StateCheck(Player4,2048)
+  !StateCheck(Player4,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player4)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player5)
+  !StateCheck(Player5,2048)
+  !StateCheck(Player5,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player5)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player6)
+  !StateCheck(Player6,2048)
+  !StateCheck(Player6,32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player6)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player1)
+  !StateCheck(Player1,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player1)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player2)
+  !StateCheck(Player2,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player2)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player3)
+  !StateCheck(Player3,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player3)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player4)
+  !StateCheck(Player4,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player4)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player5)
+  !StateCheck(Player5,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player5)
+END
+
+IF
+  OR(2)
+    CombatCounterGT(0)
+    See([PC])
+  Global("DSFOUGHT","LOCALS",1)
+  Allegiance(Myself,ENEMY)
+  !Detect(NearestEnemyOf(Myself))
+  InMyArea(Player6)
+  !StateCheck(Player6,2048)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPURSUE","GLOBAL",1)
+    Attack(Player6)
 END
