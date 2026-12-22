@@ -788,18 +788,24 @@ DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-             (0, True, True, True), (0, True, False, True))
+    # the try without core.PENDING_BITS: the caravan's five event tests (GPL 137@0x0eda-0x0f60) fork 3,425 replies
+    # x 32. Collapsed, script calls of the city would do the rest while the reply takes the party out of it
+    tries = ((WIDEN, False, True, True, True), (1, False, True, True, True), (0, False, True, True, True),
+             (WIDEN, False, True, False, True), (1, False, True, False, True), (0, False, True, False, True),
+             (WIDEN, False, True, True, False),
+             (0, True, True, True, True), (0, True, False, True, True))
+    C.PENDING_HIT = False
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
+        moot = None              # (collapse, forks, rand_cmp, pending) of a too-big try the widen limit did not affect
         queue = [(t, True) for t in tries]
         try:
             while queue:
-                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp):
+                (widen, collapse, forks, rand_cmp, pending), pics = queue.pop(0)
+                if not pending and not C.PENDING_HIT:
+                    continue
+                if moot == (collapse, forks, rand_cmp, pending):
                     continue     # a lower widen limit would rebuild it identically and fail again
-                C.RAND_CMP = rand_cmp
+                C.RAND_CMP, C.PENDING_BITS = rand_cmp, pending
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
@@ -814,10 +820,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 except TooBig as ex:
                     outcome = type(ex).__name__
                     if pics and b.pics and not isinstance(ex, TooDeep):
-                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp, pending), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
-                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                    moot = (collapse, forks, rand_cmp, pending) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
@@ -881,7 +887,7 @@ def _worker_job(args, base=None):
             status = 'recursion'
             msg = f'{name}: recursion limit'
         finally:
-            C.RAND_CMP = True
+            C.RAND_CMP = C.PENDING_BITS = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.REGION_AREAS = regions
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
@@ -1135,7 +1141,7 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
-        C.RAND_CMP = True
+        C.RAND_CMP = C.PENDING_BITS = True
         C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)

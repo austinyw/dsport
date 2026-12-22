@@ -25,8 +25,9 @@ from translate import stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
-_ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
+_ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
+_COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -245,6 +246,8 @@ class DialogBuilder:
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
+            # but not what a masked copy was copied from (core.note_mask): its variable holds the value by then, and
+            # each copy known or overwritten doubled the menu states (G1720001 -> TooBig)
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
@@ -573,6 +576,7 @@ class DialogBuilder:
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
+            C.forget(env, v)
             env[v] = C.OPAQUE
 
     @staticmethod
@@ -1011,8 +1015,8 @@ class DialogBuilder:
         if self.value_cases[name] is None:                 # two different formulas for one variable
             self.note(chunk, ins, 'assignment not expressible')
         key = C.var_key(tgt, chunk)
-        for x in (f'_cases{key}', f'_callv{key}', f'_randx{key}'):
-            env.pop(x, None)
+        C.forget(env, key)
+        env.pop(f'_cases{key}', None)
         env[key] = C.OPAQUE                                # PRINT_NUMBER: the <v> token
         return True
 
@@ -1116,6 +1120,8 @@ class DialogBuilder:
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
+            if acts is None:                          # v = w & k, v = v | w: computed in the globals
+                acts = C.masked_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, chunk)
@@ -1622,6 +1628,7 @@ class DialogBuilder:
         used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
             [t['cond'] for t in s['trans']] for s in self.states]))) & names
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
+        used |= {v for s in self.states for t in s['trans'] for a in t['actions'] for v in _COPIED.findall(a)} & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:

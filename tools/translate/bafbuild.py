@@ -63,7 +63,7 @@ SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL',
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
 _INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
 _INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
-_TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+_TESTED_VAR = re.compile(r'(?:\w*Global\w*\(|BitCheck\w*\(|(?<="GLOBAL",))"([^"]+)"')   # both of GlobalBAndGlobal
 _TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
 
 
@@ -978,8 +978,9 @@ class InitBuilder:
                     x, y = merged.get(k, none), e.get(k, none)
                     if x is not y and (type(x) is not type(y) or x != y):
                         differ.add(k)
+            scratch = self.SIDE_SCRATCH | {k for k in differ if isinstance(k, str) and k.startswith('_mask')}
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
-            ok = differ - vars_ <= self.SIDE_SCRATCH and \
+            ok = differ - vars_ <= scratch and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
         # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
         # write there to what the path or a callee condition tests would change which of them match (instant_hits)
@@ -989,7 +990,7 @@ class InitBuilder:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
         for k in differ:
-            if k in self.SIDE_SCRATCH:
+            if k in scratch:
                 merged.pop(k, None)
             else:
                 merged[k] = C.STALE
@@ -1577,6 +1578,8 @@ class InitBuilder:
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
             acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is None:                          # v = w & k, v = v | w: computed in the globals
+                acts = C.masked_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, cid)
@@ -1702,7 +1705,8 @@ def _arm_var(a):
 MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-            'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'GlobalBOrGlobal', 'GlobalBAndGlobal', 'GlobalShL', 'GlobalShR',
+            'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
             'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 

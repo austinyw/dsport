@@ -453,8 +453,11 @@ def _inc(ins, env, chunk, delta):
         name = C.var_name(v[1], v[2], chunk)
         if name:
             key = C.var_key(v, chunk)
+            C.forget(env, key)
             if isinstance(env.get(key), int):
                 env[key] += delta
+            elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
+                env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
     f86 = C.field86_var(v, env)
     if f86 is not None:
@@ -487,8 +490,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
-        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
-        env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        C.forget(env, vk)              # no longer the call's result, the RAND roll or a masked copy
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
@@ -501,6 +503,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             key = C.var_key(v, chunk)
             if isinstance(env.get(key), int):
                 env[key] += sign * a
+            elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
+                env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
             return [f'IncrementGlobal("{name}","GLOBAL",{sign * a})'], None
     if v[0] == 'var' and sign == 1:
         rl = C.rand_linear(amt, env, chunk)
@@ -567,7 +571,8 @@ def runtime_copy(ins, env, chunk):
         if bit == '1':
             acts.append(f'AddGlobals("{name}","{src}")')
     key = C.var_key(v, chunk)
-    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+    C.forget(env, key)
+    for x in (key, f'_cases{key}'):
         env.pop(x, None)                             # later tests read the global
     return acts
 

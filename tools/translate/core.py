@@ -752,6 +752,9 @@ def name_value(v):
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
 RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
+PENDING_BITS = True   # driver clears this for one try before the collapse: a field value compared in a variable the
+                      # same reply already set bits of is assumed true (_bit_test; the DS2 caravan S137850D)
+PENDING_HIT = False   # such a test was translated since the driver cleared this
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
 
@@ -929,62 +932,199 @@ def door_closed(v, env):
     return ('lit', f'OpenState("{door[0].name}",FALSE)')
 
 
+def _num_var(e):
+    return e[0] == 'var' and e[1] in ('gnum', 'lnum', 'gbignum', 'lbignum', 'gflag', 'lflag')
+
+
+def _bit_vec(e, env, chunk):
+    """The value of a masked expression bit by bit: (c, ((pos, v, bit), ...)), i.e. the constant bits c plus, at
+    each `pos`, bit `bit` of the variable (or DS2 obj.7) v. Covers `v & k`, shifts of it by a power of two
+    (`(gnum[92] & 7) * 64`), sums of parts that share no bit (GPL 170@0x02a2 `(lnum[1] + lnum[2] + lnum[3]) & 56`)
+    and a variable that was SET to such a value (env['_mask<key>'], note_mask). None: no such expression."""
+    e = unwrap(e)
+    k = static(e, env, chunk)
+    if isinstance(k, int):
+        return (int(k), ()) if k >= 0 else None
+    if e[0] == 'var':
+        vec = env.get(f'_mask{var_key(e, chunk)}') if e[1] != 'gname' else None
+        # a source the engine computed since: the variable's own global still holds the value
+        return None if vec is None or any(env.get(var_key(v, chunk)) is OPAQUE for _, v, _ in vec[1]) else vec
+    if e[0] != 'bin' or len(e[1]) < 3:
+        return None
+    items = e[1]
+    vec, rest = _bit_vec(items[0], env, chunk), list(zip(items[1::2], items[2::2]))
+    if vec is None:                                # a plain variable: only its bits within a mask are few
+        k = static(rest[0][1], env, chunk)
+        if rest[0][0] != '&' or not isinstance(k, int) or isinstance(k, bool) or k < 0:
+            return None
+        v = unwrap(items[0])
+        vec = (0, tuple((b, v, b) for b in range(k.bit_length()) if k >> b & 1))
+        rest = rest[1:]
+    for op, r in rest:
+        c, bits = vec
+        k = static(r, env, chunk)
+        if op in ('|', '+'):
+            w = _bit_vec(r, env, chunk)
+            if w is None:
+                return None
+            if op == '|' and not w[1]:
+                vec = (c | w[0], tuple(x for x in bits if not w[0] >> x[0] & 1))
+                continue
+            have = c | sum(1 << x[0] for x in bits)
+            if have & (w[0] | sum(1 << x[0] for x in w[1])):
+                return None
+            vec = (c | w[0], tuple(sorted(bits + w[1], key=lambda x: x[0])))
+            continue
+        if not isinstance(k, int) or isinstance(k, bool) or k < 0:
+            return None
+        if op == '&':
+            vec = (c & k, tuple(x for x in bits if k >> x[0] & 1))
+        elif op == '&~':
+            vec = (c & ~k, tuple(x for x in bits if not k >> x[0] & 1))
+        elif op in ('*', '/') and k > 0 and k & (k - 1) == 0:
+            n = (k.bit_length() - 1) * (1 if op == '*' else -1)
+            vec = (c * k if n >= 0 else c // k, tuple((p + n, v, b) for p, v, b in bits if p + n >= 0))
+        else:
+            return None
+    return vec
+
+
+def forget(env, key):
+    """The variable `key` is written: what later tests knew about its value, or about values copied from its
+    bits (note_mask), no longer holds."""
+    for x in ('_callv', '_randx', '_mask'):
+        env.pop(f'{x}{key}', None)
+    for x in [x for x, vec in env.items() if isinstance(x, str) and x.startswith('_mask')
+              and any(var_key(v, None) == key for _, v, _ in vec[1])]:
+        del env[x]
+
+
+def note_mask(env, key, vec):
+    """`key` was SET to the masked value `vec` of global variables (a local means another one in a called chunk):
+    until one of them is written, a test on it is a test on their bits (_bit_vec), right even before the queued
+    copy has run."""
+    if vec is not None and all(_num_var(v) and v[1][0] == 'g' for _, v, _ in vec[1]):
+        env[f'_mask{key}'] = vec
+
+
 def _bit_test(l, op, rv, env, chunk):
     """`(v & k) op c` (k, c constants; GPL 137@0x0c30 `(gnum[84] & 1) > 0`, the DS2 Tyr caravan gate, or
-    DS2 obj.7 bits like GPL 137@0x01eb `(obj_special(0x2c).7 & lnum[0]) > 0`) -> BitCheck (GemRB: v & k != 0),
-    or None when `l` is no such mask. Only tests GemRB can say: any bit set / none set, and `== k` / `!= k`."""
+    DS2 obj.7 bits like GPL 137@0x01eb `(obj_special(0x2c).7 & lnum[0]) > 0`) -> BitChecks (GemRB: v & k != 0),
+    or None when `l` is no masked value (_bit_vec). `==` tests each bit, `<` / `>` compare from the highest bit
+    down (MAS 51@0x00ad `(gnum[85] & 7) < 5`: not (bit 4 and (bit 1 or bit 2)))."""
+    if not isinstance(rv, int):
+        return None
     m = unwrap(l)
-    if m[0] != 'bin' or len(m[1]) != 3 or m[1][1] != '&' or not isinstance(rv, int):
+    if m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and static(m[1][2], env, chunk) == 1:
+        closed = door_closed(unwrap(m[1][0]), env)
+        if closed:                                 # `(door.0 & 1) > 0` (GPL 56@0x0657), `== 0` (GPL 51@0x0012)
+            at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
+            return ('const', at0) if at0 == at1 else closed if at1 else ('not', closed)
+    vec = _bit_vec(m, env, chunk)
+    if vec is None:
         return None
-    v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
-    if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
+    pending = any(isinstance(x, tuple) and x[:1] == ('bits',) for _, v, _ in vec[1] if v[0] == 'var'
+                  for x in [env.get(var_key(v, chunk))])
+    if pending and op in ('==', '!=') and rv and len(vec[1]) > 1:
+        if not PENDING_BITS:
+            return None
+        global PENDING_HIT
+        PENDING_HIT = True
+    one, bits = vec[0], {}                         # bits known to be 1; pos -> (IE global, its bit)
+    for p, v, b in vec[1]:
+        bt = _bit_target(v, env, chunk)
+        if bt is None:
+            return None
+        x = env.get(bt[1], GLOBAL_CONST.get(bt[1]))
+        if x is OPAQUE:
+            raise Untranslatable(f'{gpl_text(v)} holds a value the engine computed')
+        if x is STALE:
+            raise NeedsCut(gpl_text(v))
+        if isinstance(x, tuple) and x[:1] == ('bits',):
+            # Pending BitGlobals in a dialog (not yet executed when the transition trigger runs): bits in x[1] are
+            # guaranteed 1, bits in x[2] guaranteed 0; only the others are tested in the runtime global.
+            if x[1] >> b & 1:
+                one |= 1 << p
+            elif not x[2] >> b & 1:
+                bits[p] = (bt[0], 1 << b)
+        elif isinstance(x, int):
+            one |= (x >> b & 1) << p
+        else:
+            bits[p] = (bt[0], 1 << b)
+
+    def some(ps):
+        masks = {}
+        for p in ps:
+            masks[bits[p][0]] = masks.get(bits[p][0], 0) | bits[p][1]
+        fs = [('lit', f'BitCheck("{n}","GLOBAL",{k})') for n, k in masks.items()]
+        return ('or', fs) if len(fs) > 1 else fs[0] if fs else ('const', False)
+
+    def at_least(t, p):
+        """The bits p and below are worth t or more."""
+        t &= (1 << p + 1) - 1
+        if t == 0:
+            return ('const', True)
+        low = [q for q in sorted(bits) if q <= p]
+        if not one & ((1 << p + 1) - 1) and low and t <= 1 << low[0]:
+            return some(low)
+        bit = ('const', True) if one >> p & 1 else some([p]) if p in bits else ('const', False)
+        return ('and' if t >> p & 1 else 'or', [bit, at_least(t, p - 1)])
+
+    if op in ('==', '!='):
+        rest = rv ^ one if rv >= 0 else -1
+        if rest < 0 or rest & ~sum(1 << p for p in bits):   # a bit no value has, or a set one missing in rv
+            f = ('const', False)
+        elif not rest:                                       # none set
+            f = ('not', some(bits)) if bits else ('const', True)
+        else:       # every bit of rv set, every other bit of the mask clear: GPL 20@0x057b `(gnum[27] & 15) == 15`,
+            # DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048` (the ending)
+            f = [some([p]) if rest >> p & 1 else ('not', some([p])) for p in sorted(bits)]
+            f = ('and', f) if len(f) > 1 else f[0]
+        return f if op == '==' else simplify(('not', f))
+    t = rv + (op in ('>', '<='))
+    top = max([one.bit_length() - 1, *bits, 0])
+    f = ('const', True) if t <= 0 else ('const', False) if t >> top + 1 else simplify(at_least(t, top))
+    return f if op in ('>', '>=') else simplify(('not', f))
+
+
+def _mask_formula(e, env, chunk):
+    """`v`, `v & k`, `v op c` or `c op v` as a condition, v a masked copy (note_mask) -> formula, or None."""
+    if e[0] == 'var' or len(e[1]) == 3 and e[1][1] == '&':
+        return _bit_test(e, '!=', 0, env, chunk)
+    if len(e[1]) != 3 or e[1][1] not in _FLIP:
         return None
-    closed = door_closed(v, env) if k == 1 else None
-    if closed:                                     # `(door.0 & 1) > 0` (GPL 56@0x0657), `== 0` (GPL 51@0x0012)
-        at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
-        return ('const', at0) if at0 == at1 else closed if at1 else ('not', closed)
-    bt = _bit_target(v, env, chunk)
-    if bt is None:
+    l, op, r = e[1]
+    f = _bit_test(l, op, static(r, env, chunk), env, chunk)
+    return f if f is not None else _bit_test(r, _FLIP[op], static(l, env, chunk), env, chunk)
+
+
+def _mask_var_test(l, op, r, env, chunk):
+    """`(v & w) op 0` and `(v & w) == w`, both variables only known at run time (DS2 GPL 293@0x006a
+    `gnum[131] & lnum[0]`, the arena ladder's bit after a cut) -> GemRB's GlobalBAndGlobal[Exact], or None."""
+    m, r = unwrap(l), unwrap(r)
+    if m[0] != 'bin' or len(m[1]) != 3 or m[1][1] != '&':
         return None
-    n, key = bt
-    x = env.get(key)
-    if x is OPAQUE:
-        raise Untranslatable(f'{gpl_text(v)} holds a value the engine computed')
-    if x is STALE:
-        raise NeedsCut(gpl_text(v))
-    if isinstance(x, int) and not isinstance(x, bool):
-        return ('const', _CMP[op](x & k, rv))
-    if isinstance(x, tuple) and x[:1] == ('bits',):
-        # Pending BitGlobals in a dialog (not yet executed when the transition trigger runs): bits in `s` are
-        # guaranteed 1, bits in `c` guaranteed 0; test only the remaining bits `rem` in the runtime global.
-        s, c = x[1], x[2]
-        rem = k & ~s & ~c
-        if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
-            return ('const', True) if (k & s) else ('const', False) if not rem else ('lit', f'BitCheck("{n}","GLOBAL",{rem})')
-        if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
-            return ('const', False) if (k & s) else ('const', True) if not rem else ('not', ('lit', f'BitCheck("{n}","GLOBAL",{rem})'))
-        if op in ('==', '!=') and rv == k:
-            if k & c:
-                return ('const', op == '!=')
-            if not rem:
-                return ('const', op == '==')
-            every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(rem.bit_length()) if rem >> b & 1])
-            return every if op == '==' else ('not', every)
+    v, w = unwrap(m[1][0]), unwrap(m[1][2])
+    if not _num_var(v) or not _num_var(w):
         return None
-    some = ('lit', f'BitCheck("{n}","GLOBAL",{k})')
-    if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
-        return some
-    if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
-        return ('not', some)
-    if op in ('==', '!=') and rv & ~k:             # a bit outside the mask: never equal
-        return ('const', op == '!=')
-    if op in ('==', '!=') and rv > 0:              # exactly the bits of rv within k: all of several bits (GPL
-        # 20@0x057b `(gnum[27] & 15) == 15`) or a field value (DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048`,
-        # the ending): every bit of rv set, every other bit of k clear
-        bit = lambda b: ('lit', f'BitCheck("{n}","GLOBAL",{1 << b})')
-        every = ('and', [bit(b) if rv >> b & 1 else ('not', bit(b)) for b in range(k.bit_length()) if k >> b & 1])
-        return every if op == '==' else ('not', every)
-    return None
+    if op in ('==', '!=') and r == w:
+        trig, neg = 'GlobalBAndGlobalExact', op == '!='
+    else:
+        rv = static(r, env, chunk)
+        if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)):
+            trig, neg = 'GlobalBAndGlobal', False
+        elif (op, rv) in (('==', 0), ('<=', 0), ('<', 1)):
+            trig, neg = 'GlobalBAndGlobal', True
+        else:
+            return None
+    for x in (v, w):
+        k = env.get(var_key(x, chunk))
+        if k is STALE:
+            raise NeedsCut(gpl_text(x))
+        if k is not None:                          # a known side was never stored, or its write is still queued
+            return None
+    f = ('lit', f'{trig}("{var_name(v[1], v[2], chunk)}","GLOBAL","{var_name(w[1], w[2], chunk)}","GLOBAL")')
+    return ('not', f) if neg else f
 
 
 BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
@@ -1016,6 +1156,99 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     else:
         env[key] = unknown
     return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[op]})']
+
+
+_BIT_OPS = ('&', '|', '&~')
+MASK_TMP = 'DSBIT'                         # + depth: a part of a masked value while its parts are combined
+
+
+def _has_bit_op(e):
+    return e[0] == 'bin' and (any(o in _BIT_OPS for o in e[1][1::2]) or any(_has_bit_op(x) for x in e[1][::2]))
+
+
+def _build_value(e, dst, env, chunk, depth):
+    """Actions that leave the value of `e` (left to right, as GPL computes it) in the global `dst`, or None."""
+    e = unwrap(e)
+    v = static(e, env, chunk)
+    if isinstance(v, int):
+        return [f'SetGlobal("{dst}","GLOBAL",{int(v)})']
+    if _num_var(e):
+        src = var_name(e[1], e[2], chunk)
+        if src is None or env.get(var_key(e, chunk)) is OPAQUE:    # its global may never have been written
+            return None
+        return [] if src == dst else [f'SetGlobal("{dst}","GLOBAL",0)', f'AddGlobals("{dst}","{src}")']
+    if e[0] != 'bin' or len(e[1]) < 3:
+        return None
+    acts = _build_value(e[1][0], dst, env, chunk, depth)
+    for op, r in zip(e[1][1::2], e[1][2::2]):
+        if acts is None:
+            return None
+        r, k = unwrap(r), static(r, env, chunk)
+        if isinstance(k, int):
+            k = int(k)
+            if op in BIT_MODES:
+                acts.append(f'BitGlobal("{dst}","GLOBAL",{k},{BIT_MODES[op]})')
+            elif op in ('+', '-'):
+                acts.append(f'IncrementGlobal("{dst}","GLOBAL",{k if op == "+" else -k})')
+            elif op in ('*', '/') and k > 0 and k & (k - 1) == 0:
+                acts.append(f'{"GlobalShL" if op == "*" else "GlobalShR"}("{dst}","GLOBAL",{k.bit_length() - 1})')
+            else:
+                return None
+            continue
+        src = var_name(r[1], r[2], chunk) if _num_var(r) and env.get(var_key(r, chunk)) is not OPAQUE else None
+        if src is None:
+            src = f'{MASK_TMP}{depth}'
+            part = _build_value(r, src, env, chunk, depth + 1)
+            if part is None:
+                return None
+            acts += part
+        if op == '+':
+            acts.append(f'AddGlobals("{dst}","{src}")')
+        elif op in ('-', '|', '&', '&~'):
+            if op in ('|', '&~'):
+                acts.append(f'GlobalBOrGlobal("{dst}","GLOBAL","{src}","GLOBAL")')
+            if op == '&':
+                acts.append(f'GlobalBAndGlobal("{dst}","GLOBAL","{src}","GLOBAL")')
+            if op in ('-', '&~'):                      # a &~ b = (a | b) - b
+                acts.append(f'GlobalSubGlobal("{dst}","GLOBAL","{src}","GLOBAL")')
+        else:
+            return None
+    return acts
+
+
+def masked_set_actions(tgt, val, env, chunk, unknown):
+    """`v = <an expression with bit operators>` of variables known only at run time (DS2 MAS 51@0x04ad
+    `lnum[1] = (gnum[92] & 7) * 64`, `gnum[92] = gnum[92] | lnum[1]`, GPL 170@0x02c7) -> the actions that compute
+    it in v's global, or None. In scripts (`unknown is STALE`) a later test of v cuts; in dialogs it reads the
+    global in a state after the write (dlgbuild.branch, separate_arithmetic_reads). A masked copy is tested on
+    its source instead (note_mask), which needs neither."""
+    val = unwrap(val)
+    if not _num_var(tgt) or not _has_bit_op(val):
+        return None
+    name, key = var_name(tgt[1], tgt[2], chunk), var_key(tgt, chunk)
+    if name is None:
+        return None
+    first = val
+    while first[0] == 'bin':
+        first = unwrap(first[1][0])
+    own = sum(1 for x in _vars_in(val) if tuple(x[:3]) == tuple(tgt[:3])) - (tuple(first[:3]) == tuple(tgt[:3]))
+    dst = f'{MASK_TMP}0' if own else name             # v is read again after its first write: build it aside
+    acts = _build_value(val, dst, env, chunk, 1)
+    if acts is None:
+        return None
+    if own:
+        acts += [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{dst}")']
+    vec = _bit_vec(val, env, chunk)
+    forget(env, key)
+    if unknown is STALE:
+        env[key] = STALE
+    elif any(a.startswith((f'AddGlobals("{name}"', 'GlobalB', 'GlobalS')) and a.split('"')[1] == name for a in acts):
+        env.pop(key, None)
+    else:                                             # no action dlgbuild.arithmetic_writes knows
+        env[key] = OPAQUE
+    if vec is not None and not any(tuple(v[:3]) == tuple(tgt[:3]) for _, v, _ in vec[1]):
+        note_mask(env, key, vec)
+    return acts
 
 
 def field7_set_actions(tgt, val, env, chunk, unknown):
@@ -2699,6 +2932,7 @@ def known_routine(tchunk, addr, env):
     if rid not in KNOWN_ROUTINES:
         return False
     for key in KNOWN_ROUTINES[rid]():
+        forget(env, key)
         env[key] = OPAQUE
         env[f'_cases{key}'] = rid                 # hashable (envs are keys); cases_formula rebuilds the cases
     return True
@@ -2767,8 +3001,7 @@ def call_var_set(tgt, val, env, chunk):
     if tgt[0] != 'var':
         return
     key = var_key(tgt, chunk)
-    env.pop(f'_callv{key}', None)
-    env.pop(f'_randx{key}', None)
+    forget(env, key)
     u = unwrap(val)
     if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
         return
@@ -2823,6 +3056,10 @@ def formula(e, env, chunk):
             v = env.get(var_key(x, chunk))
             if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
                 return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
+            if f'_mask{var_key(x, chunk)}' in env:      # v = a masked value (note_mask): the same test on its source
+                f = _mask_formula(e, env, chunk)
+                if f is not None:
+                    return f
             if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
                 raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
             if v is STALE:
@@ -2855,6 +3092,8 @@ def formula(e, env, chunk):
                 return fld
             lv, rv = static(l, env, chunk), static(r, env, chunk)
             bit = _bit_test(l, op, rv, env, chunk)
+            if bit is None:
+                bit = _mask_var_test(l, op, r, env, chunk)
             if bit is not None:
                 return bit
             if l[0] == 'var' and isinstance(rv, int) and l[1] != 'gname':
@@ -2931,6 +3170,13 @@ def formula(e, env, chunk):
                     return ('const', truth[0])
                 f = formula(('bin', items[:3]), env, chunk)
                 return f if truth[1] else ('not', f)
+        if items[1] == '&':     # `gnum[131] & lnum[0]` as a truth value; `gnum[99] & 64 > 0` is `(gnum[99] & 64) > 0`
+            m = ('bin', tuple(items[:3]))
+            if len(items) > 3:
+                return formula(('bin', (m, *items[3:])), env, chunk)
+            f = _bit_test(m, '!=', 0, env, chunk) or _mask_var_test(m, '!=', ('num', 0), env, chunk)
+            if f is not None:
+                return f
         # left-to-right chain of && / || (GPL has no precedence)
         f = formula(items[0], env, chunk)
         for i in range(1, len(items), 2):
