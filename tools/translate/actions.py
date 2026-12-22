@@ -201,9 +201,11 @@ def ds2_condition(code, ins, env, chunk):
     a = C.static(ins.args[2], env, chunk)
     if not isinstance(a, int):
         return [], f'{nm} of a computed condition'
-    if a not in spells.DS2_SCRIPT_COND:
-        if code == 40 and a >= 113:
-            return [], f'{nm} {a}: the fixed ailment list (ovr24 0x608:0x4D) is not traced'
+    if a in spells.DS2_COND_NO_EFFECT:
+        return [], None
+    if code == 40 and a >= 113:         # DS2.EXE's fixed list of ailments
+        a = spells.DS2_AILMENTS_CODE
+    elif a not in spells.DS2_SCRIPT_COND:
         return [], f'{nm} {a}: condition with no port effect'
     res = spells.cond_res(a, code == 23)
     if code == 40 and C.party_member_reg(ins.args[1], env):
