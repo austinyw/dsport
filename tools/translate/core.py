@@ -79,6 +79,34 @@ def unwrap(e):
 
 ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (actions.rename_actions)
 
+# DS1 ids that exist only as the new name of a renamed creature (`obj.72 = name(-N)`: no OJFF record, or, 276, only
+# the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
+# real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
+# gap-unplaced-object-triggers).
+# Not 270: GPL 104@0x0838 renames the psurlon 237 that warned the party and, in a loop that is not translated
+# (RANGE from it to the other copies), every 237 near it; its orders then go to all of them. Those keep the ALIAS
+# marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
+RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
+# object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
+RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
+# (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
+# ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
+RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
+# (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
+# but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
+# at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
+ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
+                           (0x29, 1223)})
+
+
+def renamed_ids():
+    return RENAMED_IDS if GAME == 'ds1' else frozenset()
+
+
+def renamed_guard(oid):
+    """Triggers that keep a renamed copy of `oid` from running oid's own handlers."""
+    return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
+
 
 def resolve_aliases(acts):
     """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""
@@ -4028,6 +4056,8 @@ def obj_id(e, env, chunk):
 def obj_ref(e, env, chunk):
     """GPL object expression -> IE object specifier text, or None."""
     if e[0] == 'name':
+        if env and env.get('_self_id') == e[1]:            # the owner took this id on this path (rename_actions)
+            return 'Myself'
         return f'"{obj_script_name(e[1])}"'
     if e[0] == 'num' and e[1] == 32766:
         return 'Player1'
