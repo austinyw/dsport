@@ -187,6 +187,8 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
+        self.drop_dead = False      # every unread OTHER / GETXY value leaves the environment (live_registers)
+        self.dropped = False        # ... and one did: without drop_dead the build may differ
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
@@ -210,18 +212,15 @@ class DialogBuilder:
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
     def live_registers(self, chunk, addr, stack, env):
-        """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
-        before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
-        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled)."""
-        k = C.REG_OTHER
-        if f'_reg{k}' not in env:
-            return env
-        if any(C.uses_register(v, k) for key, v in env.items()
-               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp')):
-            return env
-        if C.reads_reg_from(self.ctx, chunk, addr, k, stack):
-            return env
-        return {x: v for x, v in env.items() if x not in (f'_reg{k}', f'_regid{k}')}
+        """env without core.dead_registers: dead values would split states that differ in nothing the dialog
+        uses (Outcast G2010001 went over budget, S184E627 doubled). Without `drop_dead` only gname[8]'s object
+        goes: driver.build_tries' second build of a try that is too big with fewer environments."""
+        dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
+        if dead and not self.drop_dead:
+            dead = tuple(k for k in dead if k in C.OTHER_KEYS[:2]) if C.OTHER_KEYS[0] in dead else ()
+        elif not self.dropped:
+            self.dropped = any(k not in C.OTHER_KEYS[:2] for k in dead)
+        return {x: v for x, v in env.items() if x not in dead} if dead else env
 
     def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
@@ -1672,6 +1671,8 @@ class DialogBuilder:
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
         env.update(seed or {})
+        if self.drop_dead:
+            env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
