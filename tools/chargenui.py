@@ -154,12 +154,13 @@ def win_alloc():
     ]
     for i in range(ALLOC_ROWS):
         y = 88 + i * 44
-        c.append(button(10 + i, 24, y, 180, 34))
-        c.append(label(LBL + 10 + i, 210, y, 54, 34, ALIGN_CENTER))
-        c.append(button(20 + i, 268, y + 5, 22, 23, 'BTNPLSMN', PLSMN_FRAMES, cycle=0))
-        c.append(button(30 + i, 294, y + 5, 22, 23, 'BTNPLSMN', PLSMN_FRAMES, cycle=1))
-    c.append(scrollbar(40, 322, 88, 20, 344, ta_id=0xFFFF))
-    c.append(textarea(50, 354, 88, 318, 344))
+        # 198 px usable after padding, including room for BLUNT WEAPONS.
+        c.append(button(10 + i, 24, y, 204, 34))
+        c.append(label(LBL + 10 + i, 234, y, 54, 34, ALIGN_CENTER))
+        c.append(button(20 + i, 292, y + 5, 22, 23, 'BTNPLSMN', PLSMN_FRAMES, cycle=0))
+        c.append(button(30 + i, 318, y + 5, 22, 23, 'BTNPLSMN', PLSMN_FRAMES, cycle=1))
+    c.append(scrollbar(40, 346, 88, 20, 344, ta_id=0xFFFF))
+    c.append(textarea(50, 378, 88, 294, 344))
     c.append(scrollbar(51, 676, 88, 20, 344, ta_id=50))
     return c
 
@@ -168,9 +169,9 @@ def win_portrait():
     """Window 4: Portrait & Name Picker (DS1 / DS2 sets)."""
     return [
         label(LBL + 0, 20, 10, 680, 28, ALIGN_CENTER),
-        button(10, 170, 54, 120, 32),         # All
-        button(11, 300, 54, 120, 32),         # DS1
-        button(12, 430, 54, 120, 32),         # DS2
+        button(10, 130, 54, 150, 32),         # All (n): 150 wide so "DS2 (178)" fits the plank
+        button(11, 290, 54, 150, 32),         # DS1 (n)
+        button(12, 450, 54, 150, 32),         # DS2 (n)
         button(13, 150, 180, 100, 34),        # Prev
         button(20, 285, 106, 150, 200, 'INVSLOTB', PORT_FRAMES),
         button(14, 470, 180, 100, 34),        # Next
