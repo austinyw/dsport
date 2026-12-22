@@ -305,7 +305,7 @@ def Redraw():
 	name = st.get("StoreName", -1)
 	win.GetControl(LBL + 0).SetText(GemRB.GetString(name) if name not in (-1, None) else "Store")
 	win.GetControl(LBL + 2).SetText(GemRB.GetPlayerName(pc, 0))
-	win.GetControl(LBL + 0x40).SetText("Party gold: %d" % GemRB.GameGetPartyGold())
+	win.GetControl(LBL + 0x40).SetText("Ceramic: %d" % GemRB.GameGetPartyGold())
 	if S["view"] == IDENTIFY:
 		RedrawIdentify(win, pc, st, slots)
 		return
@@ -371,9 +371,9 @@ def SetupRow(win, cid, slot, pc, index, stock):
 		state = IE_GUI_BUTTON_DISABLED
 	btn.SetState(state)
 	name = GemRB.GetString(item["ItemName"] if flags & SHOP_ID else item["ItemNameIdentified"])
-	text = "%s\n%d gold" % (name, Price(item, slot, stock))
+	text = "%s\n%d ceramic" % (name, Price(item, slot, stock))
 	if stock and slot.get("Amount", -1) != -1:
-		text += " (%d left)" % slot["Amount"]
+		text += ", %d left" % slot["Amount"]
 	elif not stock and not flags & SHOP_SELL:
 		text = name + "\nnot wanted"
 	lbl.SetText(text)
@@ -489,7 +489,7 @@ def IdentifyPicked(pc, slots):
 
 
 def IdentifyPanel(win, st):
-	win.GetControl(PANEL).SetText("Pick the items to identify.\n%d gold each." % st["IDPrice"])
+	win.GetControl(PANEL).SetText("Pick the items to identify.\n%d ceramic each." % st["IDPrice"])
 
 PANELS[IDENTIFY] = IdentifyPanel
 
@@ -518,7 +518,7 @@ def RedrawIdentify(win, pc, st, slots):
 		f = GemRB.IsValidStoreItem(pc, slots[j], ITEM_PC)
 		if f & SHOP_ID:
 			btn.SetState(IE_GUI_BUTTON_SELECTED if f & SHOP_SELECT else IE_GUI_BUTTON_ENABLED)
-			lbl.SetText("%s\n%d gold" % (GemRB.GetString(item["ItemName"]), price))
+			lbl.SetText("%s\n%d ceramic" % (GemRB.GetString(item["ItemName"]), price))
 		else:
 			btn.SetState(IE_GUI_BUTTON_DISABLED)
 			lbl.SetText("%s\nidentified" % GemRB.GetString(item["ItemNameIdentified"]))
@@ -586,7 +586,7 @@ def RedrawDrinks(win, st):
 			continue
 		d = GemRB.GetStoreDrink(j)
 		btn.SetState(IE_GUI_BUTTON_SELECTED if j == S["drink"] else IE_GUI_BUTTON_ENABLED)
-		lbl.SetText("%s\n%d gold" % (GemRB.GetString(d["DrinkName"]), d["Price"]))
+		lbl.SetText("%s\n%d ceramic" % (GemRB.GetString(d["DrinkName"]), d["Price"]))
 	price = GemRB.GetStoreDrink(S["drink"])["Price"] if 0 <= S["drink"] < count else 0
 	win.GetControl(LBL + 0x30).SetText("Cost: %d" % price)
 	ok = 0 <= S["drink"] < count and price <= GemRB.GameGetPartyGold()   # a free drink is still a drink
@@ -668,7 +668,7 @@ def RedrawRooms(win, st):
 			btn.SetState(IE_GUI_BUTTON_SELECTED if i == S["room"] else IE_GUI_BUTTON_ENABLED)
 			heal = RoomHeal(i)
 			bonus = "full heal" if heal == 0 else "+%d HP" % heal
-			lbl.SetText("%s\n%d gold (%s)" % (ROOM_NAMES[i], p, bonus))
+			lbl.SetText("%s\n%d ceramic (%s)" % (ROOM_NAMES[i], p, bonus))
 	r = S["room"]
 	avail = 0 <= r < len(prices) and prices[r] is not None
 	price = prices[r] if avail else 0
@@ -756,7 +756,7 @@ def RedrawCures(win, pc, st):
 			continue
 		c = GemRB.GetStoreCure(j)
 		btn.SetState(IE_GUI_BUTTON_SELECTED if j == S["cure"] else IE_GUI_BUTTON_ENABLED)
-		lbl.SetText("%s\n%d gold" % (CureText(c["CureResRef"])[0], c["Price"]))
+		lbl.SetText("%s\n%d ceramic" % (CureText(c["CureResRef"])[0], c["Price"]))
 	j = S["cure"]
 	c = GemRB.GetStoreCure(j) if 0 <= j < count else None
 	price = c["Price"] if c else 0
