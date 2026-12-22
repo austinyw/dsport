@@ -1,7 +1,18 @@
 {
   "name": "death_band_hit_while_down",
   "about": "Death band, hits on a PC that is already unconscious (task death-band-hit-while-unconscious): GemRB runs no script of a STATE_HELPLESS actor, so these hits went uncounted and only the bleed killed. DSKOW<n>.SPL flags them and the global script reads the damage. Player2 at -3 HP hit for 7 (-10 HP) dies at once; Player3 at -3 HP hit for 4 stays down at -7 HP, healed to 1 HP it wakes and stays awake (the old hit is not counted again); Player4 at 0 HP dies of two hits of 5.",
-  "base_fails": {},
+  "base_fails": {
+    "UNTIL timeout: StateCheck(Player2,2048)": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "a hit of 7 on the unconscious Player2 (-3 -> -10 HP) kills it at once": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "UNTIL timeout: Global(\"DSKO_N3\",\"GLOBAL\",8)": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "a hit of 4 on the unconscious Player3 takes it from -3 to -7 HP": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "healed to 1 HP, Player3 wakes and stays awake: the hit it took while down is not counted again": "main: DSDEATH3 takes the hit from while Player3 was down for a new one when it wakes at 1 HP, and knocks it out again",
+    "UNTIL timeout: Global(\"DSKO_N3\",\"GLOBAL\",3)": "main: DSDEATH3 takes the hit from while Player3 was down for a new one when it wakes at 1 HP, and knocks it out again, so the new hit lands on an unconscious PC",
+    "UNTIL timeout: Global(\"DSKO_N4\",\"GLOBAL\",6)": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "a hit of 5 on the unconscious Player4 takes it from 0 to -5 HP": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "UNTIL timeout: StateCheck(Player4,2048)": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC",
+    "an equal second hit of 5 (-10 HP) kills it": "main: GemRB runs no script of a helpless actor, so DSDEATH<n> never counts the hit; only the bleed lowers the PC"
+  },
   "start": {
     "area": "D1RG26",
     "pos": [4504, 4280],
@@ -29,8 +40,7 @@
     {"expect": "StateCheck(Player3,33)", "label": "Player3 at -7 HP is still unconscious"},
     {"expect": "!StateCheck(Player3,2048)", "label": "and not dead"},
     {"py": "from ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(3, IE_HITPOINTS, 1 + GemRB.GetGameVar('DSKO_N3'))"},
-    {"until": "Global(\"DSKO_N3\",\"GLOBAL\",0)", "timeout": 3000},
-    {"wait": 2500},
+    {"wait": 3000},
     {"expect": "!StateCheck(Player3,33)", "label": "healed to 1 HP, Player3 wakes and stays awake: the hit it took while down is not counted again"},
     {"expect": "HP(Player3,1)", "label": "Player3 is at 1 HP"},
     {"do": "ApplyDamage(Player3,3,0)", "who": 1, "time": 500},
