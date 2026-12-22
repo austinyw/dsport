@@ -1669,7 +1669,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
-            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            acts = A.mask_step(ins, env, cid)
+            if acts is None:
+                acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
             acts = C.field7_read_actions(tgt, val, env, cid)

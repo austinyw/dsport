@@ -250,6 +250,7 @@ class DialogBuilder:
                                                                    '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
@@ -1109,6 +1110,9 @@ class DialogBuilder:
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
             env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
+            acts = A.mask_step(ins, env, chunk)
+            if acts is not None:                      # GPL 170's relic masks
+                actions.extend(acts); return
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
