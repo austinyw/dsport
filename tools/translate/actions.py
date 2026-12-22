@@ -510,10 +510,22 @@ def _create_at(cre, x, y, env, chunk, ctx):
     return [], 'creature placed at a computed cell'
 
 
+def changed_in_place(env, key):
+    """`v += n`: v is no longer the result of a call or a copy (core.call_var_set, copy_set), and its copies keep
+    the old value."""
+    C.forget_copies(env, key)
+    env.pop(f'_callv{key}', None)
+    if f'_copyu{key}' in env and env.get(key) is C.OPAQUE:
+        env[key] = env[f'_copyu{key}']
+    if env.pop(f'_srch{key}', None) is not None:
+        env[key] = C.OPAQUE
+
+
 def _inc(ins, env, chunk, delta):
     v = ins.args[0]
     _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
+        changed_in_place(env, C.var_key(v, chunk))
         name = C.var_name(v[1], v[2], chunk)
         if name:
             key = C.var_key(v, chunk)
@@ -566,7 +578,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if not isinstance(C.static(amt, env, chunk), int):
             env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
-        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        changed_in_place(env, vk)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
         if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
             env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
@@ -622,7 +634,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
-# audited sites: copies in general are task gap-assign-search-and-copies.
+# audited sites (copies in general: core.copy_set, tried after these).
 # GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
 # price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
 RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
@@ -654,7 +666,7 @@ def runtime_copy(ins, env, chunk):
         if bit == '1':
             acts.append(f'AddGlobals("{name}","{src}")')
     key = C.var_key(v, chunk)
-    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+    for x in (key, f'_cases{key}', f'_callv{key}', f'_copyu{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
     if (chunk, ins.addr) in RUNTIME_ALIASES:
         env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
@@ -1078,7 +1090,7 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
 # `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
 # GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
 # the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
-# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# looked up again among the living for a non-instant action (CheckDeadException; the port's dlginst.ids makes
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
@@ -1648,6 +1660,11 @@ def map_action(ins, env, chunk, ctx):
         if not who:
             return [], 'FLEE by a computed object'
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
+        key = C.var_key(ins.args[0], chunk)
+        if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:
+            changed_in_place(env, key)
+            env[key] = C.OPAQUE
     return [], f'no mapping for {n}'
 
 
