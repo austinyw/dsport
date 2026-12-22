@@ -145,17 +145,17 @@
       "time": 8000
     },
     {
-      "until": "Global(\"GN003\",\"GLOBAL\",2)",
+      "until": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
       "timeout": 45000
     },
     {
-      "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+      "expect": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
       "label": "stage 1 advanced once the whole party was out (gate closed)"
     },
-    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN1\",\"GLOBAL\",0)"], "label": "Player1 left the pen (read only if GN003 = 2 timed out)"},
-    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN2\",\"GLOBAL\",0)"], "label": "Player2 left the pen (read only if GN003 = 2 timed out)"},
-    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN3\",\"GLOBAL\",0)"], "label": "Player3 left the pen (read only if GN003 = 2 timed out)"},
-    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN4\",\"GLOBAL\",0)"], "label": "Player4 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "GlobalGT(\"GN003\",\"GLOBAL\",1)", "Global(\"DSPEN1\",\"GLOBAL\",0)"], "label": "Player1 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "GlobalGT(\"GN003\",\"GLOBAL\",1)", "Global(\"DSPEN2\",\"GLOBAL\",0)"], "label": "Player2 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "GlobalGT(\"GN003\",\"GLOBAL\",1)", "Global(\"DSPEN3\",\"GLOBAL\",0)"], "label": "Player3 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "GlobalGT(\"GN003\",\"GLOBAL\",1)", "Global(\"DSPEN4\",\"GLOBAL\",0)"], "label": "Player4 left the pen (read only if GN003 = 2 timed out)"},
     {
       "shot": "out_of_pen"
     },

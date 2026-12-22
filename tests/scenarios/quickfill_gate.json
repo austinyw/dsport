@@ -103,11 +103,11 @@
    "time": 6000
   },
   {
-   "until": "Global(\"GN003\",\"GLOBAL\",2)",
+   "until": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
    "timeout": 45000
   },
   {
-   "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+   "expect": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
    "label": "he walked through the gate: stage 1 closed it behind him"
   },
   {

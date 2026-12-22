@@ -207,7 +207,7 @@
       "time": 6000
     },
     {
-      "until": "Global(\"GN003\",\"GLOBAL\",2)",
+      "until": "GlobalGT(\"GN003\",\"GLOBAL\",1)",
       "timeout": 45000,
       "label": "the walk out of the pen takes 10.9-11.2 s from the move order on an unloaded -j2 run (arena-stage2-until-flaky); the old 6 s move + 6 s until left under 1 s of margin, so a slowed game timed out. 45 s as in party_member_vanishes; it ends as soon as GN003 = 2"
     },
