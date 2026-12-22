@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import stores
+from translate import partymenu, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -236,20 +236,24 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
+        if any(n <= len(C.PARTY_SLOTS) for _, n in C.party_slots_of(env)):
+            return env, key                  # inside a loop over the party's names (names_members): one pass per
+            #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
         stale = stale_writes(pending)
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
             # so are string_switch choices: no token holds them at runtime
+            # and the members of a party menu (partymenu): only the walk knows them
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                   '_owner'))) or
-                    (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
+                                                                   '_owner', '_actor'))) or
+                    (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -327,7 +331,7 @@ class DialogBuilder:
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
-        if self.runs > MAX_RUNS:
+        if self.runs > MAX_RUNS and self.runs > MAX_RUNS * (2 if self.widen_limit == 0 and self.both_sides() else 1):
             raise TooBig(self.name)
         steps = 0
         passes = set()                                     # WHILE addresses passed with a constant-true test
@@ -345,6 +349,15 @@ class DialogBuilder:
             nxt = addr + ins.size
             n = ins.name
             root = self.depth == 0                         # no state yet: nothing to attach actions to
+            if (forks := A.path_forks(chunk, addr, env)) is not None:      # one path per value of a variable
+                out = []
+                for f, t_env in forks:
+                    at, end = addr, A.TEXT_LOOPS.get((chunk, addr))
+                    if end and (text := self.loop_text(chunk, addr, end, t_env)) is not None:
+                        at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
+                    out += [Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target)
+                            for a in self.run(chunk, at, stack, t_env, actions)]
+                return out
             if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
@@ -383,6 +396,12 @@ class DialogBuilder:
                 if n == 'IF':
                     env['accum'], nxt = C.others_chain(env.get('accum', ('num', 0)), ch, k, tgt, env)
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
+                if menu:                                  # DS2's "Who will drink?": the loops of a party menu
+                    actions.extend(menu[0]); addr = menu[1]
+                    if menu[2]:
+                        self.note(chunk, ins, menu[2])
+                    continue
                 if n == 'WHILE' and f == ('const', True):
                     # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
                     pk = (chunk, addr, stack, C.party_slots_of(env),
@@ -597,7 +616,8 @@ class DialogBuilder:
         """A state that prints a GETPARTY loop member's name (<DSPCNAMEn>, core.print_text): every transition
         into it first sets the token to PlayerN's name (SetTokenObject, instant: before the text expands)."""
         tok = re.compile(r'<' + C.PARTY_NAME_TOKEN + r'(\d)>')
-        need = [sorted(set(tok.findall(s['text']))) for s in self.states]
+        need = [sorted(set(tok.findall(' '.join([s['text']] + [t.get('text') or '' for t in s['trans']]))))
+                for s in self.states]
         for s in self.states:
             for t in s['trans']:
                 dst = t['next']
@@ -623,8 +643,8 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return prints_name
-            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'SET'):
-                return False
+            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'PRINT_NEWLINE', 'SET'):
+                return False                 # (GPL 52@0x120f, the journal's list, has a newline after each name)
             if x.name == 'PRINT_STRING' and any(
                     a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
                     for a in map(C.unwrap, x.args)):
@@ -757,6 +777,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1070,6 +1091,9 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        if partymenu.copy(tgt, val, env, chunk):
+            return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1137,11 +1161,17 @@ class DialogBuilder:
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
+            acts = C.flag_sum_set(tgt, val, env, chunk)
+            if acts is not None:                      # v = flag + flag + ...: a count
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
         acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
+            actions.extend(acts); return
+        acts = C.charged_copy_actions(tgt, val, env, chunk, C.OPAQUE)
+        if acts is not None:                          # the cup out of the font has the font's counter
             actions.extend(acts); return
         acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
@@ -1163,8 +1193,12 @@ class DialogBuilder:
             self.note(chunk, ins, 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
+    def both_sides(self):
+        """Double limits: the dialog has both sides of a party or speaker cell test (no third creature's)."""
+        return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
+
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES:
+        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
@@ -1267,6 +1301,44 @@ class DialogBuilder:
             return None
         return tuple(lines), addr if end is None else end
 
+    def loop_text(self, chunk, addr, end, env):
+        """The text pieces printed from `addr` to `end` (actions.TEXT_LOOPS), every test known from `env`; None: a
+        statement that is not text, a counter or a decided test."""
+        env, lines, cmp = dict(env), [], None
+        for _ in range(MAX_STEPS):
+            if addr == end:
+                return tuple(lines)
+            ch = self.chunk(chunk); k = ch.index(addr)
+            if k is None:
+                return None
+            ins = ch.ins[k]; n = ins.name; addr += ins.size
+            if n == 'PRINT_STRING' and not self.control(ins, env, chunk):
+                lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk))
+            elif n == 'PRINT_NEWLINE':
+                lines.append('\n')
+            elif n in ('SET', 'WORD_INC') and ins.args[0][0] == 'var':
+                v = C.static(ins.args[0] if n == 'WORD_INC' else ins.args[1], env, chunk)
+                if not isinstance(v, int):
+                    return None
+                env[C.var_key(ins.args[0], chunk)] = v + (n == 'WORD_INC')
+            elif n == 'ACCUM':
+                env['accum'] = ins.args[0]
+            elif n == 'COMPARE':
+                cmp = ins.args[0]
+            elif n in ('IF', 'WHILE', 'IFCOMPARE'):
+                test = ('bin', (cmp, '==', ins.args[0])) if n == 'IFCOMPARE' else env['accum']
+                v = C.static(test, env, chunk)
+                if not isinstance(v, int):
+                    return None
+                if not v:
+                    to = gplir.addr_of(ins.args[-1])
+                    addr = to if n == 'IFCOMPARE' else self.false_target(chunk, to)
+            elif n in ('ELSE', 'WEND', 'JUMP'):
+                addr = gplir.addr_of(ins.args[0])
+            elif n not in ('ENDIF', 'CMPEND'):
+                return None
+        return None
+
     def prefix_flow(self, ins, env, chunk, stack):
         """May run() go on past `ins` with a carried prefix? Text and flow that has no effect: yes."""
         n = ins.name
@@ -1320,7 +1392,7 @@ class DialogBuilder:
         env = dict(env); lines = list(env.pop('prefix', ()))   # a sentence carried through a switch
         while True:                                       # collect text + trailing silent statements
             ch = self.chunk(chunk); k = ch.index(addr)
-            if k is None:
+            if k is None or A.path_forks(chunk, addr, env) is not None:    # run() splits the transitions there
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
             ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
@@ -1677,15 +1749,18 @@ class DialogBuilder:
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
+        if fresh:
+            env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
-            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
+            C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

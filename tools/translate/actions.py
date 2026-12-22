@@ -150,7 +150,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who and not (f == F49_FIELD7 and env.get('_usewith_item') is not None):   # an item has no IE object
+        item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
+        if not who and not (f == F49_FIELD7 and item):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -168,7 +169,7 @@ def ds2_request(code, ins, env, chunk, ctx):
         if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
             ref = ('field', _field_base(ins.args[1]), (7,))
             acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
-            if acts is None and env.get('_usewith_item') is not None:
+            if acts is None and item:
                 acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
             if acts is not None:
                 return acts, None
@@ -188,6 +189,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
         why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
         return [], why and f'{DS2_REQ[code][0]}: {why}'
+    if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
+        return [], None
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
@@ -217,6 +220,12 @@ def ds2_condition(code, ins, env, chunk):
     return [f'ApplySpellRES("{res}",{who})'], None
 
 
+# A MISSILE of a healing record from a creature at its own cell is the spell cast on itself: the drink from the Cup
+# of Life (GPL 165@0x045c Raise Dead, 0x048c Heal) and the mushroom 30029 (GPL 26@0x01e4 Cure Critical Wounds) heal
+# with nothing else. Record n is spell n + 1; the raise is REST_RAISE's, without Raise Dead's lost Constitution
+DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+
+
 def ds2_missile(ins, env, chunk, ctx):
     """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
     9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
@@ -229,6 +238,9 @@ def ds2_missile(ins, env, chunk, ctx):
         return [], 'MISSILE of a computed spell'
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
+    healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
+    if healed:
+        acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
     if cast:
         if C.static(ins.args[1], env, chunk) == 9999:
             a = C.static(ins.args[2], env, chunk)
@@ -356,9 +368,38 @@ def _transform_clicked(src, oid, ctx):
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
 
 
+SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
+
+
+def _party_register(ins, env, chunk, ctx, off, ch):
+    """Is this a registration on the party member who set the handler off (gname[6]/[7] of a move box or an item
+    USE) that never does anything? DSUN.EXE skips objects 0-3, the party, in creature_noorders (1A0A:18AF `cmp
+    cx, 4; jl`), and a not-in-sight handler (1A0A:1914) needs the active member to lose sight of himself. An
+    in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
+    74@0x0059), as FIGHT is no action here."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+        return False
+    if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
+        return True
+    if ins.name != 'CREATE_INLOS_TRIGGER' or not isinstance(off, int) or ch not in ctx.g.types.get('GPL ', {}):
+        return False
+    code = ctx.chunk(ch)
+    for i in code.ins[code.index(off):] if code.index(off) is not None else ():
+        if i.name in ('END_FUNCTION', 'EXIT_GPL'):
+            return True
+        if i.name not in SELF_STOP:
+            break
+    return False
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
+        return [], None
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+        oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
@@ -507,6 +548,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         vk = C.var_key(v, chunk)
         env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
+            env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
@@ -610,20 +653,105 @@ def value_forks(ins, env, chunk):
     u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
     if u is None or C.var_key(u, chunk) in env:
         return None
-    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk),
-            C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk)) for x in vals]
-    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), out[-1][1])]
+    return [(f, C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk))
+            for f, x in _value_cases(u, vals, env, chunk)]
+
+
+def _value_cases(u, vals, env, chunk):
+    """[(formula u == x, x)] for x of `vals`, the last one for any value not among the others."""
+    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk), x) for x in vals]
+    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), vals[-1])]
+
+
+# Dialog code that needs a variable's exact value: from the address on, one path per value, each with the variable
+# known. (chunk, address) -> (the variable, its values). GPL 98, the pot (gnum[19] = the ingredients in it):
+# 0x06cd a wrong ingredient, `DAMAGE(gname[5], (5 * gnum[19]) + 10)` (7 is the finished potion, another branch; 50 is
+# set on its own path); 0x165f the list of what is in the pot, a loop that prints one name per ingredient (TEXT_LOOPS);
+# 0x132e the same on the note sheet: the recipe's steps noted so far (gnum[73] - 1; the dialog was too big);
+# 0x0fb2 the note of a scale reading, `gnum[31] |= lnum[2]`, lnum[2] = the hint's bit, set on the page before (its
+# global is written; the value is lost to DialogBuilder.widen after a few hints: the note was then not taken).
+PATH_FORKS = {(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
+              (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
+              (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
+              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
+# Of these, the start of a text-only loop, all of whose tests the value decides: (chunk, address) -> the address after
+# it. Its whole text goes on one page (DialogBuilder.loop_text). Its counter is read by nothing after it.
+TEXT_LOOPS = {(98, 0x165f): 0x175f, (98, 0x132e): 0x148f}
+
+
+def path_forks(chunk, addr, env):
+    """At an address of PATH_FORKS, its variable not known here -> [(condition, the env with the value)], else None."""
+    u, vals = PATH_FORKS.get((chunk, addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    if u is None or C.var_key(u, chunk) in env:
+        return None
+    return [(f, {**env, C.var_key(u, chunk): x}) for f, x in _value_cases(u, vals, env, chunk)]
 
 
 def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
 
-# AWARD(32766, n) pays n to EACH party member (DS2 DSUN.EXE handler, file 0xd3a9: a GETPARTY loop around the
-# single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
-# AddXP2DA pays the whole xplist.2da value to every living member. The constants DS2's GPL awards the party:
-DS2_PARTY_AWARDS = (5, 100, 250, 400, 500, 1000, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000,
-                    25000, 30000, 32000, 70000, 100000, 170000, 200000)
+# AWARD(32766, n) pays n to EACH party member (handler: DS1 DSUN.EXE file 0xa8bc, DS2 0xd3a9: a GETPARTY loop around
+# the single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
+# AddXP2DA pays the whole xplist.2da value to every living member. The amounts each game's GPL awards the party, as
+# constants or through its award variable (DS1 gnum[16], DS2 gnum[3]); award_blocks pays any other amount as a sum.
+PARTY_AWARDS = {
+    'ds1': (1, 5, 10, 25, 50, 100, 200, 250, 350, 500, 750, 1000, 1500, 2000, 3000, 3500, 4000, 5000, 6000, 8000,
+            12000, 20000),
+    'ds2': (1, 5, 50, 100, 250, 400, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 11000, 12000, 13000,
+            14000, 15000, 20000, 25000, 30000, 32000, 70000, 100000, 170000, 200000)}
+XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the PC marked with XP_MARK
+XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
+
+
+def _award(ins, env, chunk):
+    """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
+    only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
+    gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
+    the one gname[5] names; our gname[6] is the object itself, which earns nothing."""
+    party = C.static(ins.args[0], env, chunk) == 32766
+    who = ins.args[0]
+    if tuple(who[:3]) == ('var', 'gname', 6):
+        who = ('var', 'gname', 5)
+    who = None if party else C.obj_ref(who, env, chunk)
+    if not party and not who:
+        return [], 'xp award to an unknown object'
+    v = C.static(ins.args[1], env, chunk)
+    if isinstance(v, int):
+        if not party:
+            return [f'AddXPObject({who},{v})'], None
+        if v not in PARTY_AWARDS[C.GAME]:
+            return [], f'xp award {v} has no xplist.2da row (PARTY_AWARDS)'
+        return [f'AddXP2DA("XP{v}")'], None
+    x = _unwrap(ins.args[1])
+    name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+    if not name:
+        return [], 'xp award not static'
+    if party:
+        return [f'AddGlobals("{XP_PARTY}","{name}")'], None
+    return [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
+
+
+def award_blocks():
+    """Global-script blocks paying XP_PARTY to every living member and XP_ONE to the marked PC: the largest amount
+    of PARTY_AWARDS that fits, one per AI update, until nothing is left. No Continue(), so an update pays only
+    once (its actions run after all its triggers): these must be the script's last blocks."""
+    out = ['// AWARD of a variable amount, undivided (actions.award_blocks)\n']
+
+    def block(var, n, trigger, acts):
+        body = ''.join(f'    {a}\n' for a in acts + [f'IncrementGlobal("{var}","GLOBAL",-{n})'])
+        out.append(f'IF\n  GlobalGT("{var}","GLOBAL",{n - 1})\n{trigger}THEN\n  RESPONSE #100\n{body}END\n')
+
+    amounts = sorted(PARTY_AWARDS[C.GAME], reverse=True)
+    for n in amounts:
+        block(XP_PARTY, n, '', [f'AddXP2DA("XP{n}")'])
+    for n in amounts:
+        for k in range(1, 7):
+            block(XP_ONE, n, f'  CheckStat(Player{k},1,{XP_MARK})\n', [f'AddXPObject(Player{k},{n})'])
+    for k in range(1, 7):                            # paid: take the mark off, or the next award pays this PC too
+        out.append(f'IF\n  Global("{XP_ONE}","GLOBAL",0)\n  CheckStat(Player{k},1,{XP_MARK})\n'
+                   f'THEN\n  RESPONSE #100\n    ChangeStat(Player{k},{XP_MARK},0,FALSE)\nEND\n')
+    return '\n'.join(out)
 
 
 def award_counters(ctx, chunk):
@@ -647,9 +775,9 @@ def award_counters(ctx, chunk):
     return cache[chunk]
 
 
-def write_xplist(ovr):
-    """xplist.2da with a row XP<n> per DS2_PARTY_AWARDS value, read by AddXP2DA (column "0")."""
-    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in DS2_PARTY_AWARDS]
+def write_xplist(ovr, game):
+    """xplist.2da with a row XP<n> per PARTY_AWARDS value, read by AddXP2DA (column "0")."""
+    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in PARTY_AWARDS[game]]
     with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
 
@@ -1203,18 +1331,7 @@ def map_action(ins, env, chunk, ctx):
         acts = _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
-        v = C.static(ins.args[1], env, chunk)
-        if C.GAME == 'ds2' and isinstance(v, int) and C.static(ins.args[0], env, chunk) == 32766:
-            if v not in DS2_PARTY_AWARDS:
-                return [], f'xp award {v} has no xplist.2da row (DS2_PARTY_AWARDS)'
-            return [f'AddXP2DA("XP{v}")'], None
-        if isinstance(v, int):
-            return [f'AddexperienceParty({v})'], None
-        x = _unwrap(ins.args[1])
-        name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
-        if name:
-            return [f'AddExperiencePartyGlobal("{name}","GLOBAL")'], None
-        return [], 'xp award not static'
+        return _award(ins, env, chunk)
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)
         if who:
@@ -1278,6 +1395,9 @@ def map_action(ins, env, chunk, ctx):
             who = _at_player(ins.args[2], ins.args[3], env, chunk)
             if who:                         # a new item at the player's own cell: into the pack (or at the feet)
                 C.set_register(env, C.REG_OTHER, None)
+                if oid in C.FIELD7_CHARGED:         # the copy is "other": GPL 165@0x055e sets its counter
+                    C.set_register(env, C.REG_OTHER, None)
+                    env[f'_regid{C.REG_OTHER}'] = oid
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
@@ -1634,6 +1754,7 @@ def set_allegiance(who, oid, ea, ctx):
 # -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
 MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
 SCR_DEFAULT = 7
+SCR_SPECIFICS = 2       # no converted CRE uses it; a renamed creature's DS<N> script (rename_actions)
 
 
 def mind_script(mind):
@@ -1644,7 +1765,7 @@ def _field_object(base, env):
     """The object a field reference ('obj', id) / ('special', n) is on -> IE object text, '' for a non-creature
     owner (the field means nothing there), None if unknown."""
     if base[0] == 'obj':
-        return f'"{C.obj_script_name(abs(base[1]))}"'
+        return C.obj_ref(('name', abs(base[1])), env, None)
     fo = C.field_obj(base, env)
     if fo is None:
         return None
@@ -1659,7 +1780,11 @@ def rename_actions(ref, value, env, chunk):
     object, the register keeps pointing at it. The object now answers to name(-N), so later actions on
     "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
     longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
-    260 to 160 and then makes every 160 hostile)."""
+    260 to 160 and then makes every 160 hostile).
+    An id that only renames make (core.RENAMED_IDS) is renamed for real, so other scripts reach the creature by it,
+    and its handlers (the script DS<N>) go in the creature's SPECIFICS slot: the script it already has may be the
+    one running this rename. The register then names the creature by its new name. The owner of the running script
+    is Myself, before and after: "DS<oid>" is whichever of its copies a name lookup finds."""
     if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
@@ -1669,7 +1794,19 @@ def rename_actions(ref, value, env, chunk):
         return [], 'id (field 72) write on a computed object/value'
     if not who:
         return [], None
-    return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+    name = C.obj_script_name(abs(n))
+    if abs(n) in C.renamed_ids():
+        own = env.get('_owner')
+        fo = C.field_obj(ref[1], env)
+        if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
+            who = 'Myself'
+            for k in (6, 7):
+                C.set_register(env, k, who, abs(n))
+            env['_self_id'] = abs(n)
+        elif ref[1][0] == 'special' and who.startswith('"'):
+            C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
+        return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
+    return [f'{C.ALIAS} "{name}" {who}'], None
 
 
 def mind_actions(ref, value, env, chunk):
@@ -1695,7 +1832,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
     """DS1 obj.74 = a (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 74.
     Field 74 is the combat record's allegiance (+0x1D), the byte SET_ALLEGIANCE writes (allegiance-hostility.md):
     GPL 177@0x046f makes the eight lava-lake copies of 214 hostile with `SETRECORD (obj 214).74 = 2`."""
-    if ref[0] != 'field' or C.fpath(ref) != C.F_ALLEGIANCE:
+    # `.72.74`: field 74 of the object whose id `.72` holds, the same object (as mind_actions' `.72.75`)
+    if ref[0] != 'field' or C.fpath(ref) not in (C.F_ALLEGIANCE, C.F_ID + C.F_ALLEGIANCE):
         return None
     a = C.static(value, env, chunk)
     who = _field_object(ref[1], env)
@@ -1703,7 +1841,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
         return [], 'allegiance (field 74) of a computed object/value'
     if not who:
         return [], None
-    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else None
+    fo = C.field_obj(ref[1], env)
+    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else fo[1] if fo and fo[0] == 'id' else None
     return set_allegiance(who, oid, allegiance_ea(a), ctx), None
 
 

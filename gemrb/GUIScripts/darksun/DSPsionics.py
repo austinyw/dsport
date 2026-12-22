@@ -41,6 +41,11 @@
 # (_given). A drop removes the DSPS158 effects there too; a drop with no target recorded (a loaded game) removes
 # them from every party member, unless another party member keeps the power up too (then nobody can tell which).
 #
+# All of this finds a power's effects by their source SPL, which GemRB saves only in the long (V2) effect format: a
+# PC whose CRE is V1 and has no local variable is saved with V1 effects, without sources. So each party member gets
+# the local SOURCES_VAR (_keep_sources), which makes GemRB save it with V2 effects from then on (task
+# psionics-kept-powers-lost-on-load). It works for every PC (pregen, chargen, import, a loaded V1 save).
+#
 # The psionic defence (task psionics-psionic-defence; psionics.md "Psionic defence and saves"): the attack SPLs
 # (tools/spells.py psi_defence_fx) read two stats this module writes each pass: a party member's defence D in
 # DEF_STAT (Wis - 7, or its best kept-up defence mode's rank + cost / 2 if better and the pool pays that cost, at
@@ -99,6 +104,7 @@ ROLL_VAR, FORCED_ROLL = "DSPsiRoll", 19
 FIST_STAT = 164                   # SCRIPTINGSTATE9, gemrb.ini's FistStat: its base value is the fistweap.2da row
 FIST_POWERS = (("DSPS151", 2), ("DSPS145", 1))   # (SPL, row), the first one up wins
 FIST_SLOT = 10                    # the fist's internal inventory slot (GetCombatDetails "Slot")
+SOURCES_VAR = "DSFXV2"            # LOCALS of each party member, see _keep_sources
 NO_WEAPON = 1000                  # GemRB's IW_NO_EQUIPPED
 
 _costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
@@ -110,6 +116,7 @@ _kept = {}                        # {(party slot, resref): game time its next ma
 _given = {}                       # {(party slot, SHARE_SPL): party slot holding that cast's Borrowed half}
 _borrowed = {}                    # {party slot: its Borrowed halves of Share Strength at the last tick}
 _hits = {}                        # {party slot: its attack marks at the last tick}
+_sources = set()                  # {party slot that got SOURCES_VAR}
 _installed = False
 
 
@@ -489,6 +496,14 @@ def _drop_depleted(pc, spl):
 	return True
 
 
+def _keep_sources(pc):
+	"""Give `pc` a local variable once, so that a save keeps its effects' sources (CREImporter::GetStoredFileSize
+	picks V2 effects for an actor with locals)."""
+	if pc not in _sources:
+		_sources.add(pc)
+		GemRB.ExecuteString('SetGlobal("%s","LOCALS",1)' % SOURCES_VAR, pc)
+
+
 def Update(pc):
 	"""One pass for party member `pc`: charge cast powers (half for a failed check) and kept-up powers' maintenance,
 	refill after a recharge, refuse what cannot be paid, and ready each power or its fail variant."""
@@ -565,6 +580,7 @@ def Tick():
 		return
 	DSSlots.Check()
 	for pc in range(1, GemRB.GetPartySize() + 1):
+		_keep_sources(pc)
 		Update(pc)
 		_defend(pc)
 		_fist(pc)
@@ -584,6 +600,7 @@ def _forget():
 	_given.clear()
 	_borrowed.clear()
 	_hits.clear()
+	_sources.clear()
 
 
 DSSlots.Register(_rank_vars, _forget)

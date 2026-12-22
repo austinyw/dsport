@@ -30,10 +30,10 @@ from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgport
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion
+import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, diskspace, resources
+import paths, buildlock, buildslots, diskspace, phasecache, resources
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da).
@@ -210,18 +210,10 @@ def read_kv(path):
     return out
 
 
-@exclusive
-@diskspace.stage_a(paths.DS1)
-def extract(regions=None, reason=None):
-    """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
-    build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
-    buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art',   # reason: partialstage.reason
-                           reason=reason or ('direct' if regions is None else 'partial'),
-                           regions=None if regions is None else [f'{r:02X}' for r in regions])
-    src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
-    bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
-    binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
-    os.makedirs(bino)
+def art_files(src):
+    """Phase ui-art: the UI art, portraits and movies -> src/bin; True if the new-game decree movie was made.
+    Kept apart, with all it reads named in its own code, for phasecache."""
+    bino = os.path.join(src, 'bin', 'override')
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
@@ -235,8 +227,31 @@ def extract(regions=None, reason=None):
     # DSINTRO/DSDECREE.mve (bin/movies; Stage B: the game's movies/), their music and mvesnd.2da: CINE.GFF's movies
     decree = acf2mve.ds1(DS1_DATA, os.path.join(src, 'bin', 'movies'), bino)
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
+    return decree
+
+
+def audio_files(src):
+    """Phase audio: sounds and rendered music playlists (.mus + .wav) -> src/bin; music.build_audio's tables."""
+    return music.build_audio(DS1_DATA, os.path.join(src, 'bin', 'override'), os.path.join(src, 'bin', 'music'))
+
+
+@exclusive
+@diskspace.stage_a(paths.DS1)
+def extract(regions=None, reason=None):
+    """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
+    build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
+    buildslots.stage_start('ds1', 'A' if regions is None else 'A-partial', 'ui-art',   # reason: partialstage.reason
+                           reason=reason or ('direct' if regions is None else 'partial'),
+                           regions=None if regions is None else [f'{r:02X}' for r in regions])
+    src = SRCDIR + '.next'                                 # diskspace.stage_a cleared a dead build's
+    bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
+    os.makedirs(bino)
+    # neither phase depends on the regions, so a partial Stage A replays an earlier run's files (phasecache)
+    reuse = {'partial': regions is not None, 'folders': (DS1_DATA, DS2_DATA),
+             'programs': (music.find_fluidsynth(), music.find_soundfont())}
+    decree = phasecache.run('ds1', 'ui-art', art_files, src, **reuse)
     buildslots.phase('audio')
-    sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
+    sound_ids, song_idx, region_tracks, region_songs = phasecache.run('ds1', 'audio', audio_files, src, **reuse)
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
     buildslots.phase('setup')
     g = Game(DS1_DATA)
@@ -340,8 +355,10 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced)."""
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     found = {}
     for rid in areas:
         for oid, ch, off in driver.talk_triggers(ctx.g, rid):
@@ -453,9 +470,16 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            pals = None
+            if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
+                pals = spawnpal.Palettes(g, every)
+                homes = pals.homes()
+                ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+                for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
+                    ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
-                    ab.build(oid)
+                    ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
@@ -486,7 +510,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries)]))
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
+                 actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
@@ -846,9 +871,9 @@ def compile_game(lay=paths.DS1):
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
+    actions.write_xplist(lay.ovr, game)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
-        actions.write_xplist(lay.ovr)
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
