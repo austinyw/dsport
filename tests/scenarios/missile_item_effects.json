@@ -2,6 +2,7 @@
   "name": "missile_item_effects",
   "about": "DS1's +1 Chatkcha DI02646, whose record quantity 121 is an effect id (task missile-item-effect-ids, tools/items.py WEAPON_EFFECTS): DSUN.EXE (file 0x58B63) casts item byte +0x0F minus 1 at the creature hit, level 6, after every hit: Produce Fire (2-5 fire damage). Player1 throws it at a hostile Visitor (D1C00208, a Draxan in DS2; no regeneration, unlike the Dark Spider D1C00054, whose opcode 98 healed the 3 fire damage back) made immune to physical damage (resist 100), easy to hit (AC 20) and given 999 HP, so any HP it loses is Produce Fire's.",
   "base_fails": {"UNTIL timeout: HPLT(\"DS208\",999)": "main's +1 Chatkcha has no on-hit effect, so the physically immune Visitor keeps its 999 HP", "expect FAIL Produce Fire: the Visitor lost HP": "the same: no fire damage on a hit", "FAIL   {\"step\": 8, \"msg\": \"py: AssertionError: DI02646 description lacks the On hit line (at <string>:4)\"}": "main's +1 Chatkcha description has no 'On hit: Produce Fire' line"},
+  "start": {"pre_globals": {"DS_AREA": 1042}},
   "timeout": 90,
   "steps": [
     {"wait": 500},

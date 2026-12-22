@@ -2,6 +2,7 @@
   "name": "walk_jog_default",
   "about": "Jog by default after a new game and after loading a save (task walk-jog-default-regressed). The probe reads GameControl's own AlwaysRun flag, not just the var: GameControlToggleAlwaysRun sets the var to the flag's new value, so the flag before = 1 - var after one toggle; a second toggle restores it. The run button (what the player sees) reads JOG. The game is set to walk before it saves and quits to the menu, so the loaded game proves EnterGame turns jog back on.",
   "covers_existing": "Game.EnterGame already sets jog on every entry (walk_jog_toggle checks the var after a new game); this adds the GameControl flag and the run button after a new game and after a save is loaded.",
+  "start": {"pre_globals": {"DS_AREA": 1042}},
   "timeout": 120,
   "steps": [
     {"wait": 1000},
