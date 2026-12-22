@@ -993,9 +993,13 @@ def result_text(body):
     return '\n'.join(parts)
 
 
+SITE_TOTALS = re.compile(r'\bDS[12]\b\D{0,20}\d+ *(?:->|\u2192) *\d+', re.I)     # `DS1 822 -> 820`
+
+
 def sites_missing(wt, slug, base='main'):
     """AGENTS.md "Translator tasks report sites": a branch that changes tools/translate/ needs the before/after
-    todo_summary totals in its Result. The reason to send it back, or '' (checked before the gate and the
+    todo_summary totals in its Result: the tool named with a number, or a line about sites with `DS1 822 -> 820`
+    (sites-check-accepts-totals). The reason to send it back, or '' (checked before the gate and the
     verifier, which would fail it anyway)."""
     d = _git(wt, 'diff', '--name-only', f'{base}...HEAD', '--', 'tools/translate/')
     if d.returncode or not d.stdout.strip():
@@ -1007,6 +1011,8 @@ def sites_missing(wt, slug, base='main'):
         return ''
     if 'todo_summary' in res and re.search(r'\d', res):
         return ''
+    if any(re.search(r'\bsites?\b', ln, re.I) and SITE_TOTALS.search(ln) for ln in res.splitlines()):
+        return ''                               # the totals themselves, the tool not named
     return ('the branch changes tools/translate/ but the task Result gives no before/after '
             '`tools/todo_summary.py <game>` site totals and targeted group (AGENTS.md, "Translator tasks report sites")')
 
@@ -2354,6 +2360,13 @@ def selftest_sites():
         assert sites_missing(wt, 't') == ''
         write('.okf/tasks/t.md', 'task_state: done\n## Result (agent)\ntodo_summary ds1: 905 before, 880 after\n')
         assert sites_missing(wt, 't') == ''
+        write('.okf/tasks/t.md', "task_state: done\n## Result\n- Sites, against main's build: DS1 822 -> 820 "
+                                 '(`GO of a computed object` 3 -> 2).\n')      # other1-if-not-then-set's wording
+        assert sites_missing(wt, 't') == ''
+        for other in ('- DS1 suite 340 -> 343 passing.', '- Sites: fewer than before.',
+                      '- Fewer sites.\n- DS1 suite 340 -> 343 passing.'):
+            write('.okf/tasks/t.md', f'task_state: done\n## Result\n{other}\n')
+            assert sites_missing(wt, 't'), other
 
 
 def selftest_names():
