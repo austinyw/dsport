@@ -295,6 +295,7 @@ class InitBuilder:
 
     @staticmethod
     def refine(e, env, cid, truth):
+        C.learn_other1(e, env, truth)
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -1189,6 +1190,7 @@ class InitBuilder:
                 t_env = dict(env); self.refine(e, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                self.refine(e, env, cid, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])

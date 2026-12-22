@@ -1621,6 +1621,18 @@ def other1_formula(l, op, r, env, chunk):
     return simplify(('or', alts))
 
 
+def learn_other1(e, env, truth):
+    """On the side of `gname[12].72 == / != name(-n)` where they are equal, gname[12] is object n, as after
+    SET_OTHER(name(-n)): GPL 46@0x08f7 sets it only when it differs, then uses it on both paths."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or env.get(f'_reg{REG_OTHER1}'):
+        return
+    l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+    if op == ('==' if truth else '!=') and l[0] == 'field' and l[1] == ('special', 0x20 + REG_OTHER1) \
+            and fpath(l) == F_ID and r[0] == 'name' and r[1] > 0:
+        set_register(env, REG_OTHER1, f'"{obj_script_name(r[1])}"', r[1])
+
+
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
