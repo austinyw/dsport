@@ -194,6 +194,10 @@ IE_VISUALRANGE = 147
 SENSOR_RANGE = 100
 
 
+# the env keys a GETXY sets (actions): the object whose cell gname[1]/[2] hold
+CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))
+
+
 def gname_maps(host, owner):
     """Engine object registers for a handler hosted by `host` -> (in its script, in a dialog it starts).
     gname[5] = active party member, gname[6]/[7] = the object the trigger belongs to. A script-started
@@ -321,7 +325,14 @@ class InitBuilder:
 
     def build(self, mas):
         """-> [(unit id, paths)]; unit 0 is the init proper."""
-        return self.build_units(('MAS ', mas), 0)
+        # gname[5] is the active party member. The talk default LastTalkedToBy finds nobody in an area script (only
+        # an actor has a last talker), so every cell test of the party read "not there" (ds2-rg41-init-loop)
+        saved = C.GNAME_OBJECT[5]
+        C.GNAME_OBJECT[5] = 'Player1'
+        try:
+            return self.build_units(('MAS ', mas), 0)
+        finally:
+            C.GNAME_OBJECT[5] = saved
 
     def build_handler(self, chunk, off, stop=None, seed=None):
         """A trigger handler from GPL (chunk, off) -> units. With `stop` (an address in that chunk) it is a
@@ -752,6 +763,36 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
+    def cell_subject(self, key, addr, env):
+        """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
+        own: DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per
+        iteration. Without it the resumed test had no object, so the loop never ended (ds2-rg41-init-loop)."""
+        if not env.get('getxy') or not self.reads_cell(key, addr):
+            return ()
+        return tuple((k, env[k]) for k in CELL_ENV if env.get(k) is not None)
+
+    def reads_cell(self, key, addr):
+        """Can code of this chunk that runs from `addr` on read gname[1] or [2] before a GETXY?"""
+        ch, todo, seen = self.chunk(key), [addr], set()
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            if n == 'GETXY':
+                continue
+            if any(C.uses_register(ins, r) for r in C.AXIS):
+                return True
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        return False
+
     @staticmethod
     def known_other1(env):
         ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
@@ -788,6 +829,8 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        if why == 'loop':
+            locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
