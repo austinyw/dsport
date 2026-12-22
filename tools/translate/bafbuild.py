@@ -34,6 +34,7 @@ import areaproj, buildslots, gpl, gplir, exits, notes
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
+from translate import schedule as S
 from translate import patrol
 from translate.dlgportraits import default_pic
 
@@ -1181,6 +1182,24 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
+            if sched is not None:
+                self.flush(env, actions)
+                actions.extend(sched); addr = nxt; continue
+            first = S.first_step(key, addr, env, cid, self.ctx)
+            if first is not None:
+                self.flush(env, actions)
+                actions.extend(first[0]); addr = first[1]; continue
+            places = S.arrived(key, addr, self.owner, self.ctx)
+            if places and self.side_ret is None:              # one block per place the NPC was on its way to
+                var = S.place_var(self.owner)
+                for at, now in places:
+                    sets = actions + [f'SetGlobal("{var}","GLOBAL",{now})']
+                    if at is None:
+                        return self.finish(path, sets)
+                    f = ('lit', f'Global("{var}","GLOBAL",{at})')
+                    self.finish(('and', [path, f]), sets)
+                    path = C.simplify(('and', [path, C.negate(f)]))
             if (self.ctx.game == 'ds1' and key == ('GPL ', 3) and addr == 0x004f and self.side_ret is None):
                 # DS1 arena wave-over check (GPL 3@0x004f-0x014a, task ds1-arena-wave-over-check): for each non-zero
                 # gnum[5..11], RANGE(gname[5], NUMTONAME(gnum[k])) != 999 -> EXIT_GPL. Emit one block per wave
@@ -3222,6 +3241,12 @@ def translate_inits(ctx, regions, src_dir):
     # before the handler loop writes the templates' DS<oid> scripts (encounters.py)
     enc_handlers = E.register(ctx, list(area_text))
     enc_text = {rid: E.area_blocks(ctx, rid, enc_handlers) for rid in area_text}
+    # DS2 GPL 196/197's NPC day schedule: the blocks that carry out its calls (schedule.py)
+    for rid in area_text:
+        ar = ctx.areas[rid]
+        enc_text[rid] += S.area_blocks(ctx, rid, {
+            '_geom': areaproj.of(ar, ctx.scale), '_mirror': ctx.range_mirror,
+            '_scenery': lambda oid, rid=rid: oid in scenery_ids(ctx, rid)} if hasattr(ar, 'crop') else {})
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
@@ -3560,7 +3585,12 @@ def translate_inits(ctx, regions, src_dir):
     for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
-            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
+            blocks.setdefault(('actor', oid), []).append((-6, S.mirrors(ctx, oid, mirror_blocks(ctx, oid))))
+    if S.active(ctx) and set(S.REGIONS) & set(area_text):    # the schedule's NPCs leave through the exits
+        for oid in S.NPCS:
+            keys = sorted(getattr(ctx, 'range_mirrors', {}).get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0))
+            blocks.setdefault(('actor', oid), []).append(
+                (-5.9, S.leave_blocks(ctx, oid, [C.mirror_key_var(oid, k) for k in keys])))
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
                              + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):
