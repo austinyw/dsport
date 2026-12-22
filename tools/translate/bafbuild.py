@@ -325,15 +325,15 @@ class InitBuilder:
                 env[C.var_key(l, cid)] = r[1]
 
     def build(self, mas):
-        """-> [(unit id, paths)]; unit 0 is the init proper."""
-        # gname[5] is the active party member. The talk default LastTalkedToBy finds nobody in an area script (only
-        # an actor has a last talker), so every cell test of the party read "not there" (ds2-rg41-init-loop)
-        saved = C.GNAME_OBJECT[5]
+        """-> [(unit id, paths)]; unit 0 is the init proper. gname[5], the active party member, is Player1 as in
+        area-hosted handlers (gname_maps): an area script has no LastTalkedToBy, so every test of its cell was
+        false (MAS 60 always set up mission 4; task ds2-region60-mission-cell)."""
+        saved = dict(C.GNAME_OBJECT)
         C.GNAME_OBJECT[5] = 'Player1'
         try:
             return self.build_units(('MAS ', mas), 0)
         finally:
-            C.GNAME_OBJECT[5] = saved
+            C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
 
     def build_handler(self, chunk, off, stop=None, seed=None):
         """A trigger handler from GPL (chunk, off) -> units. With `stop` (an address in that chunk) it is a

@@ -5,28 +5,61 @@ desktop, so the logical height decides how big the interface looks (installer-re
 Height 1080 (user choice, resolution-default-user-check; or the desktop height when smaller), width = height x desktop aspect, rounded to
 even and kept within 1024..5120 (the widths the widescreen/ultrawide scenarios cover).
 
+Where the desktop size comes from: Windows GetSystemMetrics; macOS CGDisplayBounds of the main display, in points (GemRB
+opens its window without SDL's high-DPI flag, so its fullscreen window is measured in points too); Linux
+`xrandr --current` (X11, or XWayland). Not readable (no display, no xrandr) -> 1024x768.
+
 `DS_RES=WxH` overrides the detection. `python tools/resolution.py` prints the pick;
 `--selftest` checks the computation for common desktops.
 """
-import os, sys
+import os, re, subprocess, sys
 
 HEIGHT = 1080
 MIN_W, MAX_W = 1024, 5120
 FALLBACK = (1024, 768)
 
 
-def desktop_size():
-    """Primary desktop size in physical pixels, or None when it cannot be read."""
-    if sys.platform != 'win32':
-        return None
+def _windows_size():
+    import ctypes
+    u = ctypes.windll.user32
+    u.SetProcessDPIAware()                     # else a scaled desktop reports its logical size
+    return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+
+
+def _macos_size():
+    import ctypes
+
+    class CGRect(ctypes.Structure):
+        _fields_ = [(f, ctypes.c_double) for f in ('x', 'y', 'w', 'h')]
+    cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+    cg.CGMainDisplayID.restype = ctypes.c_uint32
+    cg.CGDisplayBounds.argtypes = [ctypes.c_uint32]
+    cg.CGDisplayBounds.restype = CGRect
+    r = cg.CGDisplayBounds(cg.CGMainDisplayID())     # an empty rectangle without a display
+    return int(r.w), int(r.h)
+
+
+def parse_xrandr(text):
+    """(w, h) of the primary monitor in `xrandr --current` output, else of the first one that is on, else None.
+    The geometry is the one after rotation."""
+    on = re.findall(r'^\S+ connected (primary )?(\d+)x(\d+)\+\d+\+\d+', text, re.M)
+    on.sort(key=lambda m: not m[0])            # stable: primary first, else xrandr's order
+    return (int(on[0][1]), int(on[0][2])) if on else None
+
+
+def _linux_size():
+    out = subprocess.run(['xrandr', '--current'], capture_output=True, text=True, errors='replace', timeout=10)
+    return parse_xrandr(out.stdout) if out.returncode == 0 else None
+
+
+def desktop_size(platform=sys.platform):
+    """Main display's size, or None when it cannot be read."""
+    read = {'win32': _windows_size, 'darwin': _macos_size, 'linux': _linux_size}.get(platform)
     try:
-        import ctypes
-        u = ctypes.windll.user32
-        u.SetProcessDPIAware()                 # else a scaled desktop reports its logical size
-        w, h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
-        return (w, h) if w > 0 and h > 0 else None
-    except (AttributeError, OSError):
+        size = read and read()
+    except (AttributeError, OSError, subprocess.SubprocessError):
         return None
+    return size if size and min(size) > 0 else None
 
 
 def pick(desktop):
@@ -48,6 +81,33 @@ def default():
     return pick(desktop_size())
 
 
+XRANDR = '''Screen 0: minimum 320 x 200, current 4480 x 1440, maximum 16384 x 16384
+HDMI-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 510mm x 290mm
+   1920x1080     60.00*+  50.00
+DP-1 connected primary 2560x1440+1920+0 (normal left inverted right x axis y axis) 600mm x 340mm
+   2560x1440     59.95*+
+DP-2 disconnected (normal left inverted right x axis y axis)
+DP-3 connected (normal left inverted right x axis y axis)
+   1280x1024     60.02
+'''
+
+
+def desktop_with(size):
+    """desktop_size() on Linux when the reader returns `size` or raises it."""
+    global _linux_size
+    real = _linux_size
+
+    def fake():
+        if isinstance(size, Exception):
+            raise size
+        return size
+    _linux_size = fake
+    try:
+        return desktop_size('linux')
+    finally:
+        _linux_size = real
+
+
 def selftest():
     checks = [
         (pick((1920, 1080)) == (1920, 1080), '1920x1080 -> 1920x1080'),
@@ -59,6 +119,16 @@ def selftest():
         (pick((15360, 1440)) == (5120, 1080), '96:9 -> 5120 cap'),
         (pick((1024, 600)) == (1024, 600), '1024x600 -> 1024x600 (min width)'),
         (pick(None) == FALLBACK, 'no desktop -> 1024x768'),
+        (pick((2056, 1329)) == (1670, 1080), 'MacBook 2056x1329 points -> 1670x1080'),
+        (parse_xrandr(XRANDR) == (2560, 1440), 'xrandr: the primary monitor'),
+        (parse_xrandr(XRANDR.replace(' primary', '')) == (1920, 1080), 'xrandr: no primary -> first one on'),
+        (parse_xrandr('DP-3 connected (normal left)\n   1280x1024 60.02\n') is None, 'xrandr: every monitor off'),
+        (parse_xrandr('') is None, 'xrandr: no output'),
+        (desktop_with((2560, 1440)) == (2560, 1440), 'a readable desktop'),
+        (desktop_with((0, 0)) is None, 'empty size -> None'),
+        (desktop_with(FileNotFoundError('xrandr')) is None, 'no xrandr -> None'),
+        (desktop_with(subprocess.TimeoutExpired('xrandr', 10)) is None, 'xrandr hangs -> None'),
+        (desktop_size('freebsd14') is None, 'other platform -> None'),
     ]
     bad = [name for ok, name in checks if not ok]
     print('selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(checks)} checks)')
