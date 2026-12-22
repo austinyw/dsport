@@ -379,7 +379,9 @@ class DialogBuilder:
                     actions = new; addr = tgt; continue
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'WHILE' and f == ('const', True):
-                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
+                    pk = (chunk, addr, stack, C.party_slots_of(env),
+                          tuple(env.get(v) for v in sorted(A.award_counters(self.ctx, chunk))))
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per

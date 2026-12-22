@@ -3014,6 +3014,10 @@ def formula(e, env, chunk):
         rnd = _rand(e) if RAND_CMP else None
         if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
             return rand_test(rnd, '>', 0)
+        if e[1].name == 'RANGE':
+            # bare RANGE(a, b): the distance, 999 when b is not in the area, so never 0 between two objects
+            # (GPL 124@0x037f: the fourth relic's +150000 xp is always given)
+            return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
 

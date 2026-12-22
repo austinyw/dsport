@@ -610,6 +610,41 @@ def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
 
+# AWARD(32766, n) pays n to EACH party member (DS2 DSUN.EXE handler, file 0xd3a9: a GETPARTY loop around the
+# single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
+# AddXP2DA pays the whole xplist.2da value to every living member. The constants DS2's GPL awards the party:
+DS2_PARTY_AWARDS = (5, 100, 250, 400, 500, 1000, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000,
+                    25000, 30000, 32000, 70000, 100000, 170000, 200000)
+
+
+def award_counters(ctx, chunk):
+    """The GPL locals of `chunk` that count an award loop (`WHILE lnum[1] > 0: AWARD(32766, 30000); lnum[1] -= 1`):
+    bafbuild keeps their static values across a resume point and seeds the dialog with them, so the loop unrolls
+    and all of it is paid at once. At runtime a script paid one pass per round: the fourth relic's 23 awards (GPL
+    124@0x043f) took over a minute, with the ending already running."""
+    cache = ctx.__dict__.setdefault('_award_counters', {})
+    if chunk not in cache:
+        out, ins = set(), ctx.chunk(chunk).ins
+        for k, w in enumerate(ins):
+            test = C.unwrap(ins[k - 1].args[0]) if w.name == 'WHILE' and k and ins[k - 1].name == 'ACCUM' else None
+            if not test or test[0] != 'bin' or len(test[1]) != 3 or test[1][1] != '>':
+                continue
+            v, end = C.unwrap(test[1][0]), gplir.addr_of(w.args[0])
+            body = [i for i in ins[k + 1:] if i.addr < end]
+            if v[0] == 'var' and v[1] in ('lnum', 'lbignum') and any(i.name == 'AWARD' for i in body) and any(
+                    i.name in ('WORD_DEC', 'LONG_DEC') and i.args[0] == v for i in body):
+                out.add(C.var_key(v, chunk))
+        cache[chunk] = frozenset(out)
+    return cache[chunk]
+
+
+def write_xplist(ovr):
+    """xplist.2da with a row XP<n> per DS2_PARTY_AWARDS value, read by AddXP2DA (column "0")."""
+    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in DS2_PARTY_AWARDS]
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+        f.write('\n'.join(rows) + '\n')
+
+
 MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
 BIT_XOR = 3                      # GemRB BitOp XOR (globals.h), for BitGlobal
 ANIMATION_ID_STAT = 205          # GemRB IE_ANIMATION_ID (includes/ie_stats.h), for ChangeStat
@@ -1135,6 +1170,10 @@ def map_action(ins, env, chunk, ctx):
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         v = C.static(ins.args[1], env, chunk)
+        if C.GAME == 'ds2' and isinstance(v, int) and C.static(ins.args[0], env, chunk) == 32766:
+            if v not in DS2_PARTY_AWARDS:
+                return [], f'xp award {v} has no xplist.2da row (DS2_PARTY_AWARDS)'
+            return [f'AddXP2DA("XP{v}")'], None
         if isinstance(v, int):
             return [f'AddexperienceParty({v})'], None
         x = _unwrap(ins.args[1])
