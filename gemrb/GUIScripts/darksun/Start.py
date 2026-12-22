@@ -79,7 +79,7 @@ def OnLoad():
 	PlayIntro(menu_harness, lambda: GemRB.LoadMusicPL("theme.mus"))
 
 
-def PlayIntro(menu_harness, done):
+def PlayIntro(menu_harness, done=lambda: None):
 	"""The intro over the menu window, then done(). A movie blocks until it ends; the stills close by themselves."""
 	if not _ShowIntro(menu_harness, done):
 		done()
