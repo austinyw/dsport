@@ -20,12 +20,20 @@ The rows of the design's table that test the cache mechanism, not a code version
 `core.py` edit and its revert, a killed build, two writers, a renumbering change outside the closure) are in
 translation-dialog-cache's Result and dialogcache.py --selftest.
 
+--main proves the whole game against this checkout's own full Stage A (WORK/<game>/src) instead of building a clean
+one (dialog-cache-receipt-refresh). That tree must be a clean, whole build of the current sources (reference());
+it is only read. Code that already has a receipt, passed or failed, is not run again: --full does that. No receipt
+is written when a Stage A input changed during the run or a build died without judging the cache (judged()); its log
+stays as ROOT-<case>.log. mainbuild.py runs this on main while the rebuilder is idle
+(DS_AUTO_EQUIV=1).
+
 usage: cache_equiv.py ds1|ds2 (--full | REGION ...) [--root DIR] [--keep]   (1.5-3 h for --full; ~10 min a region)
+       cache_equiv.py ds1|ds2 --main [--root DIR] [--keep]
        cache_equiv.py --selftest
 """
 import datetime, json, os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import buildstamp, paths, roundtrip
+import buildlock, buildstamp, paths, roundtrip
 from translate import dialogcache
 
 CASES = ('clean', 'cold', 'warm', 'serial', 'damaged', 'verify')
@@ -84,17 +92,56 @@ def check(case, c, diffs, label, warm=None):
     return bad
 
 
-def run(game, args, root, keep=False):
-    """Every case of CASES; ({case: result}, passed, code)."""
+def judged(log):
+    """Whether a failed Stage A says anything about the dialog code: only a stored entry that differs from a fresh
+    build does (driver.py, DS_DIALOG_CACHE=verify). A killed build, a full disk or a crash proves nothing."""
+    return bool(re.search(r'dialog cache: the stored .* differs from a fresh build', log))
+
+
+def not_reference(stamp, moved):
+    """Why the Stage A stamped `stamp` cannot stand in for the clean case, or None. moved: the Stage A inputs that
+    differ from the sources it was built from (buildstamp.changed)."""
+    if not stamp:
+        return 'no Stage A here'
+    if stamp.get('partial') is not None:
+        return 'its Stage A is partial'
+    if (stamp.get('translation') or {}).get('kind', 'clean') != 'clean':
+        return 'its Stage A reused stored dialogs'
+    if moved:
+        return f'Stage A inputs changed since it was built: {", ".join(moved[:3])}'
+    return None
+
+
+def reference(lay):
+    """(tree, stamp, None) of this checkout's own Stage A of `lay` for --main, else (None, stamp, why not)."""
+    with buildlock.stage_a(paths.WORK):                      # no build swaps it while it is read
+        stamp = buildstamp._read(lay.stamp_a)
+        why = not_reference(stamp, buildstamp.changed(stamp['files'], buildstamp.current(), lay, 'a') if stamp else [])
+        if why or not os.path.isdir(lay.src):
+            return None, stamp, why or 'no Stage A here'
+        return roundtrip.tree(lay.src), stamp, None
+
+
+def run(game, args, root, keep=False, ref=None):
+    """Every case of CASES; ({case: result}, passed, code). ref: (tree, stamp) of a clean build made already
+    (reference()), which replaces the clean case. code is None when what was proven is unknown (sources changed)."""
     lay = paths.DS2 if game == 'ds2' else paths.DS1
     script = os.path.join(paths.CHECKOUT, 'tools', 'build_ds2.py' if game == 'ds2' else 'build_game.py')
     code = dialogcache.code_hash()
+    before = ref[1]['files'] if ref else buildstamp.current()
     if os.path.isdir(root):
         shutil.rmtree(root)
     cache = os.path.join(root, 'cache')
     os.makedirs(cache)
-    clean, out, warm = None, {}, None
+    clean, out, warm, died = None, {}, None, None
+    if ref:
+        clean = ref[0]
+        out['clean'] = {'reference': ref[1].get('commit'), 'label': ref[1].get('translation'), 'files': len(clean),
+                        'fail': []}
+        print(f'{game} clean: the Stage A built at {ref[1].get("commit")}, {len(clean)} files', flush=True)
     for case in CASES:
+        if case in out:
+            continue
         work = os.path.join(root, case)
         env = dict(os.environ, DS_WORK=work, DS_DIALOG_CACHE_DIR=cache, DS_REMOTE_SLOTS='0',
                    DS_DIALOG_CACHE={'clean': 'off', 'verify': 'verify'}.get(case, 'on'))
@@ -118,6 +165,9 @@ def run(game, args, root, keep=False):
         r.update(c or {}, label=label)
         if p.returncode or not os.path.isdir(src):
             r['fail'] = [f'exit {p.returncode}: ' + ' | '.join(log.strip().splitlines()[-3:])]
+            shutil.copyfile(os.path.join(root, f'{case}.log'), f'{root}-{case}.log')
+            if not judged(log):
+                died = case
         else:
             t = roundtrip.tree(src)
             if case == 'clean':
@@ -140,6 +190,13 @@ def run(game, args, root, keep=False):
     passed = len(out) == len(CASES) and not any(r['fail'] for r in out.values())
     if dialogcache.code_hash() != code:
         print(f'the dialog builder code changed during the run ({code} -> {dialogcache.code_hash()}): no receipt')
+        code = None
+    moved = buildstamp.changed(before, buildstamp.current(), lay, 'a')
+    if died:
+        print(f'the {died} build died without judging the cache: no receipt (its log: {root}-{died}.log)')
+        code = None
+    if moved:
+        print(f'Stage A inputs changed during the run ({", ".join(moved[:3])}): no receipt')
         code = None
     return out, passed, code
 
@@ -181,6 +238,13 @@ def selftest():
     case('serial reuse differs from the pool', len(check('serial', dict(warm, reused=3), [], inc, warm)), 1)
     case('clean stamped incremental', len(check('clean', None, [], inc)), 1)
     case('damaged unnoticed', len(check('damaged', warm, [], inc)), 1)
+    case('a verify mismatch is a verdict', judged("RuntimeError: dialog cache: the stored G1 differs from a fresh build "
+                                                  "(DS_DIALOG_CACHE=verify)"), True)
+    case('a killed build is none', judged("build pool (ds1 Stage A): slot 0 of 3 taken\n  dialogs: {'dialogs': 166}"), False)
+    ok = {'translation': {'kind': 'clean', 'reused': 0}}
+    case('reference: a clean whole build', not_reference(ok, []), None)
+    case('reference: refused', [bool(not_reference(s, m)) for s, m in (
+        (None, []), (dict(ok, partial=[0x2A]), []), ({'translation': inc}, []), (ok, ['tools/items.py']))], [True] * 4)
     with tempfile.TemporaryDirectory() as d:
         sub = os.path.join(d, 'ds1-x')
         os.makedirs(sub)
@@ -224,10 +288,22 @@ def main(argv):
         root = os.path.abspath(rest[i + 1])
         del rest[i:i + 2]
     args = [a for a in rest if a != '--keep']
+    ref = None
+    if args == ['--main']:
+        code = dialogcache.code_hash()
+        old = ((buildstamp._read(buildstamp.equivalence_path()) or {}).get(game) or {}).get(code)
+        if old:
+            print(f'{game} code {code}: receipt of {old.get("at")} {"passed" if old.get("passed") else "FAILED"}, '
+                  'nothing to run')
+            return 0 if old.get('passed') else 1
+        tree, stamp, why = reference(paths.DS2 if game == 'ds2' else paths.DS1)
+        if why:
+            sys.exit(f'{game}: {why}; build it first (a --full, DS_DIALOG_CACHE=off) or use --full')
+        ref, args = (tree, stamp), ['--full']
     full = args == ['--full']
     if not args:
         sys.exit('give --full or region ids')
-    cases, passed, code = run(game, args, root, keep)
+    cases, passed, code = run(game, args, root, keep, ref)
     if full and code:
         record(game, code, cases, passed, True)
         print(f'receipt for {game} code {code}: {"passed" if passed else "FAILED"} ({buildstamp.equivalence_path()})')

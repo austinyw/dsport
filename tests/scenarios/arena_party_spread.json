@@ -1,6 +1,6 @@
 {
  "name": "arena_party_spread",
- "about": "Task arena-party-overlap: is the Quick Party's overlap with Celgor after the portcullis a lasting movement or selection loss, or only bunching? Quick Party through the portcullis and the first wave as quick_party_gate, S002266D ended. The arena's next stage opens S002A777 ('The crowd is awed...', GN003 3 -> 4) a few seconds later; while it is open every order and selection is frozen (an earlier probe read that as lost selection), so it is answered 'No' to the yell, the announcer's go-back-to-the-pens timers (GB01T5..240) are held, the second wave is killed and the party healed (in the fight members went Helpless at 1 HP and could not move). Then: MoveToPoint to four separate spots 200 ms apart, each member's position read by SaveObjectLocation (DSPP1-4, which runs only once its walk ends, so (0, 0) = still walking); each portrait press and each real click on each sprite selects only that member; a real formation click (all selected, floor click) leaves every member 12+ px from the others (formation slots are about 20 px apart); the harness's own move step (every member MoveToPoint one shared point) bunches them, sometimes two on one exact point (0 px), yet all arrive and each portrait still selects one member; one formation click from that stack separates them again. So the overlap the parent saw comes from the scenario's shared destination and lasts only until the next real order. Shots: spread, formation, shared, unstacked.",
+ "about": "Task arena-party-overlap: is the Quick Party's overlap with Celgor after the portcullis a lasting movement or selection loss, or only bunching? Quick Party through the portcullis and the first wave as quick_party_gate, S002266D ended. The second wave is killed, which opens the arena's next stage, S002A777 ('The crowd is awed...', GN003 3 -> 4; only once the wave is down since ds1-arena-wave-over-check); while it is open every order and selection is frozen (an earlier probe read that as lost selection), so it is answered 'No' to the yell, the announcer's go-back-to-the-pens timers (GB01T5..240) are held and the party healed (in the fight members went Helpless at 1 HP and could not move). Then: MoveToPoint to four separate spots 200 ms apart, each member's position polled by an area-side SaveObjectLocation (DSPP1-4, helper module dspp) until all four have stood still for 1 s (queued on the member itself it could run before the walk order under load and save the old position: arena-party-spread-load-flaky); each portrait press and each real click on each sprite selects only that member; a real formation click (all selected, floor click) leaves every member 12+ px from the others (formation slots are about 20 px apart). The shipped engine's bump ghost (Movable::BumpAway leaves SMPos behind, so the next bumped member can be put on the same cell; fixed upstream in c6a372110, task ship-bump-ghost-fix) left a pair on one point in 1 of about 30 runs: only then the scenario clicks the floor once more, at (1446, 1100), and that click must leave all pairs 12+ px apart; otherwise the step is replaced by a short wait. Then the harness's own move step (every member MoveToPoint one shared point) bunches them, sometimes two on one exact point (0 px), yet all arrive and each portrait still selects one member; one formation click from that stack separates them again. So the overlap the parent saw comes from the scenario's shared destination and lasts only until the next real order. Shots: spread, formation, shared, unstacked.",
  "covers_existing": "No port fix: guards individual movement, portrait and sprite selection and formation spacing in the arena after the first wave, which already work on main; the overlap was the harness's shared destination, not the game.",
  "baf": {
   "PPEN": "tests/baf/penprobe.baf"
@@ -8,7 +8,7 @@
  "start": {
   "area": "D1RG2A"
  },
- "timeout": 180,
+ "timeout": 300,
  "menu_steps": [
   {
    "py": "import Start, DSCharGen\nStart.ShowParties()\nStart.OpenCustomParty()\nDSCharGen.QuickPartyPressed()",
@@ -197,6 +197,10 @@
    "continue": true
   },
   {
+   "until": "NumCreatureGT([ENEMY],0)",
+   "timeout": 30000
+  },
+  {
    "wait": 1500
   },
   {
@@ -240,8 +244,22 @@
    "time": 300
   },
   {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "do": "Kill([ENEMY])",
+   "who": 0,
+   "time": 300
+  },
+  {
+   "until": "NumCreature([ENEMY],0)",
+   "timeout": 15000
+  },
+  {
    "until": "Global(\"GN003\",\"GLOBAL\",4)",
-   "timeout": 20000
+   "timeout": 60000
   },
   {
    "wait": 1000
@@ -293,59 +311,6 @@
    "time": 100
   },
   {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "do": "Kill([ENEMY])",
-   "who": 0,
-   "time": 300
-  },
-  {
-   "wait": 2000
-  },
-  {
    "py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nfor pc in range(1, 5):\n  GemRB.SetPlayerStat(pc, IE_HITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS))",
    "time": 1000
   },
@@ -354,7 +319,7 @@
    "label": "the second wave is gone"
   },
   {
-   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)",
+   "py": "import sys, time, types\nimport GemRB\nm = types.ModuleType('dspp')\nm.last, m.since = None, 0\ndef Rest():\n  \"\"\"Positions now {pc: (x, y)}, read by the area (slot 0), not by the member's own action queue; raises until all four have stood still for 1 s.\"\"\"\n  raw = {pc: GemRB.GetGameVar('DSPP%d' % pc) for pc in (1, 2, 3, 4)}\n  if all(raw.values()) or m.last is None:\n    if raw != m.last:\n      m.last, m.since = raw, time.time()\n    GemRB.GameControlLocateActor(-1)\n    for pc in raw:\n      GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n      GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), 0)\n  at = {pc: (v & 0xFFFF, v >> 16) for pc, v in m.last.items()}\n  assert all(m.last.values()) and time.time() - m.since >= 1, 'still walking: %s' % at\n  return at\ndef Start():\n  m.last = None\n  for pc in (1, 2, 3, 4):\n    GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\nm.Rest, m.Start = Rest, Start\nsys.modules['dspp'] = m",
    "time": 100
   },
   {
@@ -378,12 +343,12 @@
    "time": 200
   },
   {
-   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
-   "time": 200
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
   },
   {
-   "py": "import GemRB\nwant = {1: (1300, 1040), 2: (1580, 1040), 3: (1340, 1150), 4: (1550, 1150)}\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nbad = {pc: at[pc] for pc, (x, y) in want.items() if abs(at[pc][0] - x) > 40 or abs(at[pc][1] - y) > 40}\nassert not bad, 'not at their own spots (pc: saved position; (0, 0) = still walking): %s' % bad\nprint('own spots', at)",
-   "retry": 20000,
+   "py": "import GemRB, dspp\nwant = {1: (1300, 1040), 2: (1580, 1040), 3: (1340, 1150), 4: (1550, 1150)}\nat = dspp.Rest()\nbad = {pc: at[pc] for pc, (x, y) in want.items() if abs(at[pc][0] - x) > 40 or abs(at[pc][1] - y) > 40}\nassert not bad, 'not at their own spots (pc: resting position): %s' % bad\nprint('own spots', at)",
+   "retry": 40000,
    "time": 200,
    "label": "each member walks to its own spot (a lasting stop times out here and names who)"
   },
@@ -517,14 +482,31 @@
    "shot": "formation"
   },
   {
-   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
-   "time": 200
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
   },
   {
-   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a formation click spreads the party: each member stops near the click, 12 px or more from the others', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
-   "retry": 20000,
+   "py": "import GemRB, math, dspp, DSHarness\nat = dspp.Rest()\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\ndspp.ordered = (1446, 1240)\nif d[0] < 12:\n  dspp.ordered = (1446, 1100)\n  print('STACKED PAIR (engine bump ghost), clicking the floor again', at, 'closest pair', d)\nelse:\n  DSHarness.S['sc']['steps'][DSHarness.S['step'] + 1] = {'wait': 100}",
+   "retry": 40000,
    "time": 200,
-   "label": "a formation click spreads the party: each member stops near the click, 12 px or more from the others"
+   "label": "the formation click brings every member near the clicked point"
+  },
+  {
+   "click": [
+    1446,
+    1100
+   ],
+   "time": 6000
+  },
+  {
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
+  },
+  {
+   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('after a formation click every member rests near the click, 12 px or more from the others', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nx, y = dspp.ordered\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - x, p[1] - y) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 40000,
+   "time": 200,
+   "label": "after a formation click every member rests near the click, 12 px or more from the others"
   },
   {
    "move": [
@@ -537,12 +519,12 @@
    "shot": "shared"
   },
   {
-   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
-   "time": 200
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
   },
   {
-   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a shared-point move (harness move step) bunches the party, members may stack on one point, but every member arrives', at, 'closest pair', d)\nassert d[0] >= 0, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1100) > 120}\nassert not far, 'not near the ordered point: %s' % far\n",
-   "retry": 20000,
+   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('a shared-point move (harness move step) bunches the party, members may stack on one point, but every member arrives', at, 'closest pair', d)\nassert d[0] >= 0, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1100) > 120}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 40000,
    "time": 200,
    "label": "a shared-point move (harness move step) bunches the party, members may stack on one point, but every member arrives"
   },
@@ -609,12 +591,12 @@
    "shot": "unstacked"
   },
   {
-   "py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)\n  GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)",
-   "time": 200
+   "py": "import dspp\ndspp.Start()",
+   "time": 100
   },
   {
-   "py": "import GemRB, math\nat = {pc: (GemRB.GetGameVar('DSPP%d' % pc) & 0xFFFF, GemRB.GetGameVar('DSPP%d' % pc) >> 16) for pc in (1, 2, 3, 4)}\nassert (0, 0) not in at.values(), 'still walking (0, 0) long after the order: %s' % at\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('from the stack a formation click separates every member again, 12 px or more apart', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - 1446, p[1] - 1240) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
-   "retry": 20000,
+   "py": "import GemRB, math, dspp\nat = dspp.Rest()\nd = min((math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]), a, b) for a in at for b in at if a < b)\nprint('from the stack a formation click separates every member again, 12 px or more apart', at, 'closest pair', d)\nassert d[0] >= 12, 'Player%d and Player%d stand %d px apart: %s' % (d[1], d[2], d[0], at)\nx, y = 1446, 1240\nfar = {pc: p for pc, p in at.items() if math.hypot(p[0] - x, p[1] - y) > 160}\nassert not far, 'not near the ordered point: %s' % far\n",
+   "retry": 40000,
    "time": 200,
    "label": "from the stack a formation click separates every member again, 12 px or more apart"
   }
