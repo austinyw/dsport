@@ -190,7 +190,7 @@ def new_game_line(src, area, line=True):
     """Prepend to the start area's script INTR49, DS2's new-game line (area-transition-screens; only with the CD
     image), once. No intro here: DSUN.EXE plays its voiced opening cinematic (1.FLI, CD track 37) at startup, which
     Start.PlayIntro does (D2FLI1), and a new game shows no cinematic. The captioned story stills
-    (cinematics.ds2, D2INTRO) used to run here and are not played (ds2-new-game-movies-only-intro)."""
+    (cinematics.ds2, D2STL<n>) only stand in for a cinematic whose FLI is missing (ds2-intro-stills-use)."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
     block = ''
@@ -213,7 +213,7 @@ def extract(regions=None, reason=None):
     os.makedirs(bino)
     # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
     # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
-    # startui.DS2_TITLE; ds2-ui-art-rules); the intro stills, credits and text pages are BMPs too (cinematics.ds2).
+    # startui.DS2_TITLE; ds2-ui-art-rules); the story stills, credits and text pages are BMPs too (cinematics.ds2).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
@@ -332,11 +332,9 @@ if __name__ == '__main__':
             import partialstage                           # a worktree: the task's scenario regions, unless --full
             regions = partialstage.plan(args, 'ds2', START_REGION)
             reason = partialstage.reason(args, regions)
-            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
-            if not ((regions is None or len(regions) > SERIAL_REGIONS)
-                    and buildslots.remote_stage_a('ds2', regions, reason=reason)):
-                extract(regions, reason)
-                buildslots.remote_local_ok('ds2 Stage A')
+            # a free remote slot (remote-build-slots), else here
+            buildslots.stage_a('ds2', regions, lambda: extract(regions, reason), reason,
+                               remote=regions is None or len(regions) > SERIAL_REGIONS)
         elif args:
             sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:

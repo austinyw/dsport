@@ -11,6 +11,7 @@ import GemRB
 from GUIDefines import *
 
 import DSCharGenRules as Rules
+import DSTextFit
 
 WIN_PARTY, WIN_HUB, WIN_LIST, WIN_ALLOC, WIN_PORTRAIT = 0, 1, 2, 3, 4
 LBL = 0x10000000
@@ -145,16 +146,16 @@ def OpenPartyFormation(on_back=None, on_begin=None, reset=False):
 	win.GetControl(LBL + 1).SetText("Build 1 to 4 characters, or use Quick Party for a default group.")
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(PartyBackPressed)
 	b_back.MakeEscape()
 
 	b_quick = win.GetControl(2)
-	b_quick.SetText("Quick Party")
+	DSTextFit.SetLabel(b_quick, "Quick Party")
 	b_quick.OnPress(QuickPartyPressed)
 
 	b_begin = win.GetControl(1)
-	b_begin.SetText("Begin")
+	DSTextFit.SetLabel(b_begin, "Begin")
 	b_begin.OnPress(PartyBeginPressed)
 
 	for i in range(PARTY_SLOTS):
@@ -162,7 +163,7 @@ def OpenPartyFormation(on_back=None, on_begin=None, reset=False):
 		b_ed.SetValue(i)
 		b_ed.OnPress(EditSlotPressed)
 		b_cl = win.GetControl(30 + i)
-		b_cl.SetText("Clear")
+		DSTextFit.SetLabel(b_cl, "Clear")
 		b_cl.SetValue(i)
 		b_cl.OnPress(ClearSlotPressed)
 
@@ -193,12 +194,12 @@ def RedrawParty():
 			lbl.SetText("%s (%s %s)\n%s - %s\nST %d DX %d CN %d IN %d WS %d CH %d" % (
 				d.get("name", "?"), sex, rname, cname, aname,
 				st[0], st[1], st[2], st[3], st[4], st[5]))
-			b_ed.SetText("Edit")
+			DSTextFit.SetLabel(b_ed, "Edit")
 			b_cl.SetState(IE_GUI_BUTTON_ENABLED)
 		else:
 			_SetPortrait(pbtn, None, "S")
 			lbl.SetText("Slot %d: (Empty)" % (i + 1))
-			b_ed.SetText("Create")
+			DSTextFit.SetLabel(b_ed, "Create")
 			b_cl.SetState(IE_GUI_BUTTON_DISABLED)
 	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if filled > 0 else IE_GUI_BUTTON_DISABLED)
 
@@ -258,25 +259,25 @@ def OpenHub(slot_index):
 	win.GetControl(LBL + 0).SetText("Character Generation - Slot %d" % (slot_index + 1))
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(HubBackPressed)
 	b_back.MakeEscape()
 
 	b_reset = win.GetControl(2)
-	b_reset.SetText("Start Over")
+	DSTextFit.SetLabel(b_reset, "Start Over")
 	b_reset.OnPress(HubStartOverPressed)
 
 	b_accept = win.GetControl(1)
-	b_accept.SetText("Accept")
+	DSTextFit.SetLabel(b_accept, "Accept")
 	b_accept.OnPress(HubAcceptPressed)
 
 	b_quick = win.GetControl(3)
-	b_quick.SetText("Quick Fill")
+	DSTextFit.SetLabel(b_quick, "Quick Fill")
 	b_quick.OnPress(HubQuickFillPressed)
 
 	for i, (key, title) in enumerate(STEPS):
 		b = win.GetControl(10 + i)
-		b.SetText(title)
+		DSTextFit.SetLabel(b, title)
 		b.SetValue(i)
 		b.OnPress(HubStepPressed)
 
@@ -375,7 +376,7 @@ def RedrawHub():
 	for i, (key, title) in enumerate(STEPS):
 		b = win.GetControl(10 + i)
 		done = _StepDone(d, key)
-		b.SetText(("* " if done else "") + title)
+		DSTextFit.SetLabel(b, ("* " if done else "") + title)
 		b.SetState(IE_GUI_BUTTON_ENABLED if _StepEnabled(d, key) else IE_GUI_BUTTON_DISABLED)
 
 	_SetPortrait(win.GetControl(20), d.get("portrait"), "L")

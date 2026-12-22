@@ -34,6 +34,7 @@ import areaproj, buildslots, gpl, gplir, exits
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
+from translate import patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -45,6 +46,7 @@ MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next t
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
+MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
 JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
 JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
@@ -96,6 +98,21 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
+
+
+def walk_in_guard(area, rid):
+    """Leading blocks of a walk-in region's script: only a real crossing reaches the exit handler. GemRB also
+    raises Entered(Player1) for a party placed inside the box: an arrival, or any loaded save (it does not save
+    who stands in a trap). So the region keeps DS_OUTSIDE running while Player1 stands outside its outline (region
+    scripts run every 16 ticks, the timer lasts 30) and an Entered without it is dropped. It is a LOCALS timer
+    because GemRB does not save an infopoint's locals: a loaded game starts without it. Dropping comes first, and
+    without Continue(), or the queued Entered would live on until Player1 steps out and starts the timer."""
+    return ('IF\n  Entered(Player1)\n  OR(2)\n'
+            f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
+            '    !GlobalTimerNotExpired("DS_OUTSIDE","LOCALS")\n'
+            'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
+            f'IF\n  AreaCheckObject("{area}",Player1)\n  !IsOverMe(Player1)\n'
+            'THEN\n  RESPONSE #100\n    SetGlobalTimer("DS_OUTSIDE","LOCALS",2)\n    Continue()\nEND\n\n')
 
 
 def in_poly(poly, x, y):
@@ -237,6 +254,7 @@ class InitBuilder:
         if gname is not None:
             self.gname = dict(gname)
         self.chunks = {}
+        self.after = {}          # (chunk key, address) -> what the code from there on reads and writes (code_after)
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.sight, self.wide, self.opens_doors = False, False, False    # open_doors_only (sight: LOS handlers only)
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
@@ -547,7 +565,8 @@ class InitBuilder:
             return (None, hs)
         return ((dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
                  {k: set(v) for k, v in c.dialog_hosts.items()},
-                 {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()}), hs)
+                 {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()},
+                 dict(c.dialog_leaders), dict(c.dialog_followers)), hs)
 
     def ctx_restore(self, snap):
         snap, hs = snap
@@ -561,6 +580,7 @@ class InitBuilder:
             c.script_dialogs, c.requested, c.queue = dict(snap[0]), set(snap[1]), type(snap[2])(snap[2])
             c.dialog_hosts = {k: set(v) for k, v in snap[3].items()}
             c.dialog_jobs = {k: (n, set(s)) for k, (n, s) in snap[4].items()}
+            c.dialog_leaders, c.dialog_followers = dict(snap[5]), dict(snap[6])
 
     @staticmethod
     def pick_join(visits, below, skip):
@@ -682,6 +702,57 @@ class InitBuilder:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
 
+    def code_after(self, key, addr):
+        """(variable keys read, variable keys written, whether gname[12] is read) by the code of this chunk that
+        can run from `addr` on, its CALL_LOCALs included."""
+        if (key, addr) in self.after:
+            return self.after[key, addr]
+        from translate.dlgbuild import DialogBuilder
+        ch, cid = self.chunk(key), self.cid(key)
+        todo, seen, reads, writes, other1 = [addr], set(), set(), set(), False
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            other1 = other1 or C.uses_register(ins, C.REG_OTHER1)
+            tgt = C.unwrap(ins.args[0]) if ins.args and (n == 'SET' or n in INCDEC or n.endswith('=')) else None
+            if tgt is not None and tgt[0] == 'var':
+                writes.add(C.var_key(tgt, cid))
+            DialogBuilder._reads(ins.args[1:] if n == 'SET' else ins.args, cid, reads)
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        self.after[key, addr] = reads, writes, other1
+        return self.after[key, addr]
+
+    def object_locals(self, key, addr, env):
+        """Static values a cut to (key, addr) must carry because the script picked an object before it: DS2 GPL
+        45@0x0aa8 rolls which soldiers appear (`lnum[15] = NAMETONUM(name(-131))`), CLONEs their escort in a WHILE
+        and then switches on NUMTONAME(lnum[15]). Each pick is its own resume point. {} when no local that holds an
+        object is read after the cut; else those, the numbers read with them (the CLONE's cell) and gname[12] (the
+        leader the copies FOLLOW). A local the later code writes stays out: a loop counter would unroll the loop."""
+        cid = self.cid(key)
+        held = {k: v for k, v in env.items() if self.is_local(k) and k[2] == cid
+                and (type(v) is int or C.name_value(v) is not None)}
+        if all(type(v) is int for v in held.values()):
+            return {}
+        reads, writes, other1 = self.code_after(key, addr)
+        held = {k: v for k, v in held.items() if k in reads and k not in writes}
+        if all(type(v) is int for v in held.values()):
+            return {}
+        return {**held, **(self.known_other1(env) if other1 else {})}
+
+    @staticmethod
+    def known_other1(env):
+        ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
+        return {ref: env[ref], oid: env[oid]} if ref in env and oid in env else {}
+
     def cut(self, key, addr, stack, env, path, actions, why, keep=()):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
@@ -701,8 +772,12 @@ class InitBuilder:
         kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
             (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
-        if locs and (key, addr, stack, locs) not in self.resume_ids and \
-                sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
+        variants = sum(r[:3] == (key, addr, stack) for r in self.resume_ids)
+        objs = self.object_locals(key, addr, env)
+        with_objs = tuple(sorted({**dict(locs), **objs}.items(), key=repr))
+        if objs and ((key, addr, stack, with_objs) in self.resume_ids or variants < MAX_OBJECT_VARIANTS):
+            locs = with_objs
+        elif locs and (key, addr, stack, locs) not in self.resume_ids and variants >= MAX_LOCAL_VARIANTS:
             locs = ()
         if env.get('_gone'):
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
@@ -3048,8 +3123,7 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})',
-                                                     'SetGlobalTimer("DS_ARRIVAL","GLOBAL",2)'], arm_sets=True)
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -3081,13 +3155,7 @@ def translate_inits(ctx, regions, src_dir):
                                               start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
                 if kind == 'walk-in region':
-                    # Consume the placement event even if the region runs before area init.
-                    # No Continue: otherwise Entered survives until the timer expires.
-                    region_text[name] = (
-                        'IF\n  Entered(Player1)\n  OR(2)\n'
-                        f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
-                        '    GlobalTimerNotExpired("DS_ARRIVAL","GLOBAL")\n'
-                        'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n' + region_text[name])
+                    region_text[name] = walk_in_guard(a.name, rid) + region_text[name]
                 _write(bdir, name, region_text[name])
                 scripts[(ch, off, kind)] = name
                 if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
@@ -3109,8 +3177,7 @@ def translate_inits(ctx, regions, src_dir):
         # after a 'No' the prompt waits until Player1 has left the region. GemRB counts an actor in one trap at a
         # time (IF_INTRAP, cleared once it is outside that trap's outline), so stepping from one box into a
         # touching box is a new entry: the touching boxes of one exit become one polygon (merge_boxes; D1RG26's
-        # hole is three boxes in a U). Not handled yet: a party that arrives inside an exit box gets its prompt
-        # at once (task exit-walk-in-arrival).
+        # hole is three boxes in a U). A party placed inside an exit box gets no prompt (walk_in_guard).
         walk_ins = collections.defaultdict(list)
         for r in a.regions:
             if 'handler' in r:
@@ -3122,7 +3189,7 @@ def translate_inits(ctx, regions, src_dir):
         # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
         # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
-        # For travel arrivals the script consumes the initial Entered above.
+        # For travel arrivals the script drops the initial Entered (walk_in_guard).
         arrivals = getattr(a, 'arrivals', ())
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
@@ -3342,6 +3409,10 @@ def translate_inits(ctx, regions, src_dir):
             if guard is None or (host == 'area' and a is None):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
+                continue
+            if letter == 'N' and host == 'actor' and a is not None and patrol.is_patrol(ctx, ch, off):
+                for block in patrol.patrol_blocks(ctx, rid, a, oid, A.trig_check(letter, oid, i + 1)):
+                    add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',

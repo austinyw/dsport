@@ -20,7 +20,7 @@ ds2-temple-creature-script-size):
    atom blocks at the top of the script (as bafbuild.ArmSets), so each multi-instance expansion is
    emitted once instead of inlined across thousands of unrolled branch blocks.
 """
-import collections, glob, os, re
+import collections, glob, os, re, zlib
 
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
 DEDUP_ACT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|SetGlobal)\(("[^"]+")')
@@ -43,7 +43,12 @@ ATOM_BITS = 31
 MAX_ATOM_VARS = 4
 
 
+CULLED = '@cull'                # = core.CULLED: the destroy of a cull, expanded by reach_culled_copies
+
+
 def expand_line(line, counts):
+    if line.endswith(CULLED):
+        return [line]
     m = FIRST_ARG.match(line)
     if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
         return [line]
@@ -116,6 +121,8 @@ def _guard_reads(trig_lines, stem):
 
 
 def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
+    if s.endswith(CULLED):          # its place among the block's CreateCreature actions counts
+        return False
     # A write to something the block's own condition reads stays inline: deferred to an atom it can
     # be queued behind an earlier atom's non-instant action (DestroySelf, Attack) and land a pass
     # late, so the block matches again and repeats its inline actions (task
@@ -642,10 +649,184 @@ def _expand_text(text, counts, kind, stem):
     return '\n'.join(out)
 
 
-def _expand_chunk(args):
-    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
-    paths, counts, kind, areas, facts = args
+CULL_LINE = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
+CULL_ACT = re.compile(r'^(\s*)ActionOverride\("DS(\d+)",(IncrementGlobal\(.*\))\)$')
+CULL_ARG = 'SetGlobal("GN004","GLOBAL",'        # gnum[4], the argument of the cull routine GPL 74@0x016a
+CREATE_TOKEN = re.compile(rb'CreateCreature\w*\("D1C(\d{5})"|RESPONSE #|DO ~')
+MAX_SHARED = 16         # copies sharing one name a cull reaches, half of DS's creature cap (GPL 191-200: 30 to 33)
+MAX_INLINE = 100000     # lines a dialog may grow by; above, its culls are finished by the area script
+
+
+def _scan_culls(path):
+    """(culled oids, {oid: most creates of it in one action list}) of a source file."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    culled = {int(o) for o in re.findall(rb'"DS(\d+)",DestroySelf\(\)\)' + CULLED.encode(), b)}
+    most, here = collections.Counter(), collections.Counter()
+    for m in CREATE_TOKEN.finditer(b):
+        if m.group(1) is None:
+            here.clear()
+        else:
+            o = int(m.group(1))
+            here[o] += 1
+            most[o] = max(most[o], here[o])
+    return culled, most
+
+
+def cull_facts(paths, areas, facts, pool=None):
+    """{culled oid: (names, shared)}: names, the most instance names (DS<oid>, DS<oid>_2, ..) an area has, placed
+    or renamed (name_created_copies); shared, how many copies may share the name DS<oid> beside the one a lookup
+    finds: the creates of every file (the most in one action list each), up to MAX_SHARED."""
+    scans = list(pool.map(_scan_culls, paths, chunksize=4) if pool else map(_scan_culls, paths))
+    out = {}
+    for oid in sorted(set().union(*(c for c, _ in scans))):
+        names = max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
+        out[oid] = (max(1, names), min(MAX_SHARED, sum(m[oid] for _, m in scans)))
+    return out
+
+
+def _peel(oid, copies, acts=()):
+    """Actions that destroy up to `copies` actors named DS<oid>, each after running `acts`: the newest is renamed
+    (SetScriptName, at once) and addressed by its new name, then the next one answers to DS<oid>. A name of its
+    own per copy: an override on a corpse goes to a living actor of the same name (CheckDeadException), so on
+    DS<oid> itself the copy behind a corpse would run `acts` twice. And of its own per object: the copies of the
+    object culled just before still stand, and where they are newer they would take this one's destroy."""
+    return [x for k in range(1, copies + 1) for x in (
+        f'SetScriptName("DS{oid}","DS{oid}_CULL{k}")',
+        *(f'ActionOverride("DS{oid}_CULL{k}",{a})' for a in (*acts, 'DestroySelf()')))]
+
+
+def reach_culled_copies(text, counts, culls, kind):
+    """The culls of `text` (lines marked CULLED) made to reach every copy of their object, as DS's cull loop does
+    -> (text, sweeps). A name reaches one actor, the newest, so the destroy is repeated on every instance name
+    and on each of the copies that share the name DS<oid> (_peel). What a copy runs before its destroy
+    (actions.cull_overrides: the counts) is repeated with it.
+    A dialog that would grow by over MAX_INLINE lines (G1200001: the cull ends each of 45,000 paths) destroys
+    the placed copies only and leaves the rest to the area script (sweep_blocks): it sets DSCULL to the number
+    (_sweep_id) of what to finish, the pairs (oid, copies its list creates after the cull). sweeps: those sets."""
+    if CULLED not in text:
+        return text, set()
+    lines = text.split('\n')
+    todo = collections.Counter(int(m.group(2)) for m in map(CULL_LINE.match, lines) if m)
+    sweep = kind == 'd' and sum(n * 2 * culls[o][1] for o, n in todo.items()) > MAX_INLINE
+    out, sweeps, acts = [], set(), None
+    for line in lines:
+        s = line.strip()
+        if acts is None:
+            out.append(line)
+            if s.startswith('RESPONSE #') if kind == 'baf' else 'DO ~' in line and not re.search(r'DO ~.*~', line):
+                acts = []
+        elif s == 'END' if kind == 'baf' else s.startswith('~'):
+            out += _reach_list(acts, counts, culls, sweep, sweeps) + [line]
+            acts = None
+        else:
+            acts.append(line)
+    out += acts or []
+    return '\n'.join(x[:-len(CULLED)] if x.endswith(CULLED) else x for x in out), sweeps
+
+
+def _reach_list(acts, counts, culls, sweep, sweeps):
+    culled = {int(m.group(2)) for m in map(CULL_LINE.match, acts) if m}
+    if not culled:
+        return acts
+    creates = [(i, int(m.group(2))) for i, m in enumerate(map(PLAIN_CREATE.match, acts)) if m]
+    args = [i for i, a in enumerate(acts) if a.strip().startswith(CULL_ARG)]
+    drop = set(args[:-1]) if sweep and sum('"GN004"' in a for a in acts) == len(args) else ()   # overwritten
+    runs, done, out, left = collections.defaultdict(list), {}, [], set()
+    for i, line in enumerate(acts):
+        if i in drop:
+            continue
+        out.append(line)
+        a = CULL_ACT.match(line)
+        if a and int(a.group(2)) in culled:
+            oid = int(a.group(2))
+            runs[oid].append(a.group(3))
+            if not sweep and culls[oid][1]:
+                out.pop()                       # _peel has it
+            out += [f'{a.group(1)}ActionOverride("{_name(oid, k)}",{a.group(3)})'
+                    for k in range(counts.get(oid, 1) + 1, culls[oid][0] + 1)]
+            continue
+        m = CULL_LINE.match(line)
+        if not m:
+            continue
+        pad, oid = m.group(1), int(m.group(2))
+        names, shared = culls[oid]
+        after = [j for j, o in creates if o == oid and j > i]
+        before = [j for j, o in creates if o == oid and j < i]
+        if done.get(oid, -2) >= max(before, default=-1):         # culled already, no new copy since
+            out.pop()
+            continue
+        done[oid] = i
+        if not sweep and shared:
+            out[-1:] = [pad + x for x in _peel(oid, shared + 1, runs[oid])]
+        placed = counts.get(oid, 1)
+        out += [f'{pad}ActionOverride("{_name(oid, k)}",DestroySelf())'
+                for k in range(2, (placed if sweep else max(placed, names)) + 1)]
+        if sweep:
+            if shared or names > placed:
+                left.add((oid, len(after)))
+    if left:
+        sweeps.add(frozenset(left))
+        out.append(f'{pad}SetGlobal("DSCULL","GLOBAL",{_sweep_id(left)})')
+    return out
+
+
+def _sweep_id(left):
+    """The DSCULL value of a set of (oid, copies created after) pairs: a hash, as each dialog is expanded alone."""
+    return zlib.crc32(repr(sorted(left)).encode()) % 0x7fffffff + 1
+
+
+def sweep_blocks(sweeps, culls, placed, made, counts):
+    """BAF blocks for an area's own script that finish a dialog's cull (reach_culled_copies): the renamed copies
+    of the area, then those that share the name DS<oid>. The `new` newest copies were created after the cull in
+    the dialog's list: they are renamed aside first and get the name back. At the top of the script, so
+    before a handler of the area creates new copies."""
+    out, flags = [], collections.defaultdict(set)
+    for left in sweeps:
+        for pair in left:
+            flags[pair].add(_sweep_id(left))
+
+    def is_set(ids):
+        return ([f'OR({len(ids)})'] if len(ids) > 1 else []) + [f'Global("DSCULL","GLOBAL",{i})' for i in sorted(ids)]
+
+    def block(cond, acts):
+        out.extend(['IF', *(f'  {c}' for c in cond), 'THEN', '  RESPONSE #100', *(f'    {a}' for a in acts),
+                    '    Continue()', 'END', ''])
+    for oid in sorted({o for o, _ in flags}):
+        me, keep = f'DS{oid}', f'DS{oid}_KEEP'
+        for k in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made.get(oid, 0) + 1):
+            block(is_set(set().union(*(i for (o, _), i in flags.items() if o == oid))) + [f'Exists("{_name(oid, k)}")'],
+                  [f'ActionOverride("{_name(oid, k)}",DestroySelf())'])
+        for new in sorted(n for o, n in flags if o == oid):
+            block(is_set(flags[oid, new]) + [f'Exists("{me}")'],
+                  [f'SetScriptName("{me}","{keep}")'] * new
+                  + _peel(oid, culls[oid][1])
+                  + [f'SetScriptName("{keep}","{me}")'] * new)
+    block(['!Global("DSCULL","GLOBAL",0)'], ['SetGlobal("DSCULL","GLOBAL",0)'])
+    return out
+
+
+def add_sweeps(src, areas, facts, counts, culls, sweeps):
+    """Prepend sweep_blocks to every area's own script (which area a dialog runs in is not known here; a flag set
+    in one must not wait for another) -> lines added."""
     added = 0
+    for area, placed in areas.items() if sweeps else ():
+        p = os.path.join(src, 'baf', f'{area}.baf')
+        if not os.path.exists(p):
+            continue
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        blocks = sweep_blocks(sweeps, culls, placed, facts[area][1], counts)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(blocks) + '\n' + t)
+        added += len(blocks)
+    return added
+
+
+def _expand_chunk(args):
+    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, sweeps)."""
+    paths, counts, kind, areas, facts, culls = args
+    added, sweeps = 0, set()
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
@@ -653,31 +834,39 @@ def _expand_chunk(args):
         n = expand_text(t, counts, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
                         facts=script_area(stem, facts) if kind == 'baf' else None)
+        if CULLED in n:
+            here = counts
+            if kind == 'baf' and script_area(stem, areas) is not None:
+                here = local_counts(counts, script_area(stem, areas), script_area(stem, facts)[1])
+            n, more = reach_culled_copies(n, here, culls, kind)
+            sweeps |= more
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
-    return added
+    return added, sweeps
 
 
 def expand_sources(src, counts, pool=None, areas=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
     `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
-    added = 0
     if areas is not None:
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
         areas = area_placements(src)
     facts = area_facts(src, areas)
-    for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
-        paths = sorted(glob.glob(os.path.join(src, pat)))
+    files = {'baf': sorted(glob.glob(os.path.join(src, 'baf/*.baf'))), 'd': sorted(glob.glob(os.path.join(src, 'dlg/*.d')))}
+    culls = cull_facts(files['baf'] + files['d'], areas, facts, pool)
+    done = []
+    for kind, paths in files.items():
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind, areas, facts))
+            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls)))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts) for i in range(0, len(paths), step)]
-            added += sum(pool.map(_expand_chunk, chunks))
-    return added + forward_copy_deaths(src, areas)
+            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls) for i in range(0, len(paths), step)]
+            done += pool.map(_expand_chunk, chunks)
+    added = sum(n for n, _ in done) + forward_copy_deaths(src, areas)
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, s in done)))
 
 
 RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')

@@ -27,7 +27,8 @@ unreachable, short of disk or without its venv, or whose build failed where the 
 down (REMOTE_DIR/<host>.down) for DOWN_MIN and skipped. Events go to LOG as `remote-take` / `remote-release`
 (slot = host-lane, minutes = the build's), `remote-busy`, `remote-down` (slot = host, minutes = 0, the reason in
 REMOTE_DIR/<host>.down, and every reason in REMOTE_DIR/down.log); a remote Stage A's timing goes to TIMES with stage
-`A@<host>`, each copy-back's details to remote_build.COPYBACK_LOG.
+`A@<host>`, each copy-back's details to remote_build.COPYBACK_LOG. stage_a() is what the build scripts call: a remote
+slot, else the local build, which keeps trying the remote slots while it waits for a local one.
 """
 import contextlib, ctypes, json, os, time
 from ctypes import wintypes
@@ -170,8 +171,17 @@ def close(hs):
             k32.CloseHandle(h)
 
 
+class BuiltRemotely(BaseException):
+    """Raised by take(): a remote slot opened while this Stage A waited for a local one, and its output is in place
+    (stage_a). A BaseException, so no `except Exception` in the abandoned local Stage A swallows it."""
+
+
+_remote_retry = None     # stage_a sets it: called every second of a wait in take(); True = built remotely
+
+
 def take(what):
-    """Take a free slot: (handles, index); (handles, None) after WAIT_MIN; ([], -1) when slots are off here."""
+    """Take a free slot: (handles, index); (handles, None) after WAIT_MIN; ([], -1) when slots are off here. Inside
+    stage_a the wait also tries the remote slots, and raises BuiltRemotely once one built this Stage A."""
     if os.name != 'nt' or SLOTS == 0:
         return [], -1
     k32 = _k32()
@@ -199,6 +209,12 @@ def take(what):
                   f'{WAIT_MIN} min', flush=True)
             log(what, 'wait')
             said = True
+        if _remote_retry:
+            t1 = time.time()
+            if _remote_retry():
+                close(hs)
+                raise BuiltRemotely(what)
+            t0 += time.time() - t1                                 # a failed remote build is no wait for a slot
         if time.time() - t0 > WAIT_MIN * 60:
             print(f'build pool ({what}): no slot after {WAIT_MIN} min, running serial', flush=True)
             log(what, 'serial', '', f'{(time.time() - t0) / 60:.1f}')
@@ -318,7 +334,45 @@ def remote_held(name, lanes):
 _suspect = None           # (host, why): its Stage A failed; marked down if the local one then passes
 
 
-def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None, *, reason=None):
+RETRY_S = 15              # a Stage A waiting for a local slot looks for a free remote one this often
+
+
+def stage_a(game, regions, local, reason=None, remote=True, attempt=None, clock=time.time):
+    """Run one Stage A: on a free remote slot, else local() (the game's extract). While local() waits for a pool slot
+    (take), the remote slots are tried again every RETRY_S (pool-wait-retries-remote, 2026-12-22: queued builds never
+    saw a lane that opened after their first look). A lane that frees then builds it, and the local Stage A, which has
+    only done its short steps before the pool, is dropped (diskspace.stage_a clears its src.next). A failed attempt
+    keeps the build waiting here: the next one comes after 4 times what it took, and none after a build error, which
+    the local build judges (remote_local_ok). remote=False: local only (a small partial Stage A).
+    attempt/clock: for the selftest."""
+    global _remote_retry, _timer
+    attempt = attempt or (lambda quiet: remote_stage_a(game, regions, reason=reason, quiet=quiet))
+    if remote and attempt(False):
+        return
+    due = clock() + RETRY_S
+
+    def retry():
+        nonlocal due
+        t0 = clock()
+        if _suspect or t0 < due:
+            return False
+        if attempt(True):
+            return True
+        due = clock() + max(RETRY_S, 4 * (clock() - t0))
+        return False
+    _remote_retry = retry if remote else None
+    try:
+        local()
+    except BuiltRemotely:
+        _timer = None                             # the dropped local stage; the remote one logged its own time
+        print(f'remote slots: {game} Stage A was built remotely while it waited for a slot here', flush=True)
+        return
+    finally:
+        _remote_retry = None
+    remote_local_ok(f'{game} Stage A')
+
+
+def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None, *, reason=None, quiet=False):
     """Stage A of `game` (regions as partialstage.plan gave them: None = full) on a free remote slot. True when its
     output and stamp are in place here; False: build it locally (no host, all busy or down, or the remote build
     failed). The caller keeps a small partial Stage A (build_game.SERIAL_REGIONS or fewer) local. run/check/
@@ -341,7 +395,8 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
                 return False                      # a local slot is free: "last" hosts only take the overflow
         why = remote_down(name)
         if why:
-            print(f'remote slots: {name} skipped, down: {why}', flush=True)
+            if not quiet:                         # a waiting build's retries (stage_a) say it once, not every RETRY_S
+                print(f'remote slots: {name} skipped, down: {why}', flush=True)
             continue
         lane, cm = take_remote(name, h['lanes'])
         if lane is None:
@@ -443,6 +498,97 @@ def busy():
     finally:
         close(hs)
     return held
+
+
+def _stage_a_checks():
+    """stage_a and take()'s wait (pool-wait-retries-remote), on one real mutex of its own name held by another
+    process, so the machine's pool is not touched. LOG is the selftest's. Returns the problems."""
+    global SLOTS, RETRY_S, _open, _suspect
+    import subprocess, sys
+    if os.name != 'nt':
+        return []
+    old, bad = (SLOTS, RETRY_S, _open), []
+    name = f'Local\\dsport-build-pool-selftest-{os.getpid()}'
+    SLOTS, RETRY_S = 1, 0
+    _open = lambda k32: [k32.CreateMutexW(None, False, name)]
+    seen, ends, holder = [], [], None
+
+    def local():
+        try:
+            hs, i = take('selftest')
+            ends.append(i)
+            give(hs, i, 'selftest')
+        except BaseException as e:
+            ends.append(type(e).__name__)
+            raise
+
+    def attempts(*results, then=None):
+        """attempt() giving results in turn, then False; then() runs with the last of them."""
+        seen.clear(); ends.clear()
+        def attempt(quiet):
+            seen.append(quiet)
+            if len(seen) == len(results) and then:
+                then()
+            return results[len(seen) - 1] if len(seen) <= len(results) else False
+        return attempt
+
+    def hold():
+        p = subprocess.Popen([sys.executable, '-c', 'import ctypes, sys, time\nk = ctypes.WinDLL("kernel32")\n'
+                              'k.CreateMutexW.restype = ctypes.c_void_p\n'
+                              'h = k.CreateMutexW(None, True, ctypes.c_wchar_p(sys.argv[1]))\n'
+                              'print("held", flush=True); time.sleep(60)', name], stdout=subprocess.PIPE, text=True)
+        p.stdout.readline()
+        return p
+
+    def free():
+        holder.kill(); holder.wait()
+
+    try:
+        # a free remote slot at once: no local build
+        stage_a('ds1', None, local, attempt=attempts(True))
+        if seen != [False] or ends:
+            bad.append(f'stage_a, remote at once: {seen} {ends}')
+        holder = hold()
+        # none at first, one opens during the wait: the local stage is dropped
+        stage_a('ds1', None, local, attempt=attempts(False, False, True))
+        if seen != [False, True, True] or ends != ['BuiltRemotely'] or _remote_retry:
+            bad.append(f'stage_a, remote during the wait: {seen} {ends}')
+        # a remote build error during the wait: no more attempts, the local build goes on once a slot frees
+        def broken():
+            global _suspect
+            _suspect = ('mac', 'its Stage A failed')
+            free()
+        stage_a('ds1', None, local, attempt=attempts(False, False, then=broken))
+        if seen != [False, True] or ends != [0] or not remote_down('mac') or _suspect:
+            bad.append(f'stage_a, remote error during the wait: {seen} {ends}')
+        os.remove(_down_file('mac'))
+        # remote=False: never tried, also not while waiting
+        holder = hold()
+        import threading
+        threading.Timer(2.5, free).start()
+        stage_a('ds1', None, local, remote=False, attempt=attempts(True))
+        if seen or ends != [0]:
+            bad.append(f'stage_a, local only: {seen} {ends}')
+        # the pause after a failed attempt: 4 times what it took, at least RETRY_S
+        RETRY_S, now, calls = 15, [0.0], []
+
+        def slow(quiet):
+            calls.append(now[0])
+            now[0] += 10
+            return False
+
+        def waiting():
+            while now[0] < 130:
+                _remote_retry()
+                now[0] += 1
+        stage_a('ds1', None, waiting, attempt=slow, clock=lambda: now[0])
+        if calls != [0, 25, 75, 125]:
+            bad.append(f'stage_a, retry times: {calls}')
+    finally:
+        SLOTS, RETRY_S, _open = old
+        if holder:
+            free()
+    return bad
 
 
 def selftest():
@@ -558,6 +704,7 @@ def selftest():
                 cm.__exit__(None, None, None)
             finally:
                 holder.kill(); holder.wait()
+            bad += _stage_a_checks()
             events = [l.split('\t')[3] for l in open(LOG).read().splitlines()]
             for e in ('remote-take', 'remote-release', 'remote-busy', 'remote-down'):
                 if e not in events:
