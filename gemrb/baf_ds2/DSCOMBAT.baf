@@ -26,10 +26,11 @@
 // need DSRnnn above 2. Heals are not in the pick: the first blocks heal a hurt ally or the caster when that beats
 // attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
 // No fight without the party: the pick, the attack and the faction blocks also need the party in a fight
-// (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE).
+// (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE). A foe that has
+// seen a PC goes after the party without that (pursue_blocks).
 
 IF
-  Detect(NearestEnemyOf(Myself))
+  See([PC])
   Allegiance(Myself,ENEMY)
   Global("DSFOUGHT","LOCALS",0)
 THEN
@@ -15956,9 +15957,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -15972,9 +15970,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -15988,9 +15983,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16004,9 +15996,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16020,9 +16009,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16036,9 +16022,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16052,9 +16035,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16067,9 +16047,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16082,9 +16059,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16097,9 +16071,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16112,9 +16083,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
@@ -16127,9 +16095,6 @@ THEN
 END
 
 IF
-  OR(2)
-    CombatCounterGT(0)
-    See([PC])
   Global("DSFOUGHT","LOCALS",1)
   Allegiance(Myself,ENEMY)
   !Detect(NearestEnemyOf(Myself))
