@@ -804,6 +804,7 @@ class InitBuilder:
             raise _SideAbort
         if reset and self.unit:
             actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
+        actions = idle_copies(actions)
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
@@ -1213,7 +1214,7 @@ class InitBuilder:
                               '(waits forever)', actions)
                     if self.side_ret is not None:
                         raise _SideAbort
-                    if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in actions):
+                    if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in idle_copies(actions)):
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
@@ -1871,6 +1872,25 @@ def dialog_wait():
 
 _LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
+_LOCAL_COPY = re.compile(r'AddGlobals\("(L\d{3}[FNB]\d{2})","\w+"\)$')
+
+
+def idle_copies(acts):
+    """The actions of a path that ends its handler, without its copies into locals (core.copy_set) when it does nothing
+    but those and resets: the locals die with it, and its block would match every pass and starve the ones below it
+    (DS116's wait at GPL 206@0x00e9)."""
+    copied = {m[1] for a in acts if (m := _LOCAL_COPY.match(a))}
+    if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
+        return acts
+    out = []
+    for a in acts:
+        if _LOCAL_COPY.match(a):
+            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+        else:
+            out.append(a)
+    return out
+
+
 MAX_COVER_LITS = 12     # shared_resets: a truth table has at most 2^12 rows
 _GLOBAL_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\("([^"]+)","GLOBAL",(-?\d+)\)')
 
