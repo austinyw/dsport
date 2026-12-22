@@ -108,6 +108,11 @@ def ds_facing_ie(d):
     return (8 + 2 * d) % 16
 
 
+# GPL 45's soldiers keep their patrol state in field 33: waypoint 0-9, bit 16 = walking west (translate/patrol.py)
+PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
+PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
+
+
 def ds2_request(code, ins, env, chunk, ctx):
     """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
     if code in DS2_EMPTY_REQ or code in DS2_NOOP_REQ:
@@ -146,6 +151,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if not who:
             return [], f'SET_FIELD {f} of a computed object'
+        if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
+            return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
         if f == F49_ALLEGIANCE and isinstance(v, int):
@@ -343,6 +350,8 @@ def _transform_clicked(src, oid, ctx):
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
+        oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
         other = owner_id(ins.args[1], ctx, env)
         if oid is not None and other is not None:
