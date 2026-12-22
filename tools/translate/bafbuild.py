@@ -62,7 +62,7 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
              'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
-# GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
+# GemRB runs a Continue() block's instant actions (gemrb/override/scrinst.ids) at once, before it tests the
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
 _INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
 _INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
@@ -78,10 +78,13 @@ def instant_hits(conds, acts):
     set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
     text = repr(conds)
     vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    queued = set()                  # names a queued AddGlobals / GlobalSubGlobal before here reads or writes
     for a in acts:
         m = _INSTANT_VAR.match(a)
-        if m and m.group(1) in vars_:
-            return True
+        if m and (m.group(1) in vars_ or m.group(1) in queued):
+            return True             # ... in `queued`: the write would run before the copy it follows (core.copy_set)
+        if a.startswith(('AddGlobals(', 'GlobalSubGlobal(')):
+            queued.update(re.findall(r'"(\w+)"', a))
         m = _INSTANT_OBJ.match(a)
         if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
             return True
@@ -881,6 +884,7 @@ class InitBuilder:
             raise _SideAbort
         if reset and self.unit:
             actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
+        actions = idle_copies(actions)
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
@@ -923,6 +927,9 @@ class InitBuilder:
                 stay[i] = True
         if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
                for s, a in zip(stay, actions)) < PREFIX_MIN:
+            return actions
+        kept = [a for s, a in zip(stay, actions) if s]
+        if idle_copies(kept) is not kept:                 # copies into locals alone: `finish` must see them
             return actions
         pid = f'{self.PREFIX}{len(self.prefixes)}'
         out = [a for s, a in zip(stay, actions) if not s]
@@ -1308,7 +1315,7 @@ class InitBuilder:
                               '(waits forever)', actions)
                     if self.side_ret is not None:
                         raise _SideAbort
-                    if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in actions):
+                    if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in idle_copies(actions)):
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
@@ -1484,6 +1491,7 @@ class InitBuilder:
                         self.max_paths, self.max_depth = MAX_SWITCH_PATHS, MAX_DEPTH + 3
                     C.clobber_registers(ins.args[1], env)
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                    C.forget_copies(env, vk)
                     actions = self.prefix(path, actions)
                     for f, v in alts[:-1]:
                         t_env = dict(env); t_env[vk] = v
@@ -1762,6 +1770,9 @@ class InitBuilder:
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
+            acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.times)
+            if acts is not None:                      # v = u at run time
+                actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
                     and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
@@ -2020,6 +2031,25 @@ def attack_dialog_block():
 
 _LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
+_LOCAL_COPY = re.compile(r'AddGlobals\("(L\d{3}[FNB]\d{2})","\w+"\)$')
+
+
+def idle_copies(acts):
+    """The actions of a path that ends its handler, without its copies into locals (core.copy_set) when it does nothing
+    but those and resets: the locals die with it, and its block would match every pass and starve the ones below it
+    (DS116's wait at GPL 206@0x00e9)."""
+    copied = {m[1] for a in acts if (m := _LOCAL_COPY.match(a))}
+    if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
+        return acts
+    out = []
+    for a in acts:
+        if _LOCAL_COPY.match(a):
+            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+        else:
+            out.append(a)
+    return out
+
+
 MAX_COVER_LITS = 12     # shared_resets: a truth table has at most 2^12 rows
 _GLOBAL_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\("([^"]+)","GLOBAL",(-?\d+)\)')
 
@@ -2130,7 +2160,7 @@ _VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
 
 def queue_holds(blocks, guard):
     """For each (cond, acts, side) block: True when it is a Continue() block that sets, with an instant action
-    (instant.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
+    (scrinst.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
     GemRB runs an instant action at once when the queue is empty (`Scriptable::AddAction`), so such a block run
     first in a pass changed the variable before the later blocks were tested: D1RG1E's init side block set
     GN095 = 26 and its spawn blocks (`Global("GN095","GLOBAL",255)`) never matched (task
@@ -2904,7 +2934,7 @@ CALL_PC = 'PW@CALL'                            # placeholder PC of a call's unit
 
 def call_claim(var, local, header, resume_guard):
     """A script dialog sets the GLOBAL call var (its Myself is Player1): the first idle host claims the call
-    by moving it to its LOCALS var `local`. SetGlobal is instant (instant.ids), so the other copies of a
+    by moving it to its LOCALS var `local`. SetGlobal is instant (scrinst.ids), so the other copies of a
     multiply placed host (they share the CRE script) see 0 in the same pass; without the claim each would run
     an iteration per pass, and IncrementGlobal is queued, so they would all read the same counter. `local` may
     be another call's var whose units are the same code (dialog_calls shares them): the claim waits until
@@ -2922,6 +2952,23 @@ def call_baf(units, var, header, resume_guard):
     return '\n'.join(blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
                                 header if uid == 1 else f'resume point {uid} of {var}')
                      for uid, paths in units)
+
+
+def search_mark_blocks(ctx, chunk, resume_guard):
+    """Flags a dialog left at a search's mark (core.search_flag_set) -> 1 or 0, before the chunk's code the dialog calls
+    runs: that code tests plain flags (testing the searches there took 2^n clauses for "no item left")."""
+    out = []
+    for ins in gplir.Chunk(ctx.g, 'GPL ', chunk, ctx.ft).ins:
+        env = {}
+        if ins.name != 'SET' or C.search_flag_set(ins.args[0], ins.args[1], env, chunk) is None:
+            continue
+        tgt, call = ins.args[0], C.unwrap(ins.args[1])[1]
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        paths = [(f, [f'SetGlobal("{name}","GLOBAL",{v})', 'Continue()'])
+                 for f, v in ((C.search_formula(call, {}, chunk), 1), (('const', True), 0))]
+        out.append(blocks_baf(paths, [f'Global("{name}","GLOBAL",{C.search_mark(call)})'] + list(resume_guard), (),
+                              f'{name}: the search of GPL {chunk}@{call.addr:#06x}, for the calls below'))
+    return '\n'.join(out)
 
 
 def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
@@ -2959,6 +3006,10 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 continue
             done.add((c['var'], hkey))
             guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+            for n in c['seed'].get('_marks', ()):
+                if ('marks', n, hkey) not in done:
+                    done.add(('marks', n, hkey))
+                    blocks.setdefault(hkey, []).append((-6, search_mark_blocks(ctx, n, guard)))
             code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
             ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
             if ck not in cache:

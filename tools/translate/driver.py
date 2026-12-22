@@ -53,6 +53,7 @@ class Ctx:
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
+        self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
         self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
@@ -638,7 +639,7 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'templates', 'transformed',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'transformed',
     'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
@@ -825,10 +826,13 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     build()'s result; raises TooBig when even the last try is too big. Too big: less path sensitivity, then
     without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True), then without forking on
     text-free IFs, then without forking on SEARCH / RAND assignments (several independent flags fork 2^n
-    variants). Only when no try fits, all again without SHOW_PIC portrait actions (they keep paths apart): a
-    try without them after each too-big one never fitted either and cost four DS1 dialogs 7 s each time
-    (big-dialog-double-tries). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
-    and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
+    variants). Each of these steps is tried once more without variable copies (core.copy_set) before the next, less
+    exact one: a copy is worth one assumed test, not the lines the next step loses (the Teaquetzl villagers,
+    G1870250: 1357 states became 173, whole sentences and RAND variety gone). Only when no try fits, all
+    again without SHOW_PIC portrait actions (they keep paths apart): a try without them after each too-big one
+    never fitted either and cost four DS1 dialogs 7 s each time (big-dialog-double-tries). Dev: env
+    DS_DLG_TIME="NAME ..." prints those dialogs' build seconds and, per try, its flags, outcome (ok, TooBig,
+    CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
@@ -849,22 +853,24 @@ def _fewer_cells(cells, met):
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    fine = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-            (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False))
-    collapsed = ((0, True, True, True), (0, True, False, True))
+    # each step once more without variable copies (core.copy_set) before the next, less exact one
+    fine = tuple((*t, copies) for rand_cmp in (True, False) for copies in (True, False)
+                 for t in ((WIDEN, False, True, rand_cmp), (1, False, True, rand_cmp), (0, False, True, rand_cmp)))
+    collapsed = tuple((*t, copies) for t in ((0, True, True, True), (0, True, False, True)) for copies in (True, False))
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far
     while True:
         low = top                # the poorest cell tests queued
         probe = None             # the queue to go on with if this first try with fewer cell tests fits
-        queue = [(*t, True, top) for t in fine + collapsed]
+        tried, copied = set(), set()   # (collapse, forks, rand_cmp, pics, cells) of the too-big tries that might
+        queue = [(*t, True, top) for t in fine + collapsed]           # copy a variable, and of those that did
         try:
             while queue:
-                widen, collapse, forks, rand_cmp, pics, cells = queue.pop(0)
+                widen, collapse, forks, rand_cmp, copies, pics, cells = queue.pop(0)
                 C.CELL_TESTS.clear()
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
-                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -889,7 +895,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         raise
                     met |= C.CELL_TESTS
                     if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
-                        queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, pics, cells)]
+                        queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)]
+                    if copies:
+                        tried.add((collapse, forks, rand_cmp, pics, cells))
+                    if b.vars_copied:
+                        copied.add((collapse, forks, rand_cmp, pics, cells))
+                    # so would no copies where the tries with them made none
+                    while queue and not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied:
+                        queue.pop(0)
                     # Collapsing splits sentences over windows and loses actions, so before it: fewer cell tests
                     # (S163EA68 lost the tapestry's TELEPORT to the tests of a third creature's cell in GPL 163).
                     # The least path-sensitive try goes first: if that one is too big, so are the others (six
@@ -905,7 +918,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         queue = [(*t, False, top) for t in fine + collapsed]
                 finally:
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {copies=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
