@@ -831,7 +831,7 @@ COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test
 # 99, 99); gnum[62]++ }` takes every copy of object gnum[4] in the party's region off the map and counts them.
 # Every caller sets gnum[4] = NAMETONUM(name(-n)) just before, so the call is the TELEPORT(name(-n), 255) action
 # (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
-# every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
+# every copy (placed DS<n>_2, ...; CLONEs that share the name: C.CULLED, instances.reach_culled_copies). gnum[62] becomes a count with value
 # cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
 # the block's actions run, else 0; in a dialog the standing copies run what the count gates (cull_overrides; a
 # fork there doubled the GPL 125 dialogs), and other tests take it as nonzero. After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
@@ -856,7 +856,8 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
         env[f'_cases{key}'] = ('cull', *(cases[1:] if cur is C.OPAQUE else ()), who)
     else:
         env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
-    return acts, why
+    # marked: instances.reach_culled_copies makes it reach every copy, also CLONEs sharing the script name
+    return [a + C.CULLED if a.endswith(',DestroySelf())') else a for a in acts], why
 
 
 # A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
@@ -936,7 +937,7 @@ def cull_overrides(actions, who, acts):
     boundary between)."""
     out = list(actions)
     for w in who:
-        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        leave = f'ActionOverride({w},MakeGlobal())' if w in C.STORED_NAMES else f'ActionOverride({w},DestroySelf())' + C.CULLED
         i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
         if i is None:
             return None
