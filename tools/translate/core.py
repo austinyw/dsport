@@ -577,11 +577,16 @@ def usewith_pair(a, b):
 USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
 
 
+GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
+USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+
+
 def scan_use_hosts(gpldata, field_types):
     """Fill USE_HOSTS from every CREATE_USE_TRIGGER(addr, chunk, name(-oid)) (MAS 41 puts GPL 138@0x0300 on
     both leaves 2141/2142 of one door): a USE handler's gname[7] is one of them (bitsnoop_formula)."""
     import gplir
     USE_HOSTS.clear()
+    USE_REGIONS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -593,6 +598,8 @@ def scan_use_hosts(gpldata, field_types):
                     a, c, o = (unwrap(x) for x in ins.args[:3])
                     if a[0] == 'num' and c[0] == 'num' and o[0] == 'name':
                         USE_HOSTS.setdefault((c[1], a[1]), set()).add(abs(o[1]))
+                        if tag == 'MAS ':
+                            USE_REGIONS.setdefault((abs(o[1]), c[1], a[1]), set()).add(num)
 
 
 def scan_usewith(gpldata, field_types):
@@ -757,6 +764,9 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'field':                              # a USEWITH item's field 7: its record's charges
+        c = usewith_field7(e, env, chunk)
+        return UNKNOWN if c is None else c
     if t == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
         v = static(unwrap(e[1].args[0]), env, chunk)  # NUMTONAME(v) of a known id (GPL 45@0x0c3c switches on it)
         v = v if name_value(v) is None else name_value(v)
@@ -1059,6 +1069,58 @@ def field7_set_actions(tgt, val, env, chunk, unknown):
     return None
 
 
+def used_item_field7(e, env):
+    """DS2 REQUEST(48, gname[k], 7, 0) (GET_FIELD) of the item being used -> the field reference `item.7`, else None.
+    Only in an item's USE / USEWITH handler (`_usewith_item`): its field 7 is the item's own use counter, 0 in a
+    new item (GPL 119@0x07ee counts the sprayer's 10 uses, GPL 241@0x10b3 the spellbook's 4 spells)."""
+    e = unwrap(e)
+    if GAME != 'ds2' or env.get('_usewith_item') is None or e[0] != 'call' or e[1].name != 'REQUEST':
+        return None
+    a = [unwrap(x) for x in e[1].args]
+    if len(a) < 3 or a[0] != ('num', 48) or a[2] != ('num', 7) or a[1][:2] != ('var', 'gname'):
+        return None
+    ref = ('field', ('special', 0x20 + a[1][2]), (7,))
+    f7 = field7_var(ref, env)
+    return ref if f7 is not None and f7[1][1] == env['_usewith_item'] else None
+
+
+def field7_read_actions(tgt, val, env, chunk):
+    """DS2 `var = REQUEST(48, item, 7, 0)` -> actions copying `F7_<oid>` into `var`'s global, or None."""
+    ref = used_item_field7(val, env)
+    if ref is None or tgt[0] != 'var' or tgt[1] == 'gname':
+        return None
+    name = var_name(tgt[1], tgt[2], chunk)
+    if not name:
+        return None
+    src, fkey = field7_var(ref, env)
+    vk, cur = var_key(tgt, chunk), env.get(fkey)
+    if isinstance(cur, int) and not isinstance(cur, bool):
+        env[vk] = cur
+        return [f'SetGlobal("{name}","GLOBAL",{cur})']
+    if cur is OPAQUE:
+        return None
+    env[vk] = STALE
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+
+
+def field7_copy_actions(tgt, val, env, chunk, unknown):
+    """DS2 `obj.7 = var` / `var + k` with a value known only at run time -> actions copying the variable's
+    global into `F7_<oid>`, or None."""
+    f7 = field7_var(tgt, env) if tgt[0] == 'field' else None
+    e, k = unwrap(val), 0
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-') and isinstance(static(e[1][2], env, chunk), int):
+        e, k = unwrap(e[1][0]), static(e[1][2], env, chunk) * (1 if e[1][1] == '+' else -1)
+    if f7 is None or e[0] != 'var' or e[1] not in ('lnum', 'gnum'):
+        return None
+    name = var_name(e[1], e[2], chunk)
+    if not name:
+        return None
+    n, key = f7
+    env[key] = unknown
+    return ([f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{name}")']
+            + ([f'IncrementGlobal("{n}","GLOBAL",{k})'] if k else []))
+
+
 def field86_set_actions(tgt, val, env, chunk, unknown):
     """DS1 `obj.86 = val` (SET or SETRECORD) -> actions, or None if not a known object's field 86."""
     if tgt[0] != 'field' or fpath(tgt) != F_DS1_CHARGES:
@@ -1183,19 +1245,28 @@ def presence_formula(a, b, env):
     return here_formula(a)
 
 
-MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a mirrored RANGE
+MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a creature-measured RANGE
 
 
 def mirror_var(oid, r, other=None):
-    """RANGE mirror of creature `oid` at `r` search-map units: MYAREA = how many of its copies in the area
-    have Player1 (or creature `other`, task range-creature-pair) within r, LOCALS (same name, per copy) =
-    this copy is counted (bafbuild.mirror_blocks)."""
+    """RANGE mirror of creature `oid` at `r` search-map units (a creature with several copies, driver.range_mirror):
+    MYAREA = how many of its copies in the area have Player1 (or creature `other`, task range-creature-pair)
+    within r, LOCALS (same name, per copy) = this copy is counted (bafbuild.mirror_blocks)."""
     return f'DSRG{oid}_{r}' if other is None else f'DSRG{oid}_{r}_{other}'
 
 
 def mirror_key_var(oid, key):
     """mirror_var for a driver.range_mirrors key: r (party) or (r, other)."""
     return mirror_var(oid, *key) if isinstance(key, tuple) else mirror_var(oid, key)
+
+
+def nto_lit(x, trigger):
+    """`trigger` evaluated with object `x` as its Sender: NextTriggerObject(x) on the line before it (GemRB #2616,
+    due in GemRB 0.9.6, the port's minimum (README); stock 0.9.5 put x into the trigger's object instead). One literal: a negation
+    goes on the trigger's line (_lit), and OR(n) does not count the NextTriggerObject line (ParseBCS merges it
+    into the next trigger). If no x matches, the pair is false, negated or not (Trigger::Evaluate). Scripts
+    only: a dialog's text triggers have no NextTriggerObject."""
+    return ('lit', f'NextTriggerObject({x})\r\n{trigger}')
 
 
 def alive_var(oid):
@@ -1206,12 +1277,16 @@ def alive_var(oid):
 
 
 def mirror_formula(a, b, op, n, env):
-    """RANGE(party, X) op n in a script whose owner is neither side, X a creature: no GemRB 0.9.5 trigger
-    measures between two objects that are not the Sender, so X's own script keeps a mirror global
-    (user decision 2026-12-01, task range-party-distance; bafbuild sets env['_mirror'] and writes the
-    blocks). The party's side is measured as Player1 (the party moves as one). RANGE(A, B) between two
-    distinct creatures works the same way (task range-creature-pair): B's script counts its copies with A
-    within r (Range("DS<A>", r)), or A's when B makes no CRE. None: not such a test."""
+    """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
+    NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
+    range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
+    `NextTriggerObject(X) Range(Player1, 3*cells)`. The party's side is measured as Player1 (the party moves
+    as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
+    (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
+    present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
+    X makes no creature. Of several copies of X, GemRB's NextTriggerObject takes only the first match, so a
+    creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
+    None: not such a test."""
     if '_mirror' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
         return None
     cells = n if op in ('<=', '>') else n - 1          # near = within `cells` DS cells
@@ -1276,6 +1351,9 @@ def range_formula(ins, op, n, env, chunk):
     position, so only presence tests), or the sides are the party and a creature (mirror_formula)."""
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
+    if area_host and env.get('_usewith_item') is not None and env['_usewith_item'] == (env.get('_owner') or (None,))[0] \
+            and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
+        return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
@@ -1365,7 +1443,7 @@ def get_los_formula(ins, env, chunk):
     dsun-exe-reference "Queries", 1A0A:00B3; Bresenham over GMAP 0x80). The distance part is RANGE(a, b) <= r
     (range_formula: the owner or talker must be one side); a Range(X, n) result gets See(X) beside it, as
     the INLOS sight guards (bafbuild.dispatch_guard). A constant (the PC walked up to a clicked object) or a
-    mirror global (neither side the owner) stays a distance test: GemRB has no sight test between two other
+    NextTriggerObject distance (neither side the owner) stays a distance test: GemRB has no sight test between two other
     objects, and DS's sight lines are mostly open where those scripts run."""
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
@@ -1655,6 +1733,7 @@ def scan_var_values(gpldata, field_types):
     import gplir
     seen, bad, steps, derived = {}, set(), {}, {}
     batches = {}
+    FIELD7_WRITERS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1664,6 +1743,9 @@ def scan_var_values(gpldata, field_types):
             cid = num if tag == 'GPL ' else 1000 + num
             for i, ins in enumerate(ins_list):
                 t = ins.args[0] if ins.args else None
+                if isinstance(t, tuple) and t[:1] == ('field',) and fpath(t) == F_DS2_FIELD7 \
+                        and (ins.name in ('SET', 'SETRECORD') or ins.name.endswith(('=', '_INC', '_DEC'))):
+                    FIELD7_WRITERS.add(cid)
                 if not (isinstance(t, tuple) and t[:1] == ('var',)
                         and t[1] in _SCAN_KINDS):
                     continue
@@ -1891,6 +1973,41 @@ def field7_var(ref, env):
         return None
     oid = _field_oid(ref[1], env)
     return (field7_name(oid), ('f7', oid)) if oid is not None else None
+
+
+FIELD7_WRITERS = set()                    # chunks with a write to some object's field 7 (scan_var_values)
+
+
+def usewith_field7(ref, env, chunk):
+    """DS2 `obj.7` of the item a USEWITH handler was used with -> the charges of its item record, or None. The potion
+    ingredients 4413-4419 carry their number 1-7 there (GPL 98@0x00a2 `obj_special(0x27).7 == (gnum[19] + 1)`, and
+    0x14af puts it on the scale). Only in a chunk that writes no field 7, and only charges > 0: any other object's
+    field 7 is its scratch global `F7_<oid>` (field7_var), which starts at 0."""
+    oid = env.get('_usewith_item')
+    if GAME != 'ds2' or oid is None or chunk in FIELD7_WRITERS or fpath(ref) != F_DS2_FIELD7 \
+            or _field_oid(ref[1], env) != oid:
+        return None
+    return ITEM_CHARGES.get(oid) or None
+
+
+def solve_linear(e, env, chunk):
+    """`c op (v + k)`, `(v - k) op c`, ... with c, k known here and v a script variable -> `v op c'`; any other
+    expression unchanged. GPL 98@0x00a2: `1 == (gnum[19] + 1)` -> `gnum[19] == 0`."""
+    u = unwrap(e)
+    if u[0] != 'bin' or len(u[1]) != 3 or u[1][1] not in _FLIP:
+        return e
+    l, op, r = u[1]
+    known = lambda x: isinstance(x, int) and not isinstance(x, bool)
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        a, c = unwrap(a), static(b, env, chunk)
+        if not known(c) or a[0] != 'bin' or len(a[1]) != 3 or a[1][1] not in ('+', '-'):
+            continue
+        x, s, y = a[1]
+        for v, k, d in ((x, y, 1 if s == '+' else -1),) + (((y, x, 1),) if s == '+' else ()):
+            v, k = unwrap(v), static(k, env, chunk)
+            if v[0] == 'var' and v[1] in _SCAN_KINDS and known(k):
+                return ('bin', (v, o, ('num', c - d * k)))
+    return e
 
 
 def field86_var(ref, env):
@@ -2827,6 +2944,7 @@ def formula(e, env, chunk):
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
+    e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':
         return simplify(('not', formula(e[1], env, chunk)))
@@ -2872,7 +2990,7 @@ def formula(e, env, chunk):
             abr = _ability_roll_cmp(l, op, r, env, chunk)
             if abr is not None:
                 return abr
-            fld = field_formula(unwrap(l), op, unwrap(r), env, chunk)
+            fld = field_formula(used_item_field7(l, env) or unwrap(l), op, unwrap(r), env, chunk)
             if fld is not None:
                 return fld
             lv, rv = static(l, env, chunk), static(r, env, chunk)
@@ -2971,6 +3089,10 @@ def formula(e, env, chunk):
         rnd = _rand(e) if RAND_CMP else None
         if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
             return rand_test(rnd, '>', 0)
+        if e[1].name == 'RANGE':
+            # bare RANGE(a, b): the distance, 999 when b is not in the area, so never 0 between two objects
+            # (GPL 124@0x037f: the fourth relic's +150000 xp is always given)
+            return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
 
@@ -3616,7 +3738,8 @@ def _lit(f):
     if f[0] == 'lit':
         return f[1]
     if f[0] == 'not' and f[1][0] == 'lit':
-        return '!' + f[1][1]
+        pre, _, t = f[1][1].rpartition('\r\n')       # nto_lit: the negation goes on the trigger, not its prefix
+        return pre + '\r\n!' + t if pre else '!' + t
     raise Untranslatable('condition too complex for CNF')
 
 
@@ -3646,6 +3769,7 @@ def gpl_text(e):
     return str(e)
 
 
+TEXT_CONTROLS = ('END', 'CLOSE', 'BOOK')     # text-window control strings (dlgbuild.control)
 PLAYER_NAME_FIELD = 19             # obj_special(0x25) = gname[5] (active member); field 19 = its name
 
 
