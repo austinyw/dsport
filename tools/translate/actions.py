@@ -1500,6 +1500,11 @@ def map_action(ins, env, chunk, ctx):
         if not who:
             return [], 'FLEE by a computed object'
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
+        key = C.var_key(ins.args[0], chunk)
+        if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:
+            changed_in_place(env, key)
+            env[key] = C.OPAQUE
     return [], f'no mapping for {n}'
 
 

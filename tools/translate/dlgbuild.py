@@ -1664,6 +1664,23 @@ class DialogBuilder:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
 
+    def drop_dead_copies(self):
+        """Drop the copies into locals (core.copy_set) that nothing reads at runtime, as keep_read_resets does for
+        resets: the tests mostly read the copied variable itself (DS2 GPL 156 wrote `lnum[1] = gnum[88]` 4784 times)."""
+        acts = [t['actions'] for s in self.states for t in s['trans']]
+        read = set(re.findall(r'"(\w+)"', repr([self.roots] + [[t['cond'] for t in s['trans']] for s in self.states])))
+        read |= {m for x in acts for a in x if not a.startswith('SetGlobal(')
+                 for m in re.findall(r'"(\w+)"', a)[1 if a.startswith('AddGlobals(') else 0:]}
+        read |= self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}
+        for x in acts:
+            i = 0
+            while i + 1 < len(x):
+                m = re.match(r'AddGlobals\("(L\w+)"', x[i + 1])
+                if m and m[1] not in read and x[i] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                    del x[i:i + 2]
+                else:
+                    i += 1
+
     def separate_arithmetic_reads(self):
         """A runtime sum cannot be carried through widening as a known value.
         Give the queued actions a choice boundary before a dependent menu (Notaku,
@@ -1755,6 +1772,7 @@ class DialogBuilder:
                 s['trans'] = trans
         self.party_name_tokens()
         if resets:
+            self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
