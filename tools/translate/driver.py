@@ -328,7 +328,11 @@ class Ctx:
                 per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
                 for o, k in per.items():
                     self._placed[o] = max(self._placed[o], k)
-        if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
+        # self.templates with a monster record (C.MINDS; no item or scenery): a CLONE or TRANSFORM makes the
+        # creature, in a script that may not be translated yet (GPL 133 clones
+        # 198 and 202, whose handlers test each other's distance; task get-los-visual-range)
+        if any(o is not None and not self._placed[o] and o not in self.creatures
+               and (o not in self.templates or o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
