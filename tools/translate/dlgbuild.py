@@ -249,7 +249,7 @@ class DialogBuilder:
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                   '_owner'))) or
+                                                                   '_owner', '_actor'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
@@ -769,6 +769,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1732,6 +1733,8 @@ class DialogBuilder:
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
+        if fresh:
+            env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
