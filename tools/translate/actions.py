@@ -152,7 +152,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who and not (f == 7 and env.get('_usewith_item') is not None):   # an item has no IE object
+        item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
+        if not who and not (f == 7 and item):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -172,7 +173,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             named = C.scratch_var(ref, env) is not None
             unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
             acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
-            if acts is None and env.get('_usewith_item') is not None:
+            if acts is None and item:
                 acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is not None:
                 return acts, None
@@ -193,6 +194,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
         why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
         return [], why and f'{DS2_REQ[code][0]}: {why}'
+    if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
+        return [], None
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
@@ -222,6 +225,12 @@ def ds2_condition(code, ins, env, chunk):
     return [f'ApplySpellRES("{res}",{who})'], None
 
 
+# A MISSILE of a healing record from a creature at its own cell is the spell cast on itself: the drink from the Cup
+# of Life (GPL 165@0x045c Raise Dead, 0x048c Heal) and the mushroom 30029 (GPL 26@0x01e4 Cure Critical Wounds) heal
+# with nothing else. Record n is spell n + 1; the raise is REST_RAISE's, without Raise Dead's lost Constitution
+DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+
+
 def ds2_missile(ins, env, chunk, ctx):
     """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
     9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
@@ -234,6 +243,9 @@ def ds2_missile(ins, env, chunk, ctx):
         return [], 'MISSILE of a computed spell'
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
+    healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
+    if healed:
+        acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
     if cast:
         if C.static(ins.args[1], env, chunk) == 9999:
             a = C.static(ins.args[2], env, chunk)
@@ -630,9 +642,38 @@ def value_forks(ins, env, chunk):
     u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
     if u is None or C.var_key(u, chunk) in env:
         return None
-    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk),
-            C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk)) for x in vals]
-    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), out[-1][1])]
+    return [(f, C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk))
+            for f, x in _value_cases(u, vals, env, chunk)]
+
+
+def _value_cases(u, vals, env, chunk):
+    """[(formula u == x, x)] for x of `vals`, the last one for any value not among the others."""
+    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk), x) for x in vals]
+    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), vals[-1])]
+
+
+# Dialog code that needs a variable's exact value: from the address on, one path per value, each with the variable
+# known. (chunk, address) -> (the variable, its values). GPL 98, the pot (gnum[19] = the ingredients in it):
+# 0x06cd a wrong ingredient, `DAMAGE(gname[5], (5 * gnum[19]) + 10)` (7 is the finished potion, another branch; 50 is
+# set on its own path); 0x165f the list of what is in the pot, a loop that prints one name per ingredient (TEXT_LOOPS);
+# 0x132e the same on the note sheet: the recipe's steps noted so far (gnum[73] - 1; the dialog was too big);
+# 0x0fb2 the note of a scale reading, `gnum[31] |= lnum[2]`, lnum[2] = the hint's bit, set on the page before (its
+# global is written; the value is lost to DialogBuilder.widen after a few hints: the note was then not taken).
+PATH_FORKS = {(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
+              (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
+              (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
+              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
+# Of these, the start of a text-only loop, all of whose tests the value decides: (chunk, address) -> the address after
+# it. Its whole text goes on one page (DialogBuilder.loop_text). Its counter is read by nothing after it.
+TEXT_LOOPS = {(98, 0x165f): 0x175f, (98, 0x132e): 0x148f}
+
+
+def path_forks(chunk, addr, env):
+    """At an address of PATH_FORKS, its variable not known here -> [(condition, the env with the value)], else None."""
+    u, vals = PATH_FORKS.get((chunk, addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    if u is None or C.var_key(u, chunk) in env:
+        return None
+    return [(f, {**env, C.var_key(u, chunk): x}) for f, x in _value_cases(u, vals, env, chunk)]
 
 
 def _who_actions(who, action):
@@ -1324,6 +1365,9 @@ def map_action(ins, env, chunk, ctx):
             who = _at_player(ins.args[2], ins.args[3], env, chunk)
             if who:                         # a new item at the player's own cell: into the pack (or at the feet)
                 C.set_register(env, C.REG_OTHER, None)
+                if oid in C.FIELD7_CHARGED:         # the copy is "other": GPL 165@0x055e sets its counter
+                    C.set_register(env, C.REG_OTHER, None)
+                    env[f'_regid{C.REG_OTHER}'] = oid
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
