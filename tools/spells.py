@@ -626,7 +626,7 @@ DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 4
            128: 9, 130: 6, 132: 20, 134: 26, 136: 112, 137: 69, 138: 33, 139: 77, 140: 73, 146: 10, 147: -10,
            148: 10, 149: -27, 150: 27, 153: 104, 154: 79, 155: 83, 156: 72, 157: 77, 161: 10, 162: 83, 164: 99,
            165: 68, 187: 86}
-DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
+DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41A8F, 1, 31   # DS2 DSUN.EXE: 'Acid' is code 1
 
 
 def rolled(sides, make):
@@ -639,15 +639,23 @@ def rolled(sides, make):
 # REMOVE_CONDITION; task ds2-request-conditions). code: (effects of the add SPL DSCA<code>, cure opcodes of the
 # remove SPL DSCR<code>, the GemRB state bit (ie_stats.h) HAS_CONDITION tests, or None). The remove SPL also
 # clears the add SPL's own effects (opcode 321 RemoveEffectsByResource), so a script's Slowed (no IE cure opcode)
-# comes off too. No save: a script's condition always lands. The add's timer (REQUEST's b, ovr24+0x166F) is not
-# traced: GPL 99's chandelier "everlasting tomb" holds the member until the script frees it (until cured); fear
-# lasts a turn (GPL 322 has the monster FLEE too); the trap's poison (GPL 238) 1 HP a round for a turn.
+# comes off too. No save: a script's condition always lands. No timer either: the callback (ovr35+0x2057) always
+# passes duration -9999 and magnitude 0 (REQUEST's b is the second creature, the source), and ovr24+0x16F6 then sets
+# no timer but 15 charges (-9999's low byte 0xF1, negated). Only some conditions spend one: Acid and Poisoned one a
+# combat turn (ovr26+0x789), Brave one per use; the others last until something takes them off. So GPL 99's
+# "everlasting tomb" holds until cured, poison runs 15 rounds (1 HP each: the port's), fear lasts the fight as the
+# -9999 spells do (FIGHT), and the buffs an hour (longer than any fight).
 RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.h)
 BLINK_OP = 0x1B1        # IWD2's Blink; gemrb/override/effects.ids (BG2's) names it for the darksun game type
 TRANSFER_HP_OP = 0x1B2  # PST's TransferHP (PSTOpcodes fx_transfer_hp), named the same way: Lend Health
+DS2_NO_TIMER_CHARGES = 15
 DS2_SCRIPT_COND = {
-    18: ([buff(161, 0, timing=1), buff(101, TURN, p2=24)], [], None),       # Brave: fear off, immune a turn
-    35: ([cond(24, TURN, None)], [161], 0x4),                               # Afraid: panic; STATE_PANIC
+    # Acid (GPL 89's poisoned soup) and Burning: 2d4 acid / 2d4 fire at each combat turn of the creature (ovr26+0x5C4,
+    # +0x61D), nothing outside a fight. GemRB has no combat turns, and 15 rounds of it in real time would kill the
+    # taster, whom DS2 leaves unhurt until the next fight: one turn's damage, once. No IE state, nothing lasting
+    1: ([dmg(2, 4, kind='acid')], [], None),
+    18: ([buff(161, 0, timing=1), buff(101, HOUR, p2=24)], [], None),       # Brave: fear off, immune an hour
+    35: ([cond(24, FIGHT, None)], [161], 0x4),                              # Afraid: panic; STATE_PANIC
     37: ([cond(76, 0, None, timing=1)], [77], 0x100000),                    # Feebleminded; STATE_FEEBLE
     # Paralyzed: opcode 109 (STATE_HELPLESS; 175 sets only IE_HELD, which StateCheck cannot see)
     69: ([cond(109, 0, None, timing=1)], [162], 0x20),
@@ -655,15 +663,14 @@ DS2_SCRIPT_COND = {
     # (LeaveParty, a died trigger, the death window when all are stone), and GPL 99 frees its member later.
     # HAS_CONDITION 70 is then true for a 69 hold too; DSCR070 takes off only DSCA070's own hold (321)
     70: ([cond(109, 0, None, timing=1)], [], 0x20),
-    71: ([cond(25, TURN, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),        # Poisoned; STATE_POISONED
+    71: ([cond(25, DS2_NO_TIMER_CHARGES * ROUND, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),   # Poisoned; STATE_POISONED
     # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
     # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
     91: ([cond(40, 24 * HOUR, None)], [], 0x10000),
-    # Burning: the 1d10 fire once, as the creature attack that gives it (297 Burning Touch: DS2's burn each round
-    # is not traced); no IE state, and DSCR019 has nothing lasting to take off (GPL 89 soup, GPL 162/184)
-    19: ([dmg(1, 10, kind='fire')], [], None),
+    19: ([dmg(2, 4, kind='fire')], [], None),                               # Burning (GPL 89, 162, 184): see Acid
     # Strength (GPL 184's tome, "suddenly feels much stronger"): + 1d6 for an hour, as DS1's Strength gain
-    # (Adrenalin Control 149, opcode 44 rolled); no IE state
+    # (Adrenalin Control 149, opcode 44 rolled); no IE state. DS2.EXE adds the magnitude (0 from a script) to STR,
+    # so its tome does nothing; the port keeps what the text promises
     98: (rolled(6, lambda k: buff(44, HOUR, p1=k)), [], None),
     # Immune to Missiles (GPL 164 on itself): Inertial Barrier's opcode 83 against every ranged weapon's projectile
     47: ([buff(83, HOUR, p2=WEAPON_PRO[1])], [], None),
@@ -672,6 +679,15 @@ DS2_SCRIPT_COND = {
     # skips the 20 << 8 for its own misses, since the stat caps at 255 (seen) and 255 & 0x64 missed every attack
     11: ([buff(BLINK_OP, HOUR, p2=1)], [], None),
 }
+# Adrenalin Control 2 (GPL 122/236, Player1 after "protect me from your friends!"): DS2.EXE's only code for it adds the
+# magnitude to STR (ovr28+0x1FFD), and a script's is 0: no effect, and no text says otherwise. Nothing to port
+DS2_COND_NO_EFFECT = {2}
+# REMOVE_CONDITION a >= 113 (GPL 165's 255) takes these off (ovr35+0x20AE): Acid, Burning, Cursed, Dancing, Life
+# Drained, Low Magic Res., Petrified, Poisoned, Slowed, No Attacks, Cannot Move, Can't Cast, Cannot Use Psionics,
+# Paralyzed. DSCR255: the IE cures (poison, hold, stone, level drain), the rest by the spell that gave it
+DS2_AILMENTS_CODE = 255
+DS2_AILMENTS = (1, 19, 22, 23, 59, 61, 70, 71, 91, 65, 66, 68, 67, 69)
+DS2_AILMENT_CURES = (11, 162, 43, 224)
 REMOVE_BY_RES = 321
 
 
@@ -687,7 +703,13 @@ def cond_spls():
         out[cond_res(code, True)] = fx
         out[cond_res(code, False)] = [buff(op, 0, timing=1) for op in cures] + \
             [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
+    gone = [resref(s) for s, c in DS2_EFF.items() if c in DS2_AILMENTS]
+    gone += [mons_resref(p) for p in DS2_PARALYSIS_MONS] + [cond_res(c, True) for c in DS2_AILMENTS if c in DS2_SCRIPT_COND]
+    out[cond_res(DS2_AILMENTS_CODE, False)] = [buff(op, 0, timing=1) for op in DS2_AILMENT_CURES] + \
+        [dict(buff(REMOVE_BY_RES, 0, timing=1), res=r) for r in gone]
     return out
+
+
 # DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells). 'A': a circle that hits the
 # caster's allies only, the caster too (Bless). 'O': a circle that hits everyone, any side, the caster too (Haste,
 # PHB p307: "creatures" in a 40-ft cube, any side; ds2-haste-any-side, user decision 2026-12-11: the books' target
@@ -1538,7 +1560,8 @@ def selftest_ds2_exe():
     except (OSError, AttributeError):
         return bad                                        # no DS2 install
     # one condition: Charm Person's 20 is DS2's 'Controlled'; Grease's 66 'Cannot Move'; Haste's 42 'Hasted'
-    for code, want in ((20, 'Controlled'), (66, 'Cannot Move'), (42, 'Hasted'), (5, 'Armor')):
+    for code, want in ((20, 'Controlled'), (66, 'Cannot Move'), (42, 'Hasted'), (5, 'Armor'), (1, 'Acid'),
+                       (2, 'Adrenalin Control')):
         if ds2_condition_name(exe, code) != want:
             bad.append(f'ds2 condition {code}: DS2.EXE says {ds2_condition_name(exe, code)!r}, not {want!r}')
     for sid in DS2_SPELLS:

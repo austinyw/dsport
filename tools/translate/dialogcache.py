@@ -11,15 +11,16 @@ effects on the Ctx. It is reused only while everything it was made from is uncha
 What a build may read from the worker's own Ctx is driver._BASE_READS (fixed by the fingerprint); any other field
 raises driver.UnlistedCtxField (dialog-job-recording-gaps), and a Tracked dict read as a whole is not cached.
 
-DS_DIALOG_CACHE: 'off' (the default; main's rebuild and releases always build clean), 'on', or 'verify' (build
-every dialog anyway and stop if a reusable entry differs). A Stage A that reused a dialog is stamped `incremental`
+DS_DIALOG_CACHE: 'off' (the default; main's rebuild and releases always build clean), 'on', 'verify' (build
+every dialog anyway and stop if a reusable entry differs), or 'auto' ('on' for code with a passed receipt for that
+game, else 'off'; workers.py sets it for its sessions, session.py gate for its builds: dialog-cache-worker-builds). A Stage A that reused a dialog is stamped `incremental`
 with its code_hash() (label()); gates take it only when tools/cache_equiv.py proved that code on the whole game
 (buildstamp.equivalent; task build-incremental-equivalence).
 DS_DIALOG_CACHE_DIR: the folder (default: the main checkout's work/dialog-cache, shared by all worktrees).
 
 usage: dialogcache.py --selftest
 """
-import collections, hashlib, os, pickle, shutil, sys, tempfile, time, zlib
+import collections, hashlib, json, os, pickle, shutil, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import paths
 
@@ -204,10 +205,16 @@ def unpack(raw):
     return pickle.loads(zlib.decompress(raw[32:]))
 
 
-def mode():
+def mode(game):
+    """DS_DIALOG_CACHE for a build of `game`, 'auto' resolved to 'on' or 'off' (and said in the build log)."""
     m = os.environ.get('DS_DIALOG_CACHE') or 'off'
-    if m not in ('on', 'off', 'verify'):
-        raise SystemExit(f'DS_DIALOG_CACHE={m}: use on, off or verify')
+    if m not in ('on', 'off', 'verify', 'auto'):
+        raise SystemExit(f'DS_DIALOG_CACHE={m}: use on, off, verify or auto')
+    if m == 'auto':
+        import buildstamp
+        code = code_hash()
+        m = 'on' if buildstamp.equivalent(game, code) else 'off'
+        print(f'  dialog cache auto: {m} (code {code} has {"a" if m == "on" else "no"} passed {game} receipt)', flush=True)
     return m
 
 
@@ -406,7 +413,24 @@ def selftest():
             ctx.areas.clear()
             ctx._doors.clear()
             partial = driver.open_cache(ctx)
-        assert partial.find(item, 1, lambda r: True) == 'shared'
+            assert partial.find(item, 1, lambda r: True) == 'shared'
+            # a full build under auto reuses that entry only when its code has a passed receipt for its game
+            ctx.partial_stage = False
+            path = os.path.join(root, 'equivalence.json')
+            with patch.dict(os.environ, DS_DIALOG_EQUIV=path, DS_DIALOG_CACHE='auto'):
+                assert driver.open_cache(ctx).find(item, 1, lambda r: True) is None
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'ds2': {code_hash(): {'passed': True, 'full': True}}}, f)
+                assert driver.open_cache(ctx).find(item, 1, lambda r: True) == 'shared'
+    # auto: on only for the game and code a passed whole-game receipt names
+    with tempfile.TemporaryDirectory() as root:
+        path = os.path.join(root, 'equivalence.json')
+        with patch.dict(os.environ, DS_DIALOG_EQUIV=path, DS_DIALOG_CACHE='auto'):
+            assert mode('ds1') == 'off'                    # no receipts file
+            for code, passed, want in ((code_hash(), True, 'on'), (code_hash(), False, 'off'), ('other', True, 'off')):
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'ds1': {code: {'passed': passed, 'full': True}}}, f)
+                assert (mode('ds1'), mode('ds2')) == (want, 'off'), (code, passed)
     ctx.new_field = 1
     try:
         rc.new_field; raise AssertionError('an undeclared Ctx field was read')

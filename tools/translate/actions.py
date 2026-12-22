@@ -5,6 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+from translate import submaps
 import fli2mve
 import areaproj
 import gplir
@@ -138,7 +139,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.point(ctx.region, x, y)
+            _, px, py = ctx.place(ctx.region, x, y, ctx.region)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
@@ -184,6 +185,9 @@ def ds2_request(code, ins, env, chunk, ctx):
         return ds2_missile(ins, env, chunk, ctx)
     if code in (23, 40):
         return ds2_condition(code, ins, env, chunk)
+    if code in (33, 34):                    # the sub-area is the border, its minimap the picture
+        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
+        return [], why and f'{DS2_REQ[code][0]}: {why}'
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
@@ -197,9 +201,11 @@ def ds2_condition(code, ins, env, chunk):
     a = C.static(ins.args[2], env, chunk)
     if not isinstance(a, int):
         return [], f'{nm} of a computed condition'
-    if a not in spells.DS2_SCRIPT_COND:
-        if code == 40 and a >= 113:
-            return [], f'{nm} {a}: the fixed ailment list (ovr24 0x608:0x4D) is not traced'
+    if a in spells.DS2_COND_NO_EFFECT:
+        return [], None
+    if code == 40 and a >= 113:         # DS2.EXE's fixed list of ailments
+        a = spells.DS2_AILMENTS_CODE
+    elif a not in spells.DS2_SCRIPT_COND:
         return [], f'{nm} {a}: condition with no port effect'
     res = spells.cond_res(a, code == 23)
     if code == 40 and C.party_member_reg(ins.args[1], env):
@@ -1221,7 +1227,9 @@ def map_action(ins, env, chunk, ctx):
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
-            area, px, py = ctx.point(r, tx, ty)
+            # an object that goes to a room with its own sub-area is only ever seen there; the party goes there
+            # from inside the region (driver.Ctx.place)
+            area, px, py = ctx.place(r, tx, ty, ctx.region if w == 'Player1' else r)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
