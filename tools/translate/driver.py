@@ -791,16 +791,20 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
+    # DS2: before collapsing, fields 25 and 33 as TODOs (S163EA68: their tests fork "Yes" past MAX_EXCLUSIVE)
+    tries = [(*t, True) for t in tries]
+    if C.GAME == 'ds2':
+        tries[6:6] = [(w, False, True, False, False) for w in (WIDEN, 1, 0)]
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
         moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
         queue = [(t, True) for t in tries]
         try:
             while queue:
-                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp):
+                (widen, collapse, forks, rand_cmp, scratch), pics = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp, scratch):
                     continue     # a lower widen limit would rebuild it identically and fail again
-                C.RAND_CMP = rand_cmp
+                C.RAND_CMP, C.SCRATCH_BITS = rand_cmp, scratch
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
@@ -816,13 +820,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = type(ex).__name__
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
-                        queue.insert(0, ((widen, collapse, forks, rand_cmp), True)); continue
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp, scratch), True)); continue
                     if pics and b.pics and not isinstance(ex, TooDeep):
-                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp, scratch), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
-                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                    moot = (collapse, forks, rand_cmp, scratch) if b.widen_moot else None
                 finally:
+                    C.SCRATCH_BITS = True
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)

@@ -290,6 +290,18 @@ class DialogBuilder:
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
         if self.variants.get(loc, 0) >= self.widen_limit:
+            # First forget only what is known about scratch fields (F25_<oid>: a runtime test reads them), so that
+            # they do not cost the script's own variables (GPL 163@0x027a: a TELEPORT to lnum[0..2]).
+            slim = {k: v for k, v in env.items()
+                    if not (isinstance(k, tuple) and C.scratch_name(k)) or C.scratch_name(k) in stale}
+            if len(slim) != len(env):
+                key = (kind, chunk, addr, stack, self.fz(slim))
+                loc3 = ('scratch', loc)
+                if key in self.memo:
+                    return slim, key
+                if self.variants2.get(loc3, 0) < self.widen_limit:
+                    self.variants2[loc3] = self.variants2.get(loc3, 0) + 1
+                    return slim, key
             key = (kind, chunk, addr, stack, self.fz(kept))
             if key in self.memo or len(stale) == len(written):
                 return kept, key

@@ -751,6 +751,7 @@ def name_value(v):
 
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
+SCRATCH_BITS = True  # and this: DS2 fields 25 and 33 as TODOs
 RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
@@ -926,6 +927,18 @@ def _flag_vars(e, env, chunk, out):
     return out
 
 
+def _subst_sums(e, env, chunk):
+    """`e` with each variable that flag_sum_actions computed from global flags replaced by that sum, while those
+    flags are unchanged (GPL 56@0x000c: `gnum[26] = gflag[100] + 2 * gflag[101]`, then COMPARE(gnum[26]))."""
+    if not isinstance(e, (list, tuple)):
+        return e
+    if len(e) == 3 and e[0] == 'var':
+        k = var_key(e, chunk)
+        s = env.get(f'_sum{k}') if env.get(k) is OPAQUE else None
+        return s[0] if isinstance(s, tuple) and all(env.get(x) == v for x, v in s[1]) else e
+    return type(e)(_subst_sums(x, env, chunk) for x in e)
+
+
 class _HashList(list):
     """The operand list of a formula kept in env: DialogBuilder's memo keys hash env's values."""
     def __hash__(self):
@@ -942,6 +955,7 @@ def hashable(f):
 def flag_formula(e, env, chunk, truth=bool):
     """`truth(value of e)` for an expression whose only runtime parts are flag_load variables -> formula (an OR over
     their values), or None: no such variable in it, more than 4, or another runtime part."""
+    e = _subst_sums(e, env, chunk)
     fs = _flag_vars(e, env, chunk, {})
     if not fs or len(fs) > 4:
         return None
@@ -1258,6 +1272,9 @@ def flag_sum_actions(tgt, val, env, chunk, unknown, add=False):
         env.pop(x, None)
     env[key] = unknown
     env[f'_sum{key}'] = True                       # OPAQUE to tests, but its global holds the sum
+    fs = {} if add else _flag_vars(val, env, chunk, {})
+    if fs and len(fs) == len(r[0]) <= 4 and all(k[0] == 'gflag' for k in fs):
+        env[f'_sum{key}'] = (hashable(val), tuple(fs.items()))          # tests read the flags (_subst_sums)
     known = isinstance(old, int) and not isinstance(old, bool)
     pre = [] if add and not known else [f'SetGlobal("{n}","GLOBAL",{r[1] + (old if add else 0)})']
     if not pre and r[1]:
@@ -2202,7 +2219,7 @@ def _field_oid(base, env):
 def scratch_var(ref, env):
     """DS2 `obj.7`, `.25`, `.33` -> (global name, env key) when the object id is known, else None."""
     f = F_DS2_SCRATCH.get(fpath(ref)) if ref[0] == 'field' else None
-    if f is None:
+    if f is None or f != 7 and not SCRATCH_BITS:
         return None
     oid = _field_oid(ref[1], env)
     if oid is None and ref[1] in (('special', 0x26), ('special', 0x27)) and len(DIALOG_SPEAKERS) == 1 \
