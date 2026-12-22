@@ -123,12 +123,39 @@ CULLED = '@cull'
 _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
 
 
+_CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
+SPREAD_PX = 16
+_SPREAD = sorted(((x, y) for x in range(-3, 4) for y in range(-3, 4)), key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
+
+
+def spread_attackers(acts):
+    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart.
+    GemRB's CreateCreature moves copies off the point itself, but can leave two 6 px apart; the group then blocks
+    each other's path searches and never leaves (the arena waves at 600,1416: about 1 in 3 stood at the gate for
+    good; none did 16 px apart)."""
+    hostile = {int(m.group(1)) for a in acts for m in [re.match(r'ChangeEnemyAlly\("DS(\d+)",255\)$', a)] if m}
+    if not hostile:
+        return acts
+    out, used = [], set()
+    for a in acts:
+        m = _CREATE_AT.match(a)
+        if m:
+            oid, x, y, face = map(int, m.groups())
+            if (x, y) in used and oid in hostile:
+                free = ((x + dx * SPREAD_PX, y + dy * SPREAD_PX) for dx, dy in _SPREAD)
+                x, y = next((p for p in free if p not in used and min(p) >= 0), (x, y))
+                a = f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{face})'
+            used.add((x, y))
+        out.append(a)
+    return out
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
     114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
-    acts = _clone_before_transform(resolve_aliases(acts))
+    acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
     first, last = [], []
     for i, a in enumerate(acts):
         m = _CULL_OF.match(a)
