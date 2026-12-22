@@ -1240,6 +1240,14 @@ def scenery_of(ref, env):
     return bool(m and '_scenery' in env and env['_scenery'](int(m.group(1))))
 
 
+def dialog_door(ref, env):
+    """In a dialog: IE object text '"DS<oid>"' is a door (an ARE door, no actor: InMyArea is always false). Taken
+    as present: the state test after the guard (door_closed) and OpenDoor find nothing in another area."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return bool(m and range_objects() and '_door' not in env and DIALOG_DOOR is not None
+                and DIALOG_DOOR(int(m.group(1))) is not None)
+
+
 def presence_formula(a, b, env):
     """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
     and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
@@ -1336,6 +1344,8 @@ def copy_walk(e, env, chunk):
     if e[0] != 'bin' or len(e[1]) != 3:
         return False
     s = unwrap(e[1][0])
+    if s[0] == 'var' and s[1] != 'gname' and env.get(var_key(s, chunk)) is OPAQUE:
+        s = env.get(f'_callv{var_key(s, chunk)}', s)       # lnum[0] = RANGE(..) first (GPL 203@0x01ad)
     return s[0] == 'call' and s[1].name == 'RANGE' and _is_copy_walk(s[1], env, chunk)
 
 
@@ -1423,7 +1433,7 @@ def range_formula(ins, op, n, env, chunk):
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
         return ('const', op in ('<', '<=', '!='))      # the talker is always in the owner's area
     if n >= RANGE_ABSENT:
-        here = ('const', True) if scenery_of(a, env) else here_formula(a)
+        here = ('const', True) if scenery_of(a, env) or dialog_door(a, env) else here_formula(a)
         if op in ('<', '<=', '!='):
             return here
         if op in ('==', '>=', '>'):
@@ -2914,7 +2924,8 @@ def cases_formula(e, env, chunk):
 # the same comparison on the call itself (its IE trigger, read when the condition runs). Only calls whose
 # arguments the handler cannot change in between: constants, names and the handler's own objects
 # (gname[5] party member, gname[6]/[7] the trigger's objects); not gname[8] (OTHER), which the call itself
-# rewrites, nor NUMTONAME(gnum[n]) (GPL 3, 74: may change before the test). Task gap-cond-engine-lnum.
+# rewrites, nor NUMTONAME(v) of a v not known here. A known one is its object already (known_objects).
+# Task gap-cond-engine-lnum.
 # GET_STATUS(name(-n)) too (DS1 GPL 7@0x247b, 216@0x0072: `lnum = GET_STATUS(..)`, then `lnum > 2`).
 CALL_VARS = ('RANGE', 'READORDERS', 'GET_STATUS')
 _CALL_VAR_GNAMES = (5, 6, 7)
@@ -2927,6 +2938,42 @@ def _stable_arg(a):
     if a[0] == 'var':
         return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
     return False
+
+
+# DS2 has the same calls (GPL 189@0x0131, 244@0x073f, 174@0x0134, ...), each a change of its own to check in play:
+# task ds2-range-object-vars turns this on there.
+def range_objects():
+    """RANGE to an object held in a variable, kept in a local, is translated in this game."""
+    return GAME == 'ds1'
+
+
+def range_object_vars(val):
+    """The v of every NUMTONAME(v) argument of val = RANGE(..), else []."""
+    u = unwrap(val)
+    if not range_objects() or u[0] != 'call' or u[1].name != 'RANGE':
+        return []
+    xs = [unwrap(a) for a in u[1].args]
+    return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
+
+
+def known_objects(val, env, chunk):
+    """val = RANGE(a, NUMTONAME(v)) with v known on this path -> the RANGE of the object v holds now (a later
+    write to v can't change it), else val. The GPL 74@0x05ff/0x0634 door routines (gnum[59]), the wheels of
+    GPL 124@0x0fef (lnum[6]) and GPL 119@0x1007 (lnum[0]) get their object in a variable set just before the
+    call. Task gap-cond-lnum-range-global-obj."""
+    if not range_object_vars(val):
+        return val
+    import gplir
+    ins, args = unwrap(val)[1], []
+    for a in ins.args:
+        x = unwrap(a)
+        v = static(x, env, chunk) if x[0] == 'call' and x[1].name == 'NUMTONAME' else None
+        args.append(a if name_value(v) is None else v)
+    if args == list(ins.args):
+        return val
+    new = gplir.Instr(ins.addr, ins.op, ins.name, args, ins.extra)
+    new.size = ins.size
+    return ('call', new)
 
 
 def call_var_set(tgt, val, env, chunk):
@@ -2942,6 +2989,17 @@ def call_var_set(tgt, val, env, chunk):
         return
     if all(_stable_arg(a) for a in u[1].args):
         env[f'_callv{key}'] = u
+    elif u[1].name == 'RANGE' and (_is_copy_walk(u[1], env, chunk) or
+                                   unwrap(u[1].args[0])[:3] == ('var', 'gname', REG_OTHER)
+                                   and unwrap(u[1].args[1])[0] == 'name' and not env.get(f'_reg{REG_OTHER}')):
+        # GPL 203@0x01ad `lnum[0] = RANGE(gname[8], name(-147))`, then `lnum[0] < 35`: the call makes the next
+        # copy "other", so keep it by name. A dialog call starts at the loop, where gname[8] is not known: the
+        # dialog's RANGE(gname[5], name(-147)) set it to the first copy. Task gap-cond-lnum-range-global-obj.
+        import gplir
+        i, x = u[1], unwrap(u[1].args[1])
+        new = gplir.Instr(i.addr, i.op, i.name, [x, x], i.extra)
+        new.size = i.size
+        env[f'_callv{key}'] = ('call', new)
 
 
 def call_var_formula(e, env, chunk):
@@ -2968,6 +3026,33 @@ def call_var_formula(e, env, chunk):
     return formula(('bin', (call, op, ('num', c))), env, chunk)
 
 
+def placed_cell_formula(e, env, chunk):
+    """`gname[1|2] op v` after GETXY of a door or scenery (a fixed cell), v the party's own coordinate kept in a
+    variable (actions.cell_var) -> "the party stands on that side of the object", else None. The wheels of GPL
+    124@0x0fe2 keep the user's cell in lnum[7]/[8] and turn the door only from its side (`gname[2] > lnum[8]`).
+    Task gap-cond-lnum-range-global-obj."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env \
+            or not range_objects():
+        return None
+    l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+    for a, o, v in ((l, op, r), (r, _FLIP[op], l)):
+        if a[:2] != ('var', 'gname') or a[2] not in AXIS or v[0] != 'var' or v[1] == 'gname':
+            continue
+        key = var_key(v, chunk)
+        kept = env.get('_cellvar', {}).get(key)
+        m = re.fullmatch(r'"DS(\d+)"', env.get('getxy') or '')
+        if not kept or env.get(key) is not OPAQUE or not m or not (door_of(m.group(0), env) or scenery_of(m.group(0), env)):
+            return None                                    # (a creature leaves the cell it was placed at)
+        k, off, who = kept
+        at = {c[AXIS[a[2]]] for c in env['_placed'](int(m.group(1)))}
+        if who not in PARTY_SIDE or k != AXIS[a[2]] or len(at) != 1:
+            return None
+        # cell o (party + off)  <=>  party flip(o) (cell - off); the party moves as one (Player1)
+        return in_boxes('Player1', axis_bounds(k, _FLIP[o], at.pop() - off), env['_geom'])
+    return None
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -2984,7 +3069,7 @@ def formula(e, env, chunk):
     f = partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
     if f is not None:
         return f
-    f = call_var_formula(e, env, chunk)
+    f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):

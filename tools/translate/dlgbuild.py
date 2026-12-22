@@ -1084,6 +1084,7 @@ class DialogBuilder:
         tgt, val = ins.args
         if partymenu.copy(tgt, val, env, chunk):
             return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"

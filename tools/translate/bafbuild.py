@@ -737,6 +737,8 @@ class InitBuilder:
             if tgt is not None and tgt[0] == 'var':
                 writes.add(C.var_key(tgt, cid))
             DialogBuilder._reads(ins.args[1:] if n == 'SET' else ins.args, cid, reads)
+            if n == 'SET':                      # v = RANGE(a, NUMTONAME(lnum[0])) reads the object (known_objects)
+                DialogBuilder._reads(C.range_object_vars(ins.args[1]), cid, reads)
             if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append(gplir.addr_of(ins.args[0]))
             elif n == 'IFCOMPARE':
@@ -797,8 +799,16 @@ class InitBuilder:
             locs = ()
         if env.get('_gone'):
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
-            # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
-            locs += (('_gone', env['_gone']),)
+            # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS.
+            # Where the code works on an object it holds in a local, only that one: GPL 119@0x0ff2 replaces every
+            # copy of lnum[0], called for six objects in turn, and each set of gone ones was a resume point of its
+            # own (63 units). The others are tested when the unit runs, and are gone then.
+            gone = env['_gone']
+            held = {f'"{C.obj_script_name(C.name_value(v))}"' for k, v in locs if C.name_value(v) is not None}
+            if held and C.range_objects():
+                gone &= held
+            if gone:
+                locs += (('_gone', gone),)
         if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
@@ -1641,6 +1651,7 @@ class InitBuilder:
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
+        val = C.known_objects(val, env, cid)
         C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
