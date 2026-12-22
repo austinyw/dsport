@@ -432,7 +432,7 @@ class DialogBuilder:
                             end = gplir.addr_of(ch.ins[j].args[0])
                         actions.extend(acts); addr = end; continue
                 if n == 'WHILE' and f == ('const', True):
-                    pk =(chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
@@ -1179,7 +1179,7 @@ class DialogBuilder:
             if acts is not None:                      # v = obj.25 (DS2 scratch bits), v = flags packed for one
                 actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
-            if acts is not None:                     # v = u * k at run time (GPL 229 order)
+            if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
