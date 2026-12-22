@@ -1709,7 +1709,7 @@ def _field_object(base, env):
     """The object a field reference ('obj', id) / ('special', n) is on -> IE object text, '' for a non-creature
     owner (the field means nothing there), None if unknown."""
     if base[0] == 'obj':
-        return f'"{C.obj_script_name(abs(base[1]))}"'
+        return C.obj_ref(('name', abs(base[1])), env, None)
     fo = C.field_obj(base, env)
     if fo is None:
         return None
@@ -1727,7 +1727,8 @@ def rename_actions(ref, value, env, chunk):
     260 to 160 and then makes every 160 hostile).
     An id that only renames make (core.RENAMED_IDS) is renamed for real, so other scripts reach the creature by it,
     and its handlers (the script DS<N>) go in the creature's SPECIFICS slot: the script it already has may be the
-    one running this rename. The register then names the creature by its new name."""
+    one running this rename. The register then names the creature by its new name. The owner of the running script
+    is Myself, before and after: "DS<oid>" is whichever of its copies a name lookup finds."""
     if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
@@ -1739,7 +1740,14 @@ def rename_actions(ref, value, env, chunk):
         return [], None
     name = C.obj_script_name(abs(n))
     if abs(n) in C.renamed_ids():
-        if ref[1][0] == 'special' and who.startswith('"'):
+        own = env.get('_owner')
+        fo = C.field_obj(ref[1], env)
+        if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
+            who = 'Myself'
+            for k in (6, 7):
+                C.set_register(env, k, who, abs(n))
+            env['_self_id'] = abs(n)
+        elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
         return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
     return [f'{C.ALIAS} "{name}" {who}'], None

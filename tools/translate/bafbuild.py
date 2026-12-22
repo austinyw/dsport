@@ -2216,6 +2216,19 @@ def click_facing(area, polys):
     return frozenset(dirs) or None
 
 
+def lead_blocks(oid, copies, guard):
+    """Blocks above a handler: the copy of `oid` that is about to run it swaps names with the first one, so that the
+    dialog it opens reaches it as "DS<oid>" (core.RENAMED_IN_DIALOG). The copies share script and CRE."""
+    name = C.obj_script_name(oid)
+    out = [f'// the copy of object {oid} that runs the handler below is "{name}" for its dialog']
+    for k in range(2, copies + 1):
+        mine = f'{name}_{k}'
+        out += ['', 'IF'] + ['  ' + g for g in guard + [f'Name("{mine}",Myself)']] + [
+            'THEN', '  RESPONSE #100', f'    SetScriptName("{name}","{mine}")', f'    SetScriptName(Myself,"{name}")',
+            '    Continue()', 'END']
+    return '\n'.join(out) + '\n'
+
+
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
               arm_sets=False, arm_out=None):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
@@ -3618,6 +3631,11 @@ def translate_inits(ctx, regions, src_dir):
                     # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
                     order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
+            if host == 'actor':
+                guard = guard + C.renamed_guard(oid)
+                if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
+                    add(blocks, hkey, (order - 0.05, lead_blocks(
+                        oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):
