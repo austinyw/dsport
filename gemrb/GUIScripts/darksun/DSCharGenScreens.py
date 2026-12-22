@@ -9,6 +9,7 @@ from GUIDefines import *
 
 import DSCharGen
 import DSCharGenRules as Rules
+import DSTextFit
 
 LBL = DSCharGen.LBL
 LIST_ROWS = 10
@@ -90,8 +91,7 @@ P = {
 	"voice": 0,         # index of the chosen voice set in voices
 }
 
-# Clip played by the voice row's Play button: command 1, present in every PC set (male001 d, f-k;
-# female1-3 a, e, i-m)
+# Clip played by the voice row's Play button: command 1, present in male001 (d, f-k)
 VOICE_SAMPLE = "i"
 
 
@@ -126,12 +126,12 @@ def _OpenBase(mode, title, draft, on_done, filters):
 	win.GetControl(LBL + 0).SetText(title)
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(BackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(DonePressed)
 
 	for i in range(4):
@@ -139,7 +139,7 @@ def _OpenBase(mode, title, draft, on_done, filters):
 		if i < len(filters):
 			text, cb = filters[i]
 			fb.SetVisible(True)
-			fb.SetText(text)
+			DSTextFit.SetLabel(fb, text)
 			fb.SetValue(i)
 			fb.OnPress(cb)
 		else:
@@ -182,8 +182,7 @@ def RedrawRows():
 		if idx < len(items):
 			it = items[idx]
 			b.SetVisible(True)
-			prefix = "> " if it["selected"] else ""
-			b.SetText(prefix + it["label"])
+			DSTextFit.SetLabel(b, it["label"], it["selected"])
 			if not it["enabled"]:
 				b.SetState(IE_GUI_BUTTON_DISABLED)
 			elif it["selected"]:
@@ -333,7 +332,7 @@ def _RedrawGenderRace():
 	sex = L["sex"]
 	for i, (code, label) in enumerate((("M", "Male"), ("F", "Female"))):
 		fb = win.GetControl(40 + i)
-		fb.SetText(("* " if sex == code else "") + label)
+		DSTextFit.SetLabel(fb, label, sex == code)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if sex == code else IE_GUI_BUTTON_ENABLED)
 
 	races = Rules.GetRaces(sex)
@@ -433,11 +432,11 @@ def _RedrawClass():
 		L["cls_tab"] = "single"
 
 	b_s = win.GetControl(40)
-	b_s.SetText(("* " if L["cls_tab"] == "single" else "") + "Single (%d)" % len(singles))
+	DSTextFit.SetLabel(b_s, "Single (%d)" % len(singles), L["cls_tab"] == "single")
 	b_s.SetState(IE_GUI_BUTTON_SELECTED if L["cls_tab"] == "single" else IE_GUI_BUTTON_ENABLED)
 
 	b_m = win.GetControl(41)
-	b_m.SetText(("* " if L["cls_tab"] == "multi" else "") + "Multi (%d)" % len(multis))
+	DSTextFit.SetLabel(b_m, "Multi (%d)" % len(multis), L["cls_tab"] == "multi")
 	if not multis:
 		b_m.SetState(IE_GUI_BUTTON_DISABLED)
 	elif L["cls_tab"] == "multi":
@@ -563,12 +562,12 @@ def _OpenAllocBase(mode, title, draft, on_done, actions):
 	win.GetControl(LBL + 0).SetText(title)
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(AllocBackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(AllocDonePressed)
 
 	for i in range(3):
@@ -576,7 +575,7 @@ def _OpenAllocBase(mode, title, draft, on_done, actions):
 		if i < len(actions):
 			text, cb = actions[i]
 			ab.SetVisible(True)
-			ab.SetText(text)
+			DSTextFit.SetLabel(ab, text)
 			ab.OnPress(cb)
 		else:
 			ab.SetVisible(False)
@@ -640,7 +639,7 @@ def RedrawAllocRows():
 			it = items[idx]
 			sel = (idx == A["sel"])
 			rb.SetVisible(True)
-			rb.SetText(("> " if sel else "") + it["label"])
+			DSTextFit.SetLabel(rb, it["label"], sel)
 			rb.SetState(IE_GUI_BUTTON_SELECTED if sel else IE_GUI_BUTTON_ENABLED)
 			vl.SetVisible(True)
 			vl.SetText(it["val_text"])
@@ -1158,7 +1157,7 @@ def _RedrawPsionics():
 	for i, (disc_key, label) in enumerate(PSI_FILTERS):
 		fb = win.GetControl(40 + i)
 		active = (L["psi_disc"] == disc_key)
-		fb.SetText(("* " if active else "") + label)
+		DSTextFit.SetLabel(fb, label, active)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
 
 	shown = [p for p in powers if L["psi_disc"] is None or p["discipline"] == L["psi_disc"]]
@@ -1244,33 +1243,33 @@ def OpenPortraitName(draft, on_done=None):
 	win.GetControl(LBL + 2).SetText("Name:")
 
 	b_back = win.GetControl(0)
-	b_back.SetText("Back")
+	DSTextFit.SetLabel(b_back, "Back")
 	b_back.OnPress(PortraitBackPressed)
 	b_back.MakeEscape()
 
 	b_done = win.GetControl(1)
-	b_done.SetText("Done")
+	DSTextFit.SetLabel(b_done, "Done")
 	b_done.OnPress(PortraitDonePressed)
 
 	for i, (_, label) in enumerate(PORTRAIT_SERIES):
 		fb = win.GetControl(10 + i)
-		fb.SetText(label)
+		DSTextFit.SetLabel(fb, label)
 		fb.SetValue(i)
 		fb.OnPress(_PortraitFilterPressed)
 
 	b_prev = win.GetControl(13)
-	b_prev.SetText("Prev")
+	DSTextFit.SetLabel(b_prev, "Prev")
 	b_prev.OnPress(PrevPortrait)
 
 	b_next = win.GetControl(14)
-	b_next.SetText("Next")
+	DSTextFit.SetLabel(b_next, "Next")
 	b_next.OnPress(NextPortrait)
 
 	win.GetControl(LBL + 3).SetText("Voice:")
 	b_voice = win.GetControl(15)
 	b_voice.OnPress(NextVoice)
 	b_play = win.GetControl(16)
-	b_play.SetText("Play")
+	DSTextFit.SetLabel(b_play, "Play")
 	b_play.OnPress(PlayVoiceSample)
 
 	ed = win.GetControl(30)
@@ -1348,7 +1347,7 @@ def _RedrawPortrait():
 		fb = win.GetControl(10 + i)
 		active = (P["series"] == skey)
 		cnt = P["counts"].get(skey, 0)
-		fb.SetText(("%s%s (%d)" % ("* " if active else "", label, cnt)))
+		DSTextFit.SetLabel(fb, "%s (%d)" % (label, cnt), active)
 		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
 
 	ports = P["portraits"]
@@ -1363,7 +1362,7 @@ def _RedrawPortrait():
 
 	voices = P["voices"]
 	b_voice = win.GetControl(15)
-	b_voice.SetText(voices[P["voice"]] if voices else "-")
+	DSTextFit.SetLabel(b_voice, voices[P["voice"]] if voices else "-")
 	b_voice.SetState(IE_GUI_BUTTON_ENABLED if len(voices) > 1 else IE_GUI_BUTTON_DISABLED)
 	win.GetControl(16).SetState(IE_GUI_BUTTON_ENABLED if voices else IE_GUI_BUTTON_DISABLED)
 

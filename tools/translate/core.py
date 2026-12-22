@@ -395,7 +395,9 @@ _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
     else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
-    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key."""
+    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key.
+    Dropping it from the build's environment too moves the size limits: DS2 G1570001 went over them and lost its
+    random rumours (dialog-jobs-across-hosts)."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)
@@ -405,46 +407,48 @@ def seed_registers(key):
 def stack_key(ctx, chunk, addr, stack):
     """What of the calls `stack` [(chunk, return addr)] a dialog built from GPL `(chunk, addr)` can depend on
     (task dialog-dedupe-stack-key): two starts with the same key build the same dialog.
-    - The whole stack when the dialog's code (or the callers' code it returns into) reaches an instruction
-      right before one of its return addresses
-      (any chunk: a call there pushes a frame the stack holds, and dlgbuild.push folds the stack back to it).
     - () when the dialog never returns into the stack.
-    - Else the stack with each return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
-      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack."""
+    - Else, from the inside out, each frame's return address followed through ELSE/JUMP/ENDIF to the code it runs
+      next. A frame that just returns drops out; one whose code never returns (EXIT_GPL on every path) ends the
+      dialog, so the frames outside it don't count.
+    - But a frame stays as it is ('fold') when the dialog's code (or the callers' code it returns into) reaches an
+      instruction right before its return address (any chunk): a call there pushes a frame the stack holds, and
+      dlgbuild.push folds the stack back to it. Only that frame: the others are followed as above (GPL 125's
+      three 79 MB dialogs were built 10 times for frames outside its menu loop; dialog-jobs-across-hosts)."""
     stack = tuple(stack)
     if not stack:
         return ()
-    ras = frozenset(ra for _, ra in stack)
-    if reads_reg_from(ctx, chunk, addr, ('stack', ras), stack, hit=lambda ins: ins.addr + ins.size in ras):
-        return stack
-    if not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
+    returns = lambda c, a: reads_reg_from(ctx, c, a, 'stack-ret', [(None, 0)], hit=lambda ins: False)
+    folds = {ra for ra in {ra for _, ra in stack}
+             if reads_reg_from(ctx, chunk, addr, ('stack', ra), stack, hit=lambda ins: ins.addr + ins.size == ra)}
+    if not folds and not returns(chunk, addr):
         return ()
     import gplir
-    frames = list(stack)
-    while frames:
-        rc, ra = frames.pop()
-        try:
-            ch = ctx.chunk(rc)
-        except Exception:
-            return stack
-        a, seen = ra, set()
-        while True:
-            idx = ch.index(a)
-            if idx is None or a in seen:
-                return tuple(frames) + ((rc, a),)
-            seen.add(a)
-            ins = ch.ins[idx]
-            if ins.name == 'ENDIF':
-                a += ins.size
-            elif ins.name in ('ELSE', 'JUMP'):
-                a = gplir.addr_of(ins.args[0])
-            elif ins.name in ('LOCAL_RET', 'END_FUNCTION'):
-                break                     # returns at once: the next frame's code runs
-            elif ins.name == 'EXIT_GPL':
-                return ()
-            else:
-                return tuple(frames) + ((rc, a),)
-    return ()
+    out = []                              # innermost first
+    for n, (rc, ra) in reversed(list(enumerate(stack))):
+        a = ra
+        if ra in folds:
+            out.append((rc, ra, 'fold'))
+        else:
+            try:
+                ch = ctx.chunk(rc)
+            except Exception:
+                return stack
+            seen = set()
+            while (idx := ch.index(a)) is not None and a not in seen and ch.ins[idx].name in ('ENDIF', 'ELSE', 'JUMP'):
+                seen.add(a)
+                ins = ch.ins[idx]
+                a = a + ins.size if ins.name == 'ENDIF' else gplir.addr_of(ins.args[0])
+            if idx is not None and ch.ins[idx].name in ('LOCAL_RET', 'END_FUNCTION'):
+                continue                  # returns at once: the next frame's code runs
+            if idx is not None and ch.ins[idx].name == 'EXIT_GPL':
+                a = None                  # ends the dialog, wherever it is
+            out.append((rc, a) if a is not None else ('exit',))
+        if not any(o in folds for _, o in stack[:n]) and (a is None or not returns(rc, a)):
+            break                         # nothing outside this frame runs, or is folded back to
+    while out and out[-1] == ('exit',):
+        out.pop()                         # like an empty stack
+    return tuple(reversed(out))
 
 
 def clobber_registers(e, env):
@@ -739,6 +743,10 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
+        v = static(unwrap(e[1].args[0]), env, chunk)  # NUMTONAME(v) of a known id (GPL 45@0x0c3c switches on it)
+        v = v if name_value(v) is None else name_value(v)
+        return ('name', v) if type(v) is int and v > 0 else UNKNOWN
     if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
         v = static(e[1], env, chunk)
         return UNKNOWN if v is UNKNOWN else int(not v)
@@ -828,6 +836,50 @@ def rand_range(val):
     """RAND(m) with a constant m -> m (values 0..m), else None."""
     n = _rand(unwrap(val))
     return n - 1 if n else None
+
+
+def rand_bounds(val, env, chunk, _depth=0):
+    """Inclusive integer bounds (lo, hi) of a RAND expression, a variable holding one (`_randx`),
+    or an affine combination of one with constants, else None."""
+    if _depth > 4:
+        return None
+    rl = rand_linear(val, env, chunk)
+    if rl:
+        n, base = rl
+        return base, base + n - 1
+    e = unwrap(val)
+    if e[0] == 'var':
+        rx = env.get(f'_randx{var_key(e, chunk)}')
+        if rx is not None:
+            return rand_bounds(rx, env, chunk, _depth + 1)
+    if e[0] == 'bin' and len(e[1]) == 3:
+        l, op, r = e[1]
+        if op == '*':
+            for a, b in ((l, r), (r, l)):
+                c = static(b, env, chunk)
+                if isinstance(c, int) and not isinstance(c, bool) and c > 0:
+                    rb = rand_bounds(a, env, chunk, _depth + 1)
+                    if rb:
+                        return rb[0] * c, rb[1] * c
+        elif op == '+':
+            for a, b in ((l, r), (r, l)):
+                c = static(b, env, chunk)
+                if isinstance(c, int) and not isinstance(c, bool):
+                    rb = rand_bounds(a, env, chunk, _depth + 1)
+                    if rb:
+                        return rb[0] + c, rb[1] + c
+        elif op == '-':
+            c = static(r, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                rb = rand_bounds(l, env, chunk, _depth + 1)
+                if rb:
+                    return rb[0] - c, rb[1] - c
+            c = static(l, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                rb = rand_bounds(r, env, chunk, _depth + 1)
+                if rb:
+                    return c - rb[1], c - rb[0]
+    return None
 
 
 # ------------------------------------------------------------------ conditions -> trigger formulas
@@ -993,6 +1045,68 @@ def field7_set_actions(tgt, val, env, chunk, unknown):
     return None
 
 
+def field86_set_actions(tgt, val, env, chunk, unknown):
+    """DS1 `obj.86 = val` (SET or SETRECORD) -> actions, or None if not a known object's field 86."""
+    if tgt[0] != 'field' or fpath(tgt) != F_DS1_CHARGES:
+        return None
+    f86 = field86_var(tgt, env)
+    if f86 is None:
+        return None
+    n, key, init_c = f86
+    v = static(val, env, chunk)
+    if isinstance(v, int) and not isinstance(v, bool):
+        env[key] = v
+        g = (init_c - v) if init_c > 0 else v
+        return [f'SetGlobal("{n}","GLOBAL",{g})']
+    rl = rand_linear(val, env, chunk)
+    if rl is not None:
+        count, base = rl
+        if init_c == 0 and base >= 0:
+            env[key] = unknown
+            return [f'SetGlobalRandom("{n}","GLOBAL",{base},{base + count - 1})']
+        if init_c > 0:
+            lo, hi = init_c - (base + count - 1), init_c - base
+            if lo >= 0:
+                env[key] = unknown
+                return [f'SetGlobalRandom("{n}","GLOBAL",{lo},{hi})']
+    u = unwrap(val)
+    if u[0] == 'var' and u[1] != 'gname':
+        src = var_name(u[1], u[2], chunk)
+        w = env.get(var_key(u, chunk))
+        if src and w is not OPAQUE and not (isinstance(w, tuple) and w[:1] == ('bits',)):
+            env[key] = unknown
+            if init_c > 0:
+                return [f'SetGlobal("{n}","GLOBAL",{init_c})',
+                        f'GlobalSubGlobal("{n}","GLOBAL","{src}","GLOBAL")']
+            return [f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{src}")']
+    env[key] = unknown
+    return None
+
+
+def field86_read_actions(tgt, val, env, chunk):
+    """DS1 `var = obj.86` -> actions copying `F86_<oid>` into `var`'s global, or None."""
+    u = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] == 'gname' or u[0] != 'field' or fpath(u) != F_DS1_CHARGES:
+        return None
+    name = var_name(tgt[1], tgt[2], chunk)
+    f86 = field86_var(u, env)
+    if not name or f86 is None:
+        return None
+    src, fkey, init_c = f86
+    vk = var_key(tgt, chunk)
+    cur = env.get(fkey)
+    if isinstance(cur, int) and not isinstance(cur, bool):
+        env[vk] = cur
+        return [f'SetGlobal("{name}","GLOBAL",{cur})']
+    if cur is OPAQUE:
+        return None
+    env[vk] = STALE
+    if init_c > 0:
+        return [f'SetGlobal("{name}","GLOBAL",{init_c})',
+                f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")']
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+
+
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
@@ -1077,6 +1191,13 @@ def nto_lit(x, trigger):
     into the next trigger). If no x matches, the pair is false, negated or not (Trigger::Evaluate). Scripts
     only: a dialog's text triggers have no NextTriggerObject."""
     return ('lit', f'NextTriggerObject({x})\r\n{trigger}')
+
+
+def alive_var(oid):
+    """Alive-copy count of creature `oid` in the current area (MYAREA; LOCALS per copy = counted).
+    Used when a script tests presence of a multi-copy object (e.g. DS1 arena wave-over check, GPL 3@0x004f):
+    GemRB's name lookup returns only the newest copy, which can be a corpse while other copies still live."""
+    return f'DSAL{oid}'
 
 
 def mirror_formula(a, b, op, n, env):
@@ -1731,33 +1852,52 @@ F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # DS2 field 7 (item +0x0D, charges): scripts use it as an object's own scratch word / bitfield (e.g. GPL 137's
 # warded door 2974 in D2RG32). Mapped to a per-object GLOBAL `F7_<oid>` when the object id is statically known.
 F_DS2_FIELD7 = ('ds2', 7)
+# DS1 field 86 (item +0x0E, charges): per-object counter / scratch byte (Ruins 1642 = 3, Lava Domes = 1,
+# Sewer Drains = 0, Nests = 0, Fungus traps 1278/1279 = 1, Wand 30120 = 25). Mapped to GLOBAL `F86_<oid>`.
+# When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
+F_DS1_CHARGES = (86,)
+ITEM_CHARGES = {}
 
 
 def field7_name(oid):
     return f'F7_{oid}'
 
 
+def field86_name(oid):
+    return f'F86_{oid}'
+
+
+def _field_oid(base, env):
+    if base[0] == 'obj':
+        return abs(base[1])
+    if base[0] == 'special':
+        k = base[1] - 0x20
+        if env.get(f'_regid{k}') is not None:
+            return env[f'_regid{k}']
+        fo = field_obj(base, env)
+        if fo and fo[0] == 'id':
+            return fo[1]
+        if fo and fo[0] == 'ref':
+            m = re.fullmatch(r'"DS(\d+)"', fo[1])
+            if m:
+                return int(m[1])
+    return None
+
+
 def field7_var(ref, env):
     """DS2 `obj.7` -> (global name, env key) when the object id is known, else None."""
     if ref[0] != 'field' or fpath(ref) != F_DS2_FIELD7:
         return None
-    base = ref[1]
-    oid = None
-    if base[0] == 'obj':
-        oid = abs(base[1])
-    elif base[0] == 'special':
-        k = base[1] - 0x20
-        if env.get(f'_regid{k}') is not None:
-            oid = env[f'_regid{k}']
-        else:
-            fo = field_obj(base, env)
-            if fo and fo[0] == 'id':
-                oid = fo[1]
-            elif fo and fo[0] == 'ref':
-                m = re.fullmatch(r'"DS(\d+)"', fo[1])
-                if m:
-                    oid = int(m[1])
+    oid = _field_oid(ref[1], env)
     return (field7_name(oid), ('f7', oid)) if oid is not None else None
+
+
+def field86_var(ref, env):
+    """DS1 `obj.86` -> (global name, env key, init charges) when the object id is known, else None."""
+    if ref[0] != 'field' or fpath(ref) != F_DS1_CHARGES:
+        return None
+    oid = _field_oid(ref[1], env)
+    return (field86_name(oid), ('f86', oid), ITEM_CHARGES.get(oid, 0)) if oid is not None else None
 
 
 # DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
@@ -2257,6 +2397,24 @@ def field_formula(l, op, r, env, chunk):
         g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
         return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
                 '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if path == F_DS1_CHARGES:
+        f86 = field86_var(l, env)
+        c = static(r, env, chunk)
+        if f86 is None or not isinstance(c, int) or isinstance(c, bool):
+            raise Untranslatable(f'field comparison {text}')
+        n, key, init_c = f86
+        x = env.get(key)
+        if x is OPAQUE:
+            raise Untranslatable(f'{gpl_text(l)} holds a value the engine computed')
+        if x is STALE:
+            raise NeedsCut(gpl_text(l))
+        if isinstance(x, int) and not isinstance(x, bool):
+            return ('const', _CMP[op](x, c))
+        if init_c > 0:
+            op, c = _FLIP[op], init_c - c
+        g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
+        return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
+                '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
     if o is None and l[1] == ('special', 0x20 + REG_OTHER1):
         f = other1_formula(l, op, r, env, chunk)
         if f is not None:
@@ -2415,23 +2573,48 @@ def clock_formula(l, op, r, env, chunk):
 
 def clock_set(tgt, val, env, chunk, offsets):
     """SET v = gname[9] / d + c -> SetGlobalTimer actions for every offset K the game compares v with
-    (offsets: scan_clock's map), or None when val is not such a time. Marks v in env (clock_formula)."""
+    (offsets: scan_clock's map), or SetGlobalTimerRandom when the offset is a RAND expression (or var
+    holding one), or None when val is not such a time. Marks v in env (clock_formula)."""
     if tgt[0] != 'var':
         return None
-    lin = clock_lin(val, env, chunk)
     name = var_name(tgt[1], tgt[2], chunk)
-    if lin is None or lin[0] is not None or lin[2] <= 0 or name is None:
+    if name is None:
         return None
-    off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
     vk = var_key(tgt, chunk)
-    env[vk] = OPAQUE
-    env[f'_clock{vk}'] = off
-    env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
-    acts = []
-    for K in sorted(offsets.get(name, ())):
-        secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
-        acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
-    return acts
+    lin = clock_lin(val, env, chunk)
+    if lin is not None and lin[0] is None and lin[2] > 0:
+        off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
+        env[vk] = OPAQUE
+        env[f'_clock{vk}'] = off
+        env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
+        acts = []
+        for K in sorted(offsets.get(name, ())):
+            secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
+            acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
+        return acts
+    e = unwrap(val)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-'):
+        l, op, r = e[1]
+        pairs = ((l, r, 1), (r, l, 1)) if op == '+' else ((l, r, -1),)
+        for clk_e, rnd_e, sign in pairs:
+            lin = clock_lin(clk_e, env, chunk)
+            if lin is not None and lin[0] is None and lin[2] > 0:
+                rb = rand_bounds(rnd_e, env, chunk)
+                if rb:
+                    off, unit = lin[3] / lin[2], 1.0 / lin[2]
+                    d0, d1 = sign * rb[0], sign * rb[1]
+                    lo, hi = off + min(d0, d1) * unit, off + max(d0, d1) * unit
+                    env[vk] = OPAQUE
+                    env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+                    acts = []
+                    for K in sorted(offsets.get(name, ())):
+                        s_lo = max(0, round((lo + K) * CLOCK_TICKS / TICKS_PER_SEC))
+                        s_hi = max(0, round((hi + K) * CLOCK_TICKS / TICKS_PER_SEC))
+                        t = clock_timer(name, K)
+                        acts.append(f'SetGlobalTimer("{t}","GLOBAL",{s_lo})' if s_lo == s_hi
+                                    else f'SetGlobalTimerRandom("{t}","GLOBAL",{s_lo},{s_hi})')
+                    return acts
+    return None
 
 
 def clock_add(tgt, amt, sign, env, chunk, offsets):

@@ -32,6 +32,33 @@ THEN
 END
 
 IF
+  Difficulty(5)
+  Global("DSFRUIT","LOCALS",0)
+  Allegiance(Myself,EVILCUTOFF)
+  General(Myself,1)
+  !HasItem("DI31021",Myself)
+  !HasItem("DI31030",Myself)
+THEN
+  RESPONSE #100
+    CreateItem("DI31030",1,0,0)
+    SetItemFlags(Myself,"DI31030",8,1)
+    SetGlobal("DSFRUIT","LOCALS",1)
+    IncrementGlobal("DSTFRT","GLOBAL",1)
+    Continue()
+END
+
+IF
+  Difficulty(5)
+  Global("DSFRUIT","LOCALS",0)
+  Allegiance(Myself,EVILCUTOFF)
+  General(Myself,1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSFRUIT","LOCALS",1)
+    Continue()
+END
+
+IF
   DifficultyGT(3)
   Allegiance(Myself,EVILCUTOFF)
   Global("DSSHOUT","LOCALS",0)
@@ -10974,6 +11001,51 @@ THEN
     IncrementGlobal("DSTATK","GLOBAL",1)
     SetGlobalTimer("DSSPREAD","LOCALS",6)
     Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(NearestEnemyOf(Myself))
+  !StateCheck(NearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  Detect(SecondNearestEnemyOf(Myself))
+  !StateCheck(SecondNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(SecondNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(ThirdNearestEnemyOf(Myself))
+  !StateCheck(ThirdNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(ThirdNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(FourthNearestEnemyOf(Myself))
+  !StateCheck(FourthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FourthNearestEnemyOf(Myself))
+END
+
+IF
+  Detect(FifthNearestEnemyOf(Myself))
+  !StateCheck(FifthNearestEnemyOf(Myself),32)
+  !GlobalTimerNotExpired("DSSPREAD","LOCALS")
+THEN
+  RESPONSE #100
+    Attack(FifthNearestEnemyOf(Myself))
 END
 
 IF

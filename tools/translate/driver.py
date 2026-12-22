@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, gff, gpl, gplir, items
+import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, stores
@@ -46,6 +46,7 @@ class Ctx:
         recs = json.load(open(recs)) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
+        C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
         mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
@@ -80,6 +81,10 @@ class Ctx:
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
         self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
         self.dialog_jobs = {}         # that key without a stack the dialog can't read -> (job name, {site names})
+        self.dialog_leaders = {}      # (region, a job key without its host) -> the first job with it
+        self.dialog_followers = {}    # job another host started -> its leader (see _follow)
+        self.dialog_built = set()     # the jobs _drain is through with (built, failed or shared)
+        self.dialog_aliases = {}      # follower that takes its leader's dialog instead of a build -> leader
         self.dialog_hosts = {}        # script dialog name -> {(host kind, owner, region)} of the scripts starting it
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
@@ -162,7 +167,9 @@ class Ctx:
             # core.stack_key, gname objects and register seeds it never reads): one job for all of them, built
             # from the first one's start and named (dlgdedupe.apply) after the lowest of their names, so the
             # names scenarios use stay. Per host: a GLOBAL dialog_call of the dialog runs in its hosts' scripts, and
-            # a copy another host started would run it there too (S173000F's 16 copies differ only in that call)
+            # a copy another host started would run it there too (S173000F's 16 copies differ only in that call).
+            # Whether there is a call is known only once it is built, so another host's job follows the first one
+            # (dialog_followers) and _drain builds it only if that one registered a call
             reads = lambda r: C.reads_reg_from(self, chunk, off, r, stack)
             jkey = (host, chunk, off, C.stack_key(self, chunk, off, stack),
                     tuple((r, v) for r, v in site[3] if reads(r)),
@@ -172,6 +179,9 @@ class Ctx:
             job = self.dialog_jobs.get(jkey)
             if job is None:
                 self.dialog_jobs[jkey] = (name, {name})
+                leader = self.dialog_leaders.setdefault((self.region,) + jkey[1:], name)
+                if leader != name:
+                    self.dialog_followers[name] = leader
                 self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, dict(seed)))
             else:
                 job[1].add(name)
@@ -319,6 +329,14 @@ class Ctx:
             parts += C.here_formula(to)[1]
         return ('and', parts)
 
+    def alive_mirror(self, oid):
+        """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
+        and return the variable name (bafbuild.alive_blocks)."""
+        if not hasattr(self, 'alive_mirrors'):
+            self.alive_mirrors = set()
+        self.alive_mirrors.add(oid)
+        return C.alive_var(oid)
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE: for a carryable item the helper
         that lays it on the ground (actors.write_item_drops), never a creature that looks like the item."""
@@ -460,10 +478,18 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
 
 
 def root_pics(b: DialogBuilder, states):
-    """dlgportraits.root_counts of b's first pages; states: dialog_source(b), the roots first in b.roots' order."""
-    roots = list(dict.fromkeys(s for _, s in b.roots))
-    return dlgportraits.root_counts([(b.root_pics[r], dsrc._lines(s['trigger'])) for r, s in zip(roots, states)
-                                     if r in b.root_pics])
+    """dlgportraits.root_counts of b's first pages (from b.root_pic_conds, before speakers sharing a root state
+    merged their triggers)."""
+    pages = []
+    for pic, cond in b.root_pic_conds:
+        try:
+            trig = C.to_triggers(cond) or 'True()'
+        except C.Untranslatable:
+            if C.simplify(cond) == ('const', False):
+                continue
+            trig = 'True()'
+        pages.append((pic, dsrc._lines(trig)))
+    return dlgportraits.root_counts(pages)
 
 
 def _thin_other1(states):
@@ -779,16 +805,15 @@ DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries =((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
-    pics = True
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
         moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-        queue = list(tries)
+        queue = [(t, True) for t in tries]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp = queue.pop(0)
+                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
                 if moot == (collapse, forks, rand_cmp):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
@@ -798,7 +823,6 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 if name in DLG_TIME:
                     started = time.perf_counter()
                     outcome = 'ok'
-                    attempt_pics = pics
                 try:
                     return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
                 except CellsTooBig:
@@ -806,14 +830,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     raise
                 except TooBig as ex:
                     outcome = type(ex).__name__
-                    if pics:
-                        pics = False; queue.insert(0, (widen, collapse, forks, rand_cmp)); continue
+                    if pics and b.pics and not isinstance(ex, TooDeep):
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks, rand_cmp) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={attempt_pics} '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
@@ -926,6 +950,8 @@ def open_cache(ctx):
         # The areas and door map vary by partial. Validate individual queries on replay.
         # Actor placements also vary. _can_commit rechecks every toggle_actor result.
         values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
+    if ctx.game == 'ds2':                                 # REQUEST 6: a movie, or stills when the FLI is missing
+        values += (('flis', fli2mve.installed(paths.DS2_DATA)),)
     try:
         fp = dialogcache.fingerprint(files, values)
     except TypeError as e:                                 # an input of a new type: build without the cache
@@ -1187,11 +1213,35 @@ def _holds(ctx, res):
     return not res[13] and dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
 
 
+def _follow(ctx, item):
+    """What to do with a queued dialog (driver.Ctx.script_dialog's followers, task dialog-jobs-across-hosts):
+    'build' it; 'share' its leader's dialog, the same one but for the host that starts it (no GLOBAL dialog_call,
+    so nothing of it runs in the host's script); or 'wait' while the leader is not built yet."""
+    leader = ctx.dialog_followers.get(item[4]) if len(item) != 2 and not ONLY else None
+    if leader is None:
+        return 'build'
+    if leader not in ctx.dialog_built:
+        return 'wait'
+    called = any(c['scope'] == 'GLOBAL' and leader in c['dialogs'] for c in ctx.dialog_calls.values())
+    return 'build' if called else 'share'
+
+
+def _share(ctx, name):
+    """Follower `name` takes its leader's dialog. Its scripts still start it by its own name, until
+    dlgdedupe.apply renames both; until then it has the records its own build would have made."""
+    leader = ctx.dialog_aliases[name] = ctx.dialog_followers[name]
+    for m in (ctx.pics, ctx.root_pics, ctx.dialog_cells):
+        if leader in m:
+            m[name] = m[leader]
+
+
 def _drain(ctx, src_dir, stats, reasons):
     """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
     snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
     result (dialogcache) that holds at commit time replaces the build. A lazy pool (build_game.LazyPool) is
-    opened at the first dialog the cache does not hold (with no cache: at the first batch)."""
+    opened at the first dialog the cache does not hold (with no cache: at the first batch).
+    A job that differs from an earlier one only in its host is not built speculatively: _follow decides when that
+    one is committed. It keeps its place in the queue, so handler and string numbers don't depend on the sharing."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
@@ -1221,16 +1271,32 @@ def _drain(ctx, src_dir, stats, reasons):
             pool, unopened = lazy.get(), False
         futures = {}
 
-        def speculate(first):                              # build the batch's misses from `first` on a snapshot
+        def speculate(todo):                               # build the misses of the batch's `todo` on a snapshot
             snap = _snapshot(ctx)
-            for i in range(first, len(batch)):
+            for i in todo:
                 item, reg = batch[i]
+                if _follow(ctx, item) != 'build':
+                    continue
                 if not cache or cache.verify or cache.find(item, reg, holds) is None:
                     futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
         if not unopened and pool is not None and (cache or len(batch) > 1):
-            speculate(0)
+            speculate(range(len(batch)))
+        waiting = collections.defaultdict(list)            # leader -> its followers' places in the batch
+        for i, (item, _) in enumerate(batch):
+            if _follow(ctx, item) == 'wait':
+                waiting[ctx.dialog_followers[item[4]]].append(i)
         for i, (item, reg) in enumerate(batch):
             ctx.region = reg
+            if i:                                          # the one before is committed: build its followers?
+                prev = batch[i - 1][0]
+                if len(prev) != 2:
+                    ctx.dialog_built.add(prev[4])
+                    if prev[4] in waiting and pool is not None and not unopened \
+                            and _follow(ctx, batch[waiting[prev[4]][0]][0]) == 'build':
+                        speculate(waiting[prev[4]])
+            if _follow(ctx, item) == 'share':
+                _share(ctx, item[4])
+                continue
             hit = cache.find(item, reg, holds) if cache else None
             if hit is not None and not cache.verify:
                 cache.counts['reused'] += 1
@@ -1241,7 +1307,7 @@ def _drain(ctx, src_dir, stats, reasons):
                     print(f'  Stage A pool: opened for {what} (region {reg}), the first dialog to build', flush=True)
                     pool, unopened = lazy.get(), False
                     if pool is not None:
-                        speculate(i + 1)
+                        speculate(range(i + 1, len(batch)))
                 res = futures[i].result() if i in futures else None
                 if cache and (res is None or not holds(res)):      # on the state as it is now
                     args = (item, _snapshot(ctx), reg)
@@ -1265,5 +1331,7 @@ def _drain(ctx, src_dir, stats, reasons):
             _commit(ctx, res, reg, src_dir, stats, reasons, todo_lines)
             if cache:
                 cache.forget(item, reg)
+        if batch and len(batch[-1][0]) != 2:
+            ctx.dialog_built.add(batch[-1][0][4])
     ctx.region = region
     return todo_lines

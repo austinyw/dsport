@@ -4,7 +4,7 @@
 # EXIT TO DOS as stone buttons carrying the original lettering (start.chu, art by tools/startui.py).
 # "Start game" turns the window into the party picker (task ds1-party-chargen): the name and the four
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
-# "Next party" cycles through the six (it opens on party 6, DS1's own default party: task
+# "Next" (party) cycles through the six (it opens on party 6, DS1's own default party: task
 # ds1-default-party-new-game-pick; the five made-up ones stay selectable), "Begin" starts the game with that party (SetupGame.py reads
 # Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
 # SetupGame.py reads Start.CustomParty). "Load saved game" (enabled when GemRB has saves) turns the picker into
@@ -15,12 +15,13 @@
 # Before the first menu the intro movie plays (DSINTRO: CINE.GFF ACF 1-8, tools/acf2mve.py; task ds1-intro-playback),
 # once per program run, any key ends it; not with SkipIntroVideos. DS2's is D2FLI1 (1.FLI with CD track 37, its voice;
 # tools/fli2mve.py), as DSUN.EXE plays it at startup; a new game then shows no other cinematic
-# (task ds2-new-game-movies-only-intro).
-# In DS2 "Next party" goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
+# (task ds2-new-game-movies-only-intro). A DS2 without 1.FLI shows the logos and three captioned stills there instead,
+# as DSUN.EXE does (D2STL1, tools/cinematics.py; task ds2-intro-stills-use).
+# In DS2 "Next" (party) goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
 # CHARTRAN.EXE; DSImportParty, task ds2-import-ds1-party); SetupGame.py reads Start.ImportSave.
 import GemRB
 from GUIDefines import *
-from ie_restype import RES_MVE
+from ie_restype import RES_2DA, RES_MVE
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
 Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
@@ -32,6 +33,7 @@ NEXT_ID, BEGIN_ID, BACK_ID = 4, 6, 7                     # the party picker
 MENU_IDS, PICKER_IDS = (START_ID, CUSTOM_ID, LOAD_ID, QUIT_ID, OPTIONS_ID), (NEXT_ID, BEGIN_ID, BACK_ID)
 TITLE_ID, LINE_ID = 0x10000010, 0x10000011
 INTRO_MOVIES = ("DSINTRO", "D2FLI1")   # the startup movie: DS1's, DS2's (the first one installed)
+INTRO_STILLS = "D2STL1"                # DS2 without its movie
 _win = {}
 
 
@@ -74,22 +76,32 @@ def OnLoad():
 	if menu_harness:   # its timer waits for the movie; StartMenu first, since it empties the events file
 		import DSHarness
 		DSHarness.StartMenu()
-	PlayIntro(menu_harness)
-	GemRB.LoadMusicPL("theme.mus")
+	PlayIntro(menu_harness, lambda: GemRB.LoadMusicPL("theme.mus"))
 
 
-def PlayIntro(menu_harness):
+def PlayIntro(menu_harness, done=lambda: None):
+	"""The intro over the menu window, then done(). A movie blocks until it ends; the stills close by themselves."""
+	if not _ShowIntro(menu_harness, done):
+		done()
+
+
+def _ShowIntro(menu_harness, done):
+	"""True if stills are open, which call done() when they close."""
 	skip = GemRB.GetVar("SkipIntroVideos")
 	if menu_harness:   # the test cfg always sets SkipIntroVideos: the scenario asks for the intro (start.pre_globals)
 		import DSHarness
 		skip = not DSHarness.WantsIntro()
 	if skip:
-		return
+		return False
+	import TextScreen
 	for name in INTRO_MOVIES:
-		if GemRB.HasResource(name, RES_MVE):
-			import TextScreen
+		if GemRB.HasResource(name, RES_MVE) and not (menu_harness and DSHarness.LacksMovie(name)):
 			TextScreen.PlayMovie(name, 0)
-			return
+			return False
+	if GemRB.GetVar(INTRO_STILLS) or not GemRB.HasResource(INTRO_STILLS, RES_2DA):
+		return False
+	GemRB.SetVar(INTRO_STILLS, 1)   # once per program run, as the movie
+	return TextScreen.ShowStills(INTRO_STILLS, done)
 
 
 def LoadStartWindow():
@@ -167,7 +179,7 @@ def ShowParties():
 	Party = min(Party, GemRB.LoadTable("dsparty").GetRowCount())   # DS2 has one party, its default party
 	Imports = [(n, g, m) for n, g in DSImportParty.Saves() for m in [DSImportParty.Members(g)] if m]
 	ImportIdx = None
-	_ShowPicker("Next party", NextParty, "Begin", BeginPregen)
+	_ShowPicker("Next", NextParty, "Begin", BeginPregen)
 	ShowParty()
 
 

@@ -1,4 +1,5 @@
-"""On-disk cache of a partial Stage A's scripts phase (bafbuild.translate_inits; task ds2-partial-script-cost).
+"""On-disk cache of a partial Stage A's scripts phase (bafbuild.translate_inits; tasks
+ds2-partial-script-cost, ds1-partial-script-cache).
 
 translate_inits reads and changes most of the Ctx (handlers, dialogs it drains, strings.tra, areas' regions and
 actors) and writes baf/, dlg/, todo/ and sensor CREs, so one entry is the whole call, kept while all of its input is
@@ -13,7 +14,7 @@ unchanged:
   whose digest changed, pickled together. A hit puts those back in place (a dict, set, list or record keeps its
   identity, so other references to it see the change: build_game's areas and ActorBuilder.dialogs).
 
-DS_SCRIPT_CACHE: 'on' (the default; used only by a partial DS2 Stage A, ctx.partial_stage True), 'off', or
+DS_SCRIPT_CACHE: 'on' (the default; used only by a partial Stage A, `partial` of translate_inits), 'off', or
 'verify' (translate anyway and stop if a stored entry for the same key differs). A hit marks the Stage A stamp
 incremental with no proven code (dialogcache.label), so gates never take it.
 DS_SCRIPT_CACHE_DIR: the folder (default: the main checkout's work/script-cache, shared by all worktrees).
@@ -141,14 +142,15 @@ def src_digest(src_dir, files):
 
 def fingerprint(ctx):
     """The folder's hash (code and game files), as driver.open_cache's files."""
-    import gff
+    import fli2mve, gff
     gpl_path = ctx.g.path
     files = [gpl_path, os.path.join(ctx._records, 'item_records.json'), os.path.join(ctx._records, 'monsters.json')]
     for name in ('OBJEX.GFF' if ctx.game == 'ds2' else 'SEGOBJEX.GFF', 'RESOURCE.GFF'):
         files.append(gff.game_file(os.path.dirname(gpl_path), name))
     if isinstance(ctx._item_types_path, str):
         files.append(ctx._item_types_path)
-    return dialogcache.fingerprint(files, ('scripts', ctx.game, ctx.scale), code=code_files())
+    flis = fli2mve.installed(paths.DS2_DATA) if ctx.game == 'ds2' else ()      # REQUEST 6: a movie or its stills
+    return dialogcache.fingerprint(files, ('scripts', ctx.game, ctx.scale, flis), code=code_files())
 
 
 def _put(cur, new):
@@ -220,14 +222,13 @@ def _same(a, b):
     return out
 
 
-def translate_inits(ctx, regions, src_dir):
-    """bafbuild.translate_inits(ctx, regions, src_dir), taken from the cache when a partial DS2 Stage A ran it on
-    the same input before."""
+def translate_inits(ctx, regions, src_dir, partial=False):
+    """bafbuild.translate_inits(ctx, regions, src_dir), taken from the cache when a partial Stage A (`partial`) ran
+    it on the same input before."""
     from translate import bafbuild
     m = mode()
-    partial = getattr(ctx, 'partial_stage', None)
-    if m == 'off' or partial is not True or code_edited():
-        if partial is True:
+    if m == 'off' or not partial or code_edited():
+        if partial:
             print(f'  script cache: off ({"DS_SCRIPT_CACHE=off" if m == "off" else "code edited during the build"})')
         return bafbuild.translate_inits(ctx, regions, src_dir)
     try:

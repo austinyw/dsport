@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
 from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -279,6 +279,7 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
+        rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
@@ -424,8 +425,11 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                   f'{dict(sorted(ab.dialogs.items()))}')
             buildslots.phase('scripts')
             # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
-            # {oid: creature script}; a partial DS2 Stage A replays an earlier run on the same input (scriptcache)
-            obj_scripts = scriptcache.translate_inits(ctx, list(areas), src)
+            # {oid: creature script}; a partial Stage A replays an earlier run on the same input (scriptcache). DS2's
+            # DS_DLG_CACHE=0 turns that off too (partial_stage unset); DS1 never sets partial_stage: its dialogs are
+            # translated, not reused.
+            replay = partial and (game == 'ds1' or getattr(ctx, 'partial_stage', None) is True)
+            obj_scripts = scriptcache.translate_inits(ctx, list(areas), src, partial=replay)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
             nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
@@ -439,6 +443,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             ab.invisible.update(trap_ids)
             obj_scripts.update(traps.write(trap_ids, recs, bino, os.path.join(src, 'baf')))
             difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
+            dsdeath.write(bino)                                    # DSKOW/DSKOH<n>.SPL: hits on an unconscious PC
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
@@ -473,8 +478,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
             ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
-            # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
-            shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
+            # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
+            shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries)]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
@@ -674,94 +680,6 @@ def merge_patches(lay):
     return n
 
 
-# Female PC voice sets from Cici Fyre's CC0 "RPG Voice Starter Pack" (https://cicifyre.itch.io/). The zip stays
-# out of git (EXTRACT/voices/); Stage B converts the chosen clips into the game's sounds/. Each of the pack's
-# voices ("Type 1".."Type 3") becomes a set female1..female3 (DSCharGenRules.PC_VOICE_SETS), named like the
-# demo's male001: set + the csound.2da letter of the sound slot. The pack has attack, damaged, healed, jump and
-# spell-name lines only, so the select (f/g/h) and bored (d) slots stay empty. Kept in this file, not a module of
-# its own: the suite gate scopes tools/ modules by main's imports (task receipt-new-module-scope).
-VOICE_ZIP = os.path.join(paths.EXTRACT, 'voices', 'RPG Voice Starter Pack.zip')
-VOICE_SETS = {'female1': 'Type 1', 'female2': 'Type 2', 'female3': 'Type 3'}
-# csound.2da letter -> pack clip
-VOICE_SLOTS = {
-    'a': 'attack1',    # BATTLE_CRY
-    'i': 'attack2',    # SELECT_ACTION1 (the Command slots)
-    'j': 'attack3',    # SELECT_ACTION2
-    'k': 'jump1',      # SELECT_ACTION3
-    'l': 'damaged1',   # DAMAGE
-    'e': 'damaged2',   # HURT
-    'm': 'damaged3',   # DYING
-}
-
-
-def wav_to_pcm16(data):
-    """RIFF WAV bytes (PCM 16 or IEEE float 32) -> 16-bit PCM WAV bytes, which GemRB's WAV reader plays."""
-    import array, io, wave
-    if data[:4] != b'RIFF' or data[8:12] != b'WAVE':
-        raise ValueError('not a RIFF WAVE file')
-    pos, fmt, frames = 12, None, None
-    while pos + 8 <= len(data):
-        cid, size = data[pos:pos + 4], struct.unpack_from('<I', data, pos + 4)[0]
-        body = data[pos + 8:pos + 8 + size]
-        if cid == b'fmt ':
-            fmt = struct.unpack_from('<HHIIHH', body)
-        elif cid == b'data':
-            frames = body
-        pos += 8 + size + (size & 1)
-    if fmt is None or frames is None:
-        raise ValueError('WAV without fmt or data chunk')
-    tag, channels, rate, _, _, bits = fmt
-    if tag == 1 and bits == 16:
-        samples = array.array('h', frames)
-    elif tag == 3 and bits == 32:
-        floats = array.array('f', frames[:len(frames) // 4 * 4])
-        samples = array.array('h', (int(max(-1.0, min(1.0, v)) * 32767) for v in floats))
-    else:
-        raise ValueError(f'unsupported WAV format tag {tag} / {bits} bits')
-    if sys.byteorder != 'little':
-        samples.byteswap()
-    out = io.BytesIO()
-    with wave.open(out, 'wb') as w:
-        w.setnchannels(channels)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(samples.tobytes())
-    return out.getvalue()
-
-
-def install_voices(sounds_dir, zip_path=VOICE_ZIP):
-    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the pack).
-
-    Reads the zip, or the same pack unpacked next to it (`<zip without .zip>/Type N/*.wav`): on 2026-12-09 the
-    zip had been unpacked in place and removed, and the build silently made no voices (baseline-regression-2026-12-09-1)."""
-    import zipfile
-    folder = os.path.splitext(zip_path)[0]
-    if os.path.isfile(zip_path):
-        z = zipfile.ZipFile(zip_path)
-        read = lambda rel: z.read('RPG Voice Starter Pack/' + rel)
-    elif os.path.isdir(folder):
-        z = None
-        def read(rel):
-            with open(os.path.join(folder, rel), 'rb') as f:
-                return f.read()
-    else:
-        print(f'  WARNING: {zip_path} (or the unpacked folder) missing: no female PC voices (task pc-voice-female)')
-        return 0
-    os.makedirs(sounds_dir, exist_ok=True)
-    n = 0
-    try:
-        for name, voice in VOICE_SETS.items():
-            for letter, clip in VOICE_SLOTS.items():
-                data = read(f'{voice}/{clip}.wav')
-                with open(os.path.join(sounds_dir, f'{name}{letter}.wav'), 'wb') as f:
-                    f.write(wav_to_pcm16(data))
-                n += 1
-    finally:
-        if z:
-            z.close()
-    return n
-
-
 @exclusive
 def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
@@ -800,7 +718,6 @@ def compile_game(lay=paths.DS1):
     # port writes every playlist it uses (audio stage)
     if os.path.isdir(os.path.join(DEMO, 'sounds')):
         shutil.copytree(os.path.join(DEMO, 'sounds'), os.path.join(lay.game, 'sounds'), dirs_exist_ok=True)
-    print(f'  {install_voices(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
     # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
     # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
     # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
@@ -904,6 +821,9 @@ def compile_game(lay=paths.DS1):
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # the message window's money lines (HCStrings::GotGold / LostGold; GemRB adds ': <amount>'): without a text
+    # they read ': 70'. Athas counts in ceramic (store-ceramic-not-gold)
+    got_gold, lost_gold = strref('Ceramic gained'), strref('Ceramic lost')
     # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
     p = os.path.join(lay.ovr, 'itemdial.2da')
     if os.path.isfile(p):
@@ -939,6 +859,7 @@ def compile_game(lay=paths.DS1):
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
         text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
+        text = text.replace('@GOTGOLD@', str(got_gold)).replace('@LOSTGOLD@', str(lost_gold))
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
@@ -1082,11 +1003,9 @@ if __name__ == '__main__':
             import partialstage                           # a worktree: the task's scenario regions, unless --full
             regions = partialstage.plan(rest, 'ds1', START_REGION)
             reason = partialstage.reason(rest, regions)
-            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
-            if not ((regions is None or len(regions) > SERIAL_REGIONS)
-                    and buildslots.remote_stage_a('ds1', regions, reason=reason)):
-                extract(regions, reason)
-                buildslots.remote_local_ok('ds1 Stage A')
+            # a free remote slot (remote-build-slots), else here
+            buildslots.stage_a('ds1', regions, lambda: extract(regions, reason), reason,
+                               remote=regions is None or len(regions) > SERIAL_REGIONS)
         if 'a' in stage:
             stage_a()
         if 'r' in stage:

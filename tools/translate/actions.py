@@ -2,12 +2,13 @@
 
 Extend this table as hand-porting reveals the right IE equivalent; keep each mapping small and readable.
 """
-import os, re, sys
+import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
 import areaproj
 import gplir
+import paths
 import rules
 import spells
 
@@ -107,6 +108,11 @@ def ds_facing_ie(d):
     return (8 + 2 * d) % 16
 
 
+# GPL 45's soldiers keep their patrol state in field 33: waypoint 0-9, bit 16 = walking west (translate/patrol.py)
+PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
+PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
+
+
 def ds2_request(code, ins, env, chunk, ctx):
     """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
     if code in DS2_EMPTY_REQ or code in DS2_NOOP_REQ:
@@ -145,6 +151,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if not who:
             return [], f'SET_FIELD {f} of a computed object'
+        if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
+            return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
         if f == F49_ALLEGIANCE and isinstance(v, int):
@@ -342,6 +350,8 @@ def _transform_clicked(src, oid, ctx):
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
+        oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
         other = owner_id(ins.args[1], ctx, env)
         if oid is not None and other is not None:
@@ -431,6 +441,14 @@ def _create_at(cre, x, y, env, chunk, ctx):
         ox, oy = cell_offset(ctx, dx, dy)
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
+    if not isinstance(tx, int):
+        rb = C.rand_bounds(x, env, chunk)
+        if rb:
+            tx = (rb[0] + rb[1]) // 2
+    if not isinstance(ty, int):
+        rb = C.rand_bounds(y, env, chunk)
+        if rb:
+            ty = (rb[0] + rb[1]) // 2
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
         return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
@@ -447,6 +465,15 @@ def _inc(ins, env, chunk, delta):
             if isinstance(env.get(key), int):
                 env[key] += delta
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
+    f86 = C.field86_var(v, env)
+    if f86 is not None:
+        name, key, init_c = f86
+        if isinstance(env.get(key), int) and not isinstance(env.get(key), bool):
+            env[key] += delta
+        else:
+            env[key] = C.STALE
+        step = -delta if init_c > 0 else delta
+        return [f'IncrementGlobal("{name}","GLOBAL",{step})'], None
     return [], 'increment target not a variable'
 
 
@@ -837,9 +864,18 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+# A returning object is stored, not destroyed (MakeGlobal + Deactivate): its effect goes before the MakeGlobal. That
+# is right only while it can't be in storage already: a stored object is a global NPC, which an override finds in any
+# area, hidden or not, so it would be counted again. CULL_STORED_ONCE lists the names where it can't be. 144 and 38
+# are culled only by GPL 195@0x068b, which runs once: gflag[680] needs a talk with 38, gflag[678] the object 147 that
+# 0x0603 destroys on the way, both flags are 0 (or 147 gone) afterwards, and gflag[692] is never set (task
+# ds1-cull-stored-count).
+CULL_STORED_ONCE = {'"DS144"', '"DS38"'}
+
+
 def cull_names(v, env, chunk):
     """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
-    destroyed by an override (not stored for a return), else None."""
+    destroyed by an override, or stored by it for the first time (CULL_STORED_ONCE), else None."""
     u = C.unwrap(v)
     if u[0] != 'var' or u[1] == 'gname':
         return None
@@ -848,7 +884,7 @@ def cull_names(v, env, chunk):
     if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
         return None
     who = cases[1:]
-    if any(not w.startswith('"DS') or w in C.STORED_NAMES for w in who):
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES - CULL_STORED_ONCE for w in who):
         return None
     return who
 
@@ -890,12 +926,13 @@ def cull_subtract(ins, env, chunk):
 
 
 def cull_overrides(actions, who, acts):
-    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before the destroy of each culled w (the last
-    `ActionOverride(w,DestroySelf())`), or None when a destroy is not in the list (a state boundary between)."""
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before each culled w leaves (the last
+    `ActionOverride(w,DestroySelf())`, or MakeGlobal() for a stored w), or None when that is not in the list (a state
+    boundary between)."""
     out = list(actions)
     for w in who:
-        destroy = f'ActionOverride({w},DestroySelf())'
-        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == destroy), None)
+        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
         if i is None:
             return None
         out[i:i] = [f'ActionOverride({w},{a})' for a in acts]
@@ -971,6 +1008,11 @@ def _damage_actions(ins, env, chunk, ctx):
     return [act(who)], None
 
 
+@functools.lru_cache(None)
+def _installed_flis():
+    return fli2mve.installed(paths.DS2_DATA)
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
@@ -998,6 +1040,9 @@ def map_action(ins, env, chunk, ctx):
              or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
+        acts = C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+        if acts is not None:
+            return acts, None
     if n == 'SHOP':
         from translate import stores
         return stores.shop_action(ins, ctx)
@@ -1304,6 +1349,8 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
+                if cid not in _installed_flis():                 # DSUN.EXE: its captioned stills instead
+                    return [f'TextScreen("{fli2mve.stills_name(cid)}")'], None
                 # GemRB restarts the music after a movie under an empty playlist name and stays silent
                 # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
                 # (DS2 areas have day = night; task music-silent-after-movies)
