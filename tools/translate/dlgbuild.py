@@ -270,6 +270,9 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
+        if any(n <= len(C.PARTY_SLOTS) for _, n in C.party_slots_of(env)):
+            return env, key                  # inside a loop over the party's names (names_members): one pass per
+            #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
 
         def keep(names):
@@ -374,7 +377,7 @@ class DialogBuilder:
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
-        if self.runs > MAX_RUNS:
+        if self.runs > MAX_RUNS and self.runs > MAX_RUNS * (2 if self.widen_limit == 0 and self.both_sides() else 1):
             raise TooBig(self.name)
         steps = 0
         passes = set()                                     # WHILE addresses passed with a constant-true test
@@ -689,8 +692,8 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return prints_name
-            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'SET'):
-                return False
+            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'PRINT_NEWLINE', 'SET'):
+                return False                 # (GPL 52@0x120f, the journal's list, has a newline after each name)
             if x.name == 'PRINT_STRING' and any(
                     a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
                     for a in map(C.unwrap, x.args)):
@@ -823,6 +826,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1138,6 +1142,7 @@ class DialogBuilder:
         tgt, val = ins.args
         if partymenu.copy(tgt, val, env, chunk):
             return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1200,8 +1205,8 @@ class DialogBuilder:
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
             acts = (C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE) or C.flag_copy_actions(tgt, val, env, chunk)
-                    or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE))
-            if acts is not None:                      # v = obj.25 (DS2 scratch bits), v = flags packed for one
+                    or C.flag_sum_set(tgt, val, env, chunk) or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE))
+            if acts is not None:                      # v = obj.25 (DS2 scratch bits), a count of flags, flags packed
                 actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
@@ -1234,8 +1239,12 @@ class DialogBuilder:
         self.note(chunk, ins, 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
+    def both_sides(self):
+        """Double limits: the dialog has both sides of a party or speaker cell test (no third creature's)."""
+        return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
+
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES:
+        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
@@ -1791,12 +1800,13 @@ class DialogBuilder:
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
-            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
+            C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

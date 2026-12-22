@@ -79,6 +79,34 @@ def unwrap(e):
 
 ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (actions.rename_actions)
 
+# DS1 ids that exist only as the new name of a renamed creature (`obj.72 = name(-N)`: no OJFF record, or, 276, only
+# the storage region's; no CLONE/TRANSFORM makes them) and that object triggers are registered for. The rename is a
+# real one (SetScriptName) and the creature gets the script DS<N> with their handlers (actions.rename_actions, task
+# gap-unplaced-object-triggers).
+# Not 270: GPL 104@0x0838 renames the psurlon 237 that warned the party and, in a loop that is not translated
+# (RANGE from it to the other copies), every 237 near it; its orders then go to all of them. Those keep the ALIAS
+# marker, which hands the orders for 270 to every 237 (task rename-loop-nearby-copies).
+RENAMED_IDS = frozenset({142, 144, 254, 273, 274, 275, 276})
+# object -> the RENAMED_IDS its copies take: a copy so renamed no longer runs the old id's handlers.
+RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
+# (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
+# ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
+RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
+# (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
+# but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
+# at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
+ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
+                           (0x29, 1223)})
+
+
+def renamed_ids():
+    return RENAMED_IDS if GAME == 'ds1' else frozenset()
+
+
+def renamed_guard(oid):
+    """Triggers that keep a renamed copy of `oid` from running oid's own handlers."""
+    return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
+
 
 def resolve_aliases(acts):
     """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""
@@ -172,6 +200,17 @@ def set_register(env, k, ref, oid=None):
             env[f'_regid{k}'] = oid
     else:
         env.pop(f'_reg{k}', None)
+
+
+def refine_other1(e, env, truth):
+    """The branch where `obj_special(0x2c).72 == name(-N)` holds (or `!=` fails) knows gname[12]: object N. GPL
+    46@0x08f7 (`!= name(-128)`: SET_OTHER(128)) then orders gname[12] on both branches."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != ('==' if truth else '!=') or env.get(f'_reg{REG_OTHER1}'):
+        return
+    l, r = unwrap(e[1][0]), unwrap(e[1][2])
+    if l[0] == 'field' and l[1] == ('special', 0x20 + REG_OTHER1) and fpath(l) == F_ID and r[0] == 'name':
+        set_register(env, REG_OTHER1, f'"{obj_script_name(r[1])}"', r[1])
 
 
 def uses_register(x, k):
@@ -788,6 +827,7 @@ def name_value(v):
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
 SCRATCH_BITS = True  # and this: DS2 fields 25 and 33 as TODOs
+SCRATCH_TESTS = set()  # which of the two this dialog build used (scratch_var): without any, that retry is no other try
 RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
@@ -1552,6 +1592,17 @@ def scenery_of(ref, env):
     return bool(m and '_scenery' in env and env['_scenery'](int(m.group(1))))
 
 
+def dialog_door(ref, env):
+    """In a dialog: IE object text '"DS<oid>"' is a door and no actor (InMyArea is always false). Taken as
+    present: the state test after the guard (door_closed) and OpenDoor find nothing in another area. A door that
+    is placed as an actor too (DIALOG_ACTOR: guard 281 of D1RG1D, doors that can be attacked: 1139, 2187) keeps
+    its InMyArea test: its attack handler removes it."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return bool(m and range_objects() and '_door' not in env and DIALOG_DOOR is not None
+                and DIALOG_DOOR(int(m.group(1))) is not None
+                and not (DIALOG_ACTOR is not None and DIALOG_ACTOR(int(m.group(1)))))
+
+
 def presence_formula(a, b, env):
     """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
     and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
@@ -1648,6 +1699,8 @@ def copy_walk(e, env, chunk):
     if e[0] != 'bin' or len(e[1]) != 3:
         return False
     s = unwrap(e[1][0])
+    if s[0] == 'var' and s[1] != 'gname' and env.get(var_key(s, chunk)) is OPAQUE:
+        s = env.get(f'_callv{var_key(s, chunk)}', s)       # lnum[0] = RANGE(..) first (GPL 203@0x01ad)
     return s[0] == 'call' and s[1].name == 'RANGE' and _is_copy_walk(s[1], env, chunk)
 
 
@@ -1735,7 +1788,7 @@ def range_formula(ins, op, n, env, chunk):
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
         return ('const', op in ('<', '<=', '!='))      # the talker is always in the owner's area
     if n >= RANGE_ABSENT:
-        here = ('const', True) if scenery_of(a, env) else here_formula(a)
+        here = ('const', True) if scenery_of(a, env) or dialog_door(a, env) else here_formula(a)
         if op in ('<', '<=', '!='):
             return here
         if op in ('==', '>=', '>'):
@@ -1843,27 +1896,84 @@ def in_boxes(obj, dnf, geom):
 # Dialogs (DIALOG_CELLS, set by DialogBuilder.build) take no object rectangle: a cell test of the party (the
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
-# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts. The cell of another
+# creature (gap-cond-dialog-cell-rest) is DSC<oid><axis>_..., and that of a talk dialog's own speaker (Myself: one
+# dialog can have many speakers and copies) is DSCM<axis>_... in the speaker's LOCALS.
 DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
+DIALOG_ACTOR = None                  # in a dialog build: oid -> is it placed as an actor (dialog_door)
 DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
-DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
+DIALOG_CELLS = None                  # None outside dialogs; in one: True, or 'near' (the party's and the speaker's
+                                     # cells only), 'party' or False when the builder fell back (driver._build_tries)
+CELL_TESTS = set()                   # whose cells this dialog build tests: 'party', 'speaker', 'far' (_cell_test)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
-CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
+# group 1: whose cell (None = the party); 2-5: one comparison (cell_var); 6: a box xmin, xmax, ymin, ymax (_box_cmp)
+CELL_VAR = re.compile(r'\bDSC(M|\d+)?(?:([XY])_(LT|GT|EQ)_(N?)(\d+)|B((?:_(?:N?\d+|O)){4}))\b')
 _CELL_OPS = {'<': ('LT', 0), '<=': ('LT', 1), '>': ('GT', 0), '>=': ('GT', -1), '==': ('EQ', 0), '!=': ('EQ', 0)}
 
 
-def cell_var(axis, op, c):
-    """'cell[axis] op c' -> (global name, negated)."""
+def cell_var(axis, op, c, who=''):
+    """'cell[axis] op c' -> (global name, negated). who: '' the party, 'M' the speaker, or an object id."""
     k, d = _CELL_OPS[op]
     n = c + d
-    return f'DSC{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
+    return f'DSC{who}{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
 
 
 def cell_var_bounds(name):
     """Global name from cell_var -> its box bounds [xmin, xmax, ymin, ymax] (None = open)."""
     m = CELL_VAR.fullmatch(name)
-    axis, n = 'XY'.index(m.group(1)), (-1 if m.group(3) else 1) * int(m.group(4))
-    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
+    if m.group(6):                                         # _box_cmp
+        return [None if b == 'O' else -int(b[1:]) if b[0] == 'N' else int(b) for b in m.group(6)[1:].split('_')]
+    axis, n ='XY'.index(m.group(2)), (-1 if m.group(4) else 1) * int(m.group(5))
+    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(3)], n)[0]
+
+
+def cell_owner(ref):
+    """Whose cell a dialog's cell test reads, GETXY's object `ref` -> cell_var's `who`, or None (no global keeps it)."""
+    if ref in PARTY_CELL or ref == 'LastTrigger':          # LastTrigger: who walked into a move trigger
+        return ''
+    if ref == 'Myself':                       # in a dialog a script starts, Myself is the narrator helper
+        return 'M' if DIALOG_ENTRY and DIALOG_CELLS != 'party' else None
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return m.group(1) if m and DIALOG_CELLS is True else None
+
+
+_NEGATED = {'<': '>=', '<=': '>', '>': '<=', '>=': '<', '==': '!=', '!=': '=='}
+
+
+def _box_cmp(items, env, chunk):
+    """In a dialog, `x > a && x < b && y > c` (one box of cells) or its opposite `x != a || y != b` (outside a
+    box: DS1 GPL 143@0x15dc, a guard more than a cell off its post) -> one global for the whole box, else None.
+    A global per comparison forks 2^n transitions (S141525B grew from 1 to 33 MB)."""
+    ops = set(items[1::2])
+    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'}:
+        return None
+    who = cell_owner(env.get('getxy') or env.get('_reg_getxy'))
+    if who is None:
+        return None
+    outside, box = ops == {'||'}, [None] * 4
+    for t in map(unwrap, items[::2]):
+        if t[0] != 'bin' or len(t[1]) != 3 or t[1][1] not in _FLIP:
+            return None
+        l, op, r = unwrap(t[1][0]), t[1][1], t[1][2]
+        c = static(r, env, chunk)
+        if l[:2] != ('var', 'gname') or l[2] not in AXIS or not isinstance(c, int):
+            return None
+        bounds = axis_bounds(AXIS[l[2]], _NEGATED[op] if outside else op, c)
+        if len(bounds) != 1:
+            return None
+        box = meet(box, bounds[0])
+    if any(box[k] is not None and box[k + 1] is not None and box[k] > box[k + 1] for k in (0, 2)):
+        return ('const', outside)                          # no cell is in it (GPL 125@0x033b: y >= 87 and y <= 60)
+    name = f'DSC{who}B_' + '_'.join('O' if b is None else f'N{-b}' if b < 0 else str(b) for b in box)
+    return _cell_test(name, outside)
+
+
+def _cell_test(name, neg):
+    """The test of dialog cell global `name` (negated: neg) -> its literal."""
+    who = CELL_VAR.fullmatch(name).group(1)
+    CELL_TESTS.add({None: 'party', 'M': 'speaker'}.get(who, 'far'))
+    lit = ('lit', f'Global("{name}","{"LOCALS" if who == "M" else "GLOBAL"}",1)')
+    return ('not', lit) if neg else lit
 
 
 def _in_bounds(cell, bnd):
@@ -1918,10 +2028,9 @@ def _pos_cmp(l, op, r, env, chunk):
                     return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
-            if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
-                name, neg = cell_var(AXIS[a[2]], o, c)
-                lit = ('lit', f'Global("{name}","GLOBAL",1)')
-                return ('not', lit) if neg else lit
+            who = cell_owner(env.get('getxy') or env.get('_reg_getxy')) if isinstance(c, int) and DIALOG_CELLS else None
+            if who is not None:
+                return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
     return None
 
 
@@ -2325,6 +2434,8 @@ def scratch_var(ref, env):
     f = F_DS2_SCRATCH.get(fpath(ref)) if ref[0] == 'field' else None
     if f is None or f != 7 and not SCRATCH_BITS:
         return None
+    if f != 7:
+        SCRATCH_TESTS.add(f)
     oid = _field_oid(ref[1], env)
     if oid is None and ref[1] in (('special', 0x26), ('special', 0x27)) and len(DIALOG_SPEAKERS) == 1 \
             and field_obj(ref[1], env) == ('ref', 'Myself'):
@@ -3277,6 +3388,70 @@ def known_routine(tchunk, addr, env):
     return True
 
 
+MAX_SUM_FLAGS = 8
+
+
+def _sum_flags(e, env, chunk):
+    """The global flags a sum adds up, as ('var', kind, idx) refs: gflags, and variables set to such a sum before
+    (flag_sum_set); None when anything else is in it. A menu's lflags are left out: a page that knows them is
+    built per value, and one that does not would be split further."""
+    out = []
+    e = unwrap(e)
+    terms = e[1][::2] if e[0] == 'bin' and all(op == '+' for op in e[1][1::2]) else (e,)
+    for x in map(unwrap, terms):
+        if x[0] == 'var' and x[1] == 'gflag':
+            out.append(tuple(x[:3]))
+        elif x[0] == 'var' and x[1] != 'gname' and env.get(var_key(x, chunk)) is OPAQUE \
+                and (env.get(f'_cases{var_key(x, chunk)}') or ())[:1] == ('flagsum',):
+            out += [f for f, _ in env[f'_cases{var_key(x, chunk)}'][1]]
+        elif x[0] == 'bin' and len(terms) > 1:
+            sub = _sum_flags(x, env, chunk)
+            if sub is None:
+                return None
+            out += sub
+        else:
+            return None
+    return out
+
+
+def flag_sum_set(tgt, val, env, chunk):
+    """`v = flag + flag + ...` (GPL 82@0x0f1b counts the active obelisks: lnum[0], lnum[1], then their sum in
+    lnum[2]) -> the actions that add it up in v's global (PRINT_NUMBER shows it), or None. v becomes
+    OPAQUE with the flags as its value cases: a test of it is a test of them (flag_sum_formula)."""
+    name = var_name(tgt[1], tgt[2], chunk)
+    if not name or unwrap(val)[0] != 'bin':
+        return None
+    flags = _sum_flags(val, env, chunk)
+    if flags is None or not 2 <= len(flags) <= MAX_SUM_FLAGS or len(set(flags)) != len(flags):
+        return None
+    vals = [env.get(var_key(f, chunk)) for f in flags]
+    names = [var_name(f[1], f[2], chunk) for f in flags]
+    if not all(names) or any(v is OPAQUE or v is STALE or not (v is None or isinstance(v, int)) for v in vals):
+        return None
+    env[var_key(tgt, chunk)] = OPAQUE
+    env[f'_cases{var_key(tgt, chunk)}'] = ('flagsum', tuple(zip(flags, vals)))
+    if GAME == 'ds2':
+        env[f'_sum{var_key(tgt, chunk)}'] = True       # its global holds the sum (flag_sum_actions, scratch fields)
+    return [f'SetGlobal("{name}","GLOBAL",0)'] + [f'AddGlobals("{name}","{n}")' for n in names]
+
+
+def flag_sum_formula(flags, op, c, env, chunk):
+    """`sum of the flags op c`; each flag is 0 or 1. `at least k of n` is an AND of ORs over n-k+1 flags."""
+    for f, v in flags:                            # written after the sum was taken: the flag no longer tells
+        now = env.get(var_key(f, chunk))
+        if now is not None and now is not v and now != v:
+            raise Untranslatable(f'a sum of flags with {gpl_text(f)} changed since')
+    n = len(flags)
+    lits = [formula(f, env, chunk) for f, _ in flags]
+    ge = {k: ('and', [('or', list(s)) if len(s) > 1 else s[0] for s in itertools.combinations(lits, n - k + 1)])
+          for k in range(1, n + 1)}
+    ge[0], ge[n + 1] = ('const', True), ('const', False)
+    hits = [k for k in range(n + 1) if _CMP[op](k, c)]
+    runs = [k for k in hits if k - 1 not in hits]             # each run of values: >= its first, not >= its end
+    return simplify(('or', [('const', False)] + [
+        ('and', [ge[k], ('not', ge[next(x for x in range(k, n + 2) if x not in hits)])]) for k in runs]))
+
+
 def cases_formula(e, env, chunk):
     """`v op c` or bare `v` (c static) on a variable with value cases (known_routine) -> formula, else None."""
     e = unwrap(e)
@@ -3295,6 +3470,8 @@ def cases_formula(e, env, chunk):
     rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
     if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
         return None
+    if rid[0] == 'flagsum':
+        return flag_sum_formula(rid[1], op, c, env, chunk) if op in _CMP else None
     if rid[0] == 'cull':
         # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
         # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
@@ -3395,7 +3572,8 @@ def flag_count_formula(terms, op, c, env, chunk):
 # the same comparison on the call itself (its IE trigger, read when the condition runs). Only calls whose
 # arguments the handler cannot change in between: constants, names and the handler's own objects
 # (gname[5] party member, gname[6]/[7] the trigger's objects); not gname[8] (OTHER), which the call itself
-# rewrites, nor NUMTONAME(gnum[n]) (GPL 3, 74: may change before the test). Task gap-cond-engine-lnum.
+# rewrites, nor NUMTONAME(v) of a v not known here. A known one is its object already (known_objects).
+# Task gap-cond-engine-lnum.
 # GET_STATUS(name(-n)) too (DS1 GPL 7@0x247b, 216@0x0072: `lnum = GET_STATUS(..)`, then `lnum > 2`).
 CALL_VARS = ('RANGE', 'READORDERS', 'GET_STATUS')
 _CALL_VAR_GNAMES = (5, 6, 7)
@@ -3408,6 +3586,42 @@ def _stable_arg(a):
     if a[0] == 'var':
         return a[1] == 'gname' and a[2] in _CALL_VAR_GNAMES
     return False
+
+
+# DS2 has the same calls (GPL 189@0x0131, 244@0x073f, 174@0x0134, ...), each a change of its own to check in play:
+# task ds2-range-object-vars turns this on there.
+def range_objects():
+    """RANGE to an object held in a variable, kept in a local, is translated in this game."""
+    return GAME == 'ds1'
+
+
+def range_object_vars(val):
+    """The v of every NUMTONAME(v) argument of val = RANGE(..), else []."""
+    u = unwrap(val)
+    if not range_objects() or u[0] != 'call' or u[1].name != 'RANGE':
+        return []
+    xs = [unwrap(a) for a in u[1].args]
+    return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
+
+
+def known_objects(val, env, chunk):
+    """val = RANGE(a, NUMTONAME(v)) with v known on this path -> the RANGE of the object v holds now (a later
+    write to v can't change it), else val. The GPL 74@0x05ff/0x0634 door routines (gnum[59]), the wheels of
+    GPL 124@0x0fef (lnum[6]) and GPL 119@0x1007 (lnum[0]) get their object in a variable set just before the
+    call. Task gap-cond-lnum-range-global-obj."""
+    if not range_object_vars(val):
+        return val
+    import gplir
+    ins, args = unwrap(val)[1], []
+    for a in ins.args:
+        x = unwrap(a)
+        v = static(x, env, chunk) if x[0] == 'call' and x[1].name == 'NUMTONAME' else None
+        args.append(a if name_value(v) is None else v)
+    if args == list(ins.args):
+        return val
+    new = gplir.Instr(ins.addr, ins.op, ins.name, args, ins.extra)
+    new.size = ins.size
+    return ('call', new)
 
 
 def call_var_set(tgt, val, env, chunk):
@@ -3426,6 +3640,17 @@ def call_var_set(tgt, val, env, chunk):
         return
     if all(_stable_arg(a) for a in u[1].args):
         env[f'_callv{key}'] = u
+    elif u[1].name == 'RANGE' and (_is_copy_walk(u[1], env, chunk) or
+                                   unwrap(u[1].args[0])[:3] == ('var', 'gname', REG_OTHER)
+                                   and unwrap(u[1].args[1])[0] == 'name' and not env.get(f'_reg{REG_OTHER}')):
+        # GPL 203@0x01ad `lnum[0] = RANGE(gname[8], name(-147))`, then `lnum[0] < 35`: the call makes the next
+        # copy "other", so keep it by name. A dialog call starts at the loop, where gname[8] is not known: the
+        # dialog's RANGE(gname[5], name(-147)) set it to the first copy. Task gap-cond-lnum-range-global-obj.
+        import gplir
+        i, x = u[1], unwrap(u[1].args[1])
+        new = gplir.Instr(i.addr, i.op, i.name, [x, x], i.extra)
+        new.size = i.size
+        env[f'_callv{key}'] = ('call', new)
 
 
 def call_var_formula(e, env, chunk):
@@ -3452,6 +3677,33 @@ def call_var_formula(e, env, chunk):
     return formula(('bin', (call, op, ('num', c))), env, chunk)
 
 
+def placed_cell_formula(e, env, chunk):
+    """`gname[1|2] op v` after GETXY of a door or scenery (a fixed cell), v the party's own coordinate kept in a
+    variable (actions.cell_var) -> "the party stands on that side of the object", else None. The wheels of GPL
+    124@0x0fe2 keep the user's cell in lnum[7]/[8] and turn the door only from its side (`gname[2] > lnum[8]`).
+    Task gap-cond-lnum-range-global-obj."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env \
+            or not range_objects():
+        return None
+    l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+    for a, o, v in ((l, op, r), (r, _FLIP[op], l)):
+        if a[:2] != ('var', 'gname') or a[2] not in AXIS or v[0] != 'var' or v[1] == 'gname':
+            continue
+        key = var_key(v, chunk)
+        kept = env.get('_cellvar', {}).get(key)
+        m = re.fullmatch(r'"DS(\d+)"', env.get('getxy') or '')
+        if not kept or env.get(key) is not OPAQUE or not m or not (door_of(m.group(0), env) or scenery_of(m.group(0), env)):
+            return None                                    # (a creature leaves the cell it was placed at)
+        k, off, who = kept
+        at = {c[AXIS[a[2]]] for c in env['_placed'](int(m.group(1)))}
+        if who not in PARTY_SIDE or k != AXIS[a[2]] or len(at) != 1:
+            return None
+        # cell o (party + off)  <=>  party flip(o) (cell - off); the party moves as one (Player1)
+        return in_boxes('Player1', axis_bounds(k, _FLIP[o], at.pop() - off), env['_geom'])
+    return None
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -3468,7 +3720,7 @@ def formula(e, env, chunk):
     f = partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
     if f is not None:
         return f
-    f = call_var_formula(e, env, chunk)
+    f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
     if f is not None:
         return f
     if GAME == 'ds2':
@@ -3499,6 +3751,9 @@ def formula(e, env, chunk):
         if len(items) > 3 and items[1] in _FLIP and all(op in ('&&', '||') for op in items[3::2]):
             # `a > b && (c)`, no parentheses round the first test (GPL 197@0x0192): left to right, it is (a > b) && (c)
             items = (('bin', items[:3]),) + items[3:]
+        box = _box_cmp(items, env, chunk)
+        if box is not None:
+            return box
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
             pos = _pos_cmp(l, op, r, env, chunk)
@@ -3999,6 +4254,52 @@ def _simplify_kept(f, t):
     return r
 
 
+CELL_LIT = re.compile(r'Global\("(DSC(M|\d+)?[XYB]_\w+)","(?:GLOBAL|LOCALS)",1\)')
+
+
+def _covers(a, b):
+    """Every cell of bounds `b` is in bounds `a`."""
+    return all(a[k] is None or b[k] is not None and (b[k] >= a[k] if k % 2 == 0 else b[k] <= a[k]) for k in range(4))
+
+
+def _apart(a, b):
+    """No cell is in both bounds."""
+    m = meet(a, b)
+    return any(m[k] is not None and m[k + 1] is not None and m[k] > m[k + 1] for k in (0, 2))
+
+
+def _fold_cells(parts, is_or):
+    """The dialog cell tests (CELL_VAR literals) among the parts of an 'and' (is_or: of an 'or', folded as the
+    'and' of the negated parts): one creature stands in one cell, so inside two boxes that share no cell is false
+    (-> None), and a test another one implies is dropped. The same list when nothing changes."""
+    cells = {}                                             # whose cell -> [(index, inside, bounds)]
+    for i, p in enumerate(parts):
+        lit, inside = (p[1], is_or) if p[0] == 'not' else (p, not is_or)
+        if lit[0] == 'lit' and lit[1].startswith('Global("DSC'):
+            m = CELL_LIT.fullmatch(lit[1])
+            if m and CELL_VAR.fullmatch(m.group(1)):
+                cells.setdefault(m.group(2), []).append((i, inside, cell_var_bounds(m.group(1))))
+    drop = set()
+    for tests in cells.values():
+        for n, (i, inside, b) in enumerate(tests):
+            for j, inside2, b2 in tests[n + 1:]:
+                if inside and inside2:
+                    if _apart(b, b2):
+                        return None
+                    if _covers(b, b2) or _covers(b2, b):
+                        drop.add(i if _covers(b, b2) else j)
+                elif not inside and not inside2:
+                    if _covers(b, b2) or _covers(b2, b):
+                        drop.add(j if _covers(b, b2) else i)
+                else:
+                    (within, _), (out, k) = ((b, i), (b2, j)) if inside else ((b2, j), (b, i))
+                    if _covers(out, within):
+                        return None
+                    if _apart(out, within):
+                        drop.add(k)
+    return [p for i, p in enumerate(parts) if i not in drop] if drop else parts
+
+
 def _simplify(f):
     k = f[0]
     if k in ('and', 'or'):
@@ -4017,6 +4318,12 @@ def _simplify(f):
         for p in parts:                   # x & !x -> False ; x | !x -> True
             if p[0] == 'not' and p[1] in parts:
                 return _Simple(('const', k == 'or'))
+        if len(parts) > 1:
+            folded = _fold_cells(parts, k == 'or')
+            if folded is None:
+                return _Simple(('const', k == 'or'))
+            if folded is not parts:
+                return simplify((k, folded))
         if k == 'and' and len(parts) > 1:
             folded = _fold_ranges(parts)
             if folded is None:
@@ -4374,6 +4681,8 @@ def obj_id(e, env, chunk):
 def obj_ref(e, env, chunk):
     """GPL object expression -> IE object specifier text, or None."""
     if e[0] == 'name':
+        if env and env.get('_self_id') == e[1]:            # the owner took this id on this path (rename_actions)
+            return 'Myself'
         return f'"{obj_script_name(e[1])}"'
     if e[0] == 'num' and e[1] == 32766:
         return 'Player1'

@@ -75,6 +75,7 @@ class Ctx:
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
+        self.talk_regions = {}        # queued talk dialog (chunk, off) -> region of the script/dialog asking for it
         self.region = None
         self.creatures = set()        # object ids whose CRE scripts create (CLONE/TRANSFORM); the build makes them
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
@@ -90,6 +91,7 @@ class Ctx:
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
         self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
+        self.dialog_given = set()     # (object id, or a dialog name for its speakers; the dialog it is given): note_cells
 
     def song_for_track(self, track):
         return self.song_idx.get((track, 1))
@@ -224,6 +226,7 @@ class Ctx:
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
             self.requested.add(name); self.queue.append((chunk, off))
+            self.talk_regions[(chunk, off)] = self.region
         return name
 
     def door(self, oid):
@@ -237,6 +240,10 @@ class Ctx:
                     for d in grp:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
+
+    def placed_actor(self, oid):
+        """Is object `oid` placed as an actor in an area (or in the storage region)?"""
+        return oid in self.toggle_sets()[1]
 
     def toggle(self, door):
         """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
@@ -525,9 +532,15 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     return todo
 
 
+GIVEN_DIALOG = re.compile(r'ActionOverride\((Myself|"DS\d+(?:_\d+)?"),SetDialog\("(\w+)"\)\)')
+
+
 def note_cells(ctx, name, text, region):
     """Record the DSC* cell globals dialog `name` tests (core._pos_cmp) and the region it was built for: the
-    area scripts of its regions keep them current (bafbuild.cell_blocks)."""
+    area scripts of its regions keep them current (bafbuild.cell_blocks). Also the dialogs it gives to creatures
+    (Myself: its own name stands for its speakers), who then are speakers of those."""
+    for who, d in GIVEN_DIALOG.findall(text):
+        ctx.dialog_given.add((name if who == 'Myself' else int(who[3:-1].split('_')[0]), d))
     found = {m.group(0) for m in C.CELL_VAR.finditer(text)}
     if found:
         names, regions = ctx.dialog_cells.setdefault(name, (set(), set()))
@@ -674,6 +687,9 @@ class _RecordCtx:
     def door(self, oid):
         return self._lookup('door', oid)
 
+    def placed_actor(self, oid):
+        return self._lookup('placed_actor', oid)
+
     def __getattr__(self, name):
         if name in _BASE_READS:
             return getattr(self._base, name)
@@ -819,23 +835,38 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
+def _fewer_cells(cells, met):
+    """The next poorer DialogBuilder.cells after `cells`, leaving out a kind of cell test in `met` (core.CELL_TESTS)."""
+    if cells is True and 'far' in met:
+        return 'near'
+    return 'party' if cells in (True, 'near') and 'speaker' in met else False
+
+
+def _poorer(level, met):
+    """The next poorer (cells, scratch bits) after `level`, or None. The scratch bits of DS2's fields 25 and 33 go
+    first and come back with fewer cell tests, so no dialog has fewer cell tests than without scratch bits."""
+    cells, bits = level
+    if bits and 'scratch' in met:
+        return cells, False
+    cells = _fewer_cells(cells, met)
+    return (cells, True) if cells else None
+
+
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-             (0, True, True, True), (0, True, False, True))
-    # DS2: before collapsing, fields 25 and 33 as TODOs (S163EA68: their tests fork "Yes" past MAX_EXCLUSIVE)
-    tries = [(*t, True) for t in tries]
-    if C.GAME == 'ds2':
-        tries[6:6] = [(w, False, True, False, False) for w in (WIDEN, 1, 0)]
+    fine = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+            (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False))
+    collapsed = ((0, True, True, True), (0, True, False, True))
+    top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
+    met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
-    for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # a too-big try the widen limit did not affect, without its limit
-        queue = [(*t, True) for t in tries]
+    while True:
+        level = (top, True)      # the poorest (cell tests, scratch bits) queued
+        probe = None             # the queue to go on with if this first try with poorer tests fits
+        queue = [(*t, True, True, top) for t in fine + collapsed]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp, scratch, pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp, scratch, pics):
-                    continue     # a lower widen limit would rebuild it identically and fail again
+                widen, collapse, forks, rand_cmp, scratch, pics, cells = queue.pop(0)
+                C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear()
                 C.RAND_CMP, C.SCRATCH_BITS = rand_cmp, scratch
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
@@ -844,7 +875,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     started = time.perf_counter()
                     outcome = 'ok'
                 try:
-                    return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if probe is None:
+                        return built
+                    queue, probe = probe, None
                 except CellsTooBig:
                     outcome = 'CellsTooBig'
                     raise
@@ -852,23 +886,43 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = type(ex).__name__
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
-                        queue.insert(0, (widen, collapse, forks, rand_cmp, scratch, pics)); continue
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, scratch, pics, cells)); continue
+                    if name in DLG_TIME:               # which limit: the function that raised it
+                        tb = ex.__traceback__
+                        while tb.tb_next:
+                            tb = tb.tb_next
+                        at = [(v['chunk'], hex(v['addr'])) for v in (tb.tb_frame.f_locals,) if 'addr' in v]
+                        outcome += f' ({tb.tb_frame.f_code.co_name}, {len(b.states)} states, at {at})'
                     if isinstance(ex, TooDeep):
                         raise
+                    met |= C.CELL_TESTS | ({'scratch'} if C.SCRATCH_TESTS else set())
+                    if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
+                        queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, scratch, pics, cells)]
+                    # Collapsing splits sentences over windows and loses actions, so before it: DS2's fields 25 and
+                    # 33 as TODOs, then fewer cell tests (S163EA68 lost the tapestry's TELEPORT to the tests of a
+                    # third creature's cell in GPL 163). The least path-sensitive try goes first: if that one is
+                    # too big, so are the others (six tries each doubled the DS2 build)
+                    if pics and not collapse and level and (probe is not None or not queue or queue[0][1]):
+                        level, probe = _poorer(level, met), None
+                        if level:
+                            low, bits = level
+                            probe = [(*t, bits, True, low) for t in fine] + queue
+                            queue.insert(0, (*fine[-1], bits, True, low))
                     if not queue:
                         if not (pics and b.pics):
                             raise
-                        queue = [(*t, False) for t in tries]
-                    moot = (collapse, forks, rand_cmp, scratch, pics) if b.widen_moot else None
+                        bits = (True, False) if 'scratch' in met else (True,)
+                        queue = [(*t, x, False, top) for x in bits for t in fine]
+                        queue += [(*t, True, False, top) for t in collapsed]
                 finally:
                     C.SCRATCH_BITS = True
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {scratch=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
-            continue
-    return None
+            met |= C.CELL_TESTS
+            top = _fewer_cells(cells, met)
 
 
 def _worker_build_dialog(args, base=None):
@@ -1280,16 +1334,15 @@ def _drain(ctx, src_dir, stats, reasons):
     holds = lambda res: _holds(ctx, res)
     while ctx.queue:
         batch = []                                         # [(item, its region)]
-        cur_region = ctx.region
         if lazy is not None:
             pool = lazy.pool if lazy.opened else lazy      # opened to None: it runs serial after all
         while ctx.queue:
             item = ctx.queue.popleft()
             name = C.dlg_name(*item) if len(item) == 2 else item[4]
             if not ONLY or name in ONLY:
-                if len(item) != 2:
-                    cur_region = item[5]
-                batch.append((item, cur_region))
+                # a talk dialog's cells are those of the region that asked for it (Teaquetzl's council: 0B), not of
+                # whatever dialog was queued before it
+                batch.append((item, item[5] if len(item) != 2 else ctx.talk_regions.get(item, region)))
             if pool is None:
                 break                                      # serial: commit each dialog before the next is looked at
         unopened = lazy is not None and pool is lazy
