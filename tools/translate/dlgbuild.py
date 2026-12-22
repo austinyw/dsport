@@ -379,7 +379,9 @@ class DialogBuilder:
                     actions = new; addr = tgt; continue
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'WHILE' and f == ('const', True):
-                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
+                    pk = (chunk, addr, stack, C.party_slots_of(env),
+                          tuple(env.get(v) for v in sorted(A.award_counters(self.ctx, chunk))))
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
@@ -820,6 +822,7 @@ class DialogBuilder:
     @staticmethod
     def refine(e, env, chunk):
         """In the true branch of `var == c`, remember var = c."""
+        e = C.solve_linear(e, env, chunk)
         if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -1036,6 +1039,8 @@ class DialogBuilder:
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
         tgt, val = ins.args
+        if (vf := A.value_forks(ins, env, chunk)) is not None:
+            return vf
         if not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], chunk):
             return None
         ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)

@@ -554,7 +554,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
 # audited sites: copies in general are task gap-assign-search-and-copies.
-RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+# GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
+# price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
+RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
+                  (98, 0x07c2): 1, (98, 0x07eb): 1}
+# Of these, the copies tested before their source changes again: the test reads the source instead (`_callv`,
+# core.call_var_formula), as the copy itself runs too late for a trigger of the same page.
+RUNTIME_ALIASES = {(46, 0x0e02), (98, 0x07c2), (98, 0x07eb)}
 
 
 def runtime_copy(ins, env, chunk):
@@ -581,11 +587,65 @@ def runtime_copy(ins, env, chunk):
     key = C.var_key(v, chunk)
     for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
+    if (chunk, ins.addr) in RUNTIME_ALIASES:
+        env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
     return acts
+
+
+# GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
+# just before (0x0642) and tested for 0 at 0x05cc. One alternative per value keeps the award and the text that names
+# it exact: (chunk, address) -> (the variable, its values).
+VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
+
+
+def value_forks(ins, env, chunk):
+    """`SET(v, expr(u))` of VALUE_FORKS, u not known here -> [(formula u == x, expr(x))], the last one for
+    any value not among the others; else None. Every case has its condition: GemRB takes a page's last true exit."""
+    u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
+    if u is None or C.var_key(u, chunk) in env:
+        return None
+    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk),
+            C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk)) for x in vals]
+    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), out[-1][1])]
 
 
 def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
+
+
+# AWARD(32766, n) pays n to EACH party member (DS2 DSUN.EXE handler, file 0xd3a9: a GETPARTY loop around the
+# single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
+# AddXP2DA pays the whole xplist.2da value to every living member. The constants DS2's GPL awards the party:
+DS2_PARTY_AWARDS = (5, 100, 250, 400, 500, 1000, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000,
+                    25000, 30000, 32000, 70000, 100000, 170000, 200000)
+
+
+def award_counters(ctx, chunk):
+    """The GPL locals of `chunk` that count an award loop (`WHILE lnum[1] > 0: AWARD(32766, 30000); lnum[1] -= 1`):
+    bafbuild keeps their static values across a resume point and seeds the dialog with them, so the loop unrolls
+    and all of it is paid at once. At runtime a script paid one pass per round: the fourth relic's 23 awards (GPL
+    124@0x043f) took over a minute, with the ending already running."""
+    cache = ctx.__dict__.setdefault('_award_counters', {})
+    if chunk not in cache:
+        out, ins = set(), ctx.chunk(chunk).ins
+        for k, w in enumerate(ins):
+            test = C.unwrap(ins[k - 1].args[0]) if w.name == 'WHILE' and k and ins[k - 1].name == 'ACCUM' else None
+            if not test or test[0] != 'bin' or len(test[1]) != 3 or test[1][1] != '>':
+                continue
+            v, end = C.unwrap(test[1][0]), gplir.addr_of(w.args[0])
+            body = [i for i in ins[k + 1:] if i.addr < end]
+            if v[0] == 'var' and v[1] in ('lnum', 'lbignum') and any(i.name == 'AWARD' for i in body) and any(
+                    i.name in ('WORD_DEC', 'LONG_DEC') and i.args[0] == v for i in body):
+                out.add(C.var_key(v, chunk))
+        cache[chunk] = frozenset(out)
+    return cache[chunk]
+
+
+def write_xplist(ovr):
+    """xplist.2da with a row XP<n> per DS2_PARTY_AWARDS value, read by AddXP2DA (column "0")."""
+    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in DS2_PARTY_AWARDS]
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+        f.write('\n'.join(rows) + '\n')
 
 
 MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
@@ -829,7 +889,7 @@ COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test
 # 99, 99); gnum[62]++ }` takes every copy of object gnum[4] in the party's region off the map and counts them.
 # Every caller sets gnum[4] = NAMETONUM(name(-n)) just before, so the call is the TELEPORT(name(-n), 255) action
 # (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
-# every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
+# every copy (placed DS<n>_2, ...; CLONEs that share the name: C.CULLED, instances.reach_culled_copies). gnum[62] becomes a count with value
 # cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
 # the block's actions run, else 0; in a dialog the standing copies run what the count gates (cull_overrides; a
 # fork there doubled the GPL 125 dialogs), and other tests take it as nonzero. After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
@@ -854,7 +914,8 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
         env[f'_cases{key}'] = ('cull', *(cases[1:] if cur is C.OPAQUE else ()), who)
     else:
         env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
-    return acts, why
+    # marked: instances.reach_culled_copies makes it reach every copy, also CLONEs sharing the script name
+    return [a + C.CULLED if a.endswith(',DestroySelf())') else a for a in acts], why
 
 
 # A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
@@ -934,7 +995,7 @@ def cull_overrides(actions, who, acts):
     boundary between)."""
     out = list(actions)
     for w in who:
-        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        leave = f'ActionOverride({w},MakeGlobal())' if w in C.STORED_NAMES else f'ActionOverride({w},DestroySelf())' + C.CULLED
         i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
         if i is None:
             return None
@@ -1112,6 +1173,10 @@ def map_action(ins, env, chunk, ctx):
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         v = C.static(ins.args[1], env, chunk)
+        if C.GAME == 'ds2' and isinstance(v, int) and C.static(ins.args[0], env, chunk) == 32766:
+            if v not in DS2_PARTY_AWARDS:
+                return [], f'xp award {v} has no xplist.2da row (DS2_PARTY_AWARDS)'
+            return [f'AddXP2DA("XP{v}")'], None
         if isinstance(v, int):
             return [f'AddexperienceParty({v})'], None
         x = _unwrap(ins.args[1])
