@@ -202,6 +202,17 @@ def set_register(env, k, ref, oid=None):
         env.pop(f'_reg{k}', None)
 
 
+def refine_other1(e, env, truth):
+    """The branch where `obj_special(0x2c).72 == name(-N)` holds (or `!=` fails) knows gname[12]: object N. GPL
+    46@0x08f7 (`!= name(-128)`: SET_OTHER(128)) then orders gname[12] on both branches."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != ('==' if truth else '!=') or env.get(f'_reg{REG_OTHER1}'):
+        return
+    l, r = unwrap(e[1][0]), unwrap(e[1][2])
+    if l[0] == 'field' and l[1] == ('special', 0x20 + REG_OTHER1) and fpath(l) == F_ID and r[0] == 'name':
+        set_register(env, REG_OTHER1, f'"{obj_script_name(r[1])}"', r[1])
+
+
 def uses_register(x, k):
     """Does instruction or expression `x` read gname[k] or obj_special(0x20+k)?"""
     if hasattr(x, 'args'):

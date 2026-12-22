@@ -368,9 +368,38 @@ def _transform_clicked(src, oid, ctx):
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
 
 
+SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
+
+
+def _party_register(ins, env, chunk, ctx, off, ch):
+    """Is this a registration on the party member who set the handler off (gname[6]/[7] of a move box or an item
+    USE) that never does anything? DSUN.EXE skips objects 0-3, the party, in creature_noorders (1A0A:18AF `cmp
+    cx, 4; jl`), and a not-in-sight handler (1A0A:1914) needs the active member to lose sight of himself. An
+    in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
+    74@0x0059), as FIGHT is no action here."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+        return False
+    if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
+        return True
+    if ins.name != 'CREATE_INLOS_TRIGGER' or not isinstance(off, int) or ch not in ctx.g.types.get('GPL ', {}):
+        return False
+    code = ctx.chunk(ch)
+    for i in code.ins[code.index(off):] if code.index(off) is not None else ():
+        if i.name in ('END_FUNCTION', 'EXIT_GPL'):
+            return True
+        if i.name not in SELF_STOP:
+            break
+    return False
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
+        return [], None
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+        oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key

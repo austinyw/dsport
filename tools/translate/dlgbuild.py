@@ -769,6 +769,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
