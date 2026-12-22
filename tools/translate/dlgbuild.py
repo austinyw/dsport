@@ -52,9 +52,10 @@ def arithmetic_writes(actions):
 def stale_writes(actions):
     """Variables a transition's `actions` write that the next state's triggers still see with their old value.
     GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
-    of SetGlobals (and copies) only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (dlginst.ids) before
-    the next state's triggers are evaluated: nothing is stale."""
-    if not actions or immediate(actions):
+    of SetGlobals only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (dlginst.ids) before
+    the next state's triggers are evaluated: nothing is stale. One with an AddGlobals is immediate too, but counts
+    as stale here: widen then keeps the known values longer (DS2 GPL 229 forgot which potion it hands over)."""
+    if not actions or immediate(actions) and not arithmetic_writes(actions):
         return frozenset()
     return written(actions)
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
