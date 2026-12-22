@@ -250,7 +250,7 @@ class DialogBuilder:
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
                                                                    '_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                    (k[0] == 'cmp' or C.scratch_name(k) in names
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
@@ -1121,13 +1121,16 @@ class DialogBuilder:
             acts = C.field86_read_actions(tgt, val, env, chunk)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
+            acts = C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE)
+            if acts is not None:                      # v = obj.25 (DS2 scratch bits): copy the field's global
+                actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
-            if acts is not None:                      # v = u * k at run time (GPL 229 order)
+            if acts is not None:                     # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
-        acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
+        acts = C.scratch_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
         acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)

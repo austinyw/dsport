@@ -35,6 +35,23 @@ class GplError(Exception):
     pass
 
 
+SCRATCH_FIELDS = (7, 25, 33)      # DS2 fields the scripts keep their own bits in (translate.core.F_DS2_SCRATCH)
+
+
+def scratch_read(ins):
+    """DS2's REQUEST(48, who, f, 0) inside an expression (GET_FIELD of the one object `who`: ovr35+0x2327, no
+    register is written; DS1 has no code 48) for a scratch field -> the same ('field', who, (f,)) node a direct
+    `obj_special(n).f` decodes to, else None."""
+    if ins.name != 'REQUEST' or len(ins.args) < 3 or ins.args[0] != ('num', 48):
+        return None
+    who, f = ins.args[1], ins.args[2]
+    if f[0] != 'num' or f[1] not in SCRATCH_FIELDS:
+        return None
+    if who[0] == 'var' and who[1] == 'gname':
+        return ('field', ('special', 0x20 + who[2]), (f[1],))
+    return ('field', ('obj', who[1]), (f[1],)) if who[0] == 'name' else None
+
+
 class Decoder:
     def __init__(self, data: bytes, field_types: bytes = b''):
         self.d, self.pos, self.ft = data, 0, field_types
@@ -111,7 +128,8 @@ class Decoder:
             v = (self.word() << 16) | self.word()
             return ('num', v - (1 << 32) if v >= 1 << 31 else v)
         if b == V.EXPR_RETVAL:
-            return ('call', self.instruction(self.byte(), self.pos - 1))
+            ins = self.instruction(self.byte(), self.pos - 1)
+            return scratch_read(ins) or ('call', ins)
         if b == V.EXPR_BYTE:
             v = self.byte(); return ('num', v - 0x100 if v >= 0x80 else v)
         if b == V.EXPR_WORD:

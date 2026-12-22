@@ -894,11 +894,75 @@ def _cmp(var_e, op, c, chunk):
 
 
 def _bit_target(e, env, chunk):
-    """A variable or DS2 obj.7 -> (IE global name, env key), or None."""
+    """A variable or a DS2 scratch field (obj.7, .25, .33) -> (IE global name, env key), or None."""
     if e[0] == 'var' and e[1] != 'gname':
         n = var_name(e[1], e[2], chunk)
         return (n, var_key(e, chunk)) if n is not None else None
-    return field7_var(e, env)
+    return scratch_var(e, env)
+
+
+# An env value ('bits', set, clr[, name, key]) is a runtime value of which the bits in `set` are known 1 and those
+# in `clr` known 0. The others are those of the value's own global, or, with a tail, of the scratch field global
+# `name` (env key `key`) the variable was copied from (scratch_read_actions): the copy may still be queued when a
+# trigger runs, the field's global is right either way until something writes it (_drop_copies).
+def is_bits(v):
+    return isinstance(v, tuple) and v[:1] == ('bits',)
+
+
+def _drop_copies(env, key, unknown, keep=None):
+    """The scratch field `key` changes: variables copied from it (but `keep`) no longer mirror its global."""
+    for k, v in list(env.items()):
+        if is_bits(v) and len(v) > 3 and v[4] == key and k != keep:
+            env[k] = unknown
+
+
+def mask_formula(n, x, k, op, rv):
+    """`(v & k) op rv` with v the runtime value of global `n`, or the env value `x` = ('bits', ...) -> formula of
+    BitChecks, or None when it would need too many of them."""
+    if x is not None:
+        # Pending BitGlobals in a dialog (not yet executed when the transition trigger runs): bits in `s` are
+        # guaranteed 1, bits in `c` guaranteed 0; test only the remaining bits in the runtime global.
+        s, c = x[1], x[2]
+        n = x[3] if len(x) > 3 else n
+        base, k = k & s, k & ~s & ~c
+    else:
+        base = 0
+    if not k:
+        return ('const', _CMP[op](base, rv))
+    bit = lambda b: ('lit', f'BitCheck("{n}","GLOBAL",{b})')
+    if op in ('>', '>=') and _CMP[op](base, rv):
+        return ('const', True)                     # the known bits alone are enough
+    if (op, rv) in (('>', base), ('!=', base), ('>=', base + 1)):
+        return bit(k)                              # any bit of k set
+    if (op, rv) in (('==', base), ('<=', base), ('<', base + 1)):
+        return ('not', bit(k))
+    if op in ('==', '!='):
+        if rv < 0 or rv & ~(k | base) or base & ~rv:      # a bit outside the mask, or a known one missing
+            return ('const', op == '!=')
+        rv &= k
+        if k & (k - 1) == 0:
+            return bit(k) if op == '==' else ('not', bit(k))
+        # exactly the bits of rv within k: all of several bits (GPL 20@0x057b `(gnum[27] & 15) == 15`) or a field
+        # value (DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048`, the ending): every bit of rv set, every other
+        # bit of k clear
+        every = ('and', [bit(1 << b) if rv >> b & 1 else ('not', bit(1 << b))
+                         for b in range(k.bit_length()) if k >> b & 1])
+        return every if op == '==' else ('not', every)
+    if op == '<' or op == '<=':
+        f = mask_formula(n, None if not base else ('bits', base, 0), base | k, '>=' if op == '<' else '>', rv)
+        return None if f is None else ('const', not f[1]) if f[0] == 'const' else ('not', f)
+    # `> rv`, `>= rv`: the lowest value reached, bit by bit from the top (DS2 `obj.25 > 127`)
+    need = rv + 1 if op == '>' else rv             # v >= need
+    if need > base + k:
+        return ('const', False)
+    if base:
+        return None
+    top = 1 << (k.bit_length() - 1)
+    if need > top:                                 # the top bit and the rest
+        f = mask_formula(n, None, k & ~top, '>=', need - top)
+        return None if f is None else bit(top) if f == ('const', True) else ('and', [bit(top), f])
+    f = mask_formula(n, None, k & ~top, '>=', need) if k & ~top else ('const', False)
+    return None if f is None else bit(top) if f == ('const', False) else ('or', [bit(top), f])
 
 
 def door_closed(v, env):
@@ -954,37 +1018,7 @@ def _bit_test(l, op, rv, env, chunk):
         raise NeedsCut(gpl_text(v))
     if isinstance(x, int) and not isinstance(x, bool):
         return ('const', _CMP[op](x & k, rv))
-    if isinstance(x, tuple) and x[:1] == ('bits',):
-        # Pending BitGlobals in a dialog (not yet executed when the transition trigger runs): bits in `s` are
-        # guaranteed 1, bits in `c` guaranteed 0; test only the remaining bits `rem` in the runtime global.
-        s, c = x[1], x[2]
-        rem = k & ~s & ~c
-        if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
-            return ('const', True) if (k & s) else ('const', False) if not rem else ('lit', f'BitCheck("{n}","GLOBAL",{rem})')
-        if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
-            return ('const', False) if (k & s) else ('const', True) if not rem else ('not', ('lit', f'BitCheck("{n}","GLOBAL",{rem})'))
-        if op in ('==', '!=') and rv == k:
-            if k & c:
-                return ('const', op == '!=')
-            if not rem:
-                return ('const', op == '==')
-            every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(rem.bit_length()) if rem >> b & 1])
-            return every if op == '==' else ('not', every)
-        return None
-    some = ('lit', f'BitCheck("{n}","GLOBAL",{k})')
-    if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
-        return some
-    if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
-        return ('not', some)
-    if op in ('==', '!=') and rv & ~k:             # a bit outside the mask: never equal
-        return ('const', op == '!=')
-    if op in ('==', '!=') and rv > 0:              # exactly the bits of rv within k: all of several bits (GPL
-        # 20@0x057b `(gnum[27] & 15) == 15`) or a field value (DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048`,
-        # the ending): every bit of rv set, every other bit of k clear
-        bit = lambda b: ('lit', f'BitCheck("{n}","GLOBAL",{1 << b})')
-        every = ('and', [bit(b) if rv >> b & 1 else ('not', bit(b)) for b in range(k.bit_length()) if k >> b & 1])
-        return every if op == '==' else ('not', every)
-    return None
+    return mask_formula(n, x if is_bits(x) else None, k, op, rv)
 
 
 BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
@@ -1010,31 +1044,156 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
     if isinstance(old, int) and not isinstance(old, bool):
         env[key] = old | k if op == '|' else old & ~k if op == '&~' else old & k
     elif unknown is OPAQUE and old is not OPAQUE:
-        s, c = (old[1], old[2]) if isinstance(old, tuple) and old[:1] == ('bits',) else (0, 0)
+        s, c, tail = (old[1], old[2], old[3:]) if is_bits(old) else (0, 0, ())
         env[key] = (('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k) if op == '&~'
-                    else ('bits', s & k, c | (~k & 0xFFFFFFFF)))
+                    else ('bits', s & k, c | (~k & 0xFFFFFFFF))) + tail
     else:
         env[key] = unknown
+    if tgt[0] == 'field':
+        _drop_copies(env, key, unknown)
     return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[op]})']
 
 
-def field7_set_actions(tgt, val, env, chunk, unknown):
-    """DS2 `obj.7 = obj.7 | k` / `&~ k` / `c` -> actions, or None if `tgt` is not a known object's field 7."""
-    if tgt[0] != 'field' or fpath(tgt) != F_DS2_FIELD7:
+SCRATCH_TMP = 'DSSCR'        # scratch global: one term of a sum stored in a DS2 scratch field
+
+
+def _scratch_sum(val, env, chunk):
+    """`gflag[31] + (2 * gflag[93]) + 4` (a sum of variables, each times a constant) -> ([(global, factor)],
+    constant), or None. Every variable's global must hold its value once the actions queued so far have run."""
+    e = unwrap(val)
+    c = static(e, env, chunk)
+    if isinstance(c, int) and not isinstance(c, bool):
+        return [], c
+    if e[0] == 'var' and e[1] not in ('gname', 'gstr', 'lstr'):
+        w = env.get(var_key(e, chunk))
+        n = var_name(e[1], e[2], chunk)
+        return ([(n, 1)], 0) if n and w is not OPAQUE and (is_bits(w) or not isinstance(w, tuple)) else None
+    if e[0] != 'bin':
         return None
+    items = e[1]
+    if len(items) == 3 and items[1] == '*':
+        for a, b in ((items[0], items[2]), (items[2], items[0])):
+            k, r = static(a, env, chunk), _scratch_sum(b, env, chunk)
+            if isinstance(k, int) and not isinstance(k, bool) and 0 < k <= 255 and r is not None:
+                return [(n, f * k) for n, f in r[0]], r[1] * k
+        return None
+    if any(op != '+' for op in items[1::2]):
+        return None
+    terms, const = [], 0
+    for x in items[::2]:
+        r = _scratch_sum(x, env, chunk)
+        if r is None:
+            return None
+        terms += r[0]; const += r[1]
+    return terms, const
+
+
+def _add_terms(n, terms):
+    """Actions of `n += factor * global` for each term: doubling in SCRATCH_TMP (24 takes five AddGlobals)."""
+    acts = []
+    for src, f in terms:
+        if f == 1:
+            acts.append(f'AddGlobals("{n}","{src}")')
+            continue
+        acts += [f'SetGlobal("{SCRATCH_TMP}","GLOBAL",0)', f'AddGlobals("{SCRATCH_TMP}","{src}")']
+        for bit in bin(f)[3:]:
+            acts.append(f'AddGlobals("{SCRATCH_TMP}","{SCRATCH_TMP}")')
+            if bit == '1':
+                acts.append(f'AddGlobals("{SCRATCH_TMP}","{src}")')
+        acts.append(f'AddGlobals("{n}","{SCRATCH_TMP}")')
+    return acts
+
+
+def scratch_set_actions(tgt, val, env, chunk, unknown):
+    """DS2 `obj.f = ...` of a scratch field (F_DS2_SCRATCH; SET, SETRECORD or REQUEST 49) -> actions, or None if
+    `tgt` is no such field of a known object or the value has no expression: `obj.f | k`, `&~ k`, a constant, a
+    variable or a sum of variables (GPL 46@0x201b), or `obj.f | <sum>` where the sum's bits are known clear (GPL
+    35@0x13fd saves gflags 31 and 93 in the NPC's bits 0 and 1). `unknown`: see bit_set_actions."""
+    sv = scratch_var(tgt, env)
+    if sv is None:
+        return None
+    n, key = sv
     acts = bit_set_actions(tgt, val, env, chunk, unknown)
     if acts is not None:
         return acts
-    f7 = field7_var(tgt, env)
-    if f7 is None:
-        return None
-    n, key = f7
+    e, old = unwrap(val), env.get(key)
     v = static(val, env, chunk)
     if isinstance(v, int) and not isinstance(v, bool):
+        v = v if key[0] == 'f7' else v & 255                  # 25 and 33 are bytes
         env[key] = v
+        _drop_copies(env, key, unknown)
         return [f'SetGlobal("{n}","GLOBAL",{v})']
-    env[key] = unknown
-    return None
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '|' and unwrap(e[1][0]) == tgt:
+        r = _scratch_sum(e[1][2], env, chunk)
+        clear = old[2] if is_bits(old) else ~old if isinstance(old, int) and not isinstance(old, bool) else 0
+        flags = r is not None and r[1] == 0 and all(re.match(r'GF|L\d+F', m) for m, _ in r[0])   # 0 or 1: one bit
+        bits = [f for _, f in r[0]] if flags else []
+        if flags and len(set(bits)) == len(bits) and all(f & (f - 1) == 0 and f & clear for f in bits):
+            env[key] = ('bits', old[1], old[2] & ~sum(bits)) if is_bits(old) and unknown is OPAQUE else unknown
+            _drop_copies(env, key, unknown)
+            pre = [f'SetGlobal("{n}","GLOBAL",{old})'] if isinstance(old, int) else []
+            return pre + _add_terms(n, r[0])
+    r = _scratch_sum(val, env, chunk)
+    w = env.get(var_key(e, chunk)) if e[0] == 'var' else None
+    same = is_bits(w) and len(w) > 3 and w[4] == key          # read, changed and stored back: still that field
+    env[key] = w[:3] if same and unknown is OPAQUE else unknown
+    _drop_copies(env, key, unknown, keep=var_key(e, chunk) if same else None)
+    return None if r is None else [f'SetGlobal("{n}","GLOBAL",{r[1]})'] + _add_terms(n, r[0])
+
+
+def scratch_read_actions(tgt, val, env, chunk, unknown):
+    """DS2 `v = obj.f` or `v = obj.f & k` of a scratch field (REQUEST 48 too, gplir.scratch_read) -> actions copying
+    the field's global into v's, or None. Tests on v read the field's global while nothing writes it (is_bits)."""
+    e, k = unwrap(val), None
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '&':
+        e, k = unwrap(e[1][0]), static(e[1][2], env, chunk)
+        if not isinstance(k, int) or isinstance(k, bool) or k < 0:
+            return None
+    sv = scratch_var(e, env) if tgt[0] == 'var' and tgt[1] != 'gname' else None
+    name = var_name(tgt[1], tgt[2], chunk) if sv else None
+    if not name:
+        return None
+    (src, fkey), vk = sv, var_key(tgt, chunk)
+    for x in (f'_cases{vk}', f'_callv{vk}', f'_randx{vk}'):
+        env.pop(x, None)
+    cur = env.get(fkey)
+    if isinstance(cur, int) and not isinstance(cur, bool):
+        env[vk] = cur if k is None else cur & k
+        return [f'SetGlobal("{name}","GLOBAL",{env[vk]})']
+    if cur is OPAQUE or cur is STALE:
+        env[vk] = unknown
+    else:
+        s, c = cur[1:3] if is_bits(cur) else (0, 0)
+        env[vk] = ('bits', s, c, src, fkey) if k is None else ('bits', s & k, c | (~k & 0xFFFFFFFF), src, fkey)
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")'] + (
+        [f'BitGlobal("{name}","GLOBAL",{k},{BIT_MODES["&"]})'] if k is not None else [])
+
+
+def scratch_formula(n, x, op, c, mask=0xFFFF):
+    """`v op c` for a scratch field's global `n`, or a variable copied from one: `x` its env value (None or bits)."""
+    if is_bits(x):
+        n = x[3] if len(x) > 3 else n
+        if x[1] or x[2]:
+            return mask_formula(n, x, mask, op, c)
+    g = lambda trig: ('lit', f'{trig}("{n}","GLOBAL",{c})')
+    return {'==': g('Global'), '!=': ('not', g('Global')), '>': g('GlobalGT'), '<': g('GlobalLT'),
+            '>=': ('not', g('GlobalLT')), '<=': ('not', g('GlobalGT'))}[op]
+
+
+def copy_formula(e, env, chunk):
+    """A test (`v`, `v op c`) of a variable copied from a scratch field (scratch_read_actions) -> formula, or
+    None."""
+    v, op, c = e, '!=', 0
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        v, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+        if v[0] != 'var':
+            v, op, c = unwrap(e[1][2]), _FLIP[op], static(e[1][0], env, chunk)
+    if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+        return None
+    x = env.get(var_key(v, chunk))
+    if not is_bits(x) or len(x) < 4:
+        return None
+    return scratch_formula(x[3], x, op, c, 0xFFFF if x[4][0] == 'f7' else 255)
 
 
 def field86_set_actions(tgt, val, env, chunk, unknown):
@@ -1828,9 +1987,12 @@ DS2_FIELD_DS1 = {(0,): (72,),                                        # id (comba
 # DS2's allegiance (combat +0x15 = 23, charrec +0x36 = 77, which scripts read off combat objects) is DS2's
 # enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
 F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
-# DS2 field 7 (item +0x0D, charges): scripts use it as an object's own scratch word / bitfield (e.g. GPL 137's
-# warded door 2974 in D2RG32). Mapped to a per-object GLOBAL `F7_<oid>` when the object id is statically known.
-F_DS2_FIELD7 = ('ds2', 7)
+# DS2 fields the scripts use as an object's own scratch bits, mapped to a per-object GLOBAL `F<field>_<oid>` when
+# the object id is statically known (the copies a CLONE makes share it): 7 (item +0x0D, charges; a word: GPL 137's
+# warded door 2974 in D2RG32), 25 (combat +0x18, mini +0x15) and 33 (combat +0x20, mini +0x16), bytes: an NPC's
+# "already said that". The engine never touches +0x20; of +0x18 it uses bits 0x20 and 0x40 of the four party slots
+# only (COMPUTER CONTROL IS ON / LOCKED, ovr29 file 0x78d42), and a party member is no known object here.
+F_DS2_SCRATCH = {('ds2', 7): 7, ('ds2', 25): 25, ('ds2', 33): 33}
 # DS1 field 86 (item +0x0E, charges): per-object counter / scratch byte (Ruins 1642 = 3, Lava Domes = 1,
 # Sewer Drains = 0, Nests = 0, Fungus traps 1278/1279 = 1, Wand 30120 = 25). Mapped to GLOBAL `F86_<oid>`.
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
@@ -1838,8 +2000,9 @@ F_DS1_CHARGES = (86,)
 ITEM_CHARGES = {}
 
 
-def field7_name(oid):
-    return f'F7_{oid}'
+def scratch_name(key):
+    """Env key ('f25', oid) of a DS2 scratch field -> its global's name; None: no such key."""
+    return f'{key[0].upper()}_{key[1]}' if len(key) == 2 and key[0] in ('f7', 'f25', 'f33') else None
 
 
 def field86_name(oid):
@@ -1863,12 +2026,19 @@ def _field_oid(base, env):
     return None
 
 
-def field7_var(ref, env):
-    """DS2 `obj.7` -> (global name, env key) when the object id is known, else None."""
-    if ref[0] != 'field' or fpath(ref) != F_DS2_FIELD7:
+def scratch_var(ref, env):
+    """DS2 `obj.7`, `.25`, `.33` -> (global name, env key) when the object id is known, else None."""
+    f = F_DS2_SCRATCH.get(fpath(ref)) if ref[0] == 'field' else None
+    if f is None:
         return None
     oid = _field_oid(ref[1], env)
-    return (field7_name(oid), ('f7', oid)) if oid is not None else None
+    if oid is None and ref[1] in (('special', 0x26), ('special', 0x27)) and len(DIALOG_SPEAKERS) == 1 \
+            and field_obj(ref[1], env) == ('ref', 'Myself'):
+        oid = DIALOG_SPEAKERS[0]                   # a talk dialog only one actor has: the NPC itself
+    if oid is None:
+        return None
+    key = (f'f{f}', abs(oid))
+    return scratch_name(key), key
 
 
 def field86_var(ref, env):
@@ -2360,22 +2530,23 @@ def field_formula(l, op, r, env, chunk):
         if WALKER_FACING and o and o[0] == 'ref' and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
             return walker_facing_formula(o[1], op, c)
         raise Untranslatable(f'walker facing {text}')
-    if path == F_DS2_FIELD7:
-        f7 = field7_var(l, env)
+    if path in F_DS2_SCRATCH:
+        sv = scratch_var(l, env)
         c = static(r, env, chunk)
-        if f7 is None or not isinstance(c, int) or isinstance(c, bool):
+        if sv is None or not isinstance(c, int) or isinstance(c, bool):
             raise Untranslatable(f'field comparison {text}')
-        n, key = f7
+        n, key = sv
         x = env.get(key)
-        if x is OPAQUE or (isinstance(x, tuple) and x[:1] == ('bits',)):
+        if x is OPAQUE:
             raise Untranslatable(f'{gpl_text(l)} holds a value the engine computed')
         if x is STALE:
             raise NeedsCut(gpl_text(l))
         if isinstance(x, int) and not isinstance(x, bool):
             return ('const', _CMP[op](x, c))
-        g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
-        return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
-                '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+        f = scratch_formula(n, x, op, c, 0xFFFF if key[0] == 'f7' else 255)
+        if f is None:
+            raise Untranslatable(f'field comparison {text}')
+        return f
     if path == F_DS1_CHARGES:
         f86 = field86_var(l, env)
         c = static(r, env, chunk)
@@ -2818,9 +2989,17 @@ def formula(e, env, chunk):
     f = call_var_formula(e, env, chunk)
     if f is not None:
         return f
+    if GAME == 'ds2':
+        if t == 'field' and scratch_var(e, env):               # a bare DS2 scratch field: any bit set
+            return formula(('bin', (e, '!=', ('num', 0))), env, chunk)
+        f = copy_formula(e, env, chunk)
+        if f is not None:
+            return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
+            if is_bits(v) and len(v) > 3 and t == 'bin' and e[1][1] in ('&&', '||'):
+                continue                                       # copy_formula takes it in the chain below
             if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
                 return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
             if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
