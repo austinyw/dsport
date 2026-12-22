@@ -1,6 +1,6 @@
 {
   "name": "ds2_dscombat_steal_breath",
-  "about": "A set-8 DS2 caster casts Steal Breath at the party through its combat script, and the Silence lands (task ds2-dscombat, user's answer option 2; port decision: DS2 DSUN.EXE gives Steal Breath 143 SpellWeight 0, the port 30, tools/dscombat.py DS2_PORT_WEIGHTS). In D2RG32 a hostile set-8 Templar (D1C00192, EA ENEMY; memorises Cause Light Wounds 119 w10, Magic Stone 122 w6, Steal Breath 143 w30, Bestow Curse 159 w30, Cause Serious Wounds 172 w30, the rest weight 0) is created near the party. Its DSCOMBAT rolls the weights once a round and casts the winner with SpellRES at the nearest enemy, adding 1 to GLOBAL DSC<id>. Steal Breath (DSSP143: opcode 38, can't cast, 3 rounds, no save) then silences a party member (STATE_SILENCED). On main before ds2-ai-heal-apply, 143 weighed 0 and was never cast.",
+  "about": "A set-8 DS2 caster casts Steal Breath at the party through its combat script, and the Silence lands (task ds2-dscombat, user's answer option 2; port decision: DS2 DSUN.EXE gives Steal Breath 143 SpellWeight 0, the port 30, tools/dscombat.py DS2_PORT_WEIGHTS). In D2RG32 a hostile set-8 Templar (D1C00192, EA ENEMY; memorises Cause Light Wounds 119 w10, Magic Stone 122 w6, Steal Breath 143 w30, Bestow Curse 159 w30, Cause Serious Wounds 172 w30, the rest weight 0) is created near the party. Its DSCOMBAT rolls the weights once a round and casts the winner with SpellRES at the nearest enemy, adding 1 to GLOBAL DSC<id>. Steal Breath (DSSP143: opcode 38, can't cast, 3 rounds, no save) then silences a party member (STATE_SILENCED). Its two casts each of the four other weighted spells are used up first (RemoveSpellRES depletes one per call), so every roll picks Steal Breath, and the silence is polled for, not checked after a fixed wait (ds2-steal-breath-dice-flaky). On main before ds2-ai-heal-apply, 143 weighed 0 and was never cast.",
   "covers_existing": "ds2-ai-heal-apply already gave Steal Breath its port weight on main; this checks ds2-dscombat's success test (set-8 caster, Silence lands), which no scenario covered",
   "game": "ds2",
   "timeout": 120,
@@ -8,10 +8,15 @@
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
     {"py": "from GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: DPLAYER3 would have the PCs attack each hostile spawn, and the harness actions queued on Player1/Player2 would wait behind that attack"},
-    {"do": "CreateCreatureObjectOffset(\"D1C00192\",Player1,[200.0])", "who": 1, "time": 1000},
+    {"do": "CreateCreatureObjectOffset(\"D1C00192\",Player1,[200.0])", "who": 1, "time": 200},
+    {
+      "py": "import GemRB\ndef _name(g):\n    try:\n        return GemRB.GetPlayerName(g, 2).lower()\n    except RuntimeError:\n        return ''\ng = next(g for g in range(10000, 11000) if _name(g) == 'ds192')\nGemRB.SetVar('DSTEMPLAR', g)\nfor s in (119, 122, 159, 172):\n    for _ in range(2):\n        GemRB.ExecuteString('RemoveSpellRES(\"DSSP%03d\")' % s, g)",
+      "time": 300,
+      "label": "use up the Templar's other weighted spells (2 casts each)"
+    },
+    {"py": "import GemRB\ng, left = GemRB.GetVar('DSTEMPLAR'), {}\nfor t in (0, 1, 2):\n    for lv in range(9):\n        for i in range(GemRB.GetMemorizedSpellsCount(g, t, lv, False)):\n            m = GemRB.GetMemorizedSpell(g, t, lv, i)\n            if m['Flags']:\n                left[m['SpellResRef']] = left.get(m['SpellResRef'], 0) + 1\nprint('DSHARNESS castable', left)\nassert left.get('DSSP143') and not set(left) & {'DSSP119', 'DSSP122', 'DSSP159', 'DSSP172'}, left", "label": "Steal Breath is the only weighted spell the Templar can still cast"},
     {"expect": "Allegiance(\"DS192\",ENEMY)", "label": "the set-8 Templar (D1C00192) is hostile"},
-    {"until": "GlobalGT(\"DSC143\",\"GLOBAL\",0)", "timeout": 80000},
-    {"wait": 2500},
+    {"until": ["OR(4)", "StateCheck(Player1,4096)", "StateCheck(Player2,4096)", "StateCheck(Player3,4096)", "StateCheck(Player4,4096)"], "timeout": 60000},
     {"shot": "ds2_dscombat_steal_breath"},
     {"expect": "GlobalGT(\"DSC143\",\"GLOBAL\",0)", "label": "the Templar cast Steal Breath (port weight 30; DS2's exe weight 0)"},
     {
