@@ -413,7 +413,15 @@ def selftest():
             ctx.areas.clear()
             ctx._doors.clear()
             partial = driver.open_cache(ctx)
-        assert partial.find(item, 1, lambda r: True) == 'shared'
+            assert partial.find(item, 1, lambda r: True) == 'shared'
+            # a full build under auto reuses that entry only when its code has a passed receipt for its game
+            ctx.partial_stage = False
+            path = os.path.join(root, 'equivalence.json')
+            with patch.dict(os.environ, DS_DIALOG_EQUIV=path, DS_DIALOG_CACHE='auto'):
+                assert driver.open_cache(ctx).find(item, 1, lambda r: True) is None
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'ds2': {code_hash(): {'passed': True, 'full': True}}}, f)
+                assert driver.open_cache(ctx).find(item, 1, lambda r: True) == 'shared'
     # auto: on only for the game and code a passed whole-game receipt names
     with tempfile.TemporaryDirectory() as root:
         path = os.path.join(root, 'equivalence.json')
