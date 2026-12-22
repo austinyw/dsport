@@ -593,11 +593,11 @@ class DialogBuilder:
 
     @staticmethod
     def search_seed(env, reads):
-        """The flags a called script reads that stand for a search (core.search_flag_set) -> its seed entries:
-        (chunk, address) of each search, as a seed is compared across processes (bafbuild.build_handler). None
-        for their known values: the globals hold those, and each combination would be a script of its own."""
-        return {f'_srch{v}': (v[2], env[f'_srch{v}'][0][1].addr, env[f'_srch{v}'][1])
-                for v in reads if f'_srch{v}' in env}
+        """Seed entry of a called script that reads flags standing for a search (core.search_flag_set): their
+        chunks, whose marks its hosts resolve first (bafbuild.search_mark_blocks). Such flags' known values are no
+        seed: the globals hold them, and each combination would be a script of its own."""
+        chunks = tuple(sorted({v[2] for v in reads if f'_srch{v}' in env}))
+        return {'_marks': chunks} if chunks else {}
 
     @staticmethod
     def _reads(x, c, out):
@@ -1151,9 +1151,9 @@ class DialogBuilder:
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
-            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.clock)
+            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times)
             if acts is None:
-                acts = C.search_flag_set(tgt, val, env, chunk, self.chunk(chunk).ins)
+                acts = C.search_flag_set(tgt, val, env, chunk)
             if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable

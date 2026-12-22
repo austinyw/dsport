@@ -348,9 +348,6 @@ class InitBuilder:
                 self.call_stack = tuple((('GPL ', c), a) for c, a in stop[1])
                 stop, self.tail = -1, True
             self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
-            for k, v in self.seed.items():
-                if isinstance(k, str) and k.startswith('_srch'):     # dlgbuild.search_seed
-                    self.seed[k] = (('call', C.chunk_search(self.chunk(('GPL ', v[0])), v[1])), v[2])
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
@@ -1654,7 +1651,7 @@ class InitBuilder:
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
-            acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.clock)
+            acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.times)
             if acts is not None:                      # v = u at run time
                 actions.extend(acts); return
             u = C.unwrap(val)
@@ -2752,6 +2749,23 @@ def call_baf(units, var, header, resume_guard):
                      for uid, paths in units)
 
 
+def search_mark_blocks(ctx, chunk, resume_guard):
+    """Flags a dialog left at a search's mark (core.search_flag_set) -> 1 or 0, before the chunk's code the dialog calls
+    runs: that code tests plain flags (testing the searches there took 2^n clauses for "no item left")."""
+    out = []
+    for ins in gplir.Chunk(ctx.g, 'GPL ', chunk, ctx.ft).ins:
+        env = {}
+        if ins.name != 'SET' or C.search_flag_set(ins.args[0], ins.args[1], env, chunk) is None:
+            continue
+        tgt, call = ins.args[0], C.unwrap(ins.args[1])[1]
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        paths = [(f, [f'SetGlobal("{name}","GLOBAL",{v})', 'Continue()'])
+                 for f, v in ((C.search_formula(call, {}, chunk), 1), (('const', True), 0))]
+        out.append(blocks_baf(paths, [f'Global("{name}","GLOBAL",{C.search_mark(call)})'] + list(resume_guard), (),
+                              f'{name}: the search of GPL {chunk}@{call.addr:#06x}, for the calls below'))
+    return '\n'.join(out)
+
+
 def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     """Translate the text-free code dialogs call (driver.Ctx.dialog_call) into the scripts of their hosts:
     blocks first in that script (ordered -5), guarded by the call variable. done: {(var, blocks key)};
@@ -2787,6 +2801,10 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 continue
             done.add((c['var'], hkey))
             guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+            for n in c['seed'].get('_marks', ()):
+                if ('marks', n, hkey) not in done:
+                    done.add(('marks', n, hkey))
+                    blocks.setdefault(hkey, []).append((-6, search_mark_blocks(ctx, n, guard)))
             code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
             ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
             if ck not in cache:

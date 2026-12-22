@@ -2720,6 +2720,50 @@ def scan_clock(gpldata, field_types):
     return out
 
 
+def scan_times(gpldata, field_types):
+    """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
+    (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
+    from or to one. Times live in timers, so copy_set must not copy the global."""
+    import gplir
+    times, copies = set(), []
+
+    def names(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return set()
+        if len(x) == 3 and x[0] == 'var':
+            return {CLOCK if x[:3] == CLOCK[:3] else var_name(x[1], x[2], cid)}
+        return {n for y in x for n in names(y, cid)}
+
+    def compared(x, cid):
+        if isinstance(x, (list, tuple)):
+            if x and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+                yield names(x, cid)
+            for y in x:
+                yield from compared(y, cid)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for found in compared(ins.args, cid):
+                    if CLOCK in found:
+                        times |= found
+                if ins.name == 'SET' and unwrap(ins.args[0])[0] == 'var':
+                    tgt, val = names(ins.args[0], cid), unwrap(ins.args[1])
+                    if CLOCK in names(val, cid):
+                        times |= tgt
+                    elif val[0] == 'var':
+                        copies.append(tgt | names(val, cid))
+    while any(c & times and not c <= times for c in copies):
+        for c in copies:
+            if c & times:
+                times |= c
+    return times - {CLOCK, None}
+
+
 # Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
 # address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
 # (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
@@ -2855,7 +2899,7 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
     so a test of v before that reads u instead (`_callv`, call_var_formula) until u changes (forget_copies).
     `unknown`: what v is to later tests that can't: STALE in scripts (cut to a new block), OPAQUE in dialogs.
     None when u's global may not hold its value: OPAQUE (its own SET was not translated), known bits only, or a
-    time (`clocks`, scan_clock's map: those live in timers)."""
+    time (`clocks`, scan_times: those live in timers)."""
     u = unwrap(val)
     if tgt[0] != 'var' or u[0] != 'var' or u[1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS) \
             or tgt[1] not in _COPY_NUMS:
@@ -2889,14 +2933,16 @@ def forget_copies(env, key):
                 env[k] = env[f'_copyu{k}']
 
 
-SEARCHED = 2                    # the global of a flag that still means "what its SEARCH says" (search_flag_set)
+def search_mark(call):
+    """What the global of a flag holds while it still means "what this SEARCH says" (search_flag_set): never 0 or 1."""
+    return call.addr + 2
 
 
-def search_flag_set(tgt, val, env, chunk, ins):
+def search_flag_set(tgt, val, env, chunk):
     """Dialogs too big to fork on `flag = SEARCH(..)` (15 fruits: 2^15 paths, DS1 GPL 213@0x0216): the flag's
-    global gets SEARCHED and every test of the flag runs the search itself (search_flag_formula); a later `flag = 0`
-    or 1 is stored as usual. Only a chunk's locals (no other script reads the global). `ins`: the chunk's
-    instructions; a flag they never set to anything but 0 or a search needs no test for 1. -> actions, or None."""
+    global gets the search's mark and every test of the flag runs the search itself (search_flag_formula); a later
+    `flag = 0` or 1 is stored as usual. Before a script the dialog calls runs, its host turns the marks into 1 or 0
+    (bafbuild.search_mark_blocks). Only a chunk's locals (no other script reads the global). -> actions, or None."""
     e = unwrap(val)
     if tgt[0] != 'var' or tgt[1] != 'lflag' or e[0] != 'call' or e[1].name != 'SEARCH' \
             or not _stable_arg(e[1].args[0]):
@@ -2906,17 +2952,8 @@ def search_flag_set(tgt, val, env, chunk, ins):
     except Untranslatable:
         return None
     key = var_key(tgt, chunk)
-    ones = any(i.args and unwrap(i.args[0])[:3] == tgt[:3] and i.name.endswith(('SET', 'INC', 'DEC', '='))
-               and not (i.name == 'SET' and (unwrap(i.args[1]) == ('num', 0) or unwrap(i.args[1])[0] == 'call'
-                                             and unwrap(i.args[1])[1].name == 'SEARCH')) for i in ins)
-    env[key], env[f'_srch{key}'] = OPAQUE, (e, ones)
-    return [f'SetGlobal("{var_name(tgt[1], tgt[2], chunk)}","GLOBAL",{SEARCHED})']
-
-
-def chunk_search(ch, addr):
-    """The SEARCH call at `addr` that an instruction of `ch` assigns (its key in search_flag_set)."""
-    return next(e[1] for i in ch.ins if i.name == 'SET' and (e := unwrap(i.args[1]))[0] == 'call'
-                and e[1].name == 'SEARCH' and e[1].addr == addr)
+    env[key], env[f'_srch{key}'] = OPAQUE, e
+    return [f'SetGlobal("{var_name(tgt[1], tgt[2], chunk)}","GLOBAL",{search_mark(e[1])})']
 
 
 def search_flag_formula(e, env, chunk):
@@ -2935,12 +2972,9 @@ def search_flag_formula(e, env, chunk):
     call = env.get(f'_srch{key}')
     if call is None or env.get(key, OPAQUE) is not OPAQUE:
         return None
-    (_, search), ones = call
-    on = search_formula(search, env, chunk)
+    on = search_formula(call[1], env, chunk)
     if key not in env:
-        on = ('and', [_cmp(v, '==', SEARCHED, chunk), on])
-        if ones:
-            on = ('or', [_cmp(v, '==', 1, chunk), on])
+        on = ('or', [_cmp(v, '==', 1, chunk), ('and', [_cmp(v, '==', search_mark(call[1]), chunk), on])])
     at0, at1 = _CMP[op](0, c), _CMP[op](1, c)
     return ('const', at0) if at0 == at1 else simplify(on if at1 else ('not', on))
 
