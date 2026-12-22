@@ -484,7 +484,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries)]))
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
@@ -823,9 +823,9 @@ def compile_game(lay=paths.DS1):
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
+    actions.write_xplist(lay.ovr, game)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
-        actions.write_xplist(lay.ovr)
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
