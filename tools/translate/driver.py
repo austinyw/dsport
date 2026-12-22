@@ -809,10 +809,12 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     text-free IFs, then without forking on SEARCH / RAND assignments (several independent flags fork 2^n
     variants). Only when no try fits, all again without SHOW_PIC portrait actions (they keep paths apart): a
     try without them after each too-big one never fitted either and cost four DS1 dialogs 7 s each time
-    (big-dialog-double-tries). Each try leaves every unread OTHER / GETXY value out of the environments (`drop`),
-    and is built again with them when it is too big that way: fewer environments also mean less widening, and DS2
-    G1570001 then only fitted a later try, without its random rumours (dialog-dead-seed-states). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
-    and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
+    (big-dialog-double-tries). The first try leaves every unread OTHER / GETXY value out of the environments
+    (`drop`): smaller dialogs. Too big that way (fewer environments also mean less widening), it is built again with
+    them, and so are all later tries, so no dialog falls to a later try: DS2 G1570001 (1,480 states with them, over
+    MAX_STATES without) then lost its random rumours (dialog-dead-seed-states).
+    Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds and, per try, its flags, outcome (ok, TooBig,
+    CellsTooBig), seconds and states."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
@@ -829,18 +831,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
+    drop = True                  # the very first build only (see build_tries)
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = {}                # drop -> (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did
-                                 # not affect
-        dropped = False          # the last try with `drop` left out a dead value: without it the build may differ
-        queue = [(*t, True, True) for t in tries]
+        moot = None              # (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did not affect
+        queue = [(*t, True) for t in tries]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp, pics, drop = queue.pop(0)
-                again = (widen, collapse, forks, rand_cmp, pics, False)
-                if moot.get(drop) == (collapse, forks, rand_cmp, pics):
-                    if drop and dropped:
-                        queue.insert(0, again)
+                widen, collapse, forks, rand_cmp, pics = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp, pics):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
@@ -853,24 +851,22 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
                 except (CellsTooBig, TooBig) as ex:
                     outcome = type(ex).__name__
-                    if drop:
-                        dropped = b.dropped
-                        if dropped:
-                            queue.insert(0, again)
+                    again, drop = drop and b.dropped, False
+                    if again:                              # the same try with the dead values
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, pics))
+                        continue
                     if isinstance(ex, (CellsTooBig, TooDeep)):
-                        if drop and dropped:
-                            continue
                         raise
-                    moot[drop] = (collapse, forks, rand_cmp, pics) if b.widen_moot else None
                     if not queue:
                         if not (pics and b.pics):
                             raise
-                        queue = [(*t, False, True) for t in tries]
+                        queue = [(*t, False) for t in tries]
+                    moot = (collapse, forks, rand_cmp, pics) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} {drop=} '
-                              f'{outcome} {time.perf_counter() - started:.2f}s states={len(b.states)} runs={b.runs} '
-                              f'copies={b.copies}', flush=True)
+                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
+                              f'drop={b.drop_dead} {outcome} {time.perf_counter() - started:.2f}s '
+                              f'states={len(b.states)}', flush=True)
             return None
         except CellsTooBig:
             continue

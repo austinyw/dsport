@@ -214,7 +214,7 @@ class DialogBuilder:
     def live_registers(self, chunk, addr, stack, env):
         """env without core.dead_registers: dead values would split states that differ in nothing the dialog
         uses (Outcast G2010001 went over budget, S184E627 doubled). Without `drop_dead` only gname[8]'s object
-        goes: driver.build_tries' second build of a try that is too big with fewer environments."""
+        goes: every driver.build_tries build after the first."""
         dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
         if dead and not self.drop_dead:
             dead = tuple(k for k in dead if k in C.OTHER_KEYS[:2]) if C.OTHER_KEYS[0] in dead else ()
