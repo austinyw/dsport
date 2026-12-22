@@ -358,6 +358,15 @@ class DialogBuilder:
             nxt = addr + ins.size
             n = ins.name
             root = self.depth == 0                         # no state yet: nothing to attach actions to
+            if (forks := A.path_forks(chunk, addr, env)) is not None:      # one path per value of a variable
+                out = []
+                for f, t_env in forks:
+                    at, end = addr, A.TEXT_LOOPS.get((chunk, addr))
+                    if end and (text := self.loop_text(chunk, addr, end, t_env)) is not None:
+                        at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
+                    out += [Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target)
+                            for a in self.run(chunk, at, stack, t_env, actions)]
+                return out
             if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
@@ -1292,6 +1301,44 @@ class DialogBuilder:
             return None
         return tuple(lines), addr if end is None else end
 
+    def loop_text(self, chunk, addr, end, env):
+        """The text pieces printed from `addr` to `end` (actions.TEXT_LOOPS), every test known from `env`; None: a
+        statement that is not text, a counter or a decided test."""
+        env, lines, cmp = dict(env), [], None
+        for _ in range(MAX_STEPS):
+            if addr == end:
+                return tuple(lines)
+            ch = self.chunk(chunk); k = ch.index(addr)
+            if k is None:
+                return None
+            ins = ch.ins[k]; n = ins.name; addr += ins.size
+            if n == 'PRINT_STRING' and not self.control(ins, env, chunk):
+                lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk))
+            elif n == 'PRINT_NEWLINE':
+                lines.append('\n')
+            elif n in ('SET', 'WORD_INC') and ins.args[0][0] == 'var':
+                v = C.static(ins.args[0] if n == 'WORD_INC' else ins.args[1], env, chunk)
+                if not isinstance(v, int):
+                    return None
+                env[C.var_key(ins.args[0], chunk)] = v + (n == 'WORD_INC')
+            elif n == 'ACCUM':
+                env['accum'] = ins.args[0]
+            elif n == 'COMPARE':
+                cmp = ins.args[0]
+            elif n in ('IF', 'WHILE', 'IFCOMPARE'):
+                test = ('bin', (cmp, '==', ins.args[0])) if n == 'IFCOMPARE' else env['accum']
+                v = C.static(test, env, chunk)
+                if not isinstance(v, int):
+                    return None
+                if not v:
+                    to = gplir.addr_of(ins.args[-1])
+                    addr = to if n == 'IFCOMPARE' else self.false_target(chunk, to)
+            elif n in ('ELSE', 'WEND', 'JUMP'):
+                addr = gplir.addr_of(ins.args[0])
+            elif n not in ('ENDIF', 'CMPEND'):
+                return None
+        return None
+
     def prefix_flow(self, ins, env, chunk, stack):
         """May run() go on past `ins` with a carried prefix? Text and flow that has no effect: yes."""
         n = ins.name
@@ -1345,7 +1392,7 @@ class DialogBuilder:
         env = dict(env); lines = list(env.pop('prefix', ()))   # a sentence carried through a switch
         while True:                                       # collect text + trailing silent statements
             ch = self.chunk(chunk); k = ch.index(addr)
-            if k is None:
+            if k is None or A.path_forks(chunk, addr, env) is not None:    # run() splits the transitions there
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
             ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
