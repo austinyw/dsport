@@ -460,8 +460,7 @@ def _inc(ins, env, chunk, delta):
             key = C.var_key(v, chunk)
             if isinstance(env.get(key), int):
                 env[key] += delta
-            elif C.is_bits(env.get(key)):
-                env[key] = C.OPAQUE               # known bits (or a scratch field's copy) say nothing about the sum
+            C.forget_bits(env, key)
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
     f86 = C.field86_var(v, env)
     if f86 is not None:
@@ -499,9 +498,14 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                                      C.STALE if '_door' in env else C.OPAQUE)
         if acts is not None:
             return acts, None
-    if v[0] == 'var' and C.is_bits(env.get(C.var_key(v, chunk))):
-        env[C.var_key(v, chunk)] = C.OPAQUE       # known bits (or a scratch field's copy) say nothing about the sum
+    if v[0] == 'var' and sign == 1:                   # `lnum[3] += (32 * gflag[96]) + ..` (GPL 102@0x092f)
+        acts = C.flag_sum_actions(v, amt, env, chunk, C.STALE if '_door' in env else C.OPAQUE, add=True)
+        if acts is not None:
+            return acts, None
     if v[0] == 'var':
+        C.forget_bits(env, C.var_key(v, chunk))
+        if not isinstance(C.static(amt, env, chunk), int):
+            env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
         env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
@@ -945,6 +949,11 @@ def set_call(val, env, chunk, ctx):
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
+    if C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
+            and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH:
+        # GPL 68@0x0a81 `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store, v = the objects it found
+        acts, why = map_action(e[1], env, chunk, ctx)
+        return (None if why else 1), acts, why
     if e[0] != 'call' or e[1].name not in ('CLONE', 'GIVE'):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)

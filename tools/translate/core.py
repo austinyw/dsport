@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import functools, os, re, sys
+import functools, itertools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
@@ -719,7 +719,7 @@ def static(e, env, chunk):
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
-        return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] == ('bits',)) else v
+        return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] in (('bits',), ('flag',))) else v
     if t == 'bin':
         items = e[1]
         acc = static(items[0], env, chunk)
@@ -909,11 +909,132 @@ def is_bits(v):
     return isinstance(v, tuple) and v[:1] == ('bits',)
 
 
+# An env value ('flag', formula, keys) is a 0/1 variable loaded from scratch field bits without forking the dialog
+# (flag_load): its global may still be queued, `formula` tests the same value now, until a field in `keys` changes.
+def is_flag(v):
+    return isinstance(v, tuple) and v[:1] == ('flag',)
+
+
+def _flag_vars(e, env, chunk, out):
+    if isinstance(e, (list, tuple)):
+        if len(e) == 3 and e[0] == 'var':
+            if is_flag(env.get(var_key(e, chunk))):
+                out[var_key(e, chunk)] = env[var_key(e, chunk)]
+        else:
+            for x in e:
+                _flag_vars(x, env, chunk, out)
+    return out
+
+
+def flag_formula(e, env, chunk, truth=bool):
+    """`truth(value of e)` for an expression whose only runtime parts are flag_load variables -> formula (an OR over
+    their values), or None: no such variable in it, more than 4, or another runtime part."""
+    fs = _flag_vars(e, env, chunk, {})
+    if not fs or len(fs) > 4:
+        return None
+    keys, hits = list(fs), []
+    for vals in itertools.product((0, 1), repeat=len(keys)):
+        v = static(e, {**env, **dict(zip(keys, vals))}, chunk)
+        if v is UNKNOWN or isinstance(v, tuple):
+            return None
+        if truth(v):
+            hits.append(vals)
+    if len(hits) in (0, 2 ** len(keys)):
+        return ('const', bool(hits))
+    if len(keys) == 1:
+        f = fs[keys[0]][1]
+        return f if hits == [(1,)] else simplify(('not', f))
+    return simplify(('or', [('and', [fs[k][1] if x else ('not', fs[k][1]) for k, x in zip(keys, vals)])
+                            for vals in hits]))
+
+
+def flag_load(cond, sets, env, chunk):
+    """DS2 `IF (obj.25 & 8) > 0: gflag[129] = 1 [ELSE gflag[129] = 0]` (GPL 57@0x12c0: the eight story flags an NPC
+    keeps in its field 25) without a fork -> actions, or None. `sets`: [(variable, value, else value or None)].
+    env: the flags become ('flag', ...)."""
+    c = unwrap(cond)
+    if c[0] != 'bin' or len(c[1]) != 3 or (c[1][1], unwrap(c[1][2])) not in ((('>'), ('num', 0)), (('!='), ('num', 0))):
+        return None
+    m = unwrap(c[1][0])
+    if m[0] != 'bin' or len(m[1]) != 3 or m[1][1] != '&':
+        return None
+    s, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
+    bt = _bit_target(s, env, chunk)
+    if bt is None or not isinstance(k, int) or k <= 0 or k & (k - 1):
+        return None
+    x = env.get(bt[1])
+    key = x[4] if is_bits(x) and len(x) > 3 else bt[1] if s[0] == 'field' and (x is None or is_bits(x)) else None
+    if key is None:
+        return None
+    f = formula(c, env, chunk)
+    acts = []
+    for tgt, on, off in sets:
+        n, gk = var_name(tgt[1], tgt[2], chunk), var_key(tgt, chunk)
+        old = env.get(gk)
+        if on != 1 or off not in (0, None) or n is None or (off is None and old is OPAQUE):
+            return None
+    for tgt, on, off in sets:
+        n, gk = var_name(tgt[1], tgt[2], chunk), var_key(tgt, chunk)
+        old = env.get(gk)
+        if off is None and old == 1:
+            continue
+        load = lambda t: [f'SetGlobal("{t}","GLOBAL",0)', f'AddGlobals("{t}","{bt[0]}")',
+                          f'BitGlobal("{t}","GLOBAL",{k},{BIT_MODES["&"]})'] + (
+                              [f'GlobalShR("{t}","GLOBAL",{k.bit_length() - 1})'] if k > 1 else [])
+        if off == 0 or old == 0:
+            acts += load(n)
+            env[gk] = ('flag', f, (key,))
+            continue
+        acts += load(SCRATCH_TMP) + [f'GlobalBOrGlobal("{n}","GLOBAL","{SCRATCH_TMP}","GLOBAL")']
+        was, keys = (old[1], old[2]) if is_flag(old) else (('not', ('lit', f'Global("{n}","GLOBAL",0)')), ())
+        env[gk] = ('flag', simplify(('or', [f, was])), tuple(sorted({key, *keys})))
+    return acts
+
+
+def flag_copy_actions(tgt, val, env, chunk):
+    """`v = f` or `v = 1 - f` of a flag_load variable f (GPL 57@0x063e `lflag[2] = (1 - gflag[31])`) -> actions; v
+    becomes such a flag too. None: another expression."""
+    u = unwrap(val)
+    neg = u[0] == 'bin' and len(u[1]) == 3 and u[1][0] == ('num', 1) and u[1][1] == '-'
+    src = unwrap(u[1][2]) if neg else u
+    if tgt[0] != 'var' or src[0] != 'var' or not is_flag(env.get(var_key(src, chunk))):
+        return None
+    n, m = var_name(tgt[1], tgt[2], chunk), var_name(src[1], src[2], chunk)
+    if n is None or n == m:
+        return None
+    f, keys = env[var_key(src, chunk)][1:]
+    env[var_key(tgt, chunk)] = ('flag', simplify(('not', f)) if neg else f, keys)
+    return ([f'SetGlobal("{n}","GLOBAL",1)', f'GlobalSubGlobal("{n}","GLOBAL","{m}","GLOBAL")'] if neg else
+            [f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{m}")'])
+
+
+def forget_bits(env, key):
+    """A constant is added to variable `key`: its known bits (or the scratch field it was copied from) say nothing
+    about the sum. `_sum<key>`: OPAQUE to tests, but its own global holds the value (IncrementGlobal)."""
+    if is_bits(env.get(key)):
+        env[key] = OPAQUE
+        env[f'_sum{key}'] = True
+
+
 def _drop_copies(env, key, unknown, keep=None):
     """The scratch field `key` changes: variables copied from it (but `keep`) no longer mirror its global."""
     for k, v in list(env.items()):
-        if is_bits(v) and len(v) > 3 and v[4] == key and k != keep:
+        if (is_bits(v) and len(v) > 3 and v[4] == key or is_flag(v) and key in v[2]) and k != keep:
             env[k] = unknown
+            env[f'_sum{k}'] = True                 # its own global holds the old value (forget_bits)
+
+
+def settled(env, stale, chunk):
+    """env at a new dialog state: a variable read from a scratch field whose own global is not among the `stale`
+    ones (written by the transition into the state, after its triggers) is read from that global from now on, so a
+    later write of the field does not lose it."""
+    gone = [k for k, v in env.items() if (is_flag(v) or is_bits(v) and len(v) > 3 or
+                                          v is OPAQUE and f'_sum{k}' in env)
+            and var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) not in stale]
+    if not gone:
+        return env
+    gone += [f'_sum{k}' for k in gone]
+    return {k: v for k, v in env.items() if k not in gone}
 
 
 def mask_formula(n, x, k, op, rv):
@@ -1067,7 +1188,9 @@ def _scratch_sum(val, env, chunk):
     if e[0] == 'var' and e[1] not in ('gname', 'gstr', 'lstr'):
         w = env.get(var_key(e, chunk))
         n = var_name(e[1], e[2], chunk)
-        return ([(n, 1)], 0) if n and w is not OPAQUE and (is_bits(w) or not isinstance(w, tuple)) else None
+        held = (f'_sum{var_key(e, chunk)}' in env if w is OPAQUE else
+                is_bits(w) or is_flag(w) or not isinstance(w, tuple))
+        return ([(n, 1)], 0) if n and held else None
     if e[0] != 'bin':
         return None
     items = e[1]
@@ -1089,19 +1212,40 @@ def _scratch_sum(val, env, chunk):
 
 
 def _add_terms(n, terms):
-    """Actions of `n += factor * global` for each term: doubling in SCRATCH_TMP (24 takes five AddGlobals)."""
-    acts = []
-    for src, f in terms:
-        if f == 1:
-            acts.append(f'AddGlobals("{n}","{src}")')
-            continue
-        acts += [f'SetGlobal("{SCRATCH_TMP}","GLOBAL",0)', f'AddGlobals("{SCRATCH_TMP}","{src}")']
-        for bit in bin(f)[3:]:
+    """Actions of `n += factor * global` for each term: SCRATCH_TMP doubles from the highest factor bit down, each
+    step adding the globals whose factor has that bit (eight flags packed in a byte: 17 actions)."""
+    if all(f == 1 for _, f in terms):
+        return [f'AddGlobals("{n}","{src}")' for src, _ in terms]
+    acts = [f'SetGlobal("{SCRATCH_TMP}","GLOBAL",0)']
+    for b in range(max(f for _, f in terms).bit_length() - 1, -1, -1):
+        if len(acts) > 1:
             acts.append(f'AddGlobals("{SCRATCH_TMP}","{SCRATCH_TMP}")')
-            if bit == '1':
-                acts.append(f'AddGlobals("{SCRATCH_TMP}","{src}")')
-        acts.append(f'AddGlobals("{n}","{SCRATCH_TMP}")')
-    return acts
+        acts += [f'AddGlobals("{SCRATCH_TMP}","{src}")' for src, f in terms if f >> b & 1]
+    return acts + [f'AddGlobals("{n}","{SCRATCH_TMP}")']
+
+
+def flag_sum_actions(tgt, val, env, chunk, unknown, add=False):
+    """DS2 `v = gflag[31] + (2 * gflag[93]) + ...` (GPL 46@0x201b, 102@0x0908: flags packed for a scratch field's
+    store), or `v += <such a sum>` (`add`) -> actions computing it in v's global, or None. Two flags or more, and
+    nothing but flags and constants."""
+    if GAME != 'ds2' or tgt[0] != 'var' or tgt[1] not in ('lnum', 'gnum', 'lbignum', 'gbignum'):
+        return None
+    n, key = var_name(tgt[1], tgt[2], chunk), var_key(tgt, chunk)
+    r = _scratch_sum(val, env, chunk) if n else None
+    if r is None or len(r[0]) < (1 if add else 2) or not all(re.match(r'GF|L\d+F', m) for m, _ in r[0]):
+        return None
+    old = env.get(key)
+    if add and old is OPAQUE and f'_sum{key}' not in env:
+        return None                                # v's global may never have been written
+    for x in (f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+        env.pop(x, None)
+    env[key] = unknown
+    env[f'_sum{key}'] = True                       # OPAQUE to tests, but its global holds the sum
+    known = isinstance(old, int) and not isinstance(old, bool)
+    pre = [] if add and not known else [f'SetGlobal("{n}","GLOBAL",{r[1] + (old if add else 0)})']
+    if not pre and r[1]:
+        pre = [f'IncrementGlobal("{n}","GLOBAL",{r[1]})']
+    return pre + _add_terms(n, r[0])
 
 
 def scratch_set_actions(tgt, val, env, chunk, unknown):
@@ -2941,6 +3085,9 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_callv{key}', None)
     env.pop(f'_randx{key}', None)
     u = unwrap(val)
+    if f'_sum{key}' in env and not (u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in BIT_MODES
+                                    and unwrap(u[1][0]) == tgt and isinstance(static(u[1][2], env, chunk), int)):
+        env.pop(f'_sum{key}')                    # `v = v | k` (BitGlobal) keeps what v's global holds
     if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
         return
     if all(_stable_arg(a) for a in u[1].args):
@@ -2993,6 +3140,8 @@ def formula(e, env, chunk):
         if t == 'field' and scratch_var(e, env):               # a bare DS2 scratch field: any bit set
             return formula(('bin', (e, '!=', ('num', 0))), env, chunk)
         f = copy_formula(e, env, chunk)
+        if f is None and not (t == 'bin' and e[1][1:2] in (('&&',), ('||',))):
+            f = flag_formula(e, env, chunk)
         if f is not None:
             return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
@@ -3002,7 +3151,7 @@ def formula(e, env, chunk):
                 continue                                       # copy_formula takes it in the chain below
             if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
                 return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
-            if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
+            if v is OPAQUE or is_bits(v) or (is_flag(v) and e[1][1] not in ('&&', '||')):
                 raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
             if v is STALE:
                 raise NeedsCut(gpl_text(x))

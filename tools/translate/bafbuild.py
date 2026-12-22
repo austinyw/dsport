@@ -1567,8 +1567,9 @@ class InitBuilder:
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
-            acts = C.scratch_read_actions(tgt, val, env, cid, C.STALE)
-            if acts is not None:                      # v = obj.25 (DS2 scratch bits): copy the field's global
+            acts = (C.scratch_read_actions(tgt, val, env, cid, C.STALE)
+                    or C.flag_sum_actions(tgt, val, env, cid, C.STALE))
+            if acts is not None:                      # v = obj.25 (DS2 scratch bits), v = flags packed for one
                 actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \

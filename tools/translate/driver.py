@@ -791,6 +791,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
+    loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
         moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
         queue = [(t, True) for t in tries]
@@ -801,7 +802,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
-                b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
+                b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -813,7 +814,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     raise
                 except TooBig as ex:
                     outcome = type(ex).__name__
-                    if pics and b.pics and not isinstance(ex, TooDeep):
+                    if loads and b.saw_loads:              # eight flags: 256 copies of every page
+                        loads = False
+                        queue.insert(0, ((widen, collapse, forks, rand_cmp), True)); continue
+                    if picsand b.pics and not isinstance(ex, TooDeep):
                         queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise

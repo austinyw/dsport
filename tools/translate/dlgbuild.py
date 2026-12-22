@@ -25,7 +25,8 @@ from translate import stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_SETGLOBAL = re.compile(
+    r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal|GlobalBOrGlobal|GlobalShR)\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
 
 
@@ -163,6 +164,7 @@ class DialogBuilder:
         self.ctx, self.name = ctx, name
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
+        self.fork_loads, self.saw_loads = True, False    # DS2 story flags loaded from scratch bits (flag_loads)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
         self.run_memo = {}          # see run()
@@ -205,6 +207,35 @@ class DialogBuilder:
             return addr + ch.ins[k].size
         return addr
 
+    def flag_loads(self, chunk, ch, k, tgt, env):
+        """The IF at ch.ins[k] only loads story flags from a bit of a DS2 scratch field (core.flag_load) ->
+        its actions, for a dialog too big when every such IF forks it (driver.build_tries; `saw_loads`: this one
+        has some). None: another IF, or forking is still on."""
+        sets, seen = {}, 0
+        for ins in ch.ins[k + 1:]:
+            if ins.name == 'ENDIF' or (ins.name == 'ELSE' and seen):
+                break
+            if ins.name == 'ELSE':
+                seen = 1; continue
+            tv = ins.args if ins.name == 'SET' and len(ins.args) == 2 else None
+            if tv is None or tv[0][0] != 'var' or tv[0][1] not in ('gflag', 'lflag') or C.unwrap(tv[1])[0] != 'num':
+                return None
+            sets.setdefault(tv[0], [None, None])[seen] = C.unwrap(tv[1])[1]
+        if not sets or any(on is None for on, _ in sets.values()):
+            return None
+        e2 = dict(env)
+        try:
+            acts = C.flag_load(env.get('accum', ('num', 0)), [(t, *v) for t, v in sets.items()], e2, chunk)
+        except C.Untranslatable:
+            return None
+        if acts is None:
+            return None
+        self.saw_loads = True
+        if self.fork_loads:
+            return None
+        env.clear(); env.update(e2)
+        return acts
+
     @staticmethod
     def fz(env):
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
@@ -233,11 +264,13 @@ class DialogBuilder:
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
         env = self.live_registers(chunk, addr, stack, env)
+        stale = stale_writes(pending)
+        if C.GAME == 'ds2':
+            env = C.settled(env, stale, chunk)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
         written = {m for a in pending for m in _sets(a)}
-        stale = stale_writes(pending)
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
@@ -378,8 +411,16 @@ class DialogBuilder:
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                if n == 'IF' and f[0] != 'const' and C.GAME == 'ds2':
+                    acts = self.flag_loads(chunk, ch, k, tgt, env)
+                    if acts is not None:
+                        end = gplir.addr_of(ins.args[0])
+                        j = ch.index(end)
+                        if ch.ins[j].name == 'ELSE':
+                            end = gplir.addr_of(ch.ins[j].args[0])
+                        actions.extend(acts); addr = end; continue
                 if n == 'WHILE' and f == ('const', True):
-                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    pk =(chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
@@ -1121,8 +1162,9 @@ class DialogBuilder:
             acts = C.field86_read_actions(tgt, val, env, chunk)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
-            acts = C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE)
-            if acts is not None:                      # v = obj.25 (DS2 scratch bits): copy the field's global
+            acts = (C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE) or C.flag_copy_actions(tgt, val, env, chunk)
+                    or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE))
+            if acts is not None:                      # v = obj.25 (DS2 scratch bits), v = flags packed for one
                 actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                     # v = u * k at run time (GPL 229 order)
