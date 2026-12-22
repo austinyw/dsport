@@ -395,7 +395,9 @@ _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
     else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
-    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key."""
+    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key.
+    Dropping it from the build's environment too moves the size limits: DS2 G1570001 went over them and lost its
+    random rumours (dialog-jobs-across-hosts)."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)
@@ -405,46 +407,48 @@ def seed_registers(key):
 def stack_key(ctx, chunk, addr, stack):
     """What of the calls `stack` [(chunk, return addr)] a dialog built from GPL `(chunk, addr)` can depend on
     (task dialog-dedupe-stack-key): two starts with the same key build the same dialog.
-    - The whole stack when the dialog's code (or the callers' code it returns into) reaches an instruction
-      right before one of its return addresses
-      (any chunk: a call there pushes a frame the stack holds, and dlgbuild.push folds the stack back to it).
     - () when the dialog never returns into the stack.
-    - Else the stack with each return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
-      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack."""
+    - Else, from the inside out, each frame's return address followed through ELSE/JUMP/ENDIF to the code it runs
+      next. A frame that just returns drops out; one whose code never returns (EXIT_GPL on every path) ends the
+      dialog, so the frames outside it don't count.
+    - But a frame stays as it is ('fold') when the dialog's code (or the callers' code it returns into) reaches an
+      instruction right before its return address (any chunk): a call there pushes a frame the stack holds, and
+      dlgbuild.push folds the stack back to it. Only that frame: the others are followed as above (GPL 125's
+      three 79 MB dialogs were built 10 times for frames outside its menu loop; dialog-jobs-across-hosts)."""
     stack = tuple(stack)
     if not stack:
         return ()
-    ras = frozenset(ra for _, ra in stack)
-    if reads_reg_from(ctx, chunk, addr, ('stack', ras), stack, hit=lambda ins: ins.addr + ins.size in ras):
-        return stack
-    if not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
+    returns = lambda c, a: reads_reg_from(ctx, c, a, 'stack-ret', [(None, 0)], hit=lambda ins: False)
+    folds = {ra for ra in {ra for _, ra in stack}
+             if reads_reg_from(ctx, chunk, addr, ('stack', ra), stack, hit=lambda ins: ins.addr + ins.size == ra)}
+    if not folds and not returns(chunk, addr):
         return ()
     import gplir
-    frames = list(stack)
-    while frames:
-        rc, ra = frames.pop()
-        try:
-            ch = ctx.chunk(rc)
-        except Exception:
-            return stack
-        a, seen = ra, set()
-        while True:
-            idx = ch.index(a)
-            if idx is None or a in seen:
-                return tuple(frames) + ((rc, a),)
-            seen.add(a)
-            ins = ch.ins[idx]
-            if ins.name == 'ENDIF':
-                a += ins.size
-            elif ins.name in ('ELSE', 'JUMP'):
-                a = gplir.addr_of(ins.args[0])
-            elif ins.name in ('LOCAL_RET', 'END_FUNCTION'):
-                break                     # returns at once: the next frame's code runs
-            elif ins.name == 'EXIT_GPL':
-                return ()
-            else:
-                return tuple(frames) + ((rc, a),)
-    return ()
+    out = []                              # innermost first
+    for n, (rc, ra) in reversed(list(enumerate(stack))):
+        a = ra
+        if ra in folds:
+            out.append((rc, ra, 'fold'))
+        else:
+            try:
+                ch = ctx.chunk(rc)
+            except Exception:
+                return stack
+            seen = set()
+            while (idx := ch.index(a)) is not None and a not in seen and ch.ins[idx].name in ('ENDIF', 'ELSE', 'JUMP'):
+                seen.add(a)
+                ins = ch.ins[idx]
+                a = a + ins.size if ins.name == 'ENDIF' else gplir.addr_of(ins.args[0])
+            if idx is not None and ch.ins[idx].name in ('LOCAL_RET', 'END_FUNCTION'):
+                continue                  # returns at once: the next frame's code runs
+            if idx is not None and ch.ins[idx].name == 'EXIT_GPL':
+                a = None                  # ends the dialog, wherever it is
+            out.append((rc, a) if a is not None else ('exit',))
+        if not any(o in folds for _, o in stack[:n]) and (a is None or not returns(rc, a)):
+            break                         # nothing outside this frame runs, or is folded back to
+    while out and out[-1] == ('exit',):
+        out.pop()                         # like an empty stack
+    return tuple(reversed(out))
 
 
 def clobber_registers(e, env):
@@ -742,6 +746,10 @@ def static(e, env, chunk):
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
         return UNKNOWN if c is None else c
+    if t == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
+        v = static(unwrap(e[1].args[0]), env, chunk)  # NUMTONAME(v) of a known id (GPL 45@0x0c3c switches on it)
+        v = v if name_value(v) is None else name_value(v)
+        return ('name', v) if type(v) is int and v > 0 else UNKNOWN
     if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
         v = static(e[1], env, chunk)
         return UNKNOWN if v is UNKNOWN else int(not v)
