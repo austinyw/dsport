@@ -817,7 +817,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
                         queue.insert(0, ((widen, collapse, forks, rand_cmp), True)); continue
-                    if picsand b.pics and not isinstance(ex, TooDeep):
+                    if pics and b.pics and not isinstance(ex, TooDeep):
                         queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
                     if not forks or isinstance(ex, TooDeep):
                         raise

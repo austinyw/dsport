@@ -1226,13 +1226,17 @@ def _add_terms(n, terms):
 
 def flag_sum_actions(tgt, val, env, chunk, unknown, add=False):
     """DS2 `v = gflag[31] + (2 * gflag[93]) + ...` (GPL 46@0x201b, 102@0x0908: flags packed for a scratch field's
-    store), or `v += <such a sum>` (`add`) -> actions computing it in v's global, or None. Two flags or more, and
-    nothing but flags and constants."""
+    store; some may be known on this path), or `v += <such a sum>` (`add`) -> actions computing it in v's global,
+    or None. Nothing but flags and constants, and no plain copy `v = flag`."""
     if GAME != 'ds2' or tgt[0] != 'var' or tgt[1] not in ('lnum', 'gnum', 'lbignum', 'gbignum'):
         return None
     n, key = var_name(tgt[1], tgt[2], chunk), var_key(tgt, chunk)
     r = _scratch_sum(val, env, chunk) if n else None
-    if r is None or len(r[0]) < (1 if add else 2) or not all(re.match(r'GF|L\d+F', m) for m, _ in r[0]):
+    copies = {var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) for k, v in env.items()
+              if is_bits(v) and len(v) > 3 and k != key}          # bits of the old value kept (GPL 61@0x1243)
+    if r is None or not r[0] or not (add or unwrap(val)[0] == 'bin'):
+        return None
+    if not all(m in copies or re.match(r'GF|L\d+F', m) for m, _ in r[0]):
         return None
     old = env.get(key)
     if add and old is OPAQUE and f'_sum{key}' not in env:
@@ -1270,12 +1274,16 @@ def scratch_set_actions(tgt, val, env, chunk, unknown):
     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '|' and unwrap(e[1][0]) == tgt:
         r = _scratch_sum(e[1][2], env, chunk)
         clear = old[2] if is_bits(old) else ~old if isinstance(old, int) and not isinstance(old, bool) else 0
-        flags = r is not None and r[1] == 0 and all(re.match(r'GF|L\d+F', m) for m, _ in r[0])   # 0 or 1: one bit
+        flags = r is not None and all(re.match(r'GF|L\d+F', m) for m, _ in r[0])   # 0 or 1: one bit
         bits = [f for _, f in r[0]] if flags else []
-        if flags and len(set(bits)) == len(bits) and all(f & (f - 1) == 0 and f & clear for f in bits):
-            env[key] = ('bits', old[1], old[2] & ~sum(bits)) if is_bits(old) and unknown is OPAQUE else unknown
+        const = r[1] if flags else 0                           # flags known on this path
+        if flags and len(set(bits)) == len(bits) and not const & sum(bits) and \
+                all(f & (f - 1) == 0 and f & clear for f in bits):
+            env[key] = (('bits', old[1] | const, old[2] & ~sum(bits) & ~const)
+                        if is_bits(old) and unknown is OPAQUE else unknown)
             _drop_copies(env, key, unknown)
-            pre = [f'SetGlobal("{n}","GLOBAL",{old})'] if isinstance(old, int) else []
+            pre = ([f'SetGlobal("{n}","GLOBAL",{old | const})'] if isinstance(old, int) else
+                   [f'BitGlobal("{n}","GLOBAL",{const},{BIT_MODES["|"]})'] if const else [])
             return pre + _add_terms(n, r[0])
     r = _scratch_sum(val, env, chunk)
     w = env.get(var_key(e, chunk)) if e[0] == 'var' else None
@@ -1293,7 +1301,15 @@ def scratch_read_actions(tgt, val, env, chunk, unknown):
         e, k = unwrap(e[1][0]), static(e[1][2], env, chunk)
         if not isinstance(k, int) or isinstance(k, bool) or k < 0:
             return None
-    sv = scratch_var(e, env) if tgt[0] == 'var' and tgt[1] != 'gname' else None
+    if tgt[0] != 'var' or tgt[1] == 'gname':
+        return None
+    x = env.get(var_key(e, chunk)) if e[0] == 'var' and k is not None and e != tgt else None
+    if is_bits(x) and len(x) > 3:                    # `lnum[1] = lnum[0] & 7`, lnum[0] such a copy (GPL 61@0x1239)
+        n, m = var_name(tgt[1], tgt[2], chunk), var_name(e[1], e[2], chunk)
+        env[var_key(tgt, chunk)] = ('bits', x[1] & k, x[2] | (~k & 0xFFFFFFFF), *x[3:])
+        return [f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{m}")',
+                f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES["&"]})']
+    sv = scratch_var(e, env)
     name = var_name(tgt[1], tgt[2], chunk) if sv else None
     if not name:
         return None
