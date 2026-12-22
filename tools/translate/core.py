@@ -2973,6 +2973,9 @@ def formula(e, env, chunk):
         return ('not', _cmp(e, '==', 0, chunk))
     if t == 'bin':
         items = e[1]
+        if len(items) > 3 and items[1] in _FLIP and all(op in ('&&', '||') for op in items[3::2]):
+            # `a > b && (c)`, no parentheses round the first test (GPL 197@0x0192): left to right, it is (a > b) && (c)
+            items = (('bin', items[:3]),) + items[3:]
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
             pos = _pos_cmp(l, op, r, env, chunk)
