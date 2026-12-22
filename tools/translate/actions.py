@@ -108,6 +108,11 @@ def ds_facing_ie(d):
     return (8 + 2 * d) % 16
 
 
+# GPL 45's soldiers keep their patrol state in field 33: waypoint 0-9, bit 16 = walking west (translate/patrol.py)
+PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
+PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
+
+
 def ds2_request(code, ins, env, chunk, ctx):
     """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
     if code in DS2_EMPTY_REQ or code in DS2_NOOP_REQ:
@@ -146,6 +151,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if not who:
             return [], f'SET_FIELD {f} of a computed object'
+        if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
+            return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
         if f == F49_ALLEGIANCE and isinstance(v, int):
@@ -343,6 +350,8 @@ def _transform_clicked(src, oid, ctx):
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
+        oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
         other = owner_id(ins.args[1], ctx, env)
         if oid is not None and other is not None:
@@ -880,9 +889,18 @@ NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+# A returning object is stored, not destroyed (MakeGlobal + Deactivate): its effect goes before the MakeGlobal. That
+# is right only while it can't be in storage already: a stored object is a global NPC, which an override finds in any
+# area, hidden or not, so it would be counted again. CULL_STORED_ONCE lists the names where it can't be. 144 and 38
+# are culled only by GPL 195@0x068b, which runs once: gflag[680] needs a talk with 38, gflag[678] the object 147 that
+# 0x0603 destroys on the way, both flags are 0 (or 147 gone) afterwards, and gflag[692] is never set (task
+# ds1-cull-stored-count).
+CULL_STORED_ONCE = {'"DS144"', '"DS38"'}
+
+
 def cull_names(v, env, chunk):
     """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
-    destroyed by an override (not stored for a return), else None."""
+    destroyed by an override, or stored by it for the first time (CULL_STORED_ONCE), else None."""
     u = C.unwrap(v)
     if u[0] != 'var' or u[1] == 'gname':
         return None
@@ -891,7 +909,7 @@ def cull_names(v, env, chunk):
     if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
         return None
     who = cases[1:]
-    if any(not w.startswith('"DS') or w in C.STORED_NAMES for w in who):
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES - CULL_STORED_ONCE for w in who):
         return None
     return who
 
@@ -933,12 +951,13 @@ def cull_subtract(ins, env, chunk):
 
 
 def cull_overrides(actions, who, acts):
-    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before the destroy of each culled w (the last
-    `ActionOverride(w,DestroySelf())`), or None when a destroy is not in the list (a state boundary between)."""
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before each culled w leaves (the last
+    `ActionOverride(w,DestroySelf())`, or MakeGlobal() for a stored w), or None when that is not in the list (a state
+    boundary between)."""
     out = list(actions)
     for w in who:
-        destroy = f'ActionOverride({w},DestroySelf())'
-        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == destroy), None)
+        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
         if i is None:
             return None
         out[i:i] = [f'ActionOverride({w},{a})' for a in acts]

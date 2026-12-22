@@ -83,6 +83,10 @@ class Ctx:
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
         self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
         self.dialog_jobs = {}         # that key without a stack the dialog can't read -> (job name, {site names})
+        self.dialog_leaders = {}      # (region, a job key without its host) -> the first job with it
+        self.dialog_followers = {}    # job another host started -> its leader (see _follow)
+        self.dialog_built = set()     # the jobs _drain is through with (built, failed or shared)
+        self.dialog_aliases = {}      # follower that takes its leader's dialog instead of a build -> leader
         self.dialog_hosts = {}        # script dialog name -> {(host kind, owner, region)} of the scripts starting it
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
@@ -165,7 +169,9 @@ class Ctx:
             # core.stack_key, gname objects and register seeds it never reads): one job for all of them, built
             # from the first one's start and named (dlgdedupe.apply) after the lowest of their names, so the
             # names scenarios use stay. Per host: a GLOBAL dialog_call of the dialog runs in its hosts' scripts, and
-            # a copy another host started would run it there too (S173000F's 16 copies differ only in that call)
+            # a copy another host started would run it there too (S173000F's 16 copies differ only in that call).
+            # Whether there is a call is known only once it is built, so another host's job follows the first one
+            # (dialog_followers) and _drain builds it only if that one registered a call
             reads = lambda r: C.reads_reg_from(self, chunk, off, r, stack)
             jkey = (host, chunk, off, C.stack_key(self, chunk, off, stack),
                     tuple((r, v) for r, v in site[3] if reads(r)),
@@ -175,6 +181,9 @@ class Ctx:
             job = self.dialog_jobs.get(jkey)
             if job is None:
                 self.dialog_jobs[jkey] = (name, {name})
+                leader = self.dialog_leaders.setdefault((self.region,) + jkey[1:], name)
+                if leader != name:
+                    self.dialog_followers[name] = leader
                 self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, dict(seed)))
             else:
                 job[1].add(name)
@@ -1199,11 +1208,35 @@ def _holds(ctx, res):
     return not res[13] and dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
 
 
+def _follow(ctx, item):
+    """What to do with a queued dialog (driver.Ctx.script_dialog's followers, task dialog-jobs-across-hosts):
+    'build' it; 'share' its leader's dialog, the same one but for the host that starts it (no GLOBAL dialog_call,
+    so nothing of it runs in the host's script); or 'wait' while the leader is not built yet."""
+    leader = ctx.dialog_followers.get(item[4]) if len(item) != 2 and not ONLY else None
+    if leader is None:
+        return 'build'
+    if leader not in ctx.dialog_built:
+        return 'wait'
+    called = any(c['scope'] == 'GLOBAL' and leader in c['dialogs'] for c in ctx.dialog_calls.values())
+    return 'build' if called else 'share'
+
+
+def _share(ctx, name):
+    """Follower `name` takes its leader's dialog. Its scripts still start it by its own name, until
+    dlgdedupe.apply renames both; until then it has the records its own build would have made."""
+    leader = ctx.dialog_aliases[name] = ctx.dialog_followers[name]
+    for m in (ctx.pics, ctx.root_pics, ctx.dialog_cells):
+        if leader in m:
+            m[name] = m[leader]
+
+
 def _drain(ctx, src_dir, stats, reasons):
     """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
     snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
     result (dialogcache) that holds at commit time replaces the build. A lazy pool (build_game.LazyPool) is
-    opened at the first dialog the cache does not hold (with no cache: at the first batch)."""
+    opened at the first dialog the cache does not hold (with no cache: at the first batch).
+    A job that differs from an earlier one only in its host is not built speculatively: _follow decides when that
+    one is committed. It keeps its place in the queue, so handler and string numbers don't depend on the sharing."""
     todo_lines = []
     region = ctx.region
     pool = getattr(ctx, '_pool', None)
@@ -1233,16 +1266,32 @@ def _drain(ctx, src_dir, stats, reasons):
             pool, unopened = lazy.get(), False
         futures = {}
 
-        def speculate(first):                              # build the batch's misses from `first` on a snapshot
+        def speculate(todo):                               # build the misses of the batch's `todo` on a snapshot
             snap = _snapshot(ctx)
-            for i in range(first, len(batch)):
+            for i in todo:
                 item, reg = batch[i]
+                if _follow(ctx, item) != 'build':
+                    continue
                 if not cache or cache.verify or cache.find(item, reg, holds) is None:
                     futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
         if not unopened and pool is not None and (cache or len(batch) > 1):
-            speculate(0)
+            speculate(range(len(batch)))
+        waiting = collections.defaultdict(list)            # leader -> its followers' places in the batch
+        for i, (item, _) in enumerate(batch):
+            if _follow(ctx, item) == 'wait':
+                waiting[ctx.dialog_followers[item[4]]].append(i)
         for i, (item, reg) in enumerate(batch):
             ctx.region = reg
+            if i:                                          # the one before is committed: build its followers?
+                prev = batch[i - 1][0]
+                if len(prev) != 2:
+                    ctx.dialog_built.add(prev[4])
+                    if prev[4] in waiting and pool is not None and not unopened \
+                            and _follow(ctx, batch[waiting[prev[4]][0]][0]) == 'build':
+                        speculate(waiting[prev[4]])
+            if _follow(ctx, item) == 'share':
+                _share(ctx, item[4])
+                continue
             hit = cache.find(item, reg, holds) if cache else None
             if hit is not None and not cache.verify:
                 cache.counts['reused'] += 1
@@ -1253,7 +1302,7 @@ def _drain(ctx, src_dir, stats, reasons):
                     print(f'  Stage A pool: opened for {what} (region {reg}), the first dialog to build', flush=True)
                     pool, unopened = lazy.get(), False
                     if pool is not None:
-                        speculate(i + 1)
+                        speculate(range(i + 1, len(batch)))
                 res = futures[i].result() if i in futures else None
                 if cache and (res is None or not holds(res)):      # on the state as it is now
                     args = (item, _snapshot(ctx), reg)
@@ -1277,5 +1326,7 @@ def _drain(ctx, src_dir, stats, reasons):
             _commit(ctx, res, reg, src_dir, stats, reasons, todo_lines)
             if cache:
                 cache.forget(item, reg)
+        if batch and len(batch[-1][0]) != 2:
+            ctx.dialog_built.add(batch[-1][0][4])
     ctx.region = region
     return todo_lines
