@@ -27,6 +27,7 @@ LEADER, ESCORT = ('var', 'gnum', 31), ('var', 'gnum', 12)
 EAST_END_X = 125                    # lnum[17] of a group that starts at the east end (GPL 45@0x0b61)
 SPAWN = 0x0b79                      # GPL 45: the CLONE of the picked leader, lnum[15]
 CLONES = {SPAWN: 15, 0x0be2: 16}    # CLONE address -> the lnum that holds its object
+TALK_131 = 43                       # GPL 43: the talk of 131 and 132 only, which calls the ATTACK handler
 ATTACKED, HEIR, HEIR_END = 29, 0x0658, 0x06b2           # GPL 29's ATTACK handler: the dead leader's field 33 ... ENDIF
 GONE_VARS = (('var', 'lnum', 21), ('var', 'lnum', 22))  # GPL 45@0x0d23: RANGE to leader and escort
 # a soldier walks on while neutral, or hostile but never in sight of the party (DSCOMBAT's DSFOUGHT; one that saw a PC

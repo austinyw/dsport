@@ -744,6 +744,8 @@ def static(e, env, chunk):
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
+        if v is UNKNOWN and chunk == 29 and '_owner_group' in env:      # the road group's talk (dlgbuild.build)
+            v = dict(env['_owner_group']).get(k, UNKNOWN)
         return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] == ('bits',)) else v
     if t == 'bin':
         items = e[1]

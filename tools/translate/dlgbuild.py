@@ -1670,6 +1670,9 @@ class DialogBuilder:
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
         its chunk's locals start at 0 (fresh_locals). seed: static values the starting script set."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        if C.GAME == 'ds2' and chunk == patrol.TALK_131:
+            # its gnum[31] / gnum[12] in the ATTACK handler it calls (core.static); widen keeps `_owner...` keys
+            env = {**env, '_owner_group': tuple(patrol.group_ids(C.GAME, ('GPL ', patrol.ATTACKED), 131).items())}
         if fresh and self.cells:
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
