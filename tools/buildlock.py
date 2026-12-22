@@ -10,6 +10,27 @@ Windows: msvcrt; WSL/Linux: fcntl. The OS drops the lock when the process dies, 
 import contextlib, os, sys, threading, time
 
 _held = {}            # lock path -> [open file, depth]
+BUILD = '.build.lock'
+GATE_GAME = 'DSPORT_GATE_GAME'      # session.py gate sets it on its builds while it holds BUILD for them
+GAMES = ('ds1', 'ds2')
+
+
+def game_lock(game):
+    return f'.build-{game}.lock'
+
+
+def _game_build_running(folder):
+    """Whether a gate's build of either game holds its game_lock in `folder` (each is probed for an instant)."""
+    for game in GAMES:
+        path = os.path.join(folder, game_lock(game))
+        if os.path.exists(path):
+            with open(path, 'a+') as g:
+                try:
+                    _try_lock(g)
+                except OSError:
+                    return True
+                _unlock(g)
+    return False
 
 
 def _try_lock(f):
@@ -36,8 +57,14 @@ def _unlock(f):
 def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None, name='.build.lock'):
     """Hold `folder`/`name` exclusively for the block, waiting (with one notice) while another process holds it.
     timeout: seconds to wait at most (0: don't wait), then raise TimeoutError; None waits as long as it takes.
-    name: the lock file, .build.lock (a whole build) or STAGE_A (publishing Stage A output, see stage_a)."""
+    name: the lock file, .build.lock (a whole build) or STAGE_A (publishing Stage A output, see stage_a).
+    Under a gate that builds both games at once (gate-parallel-builds) the gate holds .build.lock itself and its
+    builds, told their game by GATE_GAME, take that game's lock instead. Whoever takes .build.lock waits those out
+    too: a build can outlive the gate that started it."""
     os.makedirs(folder, exist_ok=True)
+    whole = name == BUILD
+    if whole and os.environ.get(GATE_GAME):
+        name, whole = game_lock(os.environ[GATE_GAME]), False
     path = os.path.normcase(os.path.abspath(os.path.join(folder, name)))
     if path in _held:
         _held[path][1] += 1
@@ -47,20 +74,26 @@ def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None, name='.bu
             _held[path][1] -= 1
         return
     f = open(path, 'a+')
-    waited = False
+    waited = locked = False
     t0 = time.time()
     while True:
         try:
-            _try_lock(f)
-            break
+            if not locked:
+                _try_lock(f)
+                locked = True
+            if not (whole and _game_build_running(folder)):
+                break
         except OSError:
-            if timeout is not None and time.time() - t0 >= timeout:
-                f.close()
-                raise TimeoutError(f'another process holds {path}')
-            if not waited:
-                print(f'waiting for another {what} using {folder} ...', file=out, flush=True)
-                waited = True
-            time.sleep(poll)
+            pass
+        if timeout is not None and time.time() - t0 >= timeout:
+            if locked:
+                _unlock(f)
+            f.close()
+            raise TimeoutError(f'another process holds {path}')
+        if not waited:
+            print(f'waiting for another {what} using {folder} ...', file=out, flush=True)
+            waited = True
+        time.sleep(poll)
     _held[path] = [f, 1]
     try:
         yield

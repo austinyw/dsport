@@ -149,7 +149,7 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who:
+        if not who and not (f == F49_FIELD7 and env.get('_usewith_item') is not None):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -165,7 +165,10 @@ def ds2_request(code, ins, env, chunk, ctx):
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
         if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
-            acts = C.field7_set_actions(('field', _field_base(ins.args[1]), (7,)), ins.args[3], env, chunk, C.OPAQUE)
+            ref = ('field', _field_base(ins.args[1]), (7,))
+            acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
+            if acts is None and env.get('_usewith_item') is not None:
+                acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
             if acts is not None:
                 return acts, None
             return [], 'SET_FIELD 7 of an object the translator cannot name'
@@ -553,7 +556,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
 # audited sites: copies in general are task gap-assign-search-and-copies.
-RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+# GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
+# price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
+RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
+                  (98, 0x07c2): 1, (98, 0x07eb): 1}
+# Of these, the copies tested before their source changes again: the test reads the source instead (`_callv`,
+# core.call_var_formula), as the copy itself runs too late for a trigger of the same page.
+RUNTIME_ALIASES = {(46, 0x0e02), (98, 0x07c2), (98, 0x07eb)}
 
 
 def runtime_copy(ins, env, chunk):
@@ -580,11 +589,65 @@ def runtime_copy(ins, env, chunk):
     key = C.var_key(v, chunk)
     for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
+    if (chunk, ins.addr) in RUNTIME_ALIASES:
+        env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
     return acts
+
+
+# GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
+# just before (0x0642) and tested for 0 at 0x05cc. One alternative per value keeps the award and the text that names
+# it exact: (chunk, address) -> (the variable, its values).
+VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
+
+
+def value_forks(ins, env, chunk):
+    """`SET(v, expr(u))` of VALUE_FORKS, u not known here -> [(formula u == x, expr(x))], the last one for
+    any value not among the others; else None. Every case has its condition: GemRB takes a page's last true exit."""
+    u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
+    if u is None or C.var_key(u, chunk) in env:
+        return None
+    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk),
+            C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk)) for x in vals]
+    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), out[-1][1])]
 
 
 def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
+
+
+# AWARD(32766, n) pays n to EACH party member (DS2 DSUN.EXE handler, file 0xd3a9: a GETPARTY loop around the
+# single award; the scripts print "Each party member receives n"). AddexperienceParty divides n among the living;
+# AddXP2DA pays the whole xplist.2da value to every living member. The constants DS2's GPL awards the party:
+DS2_PARTY_AWARDS = (5, 100, 250, 400, 500, 1000, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000,
+                    25000, 30000, 32000, 70000, 100000, 170000, 200000)
+
+
+def award_counters(ctx, chunk):
+    """The GPL locals of `chunk` that count an award loop (`WHILE lnum[1] > 0: AWARD(32766, 30000); lnum[1] -= 1`):
+    bafbuild keeps their static values across a resume point and seeds the dialog with them, so the loop unrolls
+    and all of it is paid at once. At runtime a script paid one pass per round: the fourth relic's 23 awards (GPL
+    124@0x043f) took over a minute, with the ending already running."""
+    cache = ctx.__dict__.setdefault('_award_counters', {})
+    if chunk not in cache:
+        out, ins = set(), ctx.chunk(chunk).ins
+        for k, w in enumerate(ins):
+            test = C.unwrap(ins[k - 1].args[0]) if w.name == 'WHILE' and k and ins[k - 1].name == 'ACCUM' else None
+            if not test or test[0] != 'bin' or len(test[1]) != 3 or test[1][1] != '>':
+                continue
+            v, end = C.unwrap(test[1][0]), gplir.addr_of(w.args[0])
+            body = [i for i in ins[k + 1:] if i.addr < end]
+            if v[0] == 'var' and v[1] in ('lnum', 'lbignum') and any(i.name == 'AWARD' for i in body) and any(
+                    i.name in ('WORD_DEC', 'LONG_DEC') and i.args[0] == v for i in body):
+                out.add(C.var_key(v, chunk))
+        cache[chunk] = frozenset(out)
+    return cache[chunk]
+
+
+def write_xplist(ovr):
+    """xplist.2da with a row XP<n> per DS2_PARTY_AWARDS value, read by AddXP2DA (column "0")."""
+    rows = ['2DA V1.0', '0', ' ' * 12 + '0'] + [f'XP{n}'.ljust(12) + str(n) for n in DS2_PARTY_AWARDS]
+    with open(os.path.join(ovr, 'xplist.2da'), 'w', newline='\n') as f:
+        f.write('\n'.join(rows) + '\n')
 
 
 MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
@@ -636,8 +699,8 @@ def _item(e, env=None, chunk=None):
     item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
     oid = _static_object_id(e, env, chunk) if chunk is not None else _object_id(e)
     u = _unwrap(e)
-    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field' \
-            and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+    if oid is None and env and env.get('_usewith_item') is not None and (
+            C.GAME == 'ds2' and u[:3] == ('var', 'gname', 7) or u[0] == 'field' and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID):
         oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
@@ -1112,6 +1175,10 @@ def map_action(ins, env, chunk, ctx):
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         v = C.static(ins.args[1], env, chunk)
+        if C.GAME == 'ds2' and isinstance(v, int) and C.static(ins.args[0], env, chunk) == 32766:
+            if v not in DS2_PARTY_AWARDS:
+                return [], f'xp award {v} has no xplist.2da row (DS2_PARTY_AWARDS)'
+            return [f'AddXP2DA("XP{v}")'], None
         if isinstance(v, int):
             return [f'AddexperienceParty({v})'], None
         x = _unwrap(ins.args[1])
@@ -1365,6 +1432,9 @@ def map_action(ins, env, chunk, ctx):
             # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
             # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
             return ['TextScreen("D2CREDIT")'], None
+        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
+            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
+            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
