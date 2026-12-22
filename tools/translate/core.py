@@ -1595,11 +1595,15 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
-def _handler_owner(obj):
-    """Is `obj` the creature whose handler started the dialog being built (gname[7], '"DS60"')? The party stands
-    beside it, so Player1's cell stands in for its cell: GPL 118@0x0d23 `gname[1] > 65` tells the Tari's east gate
-    (DS243) from the west one (DS60). DS1 only, as is the task that reached it (gap-cond-pc-fields)."""
-    return GAME == 'ds1' and bool(obj) and obj[0] == '"' and obj == GNAME_OBJECT.get(7)
+OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
+
+
+def _handler_owner(obj, chunk):
+    """Is `obj` the creature whose handler started the dialog being built (gname[7], '"DS60"'), and does the party
+    stand beside it (OWNER_BESIDE)? Then Player1's cell stands in for its cell in a half-plane test: GPL 118@0x0d23
+    `gname[1] > 65` tells the Tari's east gate (DS243) from the west one (DS60). Not for any chunk: the guard of
+    GPL 14@0x0270 speaks from 42 cells away. Task gap-cond-pc-fields."""
+    return GAME == 'ds1' and chunk in OWNER_BESIDE and bool(obj) and obj[0] == '"' and obj == GNAME_OBJECT.get(7)
 
 
 def _pos_cmp(l, op, r, env, chunk):
@@ -1614,7 +1618,7 @@ def _pos_cmp(l, op, r, env, chunk):
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             who = env.get('getxy') or env.get('_reg_getxy')
-            if isinstance(c, int) and DIALOG_CELLS and (who in PARTY_CELL or _handler_owner(who)):
+            if isinstance(c, int) and DIALOG_CELLS and (who in PARTY_CELL or _handler_owner(who, chunk)):
                 name, neg = cell_var(AXIS[a[2]], o, c)
                 lit = ('lit', f'Global("{name}","GLOBAL",1)')
                 return ('not', lit) if neg else lit
