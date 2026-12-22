@@ -542,7 +542,7 @@ class ActorBuilder:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
                 bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc),
                                             poses=not self.g.ds2, fall=self.g.ds2,   # DS2: CBMP's toppling frame
-                                            hot_y=self.g.ds2)
+                                            hot_y=self.g.ds2, party=True)
                 for suf, bam in zip(('G1', 'G2'), bams):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]

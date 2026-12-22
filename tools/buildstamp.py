@@ -444,10 +444,55 @@ def _current_nogit():
     return files
 
 
+def _listing(top):
+    """{path below top: [size, mtime_ns]} of every file under it."""
+    out = {}
+    for root, _, names in os.walk(top):
+        for n in names:
+            p = os.path.join(root, n)
+            st = os.stat(p)
+            out[os.path.relpath(p, top).replace(os.sep, '/')] = [st.st_size, st.st_mtime_ns]
+    return out
+
+
+def borrow_art(refresh=False):
+    """Give a worktree main's art/ build inputs (worktree-build-missing-art, 2026-12-22): git ignores art/ since
+    4c96ae667 (2026-12-20), so a new worktree has none of them, and its builds quietly fell back to the original icons,
+    UI and portraits, which failed the scenarios that look at the new ones. current() calls this, so it runs before a
+    build reads them (build_game.py takes its snapshot before its imports). A folder that is already here stays.
+    refresh (the gate): a copy made here that nobody changed since is replaced when main's folder changed.
+    Returns the folders copied."""
+    if not paths.IS_WORKTREE:
+        return []
+    rec, done = os.path.join(paths.CHECKOUT, 'art', '.borrowed.json'), []
+    for d in (d for d in INPUTS if d.startswith('art/')):
+        src, dst = (os.path.join(root, *d.split('/')) for root in (paths.MAIN, paths.CHECKOUT))
+        if not os.path.isdir(src) or os.path.isdir(dst) and not refresh:
+            continue
+        old = (_read(rec) or {}).get(d)
+        if os.path.isdir(dst) and (_listing(dst) != old or _listing(src) == old):
+            continue                              # changed here, not our copy, or still what main has
+        tmp = f'{dst}.copy-{os.getpid()}'
+        try:
+            shutil.copytree(src, tmp)             # copy2 keeps the times, so a listing tells an untouched copy
+            if os.path.isdir(dst):
+                shutil.rmtree(dst)
+            os.rename(tmp, dst)
+        except OSError:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if not os.path.isdir(dst):            # else another process copied it meanwhile
+                raise
+            continue
+        _write(rec, dict(_read(rec) or {}, **{d: _listing(dst)}))
+        done.append(d)
+    return done
+
+
 def current():
     """{path: blob id} of the build inputs as they are on disk (a scratch index, so the real one is untouched)."""
     if not has_git():
         return _current_nogit()
+    borrow_art()
     real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index').strip()
     fd, idx = tempfile.mkstemp(prefix='dsstamp-', suffix='.idx')
     os.close(fd)
@@ -766,6 +811,7 @@ def selftest():
                        ('gemrb/GUIScripts/darksun/Start.py', b), ('gemrb/sprite3d.json', b)):
         case(f'dependencies({path})', dependencies(path, bmap), want)
     case('a deleted tools module counts for everything', dependencies('tools/gone.py', bmap, deleted=True), a)
+    borrow_art()                          # git ignores the art/ folders the rules name
     missing = [p for g in both for p in globals()[g.upper() + '_ONLY'] + STAGE_A_DATA + STAGE_B_DATA + NOT_BUILD
                if not p.startswith('patches/ds2/') and not os.path.exists(os.path.join(paths.CHECKOUT, p))]
     case('every rule names a path that exists', missing, [])
@@ -799,6 +845,34 @@ def selftest():
          [(incremental(dict(inc, translation=dict(inc['translation'], code=c)), {}, g, rec) or {}).get('stage')
           for g, c in (('ds1', 'c1'), ('ds2', 'c1'), ('ds1', 'c2'), ('ds1', 'c3'), ('ds1', 'c9'), ('ds1', None))],
          [None, 'ab', 'ab', 'ab', 'ab', 'ab'])
+    with tempfile.TemporaryDirectory() as tmp:
+        from unittest.mock import patch
+        main, wt = os.path.join(tmp, 'main'), os.path.join(tmp, 'wt')
+
+        def put(root, rel, text):
+            p = os.path.join(root, *rel.split('/'))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'w') as f:
+                f.write(text)
+
+        def get(rel):
+            p = os.path.join(wt, *rel.split('/'))
+            return open(p).read() if os.path.exists(p) else None
+        put(main, 'art/items3d/a.png', 'one'), put(main, 'art/ui3d/ds1/b.png', 'b'), put(wt, 'art/ui3d/own.png', 'mine')
+        with patch.multiple(paths, MAIN=main, CHECKOUT=wt, IS_WORKTREE=True):
+            case('borrow_art: only the missing folder is copied', (borrow_art(), get('art/items3d/a.png'),
+                 get('art/ui3d/ds1/b.png')), (['art/items3d'], 'one', None))
+            case('borrow_art: refresh with main unchanged copies nothing', borrow_art(refresh=True), [])
+            put(main, 'art/items3d/a.png', 'newer')
+            case('borrow_art: a build keeps its copy when main changes', (borrow_art(), get('art/items3d/a.png')), ([], 'one'))
+            case('borrow_art: refresh takes main\'s change, leaves the worktree\'s own folder',
+                 (borrow_art(refresh=True), get('art/items3d/a.png'), get('art/ui3d/own.png')), (['art/items3d'], 'newer', 'mine'))
+            put(wt, 'art/items3d/a.png', 'edited'), put(main, 'art/items3d/a.png', 'newest')
+            case('borrow_art: refresh keeps a copy edited here', (borrow_art(refresh=True), get('art/items3d/a.png')), ([], 'edited'))
+            case('borrow_art: nothing half-copied is left', sorted(os.listdir(os.path.join(wt, 'art'))),
+                 ['.borrowed.json', 'items3d', 'ui3d'])
+        with patch.multiple(paths, MAIN=main, CHECKOUT=os.path.join(tmp, 'x'), IS_WORKTREE=False):
+            case('borrow_art: not outside a worktree', borrow_art(), [])
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 

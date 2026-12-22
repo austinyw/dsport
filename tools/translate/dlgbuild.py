@@ -1145,6 +1145,9 @@ class DialogBuilder:
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
+            acts = C.field7_read_actions(tgt, val, env, chunk)
+            if acts is not None:                      # v = the used item's counter (DS2 GET_FIELD 7)
+                actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, chunk)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
@@ -1193,9 +1196,10 @@ class DialogBuilder:
     @staticmethod
     def control(ins, env, chunk):
         """DS text-window control strings (gstr[2] = "END": wait for a key / page break, gstr[3] = "CLOSE":
-        close the window) are printed like text. Returns 'END'/'CLOSE' or None."""
+        close the window) are printed like text, and so is DS2's "BOOK" (the text that follows goes on the paper
+        note sheet: a window switch, no word to read). Returns 'END'/'CLOSE'/'BOOK' or None."""
         v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
-        return v if v in ('END', 'CLOSE') else None
+        return v if v in C.TEXT_CONTROLS else None
 
     def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
@@ -1341,7 +1345,7 @@ class DialogBuilder:
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
             ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
-            if ctl == 'CLOSE':
+            if ctl in ('CLOSE', 'BOOK'):
                 addr = nxt; continue
             if ctl == 'END':                               # page break: this state ends, the rest continues
                 addr = nxt; break

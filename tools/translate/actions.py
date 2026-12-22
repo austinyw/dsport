@@ -5,6 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+from translate import submaps
 import fli2mve
 import areaproj
 import gplir
@@ -138,7 +139,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.point(ctx.region, x, y)
+            _, px, py = ctx.place(ctx.region, x, y, ctx.region)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
@@ -149,7 +150,7 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who:
+        if not who and not (f == F49_FIELD7 and env.get('_usewith_item') is not None):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -165,7 +166,10 @@ def ds2_request(code, ins, env, chunk, ctx):
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
         if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
-            acts = C.field7_set_actions(('field', _field_base(ins.args[1]), (7,)), ins.args[3], env, chunk, C.OPAQUE)
+            ref = ('field', _field_base(ins.args[1]), (7,))
+            acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
+            if acts is None and env.get('_usewith_item') is not None:
+                acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
             if acts is not None:
                 return acts, None
             return [], 'SET_FIELD 7 of an object the translator cannot name'
@@ -181,6 +185,9 @@ def ds2_request(code, ins, env, chunk, ctx):
         return ds2_missile(ins, env, chunk, ctx)
     if code in (23, 40):
         return ds2_condition(code, ins, env, chunk)
+    if code in (33, 34):                    # the sub-area is the border, its minimap the picture
+        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
+        return [], why and f'{DS2_REQ[code][0]}: {why}'
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
@@ -194,9 +201,11 @@ def ds2_condition(code, ins, env, chunk):
     a = C.static(ins.args[2], env, chunk)
     if not isinstance(a, int):
         return [], f'{nm} of a computed condition'
-    if a not in spells.DS2_SCRIPT_COND:
-        if code == 40 and a >= 113:
-            return [], f'{nm} {a}: the fixed ailment list (ovr24 0x608:0x4D) is not traced'
+    if a in spells.DS2_COND_NO_EFFECT:
+        return [], None
+    if code == 40 and a >= 113:         # DS2.EXE's fixed list of ailments
+        a = spells.DS2_AILMENTS_CODE
+    elif a not in spells.DS2_SCRIPT_COND:
         return [], f'{nm} {a}: condition with no port effect'
     res = spells.cond_res(a, code == 23)
     if code == 40 and C.party_member_reg(ins.args[1], env):
@@ -706,8 +715,8 @@ def _item(e, env=None, chunk=None):
     item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
     oid = _static_object_id(e, env, chunk) if chunk is not None else _object_id(e)
     u = _unwrap(e)
-    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field' \
-            and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+    if oid is None and env and env.get('_usewith_item') is not None and (
+            C.GAME == 'ds2' and u[:3] == ('var', 'gname', 7) or u[0] == 'field' and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID):
         oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
@@ -1225,7 +1234,9 @@ def map_action(ins, env, chunk, ctx):
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
-            area, px, py = ctx.point(r, tx, ty)
+            # an object that goes to a room with its own sub-area is only ever seen there; the party goes there
+            # from inside the region (driver.Ctx.place)
+            area, px, py = ctx.place(r, tx, ty, ctx.region if w == 'Player1' else r)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
@@ -1439,6 +1450,9 @@ def map_action(ins, env, chunk, ctx):
             # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
             # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
             return ['TextScreen("D2CREDIT")'], None
+        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
+            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
+            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
