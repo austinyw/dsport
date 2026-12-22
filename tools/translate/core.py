@@ -1342,7 +1342,7 @@ def alive_var(oid):
     return f'DSAL{oid}'
 
 
-def mirror_formula(a, b, op, n, env):
+def mirror_formula(a, b, op, n, env, templates=False):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
     NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
     range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
@@ -1350,7 +1350,8 @@ def mirror_formula(a, b, op, n, env):
     as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
     (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
     present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
-    X makes no creature. Of several copies of X, GemRB's NextTriggerObject takes only the first match, so a
+    X makes no creature (`templates`, set for a GET_LOS: see there). Of several copies of X, GemRB's
+    NextTriggerObject takes only the first match, so a
     creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
     None: not such a test."""
     if '_mirror' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
@@ -1369,7 +1370,7 @@ def mirror_formula(a, b, op, n, env):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, 3 * cells, other, templates)   # 3 search-map units per DS cell (range_formula)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -1466,7 +1467,7 @@ def range_formula(ins, op, n, env, chunk):
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
-        mirror = mirror_formula(a, b, op, n, env)
+        mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
         raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
