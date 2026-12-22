@@ -392,10 +392,30 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
 _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
+OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))   # ... on gname[1..2]
+
+
+def dead_registers(ctx, chunk, addr, stack, env):
+    """The entries of `env` about OTHER (gname[8]) and about GETXY's object (read only through gname[1|2]) that
+    nothing reachable from `(chunk, addr, stack)` can read before overwriting them. RANGE/NEXTTO/GET_LOS and GETXY
+    set them on every call, so dead ones split states that differ in nothing the dialog uses (S039F66F / S039F670)."""
+    out = ()
+    for keys, regs in ((OTHER_KEYS, (REG_OTHER,)), (GETXY_KEYS, tuple(AXIS))):
+        have = tuple(k for k in keys if k in env)
+        if not have or (keys is GETXY_KEYS and env.get('_cellvar')):       # a variable that holds GETXY's cell
+            continue
+        if any(uses_register(v, r) for key, v in env.items()
+               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp') for r in regs):
+            continue
+        if not any(reads_reg_from(ctx, chunk, addr, r, stack) for r in regs):
+            out += have
+    return out
+
+
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
-    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
-    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key."""
+    else ()."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)
@@ -406,51 +426,46 @@ def stack_key(ctx, chunk, addr, stack):
     """What of the calls `stack` [(chunk, return addr)] a dialog built from GPL `(chunk, addr)` can depend on
     (task dialog-dedupe-stack-key): two starts with the same key build the same dialog.
     - () when the dialog never returns into the stack.
-    - Else, frame by frame, its return address followed through ELSE/JUMP/ENDIF to the code it runs next; a
-      frame that just returns drops out, and one that reaches EXIT_GPL ends the dialog like an empty stack.
+    - Else, from the inside out, each frame's return address followed through ELSE/JUMP/ENDIF to the code it runs
+      next. A frame that just returns drops out; one whose code never returns (EXIT_GPL on every path) ends the
+      dialog, so the frames outside it don't count.
     - But a frame stays as it is ('fold') when the dialog's code (or the callers' code it returns into) reaches an
       instruction right before its return address (any chunk): a call there pushes a frame the stack holds, and
       dlgbuild.push folds the stack back to it. Only that frame: the others are followed as above (GPL 125's
-      three 79 MB dialogs were built 10 times for outer frames that just return; dialog-jobs-across-hosts)."""
+      three 79 MB dialogs were built 10 times for frames outside its menu loop; dialog-jobs-across-hosts)."""
     stack = tuple(stack)
     if not stack:
         return ()
+    returns = lambda c, a: reads_reg_from(ctx, c, a, 'stack-ret', [(None, 0)], hit=lambda ins: False)
     folds = {ra for ra in {ra for _, ra in stack}
              if reads_reg_from(ctx, chunk, addr, ('stack', ra), stack, hit=lambda ins: ins.addr + ins.size == ra)}
-    if not folds and not reads_reg_from(ctx, chunk, addr, 'stack-ret', [(None, 0)], hit=lambda ins: False):
+    if not folds and not returns(chunk, addr):
         return ()
     import gplir
     out = []                              # innermost first
     for n, (rc, ra) in reversed(list(enumerate(stack))):
+        a = ra
         if ra in folds:
             out.append((rc, ra, 'fold'))
-            continue
-        try:
-            ch = ctx.chunk(rc)
-        except Exception:
-            return stack
-        a, seen = ra, set()
-        while True:
-            idx = ch.index(a)
-            if idx is None or a in seen:
-                out.append((rc, a))
-                break
-            seen.add(a)
-            ins = ch.ins[idx]
-            if ins.name == 'ENDIF':
-                a += ins.size
-            elif ins.name in ('ELSE', 'JUMP'):
-                a = gplir.addr_of(ins.args[0])
-            elif ins.name in ('LOCAL_RET', 'END_FUNCTION'):
-                break                     # returns at once: the next frame's code runs
-            elif ins.name == 'EXIT_GPL':
-                if not any(o in folds for _, o in stack[:n]):
-                    return tuple(reversed(out))      # nothing outside it runs, or is folded back to
-                out.append((rc, a))
-                break
-            else:
-                out.append((rc, a))
-                break
+        else:
+            try:
+                ch = ctx.chunk(rc)
+            except Exception:
+                return stack
+            seen = set()
+            while (idx := ch.index(a)) is not None and a not in seen and ch.ins[idx].name in ('ENDIF', 'ELSE', 'JUMP'):
+                seen.add(a)
+                ins = ch.ins[idx]
+                a = a + ins.size if ins.name == 'ENDIF' else gplir.addr_of(ins.args[0])
+            if idx is not None and ch.ins[idx].name in ('LOCAL_RET', 'END_FUNCTION'):
+                continue                  # returns at once: the next frame's code runs
+            if idx is not None and ch.ins[idx].name == 'EXIT_GPL':
+                a = None                  # ends the dialog, wherever it is
+            out.append((rc, a) if a is not None else ('exit',))
+        if not any(o in folds for _, o in stack[:n]) and (a is None or not returns(rc, a)):
+            break                         # nothing outside this frame runs, or is folded back to
+    while out and out[-1] == ('exit',):
+        out.pop()                         # like an empty stack
     return tuple(reversed(out))
 
 
