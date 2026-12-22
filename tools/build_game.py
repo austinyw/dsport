@@ -355,8 +355,10 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced)."""
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     found = {}
     for rid in areas:
         for oid, ch, off in driver.talk_triggers(ctx.g, rid):
@@ -506,7 +508,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
             # the hits on unconscious PCs (dsdeath.down_blocks) and journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
             shifts = bafbuild.rest_baf(ctx, src, '\n'.join(
-                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), actions.award_blocks()]))
+                [dsdeath.down_blocks(), journal.blocks(ctx, journal_entries), bafbuild.attack_dialog_block(),
+                 actions.award_blocks()]))
             print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
             ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
             buildslots.phase('instances')
