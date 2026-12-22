@@ -320,7 +320,10 @@ class Ctx:
           copies in an area the party left do not count elsewhere.
         None: `oid` is no creature the build makes or places (no actor to find or to carry the script).
         "Created" is a scan of the GPL (core.scan_created), not self.creatures: that set grows while scripts are
-        translated, so the answer would depend on their order (task range-mirror-static-copies).
+        translated, so the answer would depend on their order (task range-mirror-static-copies). Whether `oid`
+        exists at all is asked of the literal operands (self.templates) and self.creatures, not of the scan: an
+        id only a computed CLONE names may never be made (DS2 GPL 197's 130: the CLONE is a TODO), and a script
+        that waits for it to come near would wait forever.
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999)."""
         if not hasattr(self, 'range_mirrors'):
@@ -336,7 +339,8 @@ class Ctx:
             for o, k in getattr(self, 'outside_instances', {}).items():
                 self._placed[o] = max(self._placed[o], k)
             self._made = self.templates | C.scan_created(self.g, self.ft)
-        if any(o is not None and not self._placed[o] and o not in self._made for o in (oid, other)):
+        if any(o is not None and not self._placed[o] and o not in self.templates and o not in self.creatures
+               for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if self._placed[oid] > 1 or oid in self._made:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
