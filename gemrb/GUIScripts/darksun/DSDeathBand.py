@@ -19,6 +19,9 @@
 #     * healing raises HP above 1 -> net_hp = (1 - ko) + (cur_hp - 1); >= 1 wakes up (RemoveEffects "DSKO",
 #       sets HP = net_hp), <= 0 updates DSKO_N<pc> and resets HP to 1.
 #     * every 6 s of game time (one round) without healing, ko increments by 1; ko >= 11 (-10 HP) kills.
+#   - GemRB runs no script of a STATE_HELPLESS actor, so hits on an unconscious PC reach DS_LH<pc>/DS_LD<pc> another
+#     way: the spell DSKOW<pc> on the PC flags each hit and the global script reads its damage (tools/dsdeath.py).
+#     They lower the virtual HP at once: 1 - ko - dmg <= -10 kills. They don't restart the bleed's round.
 #   - Direct Kill() / fx_death bypasses IE_MINHITPOINTS and still kills immediately (ds2_pc_death).
 import GemRB
 import DSSlots
@@ -31,10 +34,13 @@ FX_PERM_UNSAVED = 8
 FX_PERM = 1
 BLEED_SECONDS = 6  # 1 round; GemRB.GetGameTime() returns seconds (GameTime / ticks per second, GUIScript.cpp:4778)
 KO_SOURCE = "DSKO"
+WATCH = "DSKOW%d"  # spell and effect source: watches an unconscious PC for hits
+SLOTS = range(1, 7)
 
 _installed = False
 _prev_hp = {}       # {pc: last seen HP while awake}
 _last_seq = {}      # {pc: last processed DS_LH<pc>}
+_hit_down = set()   # PCs hit while unconscious
 _bleed_at = {}      # {pc: GameTime of last bleed/knockout}
 
 
@@ -42,7 +48,19 @@ def _ko_var(pc):
 	return "DSKO_N%d" % pc
 
 
+def _unwatch(pc):
+	for n in SLOTS:          # any slot's: the PC may have changed slots while down
+		GemRB.RemoveEffects(pc, WATCH % n)
+	GemRB.SetGlobal("DSKOH%d" % pc, "GLOBAL", 0)
+
+
+def _watch(pc):
+	_unwatch(pc)
+	GemRB.ApplySpell(pc, WATCH % pc, pc)
+
+
 def _kill_pc(pc):
+	_unwatch(pc)
 	GemRB.RemoveEffects(pc, KO_SOURCE)
 	GemRB.SetGlobal(_ko_var(pc), "GLOBAL", 0)
 	GemRB.SetPlayerStat(pc, IE_MINHITPOINTS, 0)
@@ -54,15 +72,22 @@ def _knock_out(pc, net_hp, now):
 	ko = 1 - net_hp  # 1 = 0 HP, 10 = -9 HP
 	GemRB.SetGlobal(_ko_var(pc), "GLOBAL", ko)
 	GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_UNSAVED)
+	_watch(pc)
+	_hit_down.discard(pc)
 	_bleed_at[pc] = now
 
 
 def _wake_up(pc, net_hp):
+	_unwatch(pc)
+	if net_hp == 1 and pc in _hit_down:
+		# DSDEATH<pc> would take a hit from while the PC was down for a new one: have it drop those first
+		GemRB.SetGlobal("DS_WK%d" % pc, "GLOBAL", 1)
 	GemRB.RemoveEffects(pc, KO_SOURCE)
 	GemRB.SetGlobal(_ko_var(pc), "GLOBAL", 0)
 	GemRB.SetPlayerStat(pc, IE_HITPOINTS, net_hp)
 	_prev_hp[pc] = net_hp
 	_bleed_at.pop(pc, None)
+	_hit_down.discard(pc)
 
 
 def Tick():
@@ -79,6 +104,7 @@ def Tick():
 		if state & STATE_DEAD:
 			if GemRB.GetGameVar(_ko_var(pc)):
 				GemRB.SetGlobal(_ko_var(pc), "GLOBAL", 0)
+				_unwatch(pc)   # killed while down by something else (Kill(), a death effect)
 			_bleed_at.pop(pc, None)
 			_prev_hp.pop(pc, None)
 			continue
@@ -109,6 +135,8 @@ def Tick():
 			_prev_hp[pc] = cur_hp
 			if ko and not (state & STATE_HELPLESS):
 				GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_UNSAVED)
+			if ko:
+				_watch(pc)       # a save from before DSKOW, or the PC changed slots
 			if ko and pc not in _bleed_at:
 				_bleed_at[pc] = now
 			continue
@@ -122,6 +150,9 @@ def Tick():
 				net_hp = (1 - ko) - dmg
 			if net_hp <= -10:
 				_kill_pc(pc)
+			elif ko:
+				_hit_down.add(pc)
+				GemRB.SetGlobal(_ko_var(pc), "GLOBAL", 1 - net_hp)
 			elif net_hp <= 0:
 				_knock_out(pc, net_hp, now)
 			else:
@@ -151,12 +182,15 @@ def Tick():
 		elif cur_hp > 1:
 			# keep the last pre-clamp HP while waiting for DSDEATH.baf to post DS_LH<pc>
 			_prev_hp[pc] = cur_hp
+			if GemRB.GetGameVar("DS_WK%d" % pc):
+				GemRB.SetGlobal("DS_WK%d" % pc, "GLOBAL", 0)
 
 
 def _forget():
 	_prev_hp.clear()
 	_last_seq.clear()
 	_bleed_at.clear()
+	_hit_down.clear()
 
 
 DSSlots.Register(lambda pc: [_ko_var(pc)], _forget)
