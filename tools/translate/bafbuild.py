@@ -663,6 +663,8 @@ class InitBuilder:
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
+        if self.handler and self.host == 'actor':
+            env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
         fresh, resets = {}, []
@@ -1181,6 +1183,13 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.ATTACKED) and addr == patrol.HEIR \
+                    and patrol.group_of(self.owner):          # a dead leader's escorts walk on without it
+                actions.extend(patrol.promote(self.owner)); addr = patrol.HEIR_END; continue
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK) and addr == patrol.SPAWN:
+                actions.extend(patrol.fresh_group(env))       # and on to its CLONE
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
+                actions.extend(patrol.count_new(addr, env))
             sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
             if sched is not None:
                 self.flush(env, actions)
@@ -1705,6 +1714,8 @@ class InitBuilder:
             actions.extend(r[0])
             if r[1]:
                 self.note(key, ins, r[1], actions)
+            return
+        if patrol.gone_set(tgt, cid):             # read by the presence test alone (patrol.gone_formula)
             return
         self.note(key, ins, 'assignment not expressible', actions)
 
@@ -3521,6 +3532,9 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
+                if letter == 'A' and host == 'actor' and ctx.game == 'ds2' and patrol.group_of(oid):
+                    # AttackedBy holds for one pass, and the escorts' FOLLOW walk (-0.5) matches in most of them
+                    order = -0.7
                 if h.opens_doors and host == 'actor':
                     # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
@@ -3585,6 +3599,10 @@ def translate_inits(ctx, regions, src_dir):
             keys = sorted(getattr(ctx, 'range_mirrors', {}).get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0))
             blocks.setdefault(('actor', oid), []).append(
                 (-5.9, S.leave_blocks(ctx, oid, [C.mirror_key_var(oid, k) for k in keys])))
+    if ctx.game == 'ds2':
+        for host, bl in blocks.items():
+            if host[0] == 'actor' and patrol.group_of(host[1]):
+                blocks[host] = [(o, patrol.leave_counted(host[1], t)) for o, t in bl]
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
                              + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):

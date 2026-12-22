@@ -1427,7 +1427,10 @@ def map_action(ins, env, chunk, ctx):
             who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
                 if ctx.game == 'ds2':
-                    return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), a, ctx), None
+                    oid = owner_id(ins.args[1], ctx, env)
+                    if oid is None:         # NUMTONAME(gnum[31]) of a known group (GPL 29@0x0622)
+                        oid = _static_object_id(ins.args[1], env, chunk)
+                    return ds2_set_allegiance(who, oid, a, ctx), None
                 return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
@@ -1499,7 +1502,11 @@ def map_action(ins, env, chunk, ctx):
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if who:
-            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
+            order = _order(ins.args[0], 'HUNT', env, chunk, ctx)
+            if not order and ctx.game == 'ds2':     # NUMTONAME(gnum[12]) (GPL 29@0x0643): it no longer FOLLOWs
+                oid = _static_object_id(ins.args[0], env, chunk)
+                order = [C.order_set(oid, 'HUNT')] if oid is not None else []
+            return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
@@ -1538,6 +1545,11 @@ def map_action(ins, env, chunk, ctx):
         # the follower's own script keeps walking after the target while its order is FOLLOW (bafbuild
         # follow_blocks); OF<oid> picks the target (index into ctx.followers[oid], 0 = Player1)
         k = ctx.follow(oid, tgt)
+        if ctx.game == 'ds2' and chunk == PATROL_CHUNK:
+            # GPL 45's escorts: the follow block alone. While an ActionOverride's action runs, GemRB runs none of the
+            # creature's script (Scriptable.cpp:287), and a walk after a walking leader never ends: the escort was
+            # deaf to AttackedBy (task ds2-road-group-gnum-readers)
+            return [C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'], None
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, f'MoveToObject({tgt})')), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):

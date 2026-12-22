@@ -61,6 +61,9 @@ class Ctx:
         if C.GAME == 'ds1':                                     # and GPL 98's random encounter monsters
             from translate import encounters as E
             self.templates |= E.template_oids(gpldata, self.ft)
+        else:                                                   # GPL 45's road groups: CLONE(NUMTONAME(lnum[15|16]))
+            from translate import patrol
+            self.templates |= {oid for g in patrol.GROUPS.items() for oid in g}
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)

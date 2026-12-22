@@ -38,6 +38,7 @@ ONE_TICK = {
 DEFER_DIRECT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|OpenDoor|CloseDoor)\(')
 DEFER_OVERRIDE = re.compile(r'^ActionOverride\("DS\d+",(?:Attack|DestroySelf)\(')
 DEFER_GLOBAL = re.compile(r'^SetGlobal\("([^"]+)","GLOBAL",')
+FRESH_GROUP = re.compile(r'^SetGlobal\("(?:(?:AL|FS)\d+","GLOBAL",0\)|DSPATROL")')
 VAR_NAME = re.compile(r'"([^"]+)"')
 ATOM_BITS = 31
 MAX_ATOM_VARS = 4
@@ -144,6 +145,9 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     m = DEFER_GLOBAL.match(s)
     if m:
         v = m.group(1)
+        # a new road group's state (patrol.fresh_group) must be written before its CreateCreature, not a pass later
+        if FRESH_GROUP.match(s):
+            return False
         # DS_OTHER1 (the OTHER register, core.OTHER1_GLOBAL) stays with its SET_OTHER: deferred behind
         # an OpenDoor in GPL 56's door handler (DS25), its atom pass left the follower idle after the
         # door opened (scenario follow_opens_door)

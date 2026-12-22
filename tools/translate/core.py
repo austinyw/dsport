@@ -2545,6 +2545,8 @@ def field_formula(l, op, r, env, chunk):
     neg = op == '!='
     if path == F_ID:
         r = unwrap(r)
+        if r[0] == 'call' and r[1].name == 'NAMETONUM' and r[1].args and unwrap(r[1].args[0])[0] == 'name':
+            r = unwrap(r[1].args[0])                  # obj.0 == NAMETONUM(name(-131)) (GPL 29@0x05b1)
         rid = env.get(f'_regid{l[1][1] - 0x20}') if l[1][0] == 'special' else None
         if r[0] == 'name' and o[0] == 'ref' and rid is not None:
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
@@ -2944,6 +2946,11 @@ def formula(e, env, chunk):
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
+    if GAME == 'ds2' and chunk == 45:             # GPL 45@0x0d3d: the road group is gone
+        from translate import patrol
+        f = patrol.gone_formula(e, env, chunk)
+        if f is not None:
+            return f
     e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':

@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
+from translate import patrol
 from translate import stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
@@ -1153,6 +1154,8 @@ class DialogBuilder:
             actions.extend(r[0])
             if r[1]:
                 self.note(chunk, ins, r[1])
+            return
+        if patrol.gone_set(tgt, chunk):               # read by the presence test alone (patrol.gone_formula)
             return
         self.note(chunk, ins, 'assignment not expressible')
 
