@@ -12,7 +12,9 @@
 # clamps HP to 1 (HP(Myself,1) + TookDamage()), DSDEATH<pc> records actor->LastDamage into
 # GLOBAL DS_LD<pc> and increments DS_LH<pc>. This module's timer reads DS_LH<pc>/DS_LD<pc>:
 #   - net_hp = prev_hp - dmg: <= -10 kills (clears IE_MINHITPOINTS, applies Death);
-#     <= 0 knocks out (State:Helpless param2=1 timing=9 source="DSKO", stores ko = 1 - net_hp in DSKO_N<pc>).
+#     <= 0 knocks out (State:Helpless param2=1 timing=8 source="DSKO", stores ko = 1 - net_hp in DSKO_N<pc>).
+#     GemRB refuses to save while a PC is helpless (CanSave, SaveGameIterator.cpp:469). Timing 8 keeps the effect
+#     out of a save anyway: a save drops an effect's source, so RemoveEffects could not end a saved copy.
 #   - While unconscious (DSKO_N<pc> in 1..10, virtual HP = 1 - ko):
 #     * healing raises HP above 1 -> net_hp = (1 - ko) + (cur_hp - 1); >= 1 wakes up (RemoveEffects "DSKO",
 #       sets HP = net_hp), <= 0 updates DSKO_N<pc> and resets HP to 1.
@@ -28,7 +30,7 @@ from ie_stats import IE_HITPOINTS, IE_MINHITPOINTS, IE_STATE_ID, STATE_DEAD, STA
 TICK_MS = 100
 SCR_OVERRIDE = 0
 SCR_RACE = 5
-FX_PERM_AFTER_BONUSES = 9
+FX_PERM_UNSAVED = 8
 FX_PERM = 1
 BLEED_SECONDS = 6  # 1 round; GemRB.GetGameTime() returns seconds (GameTime / ticks per second, GUIScript.cpp:4778)
 KO_SOURCE = "DSKO"
@@ -69,7 +71,7 @@ def _kill_pc(pc):
 def _knock_out(pc, net_hp, now):
 	ko = 1 - net_hp  # 1 = 0 HP, 10 = -9 HP
 	GemRB.SetGlobal(_ko_var(pc), "GLOBAL", ko)
-	GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_AFTER_BONUSES)
+	GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_UNSAVED)
 	_watch(pc)
 	_hit_down.discard(pc)
 	_bleed_at[pc] = now
@@ -102,6 +104,7 @@ def Tick():
 		if state & STATE_DEAD:
 			if GemRB.GetGameVar(_ko_var(pc)):
 				GemRB.SetGlobal(_ko_var(pc), "GLOBAL", 0)
+				_unwatch(pc)   # killed while down by something else (Kill(), a death effect)
 			_bleed_at.pop(pc, None)
 			_prev_hp.pop(pc, None)
 			continue
@@ -131,7 +134,7 @@ def Tick():
 			_last_seq[pc] = seq
 			_prev_hp[pc] = cur_hp
 			if ko and not (state & STATE_HELPLESS):
-				GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_AFTER_BONUSES)
+				GemRB.ApplyEffect(pc, "State:Helpless", 0, 1, "", "", "", KO_SOURCE, FX_PERM_UNSAVED)
 			if ko:
 				_watch(pc)       # a save from before DSKOW, or the PC changed slots
 			if ko and pc not in _bleed_at:

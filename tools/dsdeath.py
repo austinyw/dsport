@@ -37,7 +37,7 @@ GUARD = '  HP(Myself,1)\n  TookDamage()\n'
 WATCH, HIT = 'DSKOW', 'DSKOH'     # + <n>: the watching spell; the spell it casts at each hit and its GLOBAL
 FX_ON_CONDITION, FX_ADD_GLOBAL = 232, 265
 COND_TOOKDAMAGE = 11              # FXOpcodes.cpp COND_*: a new TookDamage() trigger
-TIMING_PERMANENT, TIMING_AFTER_BONUSES = 1, 9
+TIMING_PERMANENT, TIMING_UNSAVED = 1, 8  # 8: as DSKO in DSDeathBand.py, a save keeps no copy without its source
 DOWN_MAX = 10                     # a PC at 0 HP or below dies of 10 damage, so more needs no counting
 
 
@@ -45,7 +45,7 @@ def write(bino):
 	"""Stage A: DSKOW<n>.SPL and DSKOH<n>.SPL into bin/override."""
 	import rearattack
 	for n in SLOTS:
-		for name, block in ((WATCH, rearattack.fx(FX_ON_CONDITION, 0, COND_TOOKDAMAGE, TIMING_AFTER_BONUSES, 0, '%s%d' % (HIT, n))),
+		for name, block in ((WATCH, rearattack.fx(FX_ON_CONDITION, 0, COND_TOOKDAMAGE, TIMING_UNSAVED, 0, '%s%d' % (HIT, n))),
 		                    (HIT, rearattack.fx(FX_ADD_GLOBAL, 1, 1, TIMING_PERMANENT, 0, '%s%d' % (HIT, n)))):
 			with open(os.path.join(bino, '%s%d.SPL' % (name, n)), 'wb') as f:
 				f.write(rearattack.write_spl([block]))
