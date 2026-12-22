@@ -761,6 +761,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.learn_cell(f, t_env, e_env)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1167,7 +1168,7 @@ class DialogBuilder:
 
     # ---------------------------------------------------------------- states
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES:
+        if len(self.states) >= MAX_STATES * (2 if C.CELL_TESTS else 1):    # both sides of a cell test are kept
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)

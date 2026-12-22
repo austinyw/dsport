@@ -3007,36 +3007,62 @@ def bout_blocks(ctx, rid):
 
 
 def cell_regions(ctx, placed_in):
-    """{rid: {DSC* globals}} the dialogs spoken in each region test (driver.note_cells): the region the dialog
-    was built for, the regions of the scripts that start it, and the regions its speakers are placed in."""
+    """{rid: {(DSC* global, speaker's script name or None)}} the dialogs spoken in each region test
+    (driver.note_cells): the region the dialog was built for, the regions of the scripts that start it, and the
+    regions its speakers are placed in. A test of the speaker's own cell (DSCM*) has an entry per copy placed there."""
+    given = {}                                 # dialog -> the creatures that get it later, by SetDialog or a click
+    for oid, ds in getattr(ctx, 'click_dialogs', {}).items():
+        for d in ds:
+            given.setdefault(d, set()).add(oid)
+    for who, d in getattr(ctx, 'dialog_given', ()):
+        given.setdefault(d, set()).add(who)
+
+    def speakers_of(name, seen=()):
+        """The creatures speaking talk dialog `name`; one that hands itself another dialog speaks that one too."""
+        who = set(ctx.speakers.get(name, ()))
+        for w in given.get(name, ()):
+            who |= {w} if isinstance(w, int) else speakers_of(w, (*seen, name)) if w not in seen else set()
+        return who
     out = {}
     for name, (names, regions) in getattr(ctx, 'dialog_cells', {}).items():
         rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())}
-        speakers = ctx.speakers.get(name, set())
+        speakers = speakers_of(name)
         rids |= {rid for rid, placed in placed_in.items() if speakers & placed}
         for rid in rids:
-            out.setdefault(rid, set()).update(names)
+            mine = out.setdefault(rid, set())
+            mine.update((n, None) for n in names if C.CELL_VAR.fullmatch(n).group(1) != 'M')
+            who = {C.obj_script_name(oid) for oid in speakers - set().union(*placed_in.values())}   # created later
+            if rid in ctx.areas:
+                who |= {act.get('script_name') or C.obj_script_name(act['oid']) for act in ctx.areas[rid].actors
+                        if act.get('oid') in speakers}
+            mine.update((n, w) for n in names if C.CELL_VAR.fullmatch(n).group(1) == 'M' for w in who)
     return out
 
 
 def cell_blocks(ctx, rid, names):
-    """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = Player1 stands in its
-    cells of this area. At the script's top, ending in Continue(): they must run every tick."""
+    """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = its owner (Player1, or the
+    creature named in it) stands in its cells of this area. A speaker's own cell (DSCM*) goes to the speaker's
+    LOCALS, with the last value sent in MYAREA. At the script's top, ending in Continue(): they must run every tick."""
     a = ctx.areas[rid]
     out = ''
-    for name in sorted(names):
+    for name, speaker in sorted(names, key=lambda n: (n[0], n[1] or '')):
         rs = C.cell_rects(areaproj.of(a, ctx.scale), C.cell_var_bounds(name))
-        out += f'\n// dialog cell test {name} (gap-cond-event-cell-dialogs)\n'
+        oid = C.CELL_VAR.fullmatch(name).group(1)
+        who = f'"{speaker}"' if speaker else f'"{C.obj_script_name(int(oid))}"' if oid else 'Player1'
+        var, scope = (name.replace('DSCM', f'DSC{speaker[2:]}', 1), 'MYAREA') if speaker else (name, 'GLOBAL')
+
+        def keep(v):
+            tell = f'    ActionOverride({who},SetGlobal("{name}","LOCALS",{v}))\n' if speaker else ''
+            return f'THEN\n  RESPONSE #100\n    SetGlobal("{var}","{scope}",{v})\n{tell}    Continue()\nEND\n'
+        out += f'\n// dialog cell test {name}{f" of {speaker}" if speaker else ""} (gap-cond-event-cell-dialogs)\n'
         if not rs:                     # no such cell in this area: never true here
-            out += (f'IF\n  Global("{name}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
-                    f'    SetGlobal("{name}","GLOBAL",0)\n    Continue()\nEND\n')
+            out += f'IF\n  Global("{var}","{scope}",1)\n{keep(0)}'
             continue
-        boxes = ['Player1[%d.%d.%d.%d]' % r for r in rs]
+        boxes = ['%s[%d.%d.%d.%d]' % ((who,) + tuple(r)) for r in rs]
         inside = '\n  '.join(([f'OR({len(boxes)})'] if len(boxes) > 1 else []) + [f'Exists({b})' for b in boxes])
         outside = '\n  '.join(f'!Exists({b})' for b in boxes)
         for v, cond in ((1, inside), (0, outside)):
-            out += (f'IF\n  !Global("{name}","GLOBAL",{v})\n  {cond}\nTHEN\n  RESPONSE #100\n'
-                    f'    SetGlobal("{name}","GLOBAL",{v})\n    Continue()\nEND\n')
+            out += f'IF\n  !Global("{var}","{scope}",{v})\n  {cond}\n{keep(v)}'
     return out
 
 

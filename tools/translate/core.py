@@ -1514,27 +1514,96 @@ def in_boxes(obj, dnf, geom):
 # Dialogs (DIALOG_CELLS, set by DialogBuilder.build) take no object rectangle: a cell test of the party (the
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
-# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts. The cell of another
+# creature (gap-cond-dialog-cell-rest) is DSC<oid><axis>_..., and that of a talk dialog's own speaker (Myself: one
+# dialog can have many speakers and copies) is DSCM<axis>_... in the speaker's LOCALS.
 DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
 DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
-DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
+DIALOG_CELLS = None                  # None outside dialogs; in one: True, or 'near' (the party's and the speaker's
+                                     # cells only) or False when the builder fell back (driver._build_tries)
+CELL_TESTS = set()                   # the kinds of cell tests this dialog build met: 'near', 'far' (_cell_test)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
-CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
+# group 1: whose cell (None = the party); 2-5: one comparison (cell_var); 6: a box xmin, xmax, ymin, ymax (_box_cmp)
+CELL_VAR = re.compile(r'\bDSC(M|\d+)?(?:([XY])_(LT|GT|EQ)_(N?)(\d+)|B((?:_(?:N?\d+|O)){4}))\b')
 _CELL_OPS = {'<': ('LT', 0), '<=': ('LT', 1), '>': ('GT', 0), '>=': ('GT', -1), '==': ('EQ', 0), '!=': ('EQ', 0)}
 
 
-def cell_var(axis, op, c):
-    """'cell[axis] op c' -> (global name, negated)."""
+def cell_var(axis, op, c, who=''):
+    """'cell[axis] op c' -> (global name, negated). who: '' the party, 'M' the speaker, or an object id."""
     k, d = _CELL_OPS[op]
     n = c + d
-    return f'DSC{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
+    return f'DSC{who}{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
 
 
 def cell_var_bounds(name):
     """Global name from cell_var -> its box bounds [xmin, xmax, ymin, ymax] (None = open)."""
     m = CELL_VAR.fullmatch(name)
-    axis, n = 'XY'.index(m.group(1)), (-1 if m.group(3) else 1) * int(m.group(4))
-    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
+    if m.group(6):                                         # _box_cmp
+        return [None if b == 'O' else -int(b[1:]) if b[0] == 'N' else int(b) for b in m.group(6)[1:].split('_')]
+    axis, n ='XY'.index(m.group(2)), (-1 if m.group(4) else 1) * int(m.group(5))
+    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(3)], n)[0]
+
+
+def cell_owner(ref):
+    """Whose cell a dialog's cell test reads, GETXY's object `ref` -> cell_var's `who`, or None (no global keeps it)."""
+    if ref in PARTY_CELL or ref == 'LastTrigger':          # LastTrigger: who walked into a move trigger
+        return ''
+    if ref == 'Myself':                       # in a dialog a script starts, Myself is the narrator helper
+        return 'M' if DIALOG_ENTRY else None
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return m.group(1) if m and DIALOG_CELLS != 'near' else None
+
+
+_NEGATED = {'<': '>=', '<=': '>', '>': '<=', '>=': '<', '==': '!=', '!=': '=='}
+
+
+def _box_cmp(items, env, chunk):
+    """In a dialog, `x > a && x < b && y > c` (one box of cells) or its opposite `x != a || y != b` (outside a
+    box: DS1 GPL 143@0x15dc, a guard more than a cell off its post) -> one global for the whole box, else None.
+    A global per comparison forks 2^n transitions (S141525B grew from 1 to 33 MB)."""
+    ops = set(items[1::2])
+    if not DIALOG_CELLS or len(ops) != 1 or not ops <= {'&&', '||'}:
+        return None
+    who = cell_owner(env.get('getxy') or env.get('_reg_getxy'))
+    if who is None:
+        return None
+    outside, box = ops == {'||'}, [None] * 4
+    for t in map(unwrap, items[::2]):
+        if t[0] != 'bin' or len(t[1]) != 3 or t[1][1] not in _FLIP:
+            return None
+        l, op, r = unwrap(t[1][0]), t[1][1], t[1][2]
+        c = static(r, env, chunk)
+        if l[:2] != ('var', 'gname') or l[2] not in AXIS or not isinstance(c, int):
+            return None
+        bounds = axis_bounds(AXIS[l[2]], _NEGATED[op] if outside else op, c)
+        if len(bounds) != 1:
+            return None
+        box = meet(box, bounds[0])
+    if any(box[k] is not None and box[k + 1] is not None and box[k] > box[k + 1] for k in (0, 2)):
+        return ('const', outside)                          # no cell is in it (GPL 125@0x033b: y >= 87 and y <= 60)
+    name = f'DSC{who}B_' + '_'.join('O' if b is None else f'N{-b}' if b < 0 else str(b) for b in box)
+    return _cell_test(name, outside, env)
+
+
+def _cell_test(name, neg, env):
+    """The test of dialog cell global `name` (negated: neg): a constant when the cell tests this path already
+    passed (env['_cells'], learn_cell) decide it, else its literal."""
+    who = CELL_VAR.fullmatch(name).group(1)
+    CELL_TESTS.add('near' if who in (None, 'M') else 'far')
+    lit = ('lit', f'Global("{name}","{"LOCALS" if who == "M" else "GLOBAL"}",1)')
+    for value, f in ((False, lit), (True, ('not', lit))):
+        if any(_fold_cells([k, f], False) is None for k in env.get('_cells', ())):
+            return ('const', value != neg)
+    return ('not', lit) if neg else lit
+
+
+def learn_cell(f, t_env, e_env):
+    """After a dialog IF on cell test `f`: its two branches know the outcome. A patrol that a dialog runs through
+    (GPL 8@0x0ebc: at this post? then on to the next one) stands at one post only, so its loop ends."""
+    lit = f[1] if f[0] == 'not' else f
+    if lit[0] == 'lit' and lit[1].startswith('Global("DSC') and CELL_LIT.fullmatch(lit[1]):
+        for env, k in ((t_env, f), (e_env, negate(f))):
+            env['_cells'] = env.get('_cells', frozenset()) | {k}
 
 
 def _in_bounds(cell, bnd):
@@ -1589,10 +1658,9 @@ def _pos_cmp(l, op, r, env, chunk):
                     return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
-            if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
-                name, neg = cell_var(AXIS[a[2]], o, c)
-                lit = ('lit', f'Global("{name}","GLOBAL",1)')
-                return ('not', lit) if neg else lit
+            who = cell_owner(env.get('getxy') or env.get('_reg_getxy')) if isinstance(c, int) and DIALOG_CELLS else None
+            if who is not None:
+                return _cell_test(*cell_var(AXIS[a[2]], o, c, who), env)
     return None
 
 
@@ -2976,6 +3044,9 @@ def formula(e, env, chunk):
         if len(items) > 3 and items[1] in _FLIP and all(op in ('&&', '||') for op in items[3::2]):
             # `a > b && (c)`, no parentheses round the first test (GPL 197@0x0192): left to right, it is (a > b) && (c)
             items = (('bin', items[:3]),) + items[3:]
+        box = _box_cmp(items, env, chunk)
+        if box is not None:
+            return box
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
             pos = _pos_cmp(l, op, r, env, chunk)
@@ -3470,6 +3541,52 @@ def _simplify_kept(f, t):
     return r
 
 
+CELL_LIT = re.compile(r'Global\("(DSC(M|\d+)?[XYB]_\w+)","(?:GLOBAL|LOCALS)",1\)')
+
+
+def _covers(a, b):
+    """Every cell of bounds `b` is in bounds `a`."""
+    return all(a[k] is None or b[k] is not None and (b[k] >= a[k] if k % 2 == 0 else b[k] <= a[k]) for k in range(4))
+
+
+def _apart(a, b):
+    """No cell is in both bounds."""
+    m = meet(a, b)
+    return any(m[k] is not None and m[k + 1] is not None and m[k] > m[k + 1] for k in (0, 2))
+
+
+def _fold_cells(parts, is_or):
+    """The dialog cell tests (CELL_VAR literals) among the parts of an 'and' (is_or: of an 'or', folded as the
+    'and' of the negated parts): one creature stands in one cell, so inside two boxes that share no cell is false
+    (-> None), and a test another one implies is dropped. The same list when nothing changes."""
+    cells = {}                                             # whose cell -> [(index, inside, bounds)]
+    for i, p in enumerate(parts):
+        lit, inside = (p[1], is_or) if p[0] == 'not' else (p, not is_or)
+        if lit[0] == 'lit' and lit[1].startswith('Global("DSC'):
+            m = CELL_LIT.fullmatch(lit[1])
+            if m and CELL_VAR.fullmatch(m.group(1)):
+                cells.setdefault(m.group(2), []).append((i, inside, cell_var_bounds(m.group(1))))
+    drop = set()
+    for tests in cells.values():
+        for n, (i, inside, b) in enumerate(tests):
+            for j, inside2, b2 in tests[n + 1:]:
+                if inside and inside2:
+                    if _apart(b, b2):
+                        return None
+                    if _covers(b, b2) or _covers(b2, b):
+                        drop.add(i if _covers(b, b2) else j)
+                elif not inside and not inside2:
+                    if _covers(b, b2) or _covers(b2, b):
+                        drop.add(j if _covers(b, b2) else i)
+                else:
+                    (within, _), (out, k) = ((b, i), (b2, j)) if inside else ((b2, j), (b, i))
+                    if _covers(out, within):
+                        return None
+                    if _apart(out, within):
+                        drop.add(k)
+    return [p for i, p in enumerate(parts) if i not in drop] if drop else parts
+
+
 def _simplify(f):
     k = f[0]
     if k in ('and', 'or'):
@@ -3488,6 +3605,12 @@ def _simplify(f):
         for p in parts:                   # x & !x -> False ; x | !x -> True
             if p[0] == 'not' and p[1] in parts:
                 return _Simple(('const', k == 'or'))
+        if len(parts) > 1:
+            folded = _fold_cells(parts, k == 'or')
+            if folded is None:
+                return _Simple(('const', k == 'or'))
+            if folded is not parts:
+                return simplify((k, folded))
         if k == 'and' and len(parts) > 1:
             folded = _fold_ranges(parts)
             if folded is None:
