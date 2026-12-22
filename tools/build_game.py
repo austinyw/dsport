@@ -26,7 +26,7 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
+from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -818,6 +818,7 @@ def compile_game(lay=paths.DS1):
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
+        actions.write_xplist(lay.ovr)
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
@@ -1003,11 +1004,9 @@ if __name__ == '__main__':
             import partialstage                           # a worktree: the task's scenario regions, unless --full
             regions = partialstage.plan(rest, 'ds1', START_REGION)
             reason = partialstage.reason(rest, regions)
-            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
-            if not ((regions is None or len(regions) > SERIAL_REGIONS)
-                    and buildslots.remote_stage_a('ds1', regions, reason=reason)):
-                extract(regions, reason)
-                buildslots.remote_local_ok('ds1 Stage A')
+            # a free remote slot (remote-build-slots), else here
+            buildslots.stage_a('ds1', regions, lambda: extract(regions, reason), reason,
+                               remote=regions is None or len(regions) > SERIAL_REGIONS)
         if 'a' in stage:
             stage_a()
         if 'r' in stage:

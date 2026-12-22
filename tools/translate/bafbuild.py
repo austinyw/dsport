@@ -313,6 +313,7 @@ class InitBuilder:
 
     @staticmethod
     def refine(e, env, cid, truth):
+        e = C.solve_linear(e, env, cid)
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -381,10 +382,11 @@ class InitBuilder:
         if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
+        seed = {**self.dialog_seed(key[1], stack, env), **regs}
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
-                                      host=(self.host, self.owner, self.rid),
-                                      seed={**self.dialog_seed(key[1], stack, env), **regs})
-        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+                                      host=(self.host, self.owner, self.rid), seed=seed)
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
+        # dialog knows only `seed`: a number static on this path is still a token there (GPL 124@0x0408 lbignum[0]).
         ch, a = self.chunk(key), addr
         seen_tok = set()
         while (k2 := ch.index(a)) is not None:
@@ -393,7 +395,7 @@ class InitBuilder:
                 if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
                     break
             elif n2 == 'PRINT_NUMBER':
-                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], seed, key[1])
                 if tok and tok not in seen_tok:
                     seen_tok.add(tok)
                     actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
@@ -408,10 +410,12 @@ class InitBuilder:
         chunks it returns into): e.g. GPL 195@0x03d8 sets gnum[120..122] to a destination, then opens a
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
-        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k)."""
+        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
+        (actions.award_counters)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
+            reads |= A.award_counters(self.ctx, c)
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -771,7 +775,8 @@ class InitBuilder:
         # lnum[5], lnum[6], lnum[7]) after 13 cuts; MAX_LOCAL_VARIANTS still bounds the split)
         kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
-            (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
+            (k, v) for k, v in env.items() if self.is_local(k) and type(v) is int
+            and (k[0] in kinds or k in A.award_counters(self.ctx, k[2]))))
         variants = sum(r[:3] == (key, addr, stack) for r in self.resume_ids)
         objs = self.object_locals(key, addr, env)
         with_objs = tuple(sorted({**dict(locs), **objs}.items(), key=repr))
