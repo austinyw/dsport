@@ -194,7 +194,7 @@ class Ctx:
 
     def chunk(self, num):
         if num not in self._chunks:
-            self._chunks[num] = gplir.Chunk(self.g, 'GPL ', num, self.ft)
+            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, 'GPL ', num, self.ft))
         return self._chunks[num]
 
     def has_region(self, r):
