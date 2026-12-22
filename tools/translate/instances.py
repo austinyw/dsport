@@ -841,6 +841,8 @@ def _expand_chunk(args):
                 here = local_counts(counts, script_area(stem, areas), script_area(stem, facts)[1])
             n, more = reach_culled_copies(n, here, culls, kind)
             sweeps |= more
+        if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
+            n = hold_order(n)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -854,6 +856,18 @@ def _expand_chunk(args):
 COUNT_READ = re.compile(r'GlobalGT\("(DSAL\d+)","MYAREA"|SetGlobalTimer\("(DSNC\d+_\d+_\d+)"')
 COUNT_HELD = re.compile(r'^// (?:RANGE mirror|alive-copy count): (\w+) \(MYAREA\)', re.M)
 COUNT_MARK = '// copy counts and near culls (instances.count_blocks)'
+
+
+CULL_BLOCK = re.compile(r'^IF\n((?:(?!THEN\n).*\n)*)THEN\n(?:(?!END\n).*\n)*?.*SetGlobalTimer\("(DSNC\w+)"', re.M)
+
+
+def hold_order(text):
+    """A handler that gives a near-cull order (actions.near_cull) does not start (its PA.. stage is 0) while an
+    order stands. In DS a handler and its pages end before the next one runs; here the pages of the first (DS2
+    GPL 245@0x0596: the prisoners escape, 10000 xp) are still queued when a second attacked guard runs the same
+    code, so the player got them twice. No game time passes in a dialog, so the order outlasts the pages."""
+    return CULL_BLOCK.sub(lambda m: m[0] if not re.search(r'^  Global\("PA\w+","GLOBAL",0\)$', m[1], re.M)
+                          else f'IF\n  !GlobalTimerNotExpired("{m[2]}","GLOBAL")\n' + m[0][3:], text)
 
 
 def cull_blocks(var, held):
