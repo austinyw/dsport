@@ -332,11 +332,9 @@ if __name__ == '__main__':
             import partialstage                           # a worktree: the task's scenario regions, unless --full
             regions = partialstage.plan(args, 'ds2', START_REGION)
             reason = partialstage.reason(args, regions)
-            # a free remote slot first (buildslots.remote_stage_a: remote-build-slots), else here
-            if not ((regions is None or len(regions) > SERIAL_REGIONS)
-                    and buildslots.remote_stage_a('ds2', regions, reason=reason)):
-                extract(regions, reason)
-                buildslots.remote_local_ok('ds2 Stage A')
+            # a free remote slot (remote-build-slots), else here
+            buildslots.stage_a('ds2', regions, lambda: extract(regions, reason), reason,
+                               remote=regions is None or len(regions) > SERIAL_REGIONS)
         elif args:
             sys.exit('region ids and --full are for Stage A only')
         if 'b' in stage:
