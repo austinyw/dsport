@@ -30,7 +30,7 @@ from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgport
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion
+import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, resources
@@ -451,9 +451,16 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            pals = None
+            if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
+                pals = spawnpal.Palettes(g, every)
+                homes = pals.homes()
+                ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+                for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
+                    ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
-                    ab.build(oid)
+                    ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)

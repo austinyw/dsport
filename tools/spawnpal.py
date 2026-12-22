@@ -1,0 +1,88 @@
+"""DS2: the palette of the objects scripts create (ds2-rg37-magenta-blob).
+
+DS draws every sprite with the live region palette. An object a region places gets that region's palette
+(actors.ActorBuilder.add_to_area); one that only a script creates (CLONE/TRANSFORM) got the world palette, PAL 1000
+in DS2, which leaves 64 slots magenta that the regions fill: the bowl 3530 in D2RG37 was a magenta ellipse.
+spawn_regions() reads which region's script creates each object off the written Stage A sources, so it needs no
+bookkeeping in the translator, its workers and caches; Palettes picks the region palette.
+"""
+import glob
+import os
+import re
+import struct
+
+import dsimg
+import region
+import sprites
+
+MAGENTA = (252, 0, 252)                                # an unfilled slot of a DS2 palette
+CREATE = re.compile(r'CreateCreature\w*\("D1C(\d{5})"')
+DLG_REGION = re.compile(r'\(region ([0-9A-F]+)\)')     # a .d file's first line (driver)
+SCRIPT = re.compile(r'D2RG([0-9A-F]{2})|(?:DS|W)(\d+)$')
+
+
+def spawn_regions(src, homes):
+    """{oid: {region id}}: the regions whose scripts and dialogs in Stage A folder `src` create the object.
+    homes: {oid: {region id}}, the regions that place an object: its own script (DS<oid>) or item dialog (W<oid>)
+    runs there. An area script or a dialog names its region, so an object's script counts only for the objects none
+    of those create (Yuan-ti 433 stand in 36 and 37, but the bowl 3530 they make belongs to 37's dialogs). An object
+    made by a created object's script takes that one's regions."""
+    out, hosted = {}, []                               # hosted: (host oid, oids its script creates)
+    for path in sorted(glob.glob(os.path.join(src, 'baf', '*.baf')) + glob.glob(os.path.join(src, 'dlg', '*.d'))):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            text = f.read()
+        made = {int(o) for o in CREATE.findall(text)}
+        if not made:
+            continue
+        m = SCRIPT.match(os.path.splitext(os.path.basename(path))[0])
+        if m and m[2]:
+            hosted.append((int(m[2]), made))
+            continue
+        rids = [m[1]] if m else DLG_REGION.findall(text.split('\n', 1)[0])
+        for oid in made:
+            out.setdefault(oid, set()).update(int(r, 16) for r in rids)
+    named = {oid for oid, rids in out.items() if rids}
+    grew = True
+    while grew:
+        grew = False
+        for host, made in hosted:
+            rids = homes.get(host) or out.get(host, set())
+            for oid in made - named:
+                have = out.setdefault(oid, set())
+                if not rids <= have:
+                    have |= rids
+                    grew = True
+    return {oid: rids for oid, rids in out.items() if rids}
+
+
+class Palettes:
+    """The region palettes of game `g`; regions: the region ids to read."""
+
+    def __init__(self, g, regions):
+        self.g = g
+        self.regions = {r: region.Region(g, r) for r in regions}
+
+    def homes(self):
+        """{oid: {region id}}: the regions whose object table places the object."""
+        out = {}
+        for r, reg in self.regions.items():
+            for *_xyzf, oid in reg.etab:
+                out.setdefault(abs(oid), set()).add(r)
+        return out
+
+    def pick(self, oid, rids):
+        """(palette, cycle ranges) for object `oid` created in regions `rids`: one sprite serves them all, so the
+        region whose palette draws the fewest of its pixels magenta, the lowest id among equals. (None, None),
+        the world palette, without a known region."""
+        rids = sorted(r for r in rids if r in self.regions)
+        if not rids:
+            return None, None
+        rid = min(rids, key=lambda r: self.magenta(oid, self.regions[r].pal))
+        return self.regions[rid].pal, sprites.ds2_cycles(rid)
+
+    def magenta(self, oid, pal):
+        """How many pixels of the object's first frame `pal` draws magenta."""
+        o = self.g.objex
+        bmp, = struct.unpack_from('<H', o.get('OJFF', oid), 12)
+        px = bytes(dsimg.decode_object(o.get('BMP ', bmp), 0).px)
+        return sum(px.count(i) for i, c in enumerate(pal) if i and tuple(c) == MAGENTA)
