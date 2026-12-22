@@ -252,6 +252,7 @@ class InitBuilder:
         self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
+        self.actor = 'pc' if host == 'region' else None   # who gname[6] is (core.actor_formula; ACTOR_KIND)
         if gname is not None:
             self.gname = dict(gname)
         self.chunks = {}
@@ -272,7 +273,7 @@ class InitBuilder:
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
         if key not in self.chunks:
-            self.chunks[key] = gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft)
+            self.chunks[key] = C.flag_sums(gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft))
         return self.chunks[key]
 
     @staticmethod
@@ -392,6 +393,16 @@ class InitBuilder:
         if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
+        # whose event this is, only when the dialog tests it (core.actor_formula); an attacker the path does not
+        # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
+        # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
+        attacker = regs.get('_reg6')
+        if attacker == C.ATTACKER:
+            del regs['_reg6']
+        who = ('pc' if attacker == 'Player1' else 'owner') if attacker else env.get('_actor')
+        if who in ('owner', 'pc') and C.reads_reg_from(
+                self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
+            regs['_actor'] = who
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
@@ -659,6 +670,8 @@ class InitBuilder:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
                 env0['_click_gname7'] = True
+        if self.handler and self.actor:
+            env0['_actor'] = self.actor
         here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
@@ -678,6 +691,8 @@ class InitBuilder:
             self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
+            if uid and env.get('_actor') == 'attacker':
+                env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
             self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
             self.resolve_prefixes()
             self.units.append((uid, self.paths))
@@ -801,6 +816,8 @@ class InitBuilder:
             locs += (('_gone', env['_gone']),)
         if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
+        if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
+            locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
@@ -1304,8 +1321,10 @@ class InitBuilder:
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
+                C.learn_attacker(e, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                C.learn_attacker(e, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])
@@ -1468,9 +1487,12 @@ class InitBuilder:
                     if who[0] == 'name' and isinstance(o, int) and isinstance(c, int) \
                             and who[1] in talk_cre and talk_cre[who[1]] == C.dlg_name(c, o):
                         addr = nxt; continue          # the script-created CRE's dialog field has it (talk_cre)
-                    self.note(key, ins, 'talk trigger for an object not placed in this region '
-                              '(created by TRANSFORM/CLONE?)', actions)
-                    addr = nxt; continue
+                    if key[0] == 'MAS ' and who[0] == 'name' and (self.ctx.region, who[1]) in self.ctx.copy_talk:
+                        addr = nxt; continue          # each copy's own script sets it (copy_talk_blocks)
+                    if C.GAME != 'ds1' or key[0] == 'MAS ':
+                        self.note(key, ins, COPY_TALK_TODO, actions)
+                        addr = nxt; continue
+                    # DS1: a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
             stale = None
             if n in INCDEC and ins.args and ins.args[0][0] == 'var':
                 vk = C.var_key(ins.args[0], cid)
@@ -2424,7 +2446,9 @@ def pickup_detectors(a, oid, made=False):
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
-OBJECT_TRIGGERS = 'UKAP'                       # USE, LOOK, ATTACK, PICKUP: the EXE's object match (gname[8] = target)
+# who gname[6] is in a handler of each kind (core.actor_formula)
+ACTOR_KIND = {'N': 'owner', 'L': 'owner', 'A': 'attacker', 'U': 'pc', 'K': 'pc', 'W': 'pc', 'P': 'pc'}
+OBJECT_TRIGGERS = 'UKAP'                      # USE, LOOK, ATTACK, PICKUP: the EXE's object match (gname[8] = target)
 INFO_USEPOINT = 0x400                          # ARE info-point flag (_TRAP_USEPOINT; gemrb.ini HasNoNPCFlag=1)
 CLICK_ARRIVE = ('WalkedToTrigger([ANYONE])', 'ObjectActionListEmpty(LastTrigger)', 'Range(LastTrigger,5)')
 
@@ -2943,6 +2967,35 @@ def walk_blocks(ctx, oid):
     return out
 
 
+COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created by TRANSFORM/CLONE?)'
+
+
+def copy_talks(ctx, regions, placed_in):
+    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object it does not place and
+    whose CRE has no dialog (talk_cre): another region places the object, or its handlers name several dialogs. The
+    last registration in a MAS wins, as in driver.translate_regions. DS1 only: DS2's sites are not checked yet."""
+    from translate import driver
+    if ctx.game != 'ds1':
+        return {}
+    cre = getattr(ctx, 'talk_cre', {})
+    return {(rid, oid): (ch, off) for rid in regions
+            for oid, ch, off in driver.talk_triggers(ctx.g, rid)
+            if oid not in placed_in(rid) and cre.get(oid) != C.dlg_name(ch, off)}
+
+
+def copy_talk_blocks(ctx, oid, talks):
+    """Blocks of creature oid's CRE script for its copy_talks (talks: [(region, dialog)]): every copy that is in
+    the registering region takes that region's dialog once, however it got there (CLONE, TRANSFORM, TELEPORT) and
+    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took."""
+    v, out = f'TT{oid}', ''
+    for rid, d in talks:
+        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which does not place it\n'
+                f'IF\n  AreaCheck("{ctx.areas[rid].name}")\n  !Global("{v}","LOCALS",{rid})\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
+                '    Continue()\nEND\n')
+    return out
+
+
 def allegiance_blocks(ctx, oid):
     """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
     every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
@@ -3206,6 +3259,7 @@ def translate_inits(ctx, regions, src_dir):
     # full build's final set, and takes back those a later dialog's CLONE made, so its regions read the same)
     late, pre = getattr(ctx, 'late_creatures', None), getattr(ctx, 'preloaded_creatures', frozenset())
     ctx.inits_creatures = {}
+    ctx.copy_talk = copy_talks(ctx, regions, lambda r: {act['oid'] for act in ctx.areas[r].actors if 'oid' in act})
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
@@ -3338,6 +3392,7 @@ def translate_inits(ctx, regions, src_dir):
                         gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
         h.dlg_gname = dict(h.gname)
         h.other_is_owner, h.usewith_item = True, oid            # gname[7] and gname[8] are the item
+        h.actor = 'pc'
         hu = h.build_handler(ch, off)
         head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
                 f'{len(h.todo)} TODO(s).')
@@ -3473,6 +3528,7 @@ def translate_inits(ctx, regions, src_dir):
                                     host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
                                     gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
                     h.dead = corpse is not None
+                    h.actor = 'owner' if corpse else None
                     hu = h.build_handler(ch, off)
                     head_text = (f'{kind} handler {i + 1} of object {oid} (DS2: runs when {why}): GPL {ch}@{off:#06x} '
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
@@ -3567,6 +3623,7 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
+            h.actor = ACTOR_KIND.get(letter)
             h.other_is_owner = letter in OBJECT_TRIGGERS              # gname[8] is the object too (build_units)
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
@@ -3637,6 +3694,16 @@ def translate_inits(ctx, regions, src_dir):
                                                       'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    talks = collections.defaultdict(list)
+    for (rid, oid), (ch, off) in sorted(ctx.copy_talk.items()):
+        d = C.dlg_name(ch, off)               # built by driver.translate_regions
+        if (oid in actors or oid in ctx.creatures) and d in ctx.dialogs:
+            talks[oid].append((rid, d))
+        else:
+            todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
+                f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
+    for oid, t in talks.items():     # after its side, before its handlers
+        blocks.setdefault(('actor', oid), []).append((-2.9, copy_talk_blocks(ctx, oid, t)))
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
         blocks.setdefault(('actor', oid), []).append((-7, E.copy_blocks(ctx, oid, list(area_text))))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
