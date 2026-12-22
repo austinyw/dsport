@@ -739,6 +739,9 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'field':                              # a USEWITH item's field 7: its record's charges
+        c = usewith_field7(e, env, chunk)
+        return UNKNOWN if c is None else c
     if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
         v = static(e[1], env, chunk)
         return UNKNOWN if v is UNKNOWN else int(not v)
@@ -1633,6 +1636,7 @@ def scan_var_values(gpldata, field_types):
     import gplir
     seen, bad, steps, derived = {}, set(), {}, {}
     batches = {}
+    FIELD7_WRITERS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1642,6 +1646,9 @@ def scan_var_values(gpldata, field_types):
             cid = num if tag == 'GPL ' else 1000 + num
             for i, ins in enumerate(ins_list):
                 t = ins.args[0] if ins.args else None
+                if isinstance(t, tuple) and t[:1] == ('field',) and fpath(t) == F_DS2_FIELD7 \
+                        and (ins.name in ('SET', 'SETRECORD') or ins.name.endswith(('=', '_INC', '_DEC'))):
+                    FIELD7_WRITERS.add(cid)
                 if not (isinstance(t, tuple) and t[:1] == ('var',)
                         and t[1] in _SCAN_KINDS):
                     continue
@@ -1869,6 +1876,41 @@ def field7_var(ref, env):
         return None
     oid = _field_oid(ref[1], env)
     return (field7_name(oid), ('f7', oid)) if oid is not None else None
+
+
+FIELD7_WRITERS = set()                    # chunks with a write to some object's field 7 (scan_var_values)
+
+
+def usewith_field7(ref, env, chunk):
+    """DS2 `obj.7` of the item a USEWITH handler was used with -> the charges of its item record, or None. The potion
+    ingredients 4413-4419 carry their number 1-7 there (GPL 98@0x00a2 `obj_special(0x27).7 == (gnum[19] + 1)`, and
+    0x14af puts it on the scale). Only in a chunk that writes no field 7, and only charges > 0: any other object's
+    field 7 is its scratch global `F7_<oid>` (field7_var), which starts at 0."""
+    oid = env.get('_usewith_item')
+    if GAME != 'ds2' or oid is None or chunk in FIELD7_WRITERS or fpath(ref) != F_DS2_FIELD7 \
+            or _field_oid(ref[1], env) != oid:
+        return None
+    return ITEM_CHARGES.get(oid) or None
+
+
+def solve_linear(e, env, chunk):
+    """`c op (v + k)`, `(v - k) op c`, ... with c, k known here and v a script variable -> `v op c'`; any other
+    expression unchanged. GPL 98@0x00a2: `1 == (gnum[19] + 1)` -> `gnum[19] == 0`."""
+    u = unwrap(e)
+    if u[0] != 'bin' or len(u[1]) != 3 or u[1][1] not in _FLIP:
+        return e
+    l, op, r = u[1]
+    known = lambda x: isinstance(x, int) and not isinstance(x, bool)
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        a, c = unwrap(a), static(b, env, chunk)
+        if not known(c) or a[0] != 'bin' or len(a[1]) != 3 or a[1][1] not in ('+', '-'):
+            continue
+        x, s, y = a[1]
+        for v, k, d in ((x, y, 1 if s == '+' else -1),) + (((y, x, 1),) if s == '+' else ()):
+            v, k = unwrap(v), static(k, env, chunk)
+            if v[0] == 'var' and v[1] in _SCAN_KINDS and known(k):
+                return ('bin', (v, o, ('num', c - d * k)))
+    return e
 
 
 def field86_var(ref, env):
@@ -2805,6 +2847,7 @@ def formula(e, env, chunk):
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
+    e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':
         return simplify(('not', formula(e[1], env, chunk)))
