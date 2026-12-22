@@ -1109,6 +1109,9 @@ STATE_STUNNED = 0x8    # GemRB state bit (ie_stats.h STATE_STUNNED)
 # shows again (driver.Ctx sets it from scan_returning). GemRB finds a hidden actor by name, so InMyArea stays
 # true; IsActive (Actor::Schedule with checkhide) is false while it is hidden.
 STORED_NAMES = set()
+# objects placed more than once in one area (driver.Ctx; a partial build adds main's, crossregion): "is another
+# DS<oid> here" needs the living-copy count (alive_var), a name reaches one copy only
+MULTI_COPY = set()
 
 
 def here_formula(a):
@@ -1244,6 +1247,63 @@ _RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d,
               '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
 
 
+def others_formula(ins, a, b, env):
+    """RANGE(gname[7], name(-X)) as a presence test ("is a (nother) X still here", DS2 GPL 245@0x06c2: the
+    yuan-ti are beaten when no 433, 434, 467, 432 and 6 is left) in the handler of creature gname[7], or in a
+    dialog it started. `a`, `b`: the sides as object text. gname[7] itself is in the area, so only X is tested.
+    X placed more than once, or gname[7]'s own kind (El's death asks for another El): its living-copy count (alive_var; instances.count_blocks keeps it), since a name
+    finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
+    script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
+    runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
+    one runs no more. None: not such a test."""
+    sides = [unwrap(x) for x in ins.args[:2]]
+    if tuple(sides[0][:3]) != ('var', 'gname', 7):
+        sides, (a, b) = sides[::-1], (b, a)
+    if tuple(sides[0][:3]) != ('var', 'gname', 7) or sides[1][0] != 'name' or '_click_owner' in env \
+            or env.get('_usewith_item') is not None:
+        return None
+    script = '_owner' in env or '_geom' in env
+    if script and not (env.get('_owner') or (None, False))[1]:
+        return None                                        # an area host: gname[7] is no creature
+    if a != 'Myself' and not _COPY_REF.fullmatch(a or '') and (script or a is not None):
+        return None                                        # (a dialog an object started: gname[7] is None there)
+    oid = abs(sides[1][1])
+    if (oid in MULTI_COPY or a == b) and oid in MINDS:                 # a creature (MINDS: monsters.json), not scenery
+        return ('lit', f'GlobalGT("{alive_var(oid)}","MYAREA",{int(script and a == b and not env.get('_resumed'))})')
+    # scripts: range_formula's own InMyArea and scenery cases do (gname[7] is Myself there)
+    return None if script or oid not in MINDS else here_formula(f'"{obj_script_name(oid)}"')
+
+
+def _others_test(e):
+    """RANGE(gname[7], name(-X)) op n as a presence test (others_formula)."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _RANGE_OPS:
+        return False
+    r, n = unwrap(e[1][0]), unwrap(e[1][2])
+    return (r[0] == 'call' and r[1].name == 'RANGE' and n[0] == 'num' and n[1] >= RANGE_ABSENT
+            and tuple(unwrap(r[1].args[0])[:3]) == ('var', 'gname', 7) and unwrap(r[1].args[1])[0] == 'name')
+
+
+def others_chain(e, ch, k, tgt, env):
+    """`IF others gone { IF others gone { .. } }` (ch.ins[k] the first IF, `e` its condition, `tgt` its jump) with
+    nothing between and every jump to the same place: one condition (DS2 GPL 245@0x06c2-0x070f, five deep). As
+    five forks they used up a block's branches, and the rest was cut into a resume unit, which a dying creature
+    (one script pass) never runs. -> (condition, address of the innermost body)."""
+    def past(addr):
+        j = ch.index(addr)
+        while j is not None and j < len(ch.ins) and ch.ins[j].name == 'ENDIF':
+            j += 1
+        return j
+    es, end = [e], past(tgt)
+    while _others_test(es[-1]) and k + 2 < len(ch.ins) and ch.ins[k + 1].name == 'ACCUM' and ch.ins[k + 2].name == 'IF' \
+            and _others_test(ch.ins[k + 1].args[0]) and past(gplir.addr_of(ch.ins[k + 2].args[0])) == end:
+        es.append(ch.ins[k + 1].args[0]); k += 2
+    if len(es) == 1:
+        return e, ch.ins[k].addr + ch.ins[k].size
+    set_register(env, REG_OTHER, None)
+    return ('bin', [y for i, x in enumerate(es) for y in ((x,) if i == 0 else ('&&', x))]), ch.ins[k].addr + ch.ins[k].size
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -1258,6 +1318,10 @@ def range_formula(ins, op, n, env, chunk):
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
+    if n >= RANGE_ABSENT and op in _RANGE_OPS:
+        pres = others_formula(ins, a, b, env)
+        if pres is not None:
+            return pres if op in ('<', '<=', '!=') else ('not', pres)
     click_oid = env.get('_click_owner')
     g7 = env.get('_click_gname7')
     if (click_oid is not None or g7) and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
@@ -2774,6 +2838,30 @@ def call_var_set(tgt, val, env, chunk):
         return
     if all(_stable_arg(a) for a in u[1].args):
         env[f'_callv{key}'] = u
+
+
+_ONLY_TESTED = {}
+
+
+def call_var_only_tested(tgt, env, chunk, ins):
+    """The local variable `tgt`, just set from a CALL_VARS call (call_var_set), is read nowhere in its chunk's
+    instructions `ins` but in conditions: each test is translated on the call itself (call_var_formula) or notes
+    its own gap, so the SET leaves nothing untranslated (DS2 GPL 245@0x0596 lnum[2..4] = RANGE(..))."""
+    if tgt[0] != 'var' or tgt[1] not in ('lnum', 'lbignum', 'lflag') or f'_callv{var_key(tgt, chunk)}' not in env:
+        return False
+    var = tuple(tgt[:3])
+
+    def reads(x):
+        if hasattr(x, 'args'):
+            return any(reads(a) for a in x.args)
+        if isinstance(x, dict):
+            return any(reads(y) for y in x.values())
+        return isinstance(x, (list, tuple)) and (tuple(x[:3]) == var or any(reads(y) for y in x))
+    key = (chunk, len(ins), var)                           # one chunk list per game data
+    if key not in _ONLY_TESTED:
+        _ONLY_TESTED[key] = not any(reads(i.args[1:] if i.name == 'SET' else (i.args, i.extra))
+                                    for i in ins if i.name != 'ACCUM')
+    return _ONLY_TESTED[key]
 
 
 def call_var_formula(e, env, chunk):

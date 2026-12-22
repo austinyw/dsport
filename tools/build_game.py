@@ -410,6 +410,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+        driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
     if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
         ctx.partial_stage = partial
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here

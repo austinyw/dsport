@@ -844,6 +844,31 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
     return acts, why
 
 
+def near_cull(e, body, env, chunk, ctx):
+    """`while RANGE(O, name(-X)) < n { TELEPORT(gname[8], 255, ..) }` (condition `e`, instructions `body` after the
+    WHILE; DS2 GPL 245@0x0530-0x0587): RANGE makes the nearest X "other", so the loop puts every X within n cells
+    of O away. A script or dialog can't test each copy, so it gives an order (a timer, instances.NEAR_CULL) and
+    each copy of X that had O in range at its last script pass leaves by itself (instances.cull_blocks; the
+    range is noted beforehand because the caller may remove O too, 0x0639). -> actions, None: another loop."""
+    e = C.unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('<', '<=') or len(body) < 2 or body[1].name != 'WEND':
+        return None
+    r, n, t = C.unwrap(e[1][0]), C.static(e[1][2], env, chunk), body[0]
+    if r[0] != 'call' or r[1].name != 'RANGE' or not isinstance(n, int) or n >= C.RANGE_ABSENT or t.name != 'TELEPORT' \
+            or tuple(C.unwrap(t.args[0])[:3]) != ('var', 'gname', C.REG_OTHER) or C.static(t.args[1], env, chunk) != 255:
+        return None
+    x = C.unwrap(r[1].args[1])
+    near = re.fullmatch(r'"DS(\d+)"', C.obj_ref(r[1].args[0], env, chunk) or '')
+    if x[0] != 'name' or not near or abs(x[1]) in ctx.returning or abs(x[1]) == int(near[1]) \
+            or abs(x[1]) not in C.MINDS:
+        return None
+    C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    return [f'SetGlobalTimer("DSNC{abs(x[1])}_{3 * (n - (e[1][1] == "<"))}_{near[1]}","GLOBAL",{NEAR_CULL_SECS})']
+
+
+NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
+
+
 # A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
 # its actions, and forking the response on the objects' presence (the script form, core.cases_formula) doubled
 # every GPL 125 path of G1200001. Instead each culled copy that stands here runs the count's effect itself:

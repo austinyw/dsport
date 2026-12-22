@@ -645,7 +645,7 @@ def _expand_text(text, counts, kind, stem):
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
     paths, counts, kind, areas, facts = args
-    added = 0
+    added, reads = 0, set()
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
@@ -657,13 +657,64 @@ def _expand_chunk(args):
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
+        reads.update(COUNT_READ.findall(n))
+    return added, reads
+
+
+# what makes a creature's script keep a living-copy count (core.others_formula, alive_var) or a near-cull range
+# (actions.near_cull: DSNC<object>_<range in search-map units>_<the object it is measured to>), in scripts and dialogs
+COUNT_READ = re.compile(r'GlobalGT\("(DSAL\d+)","MYAREA"|SetGlobalTimer\("(DSNC\d+_\d+_\d+)"')
+COUNT_HELD = re.compile(r'^// (?:RANGE mirror|alive-copy count): (\w+) \(MYAREA\)', re.M)
+COUNT_MARK = '// copy counts and near culls (instances.count_blocks)'
+
+
+def cull_blocks(var, held):
+    """BAF of near cull `var` (actions.near_cull) in the culled object's script: a copy notes in its LOCALS
+    whether the other object is in range; while the order (the timer) stands, a copy that had it in range leaves
+    the area counts `held` it is in (DestroySelf runs no Die() pass) and destroys itself. The leaving blocks come
+    first: the order's code may have removed the other object already. SetGlobal is instant (instant.ids)."""
+    _x, r, other = re.fullmatch(r'DSNC(\d+)_(\d+)_(\d+)', var).groups()
+    order = f'IF\n  GlobalTimerNotExpired("{var}","GLOBAL")\n  Global("{var}","LOCALS",1)\n  !Die()\n'
+    here = f'  Range("DS{other}",{r})\n  !StateCheck("DS{other}",2048)\n'
+    away = f'  OR(2)\n    !Range("DS{other}",{r})\n    StateCheck("DS{other}",2048)\n'
+    return (f'// near cull {var}: copies with object {other} within {r} leave\n' + ''.join(
+        f'{order}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",0)\n'
+        f'    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n' for v in held)
+        + f'{order}THEN\n  RESPONSE #100\n    DestroySelf()\nEND\n\n' + ''.join(
+        f'IF\n  !Die()\n{when}  Global("{var}","LOCALS",{1 - v})\nTHEN\n  RESPONSE #100\n'
+        f'    SetGlobal("{var}","LOCALS",{v})\n    Continue()\nEND\n\n' for when, v in ((here, 1), (away, 0))))
+
+
+def count_blocks(src, reads):
+    """Put the blocks behind `reads` (COUNT_READ matches in the scripts and dialogs) at the top of each counted
+    or culled object's script -> lines added. On the finished sources, not in the translator: dialogs are built
+    in other processes or come from the cache, and their text says what they read."""
+    from translate.bafbuild import alive_blocks
+    want = collections.defaultdict(set)
+    for v in {a or c for a, c in reads}:
+        want[int(re.match(r'DS(?:AL|NC)(\d+)', v)[1])].add(v)
+    added = 0
+    for oid, vs in sorted(want.items()):
+        p = os.path.join(src, 'baf', f'DS{oid}.baf')
+        t = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+        if COUNT_MARK in t:
+            continue                        # done already (a rerun on the same sources)
+        held = COUNT_HELD.findall(t)
+        alive = f'DSAL{oid}'
+        new = alive in vs and alive not in held
+        out = COUNT_MARK + '\n' + ''.join(cull_blocks(v, held + [alive] * new) for v in sorted(vs) if v != alive)
+        if new:
+            out += alive_blocks(None, oid)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(out + '\n' + t)
+        added += out.count('\n') + 1
     return added
 
 
 def expand_sources(src, counts, pool=None, areas=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped).
     `areas`: the built area objects (their script name and placements); without them <src>/areas/*.yaml."""
-    added = 0
+    added, reads = 0, set()
     if areas is not None:
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
@@ -672,12 +723,14 @@ def expand_sources(src, counts, pool=None, areas=None):
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
         paths = sorted(glob.glob(os.path.join(src, pat)))
         if pool is None or len(paths) < 16:
-            added += _expand_chunk((paths, counts, kind, areas, facts))
+            done = [_expand_chunk((paths, counts, kind, areas, facts))]
         else:
             step = max(1, (len(paths) + 31) // 32)
             chunks = [(paths[i:i + step], counts, kind, areas, facts) for i in range(0, len(paths), step)]
-            added += sum(pool.map(_expand_chunk, chunks))
-    return added + forward_copy_deaths(src, areas)
+            done = pool.map(_expand_chunk, chunks)
+        for n, r in done:
+            added += n; reads |= r
+    return added + count_blocks(src, reads) + forward_copy_deaths(src, areas)
 
 
 RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')
