@@ -328,7 +328,7 @@ class DialogBuilder:
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
-        if self.runs > MAX_RUNS:
+        if self.runs > MAX_RUNS and self.runs > MAX_RUNS * (2 if self.widen_limit == 0 and self.both_sides() else 1):
             raise TooBig(self.name)
         steps = 0
         passes = set()                                     # WHILE addresses passed with a constant-true test
@@ -1179,8 +1179,12 @@ class DialogBuilder:
         self.note(chunk, ins, 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
+    def both_sides(self):
+        """Double limits: the dialog has both sides of a party or speaker cell test (no third creature's)."""
+        return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
+
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES * (2 if C.CELL_TESTS == {'near'} else 1):   # both sides of a party or speaker test
+        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)

@@ -826,27 +826,27 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
+def _fewer_cells(cells, met):
+    """The next poorer DialogBuilder.cells after `cells`, leaving out a kind of cell test in `met` (core.CELL_TESTS)."""
+    if cells is True and 'far' in met:
+        return 'near'
+    return 'party' if cells in (True, 'near') and 'speaker' in met else False
+
+
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    tries = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
-             (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
-             (0, True, True, True), (0, True, False, True))
-    for all_cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did not affect
-        # collapsing splits sentences over windows, so before it: the cells of the party and the speaker only
-        # ('near'), if the tests of a third creature's cell were what made it too big (GPL 8's patrol in G146000C)
-        queue = [(*t, True, all_cells) for t in tries]
-        if all_cells:
-            fine = [t for t in queue if not t[1]]
-            queue.insert(len(fine), (*fine[0][:-1], 'near'))   # one try: six cost G0460001 (DS2) a minute
+    fine = ((WIDEN, False, True, True), (1, False, True, True), (0, False, True, True),
+            (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False))
+    collapsed = ((0, True, True, True), (0, True, False, True))
+    top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
+    met = set()                  # the kinds of cell tests met so far
+    while True:
+        low = top                # the poorest cell tests queued
+        probe = None             # the queue to go on with if this first try with fewer cell tests fits
+        queue = [(*t, True, top) for t in fine + collapsed]
         try:
             while queue:
                 widen, collapse, forks, rand_cmp, pics, cells = queue.pop(0)
-                if cells == 'near' and 'far' not in C.CELL_TESTS:
-                    continue     # (CELL_TESTS: of the try before; a near one adds none, so keep it)
-                if moot == (collapse, forks, rand_cmp, pics, cells):
-                    continue     # a lower widen limit would rebuild it identically and fail again
-                if cells != 'near':
-                    C.CELL_TESTS.clear()
+                C.CELL_TESTS.clear()
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions = forks, cells, pics
@@ -855,7 +855,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     started = time.perf_counter()
                     outcome = 'ok'
                 try:
-                    return b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if probe is None:
+                        return built
+                    queue, probe = probe, None
                 except CellsTooBig:
                     outcome = 'CellsTooBig'
                     raise
@@ -869,19 +872,30 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         outcome += f' ({tb.tb_frame.f_code.co_name}, {len(b.states)} states, at {at})'
                     if isinstance(ex, TooDeep):
                         raise
+                    met |= C.CELL_TESTS
+                    if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
+                        queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, pics, cells)]
+                    # Collapsing splits sentences over windows and loses actions, so before it: fewer cell tests
+                    # (S163EA68 lost the tapestry's TELEPORT to the tests of a third creature's cell in GPL 163).
+                    # The least path-sensitive try goes first: if that one is too big, so are the others (six
+                    # tries each doubled the DS2 build)
+                    if pics and not collapse and low and (probe is not None or not queue or queue[0][1]):
+                        low, probe = _fewer_cells(low, met), None
+                        if low:
+                            probe = [(*t, True, low) for t in fine] + queue
+                            queue.insert(0, (*fine[-1], True, low))
                     if not queue:
                         if not (pics and b.pics):
                             raise
-                        queue = [(*t, False, all_cells) for t in tries]
-                    moot = (collapse, forks, rand_cmp, pics, cells) if b.widen_moot else None
+                        queue = [(*t, False, top) for t in fine + collapsed]
                 finally:
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
                               f'{outcome} {time.perf_counter() - started:.2f}s', flush=True)
             return None
         except CellsTooBig:
-            continue
-    return None
+            met |= C.CELL_TESTS
+            top = _fewer_cells(cells, met)
 
 
 def _worker_build_dialog(args, base=None):

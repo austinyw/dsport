@@ -1537,8 +1537,8 @@ def in_boxes(obj, dnf, geom):
 DIALOG_DOOR = None                   # in a dialog build: oid -> its ARE door (doors.DoorRef) or None (bitsnoop_formula)
 DIALOG_ENTRY = None                  # in a talk-handler dialog build: (chunk, handler address), for USE_HOSTS
 DIALOG_CELLS = None                  # None outside dialogs; in one: True, or 'near' (the party's and the speaker's
-                                     # cells only) or False when the builder fell back (driver._build_tries)
-CELL_TESTS = set()                   # the kinds of cell tests this dialog build met: 'near', 'far' (_cell_test)
+                                     # cells only), 'party' or False when the builder fell back (driver._build_tries)
+CELL_TESTS = set()                   # whose cells this dialog build tests: 'party', 'speaker', 'far' (_cell_test)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
 # group 1: whose cell (None = the party); 2-5: one comparison (cell_var); 6: a box xmin, xmax, ymin, ymax (_box_cmp)
 CELL_VAR = re.compile(r'\bDSC(M|\d+)?(?:([XY])_(LT|GT|EQ)_(N?)(\d+)|B((?:_(?:N?\d+|O)){4}))\b')
@@ -1566,9 +1566,9 @@ def cell_owner(ref):
     if ref in PARTY_CELL or ref == 'LastTrigger':          # LastTrigger: who walked into a move trigger
         return ''
     if ref == 'Myself':                       # in a dialog a script starts, Myself is the narrator helper
-        return 'M' if DIALOG_ENTRY else None
+        return 'M' if DIALOG_ENTRY and DIALOG_CELLS != 'party' else None
     m = re.fullmatch(r'"DS(\d+)"', ref or '')
-    return m.group(1) if m and DIALOG_CELLS != 'near' else None
+    return m.group(1) if m and DIALOG_CELLS is True else None
 
 
 _NEGATED = {'<': '>=', '<=': '>', '>': '<=', '>=': '<', '==': '!=', '!=': '=='}
@@ -1605,7 +1605,7 @@ def _box_cmp(items, env, chunk):
 def _cell_test(name, neg):
     """The test of dialog cell global `name` (negated: neg) -> its literal."""
     who = CELL_VAR.fullmatch(name).group(1)
-    CELL_TESTS.add('near' if who in (None, 'M') else 'far')
+    CELL_TESTS.add({None: 'party', 'M': 'speaker'}.get(who, 'far'))
     lit = ('lit', f'Global("{name}","{"LOCALS" if who == "M" else "GLOBAL"}",1)')
     return ('not', lit) if neg else lit
 
