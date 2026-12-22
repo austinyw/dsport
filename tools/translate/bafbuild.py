@@ -218,7 +218,11 @@ def _owner_read(x):
     owner only for those, the tests it folds (GPL 114@0x004a, 122@0x025a): for a creature field of the
     non-creature owner (still a TODO) or a plain object use (REQUEST(16, gname[7], ..) in GPL 137@0x1eaa) it
     only made identical copies per owner (19 dialogs; S137A2F8 -> S137A2F9 broke usewith_infopoint).
-    MENU replies' texts and conditions count too."""
+    MENU replies' texts and conditions count too, and a clear of its own trigger, CREATE_*_TRIGGER(0, 0, gname[6])
+    (GPL 89@0x11b9: the mind flayers' dinner started over after the dialog that poisons them)."""
+    if hasattr(x, 'args') and x.name in A.ENTITY and x.name != 'CREATE_USEWITH_TRIGGER' \
+            and x.args[1] == ('num', 0) and A._unwrap(x.args[2])[:3] == ('var', 'gname', 6):
+        return True
     if hasattr(x, 'args'):
         return any(_owner_read(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
             _owner_read(t) or _owner_read(c) for t, _f, c in x.extra['entries']))
