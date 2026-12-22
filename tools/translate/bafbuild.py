@@ -866,8 +866,6 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-            # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
-            locs += (('_gone', env['_gone']),)
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
