@@ -926,6 +926,19 @@ def _flag_vars(e, env, chunk, out):
     return out
 
 
+class _HashList(list):
+    """The operand list of a formula kept in env: DialogBuilder's memo keys hash env's values."""
+    def __hash__(self):
+        return hash(tuple(self))
+
+
+def hashable(f):
+    """A formula with every list in it hashable (nothing changes a formula in place)."""
+    if isinstance(f, list):
+        return _HashList(hashable(x) for x in f)
+    return tuple(hashable(x) for x in f) if isinstance(f, tuple) else f
+
+
 def flag_formula(e, env, chunk, truth=bool):
     """`truth(value of e)` for an expression whose only runtime parts are flag_load variables -> formula (an OR over
     their values), or None: no such variable in it, more than 4, or another runtime part."""
@@ -983,11 +996,11 @@ def flag_load(cond, sets, env, chunk):
                               [f'GlobalShR("{t}","GLOBAL",{k.bit_length() - 1})'] if k > 1 else [])
         if off == 0 or old == 0:
             acts += load(n)
-            env[gk] = ('flag', f, (key,))
+            env[gk] = ('flag', hashable(f), (key,))
             continue
         acts += load(SCRATCH_TMP) + [f'GlobalBOrGlobal("{n}","GLOBAL","{SCRATCH_TMP}","GLOBAL")']
         was, keys = (old[1], old[2]) if is_flag(old) else (('not', ('lit', f'Global("{n}","GLOBAL",0)')), ())
-        env[gk] = ('flag', simplify(('or', [f, was])), tuple(sorted({key, *keys})))
+        env[gk] = ('flag', hashable(simplify(('or', [f, was]))), tuple(sorted({key, *keys})))
     return acts
 
 
@@ -1003,7 +1016,7 @@ def flag_copy_actions(tgt, val, env, chunk):
     if n is None or n == m:
         return None
     f, keys = env[var_key(src, chunk)][1:]
-    env[var_key(tgt, chunk)] = ('flag', simplify(('not', f)) if neg else f, keys)
+    env[var_key(tgt, chunk)] = ('flag', hashable(simplify(('not', f)) if neg else f), keys)
     return ([f'SetGlobal("{n}","GLOBAL",1)', f'GlobalSubGlobal("{n}","GLOBAL","{m}","GLOBAL")'] if neg else
             [f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{m}")'])
 
