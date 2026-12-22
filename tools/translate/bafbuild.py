@@ -3376,8 +3376,8 @@ def translate_inits(ctx, regions, src_dir):
                 # Player1 dead the Attack ends at once, the list is empty again and this block refires every
                 # pass, so the creature's DSCOMBAT (default slot) never ran and it stood idle next to living
                 # PCs (ds1-arena-combat-stalls). With Player1 knocked out (STATE_HELPLESS = 32, DSDeathBand.py;
-                # 2048 | 32 = 2080) Map::UpdateScripts skips DSDEATH1 (Map.cpp:757), so Attack(Player1) also
-                # locks foes onto an unconscious PC for up to 60 s of bleed-out (ds1-arena-foe-ignores-attacker).
+                # 2048 | 32 = 2080) Attack(Player1) also locks foes onto the unconscious PC until it is dead, while
+                # standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
