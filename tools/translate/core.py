@@ -739,6 +739,10 @@ def static(e, env, chunk):
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
+        v = static(unwrap(e[1].args[0]), env, chunk)  # NUMTONAME(v) of a known id (GPL 45@0x0c3c switches on it)
+        v = v if name_value(v) is None else name_value(v)
+        return ('name', v) if type(v) is int and v > 0 else UNKNOWN
     if t == 'toggle':                             # TOGGLE_ACCUM of the accumulator (actions.translate)
         v = static(e[1], env, chunk)
         return UNKNOWN if v is UNKNOWN else int(not v)
