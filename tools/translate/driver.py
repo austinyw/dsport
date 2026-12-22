@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, stores
+from translate import dialogcache, dlgportraits, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -208,6 +208,17 @@ class Ctx:
         x0, y0, x1, y1 = a.crop
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
+
+    def place(self, r, tx, ty, here):
+        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
+        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
+        another region gets the region area, where the region's init runs."""
+        name, px, py = self.point(r, tx, ty)
+        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
+        if (r, i) not in submaps.OPEN_ROOMS:
+            return name, px, py
+        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
+        return f'D2{r:02X}{i:02d}', px - dx, py - dy
 
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
@@ -612,7 +623,7 @@ _BASE_READS = frozenset({
     'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
-    'chunk', 'has_region', 'region_area', 'point', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
+    'chunk', 'has_region', 'region_area', 'point', 'place', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
     'song_for_track',
 })
 
@@ -656,6 +667,9 @@ class _RecordCtx:
 
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
+
+    def place(self, r, tx, ty, here):
+        return self._lookup('place', r, tx, ty, here)
 
     def door(self, oid):
         return self._lookup('door', oid)
