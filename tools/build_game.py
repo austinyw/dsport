@@ -355,8 +355,10 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced)."""
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     found = {}
     for rid in areas:
         for oid, ch, off in driver.talk_triggers(ctx.g, rid):

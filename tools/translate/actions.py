@@ -1771,7 +1771,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
     """DS1 obj.74 = a (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 74.
     Field 74 is the combat record's allegiance (+0x1D), the byte SET_ALLEGIANCE writes (allegiance-hostility.md):
     GPL 177@0x046f makes the eight lava-lake copies of 214 hostile with `SETRECORD (obj 214).74 = 2`."""
-    if ref[0] != 'field' or C.fpath(ref) != C.F_ALLEGIANCE:
+    # `.72.74`: field 74 of the object whose id `.72` holds, the same object (as mind_actions' `.72.75`)
+    if ref[0] != 'field' or C.fpath(ref) not in (C.F_ALLEGIANCE, C.F_ID + C.F_ALLEGIANCE):
         return None
     a = C.static(value, env, chunk)
     who = _field_object(ref[1], env)
@@ -1779,7 +1780,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
         return [], 'allegiance (field 74) of a computed object/value'
     if not who:
         return [], None
-    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else None
+    fo = C.field_obj(ref[1], env)
+    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else fo[1] if fo and fo[0] == 'id' else None
     return set_allegiance(who, oid, allegiance_ea(a), ctx), None
 
 

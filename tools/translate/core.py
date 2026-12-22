@@ -2363,6 +2363,8 @@ def field_obj(base, env):
     if k == 7 and env.get('_usewith_item') is not None:    # USEWITH: gname[7] is the item used (bafbuild)
         return ('id', env['_usewith_item'], False)
     own = env.get('_owner')
+    if k == 6 and env.get('_reg6'):
+        return ('ref', env['_reg6'])                      # an attack handler's attacker (learn_attacker)
     if k in (6, 7) and own:
         return ('id',) + own
     if k == 7 and env.get('_click_gname7') and env.get('_click_owner') is not None:
@@ -2483,6 +2485,75 @@ def status_formula(obj, op, c, talking=False):
     return f if yes else ('not', f)
 
 
+ATTACKED_BY_PC = 'AttackedBy([PC],0)'
+ATTACKER = 'LastAttackerOf(Myself)'      # GemRB records no attack by a PC there: right only for the other attackers
+
+
+def actor_test(e):
+    """The operator ('==' / '!=') when `e` compares the actor with the active party member: `gname[6]` against
+    `gname[5]`, as the registers or their ids; else None."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('==', '!='):
+        return None
+    return e[1][1] if {_register_id(e[1][0]), _register_id(e[1][2])} == {5, 6} else None
+
+
+def _register_id(x):
+    """k when `x` is gname[k] or the id of the object in it, else None."""
+    x = unwrap(x)
+    if x[0] == 'field' and x[1][0] == 'special' and fpath(x) == F_ID:
+        return x[1][1] - 0x20
+    return x[2] if x[0] == 'var' and x[1] == 'gname' else None
+
+
+def reads_actor_test(x):
+    """Does instruction or expression `x` hold an actor_test (MENU replies' texts and conditions count)? So does
+    a case of COMPARE(gname[6]'s id) against the active member's (DS2 GPL 142@0x013a), the other way round too."""
+    if hasattr(x, 'args'):
+        if x.name == 'IFCOMPARE' and _register_id(x.args[0]) in (5, 6):
+            return True
+        return any(reads_actor_test(a) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            reads_actor_test(t) or reads_actor_test(c) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if len(x) == 2 and x[0] == 'bin' and actor_test(x):
+        return True
+    return any(reads_actor_test(y) for y in x)
+
+
+def actor_formula(op, env, text):
+    """Is the actor the active party member? DSUN.EXE sets gname[6] per event (yuan-ti dsun-exe-reference,
+    "Trigger lists" and CREATE_INLOS_TRIGGER; env['_actor'], task gap-cond-object-identity):
+    'owner'    sight and no-orders scripts: the creature that runs them, never the active member;
+    'pc'       talk, look, use, pick up, move: the party member who did it;
+    'attacker' attack triggers: who attacked. AttackedBy holds only in the tick the handler starts, so a resumed
+               unit ('attacked') knows it only when the path tested it before (learn_attacker, `_reg6`)."""
+    who, ref = env.get('_actor'), env.get('_reg6')
+    if who in ('owner', 'pc'):
+        f = ('const', who == 'pc')
+    elif who and ref:
+        f = ('const', ref == 'Player1')
+    elif who == 'attacker':
+        f = ('lit', ATTACKED_BY_PC)
+    else:
+        raise Untranslatable(f'object identity {text}')
+    return simplify(('not', f) if op == '!=' else f)
+
+
+def learn_attacker(e, env, truth):
+    """On the branch of an attack handler where condition `e` is `truth`: gname[6] is the party (Player1 stands in)
+    or LastAttackerOf (which GemRB sets for an attacker that is no PC)."""
+    if env.get('_actor') not in ('attacker', 'attacked') or env.get('_reg6'):
+        return
+    e = unwrap(e)
+    op = actor_test(e)
+    if op:
+        set_register(env, 6, 'Player1' if (op == '==') == truth else ATTACKER)
+    elif e[0] == 'bin' and len(e[1]) > 1 and all(o == ('&&' if truth else '||') for o in e[1][1::2]):
+        for x in e[1][::2]:
+            learn_attacker(x, env, truth)
+
+
 def field_formula(l, op, r, env, chunk):
     """A comparison on an object field -> formula, else None (not a field comparison) or Untranslatable."""
     if l[0] != 'field' and r[0] == 'field':
@@ -2490,6 +2561,8 @@ def field_formula(l, op, r, env, chunk):
     if l[0] != 'field':
         return None
     text = gpl_text(('bin', [l, op, r]))
+    if actor_test(('bin', [l, op, r])):
+        return actor_formula(op, env, text)
     o, path = field_obj(l[1], env), fpath(l)
     slot = party_slot_ref(l[1], env)
     if slot:
@@ -2585,10 +2658,8 @@ def field_formula(l, op, r, env, chunk):
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
-        elif r[0] == 'field' and fpath(r) == F_ID and r[1] == ('special', 0x25) and o[0] == 'id' and not o[2]:
-            # a non-creature owner (an item a PICKUP handler started a dialog for) is never the active party
-            # member (GPL 114@0x004a, gap-cond-register-leftovers)
-            f = ('const', False)
+        elif r[0] == 'num' and 0 < r[1] < 0x8000:
+            f = ('const', False)                      # ids are negative (name(-N)): GPL 3@0x03e5 `.72 != 2` always holds
         else:
             raise Untranslatable(f'object identity {text}')
         return simplify(('not', f) if neg else f)
@@ -2913,6 +2984,82 @@ def cases_formula(e, env, chunk):
     return ('or', hits) if hits else ('const', False)
 
 
+# A count of set flags kept in a local: `lnum[1] = lflag[1] + .. + lflag[3]; lnum[1] += lflag[7] + ..;
+# ACCUM <= lnum[1] == 0` (DS1 GPL 70@0x0310: every menu entry used up, the talk ends). No action stores a sum a
+# trigger of the same page could read, so the test reads the flags themselves: flag_sums rewrites the chunk once,
+# when it is decoded, and flag_count_formula translates the comparison (task gap-local-flag-sum). DS2 has the same
+# pattern and is left as it was: task ds2-flag-sums.
+FLAG_SUM_GAMES = ('ds1',)
+FLAG_COUNT_MAX = 4              # flags of unknown value a count other than "none set" is spelled out for
+# Tests of such a local further on, the flags unchanged since the sum: (chunk, address of the ACCUM). DS1 GPL 15's
+# hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
+FLAG_SUM_LATER = {(15, 0x129a)}
+_ADDS = ('BYTE+=', 'WORD+=', 'LONG+=')
+
+
+def _flag_terms(e):
+    """`flag + flag + ..` (lflag / gflag, two or more) -> its variables, else None."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) < 3 or any(o != '+' for o in e[1][1::2]):
+        return None
+    out = [unwrap(x) for x in e[1][::2]]
+    return out if all(x[0] == 'var' and x[1] in ('lflag', 'gflag') for x in out) else None
+
+
+def _subst_var(e, v, new):
+    """`e` with every read of the variable `v` replaced by the expression `new`."""
+    if not isinstance(e, tuple):
+        return e
+    return new if e == v else tuple(_subst_var(x, v, new) for x in e)
+
+
+def flag_sums(ch):
+    """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
+    sum in place of the local, and the assignments become no-ops when nothing else reads it. -> ch"""
+    if GAME not in FLAG_SUM_GAMES or ch.tag != 'GPL ':
+        return ch
+    for k, first in enumerate(ch.ins):
+        if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
+            continue
+        v, j = first.args[0], k + 1
+        while ch.ins[j].name in _ADDS and ch.ins[j].args[0] == v and (more := _flag_terms(ch.ins[j].args[1])):
+            terms, j = terms + more, j + 1
+        read = lambda i: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
+        if ch.ins[j].name != 'ACCUM' or not read(ch.ins[j]):
+            continue
+        total = ('bin', (('bin', tuple(y for t in terms for y in ('+', t))[1:]),))
+        tests = [j] + [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in FLAG_SUM_LATER and read(x)]
+        for i in tests:
+            ch.ins[i] = _instr_like(ch.ins[i], 'ACCUM', [_subst_var(tuple(ch.ins[i].args), v, total)[0]])
+        if not any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j):
+            for i in range(k, j):
+                ch.ins[i] = _instr_like(ch.ins[i], 'SOURCE_TRACE', [])
+    return ch
+
+
+def _instr_like(ins, name, args):
+    """An instruction at the place of `ins` (its address and size)."""
+    new = gplir.Instr(ins.addr, ins.op, name, args)
+    new.size = ins.size
+    return new
+
+
+def flag_count_formula(terms, op, c, env, chunk):
+    """`(flag + flag + ..) op c`, flags being 0 or 1 -> formula over the flags not known here, else None."""
+    known = [static(t, env, chunk) for t in terms]
+    base = sum(bool(x) for x in known if x is not UNKNOWN)
+    left = [formula(t, env, chunk) for t, x in zip(terms, known) if x is UNKNOWN]
+    if len(left) > FLAG_COUNT_MAX:
+        return None
+    hits = []
+    for bits in range(1 << len(left)):
+        if _CMP[op](base + bin(bits).count('1'), c):
+            hits.append(('and', [f if bits >> i & 1 else ('not', f) for i, f in enumerate(left)]))
+    if len(hits) == 1 << len(left):
+        return ('const', True)
+    return simplify(('or', hits)) if hits else ('const', False)
+
+
 # Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
 # name(-10))`, then `(gflag[449] == 1) || (lnum[0] == 999)` (DS1 GPL 116@0x0163). The test is translated as
 # the same comparison on the call itself (its IE trigger, read when the condition runs). Only calls whose
@@ -3031,6 +3178,8 @@ def formula(e, env, chunk):
             abr = _ability_roll_cmp(l, op, r, env, chunk)
             if abr is not None:
                 return abr
+            if actor_test(('bin', items)):                # gname[6] != gname[5], the registers themselves
+                return actor_formula(op, env, gpl_text(('bin', items)))
             fld = field_formula(used_item_field7(l, env) or unwrap(l), op, unwrap(r), env, chunk)
             if fld is not None:
                 return fld
@@ -3072,6 +3221,10 @@ def formula(e, env, chunk):
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
+            if GAME in FLAG_SUM_GAMES and isinstance(rv, int) and (terms := _flag_terms(s)):
+                f = flag_count_formula(terms, op, rv, env, chunk)
+                if f is not None:
+                    return f
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
