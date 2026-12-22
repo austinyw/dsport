@@ -769,6 +769,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1084,6 +1085,7 @@ class DialogBuilder:
         tgt, val = ins.args
         if partymenu.copy(tgt, val, env, chunk):
             return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1740,12 +1742,13 @@ class DialogBuilder:
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
-            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
+            C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

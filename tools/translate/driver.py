@@ -195,7 +195,7 @@ class Ctx:
 
     def chunk(self, num):
         if num not in self._chunks:
-            self._chunks[num] = gplir.Chunk(self.g, 'GPL ', num, self.ft)
+            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, 'GPL ', num, self.ft))
         return self._chunks[num]
 
     def has_region(self, r):
@@ -238,6 +238,10 @@ class Ctx:
                     for d in grp:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
+
+    def placed_actor(self, oid):
+        """Is object `oid` placed as an actor in an area (or in the storage region)?"""
+        return oid in self.toggle_sets()[1]
 
     def toggle(self, door):
         """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
@@ -680,6 +684,9 @@ class _RecordCtx:
 
     def door(self, oid):
         return self._lookup('door', oid)
+
+    def placed_actor(self, oid):
+        return self._lookup('placed_actor', oid)
 
     def __getattr__(self, name):
         if name in _BASE_READS:
