@@ -3126,7 +3126,7 @@ def rest_baf(ctx, src_dir, extra=''):
     (set to 1: timer values are unsigned, a subtraction below 0 would wrap). The two blocks of a timer test
     its value before the rest, so they exclude each other. Expired and unset timers stay as they are. A rest
     repeated until healed ("Heal Party on Rest", off by default) counts once. `extra`: more blocks for the
-    global script (journal.blocks). Returns the number of timers."""
+    global script (journal.blocks). DS2: charges_block last. Returns the number of timers."""
     shift = C.DS_REST_TICKS - C.IE_REST_TICKS
     timers = sorted({C.clock_timer(n, k) for n, ks in getattr(ctx, 'clock', {}).items() for k in ks})
     out = [f'// DS rest = 8 DS hours ({C.DS_REST_TICKS} ticks); GemRB\'s adds {C.IE_REST_TICKS}: after a rest move\n'
@@ -3137,7 +3137,8 @@ def rest_baf(ctx, src_dir, extra=''):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
     out += rest_cure_blocks()
-    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
+    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])
+                                                                 + ([charges_block()] if ctx.game == 'ds2' else [])))
     return len(timers)
 
 
