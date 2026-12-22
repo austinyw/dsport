@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import functools, os, re, sys
+import functools, itertools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
@@ -2843,6 +2843,68 @@ def known_routine(tchunk, addr, env):
     return True
 
 
+MAX_SUM_FLAGS = 8
+
+
+def _sum_flags(e, env, chunk):
+    """The global flags a sum adds up, as ('var', kind, idx) refs: gflags, and variables set to such a sum before
+    (flag_sum_set); None when anything else is in it. A menu's lflags are left out: a page that knows them is
+    built per value, and one that does not would be split further."""
+    out = []
+    e = unwrap(e)
+    terms = e[1][::2] if e[0] == 'bin' and all(op == '+' for op in e[1][1::2]) else (e,)
+    for x in map(unwrap, terms):
+        if x[0] == 'var' and x[1] == 'gflag':
+            out.append(tuple(x[:3]))
+        elif x[0] == 'var' and x[1] != 'gname' and env.get(var_key(x, chunk)) is OPAQUE \
+                and (env.get(f'_cases{var_key(x, chunk)}') or ())[:1] == ('flagsum',):
+            out += [f for f, _ in env[f'_cases{var_key(x, chunk)}'][1]]
+        elif x[0] == 'bin' and len(terms) > 1:
+            sub = _sum_flags(x, env, chunk)
+            if sub is None:
+                return None
+            out += sub
+        else:
+            return None
+    return out
+
+
+def flag_sum_set(tgt, val, env, chunk):
+    """`v = flag + flag + ...` (GPL 82@0x0f1b counts the active obelisks: lnum[0], lnum[1], then their sum in
+    lnum[2]) -> the actions that add it up in v's global (PRINT_NUMBER shows it), or None. v becomes
+    OPAQUE with the flags as its value cases: a test of it is a test of them (flag_sum_formula)."""
+    name = var_name(tgt[1], tgt[2], chunk)
+    if not name or unwrap(val)[0] != 'bin':
+        return None
+    flags = _sum_flags(val, env, chunk)
+    if flags is None or not 2 <= len(flags) <= MAX_SUM_FLAGS or len(set(flags)) != len(flags):
+        return None
+    vals = [env.get(var_key(f, chunk)) for f in flags]
+    names = [var_name(f[1], f[2], chunk) for f in flags]
+    if not all(names) or any(v is OPAQUE or v is STALE or not (v is None or isinstance(v, int)) for v in vals):
+        return None
+    env[var_key(tgt, chunk)] = OPAQUE
+    env[f'_cases{var_key(tgt, chunk)}'] = ('flagsum', tuple(zip(flags, vals)))
+    return [f'SetGlobal("{name}","GLOBAL",0)'] + [f'AddGlobals("{name}","{n}")' for n in names]
+
+
+def flag_sum_formula(flags, op, c, env, chunk):
+    """`sum of the flags op c`; each flag is 0 or 1. `at least k of n` is an AND of ORs over n-k+1 flags."""
+    for f, v in flags:                            # written after the sum was taken: the flag no longer tells
+        now = env.get(var_key(f, chunk))
+        if now is not None and now is not v and now != v:
+            raise Untranslatable(f'a sum of flags with {gpl_text(f)} changed since')
+    n = len(flags)
+    lits = [formula(f, env, chunk) for f, _ in flags]
+    ge = {k: ('and', [('or', list(s)) if len(s) > 1 else s[0] for s in itertools.combinations(lits, n - k + 1)])
+          for k in range(1, n + 1)}
+    ge[0], ge[n + 1] = ('const', True), ('const', False)
+    hits = [k for k in range(n + 1) if _CMP[op](k, c)]
+    runs = [k for k in hits if k - 1 not in hits]             # each run of values: >= its first, not >= its end
+    return simplify(('or', [('const', False)] + [
+        ('and', [ge[k], ('not', ge[next(x for x in range(k, n + 2) if x not in hits)])]) for k in runs]))
+
+
 def cases_formula(e, env, chunk):
     """`v op c` or bare `v` (c static) on a variable with value cases (known_routine) -> formula, else None."""
     e = unwrap(e)
@@ -2861,6 +2923,8 @@ def cases_formula(e, env, chunk):
     rid = env.get(f'_cases{key}') if v[1] != 'gname' else None
     if rid is None or env.get(key, OPAQUE) is not OPAQUE:    # absent: dropped by dlgbuild.widen
         return None
+    if rid[0] == 'flagsum':
+        return flag_sum_formula(rid[1], op, c, env, chunk) if op in _CMP else None
     if rid[0] == 'cull':
         # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
         # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are

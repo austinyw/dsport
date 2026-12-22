@@ -1684,6 +1684,9 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
+            acts = C.flag_sum_set(tgt, val, env, cid)
+            if acts is not None:                    # v = flag + flag + ...: a count (GPL 119@0x0982)
+                actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
@@ -2255,7 +2258,9 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
-USE_LATER = {30002}                # MAS 99 item USE handlers not offered yet: the Cup of Life (task ds2-cup-of-life)
+# MAS 99 item USE handlers not offered yet: DS2's Cup of Life (task ds2-cup-of-life), DS1's wand of metal
+# detection (task ds1-metal-wand)
+USE_LATER = {'ds1': {30120}, 'ds2': {30002}}
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3243,6 +3248,8 @@ def translate_inits(ctx, regions, src_dir):
             '_scenery': lambda oid, rid=rid: oid in scenery_ids(ctx, rid)} if hasattr(ar, 'crop') else {})
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    # an item that a region not built CLONEs is no actor (creature_actors); a full build only learns of it later
+    actors -= {o for o in getattr(ctx, 'preloaded_creatures', ()) if C.item_res(o) is not None}
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
@@ -3259,10 +3266,10 @@ def translate_inits(ctx, regions, src_dir):
     # added (blocks, TODOs) is kept in area_hosted, so it can be taken back and the handler run again as actor.
     area_hosted = {}                           # ((letter, oid), i) -> [(dict, key, entry)] it added
     made = None                                # the current handler's list in area_hosted (None: actor host)
-    use_todos = set()                          # DS2 item USE handlers' TODOs written (once, not per region)
+    use_todos = set()                          # item USE handlers' TODOs written (once, not per region)
 
     def item_use(rid, oid, ch, off, kind, pc, registered):
-        """DS2: the inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
+        """The inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
         a, var = ctx.areas[rid], iu_var(oid)
         ctx.region = rid
         ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
@@ -3284,15 +3291,14 @@ def translate_inits(ctx, regions, src_dir):
                 use_todos.add((oid, t))
                 todo.setdefault(rid, []).append((f'inventory use of item {oid}', t))
 
-    notes_read = set()                         # items whose handler is only a note: DSNote's Read shows it
-    if ctx.game == 'ds2':
-        notes_read = set(notes.notes(ctx.g))
-        # DS2's MAS 99 runs at the game's start and no region replaces its item handlers (a region that registers
-        # one of those items names the same handler): they need no T<kind> variable and work in every region
-        for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
-            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER:
-                for rid in area_text:
-                    item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
+    # items whose handler is only a note: DSNote's Read shows it (DS1 has none)
+    notes_read = set(notes.notes(ctx.g)) if ctx.game == 'ds2' else set()
+    # MAS 99 runs at the game's start and no region of either game replaces its item handlers (a region that
+    # registers one of those items names the same handler): they need no T<kind> variable and work in every region
+    for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
+        if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER[ctx.game]:
+            for rid in area_text:
+                item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
@@ -3464,21 +3470,13 @@ def translate_inits(ctx, regions, src_dir):
             elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
                 # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
                 # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
-                if C.GAME == 'ds2':
-                    regs = C.USE_REGIONS.get((oid, ch, off), set())
-                    if C.GLOBAL_MAS in regs or oid in notes_read:
-                        continue                   # item_uses hosts it in every region; or DSNote shows it
-                    for r in sorted((regs | {rid}) & set(area_text)):
-                        item_use(r, oid, ch, off, kind, f'PU{oid}_{i + 1}' + (f'_{r:02X}' if r != rid else ''),
-                                 [A.trig_check(letter, oid, i + 1)])
-                    continue
-                guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
-                tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
-                ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
-                if (rid, oid) not in item_use_done:
-                    item_use_done.add((rid, oid))
-                    add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
-                where = f'{a.name} inventory use of item {oid}'
+                regs = C.USE_REGIONS.get((oid, ch, off), set())
+                if C.GLOBAL_MAS in regs or oid in notes_read:
+                    continue                       # item_use hosts it in every region; or DSNote shows it
+                for r in sorted((regs | {rid}) & set(area_text)):
+                    item_use(r, oid, ch, off, kind, f'PU{oid}_{i + 1}' + (f'_{r:02X}' if r != rid else ''),
+                             [A.trig_check(letter, oid, i + 1)])
+                continue
             else:
                 guard = dispatch_guard(letter, kind, rng, eff_host)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)

@@ -236,6 +236,9 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
+        if any(n <= len(C.PARTY_SLOTS) for _, n in C.party_slots_of(env)):
+            return env, key                  # inside a loop over the party's names (names_members): one pass per
+            #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
         stale = stale_writes(pending)
 
@@ -618,8 +621,8 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return prints_name
-            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'SET'):
-                return False
+            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'PRINT_NEWLINE', 'SET'):
+                return False                 # (GPL 52@0x120f, the journal's list, has a newline after each name)
             if x.name == 'PRINT_STRING' and any(
                     a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
                     for a in map(C.unwrap, x.args)):
@@ -1131,6 +1134,9 @@ class DialogBuilder:
                 actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
+                actions.extend(acts); return
+            acts = C.flag_sum_set(tgt, val, env, chunk)
+            if acts is not None:                      # v = flag + flag + ...: a count
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
