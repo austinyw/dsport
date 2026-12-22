@@ -1,0 +1,34 @@
+{
+  "name": "ds2_foe_pursues_party",
+  "about": "A DS2 foe goes after a PC out of its sight once its target is dead (task ds2-dscombat-pursuit; DS1's twin is arena_fight_no_orders). In D2RG32 PCs 2..4 stand about 900 px east of Player1 (sight is about 400 px); a hostile Umber Hulk (D1C00404, DS404) is created beside Player1 and wounds them, then Player1 dies. GemRB's NearestEnemyOf finds nobody any more, so before the hulk stood beside the body for good. DSCOMBAT (gemrb/baf_ds2) now has DS1's pursuit blocks behind PARTY_GATE (tools/dscombat.py pursue_blocks): the hulk walks to the living PCs and wounds one. The party AI is off and the PCs get no order, so none of them walks to the hulk.",
+  "base_fails": {
+    "UNTIL timeout: ['OR(3)', 'HPPercentLT(Player2,100)'": "main: DS2's DSCOMBAT has no pursuit, so the hulk stays beside the dead Player1 and never reaches a living PC",
+    "the hulk wounded a living PC": "same cause: main's hulk never reaches a living PC",
+    "the hulk came to the living PCs": "same cause: main's hulk never leaves the body"
+  },
+  "game": "ds2",
+  "start": {
+    "party": 1
+  },
+  "timeout": 180,
+  "steps": [
+    {"wait": 800},
+    {"py": "import GemRB\nfrom GUIDefines import GS_PARTYAI, OP_NAND\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "time": 100, "label": "party AI off: the PCs stand where they are put"},
+    {"py": "import GemRB\nfor pc in (2, 3, 4):\n    GemRB.ExecuteString('JumpToPoint([4500.%d])' % (4400 + 30 * pc), pc)", "time": 500},
+    {"do": "ActionOverride(\"DS12\",DestroySelf())", "who": 0, "time": 300, "label": "the allied Preserver 360 px north is gone: the hulk would fight that one next"},
+    {"expect": "!Exists(\"DS12\")", "label": "no allied creature is near"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00404\",Player1,[-100.0])", "who": 1, "time": 500},
+    {"until": "Exists(\"DS404\")", "timeout": 10000},
+    {"expect": "Allegiance(\"DS404\",ENEMY)", "label": "the Umber Hulk is hostile"},
+    {"until": "HPPercentLT(Player1,100)", "timeout": 40000},
+    {"expect": "HPPercentLT(Player1,100)", "label": "the hulk fights Player1"},
+    {"expect": ["Exists(\"DS404\"[3300.4200.3800.4800])", "Exists(Player2[4400.4200.4800.4800])", "Exists(Player3[4400.4200.4800.4800])", "Exists(Player4[4400.4200.4800.4800])"], "label": "the hulk is by Player1, the other PCs at least 600 px away"},
+    {"expect": ["!HPPercentLT(Player2,100)", "!HPPercentLT(Player3,100)", "!HPPercentLT(Player4,100)"], "label": "the other PCs are unhurt"},
+    {"do": "Kill(Player1)", "who": 0, "time": 500},
+    {"until": "StateCheck(Player1,2048)", "timeout": 10000},
+    {"expect": "StateCheck(Player1,2048)", "label": "Player1 is dead"},
+    {"until": ["OR(3)", "HPPercentLT(Player2,100)", "HPPercentLT(Player3,100)", "HPPercentLT(Player4,100)"], "timeout": 60000},
+    {"expect": ["OR(3)", "HPPercentLT(Player2,100)", "HPPercentLT(Player3,100)", "HPPercentLT(Player4,100)"], "label": "the hulk wounded a living PC"},
+    {"expect": "Exists(\"DS404\"[4200.4200.5000.4800])", "label": "the hulk came to the living PCs"}
+  ]
+}
