@@ -287,6 +287,7 @@ def main(argv):
     games = {a.game: a.source, other: getattr(a, other) or os.path.join(a.gemrb, f'-no-{other}-')}
     env = {'DS_GEMRB': a.gemrb, 'DS_DS1': games['ds1'], 'DS_DS2': games['ds2'],
            'DS_WORK': a.work, 'DS_OUT': a.out, 'DS_FLUIDSYNTH': a.fluidsynth}
+    os.environ['DS_DIALOG_CACHE'] = 'off'   # an install always builds clean, also from a worker's shell (`auto`)
     if a.opl_music:
         os.environ['DS_MUSIC'] = 'opl'      # music.build_audio reads it
     if a.res:

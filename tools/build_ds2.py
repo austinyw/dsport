@@ -37,17 +37,9 @@ START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
                          # to 50/1192/1496 on a new game, the same code as DS1's DS:117C/117E/1180 (0x2A/488/152)
 SKIP = (0xFF,)           # the scratch region, as in DS1
-# sub-map rects (cells x, y, w, h) the split leaves out of a region: GPL 38@0x0b03's room is reached from the MAS
-# of D2RG01 and D2RG36, but only D2RG36 has the cell doors at 97,14..19 its door IF chain moves the border
-# around (C36610E, C366113, C366213; ds2-submap-area-split, 2026-12-10)
-SUBMAP_DROP = {0x01: {(63, 0, 63, 27)}}
 # DS2's automap (ds2-submap-minimaps): REQUEST 34 shows BMP region*25 + n + 20100 (PAL 1000 + the region's colours, index 0 clear) on
 # the stone of BMP 20120 (a 265x178 frame; STONE is a box inside its border)
 MAP_BMP, MAP_FRAME, STONE = 20100, 20120, (44, 24, 220, 146)
-# region areas whose picture no sub-map gives (ds2-region-area-pictures): MAS 61's init shows bmp 0 (21625) when
-# gflag[442] is set, else bmp 1 (21626), with no border; no GPL ever sets gflag[442] (extract/ds2/gpl, 2026-12-11),
-# so D2RG3D keeps 21626. D2RG32's picture (21350) comes from its one whole-region border in the sub-map table.
-REGION_BMPS = {0x3D: (1,)}
 # the automap pictures 21625/21626 (region 61) and 21650/21651 (region 62) use slots 48..55, which both regions'
 # PALs (and PAL 1000) leave magenta, so DS2 draws magenta blotches there (ds2-automap-magenta-slots). The port
 # repaints them with region 63's red-brown ramp, the nearer of 58's and 63's to the pictures' surrounding colours
@@ -125,23 +117,23 @@ def region_picture(area, rid, bmps, resource, ramp=None):
 def split_submaps(areas, table=None, resource=None):
     """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
 
-    The region areas stay whole (every object, the scripts' area names) until ds2-submap-teleports moves the
-    party into the sub-areas; a rect that covers the whole crop is the region area itself. With resource
+    The region areas stay whole: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
+    teleports go to the sub-area (ds2-submap-teleports, room_scripts); a rect that covers the whole crop is the region area itself. With resource
     (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture). Returns the
     sub-areas."""
+    from translate import submaps
     if table is None:
-        from translate import submaps
         table = submaps.table('ds2')
     out = []
     for r, area in areas.items():
         x0, y0, x1, y1 = area.crop
         whole = (x0 // 16, y0 // 16, x1 // 16, y1 // 16)
-        idx = [i for i, s in enumerate(table.get(r, ())) if tuple(s.rect) not in SUBMAP_DROP.get(r, ())]
+        idx = [i for i, s in enumerate(table.get(r, ())) if tuple(s.rect) not in submaps.DROP.get(r, ())]
         rects = [table[r][i].rect for i in idx]
         covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
-        # the region area's own picture: REGION_BMPS, else a border that is the whole region (D2RG32)
+        # the region area's own picture: submaps.REGION_BMPS, else a border that is the whole region (D2RG32)
         ramp = areas[RAMP_FROM[r]].art['pal'] if RAMP_FROM.get(r) in areas else None
-        bmps = REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
+        bmps = submaps.REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
         if all(covers(*rc) for rc in rects):
             region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
@@ -156,6 +148,38 @@ def split_submaps(areas, table=None, resource=None):
               + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
                  + (' ...' if len(lost) > 8 else '') if lost else ''))
     return out
+
+
+def room_scripts(subs, areas, src):
+    """Give each sub-area the party travels to (submaps.OPEN_ROOMS) its own copy of the region's area script and of
+    its regions' scripts, in its own coordinates (submap_rooms.rebase): D2RG4209 -> D2420209. Returns the count."""
+    import submap_rooms
+    from translate import submaps
+    n = 0
+    for s in subs:
+        r, i = int(s.name[2:4], 16), int(s.name[4:])
+        if (r, i) not in submaps.OPEN_ROOMS:
+            continue
+        at = submaps.origin(submaps.table('ds2')[r][i].rect, areas[r].crop)
+        new = {}
+        for item in [None] + s.regions:
+            old = item['script'] if item else s.script
+            path = os.path.join(src, 'baf', f'{old}.baf')
+            if not old or not os.path.exists(path):
+                continue
+            if old not in new:
+                new[old] = s.name + old[6:]
+                text = submap_rooms.rebase(open(path, encoding='utf-8').read(), at, (s.w, s.h))
+                if item:             # the walk-in guard; the area script keeps the region's name: no init here
+                    text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
+                open(os.path.join(src, 'baf', new[old] + '.baf'), 'w', encoding='utf-8', newline='\n').write(
+                    f'// {new[old]}: {old} in the coordinates of sub-area {s.name} (build_ds2.room_scripts)\n' + text)
+                n += 1
+            if item:
+                item['script'] = new[old]
+            else:
+                s.script = new[old]
+    return n
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
@@ -285,7 +309,7 @@ def extract(regions=None, reason=None):
         new_game_line(src, areas[START_REGION], line=49 in intr)
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
-    print(f'  {len(subs)} sub-map areas')
+    print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
     for a in list(areas.values()) + subs:
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
@@ -299,7 +323,7 @@ def extract(regions=None, reason=None):
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
-    print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
+    print(f'  {notes.write(bino, notes.notes(g.gpldata), itms, strref)} notes ({notes.TABLE})')
     n_items, n_spells = ds1import.write(bino, DS2_DATA, itms)   # a DS1 party's items and spells (CHARTRAN's maps)
     print(f'  {n_items} DS1 items, {n_spells} DS1 spells for the party import')
     buildslots.phase('rules')
