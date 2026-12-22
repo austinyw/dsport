@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import patrol
+from translate import partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -381,6 +381,8 @@ class InitBuilder:
                 regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
+        if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
+            regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
         # an area-hosted handler (an item's PICKUP, GPL 122@0x01b6) has no IE object for gname[6]/[7] in the
@@ -390,7 +392,8 @@ class InitBuilder:
         if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
-        seed = {**self.dialog_seed(key[1], stack, env), **regs}
+        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs}
+        actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
         # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
@@ -796,6 +799,8 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
+            locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
@@ -1243,6 +1248,12 @@ class InitBuilder:
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
+                menu = partymenu.step(ch, k, env, cid) if n == 'WHILE' and f == ('const', True) else None
+                if menu:                                  # DS2's "Who will drink?": the loops of a party menu
+                    actions.extend(menu[0]); addr = menu[1]
+                    if menu[2]:
+                        self.note(key, ins, menu[2], actions)
+                    continue
                 if n == 'WHILE' and f == ('const', True) and env.get('_geom'):
                     scan = self.party_scan(key, addr, tgt, cid)
                     if scan:                              # loop over the party testing cells: one rect check
@@ -1690,6 +1701,9 @@ class InitBuilder:
         acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
+        acts = C.charged_copy_actions(tgt, val, env, cid, C.STALE)
+        if acts is not None:                          # the cup out of the font has the font's counter
+            actions.extend(acts); return
         acts = C.field86_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
@@ -1888,9 +1902,44 @@ class ArmSets:
         return '\n'.join(out) + '\n', text
 
 
-def dialog_wait():
-    """blocks_baf dlg_guard: the extra trigger lines of a block that starts a dialog."""
+# a dialog that an attack handler started: 1 = in Player1's queue, 2 = started, 3 = ended a script pass ago, 0 = done
+# (attack_dialog_block)
+ATTACK_DLG = 'DSATTDLG'
+
+
+def dialog_wait(dlg_guard=True):
+    """blocks_baf dlg_guard: the extra trigger lines of a block that starts a dialog. An attack handler
+    (dlg_guard 'attack') does not wait for an idle Player1, who is busy for a whole fight; it waits only while
+    another attack handler's dialog is pending. DS runs the text inside the handler, so the next one sees what
+    it changed; here it sits in Player1's queue for seconds, and D2RG37's yuan-ti 434 and 467 both queued their
+    copy of the prisoners' escape, 10000 xp each (task ds2-prisoner-escape-twice)."""
+    if dlg_guard == 'attack':
+        return [f'Global("{ATTACK_DLG}","GLOBAL",0)']
     return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
+
+
+def mark_attack_dialog(acts):
+    """The actions of an attack handler's block with ATTACK_DLG = 1 behind each dialog start; Player1 sets it to 2
+    from its own queue, behind the dialog's start action."""
+    out = []
+    for a in acts:
+        out.append(a)
+        if a.startswith(DIALOG_START[:40]):
+            out += [f'SetGlobal("{ATTACK_DLG}","GLOBAL",1)',
+                    f'ActionOverride(Player1,SetGlobal("{ATTACK_DLG}","GLOBAL",2))']
+    return out
+
+
+def attack_dialog_block():
+    """Global-script blocks counting ATTACK_DLG down to 0, one step per pass (last step first). Scripts stand still
+    while a dialog is open, but the actions of its last page (GF138 = 1, the xp) run on its owner's queue only after
+    it closed: cleared at once, the next handler still read the old GF138 and opened its copy. 1 with an idle
+    Player1: a new order cleared the queue and the dialog never opened."""
+    out = ["// an attack handler's dialog has ended (bafbuild.dialog_wait)\n"]
+    for old, new, trigger in ((3, 0, ''), (2, 3, ''), (1, 3, '  ObjectActionListEmpty(Player1)\n')):
+        out.append(f'IF\n  Global("{ATTACK_DLG}","GLOBAL",{old})\n{trigger}THEN\n  RESPONSE #100\n'
+                   f'    SetGlobal("{ATTACK_DLG}","GLOBAL",{new})\n    Continue()\nEND\n')
+    return '\n'.join(out)
 
 
 _LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
@@ -1982,7 +2031,7 @@ def shared_resets(paths, guard_len, dlg_guard):
 
     def waits(acts):
         return dlg_guard and any('StartDialogOverride' in a for a in acts)
-    wait = ('and', [('not', ('lit', x[1:])) if x.startswith('!') else ('lit', x) for x in dialog_wait()])
+    wait = ('and', [('not', ('lit', x[1:])) if x.startswith('!') else ('lit', x) for x in dialog_wait(dlg_guard)])
     nowait = [f for f, acts in paths if not waits(acts)]
     if covers(f for f, _acts in paths):     # a path matches whenever the wait holds or a non-waiting path does
         f = ('const', True) if len(nowait) == len(paths) else ('or', [wait] + nowait)
@@ -2030,7 +2079,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
-    at once; actions.arena_bout)."""
+    at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait)."""
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -2067,7 +2116,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     for (cond, acts, side), held in zip(blocks, hold):
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
-            g += dialog_wait()
+            g += [x for x in dialog_wait(dlg_guard) if x not in g]
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
@@ -2075,6 +2124,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             out += ['    ' + a for a in ([HOLD] if held else []) + drop_dead_sets(list(acts))]
         else:
             acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+            if dlg_guard == 'attack':
+                acts = mark_attack_dialog(acts)
             out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
         out += ['END']
     return '\n'.join(out) + '\n'
@@ -2152,12 +2203,19 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top)."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
-    guard0 = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
+    guard_start = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
+
+    def held(paths):
+        """An attack unit with both side blocks and a dialog waits as a whole: its Continue() blocks would run
+        again on every tick the dialog's block waits."""
+        return dialog_wait(dlg_guard) if dlg_guard == 'attack' and any(a[-1:] == [CONTINUE] for _, a in paths) \
+            and any('StartDialogOverride' in x for _, a in paths for x in a) else []
 
     def start(paths):
         """Unit 0, its shared local resets (shared_resets) first in one entry block. Only the blocks that end the
         tick count: a Continue() block (side, prefix) runs only together with one of them, which it precedes."""
         last = [p for p in paths if p[1][-1:] != [CONTINUE]]
+        guard0 = guard_start + held(paths)
         resets, cond = shared_resets(last, len(guard0), dlg_guard)
         if not resets:
             return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
@@ -2173,7 +2231,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         return '\n'.join(entry) + blocks_baf(paths, guard0, start_tail, '', dlg_guard, start_head, arms)
     out = [start(paths)
            if uid == 0 else
-           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
+           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard) + held(paths), (),
                       f'resume point {uid} of {pc}', dlg_guard, arms=arms)
            for uid, paths in units]
     if not arms:
@@ -2255,7 +2313,6 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
-USE_LATER = {30002}                # MAS 99 item USE handlers not offered yet: the Cup of Life (task ds2-cup-of-life)
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3122,6 +3179,15 @@ def rest_cure_blocks():
     return out
 
 
+def charges_block():
+    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
+                   if C.ITEM_CHARGES.get(o))
+    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+            f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
+            f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
+
+
 def rest_baf(ctx, src_dir, extra=''):
     """Stage A: <src>/baf/BALDUR.baf moves the DS clock timers (core.CLOCK) on by 7 DS hours after a rest.
     GemRB's rest (hardcoded 8 IE hours, 36,000 ticks) advances them by 1 DS hour; DS's by 8. Game::RestParty
@@ -3130,7 +3196,7 @@ def rest_baf(ctx, src_dir, extra=''):
     (set to 1: timer values are unsigned, a subtraction below 0 would wrap). The two blocks of a timer test
     its value before the rest, so they exclude each other. Expired and unset timers stay as they are. A rest
     repeated until healed ("Heal Party on Rest", off by default) counts once. `extra`: more blocks for the
-    global script (journal.blocks). Returns the number of timers."""
+    global script (journal.blocks). DS2: charges_block last. Returns the number of timers."""
     shift = C.DS_REST_TICKS - C.IE_REST_TICKS
     timers = sorted({C.clock_timer(n, k) for n, ks in getattr(ctx, 'clock', {}).items() for k in ks})
     out = [f'// DS rest = 8 DS hours ({C.DS_REST_TICKS} ticks); GemRB\'s adds {C.IE_REST_TICKS}: after a rest move\n'
@@ -3141,7 +3207,8 @@ def rest_baf(ctx, src_dir, extra=''):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
     out += rest_cure_blocks()
-    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
+    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])
+                                                                 + ([charges_block()] if ctx.game == 'ds2' else [])))
     return len(timers)
 
 
@@ -3316,7 +3383,7 @@ def translate_inits(ctx, regions, src_dir):
         # DS2's MAS 99 runs at the game's start and no region replaces its item handlers (a region that registers
         # one of those items names the same handler): they need no T<kind> variable and work in every region
         for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
-            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER:
+            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
                 for rid in area_text:
                     item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
@@ -3564,7 +3631,7 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard=letter in 'NLW' or talker_click,
+                             dlg_guard='attack' if letter == 'A' else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
             for t in h.todo:

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import stores
+from translate import partymenu, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -242,6 +242,7 @@ class DialogBuilder:
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
             # so are string_switch choices: no token holds them at runtime
+            # and the members of a party menu (partymenu): only the walk knows them
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
@@ -249,7 +250,7 @@ class DialogBuilder:
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
                                                                    '_owner'))) or
-                    (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
+                    (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -387,6 +388,12 @@ class DialogBuilder:
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
+                if menu:                                  # DS2's "Who will drink?": the loops of a party menu
+                    actions.extend(menu[0]); addr = menu[1]
+                    if menu[2]:
+                        self.note(chunk, ins, menu[2])
+                    continue
                 if n == 'WHILE' and f == ('const', True):
                     # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
                     pk = (chunk, addr, stack, C.party_slots_of(env),
@@ -601,7 +608,8 @@ class DialogBuilder:
         """A state that prints a GETPARTY loop member's name (<DSPCNAMEn>, core.print_text): every transition
         into it first sets the token to PlayerN's name (SetTokenObject, instant: before the text expands)."""
         tok = re.compile(r'<' + C.PARTY_NAME_TOKEN + r'(\d)>')
-        need = [sorted(set(tok.findall(s['text']))) for s in self.states]
+        need = [sorted(set(tok.findall(' '.join([s['text']] + [t.get('text') or '' for t in s['trans']]))))
+                for s in self.states]
         for s in self.states:
             for t in s['trans']:
                 dst = t['next']
@@ -1074,6 +1082,8 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        if partymenu.copy(tgt, val, env, chunk):
+            return
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1146,6 +1156,9 @@ class DialogBuilder:
                 env[key] = v; return
         acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
+            actions.extend(acts); return
+        acts = C.charged_copy_actions(tgt, val, env, chunk, C.OPAQUE)
+        if acts is not None:                          # the cup out of the font has the font's counter
             actions.extend(acts); return
         acts = C.field86_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
