@@ -398,7 +398,9 @@ def picked_targets():
 # good (the arena: the announcer's HUNT is Attack(Player1); with Player1 dead the horde idled). DS keeps every
 # combatant fighting each round until one side is gone. A hostile creature that has seen a PC (DSFOUGHT, set
 # once) and sees no enemy now walks at the first living PC in its area and attacks it; the plain attack block
-# takes over once one is in sight. DS1 only (DS2 runs its AI only with the party in a fight: PARTY_GATE).
+# takes over once one is in sight. DS2 too (ds2-dscombat-pursuit: an umber hulk stood by its dead target with three PCs
+# 900 px away), there behind PARTY_GATE like every attack: the pursuit starts while the party's fight is on (150
+# ticks after the last blow). Only ENEMY pursues, and only PCs, never a faction foe.
 FOUGHT = 'DSFOUGHT'
 
 
@@ -407,9 +409,9 @@ def fought_block():
                  [f'SetGlobal("{FOUGHT}","LOCALS",1)', 'Continue()'])
 
 
-def pursue_blocks():
+def pursue_blocks(gate=()):
     """A PC on its feet first (2048 STATE_DEAD, 32 STATE_HELPLESS: knocked out, DSDeathBand.py), then a knocked-out one."""
-    return [block([f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
+    return [block([*gate, f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
                    f'InMyArea(Player{n})', f'!StateCheck(Player{n},2048)'] + ([f'!StateCheck(Player{n},32)'] if up else []),
                   ['IncrementGlobal("DSPURSUE","GLOBAL",1)', f'Attack(Player{n})'])
             for up in (True, False) for n in range(1, 7)]
@@ -753,10 +755,9 @@ def baf(game='ds1'):
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     gate = PARTY_GATE if game == 'ds2' else []
+    out.append(fought_block())
     if game == 'ds2':
         out += heal_blocks()
-    else:
-        out.append(fought_block())
     out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)
     out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
     if game == 'ds2':
@@ -808,18 +809,15 @@ def baf(game='ds1'):
     for conds, e, count in picked_targets():
         out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out += spread_blocks(gate)
-    # Prefer a standing enemy over a knocked-out one (STATE_HELPLESS = 32, DSDeathBand.py): in GemRB
-    # Map::UpdateScripts skips an actor's scripts while STATE_HELPLESS is set (Map.cpp:757), so hits on an
-    # unconscious PC never reach DSDEATH<n> and foes locked on a knocked-out PC waste up to 60 s waiting for
-    # bleed-out while standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
+    # Prefer a standing enemy over a knocked-out one (STATE_HELPLESS = 32, DSDeathBand.py): foes locked on a
+    # knocked-out PC let standing PCs keep hitting them (ds1-arena-foe-ignores-attacker).
     for n in range(1, len(NTH) + 1):
         e = nth_enemy(n)
         out.append(block(gate + [f'Detect({e})', f'!StateCheck({e},32)', '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'],
                          [f'Attack({e})']))
     out.append(block(gate + [SEE_ENEMY, '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
-    if game == 'ds1':
-        out += pursue_blocks()
+    out += pursue_blocks(gate)
     return '\n'.join(out)
 
 
