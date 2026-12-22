@@ -8,6 +8,7 @@ from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
 import rules
+from translate import partymenu
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -728,6 +729,9 @@ def var_key(e, chunk):
     return (kind, idx)
 
 
+_MARKERS = (('bits',), ('pc',), ('pcs',))      # what is known of a runtime value (bit_set_actions, partymenu)
+
+
 def static(e, env, chunk):
     """Value of expression if statically known, else UNKNOWN."""
     t = e[0]
@@ -744,7 +748,7 @@ def static(e, env, chunk):
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
-        return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] == ('bits',)) else v
+        return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] in _MARKERS) else v
     if t == 'bin':
         items = e[1]
         acc = static(items[0], env, chunk)
@@ -1072,16 +1076,20 @@ def field7_set_actions(tgt, val, env, chunk, unknown):
 def used_item_field7(e, env):
     """DS2 REQUEST(48, gname[k], 7, 0) (GET_FIELD) of the item being used -> the field reference `item.7`, else None.
     Only in an item's USE / USEWITH handler (`_usewith_item`): its field 7 is the item's own use counter, 0 in a
-    new item (GPL 119@0x07ee counts the sprayer's 10 uses, GPL 241@0x10b3 the spellbook's 4 spells)."""
+    new item (GPL 119@0x07ee counts the sprayer's 10 uses, GPL 241@0x10b3 the spellbook's 4 spells); and for the
+    font, which shares the cup's handler (FIELD7_CHARGED)."""
     e = unwrap(e)
-    if GAME != 'ds2' or env.get('_usewith_item') is None or e[0] != 'call' or e[1].name != 'REQUEST':
+    if GAME != 'ds2' or e[0] != 'call' or e[1].name != 'REQUEST':
         return None
     a = [unwrap(x) for x in e[1].args]
     if len(a) < 3 or a[0] != ('num', 48) or a[2] != ('num', 7) or a[1][:2] != ('var', 'gname'):
         return None
+    item = env.get('_usewith_item') if env.get('_usewith_item') is not None else charged_oid(a[1], env)
+    if item is None:
+        return None
     ref = ('field', ('special', 0x20 + a[1][2]), (7,))
     f7 = field7_var(ref, env)
-    return ref if f7 is not None and f7[1][1] == env['_usewith_item'] else None
+    return ref if f7 is not None and f7[1][1] == item else None
 
 
 def field7_read_actions(tgt, val, env, chunk):
@@ -1119,6 +1127,14 @@ def field7_copy_actions(tgt, val, env, chunk, unknown):
     env[key] = unknown
     return ([f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{name}")']
             + ([f'IncrementGlobal("{n}","GLOBAL",{k})'] if k else []))
+
+
+def charged_copy_actions(tgt, val, env, chunk, unknown):
+    """field7_copy_actions for the font and the cup (GPL 165@0x055e: the cup cloned out of the font), else None."""
+    if GAME != 'ds2' or tgt[0] != 'field' or fpath(tgt) != F_DS2_FIELD7 \
+            or _field_oid(tgt[1], env) not in FIELD7_CHARGED:
+        return None
+    return field7_copy_actions(tgt, val, env, chunk, unknown)
 
 
 def field86_set_actions(tgt, val, env, chunk, unknown):
@@ -1366,7 +1382,8 @@ def range_formula(ins, op, n, env, chunk):
         # PC) / gname[6] (the user) the party: RANGE(gname[5|6], gname[7]) > 3 etc. (range-gname7-area-handlers).
         # Not in USEWITH: GPL 149's dig handler says "too far away" when RANGE(gname[5], gname[7]) < 4.
         owner_side = [(click_oid is not None and e[0] == 'name' and e[1] == click_oid)
-                      or (bool(g7) and tuple(e[:3]) == ('var', 'gname', 7)) for e in sides]
+                      or (bool(g7) and tuple(e[:3]) == ('var', 'gname', 7))
+                      or (click_oid is not None and charged_oid(e, env) == click_oid) for e in sides]   # GPL 165's font
         party_side = [x in MIRROR_PARTY or tuple(e[:3]) in (('var', 'gname', 5), ('var', 'gname', 6))
                       for x, e in zip((a, b), sides)]
         if any(owner_side) and owner_side != [True, True] and party_side[0 if owner_side[1] else 1]:
@@ -1940,6 +1957,18 @@ F_DS2_FIELD7 = ('ds2', 7)
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
 F_DS1_CHARGES = (86,)
 ITEM_CHARGES = {}
+
+
+# The Font 1002 and the Cup of Life 30002 (GPL 165) count their drinks in field 7 from the charges of their item
+# record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too
+FIELD7_CHARGED = (1002, 30002)
+
+
+def charged_oid(e, env):
+    """The object id when gname[k] `e` is known to be the font or the cup (FIELD7_CHARGED), else None."""
+    e = unwrap(e)
+    oid = _field_oid(('special', 0x20 + e[2]), env) if GAME == 'ds2' and e[:2] == ('var', 'gname') else None
+    return oid if oid in FIELD7_CHARGED else None
 
 
 def field7_name(oid):
@@ -3016,7 +3045,7 @@ def formula(e, env, chunk):
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
             return f
-    f = cases_formula(e, env, chunk)
+    f = partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
     if f is not None:
         return f
     f = call_var_formula(e, env, chunk)
@@ -3845,6 +3874,8 @@ def print_text(e, env, chunk):
     v = static(e, env, chunk)
     if isinstance(v, str):
         return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and partymenu.is_member(env.get(var_key(e, chunk))):
+        return f'<{PARTY_NAME_TOKEN}{env[var_key(e, chunk)][1]}>'      # a menu entry of GPL 165's party menu
     if e[0] == 'var' and e[1] == 'lstr' and (chunk, e[2]) in LOCAL_STR_CONST:
         return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
