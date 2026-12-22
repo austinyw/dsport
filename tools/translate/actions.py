@@ -854,9 +854,18 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+# A returning object is stored, not destroyed (MakeGlobal + Deactivate): its effect goes before the MakeGlobal. That
+# is right only while it can't be in storage already: a stored object is a global NPC, which an override finds in any
+# area, hidden or not, so it would be counted again. CULL_STORED_ONCE lists the names where it can't be. 144 and 38
+# are culled only by GPL 195@0x068b, which runs once: gflag[680] needs a talk with 38, gflag[678] the object 147 that
+# 0x0603 destroys on the way, both flags are 0 (or 147 gone) afterwards, and gflag[692] is never set (task
+# ds1-cull-stored-count).
+CULL_STORED_ONCE = {'"DS144"', '"DS38"'}
+
+
 def cull_names(v, env, chunk):
     """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
-    destroyed by an override (not stored for a return), else None."""
+    destroyed by an override, or stored by it for the first time (CULL_STORED_ONCE), else None."""
     u = C.unwrap(v)
     if u[0] != 'var' or u[1] == 'gname':
         return None
@@ -865,7 +874,7 @@ def cull_names(v, env, chunk):
     if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
         return None
     who = cases[1:]
-    if any(not w.startswith('"DS') or w in C.STORED_NAMES for w in who):
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES - CULL_STORED_ONCE for w in who):
         return None
     return who
 
@@ -907,12 +916,13 @@ def cull_subtract(ins, env, chunk):
 
 
 def cull_overrides(actions, who, acts):
-    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before the destroy of each culled w (the last
-    `ActionOverride(w,DestroySelf())`), or None when a destroy is not in the list (a state boundary between)."""
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before each culled w leaves (the last
+    `ActionOverride(w,DestroySelf())`, or MakeGlobal() for a stored w), or None when that is not in the list (a state
+    boundary between)."""
     out = list(actions)
     for w in who:
-        destroy = f'ActionOverride({w},DestroySelf())'
-        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == destroy), None)
+        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
         if i is None:
             return None
         out[i:i] = [f'ActionOverride({w},{a})' for a in acts]
