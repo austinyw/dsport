@@ -392,7 +392,8 @@ class InitBuilder:
         if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
-        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs}
+        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
+                **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
@@ -435,6 +436,31 @@ class InitBuilder:
                     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in C.BIT_MODES and C.unwrap(e[1][0]) == ins.args[0]:
                         DialogBuilder._reads(e[1][2], c, reads)
         return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
+
+    def matched_switches(self, key, addr, stack, env):
+        """The COMPAREs around a dialog's start or a resume point whose case was already found, {('cmp', call
+        depth): state} as dlgbuild keeps it, so the ORELSE behind them stays skipped: the Tari gate guard (GPL
+        118@0x0642) asked again in his ORELSE case after `case 243` had asked. Only one whose rest still has an
+        ORELSE (or a case 0, which an empty switch would match): carrying the others would only make copies.
+        DS1 only: about 150 DS2 script dialogs have the same fault (task ds2-dialog-orelse-after-match)."""
+        out = {}
+        if C.GAME == 'ds2':
+            return out
+        for d, (k, a) in enumerate(tuple(stack) + ((key, addr),)):
+            if not env.get(('cmp', d), (None, False))[1]:
+                continue
+            ch, depth = self.chunk(k), 0
+            for ins in ch.ins[ch.index(a):]:
+                if ins.name == 'COMPARE':
+                    depth += 1
+                elif ins.name == 'CMPEND':
+                    depth -= 1
+                    if depth < 0:
+                        break
+                elif not depth and (ins.name == 'ORELSE' or ins.name == 'IFCOMPARE' and ins.args[0] == ('num', 0)):
+                    out['cmp', d] = (('num', 0), True)
+                    break
+        return out
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
@@ -802,6 +828,7 @@ class InitBuilder:
         if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
+        locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
