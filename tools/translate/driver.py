@@ -924,7 +924,7 @@ def open_pool(ctx, workers, args=None):
 def open_cache(ctx):
     """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
     _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
-    mode = dialogcache.mode()
+    mode = dialogcache.mode(ctx.game)
     partial = getattr(ctx, 'partial_stage', None)
     # Full DS2 builds seed partials even when gates require clean results.
     seed = partial is False and mode == 'off'
