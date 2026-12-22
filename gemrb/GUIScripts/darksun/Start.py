@@ -4,7 +4,7 @@
 # EXIT TO DOS as stone buttons carrying the original lettering (start.chu, art by tools/startui.py).
 # "Start game" turns the window into the party picker (task ds1-party-chargen): the name and the four
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
-# "Next party" cycles through the six (it opens on party 6, DS1's own default party: task
+# "Next" (party) cycles through the six (it opens on party 6, DS1's own default party: task
 # ds1-default-party-new-game-pick; the five made-up ones stay selectable), "Begin" starts the game with that party (SetupGame.py reads
 # Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
 # SetupGame.py reads Start.CustomParty). "Load saved game" (enabled when GemRB has saves) turns the picker into
@@ -17,7 +17,7 @@
 # tools/fli2mve.py), as DSUN.EXE plays it at startup; a new game then shows no other cinematic
 # (task ds2-new-game-movies-only-intro). A DS2 without 1.FLI shows the logos and three captioned stills there instead,
 # as DSUN.EXE does (D2STL1, tools/cinematics.py; task ds2-intro-stills-use).
-# In DS2 "Next party" goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
+# In DS2 "Next" (party) goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
 # CHARTRAN.EXE; DSImportParty, task ds2-import-ds1-party); SetupGame.py reads Start.ImportSave.
 import GemRB
 from GUIDefines import *
@@ -179,7 +179,7 @@ def ShowParties():
 	Party = min(Party, GemRB.LoadTable("dsparty").GetRowCount())   # DS2 has one party, its default party
 	Imports = [(n, g, m) for n, g in DSImportParty.Saves() for m in [DSImportParty.Members(g)] if m]
 	ImportIdx = None
-	_ShowPicker("Next party", NextParty, "Begin", BeginPregen)
+	_ShowPicker("Next", NextParty, "Begin", BeginPregen)
 	ShowParty()
 
 
