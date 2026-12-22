@@ -116,10 +116,22 @@ def _rename(ctx, src_dir, rename):
 def apply(ctx, src_dir):
     """translate_game's last step: dedupe ctx's script dialogs and update ctx's dialog lists. -> the report line"""
     # one job served several entry keys (driver.script_dialog, task dialog-dedupe-stack-key): it takes the lowest
-    # of their names, the one the dedupe below would have kept from their identical copies
-    rename = {job: min(names) for job, names in getattr(ctx, 'dialog_jobs', {}).values() if min(names) != job}
+    # of their names, the one the dedupe below would have kept from their identical copies. Jobs that other hosts
+    # started and that took this one's dialog (driver._share, task dialog-jobs-across-hosts) go in the same way
+    names = {job: set(ns) for job, ns in getattr(ctx, 'dialog_jobs', {}).values()}
+    shared = sum(len(ns) - 1 for ns in names.values())
+    aliases = getattr(ctx, 'dialog_aliases', {})
+    rename = {}
+    for a, leader in aliases.items():
+        names[leader] |= names.pop(a)
+        ctx.dialog_hosts.setdefault(leader, set()).update(ctx.dialog_hosts.pop(a, set()))
+        for m in (ctx.pics, ctx.root_pics, ctx.dialog_cells):
+            m.pop(a, None)
+    for job, ns in names.items():
+        rename[job] = min(ns)
+    rename.update({a: rename[leader] for a, leader in aliases.items()})
+    rename = {o: k for o, k in rename.items() if o != k}
     _rename(ctx, src_dir, rename)
-    shared = sum(len(names) - 1 for _, names in getattr(ctx, 'dialog_jobs', {}).values())
     removed, moved, before, after = dedupe(src_dir, set(ctx.dialog_hosts))
     for o, k in removed.items():
         ctx.dialog_hosts.setdefault(k, set()).update(ctx.dialog_hosts.pop(o, set()))
@@ -128,7 +140,8 @@ def apply(ctx, src_dir):
     gone = set(removed)
     ctx.dialogs[:] = [d for d in ctx.dialogs if d not in gone]
     ctx.no_pics[:] = [d for d in ctx.no_pics if d not in gone]
-    return (f'{shared} script dialog entries shared a job ({len(rename)} jobs renamed), {len(removed)} script dialogs identical to another dropped ({before / 1e6:,.1f} -> {after / 1e6:,.1f} MB '
+    return (f'{shared} script dialog entries shared a job, {len(aliases)} jobs took another host\'s dialog ({len(rename)} renamed), '
+            f'{len(removed)} script dialogs identical to another dropped ({before / 1e6:,.1f} -> {after / 1e6:,.1f} MB '
             f'of script dialogs), {sum(moved.values())} references moved in {len(moved)} files')
 
 
