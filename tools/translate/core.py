@@ -117,11 +117,25 @@ def _clone_before_transform(acts):
     return rest[:first] + clones + rest[first:]
 
 
+# Ends the destroy action of a cull (actions.cull_routine): instances.reach_culled_copies takes it off and makes
+# the cull reach every copy of the object, also CLONEs that share its script name.
+CULLED = '@cull'
+_CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
-    transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform)."""
+    transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
+    a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
+    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
     acts = _clone_before_transform(resolve_aliases(acts))
-    return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
+    first, last = [], []
+    for i, a in enumerate(acts):
+        m = _CULL_OF.match(a)
+        stays = 'DestroySelf()' not in a or \
+            m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
+        (first if stays else last).append(a)
+    return first + last
 
 
 # Engine registers (gname[n], n = slot - 0x20). ASSUMPTIONS (yuan-ti dsun-exe-reference):

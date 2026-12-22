@@ -13,6 +13,7 @@
 # hint line says so), and returns to the menu; the start menu's LOAD SAVED GAME lists it. "Main menu"
 # ends the game and goes to Start; "Exit game" quits GemRB.
 import GemRB
+import DSTextFit
 from GUIDefines import *
 import DSButtonFit
 
@@ -78,14 +79,16 @@ def _ShowView(title, buttons):
 
 def SetView(win, title, buttons):
 	"""Title and (text, handler) buttons, top to bottom; the unused buttons hidden."""
-	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR buttons 156 px wide
+	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR plank 125 px wide here
+	import DSTextFit
 	win.GetControl(LABEL_ID).SetText(title)
 	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
 		btn.SetVisible(i < len(buttons))
 		if i < len(buttons):
 			text, fn = buttons[i]
-			btn.SetText(text.upper())   # the CHU buttons capitalise (their flag), the made one does not
+			# the CHU buttons capitalise (their flag), the made one does not; on the plank (DSTextFit)
+			DSTextFit.SetLabel(btn, text.upper())
 			btn.OnPress(fn)
 
 
@@ -143,11 +146,11 @@ def OpenSaveName():
 	_state["namewin"] = win
 	win.GetControl(LBL_SAVE_TITLE).SetText("Name the save")
 	cancel = win.GetControl(0)
-	cancel.SetText("Cancel")
+	DSTextFit.SetLabel(cancel, "Cancel")
 	cancel.OnPress(lambda: CloseSaveName())
 	cancel.MakeEscape(True)
 	ok = win.GetControl(1)
-	ok.SetText("Save")
+	DSTextFit.SetLabel(ok, "Save")
 	ok.OnPress(lambda: SaveGame())
 	ok.MakeDefault(True)
 	ed = win.GetControl(NAME_ID)
