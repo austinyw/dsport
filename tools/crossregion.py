@@ -31,6 +31,8 @@ def collect(ctx, actors):
     return {
         'actors': actors,
         'creatures': sorted(ctx.creatures),
+        # DS2: the regions whose scripts create each object, for its palette (spawnpal)
+        'spawn_regions': {f'{o:d}': sorted(rs) for o, rs in sorted(getattr(ctx, 'spawn_regions', {}).items())},
         'click_host': {f'{k:d}': v for k, v in sorted(getattr(ctx, 'click_host', {}).items())},
         # object trigger handlers, (letter, oid) -> [(chunk, off, rng, kind, region)]: their numbers (T<letter><oid>)
         # and the region that hosts an info point's handler (the first to register it) are the full build's; in
