@@ -767,13 +767,21 @@ def summon(sid, L):
     if len(oids) == 1:
         return [summon_fx(oids[0], SUMMON_ROUNDS[sid](L) * ROUND)]
     n = len(oids)
-    return [dict(op=146, p1=0, p2=1, timing=1, dur=0, res=summon_sub(oid),
+    return [dict(op=146, p1=0, p2=1, timing=1, dur=0, res=summon_sub(oid), resist=NO_RESIST,
                  prob=(100 * (i + 1) // n - 1, 100 * i // n)) for i, oid in enumerate(oids)]
 
 
+# effect resistance byte (0x0d) 3: dispellable, ignores magic resistance (GemRB FX_NO_RESIST_CAN_DISPEL); the
+# default 1 lets the target's MR resist it
+NO_RESIST = 3
+
+
 def summon_fx(oid, seconds):
-    """opcode 67: CRE D1C<oid> as an ally (param2 0), unsummoned after `seconds` (timing 0)."""
-    return dict(op=67, p1=0, p2=0, timing=0, dur=seconds, res=f'D1C{oid:05d}')
+    """opcode 67: CRE D1C<oid> as an ally (param2 0), unsummoned after `seconds` (timing 0). NO_RESIST: GemRB's
+    unsummon (EffectQueue::CreateUnsummonEffect) copies this effect's resistance onto the new creature, so with
+    the default a creature with magic resistance could resist its own unsummon and stay for good
+    (scroll-spell-summons-j4-flake: "Dark Spider resisted effect: UnsummonCreature", DS53 still there at 235 s)."""
+    return dict(op=67, p1=0, p2=0, timing=0, dur=seconds, res=f'D1C{oid:05d}', resist=NO_RESIST)
 
 
 def summon_sub(oid):
@@ -1224,7 +1232,7 @@ def feature(e, level):
     special = (0x10000 if e.get('half') else 0) | e.get('special', 0)
     save = SAVE[e['save']] if e.get('save') else 0
     # target: 2 preset (the spell's target), 1 the caster (on_caster)
-    return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], e.get('tgt', 2), level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
+    return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], e.get('tgt', 2), level, e['p1'], e['p2'], e['timing'], e.get('resist', 1), e['dur'],
                        *e.get('prob', (100, 0)), e.get('res', '').encode(), e.get('n', 0), e.get('sides', 0), save, e.get('sb', 0),
                        special)
 
@@ -1404,7 +1412,7 @@ def parse(b):
         fx, hit = [], []
         for j in range(idx, idx + cnt):
             f = struct.unpack_from('<HBBiiBBIBB8siiiiI', b, fo + 0x30 * j)
-            e = dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], n=f[11], sides=f[12], save=f[13],
+            e = dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], resist=f[6], n=f[11], sides=f[12], save=f[13],
                      half=f[15] >> 16, res=f[10].rstrip(b'\0').decode(), dur=f[7], prob=(f[8], f[9]))
             (hit if e['op'] in (174, 215) else fx).append(e)
         heads.append((req, rng, fx, tgt, proj, hit))
@@ -1881,13 +1889,13 @@ def selftest():
           (heads[0][2][0]['op'], heads[0][2][0]['save']) == (175, 1))
     kind, level, heads = parse(spl(66, 1, 2))
     check('Monster Summoning III: one of three sub-spells (opcode 146, instant) by the shared roll, at the caster',
-          [(e['op'], e['p2'], e['res'], e['prob']) for e in heads[0][2]] ==
-          [(146, 1, 'D1M00053', (32, 0)), (146, 1, 'D1M00156', (65, 33)), (146, 1, 'D1M00160', (99, 66))] and
+          [(e['op'], e['p2'], e['res'], e['prob'], e['resist']) for e in heads[0][2]] ==
+          [(146, 1, 'D1M00053', (32, 0), 3), (146, 1, 'D1M00156', (65, 33), 3), (146, 1, 'D1M00160', (99, 66), 3)] and
           heads[0][3] == 5)
     kind, level, heads = parse(summon_spl(66, 160, 1))
-    check('D1M00160: D1C00160 for 4+L rounds, whole roll (unsummon is not rerolled away), at the caster',
-          len(heads) == MAX_LEVEL and all(h[3] == 5 and [(e['op'], e['res'], e['prob']) for e in h[2]] ==
-                                          [(67, 'D1C00160', (100, 0))] and h[2][0]['dur'] == (4 + h[0]) * ROUND
+    check('D1M00160: D1C00160 for 4+L rounds, whole roll (unsummon is not rerolled away), MR cannot keep it, at the caster',
+          len(heads) == MAX_LEVEL and all(h[3] == 5 and [(e['op'], e['res'], e['prob'], e['resist']) for e in h[2]] ==
+                                          [(67, 'D1C00160', (100, 0), NO_RESIST)] and h[2][0]['dur'] == (4 + h[0]) * ROUND
                                           for h in heads))
     check('Armor hit: sound 71 only', [e['op'] for e in parse(spl(1, 1, 2))[2][0][5]] == [174])
     check('Stoneskin 2 + L/2 skins', [h[2][0]['p1'] for h in parse(spl(53, 1, 2))[2]] == [2 + L // 2 for L in range(1, 10)])
