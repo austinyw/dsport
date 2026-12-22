@@ -816,6 +816,9 @@ def compile_game(lay=paths.DS1):
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # the message window's money lines (HCStrings::GotGold / LostGold; GemRB adds ': <amount>'): without a text
+    # they read ': 70'. Athas counts in ceramic (store-ceramic-not-gold)
+    got_gold, lost_gold = strref('Ceramic gained'), strref('Ceramic lost')
     # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
     p = os.path.join(lay.ovr, 'itemdial.2da')
     if os.path.isfile(p):
@@ -851,6 +854,7 @@ def compile_game(lay=paths.DS1):
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
         text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
+        text = text.replace('@GOTGOLD@', str(got_gold)).replace('@LOSTGOLD@', str(lost_gold))
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
