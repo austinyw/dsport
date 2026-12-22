@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, stores
+from translate import dialogcache, dlgportraits, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -211,6 +211,17 @@ class Ctx:
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
+    def place(self, r, tx, ty, here):
+        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
+        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
+        another region gets the region area, where the region's init runs."""
+        name, px, py = self.point(r, tx, ty)
+        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
+        if (r, i) not in submaps.OPEN_ROOMS:
+            return name, px, py
+        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
+        return f'D2{r:02X}{i:02d}', px - dx, py - dy
+
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
@@ -300,13 +311,18 @@ class Ctx:
 
     def range_mirror(self, oid, r, other=None):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
-        of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
-        bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
-        makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
-        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die(); it is an area
-        variable, so copies in an area the party left do not count elsewhere); an object
-        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there).
-        `other`: the distance is to creature `other`, not the party (task range-creature-pair)."""
+        of them (core.mirror_formula). Hybrid (task range-nto-reland, user's choice (d) in
+        range-nto-every-copy):
+        - `oid` placed once in every area and not made by CREATE/CLONE/TRANSFORM -> `oid` present and alive
+          and NextTriggerObject("DS<oid>") Range(Player1, r) (core.nto_lit; task range-mirror-native-nto).
+        - several copies can exist (placed more than once in an area, created, or a TRANSFORM/CLONE
+          template) -> the mirror global (bafbuild.mirror_blocks keeps it in the creature's script): it counts
+          every copy, where NextTriggerObject takes only the first match (D1RG28's six worshippers DS63,
+          scenario dialog_event_cell_row). A dead copy leaves the count (Die()); it is an area variable, so
+          copies in an area the party left do not count elsewhere.
+        None: `oid` is no creature the build makes or places (no actor to find or to carry the script).
+        `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
+        present and alive too (DS: 999)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -316,12 +332,15 @@ class Ctx:
                     self._placed[o] = max(self._placed[o], k)
         if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
-        self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
-        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
-            return near
-        name = f'"{C.obj_script_name(oid)}"'
-        return ('and', [near] + C.here_formula(name)[1])
+            self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
+            return ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
+        x = f'"{C.obj_script_name(oid)}"'
+        to = 'Player1' if other is None else f'"{C.obj_script_name(other)}"'
+        parts = [C.nto_lit(x, f'Range({to},{r})')] + C.here_formula(x)[1]
+        if other is not None:
+            parts += C.here_formula(to)[1]
+        return ('and', parts)
 
     def alive_mirror(self, oid):
         """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
@@ -607,7 +626,7 @@ _BASE_READS = frozenset({
     'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
-    'chunk', 'has_region', 'region_area', 'point', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
+    'chunk', 'has_region', 'region_area', 'point', 'place', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
     'song_for_track',
 })
 
@@ -651,6 +670,9 @@ class _RecordCtx:
 
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
+
+    def place(self, r, tx, ty, here):
+        return self._lookup('place', r, tx, ty, here)
 
     def door(self, oid):
         return self._lookup('door', oid)
@@ -781,11 +803,12 @@ def _seed_facing(seed):
 
 def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     """Build one dialog, less exactly each time it is too big; the last DialogBuilder goes to holder. Returns
-    build()'s result; raises TooBig when even the last try is too big. Too big: first the same try without
-    SHOW_PIC portrait actions (they keep paths apart: G0530001 lost nine random switches to them), then less
-    path sensitivity, then without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True),
-    then without forking on text-free IFs, then without forking on SEARCH / RAND assignments (several
-    independent flags fork 2^n variants). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
+    build()'s result; raises TooBig when even the last try is too big. Too big: less path sensitivity, then
+    without RAND comparisons (S163EA68: RAND(99) < 50 forked it into collapse=True), then without forking on
+    text-free IFs, then without forking on SEARCH / RAND assignments (several independent flags fork 2^n
+    variants). Only when no try fits, all again without SHOW_PIC portrait actions (they keep paths apart): a
+    try without them after each too-big one never fitted either and cost four DS1 dialogs 7 s each time
+    (big-dialog-double-tries). Dev: env DS_DLG_TIME="NAME ..." prints those dialogs' build seconds
     and, per try, its flags, outcome (ok, TooBig, CellsTooBig) and seconds."""
     if name in DLG_TIME:
         t0 = time.perf_counter()
@@ -804,12 +827,12 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
              (WIDEN, False, True, False), (1, False, True, False), (0, False, True, False),
              (0, True, True, True), (0, True, False, True))
     for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
-        moot = None              # (collapse, forks, rand_cmp) of a too-big try the widen limit did not affect
-        queue = [(t, True) for t in tries]
+        moot = None              # (collapse, forks, rand_cmp, pics) of a too-big try the widen limit did not affect
+        queue = [(*t, True) for t in tries]
         try:
             while queue:
-                (widen, collapse, forks, rand_cmp), pics = queue.pop(0)
-                if moot == (collapse, forks, rand_cmp):
+                widen, collapse, forks, rand_cmp, pics = queue.pop(0)
+                if moot == (collapse, forks, rand_cmp, pics):
                     continue     # a lower widen limit would rebuild it identically and fail again
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
@@ -825,11 +848,13 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     raise
                 except TooBig as ex:
                     outcome = type(ex).__name__
-                    if pics and b.pics and not isinstance(ex, TooDeep):
-                        queue.insert(0, ((widen, collapse, forks, rand_cmp), False)); continue
-                    if not forks or isinstance(ex, TooDeep):
+                    if isinstance(ex, TooDeep):
                         raise
-                    moot = (collapse, forks, rand_cmp) if b.widen_moot else None
+                    if not queue:
+                        if not (pics and b.pics):
+                            raise
+                        queue = [(*t, False) for t in tries]
+                    moot = (collapse, forks, rand_cmp, pics) if b.widen_moot else None
                 finally:
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {cells=} pics={pics} '
@@ -927,7 +952,7 @@ def open_pool(ctx, workers, args=None):
 def open_cache(ctx):
     """The dialogcache.Cache for ctx's dialogs, or False (DS_DIALOG_CACHE=off). Its fingerprint covers
     _worker_args by value, with every path replaced by the contents of the files a worker reads there."""
-    mode = dialogcache.mode()
+    mode = dialogcache.mode(ctx.game)
     partial = getattr(ctx, 'partial_stage', None)
     # Full DS2 builds seed partials even when gates require clean results.
     seed = partial is False and mode == 'off'

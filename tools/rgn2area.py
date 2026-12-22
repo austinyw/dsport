@@ -545,7 +545,7 @@ def submap_name(game_tag: str, rid: int, i: int) -> str:
     return f'{game_tag}{rid:02X}{i:02d}'
 
 
-ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
+from translate.submaps import ALIGN  # noqa: E402  (sub-area origins step by 4 cells)
 
 
 def _shift_pts(pts, dx, dy):

@@ -7,12 +7,14 @@ text box to the full-width torn paper sheet (RESOURCE.GFF BMP 12001; capture 020
 ends the page with PRINT_STRING(115, gstr[2|3]) (wait for a key / close). Several pages follow each other as
 BOOK ... gstr, BOOK ... gstr.
 
-`notes(g)` reads those pages for every item that has such a handler; `write(out_dir, notes, itms, strref)`
-writes override/dsnotes.2da (item resref -> strref of the whole text, pages separated by a blank line), which
-gemrb/GUIScripts/darksun/DSNote.py reads: the item's info window gets a Read button that opens the note on
-the paper sheet (DSNOTE, tools/dialogui.py). Only the literal text of a BOOK page is taken: a page built by
-a CALL_LOCAL, a variable or a condition is skipped, and so are the handler's other effects (none of them is
-translated: GemRB runs no script when an inventory item is used).
+`notes(gpldata)` reads the pages of every item whose handler does nothing but show them: `pages` follows the
+handler from its address to its end, through CALL_LOCAL, the "too busy" combat test (gname[0] != 0, taken as
+false) and a COMPARE of the used item (gname[7].0; GPL 6 is one handler for the three dragon books). A
+handler that does anything else (sets a quest variable, prints the user's name, opens a menu, does damage) is
+no note: bafbuild translates it and the item's info window offers Use (task ds2-item-use-handlers).
+`write(out_dir, notes, itms, strref)` writes override/dsnotes.2da (item resref -> strref of the whole text,
+pages separated by a blank line), which gemrb/GUIScripts/darksun/DSNote.py reads: the item's info window gets
+a Read button that opens the note on the paper sheet (DSNOTE, tools/dialogui.py).
 DS1 prints no BOOK page: it has no notes.
 
 Run directly to list them: tools/notes.py [DS2 data dir]
@@ -22,7 +24,10 @@ import sys
 
 TABLE = 'dsnotes.2da'
 BOOK = 'BOOK'
-TEXT_MODE = 98                     # PRINT_STRING(98, "..."): text; 115 prints a gstr control string
+CONTROLS = ('END', 'CLOSE')        # gstr[2] / gstr[3] printed as literals (GPL 6)
+IN_COMBAT = ('bin', (('var', 'gname', 0), '!=', ('num', 0)))
+USED_ITEM = ('field', ('special', 0x27), (0,))       # gname[7]'s object id: the item
+MAX_STEPS = 2000
 
 
 def _lit(e):
@@ -35,59 +40,89 @@ def _lit(e):
 def _gstr(e):
     from translate.core import unwrap
     e = unwrap(e)
-    return e[0] == 'var' and e[1] == 'gstr'
+    return e[0] == 'var' and e[1] == 'gstr' and e[2] in (2, 3)
 
 
-def pages(ins_list, addr):
-    """-> the BOOK pages (list of str) of the handler at `addr` in a decoded chunk: from the first BOOK
-    before the handler's first EXIT_GPL / END_FUNCTION, then each BOOK page right after it."""
-    start = next((i for i, x in enumerate(ins_list) if x.addr >= addr), len(ins_list))
-    out, cur = [], None
-    for x in ins_list[start:]:
-        n = x.name
-        if n == 'PRINT_STRING' and _lit(x.args[1]) == BOOK:
-            if cur is not None:              # BOOK inside a page: not a plain page
-                return out
-            cur = []
-            continue
-        if cur is not None:                  # inside a page: literal text and newlines only
-            if n == 'PRINT_NEWLINE':
-                cur.append('\n')
-            elif n == 'PRINT_STRING' and _gstr(x.args[1]):
-                text = '\n'.join(l.rstrip() for l in ''.join(cur).split('\n')).strip('\n')
-                if text:
-                    out.append(text)
-                cur = None
-            elif n == 'PRINT_STRING' and _lit(x.args[1]) is not None and x.args[0] in (TEXT_MODE, ('num', TEXT_MODE)):
-                cur.append(_lit(x.args[1]))
+def pages(ins_list, addr, oid):
+    """-> the pages (list of str) that the USE handler of item `oid` at `addr` in a decoded chunk shows, or []
+    when it shows no BOOK page or does anything besides showing literal text."""
+    from translate.core import unwrap
+    at = {x.addr: i for i, x in enumerate(ins_list)}
+    out, cur, book, stack = [], [], False, []
+    cond = None                              # the value of the last ACCUM
+
+    def end_page():
+        text = '\n'.join(l.rstrip() for l in ''.join(cur).split('\n')).strip('\n')
+        cur.clear()
+        if text:
+            out.append(text)
+
+    def past_else(target):                   # a false IF jumps to its ELSE, whose body then runs
+        i = at.get(target)
+        return i + 1 if i is not None and ins_list[i].name == 'ELSE' else i
+    i = at.get(addr)
+    for _ in range(MAX_STEPS):
+        if i is None or i >= len(ins_list):
+            return []
+        x = ins_list[i]
+        n, i = x.name, i + 1
+        if n == 'PRINT_STRING':
+            t = _lit(x.args[1])
+            if _gstr(x.args[1]) or t in CONTROLS:
+                end_page()
+            elif t == BOOK:
+                end_page()
+                book = True
+            elif t is not None:
+                cur.append(t)
             else:
-                return out                   # a computed page: stop (pages so far stay)
-            continue
-        if n == 'PRINT_STRING' and _gstr(x.args[1]) or n == 'CLEAR_PIC':
-            continue                         # between pages
-        if out or n in ('EXIT_GPL', 'END_FUNCTION', 'LOCAL_RET') and x.addr > addr:
-            return out                       # past the pages, or the handler ended without one
-    return out
+                return []
+        elif n == 'PRINT_NEWLINE':
+            cur.append('\n')
+        elif n in ('CLEAR_PIC', 'ENDIF', 'CMPEND'):
+            pass
+        elif n == 'ACCUM' and unwrap(x.args[0]) == IN_COMBAT:
+            cond = False
+        elif n == 'IF' and cond is False:
+            i, cond = past_else(x.args[0][1]), None
+        elif n == 'ELSE':
+            i = at.get(x.args[0][1])
+        elif n == 'COMPARE' and unwrap(x.args[0]) == USED_ITEM:
+            pass                             # the only COMPARE followed: every IFCOMPARE below tests the item
+        elif n == 'IFCOMPARE' and unwrap(x.args[0])[0] == 'name':
+            if abs(unwrap(x.args[0])[1]) != oid:
+                i = at.get(x.args[1][1])
+        elif n == 'CALL_LOCAL':
+            stack.append(i)
+            i = at.get(x.args[0][1])
+        elif n in ('LOCAL_RET', 'END_FUNCTION') and stack:
+            i = stack.pop()
+        elif n in ('EXIT_GPL', 'END_FUNCTION', 'LOCAL_RET'):
+            end_page()
+            return out if book else []
+        else:
+            return []
+    return []
 
 
-def notes(g):
-    """-> {item oid: [page, ...]} for every item (oid >= 30000) with a USE handler that shows BOOK pages."""
+def notes(gpldata):
+    """-> {item oid: [page, ...]} for every item (oid >= 30000) whose USE handler only shows a note."""
     import gpl
     import gplir
     from translate.core import unwrap
-    ft = gpl.field_types(g.gpldata)
+    ft = gpl.field_types(gpldata)
     cache = {}
 
     def dec(tag, num):
         if (tag, num) not in cache:
             try:
-                cache[tag, num] = gplir.decode(gpl.chunk(g.gpldata, tag, num), ft)
+                cache[tag, num] = gplir.decode(gpl.chunk(gpldata, tag, num), ft)
             except Exception:
                 cache[tag, num] = []
         return cache[tag, num]
     regs = set()
     for tag in ('GPL ', 'MAS '):
-        for num in sorted(g.gpldata.types.get(tag, {})):
+        for num in sorted(gpldata.types.get(tag, {})):
             for ins in dec(tag, num):
                 if ins.name == 'CREATE_USE_TRIGGER' and len(ins.args) >= 3:
                     a, c, o = (unwrap(v) for v in ins.args[:3])
@@ -95,7 +130,7 @@ def notes(g):
                         regs.add((abs(o[1]), c[1], a[1]))
     out = {}
     for oid, chunk, addr in sorted(regs):
-        p = pages(dec('GPL ', chunk), addr)
+        p = pages(dec('GPL ', chunk), addr, oid)
         if p and oid not in out:
             out[oid] = p
     return out
@@ -115,6 +150,6 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     from region import Game
     from paths import DS2_DATA
-    for oid, p in notes(Game(sys.argv[1] if len(sys.argv) > 1 else DS2_DATA)).items():
+    for oid, p in notes(Game(sys.argv[1] if len(sys.argv) > 1 else DS2_DATA).gpldata).items():
         print(f'== {oid} ({len(p)} page{"s" * (len(p) > 1)})')
         print('\n--\n'.join(p))

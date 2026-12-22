@@ -420,6 +420,7 @@ def _assigned(sites, entries):
     return keep, ambiguous
 
 
+@functools.lru_cache(maxsize=2)
 def table(game='ds2'):
     """{region: [SubMap(rect, variants, bmps, entries, sites)]} sorted by rect; DS1 has none.
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
@@ -460,6 +461,60 @@ def table(game='ds2'):
                                tuple(sorted({_key(s) for s in mine}))))
         out[r] = sorted(subs)
     return out
+
+
+# ---------------------------------------------------------------- travel between sub-areas (ds2-submap-teleports)
+# rects the area split leaves out of a region: GPL 38@0x0b03's room is reached from the MAS of D2RG01 and D2RG36,
+# but only D2RG36 has the cell doors at 97,14..19 its door IF chain moves the border around (C36610E, C366113,
+# C366213; ds2-submap-area-split, 2026-12-10)
+DROP = {0x01: {(63, 0, 63, 27)}}
+# region areas whose picture no sub-map gives (ds2-region-area-pictures): MAS 61's init shows bmp 0 (21625) when
+# gflag[442] is set, else bmp 1 (21626), with no border; no GPL ever sets gflag[442] (extract/ds2/gpl, 2026-12-11),
+# so D2RG3D keeps 21626. D2RG32's picture (21350) comes from its one whole-region border in the sub-map table.
+REGION_BMPS = {0x3D: (1,)}
+ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
+CELL_PX = 48   # area pixels per DS cell
+# (region, index in table()) of the rooms the party is sent to as a sub-area; it walks every other room in the
+# whole region area. Open a room only when tools/submap_rooms.py calls it fit and scripts lead in and out of it.
+# D24109 is fit but stays closed: its way out (GPL 119) looks for the room by the party's cell in the region, so its
+# Yes led nowhere from the sub-area (tried 2026-12-22).
+OPEN_ROOMS = frozenset({(0x01, 3), (0x01, 10), (0x38, 13), (0x38, 23), (0x38, 24), (0x42, 2)})
+
+
+def room_at(region, x, y):
+    """Index in table() of the sub-map that owns cell (x, y): the smallest rect holding it, as the split; or None."""
+    best = None
+    for i, s in enumerate(table('ds2').get(region, ())):
+        if s.rect not in DROP.get(region, ()) and _inside(s.rect, (x, y)):
+            size = s.rect[2] * s.rect[3]
+            if best is None or size < best[0]:
+                best = (size, i)
+    return best and best[1]
+
+
+def origin(rect, crop):
+    """Area px of a sub-area's top left corner in its region area (rgn2area.split_submaps' cut)."""
+    return tuple((max(rect[k], crop[k] // 16) - crop[k] // 16) // ALIGN * ALIGN * CELL_PX for k in (0, 1))
+
+
+def closed_reason(region, code, a, b):
+    """REQUEST 33 (border a, b) or 34 (picture a) in a script of `region` -> None when the area the party is in
+    already shows it (the sub-area is the border, its minimap the picture), else why it does not."""
+    if not isinstance(a, int) or (code == 33 and not isinstance(b, int)):
+        return 'the room is not known at build time'
+    if code == 34 and a in REGION_BMPS.get(region, ()):
+        return None                                    # the region area's own map
+    rooms = [(i, s) for i, s in enumerate(table('ds2').get(region, ())) if s.rect not in DROP.get(region, ())]
+    if code == 33:
+        rect = _rect(a, b)
+        rooms = [(i, s) for i, s in rooms if rect == s.rect or rect in s.variants]
+    else:
+        rooms = [(i, s) for i, s in rooms if a in s.bmps]
+    if not rooms:
+        return 'no sub-area of this region has it'
+    shut = [i for i, s in rooms if (region, i) not in OPEN_ROOMS and s.rect != (0, 0, W, H)]
+    return ('the party walks room ' + ', '.join(f'D2{region:02X}{i:02d}' for i in shut) + ' in the region '
+            'area: not in submaps.OPEN_ROOMS (tools/submap_rooms.py says why; ds2-submap-cross-area-refs)') if shut else None
 
 
 def checks(game='ds2'):
