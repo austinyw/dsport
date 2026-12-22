@@ -144,6 +144,13 @@ def sees(fn):
     return files, values, sorted(sources)
 
 
+def _dlls(program):
+    """The DLLs beside a Windows program (FluidSynth's synthesizer is one)."""
+    d = os.path.dirname(program)
+    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.dll')] \
+        if program.lower().endswith('.exe') else []
+
+
 def _listing(folder):
     out = []
     for root, dirs, files in os.walk(folder):
@@ -165,7 +172,7 @@ def key(fn, programs, folders):
                 env |= set(ENV.findall(fh.read()))
     seen = (FORMAT, dialogcache.code_hash(code), numpy.__version__, PIL.__version__, sources, sorted(values.items()),
             [(n, os.environ.get(n)) for n in sorted(env)],
-            [(p, _sha(p)) for p in programs],
+            [(p, _sha(p)) for q in programs for p in [q] + _dlls(q)],
             [(_name(d), sorted(os.listdir(d)) if os.path.isdir(d) else None) for d in folders],
             [(_name(d), _listing(d)) for d in PROBES])
     code.append(os.path.relpath(inspect.getsourcefile(fn), paths.CHECKOUT))
