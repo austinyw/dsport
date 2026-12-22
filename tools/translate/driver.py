@@ -837,7 +837,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
         queue = [(*t, True, all_cells) for t in tries]
         if all_cells:
             fine = [t for t in queue if not t[1]]
-            queue[len(fine):len(fine)] = [(*t[:-1], 'near') for t in fine]
+            queue.insert(len(fine), (*fine[0][:-1], 'near'))   # one try: six cost G0460001 (DS2) a minute
         try:
             while queue:
                 widen, collapse, forks, rand_cmp, pics, cells = queue.pop(0)

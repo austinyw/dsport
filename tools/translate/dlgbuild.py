@@ -1167,7 +1167,7 @@ class DialogBuilder:
 
     # ---------------------------------------------------------------- states
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES * (2 if C.CELL_TESTS else 1):    # both sides of a cell test are kept
+        if len(self.states) >= MAX_STATES * (2 if C.CELL_TESTS == {'near'} else 1):   # both sides of a party or speaker test
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
