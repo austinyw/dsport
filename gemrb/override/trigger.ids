@@ -222,3 +222,5 @@
 0x40E8 IsRotation(O:Object*,I:Value*)
 0x40E9 IsPlayerNumber(O:Object*,I:Value*)
 0x40EA PCCanSeePoint(P:Point*)
+0x40EB AnimState(O:Object*,I:State*)
+0x40EC IsWeaponRanged(O:Object*)

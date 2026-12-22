@@ -17,6 +17,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from gff import GFF, game_file
 import dsimg
+import fli2mve
 
 SCALES = (('DSCIN{}', 3), ('DSC{}S', 2))
 
@@ -44,25 +45,31 @@ def main(game_dir, out):
 
 
 # DS2 (task ds2-intro-cinematic): no CINE.GFF and no CMAT; its pictures are RESOURCE.GFF BMPs.
-#   BMP 11150-11163: the Ravager intro, 320x200 stills with the story caption drawn in, each with PAL <same id>,
-#                    shown in id order (the captions read as one story; CSEQ 1000 is only a MIDI);
-#   BMP 11164:       11157's portal without its caption (not part of the intro, written for later use);
+#   BMP 11150-11163: 320x200 stills with the story caption drawn in, each with PAL <same id>: what DSUN.EXE shows
+#                    in place of cinematic n when it cannot play n.FLI (overlay 18 entry 0x28b3, file 0x726E3: no
+#                    CD mode or no such file; tables at DGROUP ds:1687 first id, ds:167B count; /engine/
+#                    ds2-cd-audio.md, "Cinematics"; ds2-intro-stills-use). DS2_STORY is that table, D2STL<n> here;
+#   BMP 11009-11011: the SSI, AD&D and title cards (own PALs): the same code shows them before cinematic 1's stills;
+#   BMP 11164:       11157's portal without its caption (not in DSUN.EXE's table, written for later use);
 #   BMP 11166-11174: credit cards (PAL 1000: gold letters, as the title screens);
 #   BMP 11101-11138: 122x154 text pages, the Lord Warrior's mid-game monologues (not the intro; PAL 1000 assumed).
 # Orientation follows the encoding (dsimg.upright): the RLE ones (11157, 11164 and most text pages) are
 # flipped, the PLNR/PLAN ones are not (image-orientation-by-encoding, 2026-12-08).
 # Names (8-char resrefs): <big prefix><id> at 3x, <small prefix><id> at 2x. A sequence is a 2DA named as the
 # TextScreen() argument; TextScreen.py plays its rows in order (BIG W H SMALL W2 H2 HOLD_MS).
-DS2_INTRO = list(range(11150, 11164))
-DS2_STILLS = DS2_INTRO + [11164]
+DS2_STORY = {1: [11009, 11010, 11011, 11150, 11151, 11152], 2: [11158, 11159, 11160], 3: [11161, 11162, 11163],
+             4: [11153, 11154], 5: [11155, 11156, 11157]}      # cinematic n (fli2mve.MOVIES) -> its stills
+DS2_STILLS = sorted(i for ids in DS2_STORY.values() for i in ids) + [11164]
+STILL_MS = 8000                       # 800 polls of 10 ms each (file 0x727CB)
 DS2_CREDITS = list(range(11166, 11175))
 DS2_PAGES = list(range(11101, 11139))
 DS2_SETS = ((DS2_STILLS, 'D2I', 'D2J', None), (DS2_CREDITS, 'D2C', 'D2D', 1000), (DS2_PAGES, 'D2T', 'D2U', 1000))
-DS2_TABLES = (('D2INTRO', DS2_INTRO, 'D2I', 'D2J', 7000), ('D2CREDIT', DS2_CREDITS, 'D2C', 'D2D', 5000))
+DS2_TABLES = (*((fli2mve.stills_name(n), ids, 'D2I', 'D2J', STILL_MS) for n, ids in DS2_STORY.items()),
+              ('D2CREDIT', DS2_CREDITS, 'D2C', 'D2D', 5000))
 
 
 def ds2(game_dir, out):
-    """Write DS2's intro stills, credit cards and text pages (3x and 2x PNGs) and the D2INTRO/D2CREDIT sequence
+    """Write DS2's story stills, credit cards and text pages (3x and 2x PNGs) and the D2STL<n>/D2CREDIT sequence
     tables into out; return {id: (w, h)} of the pictures written (1x sizes)."""
     from PIL import Image
     res_path = game_file(game_dir or '', 'RESOURCE.GFF')

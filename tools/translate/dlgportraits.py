@@ -130,8 +130,11 @@ def switch(states, owners, restore, have, names=None, faces=None, ref=None):
                         set_name = dsrc.name_actions(ref(next(iter(after))))
                     elif t['next'] is None:
                         lost += 1
+            # rest may already start with instant actions and a BreakInstants() (dlgbuild.party_name_tokens):
+            # keep them in front of the break
+            head = rest[:rest.index(dsrc.BREAK)] if dsrc.BREAK in rest else rest
             t['actions'] = [dsrc.portrait_action(pic)] + set_name + (
-                [dsrc.BREAK] if rest and not dsrc.immediate(rest) else []) + rest
+                [dsrc.BREAK] if rest and not dsrc.immediate(head) else []) + rest
     return n, lost
 
 

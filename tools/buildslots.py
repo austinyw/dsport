@@ -19,13 +19,16 @@ tools/build_times.py reports them per game.
 Remote slots (remote-build-slots, 2026-12-19): remote_stage_a() runs a full or large Stage A on a LAN host
 (tools/remote_build.py) instead of here. A host of tools/remote_hosts.json takes part by its `pool` key: "first"
 (tried before the local slots: faster than this PC), "last" (only while every local slot is held) or "off" (the
-default). DS_REMOTE_SLOTS=0 turns remote slots off; DS_REMOTE_SLOTS=host[,host] uses only those hosts, "off" ones
+default). An optional `games` list (remote-host-games-filter, 2026-12-20) limits which game's Stage A a host is
+sent (default both: linuxbox takes ds1 only). DS_REMOTE_SLOTS=0 turns remote slots off; DS_REMOTE_SLOTS=host[,host] uses only those hosts, "off" ones
 too (as "first"). One remote slot per host lane: a lock file REMOTE_DIR/<host>-<lane>.lock held by the build process
 (the OS drops it when the process dies; the host frees its lane when the ssh connection drops). A host that is
 unreachable, short of disk or without its venv, or whose build failed where the local one then passed, is marked
 down (REMOTE_DIR/<host>.down) for DOWN_MIN and skipped. Events go to LOG as `remote-take` / `remote-release`
 (slot = host-lane, minutes = the build's), `remote-busy`, `remote-down` (slot = host, minutes = 0, the reason in
-REMOTE_DIR/<host>.down); a remote Stage A's timing goes to TIMES with stage `A@<host>`.
+REMOTE_DIR/<host>.down, and every reason in REMOTE_DIR/down.log); a remote Stage A's timing goes to TIMES with stage
+`A@<host>`, each copy-back's details to remote_build.COPYBACK_LOG. stage_a() is what the build scripts call: a remote
+slot, else the local build, which keeps trying the remote slots while it waits for a local one.
 """
 import contextlib, ctypes, json, os, time
 from ctypes import wintypes
@@ -76,7 +79,7 @@ class StageTimer:
 
     def __init__(self, game, stage, clock=time.perf_counter):
         self.game, self.stage, self.clock = game, stage, clock
-        self.phases, self.workers, self.name = {}, 1, None
+        self.phases, self.workers, self.name, self.extra = {}, 1, None, {}
         self.t = clock()
 
     def phase(self, name):
@@ -95,16 +98,18 @@ class StageTimer:
         return {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(),
                 'tree': os.path.basename(paths.CHECKOUT), 'game': self.game, 'stage': self.stage,
                 'workers': self.workers, 'total': round(sum(self.phases.values()), 2),
-                'phases': {k: round(v, 2) for k, v in self.phases.items()}}
+                'phases': {k: round(v, 2) for k, v in self.phases.items()}, **self.extra}
 
 
 _timer = None            # the stage this process is building; None outside a build (phase() is then a no-op)
 
 
-def stage_start(game, stage, name):
-    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing."""
+def stage_start(game, stage, name, **extra):
+    """Start timing a stage with its first phase. A stage that never reaches stage_done logs nothing. `extra` goes
+    into the record as is (Stage A: `reason`, partialstage.reason, and a partial one's `regions`)."""
     global _timer
     _timer = StageTimer(game, stage)
+    _timer.extra = {k: v for k, v in extra.items() if v is not None}
     _timer.phase(name)
 
 
@@ -166,8 +171,17 @@ def close(hs):
             k32.CloseHandle(h)
 
 
+class BuiltRemotely(BaseException):
+    """Raised by take(): a remote slot opened while this Stage A waited for a local one, and its output is in place
+    (stage_a). A BaseException, so no `except Exception` in the abandoned local Stage A swallows it."""
+
+
+_remote_retry = None     # stage_a sets it: called every second of a wait in take(); True = built remotely
+
+
 def take(what):
-    """Take a free slot: (handles, index); (handles, None) after WAIT_MIN; ([], -1) when slots are off here."""
+    """Take a free slot: (handles, index); (handles, None) after WAIT_MIN; ([], -1) when slots are off here. Inside
+    stage_a the wait also tries the remote slots, and raises BuiltRemotely once one built this Stage A."""
     if os.name != 'nt' or SLOTS == 0:
         return [], -1
     k32 = _k32()
@@ -195,6 +209,12 @@ def take(what):
                   f'{WAIT_MIN} min', flush=True)
             log(what, 'wait')
             said = True
+        if _remote_retry:
+            t1 = time.time()
+            if _remote_retry():
+                close(hs)
+                raise BuiltRemotely(what)
+            t0 += time.time() - t1                                 # a failed remote build is no wait for a slot
         if time.time() - t0 > WAIT_MIN * 60:
             print(f'build pool ({what}): no slot after {WAIT_MIN} min, running serial', flush=True)
             log(what, 'serial', '', f'{(time.time() - t0) / 60:.1f}')
@@ -216,10 +236,11 @@ MIN_FREE_GB = 15          # a Stage A lane needs ~10 GB (work/<game>/src, .next 
 POOL_TIERS = ('first', 'last')
 
 
-def remote_hosts(env=None, hosts=None):
+def remote_hosts(env=None, hosts=None, now=None):
     """[(name, config, tier)] buildslots may hand out, in tier order ("first" hosts, then "last" ones), each tier in
     remote_hosts.json's order. Empty off Windows (remote_build.py needs Windows OpenSSH; on a build host this keeps
-    its own Stage A local) or with DS_REMOTE_SLOTS=0."""
+    its own Stage A local) or with DS_REMOTE_SLOTS=0. A host outside its `hours` (in_hours) is left out, unless
+    DS_REMOTE_SLOTS names it (a test)."""
     env = os.environ.get('DS_REMOTE_SLOTS', '') if env is None else env
     if (os.name != 'nt' and hosts is None) or env.strip() == '0':
         return []
@@ -238,9 +259,21 @@ def remote_hosts(env=None, hosts=None):
             if names:
                 if name in names and (pool if pool in POOL_TIERS else 'first') == tier:
                     out.append((name, h, tier))
-            elif pool == tier:
+            elif pool == tier and in_hours(h, now):
                 out.append((name, h, tier))
     return out
+
+
+def in_hours(h, now=None):
+    """Whether host config h may take a build now: its `hours` ("23:00-05:00", local time, may wrap past midnight;
+    the end is exclusive) or always (offhours-hosts, 2026-12-20: the user's other machines are free only at night).
+    A build started inside the hours runs to its end; remote_build.py offhours then shuts the host down."""
+    if not h.get('hours'):
+        return True
+    t = time.localtime(now if now is not None else time.time())
+    m = t.tm_hour * 60 + t.tm_min
+    a, b = (int(x[:2]) * 60 + int(x[3:]) for x in h['hours'].split('-'))
+    return a <= m < b if a < b else (m >= a or m < b)
 
 
 def _down_file(name):
@@ -258,9 +291,13 @@ def remote_down(name, now=None):
 
 
 def mark_down(name, why, what=''):
+    """Skip host `name` for DOWN_MIN: REMOTE_DIR/<name>.down holds the latest reason, REMOTE_DIR/down.log keeps
+    every one (remote-copy-back-truncated: the .down file alone lost all but the last)."""
     os.makedirs(REMOTE_DIR, exist_ok=True)
+    rec = {'until': time.time() + DOWN_MIN * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
     with open(_down_file(name), 'w', encoding='utf-8') as f:
-        json.dump({'until': time.time() + DOWN_MIN * 60, 'why': why, 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}, f)
+        json.dump(rec, f)
+    append(os.path.join(REMOTE_DIR, 'down.log'), json.dumps(dict(rec, host=name, what=what, pid=os.getpid())) + '\n')
     print(f'remote slots: {name} marked down for {DOWN_MIN} min: {why}', flush=True)
     log(what or 'remote', 'remote-down', name, '0')
 
@@ -297,7 +334,45 @@ def remote_held(name, lanes):
 _suspect = None           # (host, why): its Stage A failed; marked down if the local one then passes
 
 
-def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None):
+RETRY_S = 15              # a Stage A waiting for a local slot looks for a free remote one this often
+
+
+def stage_a(game, regions, local, reason=None, remote=True, attempt=None, clock=time.time):
+    """Run one Stage A: on a free remote slot, else local() (the game's extract). While local() waits for a pool slot
+    (take), the remote slots are tried again every RETRY_S (pool-wait-retries-remote, 2026-12-22: queued builds never
+    saw a lane that opened after their first look). A lane that frees then builds it, and the local Stage A, which has
+    only done its short steps before the pool, is dropped (diskspace.stage_a clears its src.next). A failed attempt
+    keeps the build waiting here: the next one comes after 4 times what it took, and none after a build error, which
+    the local build judges (remote_local_ok). remote=False: local only (a small partial Stage A).
+    attempt/clock: for the selftest."""
+    global _remote_retry, _timer
+    attempt = attempt or (lambda quiet: remote_stage_a(game, regions, reason=reason, quiet=quiet))
+    if remote and attempt(False):
+        return
+    due = clock() + RETRY_S
+
+    def retry():
+        nonlocal due
+        t0 = clock()
+        if _suspect or t0 < due:
+            return False
+        if attempt(True):
+            return True
+        due = clock() + max(RETRY_S, 4 * (clock() - t0))
+        return False
+    _remote_retry = retry if remote else None
+    try:
+        local()
+    except BuiltRemotely:
+        _timer = None                             # the dropped local stage; the remote one logged its own time
+        print(f'remote slots: {game} Stage A was built remotely while it waited for a slot here', flush=True)
+        return
+    finally:
+        _remote_retry = None
+    remote_local_ok(f'{game} Stage A')
+
+
+def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=None, *, reason=None, quiet=False):
     """Stage A of `game` (regions as partialstage.plan gave them: None = full) on a free remote slot. True when its
     output and stamp are in place here; False: build it locally (no host, all busy or down, or the remote build
     failed). The caller keeps a small partial Stage A (build_game.SERIAL_REGIONS or fewer) local. run/check/
@@ -312,13 +387,16 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
     local_busy = local_busy or busy
     what = f'{game} Stage A'
     for name, h, tier in hosts:
+        if game not in h.get('games', (game,)):  # remote-host-games-filter: a host may take one game only
+            continue
         if tier == 'last':
             held = local_busy()
             if held is not None and held < SLOTS:
                 return False                      # a local slot is free: "last" hosts only take the overflow
         why = remote_down(name)
         if why:
-            print(f'remote slots: {name} skipped, down: {why}', flush=True)
+            if not quiet:                         # a waiting build's retries (stage_a) say it once, not every RETRY_S
+                print(f'remote slots: {name} skipped, down: {why}', flush=True)
             continue
         lane, cm = take_remote(name, h['lanes'])
         if lane is None:
@@ -344,7 +422,7 @@ def remote_stage_a(game, regions, run=None, check=None, local_busy=None, hosts=N
             mins = f'{(time.time() - t0) / 60:.1f}'
             log(what, 'remote-release', slot, mins)
             if rc == 0:
-                _time_remote(game, regions, name, h, time.time() - t0, times)
+                _time_remote(game, regions, name, h, time.time() - t0, times, reason)
                 return True
             if rc == remote_build.BUSY:            # a lane taken outside the pool (a manual remote_build.py run)
                 log(what, 'remote-busy', slot, mins)
@@ -383,9 +461,11 @@ def _check_host(name, h):
     return ''
 
 
-def _time_remote(game, regions, name, h, total, times):
+def _time_remote(game, regions, name, h, total, times, reason):
     rec = {'time': time.strftime('%Y-%m-%dT%H:%M:%S'), 'pid': os.getpid(), 'tree': os.path.basename(paths.CHECKOUT),
            'game': game, 'stage': ('A' if regions is None else 'A-partial') + '@' + name, 'workers': h['jobs'],
+           'reason': reason or ('direct' if regions is None else 'partial'),
+           'regions': None if regions is None else [f'{r:02X}' for r in regions],
            'host': name, 'total': round(total, 2), 'phases': {k: round(v, 2) for k, v in times.items()}}
     append(TIMES, json.dumps(rec) + '\n')
     print(f"timing: {game} Stage {rec['stage']} {total:.1f} s: "
@@ -420,6 +500,97 @@ def busy():
     return held
 
 
+def _stage_a_checks():
+    """stage_a and take()'s wait (pool-wait-retries-remote), on one real mutex of its own name held by another
+    process, so the machine's pool is not touched. LOG is the selftest's. Returns the problems."""
+    global SLOTS, RETRY_S, _open, _suspect
+    import subprocess, sys
+    if os.name != 'nt':
+        return []
+    old, bad = (SLOTS, RETRY_S, _open), []
+    name = f'Local\\dsport-build-pool-selftest-{os.getpid()}'
+    SLOTS, RETRY_S = 1, 0
+    _open = lambda k32: [k32.CreateMutexW(None, False, name)]
+    seen, ends, holder = [], [], None
+
+    def local():
+        try:
+            hs, i = take('selftest')
+            ends.append(i)
+            give(hs, i, 'selftest')
+        except BaseException as e:
+            ends.append(type(e).__name__)
+            raise
+
+    def attempts(*results, then=None):
+        """attempt() giving results in turn, then False; then() runs with the last of them."""
+        seen.clear(); ends.clear()
+        def attempt(quiet):
+            seen.append(quiet)
+            if len(seen) == len(results) and then:
+                then()
+            return results[len(seen) - 1] if len(seen) <= len(results) else False
+        return attempt
+
+    def hold():
+        p = subprocess.Popen([sys.executable, '-c', 'import ctypes, sys, time\nk = ctypes.WinDLL("kernel32")\n'
+                              'k.CreateMutexW.restype = ctypes.c_void_p\n'
+                              'h = k.CreateMutexW(None, True, ctypes.c_wchar_p(sys.argv[1]))\n'
+                              'print("held", flush=True); time.sleep(60)', name], stdout=subprocess.PIPE, text=True)
+        p.stdout.readline()
+        return p
+
+    def free():
+        holder.kill(); holder.wait()
+
+    try:
+        # a free remote slot at once: no local build
+        stage_a('ds1', None, local, attempt=attempts(True))
+        if seen != [False] or ends:
+            bad.append(f'stage_a, remote at once: {seen} {ends}')
+        holder = hold()
+        # none at first, one opens during the wait: the local stage is dropped
+        stage_a('ds1', None, local, attempt=attempts(False, False, True))
+        if seen != [False, True, True] or ends != ['BuiltRemotely'] or _remote_retry:
+            bad.append(f'stage_a, remote during the wait: {seen} {ends}')
+        # a remote build error during the wait: no more attempts, the local build goes on once a slot frees
+        def broken():
+            global _suspect
+            _suspect = ('mac', 'its Stage A failed')
+            free()
+        stage_a('ds1', None, local, attempt=attempts(False, False, then=broken))
+        if seen != [False, True] or ends != [0] or not remote_down('mac') or _suspect:
+            bad.append(f'stage_a, remote error during the wait: {seen} {ends}')
+        os.remove(_down_file('mac'))
+        # remote=False: never tried, also not while waiting
+        holder = hold()
+        import threading
+        threading.Timer(2.5, free).start()
+        stage_a('ds1', None, local, remote=False, attempt=attempts(True))
+        if seen or ends != [0]:
+            bad.append(f'stage_a, local only: {seen} {ends}')
+        # the pause after a failed attempt: 4 times what it took, at least RETRY_S
+        RETRY_S, now, calls = 15, [0.0], []
+
+        def slow(quiet):
+            calls.append(now[0])
+            now[0] += 10
+            return False
+
+        def waiting():
+            while now[0] < 130:
+                _remote_retry()
+                now[0] += 1
+        stage_a('ds1', None, waiting, attempt=slow, clock=lambda: now[0])
+        if calls != [0, 25, 75, 125]:
+            bad.append(f'stage_a, retry times: {calls}')
+    finally:
+        SLOTS, RETRY_S, _open = old
+        if holder:
+            free()
+    return bad
+
+
 def selftest():
     """Offline checks of the remote slot logic: fake hosts, runs and host checks, REMOTE_DIR/LOG/TIMES in a temp dir."""
     import subprocess, sys, tempfile
@@ -451,9 +622,11 @@ def selftest():
             ok = lambda n, h: ''
             full = lambda: SLOTS
             # the first-tier host builds it; its time is logged as A@mac
-            if not remote_stage_a('ds1', None, fake({}), ok, full, hosts) or ran != ['mac']:
+            if not remote_stage_a('ds1', None, fake({}), ok, full, hosts, reason='gate') or ran != ['mac']:
                 bad.append(f'first host: ran {ran}')
             rec = json.loads(open(TIMES).read().splitlines()[-1])
+            if rec.get('reason') != 'gate':
+                bad.append(f'remote reason {rec}')
             if rec['stage'] != 'A@mac' or rec['host'] != 'mac' or rec['workers'] != 4:
                 bad.append(f'times {rec}')
             # "last" hosts only when every local slot is held
@@ -493,6 +666,27 @@ def selftest():
             if not remote_down('mac') or _suspect:
                 bad.append('local pass after a remote build error did not mark the host down')
             os.remove(_down_file('mac'))
+            # offhours-hosts: a host with `hours` is handed out only inside them (wrapping past midnight); a named one
+            # (DS_REMOTE_SLOTS) always
+            night = dict(cfg, lin=dict(cfg['lin'], hours='23:00-05:00'))
+            at = lambda hh, mm: time.mktime((2026, 12, 20, hh, mm, 0, 0, 0, -1))
+            for hh, mm, want in ((23, 0, True), (2, 30, True), (4, 59, True), (5, 0, False), (12, 0, False),
+                                 (22, 59, False)):
+                got = [n for n, _, _ in remote_hosts('', night, at(hh, mm))]
+                if ('lin' in got) != want or 'mac' not in got:
+                    bad.append(f'hours at {hh:02}:{mm:02}: {got}')
+            if [n for n, _, _ in remote_hosts('lin', night, at(12, 0))] != ['lin']:
+                bad.append('hours: a host named in DS_REMOTE_SLOTS left out')
+            if not in_hours({'hours': '09:00-17:00'}, at(9, 0)) or in_hours({'hours': '09:00-17:00'}, at(17, 0)):
+                bad.append('hours: a window inside one day')
+            # remote-host-games-filter: a host whose `games` leaves a game out is never sent it
+            ran.clear()
+            one = [(n, dict(h, games=['ds1']) if n == 'lin' else h, t) for n, h, t in hosts]
+            if not remote_stage_a('ds1', None, fake({'mac': 75}), ok, full, one) or ran != ['mac', 'lin']:
+                bad.append(f'games: ds1 not sent to a ds1 host: ran {ran}')
+            ran.clear()
+            if remote_stage_a('ds2', None, fake({'mac': 75}), ok, full, one) or ran != ['mac']:
+                bad.append(f'games: ds2 sent to a ds1-only host: ran {ran}')
             # a lane held by another process is not handed out
             os.makedirs(REMOTE_DIR, exist_ok=True)
             holder = subprocess.Popen([sys.executable, '-c', 'import sys, time; sys.path.insert(0, sys.argv[1]); '
@@ -510,6 +704,7 @@ def selftest():
                 cm.__exit__(None, None, None)
             finally:
                 holder.kill(); holder.wait()
+            bad += _stage_a_checks()
             events = [l.split('\t')[3] for l in open(LOG).read().splitlines()]
             for e in ('remote-take', 'remote-release', 'remote-busy', 'remote-down'):
                 if e not in events:

@@ -5,13 +5,15 @@
 #   DSCIN200: ruined temple (CMAT/CPAL 200, GPL 177) — 320x200, 3x = 960x600 (2x DSC200S = 640x400)
 #   DSCIN300: Kraxis (CMAT/CPAL 300, GPL 62)         — 318x198, 3x = 954x594 (2x DSC300S = 636x396)
 #   DSCIN100: ending (GPL 62)                        — placeholder victory panel until EndCredits exists
-#   D2INTRO, D2CREDIT (DS2, task ds2-intro-cinematic): sequences, one 2DA row per picture (tools/cinematics.ds2);
-#     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO is the
-#     new-game intro story (the start area's script, build_ds2.new_game_line); with SkipIntroVideos (the test cfg)
-#     sequences are skipped unless the game global DSSHOWINTRO is set.
+#   D2STL<n>, D2CREDIT (DS2, tasks ds2-intro-cinematic, ds2-intro-stills-use): sequences, one 2DA row per picture
+#     (tools/cinematics.ds2); each picture holds for its HOLD ms or until click / Enter, Esc ends the whole
+#     sequence. D2STL<n>, the captioned (voiceless) story stills, stand in for cinematic n only when the player's
+#     DS2 has no n.FLI, as in DSUN.EXE: 1 at startup (Start.PlayIntro -> ShowStills), 2-5 from the scripts, which
+#     then say TextScreen("D2STL<n>") where they would say StartMovie("D2FLI<n>") (translate/actions.py).
 #   DSDECREE (DS1, tasks ds1-decree-scroll, ds1-intro-playback): a movie, King Tectuktitlay's decree and the gate to
 #     the arena (CINE.GFF ACF 9-10, tools/acf2mve.py), played once on a new game by the start area's script
-#     (build_game.new_game_decree); any key ends it. Skipped like the sequences above.
+#     (build_game.new_game_decree); any key ends it. Skipped under SkipIntroVideos (the test cfg) unless the game
+#     global DSSHOWINTRO is set.
 #
 # Shown modal over pure black, auto-dismissing after 14 s (~1000 VGA retraces in DSUN.EXE), or sooner on
 # click / Esc / Enter. Closing unpauses the game so the calling script continues.
@@ -28,14 +30,17 @@ PICTURES = {
 	"DSCIN300": ((954, 594), ("DSC300S", 636, 396)),
 }
 
-SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play sequences even with SkipIntroVideos (harness scenarios)
+SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play the decree even with SkipIntroVideos (harness scenarios)
 
-_state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0}
+_state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0, "done": None}
 
 
 # The won ending's credits (DS2 REQUEST(19, .., 0, 1), ds2-ending-cinematic): never skipped as an intro, and the
 # game ends when they close (the translated block would otherwise show them again on its next tick).
 ENDINGS = ("D2CREDIT",)
+
+# The stills of a missing DS2 cinematic, never skipped in play either: they stand where StartMovie() would.
+STILLS = ("D2STL1", "D2STL2", "D2STL3", "D2STL4", "D2STL5")
 
 
 # Movies (movies/<name>.mve) shown through TextScreen() and not StartMovie(), which would ignore SkipIntroVideos.
@@ -43,8 +48,8 @@ MOVIES = ("DSDECREE",)
 
 
 def _Skipped(name):
-	"""Intros (not the pictures and endings of the game's own scripts) are left out under SkipIntroVideos."""
-	if name in PICTURES or name in ENDINGS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
+	"""Intros (not the pictures, stills and endings of the game's own scripts) are left out under SkipIntroVideos."""
+	if name in PICTURES or name in ENDINGS or name in STILLS or not GemRB.GetVar("SkipIntroVideos") or GemRB.GetGameVar(SHOW_INTRO_VAR):
 		return False
 	print("[TextScreen] skip %s (SkipIntroVideos)" % name)
 	return True
@@ -66,7 +71,7 @@ def PlayMovie(name, again=1):
 
 def _Frames(name):
 	"""The pictures of TextScreen(name): one of PICTURES, or the rows of the 2DA <name> (a sequence such as
-	DS2's D2INTRO/D2CREDIT, tools/cinematics.ds2: BIG W H SMALL W2 H2 HOLD). [] for a text panel."""
+	DS2's D2STL<n>/D2CREDIT, tools/cinematics.ds2: BIG W H SMALL W2 H2 HOLD). [] for a text panel."""
 	if name in PICTURES:
 		(w3, h3), (small, w2, h2) = PICTURES[name]
 		return [(name, w3, h3, small, w2, h2, HOLD_MS)]
@@ -133,6 +138,21 @@ def _Next():
 
 def IsOpen():
 	return _state["win"] is not None
+
+
+def ShowStills(name, done):
+	"""The picture sequence <name> outside a game (the start menu), then done(); False if there is none."""
+	frames = _Frames(name)
+	if not frames or _state["win"] is not None:
+		return False
+	_state.update(name=name, frames=frames, i=0, done=done)
+	try:
+		_ShowFrame()
+	except Exception as e:     # the menu is up behind it: go on there
+		print("[TextScreen] cannot show %s: %r" % (name, e))
+		_state["win"] = True
+		_OnClose()
+	return True
 
 
 def StartTextScreen():
@@ -212,6 +232,11 @@ def _OnClose():
 	_state["name"] = ""
 	_state["frames"] = []
 	_state["gen"] += 1
+	done, _state["done"] = _state["done"], None
+	if done:                       # ShowStills: no game is loaded, so nothing to unpause
+		print("[TextScreen] close %s" % name)
+		done()
+		return
 	gamewin = GemRB.GetView("GAMEWIN")
 	if gamewin:
 		gamewin.SetDisabled(False)

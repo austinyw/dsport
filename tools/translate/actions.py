@@ -2,11 +2,13 @@
 
 Extend this table as hand-porting reveals the right IE equivalent; keep each mapping small and readable.
 """
-import os, re, sys
+import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import fli2mve
+import areaproj
 import gplir
+import paths
 import rules
 import spells
 
@@ -84,6 +86,14 @@ F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 F49_FIELD7 = 7
 
 
+def cell_offset(ctx, dx, dy):
+    """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
+    a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
+    if a is None:
+        return dx * 16 * ctx.scale, dy * 16 * ctx.scale
+    return areaproj.of(a, ctx.scale).vec(dx * 16, dy * 16)
+
+
 def _field_base(e):
     """A REQUEST object argument as the base of a ('field', base, path) node: gname[k] -> obj_special(0x20+k)."""
     if e[0] == 'var' and e[1] == 'gname':
@@ -96,6 +106,11 @@ def _field_base(e):
 def ds_facing_ie(d):
     """DS facing 0-7 (clockwise from north) -> IE orientation 0-15 (0 south, 4 west, 8 north, 12 east)."""
     return (8 + 2 * d) % 16
+
+
+# GPL 45's soldiers keep their patrol state in field 33: waypoint 0-9, bit 16 = walking west (translate/patrol.py)
+PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
+PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
 
 
 def ds2_request(code, ins, env, chunk, ctx):
@@ -136,6 +151,8 @@ def ds2_request(code, ins, env, chunk, ctx):
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if not who:
             return [], f'SET_FIELD {f} of a computed object'
+        if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
+            return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
         if f == F49_ALLEGIANCE and isinstance(v, int):
@@ -333,6 +350,8 @@ def _transform_clicked(src, oid, ctx):
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
+        oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
         other = owner_id(ins.args[1], ctx, env)
         if oid is not None and other is not None:
@@ -419,8 +438,17 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
-        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
+        ox, oy = cell_offset(ctx, dx, dy)
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
+    if not isinstance(tx, int):
+        rb = C.rand_bounds(x, env, chunk)
+        if rb:
+            tx = (rb[0] + rb[1]) // 2
+    if not isinstance(ty, int):
+        rb = C.rand_bounds(y, env, chunk)
+        if rb:
+            ty = (rb[0] + rb[1]) // 2
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
         return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
@@ -437,6 +465,15 @@ def _inc(ins, env, chunk, delta):
             if isinstance(env.get(key), int):
                 env[key] += delta
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
+    f86 = C.field86_var(v, env)
+    if f86 is not None:
+        name, key, init_c = f86
+        if isinstance(env.get(key), int) and not isinstance(env.get(key), bool):
+            env[key] += delta
+        else:
+            env[key] = C.STALE
+        step = -delta if init_c > 0 else delta
+        return [f'IncrementGlobal("{name}","GLOBAL",{step})'], None
     return [], 'increment target not a variable'
 
 
@@ -743,7 +780,7 @@ def accum_effects(e, env, chunk, ctx):
 
     def walk(x):
         if x[0] == 'call' and x[1].name == 'SET_OTHER':     # sets gname[12]; its 0/1 result stays a test
-            map_action(x[1], env, chunk, ctx)
+            acts.extend(map_action(x[1], env, chunk, ctx)[0])   # the DS_OTHER1 write
             return x
         if x[0] == 'call' and x[1].name == 'GIVE':
             a, why = map_action(x[1], env, chunk, ctx)
@@ -791,8 +828,8 @@ COUNT_CAP_MIN = 23              # the lowest creature cap a COUNT_CREATURES test
 # (map_action: DestroySelf, or MakeGlobal + Deactivate for an object that comes back); instances.py repeats it on
 # every placed copy (DS<n>_2, ...), as for the copy walks (core.copy_walk). gnum[62] becomes a count with value
 # cases (core.cases_formula, ('cull', names)): in a script, nonzero when one of the culled objects is here before
-# the block's actions run, else 0; in a dialog nonzero (the objects taken as present: a fork there doubles the
-# GPL 125 dialogs). After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
+# the block's actions run, else 0; in a dialog the standing copies run what the count gates (cull_overrides; a
+# fork there doubled the GPL 125 dialogs), and other tests take it as nonzero. After a cut (next tick) the count is the GN062 global, 0. Task ds1-cull-loop-runtime.
 CULL_ROUTINE = ('ds1', 74, 0x016a)
 CULL_OBJECT, CULL_COUNT = ('var', 'gnum', 4), ('var', 'gnum', 62)
 
@@ -815,6 +852,91 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
     else:
         env.pop(f'_cases{key}', None)            # a count not known here: its tests are TODOs
     return acts, why
+
+
+# A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
+# its actions, and forking the response on the objects' presence (the script form, core.cases_formula) doubled
+# every GPL 125 path of G1200001. Instead each culled copy that stands here runs the count's effect itself:
+# `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
+# GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
+# the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
+# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
+# becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
+# IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
+# A returning object is stored, not destroyed (MakeGlobal + Deactivate): its effect goes before the MakeGlobal. That
+# is right only while it can't be in storage already: a stored object is a global NPC, which an override finds in any
+# area, hidden or not, so it would be counted again. CULL_STORED_ONCE lists the names where it can't be. 144 and 38
+# are culled only by GPL 195@0x068b, which runs once: gflag[680] needs a talk with 38, gflag[678] the object 147 that
+# 0x0603 destroys on the way, both flags are 0 (or 147 gone) afterwards, and gflag[692] is never set (task
+# ds1-cull-stored-count).
+CULL_STORED_ONCE = {'"DS144"', '"DS38"'}
+
+
+def cull_names(v, env, chunk):
+    """The culled names ('"DS<n>"', ...) when variable `v` holds a cull count (cull_routine) whose objects are all
+    destroyed by an override, or stored by it for the first time (CULL_STORED_ONCE), else None."""
+    u = C.unwrap(v)
+    if u[0] != 'var' or u[1] == 'gname':
+        return None
+    key = C.var_key(u, chunk)
+    cases = env.get(f'_cases{key}')
+    if env.get(key) is not C.OPAQUE or not (isinstance(cases, tuple) and cases[:1] == ('cull',)) or not cases[1:]:
+        return None
+    who = cases[1:]
+    if any(not w.startswith('"DS') or w in C.STORED_NAMES - CULL_STORED_ONCE for w in who):
+        return None
+    return who
+
+
+def cull_present_test(e, env, chunk):
+    """`count != 0`, `count > 0` or a bare `count` on a cull count -> its culled names (cull_names), else None."""
+    e = C.unwrap(e)
+    if e[0] == 'var':
+        return cull_names(e, env, chunk)
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    v, op, r = C.unwrap(e[1][0]), e[1][1], C.unwrap(e[1][2])
+    if v[0] != 'var' and r[0] == 'var':
+        v, op, r = r, C._FLIP.get(op), v
+    c = C.static(r, env, chunk)
+    if op not in ('!=', '>') or c != 0 or isinstance(c, bool):
+        return None
+    return cull_names(v, env, chunk)
+
+
+def cull_subtract(ins, env, chunk):
+    """`v -= count` (BYTE/WORD/LONG-=) on a cull count -> (culled names, the action each standing copy runs:
+    [] when _addsub leaves a static count below the caps as it is), else None. Pure: the caller drops v's static
+    value (a runtime global from here on)."""
+    if not ins.name.endswith('-=') or len(ins.args) != 2:
+        return None
+    v, amt = ins.args
+    who = cull_names(amt, env, chunk)
+    if not who or v[0] != 'var' or v[1] == 'gname' or tuple(C.unwrap(amt)[:3]) == tuple(v[:3]):
+        return None
+    key = C.var_key(v, chunk)
+    cur = env.get(key)
+    if isinstance(cur, int) and not isinstance(cur, bool) and cur < COUNT_CAP_MIN:
+        return who, []
+    name = C.var_name(v[1], v[2], chunk)
+    if not name or key in env:              # a value the global may not hold (static, OPAQUE, STALE): as before
+        return None
+    return who, [f'IncrementGlobal("{name}","GLOBAL",-1)']
+
+
+def cull_overrides(actions, who, acts):
+    """`actions` with `ActionOverride(w,a)` for every a in `acts` put before each culled w leaves (the last
+    `ActionOverride(w,DestroySelf())`, or MakeGlobal() for a stored w), or None when that is not in the list (a state
+    boundary between)."""
+    out = list(actions)
+    for w in who:
+        leave = f'ActionOverride({w},{"MakeGlobal()" if w in C.STORED_NAMES else "DestroySelf()"})'
+        i = next((i for i in range(len(out) - 1, -1, -1) if out[i] == leave), None)
+        if i is None:
+            return None
+        out[i:i] = [f'ActionOverride({w},{a})' for a in acts]
+    return out
 
 
 def set_call(val, env, chunk, ctx):
@@ -886,6 +1008,11 @@ def _damage_actions(ins, env, chunk, ctx):
     return [act(who)], None
 
 
+@functools.lru_cache(None)
+def _installed_flis():
+    return fli2mve.installed(paths.DS2_DATA)
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
@@ -913,6 +1040,9 @@ def map_action(ins, env, chunk, ctx):
              or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
+        acts = C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+        if acts is not None:
+            return acts, None
     if n == 'SHOP':
         from translate import stores
         return stores.shop_action(ins, ctx)
@@ -936,6 +1066,12 @@ def map_action(ins, env, chunk, ctx):
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         return [], None if env['getxy'] else 'GETXY of a computed object'
+    if n == 'TOGGLE_ACCUM':
+        # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
+        # TOGGLE_ACCUM, IF: "Enter the passageway?" unless the handler set "x")
+        env['accum'] = ('toggle', env.get('accum', ('num', 0)))
+        env.pop('accumv', None)
+        return [], None
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
@@ -998,15 +1134,18 @@ def map_action(ins, env, chunk, ctx):
         w = C.obj_ref(who, env, chunk)
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
             oid = owner_id(who, ctx, env)
+            # GPL 99's encounter cleanup: the name reaches one runtime copy, the rest go at re-entry
+            from translate import encounters
+            left = encounters.cleanup_actions(ctx, env, chunk, oid)
             if oid is not None and oid not in ctx.returning:
-                return _who_actions(w, 'DestroySelf()'), None
+                return left + _who_actions(w, 'DestroySelf()'), None
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
                 # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
                 # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
                 # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
-                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
+                return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
@@ -1049,11 +1188,16 @@ def map_action(ins, env, chunk, ctx):
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
-        C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
+        oid = owner_id(ins.args[0], ctx, env)
+        C.set_register(env, C.REG_OTHER1, who, oid)
         src = C.unwrap(ins.args[0])
         if who and src[0] == 'var' and src[1] == 'gname' and env.get(f'_reg{src[2]}_near'):
             env[f'_reg{C.REG_OTHER1}_near'] = env[f'_reg{src[2]}_near']   # the nearest match (RANGE)
-        return [], None if who else 'SET_OTHER of a computed object'
+        # gname[12] is VM state that no handler entry resets (dsun-exe-reference "Trigger lists" sets only
+        # 0x363-0x367): a later script may test it, so the object id also goes to a runtime global (0: an
+        # object the translator cannot name). core.field_formula reads it when no static value reaches a test.
+        oid = oid if isinstance(oid, int) and not isinstance(oid, bool) and oid > 0 else 0
+        return [f'SetGlobal("{C.OTHER1_GLOBAL}","GLOBAL",{oid})'], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
         if getattr(ctx, 'game', 'ds1') == 'ds2' and code != 39:     # 39 (TRANSITION_LINE) is mapped below
@@ -1205,6 +1349,8 @@ def map_action(ins, env, chunk, ctx):
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
             if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
+                if cid not in _installed_flis():                 # DSUN.EXE: its captioned stills instead
+                    return [f'TextScreen("{fli2mve.stills_name(cid)}")'], None
                 # GemRB restarts the music after a movie under an empty playlist name and stays silent
                 # (gemrb-facts "Making an MVE"): StartMusic(0,1) force-plays the area's day song again
                 # (DS2 areas have day = night; task music-silent-after-movies)
@@ -1295,8 +1441,7 @@ BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
 
 def arena_bout(ctx):
     ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
-    cell = 16 * ctx.scale
-    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{dx * cell}.{dy * cell}])'
+    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{cell_offset(ctx, dx, dy)[0]}.{cell_offset(ctx, dx, dy)[1]}])'
             for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
     acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
@@ -1465,5 +1610,5 @@ def allegiance_ea(a, game='ds1'):
     if a & 2:
         return 255
     if a & 1:
-        return 4
+        return C.EA_PARTY_SIDE          # GOODBUTBLUE: the party's side, not selectable like ALLY (4)
     return 128

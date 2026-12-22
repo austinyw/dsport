@@ -987,11 +987,12 @@ def _state(stat, value, secs=ROUND):
     return dict(op=282, p1=value, p2=stat - SCRIPTING_STATE1, timing=0, dur=secs, save=None)
 
 
-def psi_defence_fx(sid):
-    """the outer SPL's effects of psionic attack sid: mark, D for a non-party target, the bridge, the hit."""
+def psi_defence_fx(sid, hit=None):
+    """the outer SPL's effects of psionic attack sid: mark, D for a non-party target, the bridge, the hit (the SPL
+    `hit` holding the attack's own effects; DSPS<sid>H for a psionic power)."""
     return ([_state(PSI_HIT, 1, ROUND), apply_if(SPLPROT_DEF_EQ, 0, 'DSPDEF')]
             + [apply_if(SPLPROT_DEF_EQ, d, f'DSPDB{d:02d}') for d in range(1, PSI_DMAX + 1)]
-            + [dict(apply_if(SPLPROT_ANY, 0, f'DSPS{sid}H'), prob=(PSI_LAND, 100))])
+            + [dict(apply_if(SPLPROT_ANY, 0, hit or f'DSPS{sid}H'), prob=(PSI_LAND, 100))])
 
 
 def psi_defence_subs():
@@ -1051,6 +1052,10 @@ MONS_AREA = {27: ('B', 120), 289: ('B', 600), 290: ('B', 200), 291: ('B', 200), 
              295: ('B', 160), 300: ('C', (280, 1))}
 MONS_SELF = {293}    # range 0, area 720: centred on the caster (PSF_IGNORE_CENTER spares it)
 MONS_PSI = {300}     # the psionic element: psionic-immune creatures block it (PSI_SECTYPE)
+# DS2.EXE runs the psionic defence for these too (task ds2-monster-psionic-defence, .okf/gameplay/psionics.md "DS2
+# monster powers and the psionic defence"): the resistances routine (ovr28, file 0x851A5) calls the defence
+# (ovr7, file 0x61E94) for an effect whose element is exactly 0x400, and the apply (ovr10+0xEC0) then skips the
+# effect. So DSMN300's SPL is psi_defence_fx's chain and its effects sit in DSMN300H (write_mons).
 # DS2.EXE ovr29+0x149 by code. Mode 0 (the creature's own power); code 4's 292 (no creature has 4) has no damage
 # or condition, so it is left out.
 MONS_OWN = {1: 289, 2: 290, 3: 291, 6: 293, 7: 288, 9: 295, 10: 298, 12: 300, 15: 304, 17: 27, 19: 319,
@@ -1221,7 +1226,12 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     exts, feats = b'', b''
     nfeat = 0
     for lv in levels:
-        own = psi_defence_fx(sid) if game == 'psi' and sid in PSI_ATTACK else effects(lv)
+        if game == 'psi' and sid in PSI_ATTACK:
+            own = psi_defence_fx(sid)
+        elif game == 'mons' and sid in MONS_PSI:
+            own = psi_defence_fx(sid, mons_resref(sid) + 'H')
+        else:
+            own = effects(lv)
         fx = [feature(e, level) for e in hit_effects(sid, build) + own]
         ext = bytearray(0x28)
         if game == 'mons' and sid in MONS_SELF or game == 'ds2' and sid in DS2_SELF_AREA:
@@ -1253,6 +1263,8 @@ def write_mons(ovr, strref):
         text = f"{row[0]}\n\nA power DS2 monsters use."
         open(os.path.join(ovr, mons_resref(pid) + '.SPL'), 'wb').write(
             spl(pid, strref(row[0]), strref(text), 'mons', 'ds2'))
+    for pid in MONS_PSI:     # the effects the psionic defence lets through (psi_defence_fx's hit)
+        open(os.path.join(ovr, mons_resref(pid) + 'H.SPL'), 'wb').write(sub_spl(-1, MONS[pid][5](1), 1))
     return len(MONS)
 
 
@@ -1761,6 +1773,11 @@ def selftest():
                                                             (326, SPLPROT_DEF_EQ, 'DSPDEF'), (326, SPLPROT_DEF_EQ, 'DSPDB01')]
           and len(fx) == 3 + PSI_DMAX and fx[-1]['res'] == 'DSPS164H'
           and struct.unpack_from('<BB', feature(psi_defence_fx(164)[-1], 1), 0x12) == (PSI_LAND, 100))
+    _k, _l, heads = parse(spl(300, 1, 2, 'mons', 'ds2'))
+    mfx = [e for e in heads[0][2] if e['op'] in (282, 326)]
+    check('DS2 Psionic Blast (DSMN300): the same defence chain, its hit DSMN300H (Paralyzed, not on the outer SPL)',
+          [(e['op'], e['p2'], e['res']) for e in mfx] == [(e['op'], e['p2'], e['res']) for e in fx[:-1]]
+          + [(326, SPLPROT_ANY, 'DSMN300H')] and not any(e['op'] == 175 for e in heads[0][2]))
     check('defence: two rolls of 1..D both over R resist; D <= R always lands; R 0 counts as 19',
           psi_land(5, 5) == 100 and psi_land(10, 3) == 51 and psi_land(20, 10) == 75 and psi_land(20, 0) == psi_land(20, 19))
     check('defence bridges: target-9 326 on R 0..20 to the land chance - 1',

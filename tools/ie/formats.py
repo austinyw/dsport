@@ -160,15 +160,15 @@ ANIM_BACKGROUND = 0x1 | 0x4 | 0x40 | 0x100 | 0x1000
 CONTAINER_PILE = 4
 
 
-AT_CITY, AT_CAN_REST_INDOORS = 0x8, 0x80     # ARE area type bits (GemRB Map.h)
+AT_OUTDOOR, AT_DAYNIGHT, AT_CITY, AT_CAN_REST_INDOORS = 0x1, 0x2, 0x8, 0x80     # ARE area type bits (GemRB Map.h)
 
 
 class Area:
     def __init__(self, name, w, h):
         self.name, self.w, self.h = name, w, h
         self.flags = 0
-        # city | can-rest-indoors (no AT_OUTDOOR: AREImporter forces DOOR_TRANSPARENT on outdoor doors, and an
-        # outdoor area may always be rested in); DS1 drops can-rest (build_game.py, rest-fire-rings-healing)
+        # city | can-rest-indoors; DS1 drops can-rest (build_game.py, rest-fire-rings-healing). Stage B adds
+        # outdoor | day/night to the outdoor DS1/DS2 areas (daynight.py, day-night-cycle)
         self.area_type = AT_CITY | AT_CAN_REST_INDOORS
         self.script = ''
         self.actors = []    # dicts: oid, name, x, y, cre, orient, dialog
@@ -234,6 +234,7 @@ class Area:
             ci_first = len(verts); verts += cib
             struct.pack_into('<IHHI', rec, 0x48, oi_first, len(oib), len(cib), ci_first)
             struct.pack_into('<I', rec, 0x68, d.get('cursor', 30))
+            rec[0x80:0x88] = resref(d.get('script', ''))   # door script (a door leaf's USE/LOOK: Clicked)
             struct.pack_into('<I', rec, 0x8C, d.get('lock', 0))
             (u0x, u0y), (u1x, u1y) = d['use']
             struct.pack_into('<hhhh', rec, 0x90, u0x, u0y, u1x, u1y)

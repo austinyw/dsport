@@ -3,13 +3,15 @@
 # Easy gives every party member +1 to hit, Hard and Hideous -1 (difflvls.2da row DSPARTY, column = the
 # "Difficulty Level" slider + 1). Monsters get theirs from their race-slot script DSDIFF; a script response on a
 # PC would cancel the player's orders (tools/rearattack.py), so this timer applies a ToHitModifier effect
-# (source DSDIFP, timing 9) instead, and follows the slider, party changes and loaded games.
+# (source DSDIFP, timing 8 FX_DURATION_PERMANENT_UNSAVED) instead, and follows the slider, party changes and
+# loaded games. Timing 8 stays in the queue and survives death/rest/dispel like timing 9, but Effect::Persistent
+# returns false so it is not written to the save's v1 CRE (which drops SourceRef and broke RemoveEffects on load).
 import GemRB
 
 TICK_MS = 500
 SOURCE = "DSDIFP"
 ROW = "DSPARTY"
-FX_PERM_AFTER_BONUSES = 9
+FX_PERM_UNSAVED = 8
 
 _installed = False
 _has = {}           # PC slot -> the bonus it carries
@@ -34,10 +36,10 @@ def Bonus():
 
 
 def _set(pc, bonus):
-	# remove first: a saved game or a party reorder may have left one on this actor
+	# remove first: a party reorder may have left one on this actor
 	GemRB.RemoveEffects(pc, SOURCE)
 	if bonus:
-		GemRB.ApplyEffect(pc, "ToHitModifier", bonus, 0, "", "", "", SOURCE, FX_PERM_AFTER_BONUSES)
+		GemRB.ApplyEffect(pc, "ToHitModifier", bonus, 0, "", "", "", SOURCE, FX_PERM_UNSAVED)
 	_has[pc] = bonus
 
 
@@ -59,7 +61,7 @@ def Tick():
 
 def Install():
 	global _installed
-	# a saved game keeps the effect (timing 9): forget what we applied, the next tick re-applies per slot
+	# timing 8 is not saved: forget what we applied so the next tick applies a fresh effect per slot
 	_has.clear()
 	if not _installed:
 		_installed = True
