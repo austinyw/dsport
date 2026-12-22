@@ -307,7 +307,7 @@ class Ctx:
             ps.append((px, py))
         return ps.index((px, py)) + 1
 
-    def range_mirror(self, oid, r, other=None):
+    def range_mirror(self, oid, r, other=None, templates=False):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
         of them (core.mirror_formula). Hybrid (task range-nto-reland, user's choice (d) in
         range-nto-every-copy):
@@ -320,7 +320,12 @@ class Ctx:
           copies in an area the party left do not count elsewhere.
         None: `oid` is no creature the build makes or places (no actor to find or to carry the script).
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
-        present and alive too (DS: 999)."""
+        present and alive too (DS: 999).
+        `templates`: also take a CLONE/TRANSFORM template with a monster record (C.MINDS; no item or scenery) whose
+        CLONE is in a script not translated yet (GPL 133 clones 198 and 202, whose handlers test each other's
+        distance). Only GET_LOS asks for it (task get-los-visual-range): the same RANGE sites translate too, but
+        then GPL 73@0x06c5 swaps the working exit bounce of D1RG03 for a TELEPORT that is still a TODO (scenario
+        village_exit_bounce_defender; task range-unbuilt-templates)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -328,11 +333,8 @@ class Ctx:
                 per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
                 for o, k in per.items():
                     self._placed[o] = max(self._placed[o], k)
-        # self.templates with a monster record (C.MINDS; no item or scenery): a CLONE or TRANSFORM makes the
-        # creature, in a script that may not be translated yet (GPL 133 clones
-        # 198 and 202, whose handlers test each other's distance; task get-los-visual-range)
         if any(o is not None and not self._placed[o] and o not in self.creatures
-               and (o not in self.templates or o not in C.MINDS) for o in (oid, other)):
+               and not (templates and o in self.templates and o in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
