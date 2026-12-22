@@ -144,7 +144,7 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who:
+        if not who and not (f == F49_FIELD7 and env.get('_usewith_item') is not None):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
@@ -158,7 +158,10 @@ def ds2_request(code, ins, env, chunk, ctx):
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
         if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
-            acts = C.field7_set_actions(('field', _field_base(ins.args[1]), (7,)), ins.args[3], env, chunk, C.OPAQUE)
+            ref = ('field', _field_base(ins.args[1]), (7,))
+            acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
+            if acts is None and env.get('_usewith_item') is not None:
+                acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
             if acts is not None:
                 return acts, None
             return [], 'SET_FIELD 7 of an object the translator cannot name'
@@ -625,8 +628,8 @@ def _item(e, env=None, chunk=None):
     item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
     oid = _static_object_id(e, env, chunk) if chunk is not None else _object_id(e)
     u = _unwrap(e)
-    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field' \
-            and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+    if oid is None and env and env.get('_usewith_item') is not None and (
+            C.GAME == 'ds2' and u[:3] == ('var', 'gname', 7) or u[0] == 'field' and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID):
         oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
@@ -1343,6 +1346,9 @@ def map_action(ins, env, chunk, ctx):
             # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
             # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
             return ['TextScreen("D2CREDIT")'], None
+        if code == 19 and ctx.game == 'ds2' and env.get('_usewith_item') is not None:
+            # the gas vial (GPL 88@0x017f): the whole party dies, which is GemRB's game over (DSDeathScreen)
+            return [f'Kill(Player{i})' for i in range(6, 0, -1)], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing

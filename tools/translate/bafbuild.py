@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits
+import areaproj, buildslots, gpl, gplir, exits, notes
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -360,7 +360,7 @@ class InitBuilder:
         # dialog (gname_maps): its owner's id stays them, so identity tests fold (GPL 114@0x004a, 122@0x025a).
         # Only when the dialog can read its identity or the object itself: a creature field of the (non-creature)
         # owner stays a TODO anyway, and a copy per owner for it made 19 dialogs (S137A2F9: usewith_infopoint)
-        if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
+        if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
@@ -372,7 +372,7 @@ class InitBuilder:
         while (k2 := ch.index(a)) is not None:
             i2 = ch.ins[k2]; n2 = i2.name
             if n2 == 'PRINT_STRING':
-                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                if C.static(i2.args[1], env, key[1]) in C.TEXT_CONTROLS:
                     break
             elif n2 == 'PRINT_NUMBER':
                 _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
@@ -1309,7 +1309,9 @@ class InitBuilder:
                 self.do_set(ins, env, actions, key); addr = nxt; continue
             if n == 'PRINT_STRING':
                 v = C.static(ins.args[1], env, cid)
-                if v in ('END', 'CLOSE'):                 # text-window control markers (gstr 2/3)
+                if v == 'BOOK':                           # DS2: the note sheet, no text (dlgbuild.control)
+                    pass
+                elif v in C.TEXT_CONTROLS:                # text-window control markers (gstr 2/3)
                     self.flush(env, actions)
                 elif self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -1563,6 +1565,9 @@ class InitBuilder:
                 actions.extend(acts); return
             acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
+            acts = C.field7_read_actions(tgt, val, env, cid)
+            if acts is not None:                      # v = the used item's counter (DS2 GET_FIELD 7)
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
@@ -2144,6 +2149,7 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
+USE_LATER = {30002}                # MAS 99 item USE handlers not offered yet: the Cup of Life (task ds2-cup-of-life)
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3149,6 +3155,40 @@ def translate_inits(ctx, regions, src_dir):
     # added (blocks, TODOs) is kept in area_hosted, so it can be taken back and the handler run again as actor.
     area_hosted = {}                           # ((letter, oid), i) -> [(dict, key, entry)] it added
     made = None                                # the current handler's list in area_hosted (None: actor host)
+    use_todos = set()                          # DS2 item USE handlers' TODOs written (once, not per region)
+
+    def item_use(rid, oid, ch, off, kind, pc, registered):
+        """DS2: the inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
+        a, var = ctx.areas[rid], iu_var(oid)
+        ctx.region = rid
+        ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+        h = InitBuilder(ctx, rid, a.name, placed_in.get(rid, set()), handler=True, host='area', owner=oid, pc=pc,
+                        gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
+        h.dlg_gname = dict(h.gname)
+        h.other_is_owner, h.usewith_item = True, oid            # gname[7] and gname[8] are the item
+        hu = h.build_handler(ch, off)
+        head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
+                f'{len(h.todo)} TODO(s).')
+        blocks.setdefault(('area', rid), []).append((-2, units_baf(
+            hu, h.pc, registered + [f'Global("{var}","MYAREA",1)'], head, start_tail=[f'SetGlobal("{var}","MYAREA",0)'],
+            arm_sets=True, arm_out=arm_blocks.setdefault(('area', rid), []))))
+        if (rid, oid) not in item_use_done:
+            item_use_done.add((rid, oid))
+            blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
+        for t in h.todo:
+            if (oid, t) not in use_todos:
+                use_todos.add((oid, t))
+                todo.setdefault(rid, []).append((f'inventory use of item {oid}', t))
+
+    notes_read = set()                         # items whose handler is only a note: DSNote's Read shows it
+    if ctx.game == 'ds2':
+        notes_read = set(notes.notes(ctx.g))
+        # DS2's MAS 99 runs at the game's start and no region replaces its item handlers (a region that registers
+        # one of those items names the same handler): they need no T<kind> variable and work in every region
+        for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
+            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER:
+                for rid in area_text:
+                    item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
@@ -3320,6 +3360,14 @@ def translate_inits(ctx, regions, src_dir):
             elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
                 # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
                 # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
+                if C.GAME == 'ds2':
+                    regs = C.USE_REGIONS.get((oid, ch, off), set())
+                    if C.GLOBAL_MAS in regs or oid in notes_read:
+                        continue                   # item_uses hosts it in every region; or DSNote shows it
+                    for r in sorted((regs | {rid}) & set(area_text)):
+                        item_use(r, oid, ch, off, kind, f'PU{oid}_{i + 1}' + (f'_{r:02X}' if r != rid else ''),
+                                 [A.trig_check(letter, oid, i + 1)])
+                    continue
                 guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
                 tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
                 ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}

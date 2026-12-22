@@ -299,7 +299,7 @@ def extract(regions=None, reason=None):
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
-    print(f'  {notes.write(bino, notes.notes(g), itms, strref)} notes ({notes.TABLE})')
+    print(f'  {notes.write(bino, notes.notes(g.gpldata), itms, strref)} notes ({notes.TABLE})')
     n_items, n_spells = ds1import.write(bino, DS2_DATA, itms)   # a DS1 party's items and spells (CHARTRAN's maps)
     print(f'  {n_items} DS1 items, {n_spells} DS1 spells for the party import')
     buildslots.phase('rules')
