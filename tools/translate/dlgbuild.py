@@ -820,6 +820,7 @@ class DialogBuilder:
     @staticmethod
     def refine(e, env, chunk):
         """In the true branch of `var == c`, remember var = c."""
+        e = C.solve_linear(e, env, chunk)
         if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -1036,6 +1037,8 @@ class DialogBuilder:
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
         tgt, val = ins.args
+        if (vf := A.value_forks(ins, env, chunk)) is not None:
+            return vf
         if not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], chunk):
             return None
         ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)

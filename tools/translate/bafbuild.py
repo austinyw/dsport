@@ -313,6 +313,7 @@ class InitBuilder:
 
     @staticmethod
     def refine(e, env, cid, truth):
+        e = C.solve_linear(e, env, cid)
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':

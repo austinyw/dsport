@@ -551,7 +551,13 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
 # audited sites: copies in general are task gap-assign-search-and-copies.
-RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1}
+# GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
+# price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
+RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
+                  (98, 0x07c2): 1, (98, 0x07eb): 1}
+# Of these, the copies tested before their source changes again: the test reads the source instead (`_callv`,
+# core.call_var_formula), as the copy itself runs too late for a trigger of the same page.
+RUNTIME_ALIASES = {(46, 0x0e02), (98, 0x07c2), (98, 0x07eb)}
 
 
 def runtime_copy(ins, env, chunk):
@@ -578,7 +584,26 @@ def runtime_copy(ins, env, chunk):
     key = C.var_key(v, chunk)
     for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
+    if (chunk, ins.addr) in RUNTIME_ALIASES:
+        env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
     return acts
+
+
+# GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
+# just before (0x0642) and tested for 0 at 0x05cc. One alternative per value keeps the award and the text that names
+# it exact: (chunk, address) -> (the variable, its values).
+VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
+
+
+def value_forks(ins, env, chunk):
+    """`SET(v, expr(u))` of VALUE_FORKS, u not known here -> [(formula u == x, expr(x))], the last one for
+    any value not among the others; else None. Every case has its condition: GemRB takes a page's last true exit."""
+    u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
+    if u is None or C.var_key(u, chunk) in env:
+        return None
+    out = [(C.formula(('bin', [u, '==', ('num', x)]), env, chunk),
+            C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk)) for x in vals]
+    return out[:-1] + [(C.simplify(('and', [('not', f) for f, _ in out[:-1]])), out[-1][1])]
 
 
 def _who_actions(who, action):
