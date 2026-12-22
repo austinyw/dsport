@@ -2269,7 +2269,8 @@ F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # warded door 2974 in D2RG32), 25 (combat +0x18, mini +0x15) and 33 (combat +0x20, mini +0x16), bytes: an NPC's
 # "already said that". The engine never touches +0x20; of +0x18 it uses bits 0x20 and 0x40 of the four party slots
 # only (COMPUTER CONTROL IS ON / LOCKED, ovr29 file 0x78d42), and a party member is no known object here.
-F_DS2_SCRATCH = {('ds2', 7): 7, ('ds2', 25): 25, ('ds2', 33): 33}
+F_DS2_FIELD7 = ('ds2', 7)
+F_DS2_SCRATCH = {F_DS2_FIELD7: 7, ('ds2', 25): 25, ('ds2', 33): 33}
 # DS1 field 86 (item +0x0E, charges): per-object counter / scratch byte (Ruins 1642 = 3, Lava Domes = 1,
 # Sewer Drains = 0, Nests = 0, Fungus traps 1278/1279 = 1, Wand 30120 = 25). Mapped to GLOBAL `F86_<oid>`.
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
