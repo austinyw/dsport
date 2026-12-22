@@ -26,11 +26,11 @@ from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, ui_art, uimixui
-from translate import dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
+from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion
+import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, resources
@@ -149,6 +149,10 @@ PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
 # not depend on which GemRB install built it (a master install's demo adds test rows; buildstamp.DEMO_A_INPUTS)
 AVATAR_ROWS = os.path.join('bin', 'avatars-ds.rows')
 WALK_STANCE, RUN_STANCE = 10, 15   # CharAnimations.h IE_ANI_WALK, IE_ANI_RUN (stances.2da, compile_game)
+# stances.2da rows of the DS party figures, whose G1 cycles 18-26 are the jog (sprites.creature_bam party):
+# TYPE 21 also sends AWAKE (1) and HEAD_TURN (6) there, so they go to the same stand frame elsewhere: READY (7),
+# and CONJURE (3) for the head turn, which must play once (GemRB leaves stance 6 only when its animation ends)
+FIGURE_STANCES = ((1, 7), (6, 3))
 
 
 def exclusive(stage):
@@ -447,9 +451,16 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
+            pals = None
+            if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)
+                pals = spawnpal.Palettes(g, every)
+                homes = pals.homes()
+                ctx.spawn_regions = spawnpal.spawn_regions(src, homes)
+                for o, rids in (facts or {}).get('spawn_regions', {}).items():     # regions a partial leaves out
+                    ctx.spawn_regions.setdefault(int(o), set()).update(rids)
             for oid in sorted(ctx.creatures.difference(made_items)):
                 try:
-                    ab.build(oid)
+                    ab.build(oid, *(pals.pick(oid, ctx.spawn_regions.get(oid) or homes.get(oid, ())) if pals else ()))
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
             if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
@@ -755,11 +766,14 @@ def compile_game(lay=paths.DS1):
     # types has a cycle for: TYPE 21 (AddTwoFiles5Suffix) falls to the 1-frame head-turn cycles 18-26, TYPE 6
     # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
     # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
-    # (CharAnimations::MaybeOverrideStance; task walk-animation-glides)
+    # (CharAnimations::MaybeOverrideStance; task walk-animation-glides). The DS party figures have jog cycles of
+    # their own (FIGURE_STANCES; task jog-ds-figure-cadence)
     ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
                    if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
     stances = demo_rows('stances.2da')
-    stances += [f'0x{anim:04x}     {RUN_STANCE:<10} {WALK_STANCE}' for anim in ours]
+    figures = range(rules.PC_ANIM_BASE, rules.PC_ANIM_BASE + sprites.PC_FIGURES)
+    stances += [f'0x{anim:04x}     {a:<10} {b}' for anim in ours
+                for a, b in (FIGURE_STANCES if anim in figures else ((RUN_STANCE, WALK_STANCE),))]
     open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
@@ -818,6 +832,7 @@ def compile_game(lay=paths.DS1):
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
+        actions.write_xplist(lay.ovr)
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])

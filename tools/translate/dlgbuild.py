@@ -432,7 +432,9 @@ class DialogBuilder:
                             end = gplir.addr_of(ch.ins[j].args[0])
                         actions.extend(acts); addr = end; continue
                 if n == 'WHILE' and f == ('const', True):
-                    pk = (chunk, addr, stack, C.party_slots_of(env))   # a GETPARTY name loop: a pass per slot
+                    # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
+                    pk = (chunk, addr, stack, C.party_slots_of(env),
+                          tuple(env.get(v) for v in sorted(A.award_counters(self.ctx, chunk))))
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
@@ -873,6 +875,7 @@ class DialogBuilder:
     @staticmethod
     def refine(e, env, chunk):
         """In the true branch of `var == c`, remember var = c."""
+        e = C.solve_linear(e, env, chunk)
         if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -1089,6 +1092,8 @@ class DialogBuilder:
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
         tgt, val = ins.args
+        if (vf := A.value_forks(ins, env, chunk)) is not None:
+            return vf
         if not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], chunk):
             return None
         ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
@@ -1218,9 +1223,10 @@ class DialogBuilder:
     @staticmethod
     def control(ins, env, chunk):
         """DS text-window control strings (gstr[2] = "END": wait for a key / page break, gstr[3] = "CLOSE":
-        close the window) are printed like text. Returns 'END'/'CLOSE' or None."""
+        close the window) are printed like text, and so is DS2's "BOOK" (the text that follows goes on the paper
+        note sheet: a window switch, no word to read). Returns 'END'/'CLOSE'/'BOOK' or None."""
         v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
-        return v if v in ('END', 'CLOSE') else None
+        return v if v in C.TEXT_CONTROLS else None
 
     def show_pic(self, ins, env, chunk, actions):
         """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
@@ -1366,7 +1372,7 @@ class DialogBuilder:
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
             ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
-            if ctl == 'CLOSE':
+            if ctl in ('CLOSE', 'BOOK'):
                 addr = nxt; continue
             if ctl == 'END':                               # page break: this state ends, the rest continues
                 addr = nxt; break

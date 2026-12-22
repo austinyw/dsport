@@ -30,10 +30,11 @@ Move triggers (session 4)
 """
 import collections, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits
+import areaproj, buildslots, gpl, gplir, exits, notes
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
+from translate import schedule as S
 from translate import patrol
 from translate.dlgportraits import default_pic
 
@@ -313,14 +314,22 @@ class InitBuilder:
 
     @staticmethod
     def refine(e, env, cid, truth):
+        e = C.solve_linear(e, env, cid)
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
                 env[C.var_key(l, cid)] = r[1]
 
     def build(self, mas):
-        """-> [(unit id, paths)]; unit 0 is the init proper."""
-        return self.build_units(('MAS ', mas), 0)
+        """-> [(unit id, paths)]; unit 0 is the init proper. gname[5], the active party member, is Player1 as in
+        area-hosted handlers (gname_maps): an area script has no LastTalkedToBy, so every test of its cell was
+        false (MAS 60 always set up mission 4; task ds2-region60-mission-cell)."""
+        saved = dict(C.GNAME_OBJECT)
+        C.GNAME_OBJECT[5] = 'Player1'
+        try:
+            return self.build_units(('MAS ', mas), 0)
+        finally:
+            C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
 
     def build_handler(self, chunk, off, stop=None, seed=None):
         """A trigger handler from GPL (chunk, off) -> units. With `stop` (an address in that chunk) it is a
@@ -378,22 +387,23 @@ class InitBuilder:
         # dialog (gname_maps): its owner's id stays them, so identity tests fold (GPL 114@0x004a, 122@0x025a).
         # Only when the dialog can read its identity or the object itself: a creature field of the (non-creature)
         # owner stays a TODO anyway, and a copy per owner for it made 19 dialogs (S137A2F9: usewith_infopoint)
-        if env.get('_owner') and not {6, 7} & set(self.dlg_gname) and C.reads_reg_from(
+        if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
+        seed = {**self.dialog_seed(key[1], stack, env), **regs}
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
-                                      host=(self.host, self.owner, self.rid),
-                                      seed={**self.dialog_seed(key[1], stack, env), **regs})
-        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet.
+                                      host=(self.host, self.owner, self.rid), seed=seed)
+        # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
+        # dialog knows only `seed`: a number static on this path is still a token there (GPL 124@0x0408 lbignum[0]).
         ch, a = self.chunk(key), addr
         seen_tok = set()
         while (k2 := ch.index(a)) is not None:
             i2 = ch.ins[k2]; n2 = i2.name
             if n2 == 'PRINT_STRING':
-                if C.static(i2.args[1], env, key[1]) in ('END', 'CLOSE'):
+                if C.static(i2.args[1], env, key[1]) in C.TEXT_CONTROLS:
                     break
             elif n2 == 'PRINT_NUMBER':
-                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], env, key[1])
+                _, tok = C.print_number(i2.args[1] if len(i2.args) > 1 else i2.args[0], seed, key[1])
                 if tok and tok not in seen_tok:
                     seen_tok.add(tok)
                     actions.append(f'SetTokenGlobal("{tok}","GLOBAL","{tok}")')
@@ -408,10 +418,12 @@ class InitBuilder:
         chunks it returns into): e.g. GPL 195@0x03d8 sets gnum[120..122] to a destination, then opens a
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
-        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k)."""
+        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
+        (actions.award_counters)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
+            reads |= A.award_counters(self.ctx, c)
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -771,7 +783,8 @@ class InitBuilder:
         # lnum[5], lnum[6], lnum[7]) after 13 cuts; MAX_LOCAL_VARIANTS still bounds the split)
         kinds = ('lflag', 'lnum', 'lbignum') if self.tail else ('lflag',)
         locs = () if why == 'loop' else tuple(sorted(
-            (k, v) for k, v in env.items() if self.is_local(k) and k[0] in kinds and type(v) is int))
+            (k, v) for k, v in env.items() if self.is_local(k) and type(v) is int
+            and (k[0] in kinds or k in A.award_counters(self.ctx, k[2]))))
         variants = sum(r[:3] == (key, addr, stack) for r in self.resume_ids)
         objs = self.object_locals(key, addr, env)
         with_objs = tuple(sorted({**dict(locs), **objs}.items(), key=repr))
@@ -1168,6 +1181,24 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
+            if sched is not None:
+                self.flush(env, actions)
+                actions.extend(sched); addr = nxt; continue
+            first = S.first_step(key, addr, env, cid, self.ctx)
+            if first is not None:
+                self.flush(env, actions)
+                actions.extend(first[0]); addr = first[1]; continue
+            places = S.arrived(key, addr, self.owner, self.ctx)
+            if places and self.side_ret is None:              # one block per place the NPC was on its way to
+                var = S.place_var(self.owner)
+                for at, now in places:
+                    sets = actions + [f'SetGlobal("{var}","GLOBAL",{now})']
+                    if at is None:
+                        return self.finish(path, sets)
+                    f = ('lit', f'Global("{var}","GLOBAL",{at})')
+                    self.finish(('and', [path, f]), sets)
+                    path = C.simplify(('and', [path, C.negate(f)]))
             if (self.ctx.game == 'ds1' and key == ('GPL ', 3) and addr == 0x004f and self.side_ret is None):
                 # DS1 arena wave-over check (GPL 3@0x004f-0x014a, task ds1-arena-wave-over-check): for each non-zero
                 # gnum[5..11], RANGE(gname[5], NUMTONAME(gnum[k])) != 999 -> EXIT_GPL. Emit one block per wave
@@ -1384,7 +1415,9 @@ class InitBuilder:
                 self.do_set(ins, env, actions, key); addr = nxt; continue
             if n == 'PRINT_STRING':
                 v = C.static(ins.args[1], env, cid)
-                if v in ('END', 'CLOSE'):                 # text-window control markers (gstr 2/3)
+                if v == 'BOOK':                           # DS2: the note sheet, no text (dlgbuild.control)
+                    pass
+                elif v in C.TEXT_CONTROLS:                # text-window control markers (gstr 2/3)
                     self.flush(env, actions)
                 elif self.start_dialog(key, addr, stack, env, actions):
                     break
@@ -2223,6 +2256,7 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
+USE_LATER = {30002}                # MAS 99 item USE handlers not offered yet: the Cup of Life (task ds2-cup-of-life)
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3202,6 +3236,12 @@ def translate_inits(ctx, regions, src_dir):
     # before the handler loop writes the templates' DS<oid> scripts (encounters.py)
     enc_handlers = E.register(ctx, list(area_text))
     enc_text = {rid: E.area_blocks(ctx, rid, enc_handlers) for rid in area_text}
+    # DS2 GPL 196/197's NPC day schedule: the blocks that carry out its calls (schedule.py)
+    for rid in area_text:
+        ar = ctx.areas[rid]
+        enc_text[rid] += S.area_blocks(ctx, rid, {
+            '_geom': areaproj.of(ar, ctx.scale), '_mirror': ctx.range_mirror,
+            '_scenery': lambda oid, rid=rid: oid in scenery_ids(ctx, rid)} if hasattr(ar, 'crop') else {})
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
@@ -3220,6 +3260,40 @@ def translate_inits(ctx, regions, src_dir):
     # added (blocks, TODOs) is kept in area_hosted, so it can be taken back and the handler run again as actor.
     area_hosted = {}                           # ((letter, oid), i) -> [(dict, key, entry)] it added
     made = None                                # the current handler's list in area_hosted (None: actor host)
+    use_todos = set()                          # DS2 item USE handlers' TODOs written (once, not per region)
+
+    def item_use(rid, oid, ch, off, kind, pc, registered):
+        """DS2: the inventory USE handler GPL (ch, off) of item `oid`, hosted by region `rid`'s area script."""
+        a, var = ctx.areas[rid], iu_var(oid)
+        ctx.region = rid
+        ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+        h = InitBuilder(ctx, rid, a.name, placed_in.get(rid, set()), handler=True, host='area', owner=oid, pc=pc,
+                        gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
+        h.dlg_gname = dict(h.gname)
+        h.other_is_owner, h.usewith_item = True, oid            # gname[7] and gname[8] are the item
+        hu = h.build_handler(ch, off)
+        head = (f'{kind} handler of item {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); {len(hu)} unit(s), '
+                f'{len(h.todo)} TODO(s).')
+        blocks.setdefault(('area', rid), []).append((-2, units_baf(
+            hu, h.pc, registered + [f'Global("{var}","MYAREA",1)'], head, start_tail=[f'SetGlobal("{var}","MYAREA",0)'],
+            arm_sets=True, arm_out=arm_blocks.setdefault(('area', rid), []))))
+        if (rid, oid) not in item_use_done:
+            item_use_done.add((rid, oid))
+            blocks[('area', rid)].append((len(DISPATCH_ORDER) + 1, item_use_reset(oid)))
+        for t in h.todo:
+            if (oid, t) not in use_todos:
+                use_todos.add((oid, t))
+                todo.setdefault(rid, []).append((f'inventory use of item {oid}', t))
+
+    notes_read = set()                         # items whose handler is only a note: DSNote's Read shows it
+    if ctx.game == 'ds2':
+        notes_read = set(notes.notes(ctx.g))
+        # DS2's MAS 99 runs at the game's start and no region replaces its item handlers (a region that registers
+        # one of those items names the same handler): they need no T<kind> variable and work in every region
+        for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
+            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER:
+                for rid in area_text:
+                    item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
@@ -3391,6 +3465,14 @@ def translate_inits(ctx, regions, src_dir):
             elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
                 # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
                 # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
+                if C.GAME == 'ds2':
+                    regs = C.USE_REGIONS.get((oid, ch, off), set())
+                    if C.GLOBAL_MAS in regs or oid in notes_read:
+                        continue                   # item_uses hosts it in every region; or DSNote shows it
+                    for r in sorted((regs | {rid}) & set(area_text)):
+                        item_use(r, oid, ch, off, kind, f'PU{oid}_{i + 1}' + (f'_{r:02X}' if r != rid else ''),
+                                 [A.trig_check(letter, oid, i + 1)])
+                    continue
                 guard = [f'Global("{iu_var(oid)}","MYAREA",1)']
                 tail = [f'SetGlobal("{iu_var(oid)}","MYAREA",0)']
                 ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
@@ -3498,7 +3580,12 @@ def translate_inits(ctx, regions, src_dir):
     for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
-            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
+            blocks.setdefault(('actor', oid), []).append((-6, S.mirrors(ctx, oid, mirror_blocks(ctx, oid))))
+    if S.active(ctx) and set(S.REGIONS) & set(area_text):    # the schedule's NPCs leave through the exits
+        for oid in S.NPCS:
+            keys = sorted(getattr(ctx, 'range_mirrors', {}).get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0))
+            blocks.setdefault(('actor', oid), []).append(
+                (-5.9, S.leave_blocks(ctx, oid, [C.mirror_key_var(oid, k) for k in keys])))
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
                              + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):
