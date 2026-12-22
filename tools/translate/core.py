@@ -577,11 +577,16 @@ def usewith_pair(a, b):
 USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CREATE_USE_TRIGGER puts it on
 
 
+GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
+USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+
+
 def scan_use_hosts(gpldata, field_types):
     """Fill USE_HOSTS from every CREATE_USE_TRIGGER(addr, chunk, name(-oid)) (MAS 41 puts GPL 138@0x0300 on
     both leaves 2141/2142 of one door): a USE handler's gname[7] is one of them (bitsnoop_formula)."""
     import gplir
     USE_HOSTS.clear()
+    USE_REGIONS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -593,6 +598,8 @@ def scan_use_hosts(gpldata, field_types):
                     a, c, o = (unwrap(x) for x in ins.args[:3])
                     if a[0] == 'num' and c[0] == 'num' and o[0] == 'name':
                         USE_HOSTS.setdefault((c[1], a[1]), set()).add(abs(o[1]))
+                        if tag == 'MAS ':
+                            USE_REGIONS.setdefault((abs(o[1]), c[1], a[1]), set()).add(num)
 
 
 def scan_usewith(gpldata, field_types):
@@ -1062,6 +1069,58 @@ def field7_set_actions(tgt, val, env, chunk, unknown):
     return None
 
 
+def used_item_field7(e, env):
+    """DS2 REQUEST(48, gname[k], 7, 0) (GET_FIELD) of the item being used -> the field reference `item.7`, else None.
+    Only in an item's USE / USEWITH handler (`_usewith_item`): its field 7 is the item's own use counter, 0 in a
+    new item (GPL 119@0x07ee counts the sprayer's 10 uses, GPL 241@0x10b3 the spellbook's 4 spells)."""
+    e = unwrap(e)
+    if GAME != 'ds2' or env.get('_usewith_item') is None or e[0] != 'call' or e[1].name != 'REQUEST':
+        return None
+    a = [unwrap(x) for x in e[1].args]
+    if len(a) < 3 or a[0] != ('num', 48) or a[2] != ('num', 7) or a[1][:2] != ('var', 'gname'):
+        return None
+    ref = ('field', ('special', 0x20 + a[1][2]), (7,))
+    f7 = field7_var(ref, env)
+    return ref if f7 is not None and f7[1][1] == env['_usewith_item'] else None
+
+
+def field7_read_actions(tgt, val, env, chunk):
+    """DS2 `var = REQUEST(48, item, 7, 0)` -> actions copying `F7_<oid>` into `var`'s global, or None."""
+    ref = used_item_field7(val, env)
+    if ref is None or tgt[0] != 'var' or tgt[1] == 'gname':
+        return None
+    name = var_name(tgt[1], tgt[2], chunk)
+    if not name:
+        return None
+    src, fkey = field7_var(ref, env)
+    vk, cur = var_key(tgt, chunk), env.get(fkey)
+    if isinstance(cur, int) and not isinstance(cur, bool):
+        env[vk] = cur
+        return [f'SetGlobal("{name}","GLOBAL",{cur})']
+    if cur is OPAQUE:
+        return None
+    env[vk] = STALE
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+
+
+def field7_copy_actions(tgt, val, env, chunk, unknown):
+    """DS2 `obj.7 = var` / `var + k` with a value known only at run time -> actions copying the variable's
+    global into `F7_<oid>`, or None."""
+    f7 = field7_var(tgt, env) if tgt[0] == 'field' else None
+    e, k = unwrap(val), 0
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-') and isinstance(static(e[1][2], env, chunk), int):
+        e, k = unwrap(e[1][0]), static(e[1][2], env, chunk) * (1 if e[1][1] == '+' else -1)
+    if f7 is None or e[0] != 'var' or e[1] not in ('lnum', 'gnum'):
+        return None
+    name = var_name(e[1], e[2], chunk)
+    if not name:
+        return None
+    n, key = f7
+    env[key] = unknown
+    return ([f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{name}")']
+            + ([f'IncrementGlobal("{n}","GLOBAL",{k})'] if k else []))
+
+
 def field86_set_actions(tgt, val, env, chunk, unknown):
     """DS1 `obj.86 = val` (SET or SETRECORD) -> actions, or None if not a known object's field 86."""
     if tgt[0] != 'field' or fpath(tgt) != F_DS1_CHARGES:
@@ -1292,6 +1351,9 @@ def range_formula(ins, op, n, env, chunk):
     position, so only presence tests), or the sides are the party and a creature (mirror_formula)."""
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
+    if area_host and env.get('_usewith_item') is not None and env['_usewith_item'] == (env.get('_owner') or (None,))[0] \
+            and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
+        return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
@@ -2928,7 +2990,7 @@ def formula(e, env, chunk):
             abr = _ability_roll_cmp(l, op, r, env, chunk)
             if abr is not None:
                 return abr
-            fld = field_formula(unwrap(l), op, unwrap(r), env, chunk)
+            fld = field_formula(used_item_field7(l, env) or unwrap(l), op, unwrap(r), env, chunk)
             if fld is not None:
                 return fld
             lv, rv = static(l, env, chunk), static(r, env, chunk)
@@ -3707,6 +3769,7 @@ def gpl_text(e):
     return str(e)
 
 
+TEXT_CONTROLS = ('END', 'CLOSE', 'BOOK')     # text-window control strings (dlgbuild.control)
 PLAYER_NAME_FIELD = 19             # obj_special(0x25) = gname[5] (active member); field 19 = its name
 
 
