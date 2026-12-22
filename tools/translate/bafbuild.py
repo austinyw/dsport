@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import patrol
+from translate import partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -381,6 +381,8 @@ class InitBuilder:
                 regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
+        if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
+            regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
         # an area-hosted handler (an item's PICKUP, GPL 122@0x01b6) has no IE object for gname[6]/[7] in the
@@ -390,7 +392,8 @@ class InitBuilder:
         if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
-        seed = {**self.dialog_seed(key[1], stack, env), **regs}
+        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs}
+        actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
         # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
@@ -796,6 +799,8 @@ class InitBuilder:
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
             # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
             locs += (('_gone', env['_gone']),)
+        if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
+            locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
@@ -1243,6 +1248,12 @@ class InitBuilder:
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
+                menu = partymenu.step(ch, k, env, cid) if n == 'WHILE' and f == ('const', True) else None
+                if menu:                                  # DS2's "Who will drink?": the loops of a party menu
+                    actions.extend(menu[0]); addr = menu[1]
+                    if menu[2]:
+                        self.note(key, ins, menu[2], actions)
+                    continue
                 if n == 'WHILE' and f == ('const', True) and env.get('_geom'):
                     scan = self.party_scan(key, addr, tgt, cid)
                     if scan:                              # loop over the party testing cells: one rect check
@@ -1689,6 +1700,9 @@ class InitBuilder:
                 env[vk] = v; return
         acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
+            actions.extend(acts); return
+        acts = C.charged_copy_actions(tgt, val, env, cid, C.STALE)
+        if acts is not None:                          # the cup out of the font has the font's counter
             actions.extend(acts); return
         acts = C.field86_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
@@ -2255,7 +2269,6 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
-USE_LATER = {30002}                # MAS 99 item USE handlers not offered yet: the Cup of Life (task ds2-cup-of-life)
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3096,6 +3109,15 @@ def rest_cure_blocks():
     return out
 
 
+def charges_block():
+    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
+                   if C.ITEM_CHARGES.get(o))
+    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+            f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
+            f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
+
+
 def rest_baf(ctx, src_dir, extra=''):
     """Stage A: <src>/baf/BALDUR.baf moves the DS clock timers (core.CLOCK) on by 7 DS hours after a rest.
     GemRB's rest (hardcoded 8 IE hours, 36,000 ticks) advances them by 1 DS hour; DS's by 8. Game::RestParty
@@ -3104,7 +3126,7 @@ def rest_baf(ctx, src_dir, extra=''):
     (set to 1: timer values are unsigned, a subtraction below 0 would wrap). The two blocks of a timer test
     its value before the rest, so they exclude each other. Expired and unset timers stay as they are. A rest
     repeated until healed ("Heal Party on Rest", off by default) counts once. `extra`: more blocks for the
-    global script (journal.blocks). Returns the number of timers."""
+    global script (journal.blocks). DS2: charges_block last. Returns the number of timers."""
     shift = C.DS_REST_TICKS - C.IE_REST_TICKS
     timers = sorted({C.clock_timer(n, k) for n, ks in getattr(ctx, 'clock', {}).items() for k in ks})
     out = [f'// DS rest = 8 DS hours ({C.DS_REST_TICKS} ticks); GemRB\'s adds {C.IE_REST_TICKS}: after a rest move\n'
@@ -3115,7 +3137,8 @@ def rest_baf(ctx, src_dir, extra=''):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
     out += rest_cure_blocks()
-    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
+    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])
+                                                                 + ([charges_block()] if ctx.game == 'ds2' else [])))
     return len(timers)
 
 
@@ -3290,7 +3313,7 @@ def translate_inits(ctx, regions, src_dir):
         # DS2's MAS 99 runs at the game's start and no region replaces its item handlers (a region that registers
         # one of those items names the same handler): they need no T<kind> variable and work in every region
         for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
-            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER:
+            if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
                 for rid in area_text:
                     item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
