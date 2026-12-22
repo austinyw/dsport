@@ -655,7 +655,6 @@ CULL_ARG = 'SetGlobal("GN004","GLOBAL",'        # gnum[4], the argument of the c
 CREATE_TOKEN = re.compile(rb'CreateCreature\w*\("D1C(\d{5})"|RESPONSE #|DO ~')
 MAX_SHARED = 16         # copies sharing one name a cull reaches, half of DS's creature cap (GPL 191-200: 30 to 33)
 MAX_INLINE = 100000     # lines a dialog may grow by; above, its culls are finished by the area script
-KEEP = 'DSCULLKEEP'
 
 
 def _scan_culls(path):
@@ -690,10 +689,11 @@ def _peel(oid, copies, acts=()):
     """Actions that destroy up to `copies` actors named DS<oid>, each after running `acts`: the newest is renamed
     (SetScriptName, at once) and addressed by its new name, then the next one answers to DS<oid>. A name of its
     own per copy: an override on a corpse goes to a living actor of the same name (CheckDeadException), so on
-    DS<oid> itself the copy behind a corpse would run `acts` twice."""
+    DS<oid> itself the copy behind a corpse would run `acts` twice. And of its own per object: the copies of the
+    object culled just before still stand, and where they are newer they would take this one's destroy."""
     return [x for k in range(1, copies + 1) for x in (
-        f'SetScriptName("DS{oid}","DSCULLED{k}")',
-        *(f'ActionOverride("DSCULLED{k}",{a})' for a in (*acts, 'DestroySelf()')))]
+        f'SetScriptName("DS{oid}","DS{oid}_CULL{k}")',
+        *(f'ActionOverride("DS{oid}_CULL{k}",{a})' for a in (*acts, 'DestroySelf()')))]
 
 
 def reach_culled_copies(text, counts, culls, kind):
@@ -793,15 +793,15 @@ def sweep_blocks(sweeps, culls, placed, made, counts):
         out.extend(['IF', *(f'  {c}' for c in cond), 'THEN', '  RESPONSE #100', *(f'    {a}' for a in acts),
                     '    Continue()', 'END', ''])
     for oid in sorted({o for o, _ in flags}):
-        me = f'DS{oid}'
+        me, keep = f'DS{oid}', f'DS{oid}_KEEP'
         for k in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made.get(oid, 0) + 1):
             block(is_set(set().union(*(i for (o, _), i in flags.items() if o == oid))) + [f'Exists("{_name(oid, k)}")'],
                   [f'ActionOverride("{_name(oid, k)}",DestroySelf())'])
         for new in sorted(n for o, n in flags if o == oid):
             block(is_set(flags[oid, new]) + [f'Exists("{me}")'],
-                  [f'SetScriptName("{me}","{KEEP}")'] * new
+                  [f'SetScriptName("{me}","{keep}")'] * new
                   + _peel(oid, culls[oid][1])
-                  + [f'SetScriptName("{KEEP}","{me}")'] * new)
+                  + [f'SetScriptName("{keep}","{me}")'] * new)
     block(['!Global("DSCULL","GLOBAL",0)'], ['SetGlobal("DSCULL","GLOBAL",0)'])
     return out
 
