@@ -28,7 +28,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
+import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -226,6 +226,20 @@ def new_game_line(src, area, line=True):
     area.script = area.name
 
 
+def art_files(src):
+    """Phase ui-art: UI art (as build_game.art_files), all from DS2's own RESOURCE.GFF but the portraits (both sets,
+    as DS1): DS2 has no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/
+    BUTTONS, startui.DS2_TITLE; ds2-ui-art-rules); the story stills, credits and text pages are BMPs too
+    (cinematics.ds2)."""
+    bino = os.path.join(src, 'bin', 'override')
+    portraits.main(bino, DS1_DATA, DS2_DATA)
+    fonts.main(DS2_DATA, bino)
+    for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
+        write(DS2_DATA, bino)
+    mapflags.main(bino)
+    loadui.main(DS2_DATA, bino)
+
+
 @diskspace.stage_a(paths.DS2)
 def extract(regions=None, reason=None):
     """Write DS2_SRCDIR.next, then swap it in (as build_game.extract does for DS1)."""
@@ -235,13 +249,8 @@ def extract(regions=None, reason=None):
     src = DS2_SRCDIR + '.next'                             # diskspace.stage_a cleared a dead build's
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
-    # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
-    # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
-    # startui.DS2_TITLE; ds2-ui-art-rules); the story stills, credits and text pages are BMPs too (cinematics.ds2).
-    portraits.main(bino, DS1_DATA, DS2_DATA)
-    fonts.main(DS2_DATA, bino)
-    for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
-        write(DS2_DATA, bino)
+    # no region changes it, so a partial Stage A replays an earlier run's files (phasecache)
+    phasecache.run('ds2', 'ui-art', art_files, src, partial=regions is not None, folders=(DS1_DATA, DS2_DATA))
     buildslots.phase('audio')
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
@@ -256,9 +265,6 @@ def extract(regions=None, reason=None):
     fli2mve.ds2(DS2_DATA, os.path.join(src, 'bin', 'movies'), bino)
     buildslots.phase('speech')
     speech_lines(bino)
-    buildslots.phase('ui-art')
-    mapflags.main(bino)
-    loadui.main(DS2_DATA, bino)
     buildslots.phase('setup')
     g = Game(DS2_DATA)
     if not g.ds2:
