@@ -12,7 +12,7 @@ import GemRB
 TICK_MS = 500
 SOURCE = "DSREAR"
 BONUS = 2
-FX_PERM_AFTER_BONUSES = 9
+FX_PERM_UNSAVED = 8         # not timing 9: a save keeps that one without its source, so RemoveEffects misses it on load
 STATE_DEAD = 0x800
 STAT_DISABLEBACKSTAB = 175
 
@@ -38,7 +38,7 @@ def _set(pc, on):
 	# remove first: after a party reorder the slot's actor may already carry it (the effect follows the actor)
 	GemRB.RemoveEffects(pc, SOURCE)
 	if on:
-		GemRB.ApplyEffect(pc, "ToHitModifier", BONUS, 0, "", "", "", SOURCE, FX_PERM_AFTER_BONUSES)
+		GemRB.ApplyEffect(pc, "ToHitModifier", BONUS, 0, "", "", "", SOURCE, FX_PERM_UNSAVED)
 		_has.add(pc)
 	else:
 		_has.discard(pc)
@@ -62,14 +62,8 @@ def Tick():
 
 def Install():
 	global _installed
-	# a saved game keeps the effect (timing 9): start clean, the next tick puts it back where it belongs
+	# timing 8 is not saved: forget who had it, the next tick puts it where it belongs
 	_has.clear()
-	try:
-		n = GemRB.GetPartySize()
-	except Exception:
-		n = 0
-	for pc in range(1, n + 1):
-		GemRB.RemoveEffects(pc, SOURCE)
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS, -1)
