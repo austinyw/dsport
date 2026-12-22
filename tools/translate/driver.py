@@ -75,6 +75,7 @@ class Ctx:
         self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
+        self.talk_regions = {}        # queued talk dialog (chunk, off) -> region of the script/dialog asking for it
         self.region = None
         self.creatures = set()        # object ids whose CRE scripts create (CLONE/TRANSFORM); the build makes them
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
@@ -224,6 +225,7 @@ class Ctx:
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
             self.requested.add(name); self.queue.append((chunk, off))
+            self.talk_regions[(chunk, off)] = self.region
         return name
 
     def door(self, oid):
@@ -1271,16 +1273,15 @@ def _drain(ctx, src_dir, stats, reasons):
     holds = lambda res: _holds(ctx, res)
     while ctx.queue:
         batch = []                                         # [(item, its region)]
-        cur_region = ctx.region
         if lazy is not None:
             pool = lazy.pool if lazy.opened else lazy      # opened to None: it runs serial after all
         while ctx.queue:
             item = ctx.queue.popleft()
             name = C.dlg_name(*item) if len(item) == 2 else item[4]
             if not ONLY or name in ONLY:
-                if len(item) != 2:
-                    cur_region = item[5]
-                batch.append((item, cur_region))
+                # a talk dialog's cells are those of the region that asked for it (Teaquetzl's council: 0B), not of
+                # whatever dialog was queued before it
+                batch.append((item, item[5] if len(item) != 2 else ctx.talk_regions.get(item, region)))
             if pool is None:
                 break                                      # serial: commit each dialog before the next is looked at
         unopened = lazy is not None and pool is lazy
