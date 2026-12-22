@@ -1420,12 +1420,20 @@ def others_formula(ins, a, b, env):
     finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
     script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
     runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
-    one runs no more. None: not such a test."""
+    one runs no more. In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
+    party and no copy of X, so only X is tested there too. None: not such a test."""
     sides = [unwrap(x) for x in ins.args[:2]]
     if tuple(sides[0][:3]) != ('var', 'gname', 7):
         sides, (a, b) = sides[::-1], (b, a)
-    if tuple(sides[0][:3]) != ('var', 'gname', 7) or sides[1][0] != 'name' or '_click_owner' in env \
-            or env.get('_usewith_item') is not None:
+    if tuple(sides[0][:3]) != ('var', 'gname', 7) or sides[1][0] != 'name':
+        return None
+    if env.get('_usewith_item') is not None:
+        oid = abs(sides[1][1])
+        if oid not in MINDS or oid == env['_usewith_item']:
+            return None
+        return ('lit', f'GlobalGT("{alive_var(oid)}","MYAREA",0)') if oid in MULTI_COPY \
+            else here_formula(f'"{obj_script_name(oid)}"')
+    if '_click_owner' in env:
         return None
     script = '_owner' in env or '_geom' in env
     if script and not (env.get('_owner') or (None, False))[1]:
