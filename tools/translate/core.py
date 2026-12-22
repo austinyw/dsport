@@ -1582,28 +1582,15 @@ def _box_cmp(items, env, chunk):
     if any(box[k] is not None and box[k + 1] is not None and box[k] > box[k + 1] for k in (0, 2)):
         return ('const', outside)                          # no cell is in it (GPL 125@0x033b: y >= 87 and y <= 60)
     name = f'DSC{who}B_' + '_'.join('O' if b is None else f'N{-b}' if b < 0 else str(b) for b in box)
-    return _cell_test(name, outside, env)
+    return _cell_test(name, outside)
 
 
-def _cell_test(name, neg, env):
-    """The test of dialog cell global `name` (negated: neg): a constant when the cell tests this path already
-    passed (env['_cells'], learn_cell) decide it, else its literal."""
+def _cell_test(name, neg):
+    """The test of dialog cell global `name` (negated: neg) -> its literal."""
     who = CELL_VAR.fullmatch(name).group(1)
     CELL_TESTS.add('near' if who in (None, 'M') else 'far')
     lit = ('lit', f'Global("{name}","{"LOCALS" if who == "M" else "GLOBAL"}",1)')
-    for value, f in ((False, lit), (True, ('not', lit))):
-        if any(_fold_cells([k, f], False) is None for k in env.get('_cells', ())):
-            return ('const', value != neg)
     return ('not', lit) if neg else lit
-
-
-def learn_cell(f, t_env, e_env):
-    """After a dialog IF on cell test `f`: its two branches know the outcome. A patrol that a dialog runs through
-    (GPL 8@0x0ebc: at this post? then on to the next one) stands at one post only, so its loop ends."""
-    lit = f[1] if f[0] == 'not' else f
-    if lit[0] == 'lit' and lit[1].startswith('Global("DSC') and CELL_LIT.fullmatch(lit[1]):
-        for env, k in ((t_env, f), (e_env, negate(f))):
-            env['_cells'] = env.get('_cells', frozenset()) | {k}
 
 
 def _in_bounds(cell, bnd):
@@ -1660,7 +1647,7 @@ def _pos_cmp(l, op, r, env, chunk):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             who = cell_owner(env.get('getxy') or env.get('_reg_getxy')) if isinstance(c, int) and DIALOG_CELLS else None
             if who is not None:
-                return _cell_test(*cell_var(AXIS[a[2]], o, c, who), env)
+                return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
     return None
 
 
