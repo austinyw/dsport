@@ -83,7 +83,8 @@ def unused_combat_frames(slots, ncombat):
     return sorted(set(range(ncombat)) - used)
 
 
-def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False, hot_y=False):
+def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False, hot_y=False,
+                 party=False):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
     G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
@@ -99,7 +100,11 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     plays stand, that frame, then the rotated stand frame (get-up the reverse).
     hot_y: DS2. An SCMD record with flag 0x40 anchors its frame at the record's hy instead of the frame's
     bottom row (x stays the frame's centre; ds2-scmd-hot-spots): the tall stride frames reach below the
-    standing figure's feet, and the bottom anchor bobs the body 3-4 px per step."""
+    standing figure's feet, and the bottom anchor bobs the body 3-4 px per step.
+    party: a party figure (jog-ds-figure-cadence). Its feet step about twice as far per frame as the ground
+    moves, so the walk shows every frame twice, and cycles 18-26 hold the jog (stance 15): every second frame
+    twice. build_game.FIGURE_STANCES sends the other stances that use 18-26 to a stand. Not for creatures
+    without a moverate.2da row: their speed is the walk cycle's frame count."""
     import scmd
     src = dsimg.decode_all_objects(bmp_chunk)
     csrc = dsimg.decode_all_objects(combat) if combat else []
@@ -183,7 +188,11 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
         return [per_dir[_NINE[c]] for c in range(9)]
 
     stand = nine(stand8)
-    g1 = nine(walk8) + stand + stand + nine(damage8) + nine(die8) + nine(sleep8) + stand + nine(die8)
+    jog = stand
+    if party:
+        jog = nine([[f for i, f in enumerate(w) for _ in range(1 + i % 2)] for w in walk8])
+        walk8 = [[f for f in w for _ in range(2)] for w in walk8]
+    g1 = nine(walk8) + stand + jog + nine(damage8) + nine(die8) + nine(sleep8) + stand + nine(die8)
     melee = nine(melee8)
     g2 = melee + nine(shoot8) + melee + melee + melee + stand + melee
     return F.write_bam(frames, g1, pal), F.write_bam(frames, g2, pal)
