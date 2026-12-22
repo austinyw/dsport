@@ -13,12 +13,15 @@
 # (DSOptions; task options-menu-start-screen): Mode switches fullscreen, Scale steps the stored height.
 #
 # Before the first menu the intro movie plays (DSINTRO: CINE.GFF ACF 1-8, tools/acf2mve.py; task ds1-intro-playback),
-# once per program run, any key ends it; not with SkipIntroVideos. DS2 has no such movie here (TextScreen D2INTRO).
+# once per program run, any key ends it; not with SkipIntroVideos. DS2's is D2FLI1 (1.FLI with CD track 37, its voice;
+# tools/fli2mve.py), as DSUN.EXE plays it at startup; a new game then shows no other cinematic
+# (task ds2-new-game-movies-only-intro). A DS2 without 1.FLI shows the logos and three captioned stills there instead,
+# as DSUN.EXE does (D2STL1, tools/cinematics.py; task ds2-intro-stills-use).
 # In DS2 "Next party" goes on from the pre-made parties to the parties of DS1's saves, newest first (DS2's
 # CHARTRAN.EXE; DSImportParty, task ds2-import-ds1-party); SetupGame.py reads Start.ImportSave.
 import GemRB
 from GUIDefines import *
-from ie_restype import RES_MVE
+from ie_restype import RES_2DA, RES_MVE
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
 Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
@@ -29,6 +32,8 @@ START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID, OPTIONS_ID = 0, 1, 2, 5, 8   # the DS1 me
 NEXT_ID, BEGIN_ID, BACK_ID = 4, 6, 7                     # the party picker
 MENU_IDS, PICKER_IDS = (START_ID, CUSTOM_ID, LOAD_ID, QUIT_ID, OPTIONS_ID), (NEXT_ID, BEGIN_ID, BACK_ID)
 TITLE_ID, LINE_ID = 0x10000010, 0x10000011
+INTRO_MOVIES = ("DSINTRO", "D2FLI1")   # the startup movie: DS1's, DS2's (the first one installed)
+INTRO_STILLS = "D2STL1"                # DS2 without its movie
 _win = {}
 
 
@@ -71,18 +76,32 @@ def OnLoad():
 	if menu_harness:   # its timer waits for the movie; StartMenu first, since it empties the events file
 		import DSHarness
 		DSHarness.StartMenu()
-	PlayIntro(menu_harness)
-	GemRB.LoadMusicPL("theme.mus")
+	PlayIntro(menu_harness, lambda: GemRB.LoadMusicPL("theme.mus"))
 
 
-def PlayIntro(menu_harness):
+def PlayIntro(menu_harness, done=lambda: None):
+	"""The intro over the menu window, then done(). A movie blocks until it ends; the stills close by themselves."""
+	if not _ShowIntro(menu_harness, done):
+		done()
+
+
+def _ShowIntro(menu_harness, done):
+	"""True if stills are open, which call done() when they close."""
 	skip = GemRB.GetVar("SkipIntroVideos")
 	if menu_harness:   # the test cfg always sets SkipIntroVideos: the scenario asks for the intro (start.pre_globals)
 		import DSHarness
 		skip = not DSHarness.WantsIntro()
-	if not skip and GemRB.HasResource("DSINTRO", RES_MVE):
-		import TextScreen
-		TextScreen.PlayMovie("DSINTRO", 0)
+	if skip:
+		return False
+	import TextScreen
+	for name in INTRO_MOVIES:
+		if GemRB.HasResource(name, RES_MVE) and not (menu_harness and DSHarness.LacksMovie(name)):
+			TextScreen.PlayMovie(name, 0)
+			return False
+	if GemRB.GetVar(INTRO_STILLS) or not GemRB.HasResource(INTRO_STILLS, RES_2DA):
+		return False
+	GemRB.SetVar(INTRO_STILLS, 1)   # once per program run, as the movie
+	return TextScreen.ShowStills(INTRO_STILLS, done)
 
 
 def LoadStartWindow():

@@ -1,7 +1,7 @@
 """DS2's FLI cinematics -> Interplay MVE movies that a released GemRB plays (task ds2-area-transition-cinematics).
 
-DS2 plays n.FLI (320x200, 8-bit, palette per frame) with CD track n + 36 (/engine/ds2-cd-audio.md); GPL
-REQUEST(6, who, n) asks for 2-4 mid-game. GemRB has no FLI reader, but its MVEPlayer (8-bit Interplay MVE) is
+DS2 plays n.FLI (320x200, 8-bit, palette per frame) with CD track n + 36 (/engine/ds2-cd-audio.md): 1.FLI at
+startup (Start.PlayIntro), GPL REQUEST(6, who, n) asks for 2-5 in play. GemRB has no FLI reader, but its MVEPlayer (8-bit Interplay MVE) is
 in every release, so each FLI is re-encoded as MVE, video only:
   - 2x size (640x400: GemRB centres a movie without scaling) with opcode 0xC (one byte per 2x2 pixel square,
     16 bytes per 8x8 block), 0xE for a one-colour block and 0x0 for a block unchanged since the last frame
@@ -23,7 +23,9 @@ import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamedirs
 
-MOVIES = (2, 3, 4, 5)                  # REQUEST(6, ..) in DS2's GPL (5: the ending, GPL 126@0x0642)
+MOVIES = (1, 2, 3, 4, 5)               # 1: the opening cinematic at startup (Start.PlayIntro; CD track 37 is its
+                                       # voice; ds2-new-game-movies-only-intro); 2-5: REQUEST(6, ..) in DS2's GPL
+                                       # (5: the ending, GPL 126@0x0642)
 SIG = b'Interplay MVE File\x1a\x00\x1a\x00\x00\x01\x11\x33'
 SCALE = 2
 FRAME_MS = 107                         # DSUN.EXE [ds:13F4] (default; only a debug switch changes it)
@@ -37,6 +39,20 @@ def movie_name(n: int) -> str:
 
 def sound_name(n: int) -> str:
     return f'D2FLS{n}'
+
+
+def stills_name(n: int) -> str:
+    """The captioned stills shown in place of n.FLI when the player's DS2 lacks it (cinematics.DS2_STORY)."""
+    return f'D2STL{n}'
+
+
+def fli_file(ds2_dir: str, n: int):
+    return gamedirs.find(ds2_dir, f'{n}.FLI') or gamedirs.cd_file(ds2_dir, f'{n}.FLI')
+
+
+def installed(ds2_dir: str) -> tuple:
+    """The cinematics whose FLI this DS2 has: the build writes a movie for these only."""
+    return tuple(n for n in MOVIES if fli_file(ds2_dir, n))
 
 
 def _seg(kind: int, payload: bytes = b'', version: int = 0) -> bytes:
@@ -183,10 +199,10 @@ def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
     os.makedirs(movies_dir, exist_ok=True)
     rows, done = [], []
     for n in MOVIES:
-        fli = gamedirs.find(ds2_dir, f'{n}.FLI') or gamedirs.cd_file(ds2_dir, f'{n}.FLI')
+        fli = fli_file(ds2_dir, n)
         ogg = gamedirs.cd_file(ds2_dir, f'MUSIC/Track{n + 36:02d}.ogg')
         if not fli:
-            print(f'  fli2mve: no {n}.FLI in {ds2_dir}, skipped')
+            print(f'  fli2mve: no {n}.FLI in {ds2_dir}, its stills {stills_name(n)} stand in')
             continue
         info = encode(fli, os.path.join(movies_dir, movie_name(n) + '.mve'), FRAME_MS,
                       DELAY_MS.get(n, DEFAULT_DELAY_MS))

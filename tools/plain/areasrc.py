@@ -276,6 +276,8 @@ def _build_area_from_vals(path, v, out_dir):
     for k in ('flags', 'area_type', 'script', 'songs'):
         if k in v:
             setattr(a, k, v[k])
+    import daynight
+    a.area_type = daynight.area_type(a.name, a.area_type)   # outdoor DS1/DS2 areas darken at night (day-night-cycle)
     for k in LISTS:
         setattr(a, k, v.get(k, []))
     a.entrances = [tuple(e) for e in a.entrances]

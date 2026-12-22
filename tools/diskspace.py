@@ -2,7 +2,8 @@
 (build-disk-space-preflight, 2026-12-17: D: ran full with 16 worktrees open and a DS2 Stage B failed on it after a
 77 min Stage A).
 
-  check(), refuse() exit with the free and needed GB and the size of every worktree. Never deletes anything.
+  check(), refuse() exit with the free and needed GB and the size of every worktree, code REFUSED (4), which
+                    session.py gate names. Never deletes anything.
   stage_a(lay)      decorator of both extract()s: clears a dead Stage A's src.next, checks, and deletes its own
                     src.next when it fails. stage_b does the first two for compile_game().
   link_or_copy()    merge_patches' copy: work/<game>/merged hard-links src, so it takes no space of its own.
@@ -19,6 +20,7 @@ SRC = {'ds1': 1.7, 'ds2': 1.1}
 GAME = {'ds1': 1.6, 'ds2': 1.6}
 WORKTREE = sum(SRC.values()) + sum(GAME.values())     # a new worktree: both Stage A seeds, then both games
 MARGIN = 1.0                                          # caches, logs, saves and what other sessions write meanwhile
+REFUSED = 4        # exit code of a refusal (gate-disk-refusal-message): rc 1 reads as a build killed from outside
 GAME_DIRS = ('override', 'music', 'movies', 'sounds', 'data')     # what Stage B clears before it writes
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -105,8 +107,20 @@ def check(what, needs):
 def refuse(what, short):
     print(f'NO DISK SPACE for {what}: {short}. Nothing was changed.', flush=True)    # sizing takes a while
     lines = worktree_lines()
-    sys.exit(f'{what} refused: {short}' + ('\nworktrees (session.py finish or drop removes one):\n' + '\n'.join(lines)
-                                           if lines else ''))
+    text = f'{what} refused: {short}' + ('\nworktrees (session.py finish or drop removes one):\n' + '\n'.join(lines)
+                                         if lines else '')
+    print(text, file=sys.stderr, flush=True)     # an int exit code prints nothing, unlike sys.exit(text)
+    raise Refused(text)
+
+
+class Refused(SystemExit):
+    """sys.exit(text) with exit code REFUSED instead of 1: str() is the text (refuse() prints it first)."""
+    def __init__(self, text):
+        super().__init__(text)
+        self.code = REFUSED
+
+    def __str__(self):
+        return self.args[0]
 
 
 def build_needs(lay, stages):
@@ -179,7 +193,7 @@ def selftest():
     import contextlib, io, tempfile
     from unittest.mock import patch
     import build_ds2, build_game, paths
-    fails = []
+    fails, codes = [], []
 
     def ok(name, good, said=''):
         print(('ok   ' if good else 'FAIL ') + name + ('' if good else f': {said}'))
@@ -193,9 +207,10 @@ def selftest():
 
     def run(fn, *a):
         try:
-            with contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 fn(*a)
         except (SystemExit, RuntimeError) as e:
+            codes.append(getattr(e, 'code', None))
             return str(e)
         return ''
 
@@ -240,6 +255,12 @@ def selftest():
                                                                    for d in ('src', 'merged'))))
                 ok(f'{n} worktree size counts linked files once', round(worktree_size(os.path.join(tmp, n, '')) * GB)
                    == round(size(os.path.join(tmp, n)) * GB) - len('old'))
+        ok('every refusal exits with REFUSED, not 1', codes.count(REFUSED) == 6, codes)
+        r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import diskspace; '
+                            'diskspace.worktrees = list; diskspace.refuse("x", "0.1 GB free")',
+                            os.path.dirname(os.path.abspath(__file__))], capture_output=True, text=True)
+        ok('a refused process exits 4 and prints the refusal', r.returncode == REFUSED == 4
+           and 'x refused: 0.1 GB free' in r.stderr, (r.returncode, r.stderr))
         # a rebuild over a whole game needs no new space for it
         with patch.object(me, 'size', lambda p, **k: 1.0):
             ok('the game Stage B clears counts as free', build_needs(paths.DS1, 'b')[0][1] == 0)

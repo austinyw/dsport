@@ -390,3 +390,4 @@
 414 ApplySpell(S:RES*,O:Target*)
 415 SetRegularNameStrRef(O:Object*,I:STRREF*)
 416 SetScriptName(O:Object*,S:ScriptName*)
+417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
