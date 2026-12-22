@@ -98,6 +98,21 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
+def walk_in_guard(area, rid):
+    """Leading blocks of a walk-in region's script: only a real crossing reaches the exit handler. GemRB also
+    raises Entered(Player1) for a party placed inside the box: an arrival, or any loaded save (it does not save
+    who stands in a trap). So the region keeps DS_OUTSIDE running while Player1 stands outside its outline (region
+    scripts run every 16 ticks, the timer lasts 30) and an Entered without it is dropped. It is a LOCALS timer
+    because GemRB does not save an infopoint's locals: a loaded game starts without it. Dropping comes first, and
+    without Continue(), or the queued Entered would live on until Player1 steps out and starts the timer."""
+    return ('IF\n  Entered(Player1)\n  OR(2)\n'
+            f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
+            '    !GlobalTimerNotExpired("DS_OUTSIDE","LOCALS")\n'
+            'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n'
+            f'IF\n  AreaCheckObject("{area}",Player1)\n  !IsOverMe(Player1)\n'
+            'THEN\n  RESPONSE #100\n    SetGlobalTimer("DS_OUTSIDE","LOCALS",2)\n    Continue()\nEND\n\n')
+
+
 def in_poly(poly, x, y):
     """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
     inside = False
@@ -3045,8 +3060,7 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})',
-                                                     'SetGlobalTimer("DS_ARRIVAL","GLOBAL",2)'], arm_sets=True)
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -3078,13 +3092,7 @@ def translate_inits(ctx, regions, src_dir):
                                               start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
                 if kind == 'walk-in region':
-                    # Consume the placement event even if the region runs before area init.
-                    # No Continue: otherwise Entered survives until the timer expires.
-                    region_text[name] = (
-                        'IF\n  Entered(Player1)\n  OR(2)\n'
-                        f'    !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n'
-                        '    GlobalTimerNotExpired("DS_ARRIVAL","GLOBAL")\n'
-                        'THEN\n  RESPONSE #100\n    NoAction()\nEND\n\n' + region_text[name])
+                    region_text[name] = walk_in_guard(a.name, rid) + region_text[name]
                 _write(bdir, name, region_text[name])
                 scripts[(ch, off, kind)] = name
                 if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
@@ -3106,8 +3114,7 @@ def translate_inits(ctx, regions, src_dir):
         # after a 'No' the prompt waits until Player1 has left the region. GemRB counts an actor in one trap at a
         # time (IF_INTRAP, cleared once it is outside that trap's outline), so stepping from one box into a
         # touching box is a new entry: the touching boxes of one exit become one polygon (merge_boxes; D1RG26's
-        # hole is three boxes in a U). Not handled yet: a party that arrives inside an exit box gets its prompt
-        # at once (task exit-walk-in-arrival).
+        # hole is three boxes in a U). A party placed inside an exit box gets no prompt (walk_in_guard).
         walk_ins = collections.defaultdict(list)
         for r in a.regions:
             if 'handler' in r:
@@ -3119,7 +3126,7 @@ def translate_inits(ctx, regions, src_dir):
         # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
         # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
-        # For travel arrivals the script consumes the initial Entered above.
+        # For travel arrivals the script drops the initial Entered (walk_in_guard).
         arrivals = getattr(a, 'arrivals', ())
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
