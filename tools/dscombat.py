@@ -261,7 +261,8 @@ HEAD_DS2 = '''//
 // need DSRnnn above 2. Heals are not in the pick: the first blocks heal a hurt ally or the caster when that beats
 // attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
 // No fight without the party: the pick, the attack and the faction blocks also need the party in a fight
-// (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE).
+// (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE). A foe that has
+// seen a PC goes after the party without that (pursue_blocks).
 '''
 
 # GemRB's See() resolves its object with GA_NO_HIDDEN, and the Myself filter applies that flag to the creature
@@ -399,19 +400,21 @@ def picked_targets():
 # combatant fighting each round until one side is gone. A hostile creature that has seen a PC (DSFOUGHT, set
 # once) and sees no enemy now walks at the first living PC in its area and attacks it; the plain attack block
 # takes over once one is in sight. DS2 too (ds2-dscombat-pursuit: an umber hulk stood by its dead target with three PCs
-# 900 px away), there behind PARTY_GATE like every attack: the pursuit starts while the party's fight is on (150
-# ticks after the last blow). Only ENEMY pursues, and only PCs, never a faction foe.
+# 900 px away). There DSFOUGHT needs a PC in sight, not just any enemy, so a foe that only met an allied NPC or a
+# faction foe never crosses the map for the party (ds2-yuanti-infighting). The pursuit itself is not behind PARTY_GATE:
+# its combat counter runs only 150 ticks past the last blow at or by a PC, so a foe that killed an allied NPC after
+# its PC target stood still again (ds2-pursuit-gate-lapses). Only ENEMY pursues, and only PCs, never a faction foe.
 FOUGHT = 'DSFOUGHT'
 
 
-def fought_block():
-    return block([SEE_ENEMY, 'Allegiance(Myself,ENEMY)', f'Global("{FOUGHT}","LOCALS",0)'],
+def fought_block(game='ds1'):
+    return block(['See([PC])' if game == 'ds2' else SEE_ENEMY, 'Allegiance(Myself,ENEMY)', f'Global("{FOUGHT}","LOCALS",0)'],
                  [f'SetGlobal("{FOUGHT}","LOCALS",1)', 'Continue()'])
 
 
-def pursue_blocks(gate=()):
+def pursue_blocks():
     """A PC on its feet first (2048 STATE_DEAD, 32 STATE_HELPLESS: knocked out, DSDeathBand.py), then a knocked-out one."""
-    return [block([*gate, f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
+    return [block([f'Global("{FOUGHT}","LOCALS",1)', 'Allegiance(Myself,ENEMY)', f'!{SEE_ENEMY}',
                    f'InMyArea(Player{n})', f'!StateCheck(Player{n},2048)'] + ([f'!StateCheck(Player{n},32)'] if up else []),
                   ['IncrementGlobal("DSPURSUE","GLOBAL",1)', f'Attack(Player{n})'])
             for up in (True, False) for n in range(1, 7)]
@@ -755,7 +758,7 @@ def baf(game='ds1'):
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     gate = PARTY_GATE if game == 'ds2' else []
-    out.append(fought_block())
+    out.append(fought_block(game))
     if game == 'ds2':
         out += heal_blocks()
     out += fruit_blocks(game) + shout_blocks(gate) + potion_blocks(game)
@@ -817,7 +820,7 @@ def baf(game='ds1'):
                          [f'Attack({e})']))
     out.append(block(gate + [SEE_ENEMY, '!GlobalTimerNotExpired("DSSPREAD","LOCALS")'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
-    out += pursue_blocks(gate)
+    out += pursue_blocks()
     return '\n'.join(out)
 
 
