@@ -252,7 +252,7 @@ class DialogBuilder:
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                   '_owner'))) or
+                                                                   '_owner', '_actor'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
@@ -331,7 +331,7 @@ class DialogBuilder:
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
-        if self.runs > MAX_RUNS:
+        if self.runs > MAX_RUNS and self.runs > MAX_RUNS * (2 if self.widen_limit == 0 and self.both_sides() else 1):
             raise TooBig(self.name)
         steps = 0
         passes = set()                                     # WHILE addresses passed with a constant-true test
@@ -772,6 +772,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1087,6 +1088,7 @@ class DialogBuilder:
         tgt, val = ins.args
         if partymenu.copy(tgt, val, env, chunk):
             return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1185,8 +1187,12 @@ class DialogBuilder:
         self.note(chunk, ins, 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
+    def both_sides(self):
+        """Double limits: the dialog has both sides of a party or speaker cell test (no third creature's)."""
+        return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
+
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES:
+        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
@@ -1737,15 +1743,18 @@ class DialogBuilder:
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
             env['getxy'] = env['_reg_getxy'] = 'Player1'
+        if fresh:
+            env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
-            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
+            C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

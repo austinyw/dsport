@@ -368,9 +368,38 @@ def _transform_clicked(src, oid, ctx):
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
 
 
+SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
+
+
+def _party_register(ins, env, chunk, ctx, off, ch):
+    """Is this a registration on the party member who set the handler off (gname[6]/[7] of a move box or an item
+    USE) that never does anything? DSUN.EXE skips objects 0-3, the party, in creature_noorders (1A0A:18AF `cmp
+    cx, 4; jl`), and a not-in-sight handler (1A0A:1914) needs the active member to lose sight of himself. An
+    in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
+    74@0x0059), as FIGHT is no action here."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+        return False
+    if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
+        return True
+    if ins.name != 'CREATE_INLOS_TRIGGER' or not isinstance(off, int) or ch not in ctx.g.types.get('GPL ', {}):
+        return False
+    code = ctx.chunk(ch)
+    for i in code.ins[code.index(off):] if code.index(off) is not None else ():
+        if i.name in ('END_FUNCTION', 'EXIT_GPL'):
+            return True
+        if i.name not in SELF_STOP:
+            break
+    return False
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
+        return [], None
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+        oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
@@ -1700,6 +1729,7 @@ def set_allegiance(who, oid, ea, ctx):
 # -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
 MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
 SCR_DEFAULT = 7
+SCR_SPECIFICS = 2       # no converted CRE uses it; a renamed creature's DS<N> script (rename_actions)
 
 
 def mind_script(mind):
@@ -1710,7 +1740,7 @@ def _field_object(base, env):
     """The object a field reference ('obj', id) / ('special', n) is on -> IE object text, '' for a non-creature
     owner (the field means nothing there), None if unknown."""
     if base[0] == 'obj':
-        return f'"{C.obj_script_name(abs(base[1]))}"'
+        return C.obj_ref(('name', abs(base[1])), env, None)
     fo = C.field_obj(base, env)
     if fo is None:
         return None
@@ -1725,7 +1755,11 @@ def rename_actions(ref, value, env, chunk):
     object, the register keeps pointing at it. The object now answers to name(-N), so later actions on
     "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
     longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
-    260 to 160 and then makes every 160 hostile)."""
+    260 to 160 and then makes every 160 hostile).
+    An id that only renames make (core.RENAMED_IDS) is renamed for real, so other scripts reach the creature by it,
+    and its handlers (the script DS<N>) go in the creature's SPECIFICS slot: the script it already has may be the
+    one running this rename. The register then names the creature by its new name. The owner of the running script
+    is Myself, before and after: "DS<oid>" is whichever of its copies a name lookup finds."""
     if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
@@ -1735,7 +1769,19 @@ def rename_actions(ref, value, env, chunk):
         return [], 'id (field 72) write on a computed object/value'
     if not who:
         return [], None
-    return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+    name = C.obj_script_name(abs(n))
+    if abs(n) in C.renamed_ids():
+        own = env.get('_owner')
+        fo = C.field_obj(ref[1], env)
+        if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
+            who = 'Myself'
+            for k in (6, 7):
+                C.set_register(env, k, who, abs(n))
+            env['_self_id'] = abs(n)
+        elif ref[1][0] == 'special' and who.startswith('"'):
+            C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
+        return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
+    return [f'{C.ALIAS} "{name}" {who}'], None
 
 
 def mind_actions(ref, value, env, chunk):
@@ -1761,7 +1807,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
     """DS1 obj.74 = a (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 74.
     Field 74 is the combat record's allegiance (+0x1D), the byte SET_ALLEGIANCE writes (allegiance-hostility.md):
     GPL 177@0x046f makes the eight lava-lake copies of 214 hostile with `SETRECORD (obj 214).74 = 2`."""
-    if ref[0] != 'field' or C.fpath(ref) != C.F_ALLEGIANCE:
+    # `.72.74`: field 74 of the object whose id `.72` holds, the same object (as mind_actions' `.72.75`)
+    if ref[0] != 'field' or C.fpath(ref) not in (C.F_ALLEGIANCE, C.F_ID + C.F_ALLEGIANCE):
         return None
     a = C.static(value, env, chunk)
     who = _field_object(ref[1], env)
@@ -1769,7 +1816,8 @@ def allegiance_field_actions(ref, value, env, chunk, ctx):
         return [], 'allegiance (field 74) of a computed object/value'
     if not who:
         return [], None
-    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else None
+    fo = C.field_obj(ref[1], env)
+    oid = abs(ref[1][1]) if ref[1][0] == 'obj' else fo[1] if fo and fo[0] == 'id' else None
     return set_allegiance(who, oid, allegiance_ea(a), ctx), None
 
 
