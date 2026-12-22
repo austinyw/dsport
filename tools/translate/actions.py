@@ -150,7 +150,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code == 49:                          # SET_FIELD(who, field, value) on every match
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if not who and not (f == F49_FIELD7 and env.get('_usewith_item') is not None):   # an item has no IE object
+        item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
+        if not who and not (f == F49_FIELD7 and item):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -168,7 +169,7 @@ def ds2_request(code, ins, env, chunk, ctx):
         if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
             ref = ('field', _field_base(ins.args[1]), (7,))
             acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
-            if acts is None and env.get('_usewith_item') is not None:
+            if acts is None and item:
                 acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
             if acts is not None:
                 return acts, None
@@ -188,6 +189,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
         why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
         return [], why and f'{DS2_REQ[code][0]}: {why}'
+    if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
+        return [], None
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
@@ -217,6 +220,12 @@ def ds2_condition(code, ins, env, chunk):
     return [f'ApplySpellRES("{res}",{who})'], None
 
 
+# A MISSILE of a healing record from a creature at its own cell is the spell cast on itself: the drink from the Cup
+# of Life (GPL 165@0x045c Raise Dead, 0x048c Heal) and the mushroom 30029 (GPL 26@0x01e4 Cure Critical Wounds) heal
+# with nothing else. Record n is spell n + 1; the raise is REST_RAISE's, without Raise Dead's lost Constitution
+DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+
+
 def ds2_missile(ins, env, chunk, ctx):
     """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
     9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
@@ -229,6 +238,9 @@ def ds2_missile(ins, env, chunk, ctx):
         return [], 'MISSILE of a computed spell'
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
+    healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
+    if healed:
+        acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
     if cast:
         if C.static(ins.args[1], env, chunk) == 9999:
             a = C.static(ins.args[2], env, chunk)
@@ -1253,6 +1265,9 @@ def map_action(ins, env, chunk, ctx):
             who = _at_player(ins.args[2], ins.args[3], env, chunk)
             if who:                         # a new item at the player's own cell: into the pack (or at the feet)
                 C.set_register(env, C.REG_OTHER, None)
+                if oid in C.FIELD7_CHARGED:         # the copy is "other": GPL 165@0x055e sets its counter
+                    C.set_register(env, C.REG_OTHER, None)
+                    env[f'_regid{C.REG_OTHER}'] = oid
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
