@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import functools, itertools, os, re, sys
+import functools, itertools, math, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
@@ -1708,6 +1708,41 @@ def mirror_formula(a, b, op, n, env, los=False):
     return None
 
 
+def disc_bounds(cell, r):
+    """DS cells within distance r of `cell` (DSUN.EXE 0898:000C: the smallest d with d*d >= dx*dx + dy*dy, so
+    d <= r is the plain circle) -> DNF of bounds: a few boxes [-w..w] x [-h..h] that hold the whole circle and
+    nothing beyond r + 1 (r + 2 from 16 on: the exact steps, 13 boxes for r = 19, made "far from all three
+    placements" too big for CNF)."""
+    out, last, reach = [], -1, r + (1 if r < 16 else 2)
+    for h in range(r, -1, -1):
+        if math.isqrt(r * r - h * h) > last:               # a row of the circle no box holds yet
+            last = min(r, math.isqrt(reach ** 2 - h * h))
+            out.append([cell[0] - last, cell[0] + last, cell[1] - h, cell[1] + h])
+    return out
+
+
+def scenery_range_formula(a, b, op, n, env):
+    """RANGE(party, X) op n in the handler of an item used from the pack, X an object placed in its region as
+    scenery (scenery_of: no actor has its name, so neither Range nor NextTriggerObject finds it) -> the party
+    (Player1: it moves as one) stands in the circle round one of X's placements (DS measures to the nearest
+    one), else None. DS1 GPL 17@0x0433, the bottle 30042 near 1106 (task ds1-item-30042-region-1d). Other
+    scripts have the same test, most of them in DS2: task range-party-scenery-scripts."""
+    if not env.get('_geom') or '_placed' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
+        return None
+    owner = env.get('_owner') or (None, False)
+    if owner[1] or env.get('_usewith_item') is None or env['_usewith_item'] != owner[0]:
+        return None                                        # not bafbuild.item_use
+    party, x = (b, a) if b in MIRROR_PARTY else (a, b)
+    if party not in MIRROR_PARTY or not scenery_of(x, env):
+        return None
+    r = n if op in ('<=', '>') else n - 1
+    cells = sorted(set(env['_placed'](int(re.fullmatch(r'"DS(\d+)"', x).group(1)))))
+    if not cells or r < 0:
+        return None
+    near = in_boxes('Player1', [bnd for c in cells for bnd in disc_bounds(c, r)], env['_geom'])
+    return near if op in ('<', '<=') else simplify(('not', near))
+
+
 _COPY_REF = re.compile(r'"DS\d+"')
 
 
@@ -1898,6 +1933,8 @@ def range_formula(ins, op, n, env, chunk):
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
+        if mirror is None:
+            mirror = scenery_range_formula(a, b, op, n, env)
         if mirror is not None:
             return mirror
         # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
@@ -4302,6 +4339,7 @@ def walk_var(oid):
 # as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
 # (TRANSFORM_X, oid) becomes object `oid`
 FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+PARTY_POINT = (-4, -4)         # GO(gname[5], object) in a dialog an item use opens: the object walks to Player1
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
 
