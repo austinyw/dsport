@@ -25,7 +25,13 @@ with the same cycles (table GEAR; sprite3d-equipment-overlays).
 Which animation ids use which rendered prefix is the table gemrb/sprite3d.json. build_game.py calls add_to_game()
 after writing avatars.2da: for every table entry whose BAMs are all in the BAM dir (paths.SPRITE3D) it copies
 them and its size's gear overlays into override and adds the TYPE 6 avatars.2da row; an entry without BAMs is
-skipped, so the DS sprites stay.
+skipped, so the DS sprites stay. The default BAM dir is art/sprite3d: the figures the user called final, committed
+(git ignores art/, so a new file there needs `git add -f`), so no build or player install needs Blender.
+Regenerate the thri-kreen (0x7F01) with Blender, then look at it with `sheet` / `preview` before copying it over:
+  blender --background --factory-startup --python tools/blender/render_sprites.py -- <frames dir>
+          --body sheetkreen --gear weapons          (every other setting at its default)
+  sprite3d.py bam <frames dir> art/sprite3d --prefix D3TK --size K
+A figure still being worked on stays out of art/sprite3d: `install` it into a built game.
 install: the same, into an already built game (no rebuild after a re-render).
 """
 import argparse, json, os, shutil, sys
@@ -303,7 +309,7 @@ def apply_pc_figures(ovr, added, log=print):
     """Rewrite the chargen tables in ovr for the added PC figures and write PCFIGCOL.2DA (always, so chargen can
     load it: a row per rendered PC figure, else one row 0 of -1s). -> pc_figures(added)."""
     figures = pc_figures(added)
-    for name in ('RACES.2DA', 'RACETEXT.2DA'):
+    for name in ('races.2da', 'racetext.2da'):     # as build_game writes them (Linux: case matters)
         path = os.path.join(ovr, name)
         if not figures or not os.path.exists(path):
             continue

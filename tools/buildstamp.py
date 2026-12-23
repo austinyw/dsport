@@ -26,8 +26,9 @@ import paths
 
 # art/items3d: the rendered item icons items.py reads (items3d-icons); art/ui3d: the rendered UI panels and buttons
 # the UI tools take through ui3d.swap (ui3d-panels); art/portraits-game: the painted L-size portraits portraits.py
-# reads (portraits-ship-painted; both games build both sets); the rest of art/ is no build input
-INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d', 'art/portraits-game')
+# reads (portraits-ship-painted; both games build both sets); art/sprite3d: the rendered creature BAMs Stage B adds
+# (paths.SPRITE3D; tracked although git ignores art/, sprite3d-build-route); the rest of art/ is no build input
+INPUTS = ('tools', 'gemrb', 'patches', 'art/items3d', 'art/ui3d', 'art/portraits-game', 'art/sprite3d')
 # folders no build reads but only a built game runs: a change to them asks for a suite run like an input does
 SUITE_ONLY = ('tests',)
 # Data only one game's build reads, as path prefixes (build-input-dependency-map; checked with a log of every repo file
@@ -803,7 +804,7 @@ def selftest():
                        ('tools/tracy/x.md', {}), ('tests/scenarios/x.json', {}), ('.okf/index.md', {}),
                        ('art/style.json', {}), ('art/items3d/index.json', a), ('art/ui3d/new.png', a),
                        ('art/portraits-game/ds1/00001.png', a), ('art/portraits-game/ds2/00001.png', a),
-                       ('art/ui3d/ds1/5016.png', {'ds1': 'a'}), ('art/ui3d/ds2/12001.png', {'ds2': 'a'}),
+                       ('art/sprite3d/D3TKG1.BAM', b), ('art/ui3d/ds1/5016.png', {'ds1': 'a'}), ('art/ui3d/ds2/12001.png', {'ds2': 'a'}),
                        ('patches/ds1/areas/D1RG02.png', {'ds1': 'b'}), ('patches/ds2/areas/x.yaml', {'ds2': 'b'}),
                        ('patches/README.md', b), ('gemrb/baf/DSCOMBAT.baf', b), ('gemrb/baf_ds2/DSCOMBAT.baf', {'ds2': 'b'}),
                        ('gemrb/pregens/parties.txt', {'ds1': 'b'}), ('gemrb/pregens/parties_ds2.txt', {'ds2': 'b'}),
