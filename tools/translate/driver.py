@@ -860,11 +860,18 @@ def _fewer_cells(cells, met):
     return 'party' if cells in (True, 'near') and 'speaker' in met else False
 
 
+# DS1 GPL 120's temple dialog: with its unread values left out it fits the first try, which gains nothing (the same
+# texts, replies and actions) and takes 200 MB; the second takes 98, and is the one it needs with them (160 MB).
+START_WIDEN_1 = {('ds1', 'G1200001')}
+
+
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     # each step once more without variable copies (core.copy_set) before the next, less exact one
     fine = tuple((*t, copies) for rand_cmp in (True, False) for copies in (True, False)
                  for t in ((WIDEN, False, True, rand_cmp), (1, False, True, rand_cmp), (0, False, True, rand_cmp)))
     collapsed = tuple((*t, copies) for t in ((0, True, True, True), (0, True, False, True)) for copies in (True, False))
+    if (C.GAME, name) in START_WIDEN_1:
+        fine = fine[1:]
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far
     drop = True                  # the very first build only (see build_tries)
