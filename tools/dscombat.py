@@ -3,7 +3,7 @@
 DS (yuan-ti Battle.Ai.cs TrySpells, DSUN.EXE 6466:00B8): once a turn, each spell the creature has rolls
 0 .. weight - 1 (SpellWeights, 37E5:0000; weight <= 0 or missing: never) and the highest roll is cast, if
 AreaTarget (6466:0179) finds a cell for it: a touch spell only at a target within one cell. Ties keep the
-earlier spell. The script does this natively, in one script pass (all actions instant, gemrb/override/instant.ids):
+earlier spell. The script does this natively, in one script pass (all actions instant, gemrb/override/scrinst.ids):
   R   once a round (LOCALS timer DSCASTRD, 6 s) for a creature with a set spell and an enemy in sight: zero the
       scratch rolls (GLOBAL DSRnnn: GlobalsGT reads GLOBAL only; the pass is single-threaded, so creatures
       cannot mix them up), clear DSPICK, set DSROLL, Continue.

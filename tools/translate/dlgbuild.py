@@ -52,9 +52,10 @@ def arithmetic_writes(actions):
 def stale_writes(actions):
     """Variables a transition's `actions` write that the next state's triggers still see with their old value.
     GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
-    of SetGlobals only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (instant.ids) before
-    the next state's triggers are evaluated: nothing is stale."""
-    if not actions or immediate(actions):
+    of SetGlobals only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (dlginst.ids) before
+    the next state's triggers are evaluated: nothing is stale. One with an AddGlobals is immediate too, but counts
+    as stale here: widen then keeps the known values longer (DS2 GPL 229 forgot which potion it hands over)."""
+    if not actions or immediate(actions) and not arithmetic_writes(actions):
         return frozenset()
     return written(actions)
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -188,6 +189,8 @@ class DialogBuilder:
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
+        self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
+        self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
@@ -212,7 +215,13 @@ class DialogBuilder:
     def live_registers(self, chunk, addr, stack, env):
         """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
         before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
-        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled)."""
+        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled).
+        Nor the searches of flags (core.search_flag_set) whose chunk's call has returned: locals are per call, and
+        Algernon's four menus (G2110001) multiplied each other's."""
+        dead = [x for x in env if isinstance(x, str) and x.startswith('_srch')
+                and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
+        if dead:
+            env = {x: v for x, v in env.items() if x not in dead}
         k = C.REG_OTHER
         if f'_reg{k}' not in env:
             return env
@@ -236,6 +245,9 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
+        if any(n <= len(C.PARTY_SLOTS) for _, n in C.party_slots_of(env)):
+            return env, key                  # inside a loop over the party's names (names_members): one pass per
+            #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
         stale = stale_writes(pending)
 
@@ -247,13 +259,17 @@ class DialogBuilder:
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
-            return {k: v for k, v in env.items() if (isinstance(k, str) and
-                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                   '_owner', '_actor'))) or
+            # and the search a flag's global may stand for (core.search_flag_set)
+            out = {k: v for k, v in env.items() if (isinstance(k, str) and
+                                                    k.startswith(('_reg', 'prefix', '_click', '_cases',
+                                                                  '_owner', '_actor', '_srch'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
+            for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
+                out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
+            return out
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
@@ -328,7 +344,7 @@ class DialogBuilder:
     def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
-        if self.runs > MAX_RUNS:
+        if self.runs > MAX_RUNS and self.runs > MAX_RUNS * (2 if self.widen_limit == 0 and self.both_sides() else 1):
             raise TooBig(self.name)
         steps = 0
         passes = set()                                     # WHILE addresses passed with a constant-true test
@@ -501,6 +517,7 @@ class DialogBuilder:
                 if alts:                                   # SEARCH / RAND: one alternative per value
                     C.clobber_registers(ins.args[1], env)
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
+                    C.forget_copies(env, key)
                     out = []
                     for f, v in alts:
                         t_env = dict(env); t_env[key] = v
@@ -515,6 +532,7 @@ class DialogBuilder:
                     sign = 1 if n.endswith('+=') else -1
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     cur = env[key]
+                    C.forget_copies(env, key)
                     out = []
                     for f, dv in alts:
                         delta = sign * dv
@@ -584,14 +602,24 @@ class DialogBuilder:
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+                and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
+        seed.update(self.search_seed(env, reads))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
             env[v] = C.OPAQUE
+
+    @staticmethod
+    def search_seed(env, reads):
+        """Seed entry of a called script that reads flags standing for a search (core.search_flag_set): their
+        chunks, whose marks its hosts resolve first (bafbuild.search_mark_blocks). Such flags' known values are no
+        seed: the globals hold them, and each combination would be a script of its own."""
+        chunks = tuple(sorted({v[2] for v in reads if f'_srch{v}' in env}))
+        return {'_marks': chunks} if chunks else {}
 
     @staticmethod
     def _reads(x, c, out):
@@ -635,8 +663,8 @@ class DialogBuilder:
         for x in ch.ins[k + 1:k + 40]:
             if x.name == 'WEND':
                 return prints_name
-            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'SET'):
-                return False
+            if x.name not in ('ACCUM', 'IF', 'ELSE', 'ENDIF', 'PRINT_STRING', 'PRINT_NEWLINE', 'SET'):
+                return False                 # (GPL 52@0x120f, the journal's list, has a newline after each name)
             if x.name == 'PRINT_STRING' and any(
                     a[0] == 'field' and a[1] == ('special', 0x20 + C.REG_OTHER) and C.fpath(a) == (C.PLAYER_NAME_FIELD,)
                     for a in map(C.unwrap, x.args)):
@@ -705,7 +733,7 @@ class DialogBuilder:
             tv = ins.args[0] if ins.args else None
             if ins.name == 'SET' and tv[0] == 'var' and tv[1] == 'gflag' and (name := C.var_name(tv[1], tv[2], chunk)) \
                     and C.static(ins.args[1], env, chunk) == 1:
-                # `gflag[n] = 1`: IncrementGlobal, not SetGlobal: the port's instant.ids makes SetGlobal
+                # `gflag[n] = 1`: IncrementGlobal, not SetGlobal: the port's dlginst.ids makes SetGlobal
                 # instant, and a corpse runs an instant override; a non-instant one is looked up again among the
                 # living (CheckDeadException). The flag ends at the number of standing copies, which a flag read
                 # (`gflag[n]`, `== 0`: Global(..,0)) takes as set. GF429's reads are all such (GPL 114)
@@ -769,6 +797,7 @@ class DialogBuilder:
             return [Alt(('const', True), actions, idx)]
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
+        C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
@@ -1084,6 +1113,7 @@ class DialogBuilder:
         tgt, val = ins.args
         if partymenu.copy(tgt, val, env, chunk):
             return
+        val = C.known_objects(val, env, chunk)
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1151,6 +1181,15 @@ class DialogBuilder:
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
+            acts = C.flag_sum_set(tgt, val, env, chunk)
+            if acts is not None:                      # v = flag + flag + ...: a count
+                actions.extend(acts); return
+            acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times) if self.var_copies else None
+            self.vars_copied |= acts is not None
+            if acts is None:
+                acts = C.search_flag_set(tgt, val, env, chunk)
+            if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
@@ -1179,8 +1218,12 @@ class DialogBuilder:
         self.note(chunk, ins, 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
+    def both_sides(self):
+        """Double limits: the dialog has both sides of a party or speaker cell test (no third creature's)."""
+        return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
+
     def new_state(self, key, text):
-        if len(self.states) >= MAX_STATES:
+        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
@@ -1580,8 +1623,10 @@ class DialogBuilder:
         if written is None or not forks:
             return None
         self.script_reads |= reads
-        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
+                and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
+        seed.update(self.search_seed(env, reads))
         if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
             seed[party] = True
         var, scope = self.ctx.dialog_call(self.name, chunk, at, ('tail', tuple(stack)), seed)
@@ -1690,12 +1735,31 @@ class DialogBuilder:
         names = {_SETGLOBAL.match(a).group(1) for a in resets}
         used = set(re.findall(r'"(L\d{3}[FNB]\d\d)"', repr([self.roots] + [
             [t['cond'] for t in s['trans']] for s in self.states]))) & names
+        used |= {m for s in self.states for t in s['trans'] for a in t['actions'] if arithmetic_target(a)
+                 for m in re.findall(r'"(\w+)"', a)[1:]} & names          # AddGlobals(v, local)
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
+
+    def drop_dead_copies(self):
+        """Drop the copies into locals (core.copy_set) that nothing reads at runtime, as keep_read_resets does for
+        resets: the tests mostly read the copied variable itself (DS2 GPL 156 wrote `lnum[1] = gnum[88]` 4784 times)."""
+        acts = [t['actions'] for s in self.states for t in s['trans']]
+        read = set(re.findall(r'"(\w+)"', repr([self.roots] + [[t['cond'] for t in s['trans']] for s in self.states])))
+        read |= {m for x in acts for a in x if not a.startswith('SetGlobal(')
+                 for m in re.findall(r'"(\w+)"', a)[1 if a.startswith('AddGlobals(') else 0:]}
+        read |= self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}
+        for x in acts:
+            i = 0
+            while i + 1 < len(x):
+                m = re.match(r'AddGlobals\("(L\w+)"', x[i + 1])
+                if m and m[1] not in read and x[i] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                    del x[i:i + 2]
+                else:
+                    i += 1
 
     def separate_arithmetic_reads(self):
         """A runtime sum cannot be carried through widening as a known value.
@@ -1709,7 +1773,7 @@ class DialogBuilder:
                 if not isinstance(dst, int):
                     continue
                 targets = arithmetic_writes(t['actions'])
-                if not targets:
+                if not targets or immediate(t['actions']):      # immediate: they run before the menu is tested
                     continue
                 if dst not in reads:
                     reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(
@@ -1736,12 +1800,13 @@ class DialogBuilder:
         env.update(seed or {})
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
+        C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
-            C.DIALOG_DOOR = C.DIALOG_ENTRY = None
+            C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
@@ -1790,6 +1855,7 @@ class DialogBuilder:
                 s['trans'] = trans
         self.party_name_tokens()
         if resets:
+            self.drop_dead_copies()
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
