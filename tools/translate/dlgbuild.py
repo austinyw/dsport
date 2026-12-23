@@ -425,9 +425,10 @@ class DialogBuilder:
                         self.note(chunk, ins, menu[2])
                     continue
                 if n == 'WHILE' and f == ('const', True):
-                    # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
+                    # a GETPARTY name loop: a pass per slot; a loop with constant bounds (`WHILE lnum[2] <=
+                    # gnum[60]`: GPL 163@0x0d4b clears rubble row by row): a pass per value of its counter
                     pk = (chunk, addr, stack, C.party_slots_of(env),
-                          tuple(env.get(v) for v in sorted(A.award_counters(self.ctx, chunk))))
+                          C.static_test_vars(env.get('accum', ('num', 0)), env, chunk))
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per

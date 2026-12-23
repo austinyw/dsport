@@ -2451,6 +2451,14 @@ def _guarded_step(ins_list, i, t):
     return (c[1] if ins.name.endswith('+=') else -c[1]), op, unwrap(e[1][2])[1]
 
 
+def static_test_vars(e, env, chunk):
+    """The variables a WHILE test reads with their values, when the whole test is static; else () (the test is
+    only assumed true, so counting its passes would never end the loop)."""
+    if static(e, env, chunk) is UNKNOWN:
+        return ()
+    return tuple((v[1:], static(v, env, chunk)) for v in sorted(set(_vars_in(e))))
+
+
 def _vars_in(e):
     if not isinstance(e, tuple):
         return []
