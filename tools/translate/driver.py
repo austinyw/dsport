@@ -7,7 +7,7 @@ import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -222,17 +222,6 @@ class Ctx:
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
-    def place(self, r, tx, ty, here):
-        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
-        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
-        another region gets the region area, where the region's init runs."""
-        name, px, py = self.point(r, tx, ty)
-        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
-        if (r, i) not in submaps.OPEN_ROOMS:
-            return name, px, py
-        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
-        return f'D2{r:02X}{i:02d}', px - dx, py - dy
-
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
@@ -345,7 +334,9 @@ class Ctx:
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999).
         `los`: the test is a GET_LOS (task get-los-visual-range), which takes such a template only when it has a
-        monster record (C.MINDS): scenery and items are no viewers or targets."""
+        monster record (C.MINDS): scenery and items are no viewers or targets.
+        An id that only a rename makes (C.renamed_ids) is a creature too: SetScriptName gives it the name, so it is
+        found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -359,7 +350,7 @@ class Ctx:
             for o, k in getattr(self, 'outside_instances', {}).items():
                 self._placed[o] = max(self._placed[o], k)
             self._made = self.templates | C.scan_created(self.g, self.ft)
-        if any(o is not None and not self._placed[o] and o not in self.creatures
+        if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
@@ -709,9 +700,6 @@ class _RecordCtx:
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
 
-    def place(self, r, tx, ty, here):
-        return self._lookup('place', r, tx, ty, here)
-
     def door(self, oid):
         return self._lookup('door', oid)
 
@@ -892,6 +880,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far
     drop = True                  # the very first build only (see build_tries)
+    may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
         low = top                # the poorest cell tests queued
         probe = None             # the queue to go on with if this first try with fewer cell tests fits
@@ -905,6 +894,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
                 b.drop_dead = drop
+                b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -914,9 +904,15 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if probe is None:
                         return built
                     queue, probe = probe, None
+                except NotDoomed:
+                    outcome, may_doom = 'NotDoomed', False
+                    queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                    continue
                 except (CellsTooBig, TooBig) as ex:
                     outcome = type(ex).__name__
-                    again, drop = drop and b.dropped, False
+                    # Doomed with one state: the dead values would only split its runs (no other state to widen),
+                    # so the same paths end too big again
+                    again, drop = drop and b.dropped and not (b.doomed and len(b.states) == 1), False
                     if again:                          # the same try with the dead values
                         queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
                         continue
@@ -933,6 +929,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     met |= C.CELL_TESTS
                     if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
                         queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)]
+                    # so would one whose limit no location went past (0: twice the runs, DialogBuilder._run)
+                    most = max(b.variants.values(), default=0)
+                    queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)
+                             or not max(most, 1) <= t[0] < widen]
                     if copies:
                         tried.add((collapse, forks, rand_cmp, pics, cells))
                     if b.vars_copied:

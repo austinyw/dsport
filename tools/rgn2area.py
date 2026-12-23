@@ -618,8 +618,9 @@ def split_submaps(area, rects, names, opened):
     search-map cells and door tile indexes move by whole units; the pixels and search cells outside the
     rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
     smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
-    to every rect that holds them. What a cut-out sub-area holds is taken out of `area`, so each object
-    stands in one area only. Returns (sub-areas, number of objects moved into them)."""
+    to every rect that holds them. What lies in the area's first cell stays: DS2 parks things there. `area`
+    keeps its objects: submap_rooms.World still needs to know where they stand, build_ds2.room_scripts takes
+    them out after it. Returns the sub-areas."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
@@ -633,7 +634,7 @@ def split_submaps(area, rects, names, opened):
     def owner(px, py):
         cx, cy = int(px) // cell, int(py) // cell
         best = None
-        for i, r in enumerate(clip):
+        for i, r in enumerate(clip if (cx, cy) != (0, 0) else ()):
             if r and r[0] <= cx < r[2] and r[1] <= cy < r[3]:
                 size = (r[2] - r[0]) * (r[3] - r[1])
                 if best is None or size < best[0]:
@@ -647,7 +648,7 @@ def split_submaps(area, rects, names, opened):
     pal = area.art['pal']
     dark = int(np.argmin([sum(c) for c in pal]))
     w_old = area.wed_spec[0]
-    out, cut = [], set()
+    out = []
     for i, (r, name) in enumerate(zip(clip, names)):
         if name not in opened:
             continue
@@ -733,16 +734,7 @@ def split_submaps(area, rects, names, opened):
             s.entrances.append(('Entry', int(mx), int(my), 0))
         s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
         out.append(s)
-        cut.add(i)
-    moved = 0
-    gone = {d['wed'] for d, o in zip(area.doors, where['doors']) if o in cut}
-    for k, owners in where.items():
-        keep = [it for it, o in zip(getattr(area, k), owners) if o not in cut]
-        moved += len(owners) - len(keep)
-        setattr(area, k, keep)
-    if gone:
-        area.wed_spec = (*area.wed_spec[:2], [d for d in area.wed_spec[2] if d[0] not in gone])
-    return out, moved
+    return out
 
 
 if __name__ == '__main__':

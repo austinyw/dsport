@@ -20,7 +20,7 @@ usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (e
        buildstamp.py --deps PATH...      the games and stages each repo path reaches, one line per path
        buildstamp.py --selftest
 """
-import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tempfile
+import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tempfile, types
 
 import paths
 
@@ -114,6 +114,14 @@ def _parse(text):
     """ast.parse(text), once per text: the module walks of both games and stages read the same files."""
     import ast
     return ast.parse(text)
+
+
+@functools.lru_cache(maxsize=1024)
+def _import_nodes(text):
+    """Every import statement of `text`, function-local ones too, once per text: walking the whole trees was 3 s per
+    receipt key (gate-receipt-main-moves, 2026-12-23)."""
+    import ast
+    return [n for n in ast.walk(_parse(text)) if isinstance(n, (ast.Import, ast.ImportFrom))]
 
 
 def _read_tree_files(tree, cwd):
@@ -218,7 +226,6 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
-    import ast
     exists, read, not_build = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
@@ -230,12 +237,11 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
-            tree_ = _parse(read(rel))
+            nodes = _import_nodes(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
-        for node in ast.walk(tree_):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                todo.extend(_import_files(node, base, exists))
+        for node in nodes:
+            todo.extend(_import_files(node, base, exists))
     return seen
 
 
@@ -642,10 +648,22 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
+def mixed(snap, lay):
+    """The Stage A inputs that changed on disk since `snap`: a merge landed while Stage A ran. Its worker processes
+    import tools/ when they start, so the output may be made from both versions (main-build-mixed-sources)."""
+    try:
+        return changed(snap['files'], current(), lay, 'a')
+    except (RuntimeError, OSError, SyntaxError) as e:   # a merge is writing files right now: never lose the build to it
+        return [f'(sources unreadable at the end of Stage A: {type(e).__name__})']
+
+
 def write_a(snap=None, lay=paths.DS1, translation=None, partial=None):
     """translation: dialogcache.label(), whether Stage A reused stored dialogs (default: it did not).
-    partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
+    partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build.
+    The stamp's `mixed`, only there when not empty: mixed(). `files` stay those of `snap`, so such a build reads STALE."""
+    moved = mixed(snap, lay) if snap else []
     _write(lay.stamp_a, dict(snap or snapshot(), translation=translation or {'kind': 'clean', 'reused': 0},
+                             **({'mixed': moved} if moved else {}),
                              **({'partial': list(partial)} if partial is not None else {})))
 
 
@@ -874,6 +892,23 @@ def selftest():
                  ['.borrowed.json', 'items3d', 'ui3d'])
         with patch.multiple(paths, MAIN=main, CHECKOUT=os.path.join(tmp, 'x'), IS_WORKTREE=False):
             case('borrow_art: not outside a worktree', borrow_art(), [])
+    with tempfile.TemporaryDirectory() as tmp:
+        lay = types.SimpleNamespace(name='ds1', stamp_a=os.path.join(tmp, 'a.json'))
+        snap = {'commit': 'c', 'files': {'tools/translate/core.py': '1', 'tools/pregens.py': '1', 'tools/ds2music.py': '1'}}
+
+        def stamped(now):
+            with patch.dict(globals(), current=now):
+                write_a(snap, lay)
+            st = _read(lay.stamp_a)
+            return st['files'] == snap['files'], st.get('mixed')
+
+        def broken():
+            raise RuntimeError('x')
+        case('write_a: nothing changed during Stage A', stamped(lambda: dict(snap['files'])), (True, None))
+        case('write_a: names only the Stage A inputs of its game that changed during it',
+             stamped(lambda: dict.fromkeys(snap['files'], '2')), (True, ['tools/translate/core.py']))
+        case('write_a: unreadable sources do not lose the build', stamped(broken),
+             (True, ['(sources unreadable at the end of Stage A: RuntimeError)']))
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 

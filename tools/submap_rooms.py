@@ -1,39 +1,55 @@
-"""Which DS2 sub-areas can the party be sent to? (ds2-submap-teleports)
+"""DS2 rooms as areas of their own: scripts that act across the rooms of a region (ds2-submap-cross-area-refs).
 
-A sub-area (D2<rr><nn>, rgn2area.split_submaps) is cut out of its region area D2RG<rr> with its own origin. A
-room the party travels to (submaps.OPEN_ROOMS) gets its own copies of the region's area script and of its
-regions' scripts, moved to that origin (rebase), and its objects stand only there. Every other room has no area of
-its own: it is part of the region area. Everything else stays written for the region area, so a room is
-fit for travel only when:
- - point: nothing but the room's own region scripts uses a point or box inside the room, no such point of theirs
-   lies outside it, and no script or dialog of its creatures uses any. Views (MoveViewPoint), LeaveAreaLUA and
-   MoveGlobal don't count: the translator writes those per sub-area (driver.Ctx.place);
- - names: the room's own scripts and dialogs name no object that stands only elsewhere in the region;
- - named: no script or dialog from outside the room names an object that stands in it (it would find none in the
-   region area).
+DS2 runs a region's rooms on one map, so its init puts creatures in every room and any handler may act on a
+creature of another room. As separate GemRB areas only the area the party stands in is alive: an action on a room
+the party is not in is lost. This pass runs at the end of Stage A, over the scripts and dialogs of every region that
+has rooms in submaps.OPEN_ROOMS:
 
-`python tools/submap_rooms.py [src]` prints every room with what keeps it closed; problems(src) returns that as
-{(region, index): {kind: [text]}}. src is DS2's Stage A output, work/ds2/src by
-default. --selftest checks rebase and the room lookups."""
+ - mail: an action that belongs to another place (a creature made at a point of an open room, or an order to a
+   creature, door or container that stands there) becomes SetGlobal("DSQ<rr><nn>_<n>",1); that place's area script
+   runs the action, in its own coordinates, as soon as the party is there. The region area gets mail too.
+ - recall: DestroySelf of a creature elsewhere counts DSK<rr>_<name> up; every place the creature can stand in
+   destroys its copy before it reads the mail, so a new copy sent there afterwards stays.
+ - presence: InMyArea / Exists / StateCheck(.., dead) on a creature elsewhere reads DSAT<rr>_<name>, which its
+   place's area script keeps (gone: 2, there and alive: 1).
+ - coordinates: points and boxes of a script or dialog that only one room uses move to its origin; a box test in one
+   that several places use is written per place (`not this area, or in this box`).
+
+What it cannot write stays in `problems` and keeps the room closed: `python tools/submap_rooms.py [src]` lists every
+room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
 import collections, functools, glob, os, re, sys
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import paths, rgn2area
-from plain import areasrc
+import paths
 from translate import submaps
 
-CELL = 48                                        # area pixels per DS cell
+CELL = 48                                                 # area pixels per DS cell
 REBASED = re.compile(r'LeaveAreaLUA|MoveViewPoint|MoveGlobal')
 NO_POINT = re.compile(r'Fade|ScreenShake|ObjectOffset')   # colours, amplitudes, offsets
 POINT = re.compile(r'\[(\d+)\.(\d+)\]')
 BOX = re.compile(r'\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]')
-NAME = re.compile(r'"([A-Za-z0-9_]+)"')
-DIALOG = re.compile(r'"([GS]\d{3}[0-9A-F]{4})"')
+MAIL_FROM = re.compile(r'(?:CreateCreature|CreateVisualEffect|CreateItem\w*)\(')
+CREATED = re.compile(r'CreateCreature\("D[12]C0*(\d+)",\[(\d+)\.(\d+)\]')
+NEAR = re.compile(r'CreateCreatureObject\w*\("D[12]C0*(\d+)"')
+LEAVE = re.compile(r'LeaveAreaLUA\("(D2\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
+MOVED = re.compile(r'MoveGlobal\("(D2\w{4})","(\w+)",\[(\d+)\.(\d+)\]')
+JUMP = re.compile(r'ActionOverride\("(DS\d+)",JumpToPoint\(\[(\d+)\.(\d+)\]')
+SELF_JUMP = re.compile(r'(?m)^\s*JumpToPoint\(\[(\d+)\.(\d+)\]')
+OVER = re.compile(r'ActionOverride\("(\w+)",(.*)\)$')
+VERB = re.compile(r'(\w+)\("(\w+)"[,)]')
+TALK = re.compile(r'"([GS]\d{3}[0-9A-F]{4})"')
+SET_TALK = re.compile(r'ActionOverride\("(\w+)",SetDialog\("(\w+)"')
+AREA_OF = re.compile(r'"D2RG([0-9A-F]{2})"')
+STATE = re.compile(r'(!?)(InMyArea|Exists|IsActive|StateCheck)\("(\w+)"(?:,2048)?\)$')
+PILE = re.compile(r'!?Contains\("\w+","(\w+)"\)$')
+AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT')
+NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
+MAIN = None                                               # the region area itself, as a place
 
 
 def rebase(text, at, size):
     """A region script's text for the sub-area whose top left corner is `at` and whose size is `size` (area px):
     points move with it, boxes are moved and clipped (one outside the sub-area becomes a corner pixel no one can
-    stand on). Offsets and the lines the translator already wrote per sub-area (REBASED) stay. TODO comments are left
+    stand on). Offsets and the lines the translator already wrote per sub-area (REBASED: World.actions) stay. TODO comments are left
     out: the region's script has them."""
     def point(m):
         return f'[{int(m[1]) - at[0]}.{int(m[2]) - at[1]}]'
@@ -45,101 +61,706 @@ def rebase(text, at, size):
                      else POINT.sub(point, BOX.sub(box, ln)) for ln in text.split('\n') if not ln.lstrip().startswith('// TODO'))
 
 
-def _names(area):
-    """Script names of what stands in an area source."""
-    out = {f'DS{a["oid"]}' for a in area['actors'] if 'oid' in a}
-    for k in ('doors', 'containers', 'regions'):
-        out |= {x['name'] for x in area.get(k, ()) if x.get('name')}
+def base(name):
+    """DS79_2 -> DS79: a renamed copy stands where its creature was made."""
+    return re.sub(r'^(DS\d+)_\d+$', r'\1', name)
+
+
+def clauses(lines):
+    """Trigger lines -> [[terms of an OR], ...]."""
+    out, k = [], 0
+    while k < len(lines):
+        m = re.fullmatch(r'OR\((\d+)\)', lines[k])
+        n = int(m[1]) if m else 0
+        out.append(lines[k + 1:k + 1 + n] if m else [lines[k]])
+        k += n + 1
     return out
 
 
-def _code(text):
-    """(names used, [(line, its points, it has a box)], dialogs opened) of a script or dialog, each distinct line once."""
-    used, places, opens = set(), [], set()
-    for ln in {x.strip() for x in text.split('\n')}:
-        if ln.startswith('//'):
-            continue
-        used.update(NAME.findall(ln))
-        if 'SetDialog(' not in ln:                      # SetDialog opens nothing: the talk is its creature's
-            opens.update(DIALOG.findall(ln))
-        if '[' in ln and not NO_POINT.search(ln) and not REBASED.search(ln):
-            pts, box = [(int(a), int(b)) for a, b in POINT.findall(ln)], bool(BOX.search(ln))
-            if pts or box:
-                places.append((ln, pts, box))
-    return used, places, opens
+def unclause(cls):
+    return [t for c in cls for t in ([f'OR({len(c)})'] if len(c) > 1 else []) + c]
 
 
-def _dialog_chunk(name):
-    m = re.fullmatch(r'[GS](\d{3})[0-9A-F]{4}', name)
-    return int(m[1]) if m else None
+class World:
+    """The regions, their places and what stands where. areas: {region: dict or object with an area source's fields}."""
+
+    def __init__(self, areas, bafs, dlgs, opened, entry=None):
+        self.areas = {r: a if isinstance(a, dict) else vars(a) for r, a in areas.items()}
+        self.bafs, self.dlgs, self.opened = bafs, dlgs, set(opened)
+        self.table, self.entry = submaps.table('ds2'), entry or {}    # {(region, room): its Entry}
+        self.problems = collections.defaultdict(lambda: collections.defaultdict(set))
+        self.mail = collections.defaultdict(dict)         # (r, place) -> {tuple(actions): number}
+        self.recall = collections.defaultdict(set)        # region -> names
+        self.log, self.whole = [], 1
+        self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | box) read elsewhere
+        self.refs = collections.Counter()                 # region -> references across places written here
+        self._homes()
+        self._contexts()
+
+    def place(self, r, x, y):
+        """The open room of region r that owns area px (x, y), else MAIN. Cell 0,0 is where DS2 parks things."""
+        x, y = int(x), int(y)
+        if (x < CELL and y < CELL) or r not in self.areas:
+            return MAIN
+        crop = self.areas[r]['crop']
+        i = submaps.room_at(r, x // CELL + crop[0] // 16, y // CELL + crop[1] // 16)
+        return i if (r, i) in self.opened else MAIN
+
+    def name(self, r, p):
+        return f'D2RG{r:02X}' if p is MAIN else f'D2{r:02X}{p:02d}'
+
+    def frame(self, r, i):
+        """(origin, size) of open room i in area px."""
+        rect, crop = self.table[r][i].rect, self.areas[r]['crop']
+        at = submaps.origin(rect, crop)
+        end = [min(rect[k] + rect[k + 2], crop[k + 2] // 16) - crop[k] // 16 for k in (0, 1)]
+        return at, tuple(-(-(end[k] * CELL - at[k]) // 64) * 64 for k in (0, 1))
+
+    def local(self, r, p, line):
+        return line if p is MAIN else rebase(line, *self.frame(r, p))
+
+    def _homes(self):
+        self.homes = collections.defaultdict(lambda: collections.defaultdict(set))
+        self.placed = collections.defaultdict(set)
+        self.mobile, self.spot = set(), {}
+        mid = lambda v: (min(v) + max(v)) // 2
+        for r, a in self.areas.items():
+            for x in a['actors']:
+                if x.get('oid') is not None:
+                    self.homes[r][f'DS{x["oid"]}'].add(self.place(r, x['x'], x['y']))
+                    self.placed[r, self.place(r, x['x'], x['y'])].add(f'DS{x["oid"]}')
+                    self.spot[r, f'DS{x["oid"]}'] = x['x'], x['y']
+            for k, poly in (('doors', lambda d: d['closed'] or d['open']), ('regions', lambda d: d['poly']),
+                            ('containers', lambda d: [(d['x'], d['y'])])):
+                for x in a.get(k) or ():
+                    p = poly(x)
+                    if x.get('name'):
+                        self.homes[r][x['name']].add(self.place(r, mid([q[0] for q in p]), mid([q[1] for q in p])))
+
+    def _regions_of(self, text):
+        return {int(x, 16) for x in AREA_OF.findall(text)}
+
+    def _contexts(self):
+        """{dialog or creature script: {(region, place)}} from where the party can be when it runs."""
+        ctx = self.ctx = collections.defaultdict(set)
+        opens = {}
+        for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
+            opens[n] = set(TALK.findall('\n'.join(ln for ln in t.split('\n') if 'SetDialog(' not in ln)))
+        todo = []
+
+        def add(n, more):
+            more = more - ctx[n]
+            if more:
+                ctx[n] |= more
+                todo.append((n, more))
+
+        def creature(r, name, homes):
+            add(name, {(r, p) for p in homes}) if name in self.bafs else None
+            for d in talks.get(name, ()):
+                add(d, {(r, p) for p in homes})
+        talks = collections.defaultdict(set)
+        for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
+            for x, d in set(SET_TALK.findall(t)):
+                talks[base(x)].add(d)
+        for r, a in self.areas.items():
+            for x in a['actors']:
+                if x.get('dialog'):
+                    talks[f'DS{x["oid"]}'].add(x['dialog'])
+            script = a.get('script')
+            for b in self.blocks(self.bafs.get(script, '')):
+                here = {(r, MAIN)} if f'AreaCheckObject("D2RG{r:02X}"' in b else \
+                    {(r, MAIN)} | {k for k in self.opened if k[0] == r}
+                for d in set(TALK.findall(b)):
+                    add(d, here)
+            for x in a['regions']:
+                p = {(r, h) for h in self.homes[r].get(x.get('name'), {MAIN})}
+                for d in opens.get(x.get('script'), ()):
+                    add(d, p)
+                if x.get('dialog'):
+                    add(x['dialog'], p)
+        # creatures made by scripts: their homes need the maker's region, so settle both together
+        made = [(n, t) for n, t in list(self.bafs.items()) + list(self.dlgs.items()) if 'CreateCreature' in t or 'MoveGlobal' in t]
+        area_script = {a.get('script'): r for r, a in self.areas.items()}
+        reg_script = {x['script']: r for r, a in self.areas.items() for x in a['regions'] if x.get('script')}
+        done = set()
+        while True:
+            for r in self.areas:
+                for name, hs in list(self.homes[r].items()):
+                    if (r, name, len(hs)) not in done:
+                        done.add((r, name, len(hs)))
+                        creature(r, name, hs)
+            while todo:
+                n, more = todo.pop()
+                for d in opens.get(n, ()):
+                    if d in self.dlgs:
+                        add(d, set(more))
+            before = sum(len(h) for r in self.homes for h in self.homes[r].values())
+            for n, t in made:
+                r = area_script.get(n, reg_script.get(n))
+                rs = {r} if r is not None else {c[0] for c in ctx.get(n, ())}
+                for part in (self.lists(t) if len(rs) > 1 else [t]):
+                    near = self._regions_of(part) & rs if len(rs) > 1 else rs
+                    if len(near) == 1:
+                        r1, = near
+                        for c, x, y in CREATED.findall(part):
+                            self.homes[r1][f'DS{int(c)}'].add(self.place(r1, x, y))
+                    for a, x, px, py in MOVED.findall(part):
+                        if a.startswith('D2RG'):
+                            r2 = int(a[4:], 16)
+                            self.homes[r2][x].add(self.place(r2, px, py))
+                    if len(near) == 1:
+                        for x, px, py in JUMP.findall(part) + ([(n, *q) for q in SELF_JUMP.findall(part)] if n in self.bafs else []):
+                            if self.homes[r1].get(x):
+                                self.homes[r1][x].add(self.place(r1, px, py))
+                self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(t)}
+            if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
+                break
+        for n in list(ctx):                                # a dialog that moves the party goes on in the new place
+            if n in self.dlgs:
+                for a, _, x, y in LEAVE.findall(self.dlgs[n]):
+                    r = int(a[4:], 16) if a.startswith('D2RG') else None
+                    if r in {c[0] for c in ctx[n]}:
+                        ctx[n] = ctx[n] | {(r, self.place(r, x, y))}
+
+    @staticmethod
+    def blocks(text):
+        return re.split(r'(?m)^(?=IF$)', text)
+
+    @staticmethod
+    def lists(text):
+        return re.findall(r'DO ~([^~]*)~', text) or re.findall(r'(?s)THEN(.*?)\nEND', text)
+
+    def bad(self, r, p, kind, who, line):
+        self.log.append((r, p, kind, f'{who}: {line}'))
+
+    def commit(self, log):
+        for r, p, kind, text in log:
+            self.problems[r, p][kind].add(text)
+
+    def each(self, work, ctx):
+        """work(places) for all the places at once, or, where that has problems, place by place:
+        [(places, or None: no guard needed, result)]."""
+        self.log, refs, self.whole = [], self.refs.copy(), len(ctx)
+        got = work(ctx)
+        if not self.log:
+            return [(None, got)]
+        if len(ctx) == 1:
+            self.commit(self.log)
+            return [(None, got)]
+        self.refs, same, logs = refs, {}, []
+        for c in sorted(ctx, key=str):
+            self.log = []
+            got = work({c})
+            logs += self.log
+            same.setdefault(repr(got), (got, []))[1].append(c)
+        self.commit(logs)
+        return [(ps if len(same) > 1 else None, got) for got, ps in same.values()]
+
+    def guard(self, ps, who):
+        names = [f'AreaCheckObject("{self.name(*c)}",{who})' for c in ps or ()]
+        return ([f'OR({len(names)})'] if len(names) > 1 else []) + names
+
+    def number(self, r, p, acts):
+        box = self.mail[r, p]
+        return box.setdefault(tuple(acts), len(box))
+
+    def actions(self, lines, ctx, who, init=False):
+        """One action list for the places ctx -> its lines, with what belongs elsewhere mailed."""
+        rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
+        if not rs:
+            return lines
+        if len(rs) > 1 or len({c[0] for c in ctx}) > 1:
+            named = self._regions_of('\n'.join(lines)) & {c[0] for c in ctx}
+            if len(named) != 1:
+                for ln in lines:
+                    for r in rs:
+                        for x, y in () if NO_POINT.search(ln) or LEAVE.search(ln) else POINT.findall(ln):
+                            if self.place(r, x, y) is not MAIN:
+                                self.bad(r, self.place(r, x, y), 'region', who, ln)
+                        m = OVER.match(ln) or VERB.match(ln)
+                        o = base(m[1] if ln.startswith('ActionOverride') else m[2]) if m else None
+                        for p in self.homes[r].get(o, ()) if o not in self.mobile else ():
+                            if p is not MAIN:
+                                self.bad(r, p, 'region', who, ln)
+                return lines
+            rs = named
+        r, = rs
+        if r not in {k[0] for k in self.opened}:
+            return lines
+        here = {c[1] for c in ctx if c[0] == r}
+        only = next(iter(here)) if len(here) == 1 else 'many'
+        homes, made = self.homes[r], {}
+        out, post, first, went = [], collections.defaultdict(list), {}, only
+
+        def send(p, ln):
+            if p not in first:
+                first[p] = len(out)
+                out.append(None)
+            post[p].append(self.local(r, p, ln))
+            self.refs[r] += 1
+        for ln in lines:
+            m = LEAVE.search(ln)
+            if m:                                         # the party (or a creature) to an open room of this region
+                p = self.place(r, m[3], m[4]) if m[1] == f'D2RG{r:02X}' else MAIN
+                if who == self.areas[r]['script'] and only is MAIN:
+                    p = MAIN                              # the init must end first; go_on takes the party there
+                went = p if 'ActionOverride(Player1,' in ln else went
+                if p is not MAIN:
+                    at, _ = self.frame(r, p)
+                    ln = ln.replace(m[0], f'LeaveAreaLUA("{self.name(r, p)}","{m[2]}",[{int(m[3]) - at[0]}.{int(m[4]) - at[1]}]')
+                out.append(ln)
+                continue
+            m = re.match(r'MoveViewPoint\((\[(\d+)\.(\d+)\])', ln)
+            if m and went not in (MAIN, 'many') and self.place(r, m[2], m[3]) == went:
+                at, _ = self.frame(r, went)
+                ln = ln.replace(m[1], f'[{int(m[2]) - at[0]}.{int(m[3]) - at[1]}]')
+            if 'MoveGlobal(' in ln or 'MoveViewPoint(' in ln or ln.startswith('//'):
+                out.append(ln)
+                continue
+            pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
+            over, verb = OVER.match(ln), VERB.match(ln)
+            obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
+            if MAIL_FROM.match(ln) and pts:
+                p = pts[0]
+                m = CREATED.match(ln)
+                if m:
+                    made[f'DS{int(m[1])}'] = p
+                if p == only:
+                    out.append(self.local(r, p, ln))
+                else:
+                    send(p, ln)
+                continue
+            o = base(obj) if obj else None
+            if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
+                    and (homes[o] - {MAIN} or here - {MAIN}):
+                hs = homes[o]
+                if over and over[2] == 'DestroySelf()':
+                    if hs == {only}:
+                        out.append(ln)
+                    else:
+                        self.recall[r].add(obj)
+                        self.refs[r] += 1
+                        out.append(f'IncrementGlobal("DSK{r:02X}_{obj}","GLOBAL",1)')
+                        if o in self.mobile:              # one made beside someone stands where the script runs
+                            out.append(ln)
+                        if who == f'D2RG{r:02X}' and (obj, 'AT') in self.watch[r]:
+                            out += [f'SetGlobal("{self.flag(r, p, obj, "AT")}","GLOBAL",2)' for p in sorted(hs, key=str)]
+                    continue
+                stands = {p for p in hs if o in self.placed[r, p]} or hs
+                if o not in made and only not in stands and NEEDS_BOTH.match(over[2] if over else ln):
+                    # the party would watch or meet it there; the area script's copies just don't find it
+                    for p in stands | here if len(ctx) == self.whole and who != self.areas[r]['script'] else ():
+                        self.bad(r, p, 'meets', who, ln)
+                    if only == 'many':
+                        self.bad(r, MAIN, 'meets', who, ln)                  # place by place, then
+                    continue
+                jump = re.fullmatch(r'JumpToPoint\((\[\d+\.\d+\])\)', over[2]) if over else None
+                for p in [made[o]] if o in made else sorted(hs, key=str):
+                    if pts and pts[0] != p and over and over[2].startswith('MoveToPoint('):
+                        continue                          # no way there on foot, in DS2 either
+                    if pts and pts[0] != p and jump:
+                        q = pts[0]
+                        go = f'MoveGlobal("{self.name(r, q)}","{obj}",{self.local(r, q, jump[1])})'
+                        if p == only:
+                            out.append(go)
+                        else:
+                            send(p, go)
+                        continue
+                    if any(q != p for q in pts):
+                        self.bad(r, p, 'crosses', who, ln)
+                        for q in pts:
+                            self.bad(r, q, 'crosses', who, ln)
+                    if p == only:
+                        out.append(self.local(r, p, ln))
+                    else:
+                        send(p, ln)
+                continue
+            if pts and (set(pts) != {MAIN} or here != {MAIN}):
+                p = pts[0]
+                if set(pts) == here:
+                    ln = self.local(r, only, ln)
+                elif len(here) == 1 and obj and o not in self.mobile:   # someone from another region: if they are there
+                    send(p, ln)
+                    continue
+                elif len(here) == 1 and 'MoveToPoint(' in ln:           # no way there on foot, in DS2 either
+                    continue
+                elif len(here) == 1 and re.fullmatch(r'JumpToPoint\(\[\d+\.\d+\]\)', ln) and who in self.bafs and who in homes:
+                    ln = f'MoveGlobal("{self.name(r, p)}","{who}",{self.local(r, p, ln[12:-1])})'
+                elif len(here) == 1 and re.search(r'JumpToPoint\(\[\d+\.\d+\]\)', ln) and over is None and ln.startswith('ActionOverride('):
+                    ln = re.sub(r'JumpToPoint\((\[\d+\.\d+\])\)', lambda m: f'LeaveAreaLUA("{self.name(r, p)}","",{self.local(r, p, m[1])},0)', ln)
+                elif not all(q is MAIN for q in here | set(pts)):
+                    for q in here | set(pts):
+                        self.bad(r, q, 'point', who, ln)
+            out.append(ln)
+        # the mail is posted after the last recall of the list: a list runs over several ticks, and what the room's
+        # script had already made would be recalled with the old copies
+        recalls = [k for k, ln in enumerate(out) if ln and ln.startswith('IncrementGlobal("DSK')]
+        at = collections.defaultdict(list)
+        for p, acts in post.items():
+            if init:                                      # the region's init makes the room's creatures anew
+                acts = [f'ActionOverride("DS{n}",DestroySelf())' for n in
+                        dict.fromkeys(int(x[0]) for a in acts for x in CREATED.findall(a))] + acts
+            there = [f'SetGlobal("{self.flag(r, p, f"DS{n}", "AT")}","GLOBAL",1)' for n in  # from now on, for who asks
+                     dict.fromkeys(int(x[0]) for a in acts for x in CREATED.findall(a))]
+            q = f'DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{self.number(r, p, acts)}'
+            at[max([first[p]] + recalls)] += there + [f'SetGlobal("{q}","GLOBAL",1)']
+        out = [x for k, ln in enumerate(out) for x in ([ln] if ln else []) + at[k]]
+        if out != lines:
+            # the area the party leaves may stop at once: what the list notes in globals comes before the travel
+            go = next((k for k, ln in enumerate(out) if ln.startswith('ActionOverride(Player1,LeaveAreaLUA(')), None)
+            if go is not None:
+                note = [ln for ln in out[go:] if re.match(r'(Set|Increment)Global\(', ln)]
+                out[go:] = note + [ln for ln in out[go:] if ln not in note]
+        return out
+
+    def flag(self, r, p, name, what):
+        """The global in which place p's area script keeps a state of creature `name` for the other places."""
+        box = '' if what in ('AT', 'AC') else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and len(x[1]) > 2).index(what)}'
+        return f'DS{what if not box else "IN"}{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{name}{box}'
+
+    def state(self, r, p, name, what, yes):
+        """Is `name` there (AT: alive in the area, AC: active, else in that box)? Before the first visit: as placed."""
+        self.watch[r].add((name, what))
+        self.refs[r] += 1
+        now = base(name) in self.placed[r, p]
+        if now and len(what) > 2:
+            v, (x, y) = [int(k) for k in BOX.search(what).groups()], self.spot[r, base(name)]
+            now = v[0] <= x < v[2] and v[1] <= y < v[3]
+        return ('' if yes != now else '!') + f'Global("{self.flag(r, p, name, what)}","GLOBAL",{2 if now else 1})'
+
+    def triggers(self, lines, ctx, who):
+        """One condition for the places ctx."""
+        rs = {c[0] for c in ctx} & {r for r, _ in self.opened}
+        if not rs:
+            return lines
+        todo = []
+        for cl in clauses(lines):
+            ways = [[]]                                    # AND of these ORs
+            for t in cl:
+                n = re.match(r'(!?)(\w+)\("(\w+)"', t)
+                more = [[t]]
+                box = PILE.match(t)
+                if box and len(ctx) == 1 and all(box[1] in self.homes[r] and p not in self.homes[r][box[1]] for r, p in ctx):
+                    more = [['False()']]                   # a pile is emptied where it lies: no pickup is seen from here
+                elif n and n[2] not in AWAY_FALSE and 'Global' not in n[2]:   # a variable may be named like a pile
+                    o = base(n[3])
+                    for r in rs if o not in self.mobile else ():
+                        hs, here = self.homes[r].get(o, set()), {c[1] for c in ctx if c[0] == r}
+                        if hs == here or not (hs - {MAIN} or hs and here - {MAIN}):
+                            continue
+                        m = STATE.match(t)
+                        box = BOX.search(t) if n[2] == 'Exists' else None
+                        if len(rs) > 1 or not m and not box:
+                            for p in hs | here if len(rs) == 1 else hs:
+                                if p is not MAIN:
+                                    self.bad(r, p, 'state', who, t)
+                            continue
+                        yes = (n[2] == 'StateCheck') == bool(n[1])
+                        what = box[0] if box else 'AC' if n[2] == 'IsActive' else 'AT'
+                        got = [self.state(r, p, n[3], what, yes) for p in sorted(hs, key=str)]
+                        more = [got] if yes else [[g] for g in got]
+                ways = [w + g for w in ways for g in more]
+            todo += ways
+        out = []
+        for new in todo:
+            boxed = [t for t in new if BOX.search(t)]
+            if not boxed:
+                if any(POINT.search(t) for t in new):
+                    for r, p in ctx:
+                        self.bad(r, p, 'point', who, ' | '.join(new))
+                out.append(new)
+                continue
+            places = sorted(ctx, key=str)
+            if all(p is MAIN for _, p in places):
+                out.append(new)
+                continue
+            same = collections.defaultdict(list)          # (terms, or None: always true) -> places
+            for r, p in places:
+                terms = self.boxes(r, p, new)
+                same[None if terms is None else tuple(terms)].append((r, p))
+            if len(places) == 1:
+                k, = same
+                out.append(['True()'] if k is None else list(k) or ['False()'])
+                continue
+            for k, ps in same.items():
+                if k is None:
+                    continue
+                if not k and None not in same and len(same) == 1:
+                    out.append(['False()'])
+                    continue
+                for r, p in ps:
+                    out.append([f'!AreaCheckObject("{self.name(r, p)}",Player1)'] + list(k))
+        return unclause(out)
+
+    def boxes(self, r, p, terms):
+        """An OR's terms with its boxes in place p's coordinates; None: always true there."""
+        if p is MAIN:
+            return terms
+        at, size = self.frame(r, p)
+        out = []
+        for t in terms:
+            m = BOX.search(t)
+            if not m:
+                out.append(t)
+                continue
+            v = [int(m[k + 1]) - at[k % 2] for k in range(4)]
+            no = t.startswith('!')
+            if v[0] >= size[0] or v[1] >= size[1] or v[2] <= 0 or v[3] <= 0:
+                if no:
+                    return None
+                continue
+            if v[0] <= 0 and v[1] <= 0 and v[2] >= size[0] and v[3] >= size[1] and '"DS' not in t:
+                if not no:
+                    return None
+                continue
+            out.append(rebase(t, at, size))
+        return out
+
+    def script(self, text, ctx, who, init=()):
+        """A BAF text for the places ctx. init: the region whose init blocks (region area only) it holds."""
+        out = []
+        for b in self.blocks(text):
+            m = re.match(r'(?s)IF\n(.*?)\nTHEN\n(.*?)\nEND(.*)', b)
+            if not m:
+                out.append(b)
+                continue
+            is_init = 'AreaCheckObject("D2RG' in m[1] and who.startswith('D2RG') and len(who) == 6
+
+            def work(ps):
+                trig = self.triggers([x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')], ps, who)
+                acts = []
+                for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
+                    if part.startswith('  RESPONSE') or not part.strip():
+                        acts.append(part)
+                    else:
+                        lines = self.actions([x.strip() for x in part.split('\n') if x.strip()], ps, who, init and is_init)
+                        acts.append(''.join(f'    {x}\n' for x in lines))
+                return trig, acts
+            for ps, (trig, acts) in self.each(work, ctx):
+                if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
+                    out.append('IF\n' + ''.join(f'  {t}\n' for t in trig + self.guard(ps, 'Myself'))
+                               + 'THEN\n' + ''.join(acts) + 'END' + m[3])
+        return ''.join(out)
+
+    def dialog(self, name):
+        ctx = self.ctx[name]
+        split = lambda body: [x.strip() for x in body.split('\n') if x.strip()]
+        tilde = lambda old, lines: f'~{old}~' if split(old) == lines else '~' + ''.join(f'\n      {x}' for x in lines) + '\n    ~'
+
+        def state(m):                                      # which state the talk starts in
+            (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
+            return f'IF {tilde(m[1], got)} THEN BEGIN'
+
+        def option(m):
+            old = split(m[1]), split(m[3] or '')
+            out = []
+            for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
+                if 'False()' in unclause([c for c in clauses(trig) if len(c) == 1]):
+                    continue
+                trig = trig + self.guard(ps, 'Player1')
+                out.append(f'  IF {tilde(m[1], trig)} THEN {m[2]}' + (f'DO {tilde(m[3], acts)} ' if acts and m[3] else '') + m[4])
+            return '\n'.join(out)
+        text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
+        return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
+
+    def post_office(self, r, p):
+        """The blocks place p's area script starts with: recalls, mail, presence."""
+        tag, out = ('M' if p is MAIN else f'{p:02d}'), []
+        block = lambda trig, acts: out.append('IF\n' + ''.join(f'  {t}\n' for t in trig) + 'THEN\n  RESPONSE #100\n'
+                                              + ''.join(f'    {a}\n' for a in acts) + '    Continue()\nEND\n\n')
+        mine = lambda n: p in self.homes[r].get(base(n), ())
+        gone = {n for n in self.recall[r] if mine(n)}
+        for n in sorted(gone):
+            k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
+            block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
+        for acts, k in self.mail.get((r, p), {}).items():
+            q = f'DSQ{r:02X}{tag}_{k}'
+            wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
+            block([f'Global("{q}","GLOBAL",1)'] + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
+                  [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+        for n, what in sorted(x for x in self.watch[r] if mine(x[0])):
+            v = self.flag(r, p, n, what)
+            if len(what) > 2:
+                there = self.local(r, p, f'Exists("{n}"{what})')
+                block([there, f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
+                block(['!' + there, f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
+                continue
+            if what == 'AC':
+                block([f'IsActive("{n}")', f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
+                block([f'!IsActive("{n}")', f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
+                continue
+            block([f'InMyArea("{n}")', f'!StateCheck("{n}",2048)', f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
+            block(['OR(2)', f'!InMyArea("{n}")', f'StateCheck("{n}",2048)', f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
+        return ''.join(out)
+
+    def go_on(self, r, script, cells):
+        """Blocks that end region r's area script: a party that stands in an open room there (come from another region
+        at one of `cells`, out of an older save, by a computed teleport) goes on to the room's own area."""
+        def block(tests, q, to):
+            return (f'\n\n// the party is in room {self.name(r, q)}: on to it\nIF\n  Global("DS_AREA","GLOBAL",{1000 + r})\n'
+                    f'  Global("P{script}","GLOBAL",0)\n  AreaCheckObject("D2RG{r:02X}",Player1)\n'
+                    + ''.join(f'  {t}\n' for t in tests) + 'THEN\n  RESPONSE #100\n'
+                    + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{self.name(r, q)}",{to},0))\n' for k in range(1, 7))
+                    + '    MoveViewObject(Player1,0)\nEND')
+        crop, out = self.areas[r]['crop'], ''
+        for x, y in cells:
+            q = self.place(r, x, y)
+            out += block([f'Exists(Player1[{max(x - 120, 0)}.{max(y - 120, 0)}.{x + 121}.{y + 121}])'], q, f'"",{self.local(r, q, f"[{x}.{y}]")}')
+
+        def box(i):
+            x, y, w, h = self.table[r][i].rect
+            v = [(x, 0), (y, 1), (x + w, 0), (y + h, 1)]
+            return 'Exists(Player1[%d.%d.%d.%d])' % tuple(max(a - crop[k] // 16, 0) * CELL for a, k in v)
+        size = lambda i: (self.table[r][i].rect[2] * self.table[r][i].rect[3], i)
+        rooms = [i for i in range(len(self.table[r])) if self.table[r][i].rect not in submaps.DROP.get(r, ())]
+        for i in sorted((i for q, i in self.opened if q == r and (r, i) in self.entry), key=size):
+            mine = self.table[r][i].rect
+            inner = [k for k in rooms if (r, k) not in self.opened and size(k) < size(i) and submaps._overlap(self.table[r][k].rect, mine)]
+            out += block([box(i)] + ['!' + box(k) for k in inner], i, '"",[%d.%d]' % tuple(self.entry[r, i]))
+        return out + '\n'
+
+    def run(self):
+        """Translate everything -> {file stem: text} for changed creature scripts and dialogs, and the region and
+        room scripts as {(region, place): {old script name: text}}."""
+        def moved(m):                                      # an object goes to a room's own area from anywhere
+            r = int(m[1][4:], 16) if m[1].startswith('D2RG') else None
+            p = self.place(r, m[3], m[4])
+            if p is MAIN:
+                return m[0]
+            at, _ = self.frame(r, p)
+            return f'MoveGlobal("{self.name(r, p)}","{m[2]}",[{int(m[3]) - at[0]}.{int(m[4]) - at[1]}]'
+        files, scripts = {}, {}
+        for texts in (self.bafs, self.dlgs):
+            for n, t in texts.items():
+                new = MOVED.sub(moved, t)
+                if new != t:
+                    texts[n] = files[n] = new
+        regions = sorted({r for r, _ in self.opened})
+        for n, ctx in self.ctx.items():
+            if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
+                t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
+                if t != self.dlgs.get(n, self.bafs.get(n)):
+                    files[n] = t
+        for r in regions:
+            a = self.areas[r]
+            for p in [MAIN] + sorted(i for q, i in self.opened if q == r):
+                got = scripts[r, p] = {}
+                todo = (lambda t: t) if p is MAIN else lambda t: re.sub(r'(?m)^\s*// TODO.*\n', '', t)   # the region's script has them
+                main = todo(self.bafs.get(a['script'], ''))
+                if p is not MAIN:                          # no init in a room: its guard names the region area
+                    main = ''.join(b for b in self.blocks(main) if not re.search(rf'(?m)^  AreaCheckObject\("D2RG{r:02X}",Player1\)$', b))
+                got[a['script']] = self.script(main, {(r, p)}, a['script'], init=p is MAIN)
+                for s in {x['script'] for x in a['regions'] if x.get('script') in self.bafs
+                          and p in self.homes[r].get(x.get('name'), {MAIN})}:
+                    got[s] = self.script(todo(self.bafs[s]), {(r, p)}, s)
+        # who comes from another region arrives in the region area, where the init runs, and goes on to the room
+        arrive = collections.defaultdict(set)
+        new = {**self.bafs, **self.dlgs, **files, **{k: '' for k in scripts}}
+        for r in regions:                                  # their region scripts: as written for each place
+            new.update({s: '' for s in scripts[r, MAIN]})
+        for t in list(new.values()) + [t for got in scripts.values() for t in got.values()]:
+            for a, _, x, y in set(LEAVE.findall(t)):
+                if a.startswith('D2RG') and self.place(int(a[4:], 16), x, y) is not MAIN:
+                    arrive[int(a[4:], 16)].add((int(x), int(y)))
+        self.arrivals = arrive
+        for (r, p), got in scripts.items():
+            s = self.areas[r]['script']
+            got[s] = self.post_office(r, p) + got[s]
+            if p is MAIN:
+                got[s] = got[s].rstrip('\n') + self.go_on(r, s, sorted(arrive[r]))
+        return files, scripts
 
 
-@functools.lru_cache(1)
-def _owners():
-    from gff import GFF, game_file
-    chunks = list(submaps._decode(GFF(game_file(paths.DS2_DATA, 'GPLDATA.GFF'))))
-    return submaps.chunk_regions(chunks)
+def walks(area_sr, table, crop):
+    """{room: {other room: cells}}: where the ground the party stands on in a room (what its
+    entry cells reach inside it) goes on past the room's edge on the search map."""
+    import numpy as np
+    import rgn2area
+    h, w = area_sr.shape
+    own = np.full((h, w), -1)
+    rooms = sorted(range(len(table)), key=lambda i: -table[i].rect[2] * table[i].rect[3])
+    for i in rooms:
+        x, y, a, b = table[i].rect
+        x0, y0 = (x - crop[0] // 16) * 3, (y - crop[1] // 16) * 4
+        own[max(y0, 0):max(y0 + b * 4, 0), max(x0, 0):max(x0 + a * 3, 0)] = i
+    own, free, out = own.tolist(), (~np.isin(area_sr, (0, rgn2area.FOG_FACE))).tolist(), {}
+    for i in rooms:
+        cells = {(y, x) for y in range(h) for x in range(w) if own[y][x] == i and free[y][x]}
+        todo = [(y, x) for ex, ey in table[i].entries for y in range((ey - crop[1] // 16) * 4 - 2, (ey - crop[1] // 16) * 4 + 6)
+                for x in range((ex - crop[0] // 16) * 3 - 2, (ex - crop[0] // 16) * 3 + 5) if (y, x) in cells] or list(cells)
+        seen, edge = set(todo), collections.defaultdict(set)
+        while todo:
+            y, x = todo.pop()
+            for q in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if q in seen or not (0 <= q[0] < h and 0 <= q[1] < w and free[q[0]][q[1]]):
+                    continue
+                if q in cells:
+                    seen.add(q)
+                    todo.append(q)
+                elif own[q[0]][q[1]] < 0:                 # ground in no room: does it lead to another one?
+                    seen.add(q)
+                    todo.append(q)
+                else:
+                    edge[own[q[0]][q[1]]].add(q)
+        out[i] = {k: len(v) for k, v in edge.items()}
+    return out
 
 
-def problems(src=paths.DS2_SRCDIR, only=None):
-    """{(region, index): {'point' | 'names' | 'named': sorted texts}} of every sub-area in src (only: of these)."""
+def load(src):
+    from plain import areasrc
     read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
                            for f in glob.glob(os.path.join(src, d, '*' + ext))}
-    load = lambda n: areasrc.parse(open(os.path.join(src, 'areas', n + '.yaml'), encoding='utf-8').read(), n)
-    bafs, dlgs = read('baf', '.baf'), read('dlg', '.d')
-    table, out = submaps.table('ds2'), {}
-    for r in sorted(table):
-        if not os.path.exists(os.path.join(src, 'areas', f'D2RG{r:02X}.yaml')):
-            continue                                    # a partial build
-        area = load(f'D2RG{r:02X}')
-        cx, cy, ex, ey = (v // 16 for v in area['crop'])
-        subs = {}                                       # what stands in each room: an open one's area, else its part of the region
-        for i, s in enumerate(table[r]):
-            x, y, w, h = s.rect
-            if s.rect in submaps.DROP.get(r, ()) or x <= cx and y <= cy and x + w >= ex and y + h >= ey:
-                continue                                # another region's room, or the whole region
-            if (r, i) in submaps.OPEN_ROOMS:
-                subs[i] = load(rgn2area.submap_name('D2', r, i))
-                continue
-            cell = lambda k, it: [int(v) // CELL + c for v, c in zip(rgn2area.anchor(k, it), (cx, cy))]
-            subs[i] = {k: [it for it in area.get(k, ()) if submaps.room_at(r, *cell(k, it)) == i]
-                       for k in ('actors', 'doors', 'containers', 'regions')}
-        rooms = [i for i in subs if only is None or (r, i) in only]
-        everything = _names(area).union(*(_names(s) for s in subs.values()))
-        # every text that belongs to the region: its area and region scripts, its actors' own scripts and the
-        # dialogs of the chunks its MAS reaches
-        text = {n: t for n, t in bafs.items() if n.startswith(f'D2RG{r:02X}')}
-        text.update({n: bafs[n] for n in everything if n in bafs})
-        text.update({n: t for n, t in dlgs.items() if r in _owners().get(('GPL ', _dialog_chunk(n)), ())})
-        code = {n: _code(t) for n, t in text.items()}
-        used = {n: c[0] for n, c in code.items()}
-        for i in rooms:
-            sub = subs[i]
-            x, y, w, h = table[r][i].rect
-            x0, y0, x1, y1 = ((x - cx) * CELL, (y - cy) * CELL, (x + w - cx) * CELL, (y + h - cy) * CELL)
-            here = _names(sub)
-            # by their names in the region area: an open room's copies are D2<rr><nn>.. (build_ds2.room_scripts)
-            moved = {f'D2RG{r:02X}' + g['script'][6:] for g in sub['regions'] if g.get('script')}
-            own = moved | {n for n in here if n in text}
-            own |= {a.get('dialog') for a in sub['actors']} - {None}
-            todo = list(own)
-            while todo:                          # dialogs the room's scripts open, and those they lead to
-                n = todo.pop()
-                for d in code[n][2] if n in code else ():
-                    if d not in own and d in text:
-                        own.add(d); todo.append(d)
-            bad = collections.defaultdict(set)
-            for n, (_, places, _) in code.items():
-                for ln, pts, box in places:
-                    inside = [x0 <= a < x1 and y0 <= b < y1 for a, b in pts]
-                    if n in moved and not all(inside) or n not in moved and (any(inside) or box and n in own):
-                        bad['point'].add(f'{n}: {ln}')
-                if n in own:
-                    bad['names'] |= {f'{n}: {o}' for o in used[n] & (everything - here)}
-                else:
-                    bad['named'] |= {f'{n}: {o}' for o in used[n] & here}
-            out[r, i] = {k: sorted(v) for k, v in bad.items() if v}
-    return out
+    areas = {int(os.path.basename(f)[4:6], 16): areasrc.parse(open(f, encoding='utf-8').read(), f)
+             for f in glob.glob(os.path.join(src, 'areas', 'D2RG??.yaml'))}
+    for f in glob.glob(os.path.join(src, 'areas', 'D2[0-9A-F][0-9A-F][0-9][0-9].yaml')):    # the build moved the open rooms' doors there
+        n = os.path.basename(f)
+        r, s = int(n[2:4], 16), areasrc.parse(open(f, encoding='utf-8').read(), f)
+        if r in areas:
+            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, vars(areas[r])['crop'])
+            for d in s.doors:
+                areas[r].doors.append(dict(d, **{k: [[x + at[0], y + at[1]] for x, y in d[k]] for k in ('closed', 'open')}))
+    bafs = {n: t for n, t in read('baf', '.baf').items() if not re.match(r'D2[0-9A-F]{4}', n)}
+    return areas, bafs, read('dlg', '.d')
+
+
+def report(src):
+    """Print every room with what keeps it in its region area, and the largest set that can be open together."""
+    import numpy as np
+    from PIL import Image
+    areas, bafs, dlgs = load(src)
+    T = submaps.table('ds2')
+    why = collections.defaultdict(dict)
+    for r in sorted(areas):
+        if len(T.get(r, ())) < 2:
+            continue
+        idx = [i for i in range(len(T[r])) if T[r][i].rect not in submaps.DROP.get(r, ())]
+        main = max(idx, key=lambda i: T[r][i].rect[2] * T[r][i].rect[3])
+        sr = np.array(Image.open(os.path.join(src, 'areas', f'D2RG{r:02X}_sr.png')))
+        for i in idx:
+            why[r, i] = {'main': ['the region area is this room']} if i == main else {}
+        for i, to in walks(sr, T[r], areas[r]['crop']).items():
+            if to and (r, i) in why and i != main:
+                why[r, i]['walk'] = [f'{n} search cells to room {j}' for j, n in to.items()]
+    opened = {k for k, v in why.items() if not v}
+    while True:
+        w = World(areas, bafs, dlgs, opened)
+        w.run()
+        shut = {k for k in opened if w.problems.get(k)}
+        print(f'try {len(opened)} rooms: {len(shut)} have problems', file=sys.stderr)
+        if not shut:
+            break
+        for k in shut:
+            why[k] = {a: sorted(b) for a, b in w.problems[k].items()}
+        opened -= shut
+    for (r, i), v in sorted(why.items()):
+        print(f'D2{r:02X}{i:02d} {T[r][i].rect} ' + ('OPEN' if not v else '; '.join(f'{k} {len(x)} ({x[0][:150]})' for k, x in v.items())))
+    print('arrivals', {f'{r:02X}': sorted(v) for r, v in w.arrivals.items() if v})
+    print('references', dict(w.refs), 'mail', {f'{r:02X}{p}': len(m) for (r, p), m in w.mail.items()})
+    rooms = collections.defaultdict(list)
+    for r, i in sorted(opened):
+        rooms[r].append(i)
+    print('OPEN_ROOMS can be', '{' + ', '.join(f'0x{r:02X}: {tuple(v)}' for r, v in rooms.items()) + '}')
+    print('not in submaps.OPEN_ROOMS:', sorted(opened - submaps.OPEN_ROOMS), 'open there but not fit:', sorted(submaps.OPEN_ROOMS - opened))
 
 
 def selftest():
@@ -153,15 +774,47 @@ def selftest():
         assert rebase(a, at, size) == b, (a, rebase(a, at, size))
     assert submaps.room_at(0x42, 119, 43) == 2 and submaps.room_at(0x42, 80, 57) == 0
     assert submaps.closed_reason(0x42, 33, 103040, 25019) is None and submaps.closed_reason(0x32, 34, 0, 0) is None
-    assert 'D24200' in submaps.closed_reason(0x42, 33, 1001, 102097)
+    # region 0x42, room 2 open: DS9 stands in it, DS8 outside; G0010001 is DS8's talk, G0020001 DS9's
+    actor = lambda n, x, y, d: {'oid': n, 'x': x, 'y': y, 'dialog': d}
+    area = {'crop': (0, 0, 2048, 1568), 'script': 'D2RG42', 'doors': [], 'containers': [], 'regions': [],
+            'actors': [actor(9, 5736, 2088, 'G0020001'), actor(8, 3864, 2760, 'G0010001')]}
+    talk = 'BEGIN ~X~\n\nIF ~True()~ THEN BEGIN s0\n  SAY @1\n  IF ~%s~ THEN DO ~%s~ EXIT\nEND\n'
+    acts = '\n      '.join(['CreateCreature("D1C00007",[5736.2136],0)', 'ActionOverride("DS9",Attack(Player1))',
+                            'ActionOverride("DS8",Attack(Player1))', 'ActionOverride("DS9",DestroySelf())'])
+    init = ('IF\n  !Global("DS_AREA","GLOBAL",1066)\n  AreaCheckObject("D2RG42",Player1)\nTHEN\n  RESPONSE #100\n'
+            '    CreateCreature("D1C00006",[5736.2136],0)\n    SetGlobal("DS_AREA","GLOBAL",1066)\nEND\n')
+    w = World({0x42: area}, {'D2RG42': init}, {'G0010001': talk % ('InMyArea("DS9")', acts),
+              'G0020001': talk % ('Exists(Player1[4848.0.6144.4704])', acts)}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    far, near = files['G0010001'], files['G0020001']
+    assert '!Global("DSAT4202_DS9","GLOBAL",2)' in far and 'IncrementGlobal("DSK42_DS9","GLOBAL",1)' in far, far
+    assert 'SetGlobal("DSQ4202_' in far and 'ActionOverride("DS8",Attack(Player1))' in far and 'CreateCreature' not in far, far
+    assert 'CreateCreature("D1C00007",[936.216],0)' in near and 'SetGlobal("DSQ42M_' in near, near
+    assert 'ActionOverride("DS9",DestroySelf())' in near and '[48.0.1344.960]' in near, near
+    room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
+    assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
+    assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # a pile of the region area (its variable has its name): only the area it lies in sees it emptied
+    pick = ('IF\n  !Contains("DI00005","PK5_1")\n  Global("PK5_1","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+            '    SetGlobal("PK5_1","GLOBAL",1)\nEND\n')
+    w = World({0x42: dict(area, containers=[{'name': 'PK5_1', 'x': 3864, 'y': 2760}])}, {'D2RG42': init + '\n' + pick}, {}, {(0x42, 2)})
+    scripts = w.run()[1]
+    assert not w.problems, dict(w.problems)
+    room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
+    assert '!Contains("DI00005","PK5_1")' in whole and 'SetGlobal("PK5_1","GLOBAL",1)' in whole, whole
+    assert 'PK5_1' not in room, room
+    # two rooms side by side: ground between them joins them, a wall does not, nor its fog face (value 8)
+    import numpy as np
+    import rgn2area
+    pair = [submaps.SubMap((0, 0, 2, 2), (), (), ((16, 16),), ()), submaps.SubMap((2, 0, 2, 2), (), (), ((48, 16),), ())]
+    for v, joined in ((1, True), (0, False), (rgn2area.FOG_FACE, False)):
+        sr = np.ones((8, 12), int)
+        sr[:, 6] = v
+        assert bool(walks(sr, pair, (0, 0, 64, 32))[0]) == joined, v
     print('submap_rooms selftest ok')
 
 
 if __name__ == '__main__':
     args = sys.argv[1:]
-    if args == ['--selftest']:
-        sys.exit(selftest())
-    for (r, i), bad in problems(*args[:1]).items():
-        s = submaps.table('ds2')[r][i]
-        print(f'D2{r:02X}{i:02d} {s.rect} ' + ('fit' if not bad else
-              '; '.join(f'{k} {len(v)} ({v[0][:90]})' for k, v in sorted(bad.items()))))
+    sys.exit(selftest() if args == ['--selftest'] else report(*args[:1] or [paths.DS2_SRCDIR]))
