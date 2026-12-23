@@ -439,6 +439,7 @@ class InitBuilder:
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
+                **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
                 **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
@@ -781,7 +782,10 @@ class InitBuilder:
         for ins in self.chunk(('GPL ', chunk)).ins:
             DialogBuilder._reads(ins.args, chunk, keys)
         keys = sorted(k for k in keys if self.is_local(k) and k[2] == chunk)
-        return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
+        strs = [n for c, n in C.STRING_TESTS if c == chunk]      # a tested string starts empty (core.string_test_var)
+        return ({**{k: 0 for k in keys}, **{('lstr', n, chunk): '' for n in strs}},
+                [f'SetGlobal("{v}","GLOBAL",0)' for v in
+                 [C.var_name(*k) for k in keys] + [C.string_test_var(n, chunk) for n in strs]])
 
     def keep_read_resets(self, resets):
         """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
@@ -1440,6 +1444,7 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
+                C.note_string_tests(e, env, cid)
                 actions.extend(acts)
                 for why in whys:
                     self.note(key, ins, why, actions)
