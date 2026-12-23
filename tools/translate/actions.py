@@ -1611,7 +1611,7 @@ def map_action(ins, env, chunk, ctx):
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
-                    and not env.get(f'_reg{C.REG_OTHER}_near'):
+                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
                 # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
                 return [], 'TRANSFORM of an info point'
             if who and oid is not None:
@@ -1629,6 +1629,13 @@ def map_action(ins, env, chunk, ctx):
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                point = env.get('_click_point')
+                if point is not None and who == f'"{C.obj_script_name(point)}"':
+                    # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
+                    # replace. The new object is made at its feet (the point's launch position) and this point, one
+                    # placement, takes no more clicks; the new creature has its own handlers
+                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
+                            'TriggerActivation(Myself,0)'], None
                 acts = _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
@@ -1832,6 +1839,16 @@ def map_action(ins, env, chunk, ctx):
             acts = _speaker_order(ins, who, env, ctx)
             if acts:
                 return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
+            oid = _order_oid(ins.args[1], env, chunk, ctx)
+            if getattr(ctx, 'in_dialog', False) and env.get('_usewith_item') is not None and tgt == 'Player1' and \
+                    isinstance(oid, int) and oid > 0 and who == f'"{C.obj_script_name(oid)}"' and \
+                    _acts_on_arrival(ins, oid, env, chunk, ctx):
+                # the dialog's invisible owner stands beside Player1, and GemRB's path search counts it as an obstacle
+                # (TraversabilityCache ignores DNJ_UNHINDERED): the walk found no path and ended at once, so the
+                # object's NOORDERS handler ran where it stood. Its own script walks once the owner has left. Dialogs
+                # of other handlers, orders without a NOORDERS handler: task narrator-blocks-go-party
+                return (_order(ins.args[1], 'GO', env, chunk, ctx) +
+                        [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.PARTY_POINT)})']), None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:
@@ -1903,6 +1920,15 @@ def _speaker_order(ins, who, env, ctx):
     if oid is None or point is None or who != f'"{C.obj_script_name(oid)}"':
         return []
     return [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *point)})']
+
+
+def _acts_on_arrival(ins, oid, env, chunk, ctx):
+    """Is a GO followed by CREATE_NOORDERS_TRIGGER for the same object? Then the handler runs where the walk ends."""
+    code = ctx.chunk(chunk)
+    k = code.index(ins.addr)
+    after = code.ins[k + 1] if k is not None and k + 1 < len(code.ins) else None
+    return after is not None and after.name == 'CREATE_NOORDERS_TRIGGER' and \
+        _order_oid(after.args[2], env, chunk, ctx) == oid
 
 
 def _order_oid(e, env, chunk, ctx):
