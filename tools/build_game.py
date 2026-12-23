@@ -30,7 +30,7 @@ from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgport
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
+import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, phasecache, resources
@@ -368,9 +368,11 @@ def extract(regions=None, reason=None):
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
-    print(f'  {daynight.door_sight(areas.values(), src)} doors of outdoor areas block sight again')
+    subs = rgn2area.split_parts(areas)                      # separate places on one map (submaps.PARTS)
+    print(f'  {len(subs)} area parts, {submap_rooms.write_rooms(subs, areas, src, "ds1")} scripts of theirs')
+    print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     # area sources: <src>/areas/<AREA>.yaml + png
-    for r, a in areas.items():
+    for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
