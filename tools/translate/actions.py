@@ -339,7 +339,9 @@ def owner_id(e, ctx, env=None):
     if e[0] == 'name':
         return e[1]
     if e[0] == 'var' and e[1] == 'gname' and env and env.get(f'_regid{e[2]}') is not None:
-        return env[f'_regid{e[2]}']
+        return env[f'_regid{e[2]}'] or None               # 0: an attacker nothing names (bafbuild.fork_attacker)
+    if e[:3] == ('var', 'gname', 6) and env and (env.get('_reg6') or C.actor_unknown(env)):
+        return None                                       # who set the handler off, not the handler's owner
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
@@ -398,7 +400,8 @@ def _register(ins, env, chunk, ctx):
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
         return [], None
     oid = owner_id(ins.args[io], ctx, env)
-    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner') \
+            and not env.get('_reg6') and env.get('_regid6') is None:
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
@@ -808,7 +811,7 @@ def _award(ins, env, chunk):
     """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
     only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
     gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
-    the one gname[5] names; our gname[6] is the object itself, which earns nothing."""
+    the one gname[5] names; in a creature's click dialog our gname[6] is the creature, which earns nothing."""
     party = C.static(ins.args[0], env, chunk) == 32766
     who = ins.args[0]
     if tuple(who[:3]) == ('var', 'gname', 6):
@@ -1384,6 +1387,8 @@ def map_action(ins, env, chunk, ctx):
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
         oid = owner_id(ins.args[0], ctx, env)
+        if oid is None and C.obj_ref(C.unwrap(ins.args[0]), env, chunk) == 'Player1':
+            return [], None                               # a party member runs no sight script
         if oid is None:
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
@@ -1771,6 +1776,8 @@ def map_action(ins, env, chunk, ctx):
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
+        if who == 'Player1':                # the player steers him: GPL 169@0x006e, the member who hit Toonuu
+            return [], None
         acts = _speaker_order(ins, who, env, ctx)
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None

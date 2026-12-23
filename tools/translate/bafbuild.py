@@ -266,6 +266,7 @@ class InitBuilder:
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
         self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
+        self.actor_seen = {}     # actor_reads
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         self.actor = 'pc' if host == 'region' else None   # who gname[6] is (core.actor_formula; ACTOR_KIND)
@@ -395,6 +396,38 @@ class InitBuilder:
         except C.Untranslatable:
             return None                               # the dialog notes it
 
+    def actor_reads(self, key, addr, stack):
+        """core.actor_reads of the code from here on, once per place."""
+        k = (key, addr, stack)
+        if k not in self.actor_seen:
+            self.actor_seen[k] = C.actor_reads(self.chunk, key, addr, stack)
+        return self.actor_seen[k]
+
+    def fork_attacker(self, env, names=()):
+        """An attack handler is about to need its attacker (gname[6]): an action on him, or a dialog or a resume
+        point, where AttackedBy no longer tells. -> [(formula, env)], the cases to split the path into: a party
+        member, each creature of `names` (what the code ahead compares him with), any other; [] when known."""
+        ref = env.get('_reg6')
+        if env.get('_actor') not in ('attacker', 'attacked') or env.get('_regid6') is not None \
+                or ref not in (None, C.ATTACKER) or (ref is None and env['_actor'] != 'attacker') or (ref and not names):
+            return []
+        cases = [] if ref else [(('lit', C.ATTACKED_BY_PC), 'Player1', None)]
+        cases += [(('lit', f'Name("{C.obj_script_name(n)}",{C.ATTACKER})'), f'"{C.obj_script_name(n)}"', n)
+                  for n in sorted(names)]
+        out, rest = [], []
+        for f, who, oid in cases + [(None, C.ATTACKER, 0 if names else None)]:
+            e = dict(env)
+            C.set_register(e, 6, who, oid)
+            out.append((C.simplify(('and', rest + ([f] if f else []))), e))
+            if f:
+                rest = rest + [('not', f)]
+        return out
+
+    def opens_dialog(self, key, ins, stack, env):
+        """Will this text or menu start a dialog (start_dialog), rather than be a DisplayString or a control mark?"""
+        return self.handler and self.side_ret is None and key[0] == 'GPL ' and all(k[0] == 'GPL ' for k, _ in stack) \
+            and not (ins.name == 'PRINT_STRING' and C.static(ins.args[1], env, self.cid(key)) in C.TEXT_CONTROLS)
+
     def start_dialog(self, key, addr, stack, env, actions):
         """Text or a menu in a handler: the rest of this path is a dialog (Player1 with itself) that starts
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
@@ -441,8 +474,11 @@ class InitBuilder:
         # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
         # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
         attacker = regs.get('_reg6')
-        if attacker == C.ATTACKER:
+        if attacker and not self.actor_reads(key, addr, stack)[0]:
+            regs.pop('_reg6'); regs.pop('_regid6', None)     # seeded only where it is read: no copies per actor
+        elif attacker == C.ATTACKER:
             del regs['_reg6']
+            regs['_regid6'] = 0                              # none of the creatures the dialog asks about
         who = ('pc' if attacker == 'Player1' else 'owner') if attacker else env.get('_actor')
         if who in ('owner', 'pc') and C.reads_reg_from(
                 self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
@@ -739,6 +775,8 @@ class InitBuilder:
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
             # then switches on gname[12] over the 15 objects the handler is registered on
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+        if self.handler and self.actor == 'pc' and self.host != 'region' and self.owner is not None:
+            C.set_register(env0, 6, 'Player1')     # USE, LOOK, USEWITH, PICKUP: the party member, not the object
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -906,6 +944,13 @@ class InitBuilder:
             # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
             # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
             return
+        if C.actor_unknown(env) and self.actor_reads(key, addr, stack)[0]:
+            cases = self.fork_attacker(env)
+            if cases:
+                actions = self.prefix(path, actions)
+                for f, e in cases:
+                    self.cut(key, addr, stack, e, C.simplify(('and', [path, f])), list(actions), why, keep)
+                return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
@@ -937,7 +982,7 @@ class InitBuilder:
         if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
-            locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
+            locs += tuple((k, env[k]) for k in ('_reg6', '_regid6') if k in env)   # the attacker this path knows
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
@@ -1141,7 +1186,7 @@ class InitBuilder:
                 return None
             ins = ch.ins[k]
             if ins.name not in NOOP:
-                if ins.name in SIDE_STOP:
+                if ins.name in SIDE_STOP or (C.actor_unknown(env) and C.reads_actor(ins)):
                     return None
                 got, why = A.map_action(ins, t_env, cid, self.ctx)
                 if A.ends_handler(ins, t_env, cid, self.ctx) or \
@@ -1370,6 +1415,19 @@ class InitBuilder:
                 return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
                 addr = nxt; continue
+            if env.get('_actor') in ('attacker', 'attacked'):
+                reads, names = self.actor_reads(key, addr, stack) if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU') \
+                    and self.opens_dialog(key, ins, stack, env) else \
+                    (C.actor_unknown(env) and C.reads_actor(ins, tests=False), ())
+                cases = self.fork_attacker(env, names) if reads else []
+                if cases:
+                    if len(self.paths) + len(cases) >= self.max_paths or depth >= self.max_depth:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    actions = self.prefix(path, actions)
+                    for f, e in cases[:-1]:
+                        self.run(key, addr, stack, e, C.simplify(('and', [path, f])), actions, depth + 1)
+                    f, env = cases[-1]
+                    path = C.simplify(('and', [path, f]))
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
                 C.note_string_tests(e, env, cid)
@@ -1541,8 +1599,10 @@ class InitBuilder:
                     # DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
                     return self.cut(key, addr, stack, env, path, actions, 'branch budget', keep=(ck, 'cmp_at'))
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
+                C.learn_attacker(test, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                C.learn_attacker(test, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
                 _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
