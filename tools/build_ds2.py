@@ -28,7 +28,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -336,7 +336,9 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
+    print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     for a in list(areas.values()) + subs:
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')

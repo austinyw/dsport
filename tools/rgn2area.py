@@ -8,6 +8,7 @@ Search-map values (must match override/terrain.2da of the darksun game type):
   2 = blocked, see-through (GMAP 0x40)
   3 = walkable, opaque     (GMAP 0x80: overhang)
   0 = blocked + opaque     (GMAP 0xC0)
+  8 = blocked, only the fog sees through (wall faces: fog_faces, from value 0)
 """
 import argparse, copy, math, os, sys
 import numpy as np
@@ -192,6 +193,53 @@ def add_cell_doors(area, rid, cells, sight_cells=()):
         area.doors.append({'name': name, 'wed': name, 'flags': flags,
                            'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib, 'use': [mid, mid]})
         area.wed_spec[2].append((name, []))
+
+
+FOG_FACE = 8            # terrain.2da: impassable like 0 (stops walks and projectiles), but no NO_SEE
+FOG_FACE_ROWS = 14      # at most this many search rows (168 px) of a wall, up from its foot
+
+
+def fog_faces(area):
+    """Search-map copy with the wall faces set to FOG_FACE, so the fog uncovers a wall up to its blocked height
+    instead of its lowest cell only (Map::ExploreMapChunk stops a ray at the first NO_SEE cell).
+
+    A face is a blocked + opaque cell (0) whose open neighbours all lie south of it, in a run up from the wall's
+    foot. Rays only move away from the viewer, so one that enters a face from the south meets a NO_SEE cell
+    before anything open: no room behind is seen. The fog is stored in cells of 32x32 px (2 search cells wide,
+    2-3 high), so a face, and the cells a ray can reach from it, must not share a fog cell with an open cell above
+    or beside them: the strip of floor behind the wall would show, with whoever stands there. Door cells count as open
+    (doors look as before). Iso areas are left alone: their walls come with the rendered scene."""
+    sr = area.sr
+    if areaproj.of(area).iso:
+        return sr
+    h, w = sr.shape
+    solid = (sr == 0) | (sr == 3)
+    room = sr != 0                                     # somebody or something can be seen there
+    for d in area.doors:
+        for x, y in list(d['closed_ib']) + list(d['open_ib']):
+            solid[y, x] = room[y, x] = False
+    # leak: the fog cell of (y, x) also holds a room cell above or beside it
+    fog_row = np.arange(h) * 12 // 32
+    pair = room.copy()                                 # room cells per fog column, seen from both its cells
+    n = w // 2 * 2
+    pair[:, :n:2] |= room[:, 1:n:2]
+    pair[:, 1:n:2] |= room[:, :n:2]
+    leak = pair.copy()
+    for y in range(1, h):
+        if fog_row[y] == fog_row[y - 1]:
+            leak[y] |= leak[y - 1]
+    closed = np.pad(solid, 1, constant_values=True)
+    tight = np.pad(~leak, 1, constant_values=True)
+    ok = (sr == 0) & solid & ~leak
+    for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1)):
+        at = np.s_[1 + dy:h + 1 + dy, 1 + dx:w + 1 + dx]
+        ok &= closed[at] & tight[at]
+    out = sr.copy()
+    run = np.zeros(w, int)
+    for y in range(h - 2, -1, -1):
+        run = np.where(ok[y] & (~solid[y + 1] | (run > 0)) & (run < FOG_FACE_ROWS), run + 1, 0)
+        out[y][run > 0] = FOG_FACE
+    return out
 
 
 def _signed_area2(pts):
