@@ -1636,6 +1636,10 @@ def map_action(ins, env, chunk, ctx):
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
         who = _obj_ref(ins.args[0], env, chunk, ctx)
+        if who == 'Player1':
+            # the party member who set the handler off (GPL 137@0x1065, 200@0x049d): his target is himself, so the
+            # order ends at the next map update (DSUN.EXE 1A0A:1499: within one cell -> order 0) and nothing happens
+            return [], None
         if who:
             return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
@@ -1669,6 +1673,9 @@ def map_action(ins, env, chunk, ctx):
         if not (tgt and who):
             return [], f'{n} of a computed object'
         if n == 'GO':
+            acts = _speaker_order(ins, who, env, ctx)
+            if acts:
+                return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:
@@ -1684,6 +1691,9 @@ def map_action(ins, env, chunk, ctx):
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
+        acts = _speaker_order(ins, who, env, ctx)
+        if acts:
+            return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
         key = C.var_key(ins.args[0], chunk)
@@ -1728,6 +1738,15 @@ def bout_over():
     return [l for oid, n in foes.items() for l in
             ('OR(2)', '  ' + celgor,
              f'  GlobalGT("SPRITE_IS_DEAD{C.obj_script_name(oid)}","GLOBAL",{n - 1})')]
+
+
+def _speaker_order(ins, who, env, ctx):
+    """FLEE/GO of the creature whose script started this dialog (bafbuild.start_dialog): only that copy moves, from
+    its own script once the dialog is over (bafbuild.walk_blocks). [] for any other order."""
+    oid, point = env.get('_regspeaker'), C.speaker_order(ins)
+    if oid is None or point is None or who != f'"{C.obj_script_name(oid)}"':
+        return []
+    return [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *point)})']
 
 
 def _order_oid(e, env, chunk, ctx):
@@ -1861,7 +1880,7 @@ def mind_actions(ref, value, env, chunk):
     who = _field_object(ref[1], env)
     if who is None or not isinstance(v, int):
         return [], 'AI disposition (field 75) of a computed object/value'
-    if not who:
+    if not who or who == 'Player1':         # no creature, or a party member: the player steers him, not a mind
         return [], None
     res = mind_script(v) or 'NONE'          # ForceAIScript "NONE" clears the slot (Scriptable::SetScript)
     acts = [f'ForceAIScript("{res}",{who},{SCR_DEFAULT})']

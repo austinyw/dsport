@@ -3849,6 +3849,21 @@ def walk_var(oid):
     return f'WK{oid}'
 
 
+# as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1
+FLEE_POINT, GO_POINT = (-1, -1), (-2, -2)
+SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
+
+
+def speaker_order(ins):
+    """FLEE(gname[n]) -> FLEE_POINT, GO(gname[5], gname[n]) -> GO_POINT, else None. gname[n] is one creature, which
+    may be one of several copies."""
+    if ins.name == 'FLEE' and unwrap(ins.args[0])[:2] == ('var', 'gname'):
+        return FLEE_POINT
+    if ins.name == 'GO' and unwrap(ins.args[0])[:3] == ('var', 'gname', 5) and unwrap(ins.args[1])[:2] == ('var', 'gname'):
+        return GO_POINT
+    return None
+
+
 def follow_var(oid):
     """Global holding which target object `oid` follows (index into Ctx.followers[oid]; 0 = Player1)."""
     return f'OF{oid}'
