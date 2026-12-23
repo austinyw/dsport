@@ -1712,6 +1712,47 @@ def in_boxes(obj, dnf, geom):
     return simplify(('or', lits)) if lits else ('const', False)
 
 
+class WalkBoxes:
+    """The boxes that run one region script (bafbuild.translate_inits), env['_walk_box'] of its walk: the walker's
+    cell is in the box that fired, so a cell test is decided at build time where every box answers the same. At run
+    time it comes too late: a region script runs every 16 ticks, and one who walks straight through a one-cell strip
+    is past it by then (move-box-cell-test-late). `boxes`: per ARE region a tuple of cell boxes [xmin, xmax, ymin,
+    ymax] (inclusive). `split`: the tests the boxes answer differently ({test: answer per box}); bafbuild then gives
+    each answer its own script. A box that a test cuts in two (answer None) keeps the run-time test, and so does an
+    `==` test that none of the handler's boxes (`every`) holds: DS1 GPL 205@0x000e asks for row 55 between its boxes
+    in rows 54 and 56, and the guard's attack behind it is reached only by a walker already past the box."""
+    WALKER = ('LastTrigger', 'Player1')              # the party moves as one figure
+
+    def __init__(self, boxes, every=None):
+        self.boxes, self.every, self.split = list(boxes), list(every or boxes), {}
+
+    @staticmethod
+    def answer(box, dnf):
+        """Is every cell of `box` (its parts) in one of the bounds `dnf`: True, False (no cell is) or None (some)."""
+        got = set()
+        for part in box:
+            m = [meet(part, bnd) for bnd in dnf]
+            got.add(True if part in m else None if any(x[0] <= x[1] and x[2] <= x[3] for x in m) else False)
+        return got.pop() if len(got) == 1 else None
+
+    def test(self, dnf, op):
+        """The answer all boxes share to `cell[axis] op c` (bounds `dnf`), or None (a run-time test)."""
+        if op in ('==', '!=') and len({self.answer(b, dnf) for b in self.every} - {op == '!='}) == 0:
+            return None
+        got = tuple(self.answer(b, dnf) for b in self.boxes)
+        if len(set(got)) == 1:
+            return got[0]
+        self.split[repr(dnf)] = got
+        return None
+
+    def groups(self):
+        """The boxes grouped by their answers to `split`, in box order."""
+        out = {}
+        for i, b in enumerate(self.boxes):
+            out.setdefault(tuple(got[i] for got in self.split.values()), []).append(b)
+        return list(out.values())
+
+
 # Dialogs (DIALOG_CELLS, set by DialogBuilder.build) take no object rectangle: a cell test of the party (the
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
@@ -1857,6 +1898,10 @@ def _pos_cmp(l, op, r, env, chunk):
                 f = scenery_cell_formula(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env)
                 if f is not None:
                     return f
+            if isinstance(c, int) and env.get('_walk_box') and env.get('getxy') in WalkBoxes.WALKER:
+                hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o)
+                if hit is not None:
+                    return ('const', hit)
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             if isinstance(c, int) and DIALOG_CELLS:

@@ -202,6 +202,20 @@ SENSOR_RANGE = 100
 CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))
 
 
+# actions that move the party out of the box its handler runs for (InitBuilder.cut)
+PARTY_MOVED = re.compile(r'(?:LeaveAreaLUA|JumpToPoint|JumpToObject|MoveToPoint|MoveToObject|MoveBetweenAreas)\w*\(')
+
+
+def cell_box(area, box):
+    """Tile box (x, y, w, h) -> its cells inside the area's crop [xmin, xmax, ymin, ymax] (inclusive; a box outside
+    the crop as it is: the region is a sliver at the edge, box_poly)."""
+    x0, y0, x1, y1 = area.crop
+    x, y, w, h = box
+    b = [max(x, x0 // 16), min(x + max(w, 1) - 1, (x1 - 1) // 16),
+         max(y, y0 // 16), min(y + max(h, 1) - 1, (y1 - 1) // 16)]
+    return b if b[0] <= b[1] and b[2] <= b[3] else [x, x + max(w, 1) - 1, y, y + max(h, 1) - 1]
+
+
 def gname_maps(host, owner):
     """Engine object registers for a handler hosted by `host` -> (in its script, in a dialog it starts).
     gname[5] = active party member, gname[6]/[7] = the object the trigger belongs to. A script-started
@@ -260,6 +274,7 @@ class InitBuilder:
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
+        self.walk_box = None     # region script: core.WalkBoxes, the boxes it runs for
         self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
@@ -736,6 +751,8 @@ class InitBuilder:
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
+        if self.walk_box is not None:
+            env0['_walk_box'] = self.walk_box
         env0.update(self.seed)
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
@@ -922,6 +939,8 @@ class InitBuilder:
             locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
+        if self.walk_box is not None and (env.get('_walk_box') is None or any(PARTY_MOVED.search(a) for a in actions)):
+            locs += (('_walk_box', None),)                 # the walker has left the box that fired
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -3489,6 +3508,7 @@ def translate_inits(ctx, regions, src_dir):
         a = ctx.areas[rid]
         placed = placed_in[rid] = {act['oid'] for act in a.actors if 'oid' in act}
         b = InitBuilder(ctx, rid, a.name, placed, pc=f'P{a.name}')
+        ctx_state = b                                     # any builder snapshots the ctx (ctx_snapshot)
         units = b.build(rid)
         v = area_value(rid)
         head = (f'{a.name}: area script, generated from MAS {rid} (region {rid:02X}) by '
@@ -3507,17 +3527,41 @@ def translate_inits(ctx, regions, src_dir):
             if 'handler' in r:
                 facing.setdefault(tuple(r['handler'][:2]), []).append(r['poly'])
 
-        def handler_script(ch, off, kind):
+        n_split = 0                                       # scripts of further box groups, named <AREA>FF down
+
+        def box_scripts(ch, off, kind, boxes, name, every):
+            """The handler's script for `boxes` -> [(boxes, name, InitBuilder, units)]: one, or one per group of boxes
+            that answer its cell tests alike (core.WalkBoxes). The first group keeps `name`."""
+            nonlocal n_split
+            snap = ctx_state.ctx_snapshot()
+            h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
+            h.side_ifs = kind == 'proximity region'    # EXIT_RELEASE (start_head) leads the tick's first block
+            h.walk_box = C.WalkBoxes(boxes, every)
+            C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
+            try:
+                hu = h.build_handler(ch, off)
+            finally:
+                C.WALKER_FACING = None
+            groups = h.walk_box.groups()
+            if len(groups) == 1:
+                return [(boxes, name, h, hu)]
+            ctx_state.ctx_restore(snap)
+            out = []
+            for i, grp in enumerate(groups):
+                if i:
+                    n_split += 1
+                    name = f'{a.name}{0x100 - n_split:02X}'
+                out += box_scripts(ch, off, kind, grp, name, every)
+            return out
+
+        def handler_script(ch, off, kind, box, boxes):
+            """The script of the ARE region `box` (a tuple of cell_box parts), one of the handler's `boxes`."""
             exit_head = kind != 'proximity region'     # travel and walk-in regions: EXIT_RELEASE first
-            if (ch, off, kind) not in scripts:
-                name = f'{a.name}{len(scripts):02X}'
-                h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
-                h.side_ifs = not exit_head             # EXIT_RELEASE (start_head) leads the tick's first block
-                C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
-                try:
-                    hu = h.build_handler(ch, off)
-                finally:
-                    C.WALKER_FACING = None
+            if (ch, off, kind) in scripts:
+                return next(n for grp, n in scripts[(ch, off, kind)] if box in grp)
+            made = box_scripts(ch, off, kind, boxes, f'{a.name}{len(scripts):02X}', boxes)
+            seen = set()
+            for grp, name, h, hu in made:
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
                          f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                 # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
@@ -3530,17 +3574,22 @@ def translate_inits(ctx, regions, src_dir):
                 if kind == 'walk-in region':
                     region_text[name] = walk_in_guard(a.name, rid) + region_text[name]
                 _write(bdir, name, region_text[name])
-                scripts[(ch, off, kind)] = name
                 if kind != 'walk-in region':           # same GPL as its travel region's script: same TODOs
-                    todo[rid] += [(f'{name}.baf', t) for t in h.todo]
-            return scripts[(ch, off, kind)]
+                    todo[rid] += [(f'{name}.baf', t) for t in h.todo if t not in seen]   # a site once per handler
+                    seen.update(h.todo)
+            scripts[(ch, off, kind)] = [(grp, name) for grp, name, _h, _u in made]
+            return handler_script(ch, off, kind, box, boxes)
+        move_boxes = {}                                   # (chunk, off) -> its move boxes as cells
+        for box, off, ch, gate in dict.fromkeys(b.moves):
+            move_boxes.setdefault((ch, off), []).append((cell_box(a, box),))
         for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
             t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
             if t and t[0] != rid:
                 continue                                  # a travel region (exits.py), scripted below
             a.regions.append({'name': f'Move{k}', 'type': 0, 'poly': box_poly(a, ctx.scale, box),
                               'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
-                              'script': handler_script(ch, off, 'proximity region')})
+                              'script': handler_script(ch, off, 'proximity region', (cell_box(a, box),),
+                                                       move_boxes[(ch, off)])})
         # Exit regions: GemRB runs a travel region's script instead of travelling when it has no destination
         # (Map::UseExit, once the party is gathered); the handler's party TELEPORT then moves the party
         # Walking into an exit: GemRB takes a travel region only for an actor ordered to use it (an exit click;
@@ -3551,24 +3600,34 @@ def translate_inits(ctx, regions, src_dir):
         # time (IF_INTRAP, cleared once it is outside that trap's outline), so stepping from one box into a
         # touching box is a new entry: the touching boxes of one exit become one polygon (merge_boxes; D1RG26's
         # hole is three boxes in a U). A party placed inside an exit box gets no prompt (walk_in_guard).
-        walk_ins = collections.defaultdict(list)
+        walk_ins = collections.defaultdict(list)          # (chunk, off) -> [(poly, its cells)]
+        for r in a.regions:
+            if 'handler' in r:
+                walk_ins[tuple(r['handler'][:2])].append((r['poly'], cell_box(a, r.pop('cells'))))
         for r in a.regions:
             if 'handler' in r:
                 ch, off = r.pop('handler')[:2]
-                r['script'] = handler_script(ch, off, 'travel region')
+                exits_of = walk_ins[(ch, off)]
+                r['script'] = handler_script(ch, off, 'travel region', next((c,) for p, c in exits_of if p is r['poly']),
+                                             [(c,) for _p, c in exits_of])
                 r['dest_area'] = r['dest_entrance'] = ''
-                walk_ins[(ch, off)].append(r['poly'])
         # named after every travel script, so those keep the names they had before walk-in regions
         # The new game's start (build_game/build_ds2 set a.arrivals) gets no walk-in region: GemRB raises
         # Entered(Player1) for a party placed inside the box, so DS1's start in D1RG2A's pen (inside the pen
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
         # For travel arrivals the script drops the initial Entered (walk_in_guard).
         arrivals = getattr(a, 'arrivals', ())
-        walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
+        def parts(poly, exits_of):
+            """The cells of the exit boxes that merge_boxes joined into `poly`."""
+            return tuple(c for p, c in exits_of
+                         if p is poly or in_poly(poly, sum(x for x, _ in p) / len(p), sum(y for _, y in p) / len(p)))
+        walk_polys = [(ch, off, poly, parts(poly, exits_of)) for (ch, off), exits_of in walk_ins.items()
+                      for poly in merge_boxes([p for p, _c in exits_of])
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
-                       'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
-                      for k, (ch, off, poly) in enumerate(walk_polys)]
+                       'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region', box,
+                                                                                    [w[3] for w in walk_polys if w[:2] == (ch, off)])}
+                      for k, (ch, off, poly, box) in enumerate(walk_polys)]
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
     # DS1 GPL 98 random encounters: the templates' sight handler, their AL<oid> hostility and the area blocks,

@@ -420,7 +420,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': areaproj.of(a).rect_to_poly(p0[0], p0[1], p1[0], p1[1]),
                               'dest_area': rgn2area.area_name(tag, dr), 'dest_entrance': ent,
-                              'handler': handler})   # bafbuild scripts it (and pops this key)
+                              'handler': handler, 'cells': (bx, by, bw, bh)})   # bafbuild scripts it (and pops both)
             n_exits += 1
     buildslots.phase('dialogs')
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
