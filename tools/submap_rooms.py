@@ -712,13 +712,15 @@ def load(src):
                            for f in glob.glob(os.path.join(src, d, '*' + ext))}
     areas = {int(os.path.basename(f)[4:6], 16): areasrc.parse(open(f, encoding='utf-8').read(), f)
              for f in glob.glob(os.path.join(src, 'areas', 'D2RG??.yaml'))}
-    for f in glob.glob(os.path.join(src, 'areas', 'D2[0-9A-F][0-9A-F][0-9][0-9].yaml')):    # the build moved the open rooms' doors there
+    for f in glob.glob(os.path.join(src, 'areas', 'D2[0-9A-F][0-9A-F][0-9][0-9].yaml')):    # the build moved the open rooms' objects there
         n = os.path.basename(f)
         r, s = int(n[2:4], 16), areasrc.parse(open(f, encoding='utf-8').read(), f)
         if r in areas:
-            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, vars(areas[r])['crop'])
-            for d in s.doors:
-                areas[r].doors.append(dict(d, **{k: [[x + at[0], y + at[1]] for x, y in d[k]] for k in ('closed', 'open')}))
+            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, areas[r]['crop'])
+            for k in ('doors', 'regions', 'actors', 'containers'):
+                for x in s[k]:
+                    x = dict(x, **{q: [[a + at[0], b + at[1]] for a, b in x[q]] for q in ('closed', 'open', 'poly') if x.get(q)})
+                    areas[r][k].append(dict(x, x=x['x'] + at[0], y=x['y'] + at[1]) if k in ('actors', 'containers') else x)
     bafs = {n: t for n, t in read('baf', '.baf').items() if not re.match(r'D2[0-9A-F]{4}', n)}
     return areas, bafs, read('dlg', '.d')
 
