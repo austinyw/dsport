@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -658,7 +658,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
-    nset = nfar = 0
+    nset = nfar = nround = 0
     for oid, sname in obj_scripts.items():
         if sname.upper() not in scripts:
             continue
@@ -667,11 +667,15 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             b = bytearray(open(p, 'rb').read())
             b[0x248:0x250] = sname.upper().encode('ascii').ljust(8, b'\0')
             with open(os.path.join(src, 'baf', sname + '.baf'), encoding='utf-8') as f:
-                far = sight.visual_range(f)
+                script = f.read().splitlines()
+            far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
+            if walkers.walks_round(script, oid):     # it walks a round: it may push past others
+                b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
-    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight; '
+    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight, '
+          f'{nround} walk a round and may push past others; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     if ctx.no_pics:
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
