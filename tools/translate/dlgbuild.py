@@ -240,7 +240,8 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
-        env = self.live_registers(chunk, addr, stack, env)
+        env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
+        env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
@@ -257,11 +258,14 @@ class DialogBuilder:
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
+            # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             # and the search a flag's global may stand for (core.search_flag_set)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
                                                                   '_owner', '_actor', '_srch'))) or
+                    (isinstance(k, str) and k in C._COUNT_KEYS and
+                     (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
@@ -1159,6 +1163,14 @@ class DialogBuilder:
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
             env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
+            try:
+                if name and C.count_var_set(tgt, val, env, chunk):
+                    if key in C.COUNT_VARS:
+                        actions.append(f'SetGlobal("{name}","GLOBAL",1)')     # its mark
+                    return                           # v = an item's total: tests of v test the total
+            except C.Untranslatable as e:
+                env[key] = C.OPAQUE
+                self.note(chunk, ins, str(e)); return
             acts = A.mask_step(ins, env, chunk)
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
@@ -1220,7 +1232,7 @@ class DialogBuilder:
             return
         if patrol.gone_set(tgt, chunk):               # read by the presence test alone (patrol.gone_formula)
             return
-        self.note(chunk, ins, 'assignment not expressible')
+        self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
@@ -1264,7 +1276,10 @@ class DialogBuilder:
 
     def number_of(self, ins, env, chunk):
         """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
-        return C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
+        e = C.unwrap(ins.args[1] if len(ins.args) > 1 else ins.args[0])
+        if e[0] == 'var' and e[1] != 'gname' and f'_count{C.var_key(e, chunk)}' in env:
+            self.note(chunk, ins, C.COUNT_AMOUNT)          # the token shows the unwritten global
+        return C.print_number(e, env, chunk)
 
     # ---------------------------------------------------------------- a sentence cut by a switch
     # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the

@@ -1747,6 +1747,8 @@ class InitBuilder:
             return None
         fork = C.RAND_SWITCH_FORK if key is not None and self.switch_follows(key, nxt, tgt) else C.RAND_FORK
         try:
+            if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
+                return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
             return C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
@@ -1882,7 +1884,7 @@ class InitBuilder:
             return
         if patrol.gone_set(tgt, cid):             # read by the presence test alone (patrol.gone_formula)
             return
-        self.note(key, ins, 'assignment not expressible', actions)
+        self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
 
 
 def bcs_estimate(paths):
