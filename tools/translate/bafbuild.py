@@ -2570,7 +2570,7 @@ def _write(bdir, name, text):
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
-def dispatch_guard(letter, kind, rng, host):
+def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
     if host not in ('actor', 'sensor'):
@@ -2581,6 +2581,11 @@ def dispatch_guard(letter, kind, rng, host):
         # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
+            if armed_hostile:
+                # registered on a creature its script had already made hostile (hostilesight.armed_hostile): the
+                # scene before the fight. Its foes attack as soon as they see the party, so no calm to wait for;
+                # it runs once, so it cannot restart in the fight (Wyrmias, task teaquetzl-wyrmias-scene)
+                calm = []
             return calm + ['See(Player1)', f'Range(Player1,{r})']
         # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
         # running the old area while a party member is still in it, so a PC that just travelled away "left
@@ -2590,6 +2595,16 @@ def dispatch_guard(letter, kind, rng, host):
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
+
+
+def own_hunt_block(oid):
+    """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
+    script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
+    not be tested until the party lay dead. The HUNT may come in the same response as the registration, in an earlier
+    one or in an earlier dialog answer: actions.map_action leaves those in ctx.own_hunts to this block."""
+    return (f'// HUNT of object {oid}\n'
+            f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n  Allegiance(Myself,ENEMY)\n'
+            f'  ActionListEmpty()\n  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
 
 
 DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
@@ -3837,6 +3852,7 @@ def translate_inits(ctx, regions, src_dir):
             made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
+            before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
             talker_click = host == 'actor' and letter in CLICK_ORDER and oid in ctx.talkers
             if host == 'actor' and letter in CLICK_ORDER and not talker_click:
@@ -3957,7 +3973,7 @@ def translate_inits(ctx, regions, src_dir):
                              [A.trig_check(letter, oid, i + 1)])
                 continue
             else:
-                guard = dispatch_guard(letter, kind, rng, eff_host)
+                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
             if click:
@@ -4028,9 +4044,13 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard='attack' if letter == 'A' else letter in 'NLW' or talker_click,
+                             dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
+            if before_fight:
+                if host != 'actor':                       # actions.map_action left its HUNT to its script
+                    raise SystemExit(f'object {oid}: a scene before the fight, but no script of its own to HUNT from')
+                add(blocks, hkey, (order + 0.5, own_hunt_block(oid)))
             for t in h.todo:
                 add(todo, rid, (where, t))
     made = None
