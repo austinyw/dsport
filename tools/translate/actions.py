@@ -707,17 +707,46 @@ def mask_step(ins, env, chunk):
 # GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
 # just before (0x0642) and tested for 0 at 0x05cc. One alternative per value keeps the award and the text that names
 # it exact: (chunk, address) -> (the variable, its values).
+# GPL 159, Notaku's price for a component after haggling: `lbignum[0] = (lbignum[0] / gnum[101]) + lbignum[0]`,
+# gnum[101] = 2 where he agreed to half as much again, 1 where he did not (0x029a runs only above 1).
 VALUE_FORKS = {(98, 0x0648): (('var', 'gnum', 25), (1, 2, 3, 4, 5))}
+VALUE_FORKS_DS1 = {(159, 0x029a): (('var', 'gnum', 101), (2,)), (159, 0x056d): (('var', 'gnum', 101), (1, 2))}
 
 
 def value_forks(ins, env, chunk):
     """`SET(v, expr(u))` of VALUE_FORKS, u not known here -> [(formula u == x, expr(x))], the last one for
     any value not among the others; else None. Every case has its condition: GemRB takes a page's last true exit."""
-    u, vals = VALUE_FORKS.get((chunk, ins.addr), (None, ()))
+    u, vals = (C.GAME == 'ds1' and VALUE_FORKS_DS1.get((chunk, ins.addr))
+               or VALUE_FORKS.get((chunk, ins.addr), (None, ())))
     if u is None or C.var_key(u, chunk) in env:
         return None
-    return [(f, C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk))
-            for f, x in _value_cases(u, vals, env, chunk)]
+    out = [(f, C.static(ins.args[1], {**env, C.var_key(u, chunk): x}, chunk))
+           for f, x in _value_cases(u, vals, env, chunk)]
+    return out if all(type(x) is int for _, x in out) else None
+
+
+# GPL 159@0x0655, what Notaku pays: `lbignum[0] *= lnum[0]`, the price known on the path, the count stored in its global
+# (core.count_copy_cases).
+RUNTIME_PRODUCTS = {(159, 0x0655)}
+
+
+def runtime_product(ins, env, chunk):
+    """Actions for `v *= u` of RUNTIME_PRODUCTS (v a known number, u's global holding its value): v = 0, then per
+    bit of the number, highest first, v += v and v += u; None: not such a step."""
+    if C.GAME != 'ds1' or (chunk, ins.addr) not in RUNTIME_PRODUCTS:
+        return None
+    v, u = ins.args[0], C.unwrap(ins.args[1])
+    k = env.get(C.var_key(v, chunk))
+    if type(k) is not int or k <= 0 or C.var_key(u, chunk) in env:
+        return None
+    name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
+    acts = [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+    for bit in bin(k)[3:]:
+        acts.append(f'AddGlobals("{name}","{name}")')
+        if bit == '1':
+            acts.append(f'AddGlobals("{name}","{src}")')
+    env.pop(C.var_key(v, chunk))                     # later uses read the global
+    return acts
 
 
 def _value_cases(u, vals, env, chunk):
@@ -740,6 +769,11 @@ PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
               (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
+# GPL 159, Notaku buys components: the price per piece, 50, 100 or 300 (0x0119, 0x016a, 0x01c1, 0x020f), before he
+# raises it (0x056d) and as he pays (0x0655, half as much again after a haggled deal); 0x06b5 which item he takes.
+PATH_FORKS_DS1 = {(159, 0x056d): (('var', 'lbignum', 0), (50, 100, 300)),
+                  (159, 0x0655): (('var', 'lbignum', 0), (50, 75, 100, 150, 300, 450)),
+                  (159, 0x06b5): (('var', 'lnum', 1), (1556, 1557, 1558, 1559))}
 # Of these, the start of a text-only loop, all of whose tests the value decides: (chunk, address) -> the address after
 # it. Its whole text goes on one page (DialogBuilder.loop_text). Its counter is read by nothing after it.
 TEXT_LOOPS = {(98, 0x165f): 0x175f, (98, 0x132e): 0x148f}
@@ -747,7 +781,7 @@ TEXT_LOOPS = {(98, 0x165f): 0x175f, (98, 0x132e): 0x148f}
 
 def path_forks(chunk, addr, env):
     """At an address of PATH_FORKS, its variable not known here -> [(condition, the env with the value)], else None."""
-    u, vals = PATH_FORKS.get((chunk, addr), (None, ())) if C.GAME == 'ds2' else (None, ())
+    u, vals = (PATH_FORKS if C.GAME == 'ds2' else PATH_FORKS_DS1).get((chunk, addr), (None, ()))
     if u is None or C.var_key(u, chunk) in env:
         return None
     return [(f, {**env, C.var_key(u, chunk): x}) for f, x in _value_cases(u, vals, env, chunk)]
@@ -1280,7 +1314,14 @@ def _installed_flis():
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
-    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+    if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
+        k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        env.pop(f'_counted{k}', None)
+        first = env.get(k) == 0 or C.GAME == 'ds1' and (chunk, ins.addr) == (157, 0x0c05)   # lnum[0]'s only sum
+        held = env.pop(f'_count{k}', () if first else None)     # (): 0 so far
+        if held is not None and n.endswith('+=') and C.count_var_add(*ins.args, held, env, chunk):
+            return [], None
+    if n == 'SEARCH':                      # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
         for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
             C.set_register(env, k, None)
         return [], None
@@ -1311,7 +1352,9 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk, ctx)
+        acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        C.count_moved(env, acts)
+        return acts, why
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
@@ -1344,6 +1387,8 @@ def map_action(ins, env, chunk, ctx):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
         return _addsub(ins, env, chunk, -1, ctx)
+    if (acts := runtime_product(ins, env, chunk)) is not None:
+        return acts, None
     if factor := C.batch_factor(ins, chunk):
         v = ins.args[0]
         key = C.var_key(v, chunk)
@@ -1360,7 +1405,11 @@ def map_action(ins, env, chunk, ctx):
         if dst[0] == 'var' and dst[1] in ('gstr', 'lstr'):
             env[C.var_key(dst, chunk)] = v if isinstance(v, str) else None
             if isinstance(v, str):
-                return [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})'], None
+                acts = [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})']
+                if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
+                    env.pop(f'_strt{chunk}_{dst[2]}', None)
+                    acts.append(f'SetGlobal("{var}","GLOBAL",{C.string_test_value(dst[2], chunk, v)})')
+                return acts, None
             return [], 'string copy from a computed source'
         return [], 'string copy into a non-string target'
     if n == 'CHANGE_MONEY':
