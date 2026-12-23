@@ -4426,7 +4426,8 @@ PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / t
 
 def search_formula(ins, env, chunk):
     """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
-    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
+    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself and everything
+    linked to it (0826:040B): has the item, or for an id that is no item, is in the party;
     DS2's range 16-17 = the ready list: has it equipped."""
     who, lo_hi, crit = _search_parts(ins)
     if crit == [(72, 3, None)]:                    # GPL 153@0x03d8: does the merchant need restocking?
@@ -4445,6 +4446,8 @@ def search_formula(ins, env, chunk):
         return ('const', False)
     if lo_hi == (0, 0):
         if who == ('num', 32766):
+            if item_res(oid):      # GPL 156@0x01ee: does the party bring Notaku the terror bloom (1553)?
+                return ('lit', f'PartyHasItem("{item_res(oid)}")')
             return ('lit', f'InParty("{obj_script_name(oid)}")')
         raise Untranslatable('SEARCH of one object for itself')
     if lo_hi not in ((77, 80), 'ready'):
