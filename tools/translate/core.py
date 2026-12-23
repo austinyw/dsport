@@ -4345,6 +4345,7 @@ def walk_var(oid):
 # as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
 # (TRANSFORM_X, oid) becomes object `oid`
 FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+USED = 'DSUSED'                # LOCALS: 1 on the placed copy an item was used on (bafbuild._use_replies)
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
 

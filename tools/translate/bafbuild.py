@@ -2930,12 +2930,15 @@ def usewith_entry(oid, k, item):
     return '\n'.join(lines)
 
 
-def _use_replies(oid, hs):
+def _use_replies(oid, hs, copies=False):
+    """The [Use <item>] replies of handlers `hs`. `copies`: the speaker is one of several placed copies that share the
+    script; the reply marks it, so that it runs the handler and not whichever copy comes first."""
+    mark = f'SetGlobal("{C.USED}","LOCALS",1) ' if copies else ''
     out = []
     for k, item, *_ in hs:
         name = C.ITEM_NAMES.get(item) or f'item {item}'
         out += [f'  IF ~{A.trig_check("W", oid, k)} PartyHasItem("{C.item_res(item)}")~ THEN',
-                f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",{k})~ EXIT']
+                f'    REPLY ~[Use {name}]~ DO ~{mark}SetGlobal("{uw_var(oid)}","GLOBAL",{k})~ EXIT']
     return out
 
 
@@ -2954,7 +2957,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
         hs = ctx.usewith_handlers.get(oid, [])
         clicks = clicks_of.get(oid, [])
-        uses = _use_replies(oid, hs)
+        uses = _use_replies(oid, hs, oid in getattr(ctx, 'usewith_copies', ()))
         if any(h[2] == 'actor' for h in hs) or clicks:
             conds = [('and', [('lit', A.trig_check("W", oid, k)),
                               ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]
@@ -4014,6 +4017,11 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 guard = [f'Global("{uw_var(oid)}","GLOBAL",{i + 1})']
                 tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+                if host == 'actor' and a is not None and sum(x.get('oid') == oid for x in a.actors) > 1:
+                    # placed copies share the script (DS1's lava domes 2006): the one the item was used on runs it
+                    ctx.usewith_copies = getattr(ctx, 'usewith_copies', frozenset()) | {oid}
+                    guard.append(f'Global("{C.USED}","LOCALS",1)')
+                    tail.append(f'SetGlobal("{C.USED}","LOCALS",0)')
                 ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng)))
