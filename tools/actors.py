@@ -31,6 +31,22 @@ def trigger_ids(gpldata, rid):
     return ids
 
 
+def called_talk_ids(gpldata, rid, etab):
+    """Ids placed in a region (its ETAB) whose talk handler a GPL that the region's MAS calls registers, not the MAS
+    itself (DS2's D2RG3C: Asquire 225, Ludwig 226, 279, 280, GPL 100). Without it a static one is baked into the
+    background as scenery, where nobody can talk to it."""
+    import gplir
+    if rid not in gpldata.types.get('MAS ', {}):
+        return set()
+    ft = gpl.field_types(gpldata)
+    calls = {i.args[1][1] for i in gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), ft)
+             if i.name == 'CALL_GLOBAL' and i.args[1][0] == 'num'}
+    placed = {abs(e[4]) for e in etab}
+    return {i.args[2][1] for ch in sorted(calls) if ch in gpldata.types['GPL ']
+            for i in gplir.decode(gpl.chunk(gpldata, 'GPL ', ch), ft)
+            if i.name == 'CREATE_TALKTO_TRIGGER' and i.args[2][0] == 'name' and i.args[2][1] in placed}
+
+
 def instance_name(oid, k):
     """Script name of the k-th placement (1-based) of object `oid` in an area: DS<oid>, DS<oid>_2, ..."""
     return f'DS{oid}' if k == 1 else f'DS{oid}_{k}'
@@ -510,6 +526,8 @@ class ActorBuilder:
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
+        if self.g.ds2:                        # DS1's only such creatures (0B's 110, 113, 220) are actors already
+            ids |= called_talk_ids(self.g.gpldata, region.id, region.etab)
         o = self.g.objex
         for x, y, z, fl, oid in region.etab:
             i = abs(oid)
