@@ -1737,10 +1737,10 @@ OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its crea
 
 def _handler_owner(obj, chunk):
     """Is `obj` the creature whose handler started the dialog being built (gname[7], '"DS60"'), and does the party
-    stand beside it (OWNER_BESIDE)? Then Player1's cell stands in for its cell in a half-plane test when the builder
-    fell back to the party's cells only (cell_owner gives none for another creature): GPL 118@0x0d23
-    `gname[1] > 65` tells the Tari's east gate (DS243) from the west one (DS60). Not for any chunk: the guard of
-    GPL 14@0x0270 speaks from 42 cells away. Task gap-cond-pc-fields."""
+    stand beside it (OWNER_BESIDE)? Then Player1's cell stands in for its cell in a half-plane test, not the
+    creature's own (cell_owner): both guards start the same dialog, which names only the one it was built for. GPL
+    118@0x0d23 `gname[1] > 65` tells the Tari's east gate (DS243) from the west one (DS60). Not for any chunk: the
+    guard of GPL 14@0x0270 speaks from 42 cells away. Task gap-cond-pc-fields."""
     return GAME == 'ds1' and chunk in OWNER_BESIDE and bool(obj) and obj[0] == '"' and obj == GNAME_OBJECT.get(7)
 
 
@@ -1757,9 +1757,7 @@ def _pos_cmp(l, op, r, env, chunk):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             if isinstance(c, int) and DIALOG_CELLS:
                 ref = env.get('getxy') or env.get('_reg_getxy')
-                who = cell_owner(ref)
-                if who is None and _handler_owner(ref, chunk):
-                    who = ''
+                who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
                 if who is not None:
                     return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
     return None
