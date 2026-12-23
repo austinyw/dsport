@@ -2444,7 +2444,7 @@ def _write(bdir, name, text):
 
 
 # object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
-def dispatch_guard(letter, kind, rng, host):
+def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
     if host not in ('actor', 'sensor'):
@@ -2455,7 +2455,12 @@ def dispatch_guard(letter, kind, rng, host):
         # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
         calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
-            return calm + ['See(Player1)', f'Range(Player1,{r})']
+            if armed_hostile:
+                # registered on a creature its script had already made hostile (hostilesight.armed_hostile): the
+                # scene before the fight. Its foes attack as soon as they see the party, so no calm to wait for;
+                # it runs once, so it cannot restart in the fight (Wyrmias, task teaquetzl-wyrmias-scene)
+                calm = []
+            return calm +['See(Player1)', f'Range(Player1,{r})']
         # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
         # running the old area while a party member is still in it, so a PC that just travelled away "left
         # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
@@ -2466,7 +2471,15 @@ def dispatch_guard(letter, kind, rng, host):
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
 
 
-DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
+def scene_hunt_block(oid, var):
+    """Object `oid` goes after the party while its scene before the fight is armed (`var`) and it was told to HUNT.
+    As an action of its own script, so that the script keeps testing the sight (core.hold_hunts)."""
+    return (f'// HUNT of object {oid} until its scene has opened\n'
+            f'IF\n  {var}\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n  ActionListEmpty()\n'
+            f'  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
+
+
+DISPATCH_ORDER = 'APLN'                       # first true block wins: events, then sight, then idle
 
 # DS2 event pseudo-objects: OBJEX records placed in no region but the test region 0xFF, whose USE handlers DS2
 # runs on a game event (ds2-unplaced-use-triggers). 2975 "Olive Branch": the fight is over (registered just
@@ -3697,6 +3710,7 @@ def translate_inits(ctx, regions, src_dir):
             made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
+            before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
             talker_click = host == 'actor' and letter in CLICK_ORDER and oid in ctx.talkers
             if host == 'actor' and letter in CLICK_ORDER and not talker_click:
@@ -3817,7 +3831,7 @@ def translate_inits(ctx, regions, src_dir):
                              [A.trig_check(letter, oid, i + 1)])
                 continue
             else:
-                guard = dispatch_guard(letter, kind, rng, eff_host)
+                guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
             if click:
@@ -3888,9 +3902,11 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard='attack' if letter == 'A' else letter in 'NLW' or talker_click,
+                             dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
+            if before_fight and host == 'actor':
+                add(blocks, hkey, (order + 0.5, scene_hunt_block(oid, var)))
             for t in h.todo:
                 add(todo, rid, (where, t))
     made = None

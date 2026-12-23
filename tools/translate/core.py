@@ -108,6 +108,18 @@ def renamed_guard(oid):
     return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
 
 
+OWN_HUNT = '// OWN_HUNT'   # `// OWN_HUNT "DS<N>"`: N hunts from its own script until its scene (actions._register)
+
+
+def hold_hunts(acts):
+    """With an OWN_HUNT marker, the HUNT given to that creature in the same list goes, as do the markers: GemRB runs
+    no script of an actor whose current action came by ActionOverride, so its sight block, the scene before the
+    fight, was not tested until the party lay dead. OR<oid> = 18 stays, and bafbuild.scene_hunt_block hunts by it."""
+    own = {a[len(OWN_HUNT):].strip() for a in acts if a.startswith(OWN_HUNT)}
+    gone = {f'ActionOverride({who},Attack(Player1))' for who in own}
+    return [a for a in acts if a not in gone and not a.startswith(OWN_HUNT)] if own else acts
+
+
 def resolve_aliases(acts):
     """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""
     out, alias = [], {}
@@ -184,7 +196,7 @@ def order_actions(acts):
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
     114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
-    acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
+    acts = spread_attackers(_clone_before_transform(resolve_aliases(hold_hunts(acts))))
     first, last = [], []
     for i, a in enumerate(acts):
         m = _CULL_OF.match(a)

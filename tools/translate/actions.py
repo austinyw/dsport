@@ -426,7 +426,9 @@ def _register(ins, env, chunk, ctx):
         if k > USEWITH_BITS:
             return [], f'{ins.name}: object {oid} has more than {USEWITH_BITS} USEWITH handlers'
         return [f'BitGlobal("{trig_var(letter, oid)}","GLOBAL",{usewith_bit(k)},{C.BIT_MODES["|"]})'], None
-    return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
+    own = [f'{C.OWN_HUNT} "{C.obj_script_name(oid)}"'] \
+        if ins.name == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight else []
+    return own + [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
 
 def _cell_offset(e, var):
