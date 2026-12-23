@@ -17,9 +17,11 @@ import os
 import re
 
 DELIMS = ('~', '"', '%')
+# instant in dialogs: gemrb/override/dlginst.ids (scripts have their own list, scrinst.ids, without AddGlobals: their
+# translation counts on it being queued, translate/bafbuild.instant_hits)
 _INSTANT = re.compile(
     r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
-    r'SetTokenObject\("[^"]+",Player\d\)|'
+    r'SetTokenObject\("[^"]+",Player\d\)|AddGlobals\("[^"]+","[^"]+"\)|'
     r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\))'
 )
 _PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
@@ -42,7 +44,7 @@ def portrait_of(action):
 def name_actions(ref):
     """The dialog's owner is called string @ref from the next page on (both names: GemRB prints the short one
     while TalkCount is 0, the long one after, Actor::GetDefaultName; an empty string prints no "Name - "). 288
-    SetName and 415 SetRegularNameStrRef are in instant.ids (gen_ids.py), like portrait_action."""
+    SetName and 415 SetRegularNameStrRef are in dlginst.ids (gen_ids.py), like portrait_action."""
     return [f'SetName(@{ref})', f'SetRegularNameStrRef(Myself,@{ref})']
 
 
@@ -52,11 +54,11 @@ def is_name_action(action):
 
 
 def immediate(actions):
-    """True for a transition whose actions are all SetGlobal / SetToken / SetTokenGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
-    then skips the BreakInstants() it queues in front of transition actions, so they run at once, before
-    the next state's triggers are evaluated and text tokens are expanded (DialogHandler::DialogChooseTransition,
-    Scriptable::AddAction). The dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions
-    keep the delayed default."""
+    """True for a transition whose actions are all SetGlobal / AddGlobals / SetToken / SetTokenGlobal
+    (dlginst.ids). Compiled with IE_DLG_IMMEDIATE: GemRB then skips the BreakInstants() it queues in front of
+    transition actions, so they run at once, before the next state's triggers are evaluated and text tokens are
+    expanded (DialogHandler::DialogChooseTransition, Scriptable::AddAction). The dialog translator relies on it
+    (translate/dlgbuild.stale_writes). Other actions keep the delayed default."""
     return bool(actions) and all(_INSTANT.fullmatch(a.strip()) for a in actions)
 
 

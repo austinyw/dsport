@@ -368,9 +368,38 @@ def _transform_clicked(src, oid, ctx):
     return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
 
 
+SELF_STOP = {'CLEAR_LOS', 'FIGHT', 'WAIT'}          # what an in-sight handler does that only starts the fight
+
+
+def _party_register(ins, env, chunk, ctx, off, ch):
+    """Is this a registration on the party member who set the handler off (gname[6]/[7] of a move box or an item
+    USE) that never does anything? DSUN.EXE skips objects 0-3, the party, in creature_noorders (1A0A:18AF `cmp
+    cx, 4; jl`), and a not-in-sight handler (1A0A:1914) needs the active member to lose sight of himself. An
+    in-sight one does run for him, at once: nothing only if all it does is CLEAR_LOS, FIGHT and WAIT (GPL
+    74@0x0059), as FIGHT is no action here."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if who[:2] != ('var', 'gname') or who[2] not in (6, 7) or C.obj_ref(who, env, chunk) != 'Player1':
+        return False
+    if ins.name in ('CREATE_NOORDERS_TRIGGER', 'CREATE_NOTINLOS_TRIGGER') or ch == 0:
+        return True
+    if ins.name != 'CREATE_INLOS_TRIGGER' or not isinstance(off, int) or ch not in ctx.g.types.get('GPL ', {}):
+        return False
+    code = ctx.chunk(ch)
+    for i in code.ins[code.index(off):] if code.index(off) is not None else ():
+        if i.name in ('END_FUNCTION', 'EXIT_GPL'):
+            return True
+        if i.name not in SELF_STOP:
+            break
+    return False
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
+    if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
+        return [], None
     oid = owner_id(ins.args[io], ctx, env)
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+        oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
@@ -476,10 +505,22 @@ def _create_at(cre, x, y, env, chunk, ctx):
     return [], 'creature placed at a computed cell'
 
 
+def changed_in_place(env, key):
+    """`v += n`: v is no longer the result of a call or a copy (core.call_var_set, copy_set), and its copies keep
+    the old value."""
+    C.forget_copies(env, key)
+    env.pop(f'_callv{key}', None)
+    if f'_copyu{key}' in env and env.get(key) is C.OPAQUE:
+        env[key] = env[f'_copyu{key}']
+    if env.pop(f'_srch{key}', None) is not None:
+        env[key] = C.OPAQUE
+
+
 def _inc(ins, env, chunk, delta):
     v = ins.args[0]
     _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
+        changed_in_place(env, C.var_key(v, chunk))
         name = C.var_name(v[1], v[2], chunk)
         if name:
             key = C.var_key(v, chunk)
@@ -517,8 +558,10 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
-        env.pop(f'_callv{vk}', None)   # no longer the call's result (core.call_var_set)
+        changed_in_place(env, vk)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
+            env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
     a = C.static(amt, env, chunk)
     _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
@@ -571,7 +614,7 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 
 # GPL 229's order: gnum[113] = lnum[1] * 24 (hours) and gnum[112] = lnum[0] (which potion). After the batch
 # question both locals are runtime values; without the copies the player pays and gets no potions. Only these
-# audited sites: copies in general are task gap-assign-search-and-copies.
+# audited sites (copies in general: core.copy_set, tried after these).
 # GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
 # price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
 RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
@@ -603,7 +646,7 @@ def runtime_copy(ins, env, chunk):
         if bit == '1':
             acts.append(f'AddGlobals("{name}","{src}")')
     key = C.var_key(v, chunk)
-    for x in (key, f'_cases{key}', f'_callv{key}', f'_randx{key}'):
+    for x in (key, f'_cases{key}', f'_callv{key}', f'_copyu{key}', f'_randx{key}'):
         env.pop(x, None)                             # later tests read the global
     if (chunk, ins.addr) in RUNTIME_ALIASES:
         env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
@@ -1027,7 +1070,7 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
 # `ActionOverride("DS<n>",<act>)` queued just before that copy's `ActionOverride("DS<n>",DestroySelf())`.
 # GemRB marks override actions so a later ActionOverride does not clear them (HandleActionOverride, ACF_OVERRIDE),
 # the copy runs its queue in order, an absent copy (another area, already removed) is not found, and a dead copy is
-# looked up again among the living for a non-instant action (CheckDeadException; the port's instant.ids makes
+# looked up again among the living for a non-instant action (CheckDeadException; the port's dlginst.ids makes
 # SetGlobal instant, so a corpse would run that one, but not IncrementGlobal): so `if (count != 0) gflag[n] = 1`
 # becomes the copies' IncrementGlobal(1) (dlgbuild.cull_gate), and `gnum[95] -= count` (GPL 193/195) one
 # IncrementGlobal(-1) per copy. instances.py repeats both on every placed copy.
@@ -1591,6 +1634,11 @@ def map_action(ins, env, chunk, ctx):
         if not who:
             return [], 'FLEE by a computed object'
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
+        key = C.var_key(ins.args[0], chunk)
+        if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:
+            changed_in_place(env, key)
+            env[key] = C.OPAQUE
     return [], f'no mapping for {n}'
 
 
