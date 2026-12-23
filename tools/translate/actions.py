@@ -1492,6 +1492,12 @@ def map_action(ins, env, chunk, ctx):
             return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
                            if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
+        # the party goes to the cell (or one up to 2 away) that GETXY just read from an object of this region:
+        # beside it (GPL 73@0x06cc, @0x0860)
+        off = [_cell_offset(e, v) for e, v in zip((x, y), CELL)]
+        if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
+                and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
+            return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
