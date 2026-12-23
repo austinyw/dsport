@@ -3821,6 +3821,56 @@ COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a 
 _COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
 
 
+ID_LOCALS = set()    # (chunk, key) of every local scan_sum_guards finds; the driver fills it
+CLAMPS = set()       # (chunk, {key, key}): variables one test compares with each other
+
+
+def scan_sum_guards(gpldata, field_types):
+    """Sums copy_set must leave alone.
+    CLAMPS: `IF v > u: v = u - 1` (DS2 GPL 127@0x25c7). Two variables cannot be compared, so the test is assumed true
+    and the clamp would run every time: the ranger's question count jumped to its limit.
+    ID_LOCALS: locals set from the id of an object only the engine knows (NAMETONUM of anything but a name),
+    and those computed from them. That SET stays a TODO, so a sum of such a local would be a confident wrong number:
+    DS2 GPL 79 `lnum[0] = NAMETONUM(obj_special(0x27).0)`, the fan used, would be 0 for every fan."""
+    import gplir
+
+    def compared(x, cid):
+        if isinstance(x, (list, tuple)):
+            if len(x) == 2 and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+                a, b = unwrap(x[1][0]), unwrap(x[1][2])
+                if a[0] == b[0] == 'var':
+                    CLAMPS.add((cid, frozenset((tuple(a[1:]), tuple(b[1:])))))
+            for y in x:
+                compared(y, cid)
+
+    def mentions(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return False
+        if len(x) == 2 and x[0] == 'call':
+            args = x[1].args
+            return x[1].name == 'NAMETONUM' and bool(args) and unwrap(args[0])[0] != 'name' or mentions(args, cid)
+        if len(x) == 3 and x[0] == 'var':
+            return (cid, tuple(x[1:])) in ID_LOCALS
+        return any(mentions(y, cid) for y in x)
+    ID_LOCALS.clear()
+    CLAMPS.clear()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for i in ins_list:
+                compared(i.args, cid)
+            sets = [(unwrap(i.args[0]), unwrap(i.args[1])) for i in ins_list if i.name == 'SET']
+            sets = [(t, v) for t, v in sets if t[0] == 'var' and t[1] in ('lnum', 'lbignum')]
+            size = -1
+            while size != len(ID_LOCALS):
+                size = len(ID_LOCALS)
+                ID_LOCALS.update((cid, tuple(t[1:])) for t, v in sets if mentions(v, cid))
+
+
 def offset_sum(val, env, chunk):
     """`u`, `u + k`, `u - k`, `RAND(m) + k + u`, ...: one variable, constants known here and at most one RAND
     -> (u, k, n), the value being u + k + 0..n-1 (n = 1 without a RAND), else None."""
@@ -3874,7 +3924,9 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
     if s is None or s[0][1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS):
         return None
     u, k, n = s
-    if (k or n > 1) and tgt[1] in COPY_KINDS:     # a sum cut to a bit
+    if (k or n > 1) and (tgt[1] in COPY_KINDS                       # a sum cut to a bit
+                         or (chunk, tuple(u[1:])) in ID_LOCALS
+                         or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
     if not name or not src or name == src or name in (clocks or ()) \

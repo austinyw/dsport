@@ -57,6 +57,7 @@ class Ctx:
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
+        C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
         self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
