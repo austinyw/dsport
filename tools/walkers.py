@@ -6,8 +6,13 @@ GemRB lets an actor nudge a standing one aside only if the party controls it or 
 other for ever: DS1 palace guards 120 and 250 start in one group and stood at their post like that. So a creature whose
 no-orders handler has two points or more gets the stat by a permanent effect in its CRE, when its script goes in. GemRB
 bumps nobody during a fight, and a bumped creature steps back when its place is free again.
+
+DS2's scheduled NPCs (translate/schedule.py) get it too: they come in and leave by the same gate, so one on its way out
+met those on their way in and stood there until the next hour's order (task ds2-schedule-clock-rate).
 """
 import re
+
+from translate import schedule
 
 IE_NPCBUMP = 190
 MOD_ABSOLUTE = 1
@@ -34,6 +39,11 @@ def round_points(lines, oid):
 
 def walks_round(lines, oid):
     return len(round_points(lines, oid)) > 1
+
+
+def walks_schedule(lines, oid):
+    """Is this the script of an NPC with a day schedule (schedule.leave_blocks)?"""
+    return any(f'"{schedule.leave_var(oid)}"' in line for line in lines)
 
 
 def let_bump(cre):

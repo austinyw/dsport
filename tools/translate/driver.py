@@ -989,7 +989,8 @@ def _worker_job(args, base=None):
         regions = C.REGION_AREAS
         C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-        C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
+        C.DIALOG_SPEAKERS = (tuple(sorted(rctx.speakers.get(name, ()))) or C.renamed_speakers(rctx.talkers, ch, off)) \
+            if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = rctx.dialog_hosts.get(name)
@@ -1250,7 +1251,8 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         return
     seed, facing = _seed_facing(seed)
     saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-    C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+    C.DIALOG_SPEAKERS = (tuple(sorted(ctx.speakers.get(name, ()))) or C.renamed_speakers(ctx.talkers, ch, off)) \
+        if len(item) == 2 else ()
     if gname is not None:
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
     hosts = ctx.dialog_hosts.get(name)

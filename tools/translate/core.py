@@ -730,9 +730,10 @@ def scan_constants(gpldata, field_types):
 
 
 def scan_talkers(gpldata, field_types):
-    """Object ids that get a talk handler somewhere (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
+    """{object id: {(chunk, handler address)}} of the talk handlers objects get somewhere
+    (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
     import gplir
-    out = set()
+    out = {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -741,8 +742,58 @@ def scan_talkers(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name == 'CREATE_TALKTO_TRIGGER' and ins.args[2][0] == 'name':
-                    out.add(abs(ins.args[2][1]))
+                    out.setdefault(abs(ins.args[2][1]), set()).add((ins.args[1][1], ins.args[0][1]))
     return out
+
+
+def renamed_speakers(talkers, chunk, off):
+    """The speaker of a talk handler no placed actor has, when its one object is an id only renames make
+    (RENAMED_IDS): one creature carries that name at a time (GPL 197@0x01c0, 144: the First who leads the party)."""
+    who = [o for o, hs in talkers.items() if (chunk, off) in hs]
+    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else ()
+
+
+def speakers_at(code, entry, addr, speakers):
+    """Which of a talk handler's `speakers` can run its instruction at `addr`: the handler at `entry` picks a case by
+    the speaker's id (COMPARE gname[6]/[7].72; GPL 216@0x0094) and `addr` lies in what those cases reach, else all
+    of them. Follows every jump and local call, whatever its condition."""
+    import gplir
+    ins = code.ins
+    cases, inside = {}, False          # index of an IFCOMPARE on the speaker's id -> (that id, where the case ends)
+    for i, x in enumerate(ins):
+        if x.name == 'COMPARE':
+            e = unwrap(x.args[0])
+            inside = e[0] == 'field' and e[1] in (('special', 0x26), ('special', 0x27)) and fpath(e) == F_ID
+        elif x.name == 'CMPEND':
+            inside = False
+        elif x.name == 'IFCOMPARE' and inside and unwrap(x.args[0])[0] == 'name':
+            cases[i] = (abs(unwrap(x.args[0])[1]), gplir.addr_of(x.args[1]))
+
+    def reach(start, stop=None):
+        seen, todo = set(), [start]
+        while todo:
+            i = todo.pop()
+            if i is None or i >= len(ins) or i in seen or ins[i].addr == stop:
+                continue
+            seen.add(i)
+            x = ins[i]
+            if i in cases:
+                todo.append(code.index(cases[i][1]))
+                continue
+            if x.name == 'MENU':
+                to = [f for _t, f, _c in x.extra['entries']]
+            elif x.name in ('IF', 'ELSE', 'WHILE', 'WEND', 'JUMP', 'CALL_LOCAL', 'ORELSE'):
+                to = x.args[:1]
+            else:
+                to = x.args[1:2] if x.name == 'IFCOMPARE' else []
+            todo += [code.index(gplir.addr_of(t)) for t in to if gplir.addr_of(t) is not None]
+            if x.name not in ('LOCAL_RET', 'EXIT_GPL', 'END_FUNCTION', 'JUMP'):
+                todo.append(i + 1)
+        return {ins[i].addr for i in seen}
+    if not cases or addr in reach(code.index(entry)):
+        return tuple(speakers)
+    who = {oid for i, (oid, end) in cases.items() if addr in reach(i + 1, end)}
+    return tuple(s for s in speakers if s in who) or tuple(speakers)
 
 
 def usewith_pair(a, b):
@@ -2906,6 +2957,8 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
                         *F_DS2_ALLEGIANCE, ('ds2', 25)}
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
+OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
 def mind_var(obj):
@@ -3631,13 +3684,13 @@ def cases_formula(e, env, chunk):
 # A count of set flags kept in a local: `lnum[1] = lflag[1] + .. + lflag[3]; lnum[1] += lflag[7] + ..;
 # ACCUM <= lnum[1] == 0` (DS1 GPL 70@0x0310: every menu entry used up, the talk ends). No action stores a sum a
 # trigger of the same page could read, so the test reads the flags themselves: flag_sums rewrites the chunk once,
-# when it is decoded, and flag_count_formula translates the comparison (task gap-local-flag-sum). DS2 has the same
-# pattern and is left as it was: task ds2-flag-sums.
-FLAG_SUM_GAMES = ('ds1',)
+# when it is decoded, and flag_count_formula translates the comparison (tasks gap-local-flag-sum, ds2-flag-sums).
 FLAG_COUNT_MAX = 4              # flags of unknown value a count other than "none set" is spelled out for
-# Tests of such a local further on, the flags unchanged since the sum: (chunk, address of the ACCUM). DS1 GPL 15's
-# hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
-FLAG_SUM_LATER = {(15, 0x129a)}
+FLAG_COUNT_CLAUSES = 12         # ... and the ORs / ANDs a threshold (`< 2`, `> 1`) over more flags may take
+# Tests of such a local further on, the flags unchanged since the sum: game -> (chunk, address of the ACCUM). DS1
+# GPL 15's hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
+# DS2 GPL 50 sums in a routine (0x058b) and tests after the call; GPL 67 tests the same sum twice.
+FLAG_SUM_LATER = {'ds1': {(15, 0x129a)}, 'ds2': {(50, 0x0553), (67, 0x0cdd)}}
 _ADDS = ('BYTE+=', 'WORD+=', 'LONG+=')
 
 
@@ -3659,9 +3712,12 @@ def _subst_var(e, v, new):
 
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
-    sum in place of the local, and the assignments become no-ops when nothing else reads it. -> ch"""
-    if GAME not in FLAG_SUM_GAMES or ch.tag != 'GPL ':
+    sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
+    loop's counter (DS2 GPL 109@0x067a: `lnum[1] = 15 flags; while lnum[1] < 5 { ..; lnum[1]++ }`) keeps its
+    variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
+    if ch.tag != 'GPL ':
         return ch
+    later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
             continue
@@ -3669,10 +3725,14 @@ def flag_sums(ch):
         while ch.ins[j].name in _ADDS and ch.ins[j].args[0] == v and (more := _flag_terms(ch.ins[j].args[1])):
             terms, j = terms + more, j + 1
         read = lambda i: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
-        if ch.ins[j].name != 'ACCUM' or not read(ch.ins[j]):
-            continue
         total = ('bin', (('bin', tuple(y for t in terms for y in ('+', t))[1:]),))
-        tests = [j] + [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in FLAG_SUM_LATER and read(x)]
+        tests = [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in later and read(x)]
+        if ch.ins[j].name == 'ACCUM' and read(ch.ins[j]) and ch.ins[j + 1].name != 'WHILE':
+            tests.insert(0, j)
+        if GAME == 'ds2' and j > k + 1 and any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j and i not in tests):
+            ch.ins[k] = _instr_like(first, 'SET', [v, total])
+            for i in range(k + 1, j):
+                ch.ins[i] = _instr_like(ch.ins[i], 'SOURCE_TRACE', [])
         for i in tests:
             ch.ins[i] = _instr_like(ch.ins[i], 'ACCUM', [_subst_var(tuple(ch.ins[i].args), v, total)[0]])
         if not any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j):
@@ -3692,16 +3752,48 @@ def flag_count_formula(terms, op, c, env, chunk):
     """`(flag + flag + ..) op c`, flags being 0 or 1 -> formula over the flags not known here, else None."""
     known = [static(t, env, chunk) for t in terms]
     base = sum(bool(x) for x in known if x is not UNKNOWN)
+    hit = [_CMP[op](base + n, c) for n in range(known.count(UNKNOWN) + 1)]
+    if len(set(hit)) == 1:          # the known ones settle it (GPL 186@0x0194: 2 set, `< 2`), whatever the rest hold
+        return ('const', hit[0])
     left = [formula(t, env, chunk) for t, x in zip(terms, known) if x is UNKNOWN]
     if len(left) > FLAG_COUNT_MAX:
-        return None
+        return _threshold(left, hit)
     hits = []
     for bits in range(1 << len(left)):
         if _CMP[op](base + bin(bits).count('1'), c):
             hits.append(('and', [f if bits >> i & 1 else ('not', f) for i, f in enumerate(left)]))
-    if len(hits) == 1 << len(left):
-        return ('const', True)
-    return simplify(('or', hits)) if hits else ('const', False)
+    return simplify(('or', hits))
+
+
+def _threshold(lits, hit):
+    """The formula "hit[number of true lits]" when hit (not constant) changes once (at least / at most k of them) and the ORs or
+    ANDs that spell it out are few (FLAG_COUNT_CLAUSES), else None."""
+    n = len(lits)
+    k = hit.index(not hit[0])
+    if len(set(hit[k:])) != 1:
+        return None
+    if hit[0]:                                    # fewer than k are true: at least n-k+1 are false
+        lits, k = [('not', f) for f in lits], n - k + 1
+    for size, inner, outer in ((n - k + 1, 'or', 'and'), (k, 'and', 'or')):
+        groups = list(itertools.islice(itertools.combinations(lits, size), FLAG_COUNT_CLAUSES + 1))
+        if len(groups) <= FLAG_COUNT_CLAUSES:
+            return simplify((outer, [(inner, list(g)) if size > 1 else g[0] for g in groups]))
+    return None
+
+
+def flag_sum_store(tgt, val, env, chunk):
+    """`lnum = flag + flag + ...` (lflags too, any number) -> the actions that add it up in the local's global, for
+    the script that runs the loop it counts (flag_sums), or None. No test here may use it: it stays OPAQUE."""
+    terms = _flag_terms(val) if GAME == 'ds2' and tgt[1] == 'lnum' else None
+    if not terms:
+        return None
+    if any(env.get(var_key(t, chunk)) in (OPAQUE, STALE) for t in terms):
+        return None
+    known = [static(t, env, chunk) for t in terms]
+    name = var_name(tgt[1], tgt[2], chunk)
+    env[var_key(tgt, chunk)] = OPAQUE
+    return [f'SetGlobal("{name}","GLOBAL",{sum(bool(x) for x in known if x is not UNKNOWN)})'] + [
+        f'AddGlobals("{name}","{var_name(t[1], t[2], chunk)}")' for t, x in zip(terms, known) if x is UNKNOWN]
 
 
 # Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
@@ -4189,7 +4281,7 @@ def formula(e, env, chunk):
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
-            if GAME in FLAG_SUM_GAMES and isinstance(rv, int) and (terms := _flag_terms(s)):
+            if isinstance(rv, int) and (terms := _flag_terms(s)):
                 f = flag_count_formula(terms, op, rv, env, chunk)
                 if f is not None:
                     return f
