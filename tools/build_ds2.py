@@ -164,7 +164,8 @@ def room_scripts(subs, areas, src):
         return 0
     read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
                            for f in glob.glob(os.path.join(src, d, '*' + ext))}
-    world = submap_rooms.World(areas, read('baf', '.baf'), read('dlg', '.d'), opened)
+    world = submap_rooms.World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
+                               {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened})
     files, scripts = world.run()
     for (r, i), why in sorted(world.problems.items(), key=str):
         for kind, lines in why.items() if (r, i) in opened else ():
@@ -199,6 +200,9 @@ def room_scripts(subs, areas, src):
     print(f'  cross-room references written: {sum(world.refs.values())} '
           + ' '.join(f'D2RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
     return n
+
+
+NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
 
 
 def intr_lines(bino):

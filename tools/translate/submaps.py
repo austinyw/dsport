@@ -479,7 +479,6 @@ CELL_PX = 48   # area pixels per DS cell
 # other rooms are walked there too (the tool names what keeps each one closed).
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
     0x01: (0, 1, 2, 3, 4, 7, 10),
-    0x33: (0,),
     0x34: (1,),
     0x36: (4, 5, 6),
     0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),
