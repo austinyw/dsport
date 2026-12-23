@@ -3352,6 +3352,12 @@ def walk_blocks(ctx, oid):
                     f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
             continue
+        if (px, py) == C.PARTY_POINT:
+            # the wait: the dialog's owner beside Player1 blocks the path until it has left (actions.py, GO)
+            out += (f'\n// GO in a dialog: object {oid} walks to the party after the talk ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                    f'    SmallWait(5)\n    MoveToObject(Player1)\nEND\n')
+            continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
                 f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                 f'    MoveToPoint([{px}.{py}])\nEND\n')
