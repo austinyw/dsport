@@ -675,6 +675,7 @@ def walks(area_sr, table, crop):
     """{room: {other room: cells}}: where the ground the party stands on in a room (what its
     entry cells reach inside it) goes on past the room's edge on the search map."""
     import numpy as np
+    import rgn2area
     h, w = area_sr.shape
     own = np.full((h, w), -1)
     rooms = sorted(range(len(table)), key=lambda i: -table[i].rect[2] * table[i].rect[3])
@@ -682,7 +683,7 @@ def walks(area_sr, table, crop):
         x, y, a, b = table[i].rect
         x0, y0 = (x - crop[0] // 16) * 3, (y - crop[1] // 16) * 4
         own[max(y0, 0):max(y0 + b * 4, 0), max(x0, 0):max(x0 + a * 3, 0)] = i
-    own, free, out = own.tolist(), (area_sr != 0).tolist(), {}
+    own, free, out = own.tolist(), (~np.isin(area_sr, (0, rgn2area.FOG_FACE))).tolist(), {}
     for i in rooms:
         cells = {(y, x) for y in range(h) for x in range(w) if own[y][x] == i and free[y][x]}
         todo = [(y, x) for ex, ey in table[i].entries for y in range((ey - crop[1] // 16) * 4 - 2, (ey - crop[1] // 16) * 4 + 6)
@@ -796,6 +797,14 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert '!Contains("DI00005","PK5_1")' in whole and 'SetGlobal("PK5_1","GLOBAL",1)' in whole, whole
     assert 'PK5_1' not in room, room
+    # two rooms side by side: ground between them joins them, a wall does not, nor its fog face (value 8)
+    import numpy as np
+    import rgn2area
+    pair = [submaps.SubMap((0, 0, 2, 2), (), (), ((16, 16),), ()), submaps.SubMap((2, 0, 2, 2), (), (), ((48, 16),), ())]
+    for v, joined in ((1, True), (0, False), (rgn2area.FOG_FACE, False)):
+        sr = np.ones((8, 12), int)
+        sr[:, 6] = v
+        assert bool(walks(sr, pair, (0, 0, 64, 32))[0]) == joined, v
     print('submap_rooms selftest ok')
 
 
