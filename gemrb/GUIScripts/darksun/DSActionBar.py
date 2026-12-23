@@ -86,6 +86,8 @@ def Weapon(which):
 	if stats and stats["QuickWeaponSlots"][which] not in (0xffff, -1) and GemRB.GetEquippedQuickSlot(pc, 1) != which:
 		GemRB.SetEquippedQuickSlot(pc, which, -1)
 	GemRB.GameControlSetTargetMode(TARGET_MODE_ATTACK, GA_NO_DEAD | GA_NO_SELF | GA_NO_HIDDEN)
+	import DSJog
+	DSJog.Tick()   # attackers walk: jogging into reach drops the attack (a quick click beats the next timer tick)
 	Update()
 
 

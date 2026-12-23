@@ -70,14 +70,19 @@ _TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
 _TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
 
 
-def instant_hits(conds, acts):
+def tested_names(conds):
+    """(variables, objects) that the triggers in `conds` (formulas or BAF text) test, for instant_hits."""
+    text = repr(conds)
+    return set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+
+
+def instant_hits(conds, acts, tested=None):
     """True when an instant action in `acts` writes a variable (or an object's allegiance) that a trigger in
     `conds` (formulas or BAF text) tests: as a Continue() block, its write would change which of the blocks
     below match in the same pass. Baseline-regression-2026-12-11-1: D1RG1D11's lever prefix set GF095 = 1,
     and the close path (!GF095 == 0) then matched as well and shut the door again (set_door); D1RG1E's init
     set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
-    text = repr(conds)
-    vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    vars_, objs = tested_names(conds) if tested is None else tested      # `tested`: known already, one scan per unit
     queued = set()                  # names a queued AddGlobals / GlobalSubGlobal before here reads or writes
     for a in acts:
         m = _INSTANT_VAR.match(a)
@@ -399,7 +404,16 @@ class InitBuilder:
             raise _SideAbort
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
+        # as the dialog names them: Myself is the narrator there (narrator_dialogs), so a register on this script's
+        # creature must say "DS<N>" (GPL 92@0x01be: FLEE(gname[12]) made Player1 run, not the guard who spoke)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
+        me = self.dlg_gname.get(6) if self.host in ('actor', 'sensor') else None
+        if me:
+            regs = {k: me if v == 'Myself' else v for k, v in regs.items()}
+        if self.host == 'actor' and C.reads_reg_from(self.ctx, key[1], addr, 'speaker_order',
+                                                     [(k[1], a) for k, a in stack], hit=C.speaker_order):
+            regs['_regspeaker'] = self.owner             # its FLEE/GO/TRANSFORM: this copy only (walk_blocks)
+            actions.append(f'SetGlobal("{C.SPOKE}","LOCALS",1)')
         ins = self.chunk(key).ins
         # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
         # Only when the dialog can reach that REQUEST(9, gname[6|7], ..): seeding it otherwise makes one
@@ -436,6 +450,7 @@ class InitBuilder:
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
+                **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
                 **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
@@ -749,6 +764,8 @@ class InitBuilder:
             self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
+            if uid:
+                env['_resumed'] = True                    # core.others_formula: who runs this unit
             if uid and env.get('_actor') == 'attacker':
                 env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
             if not uid and self.sight_range is not None:
@@ -777,7 +794,10 @@ class InitBuilder:
         for ins in self.chunk(('GPL ', chunk)).ins:
             DialogBuilder._reads(ins.args, chunk, keys)
         keys = sorted(k for k in keys if self.is_local(k) and k[2] == chunk)
-        return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
+        strs = [n for c, n in C.STRING_TESTS if c == chunk]      # a tested string starts empty (core.string_test_var)
+        return ({**{k: 0 for k in keys}, **{('lstr', n, chunk): '' for n in strs}},
+                [f'SetGlobal("{v}","GLOBAL",0)' for v in
+                 [C.var_name(*k) for k in keys] + [C.string_test_var(n, chunk) for n in strs]])
 
     def keep_read_resets(self, resets):
         """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
@@ -1040,9 +1060,10 @@ class InitBuilder:
         where = {pid: f for pid, _, f, _, _, _ in self.prefixes}
         # a prefix whose instant actions write what a trigger of the unit tests goes back inline (instant_hits)
         conds = [f for f, _ in self.paths] + list(where.values())
+        tested = tested_names(conds) if body else None
         good = set()
         for pid in body:
-            if instant_hits(conds, inline(body[pid], ())):
+            if instant_hits(conds, inline(body[pid], ()), tested):
                 continue
             finals = below(pid)
             # blocks with the same actions merge (blocks_baf): only distinct ones repeat the prefix. Worth a block
@@ -1351,6 +1372,7 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
+                C.note_string_tests(e, env, cid)
                 actions.extend(acts)
                 for why in whys:
                     self.note(key, ins, why, actions)
@@ -1369,6 +1391,10 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'IF':
+                    e, nxt = C.others_chain(e, ch, k, tgt, env)
+                if n == 'WHILE' and (got := A.near_cull(e, ch.ins[k + 1:k + 3], env, cid, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
@@ -1428,10 +1454,10 @@ class InitBuilder:
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
-                C.learn_attacker(e, t_env, True)
+                C.learn_attacker(e, t_env, True); C.refine_other1(e, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
-                C.learn_attacker(e, env, False)
+                C.learn_attacker(e, env, False); C.refine_other1(e, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])
@@ -1738,6 +1764,8 @@ class InitBuilder:
             return None
         fork = C.RAND_SWITCH_FORK if key is not None and self.switch_follows(key, nxt, tgt) else C.RAND_FORK
         try:
+            if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
+                return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
             return C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
@@ -1871,7 +1899,8 @@ class InitBuilder:
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
-        self.note(key, ins, 'assignment not expressible', actions)
+        if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
+            self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
 
 
 def bcs_estimate(paths):
@@ -3153,6 +3182,20 @@ def walk_blocks(ctx, oid):
     walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
     v, out = C.walk_var(oid), ''
     for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
+        if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
+            # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
+            # order forgets that it spoke once the party is gone.
+            order, act = (('FLEE', f'RunAwayFrom(Player1,{A.FLEE_TIME})') if (px, py) == C.FLEE_POINT else
+                          ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
+                          (f'TRANSFORM into object {py}',
+                           f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
+            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
+                    f'    {act}\nEND\n'
+                    f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
+            continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
                 f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                 f'    MoveToPoint([{px}.{py}])\nEND\n')

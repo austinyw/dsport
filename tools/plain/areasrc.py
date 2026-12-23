@@ -40,7 +40,8 @@ import sprites
 
 ART = {'tiles': '.png', 'doors': '_doors.png', 'mini': '_mini.png', 'sr': '_sr.png'}
 # search map palette for viewing only (SR.BMP itself is written with an all-black palette, as before)
-SR_PAL = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (96, 160, 255)] + [(0, 0, 0)] * 252
+SR_PAL = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (96, 160, 255)] + [(0, 0, 0)] * 4 + [
+    (176, 64, 64)] + [(0, 0, 0)] * 247
 # GemRB's MapControl blits the minimap MOS unscaled, centred and clipped in the area map control
 # (GUIMAP.chu window 0, control 4: 672x582) and places markers by the MOS/area size ratio.
 MAP_CONTROL = (672, 582)

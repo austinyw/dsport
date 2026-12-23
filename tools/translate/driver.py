@@ -36,10 +36,13 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
-        C.scan_other1_ids(gpldata, self.ft)                 # objects each chunk's SET_OTHER names
+        C.scan_count_vars(gpldata, self.ft)                 # locals that only ever hold one item total
+        C.scan_other1_ids(gpldata, self.ft)                # objects each chunk's SET_OTHER names
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         C.STORED_NAMES.clear()
         C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
+        C.MULTI_COPY = {o for a in areas.values()
+                        for o, k in collections.Counter(p[0] for p in getattr(a, 'placements', ())).items() if k > 1}
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
@@ -617,7 +620,7 @@ class _AreaLite:
 
 
 def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game,
-                 toggle_sets=None):
+                 multi_copy=(), toggle_sets=None):
     """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
     global _WCTX
     sys.setrecursionlimit(20000)
@@ -625,6 +628,7 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     it = gff.GFF(item_types_path) if isinstance(item_types_path, str) else item_types_path   # list or None
     w = Ctx(g, areas_lite, scale, audio=audio, records=records, item_types=it,
             sound_prefix=sound_prefix, game=game)
+    C.MULTI_COPY = set(multi_copy)                         # areas_lite has no placements
     w._doors = doors_map
     if toggle_sets is not None:
         w._toggle_sets = toggle_sets
@@ -1021,7 +1025,7 @@ def _worker_args(ctx):
     areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
     return (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-            ctx.scale, audio, ctx.sound_prefix, ctx.game, ctx.toggle_sets())
+            ctx.scale, audio, ctx.sound_prefix, ctx.game, frozenset(C.MULTI_COPY), ctx.toggle_sets())
 
 
 def open_pool(ctx, workers, args=None):
