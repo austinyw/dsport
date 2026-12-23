@@ -97,6 +97,11 @@ RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
 ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
                            (0x29, 1223)})
+# (game, object) that a script's TRANSFORM makes only from fixed scenery, so no actor of that name ever stands anywhere:
+# DS2's mirror in D2RG3C. Its last shard turns the broken one (2971, an info point here) into 2972, and 1911's handler
+# (GPL 101@0x0225) turns 2972 back. A RANGE to 2972 as a creature would translate that second TRANSFORM, which makes 2971
+# a creature: the placed mirror then loses its info point and takes no shard (task range-mirror-static-copies).
+SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():

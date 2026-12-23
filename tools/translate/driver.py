@@ -352,6 +352,8 @@ class Ctx:
         if any(o is not None and not self._placed[o] and o not in self.creatures
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
+        if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
+            return None
         if self._placed[oid] > 1 or oid in self._made:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
             return ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
