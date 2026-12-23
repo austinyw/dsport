@@ -894,7 +894,9 @@ def sweep_blocks(sweeps, culls, placed, made, counts):
     """BAF blocks for an area's own script that finish a dialog's cull (reach_culled_copies): the renamed copies
     of the area, then those that share the name DS<oid>. The `new` newest copies were created after the cull in
     the dialog's list: they are renamed aside first and get the name back. At the top of the script, so
-    before a handler of the area creates new copies."""
+    before a handler of the area creates new copies. The last block ends the pass: a culled copy raises its flag
+    (GF429) on its own next turn, which comes after the area's, and a respawn handler that reads it in this pass
+    would take it as 0 and drop the respawn (scenario cull_flag_before_respawn)."""
     out, flags = [], collections.defaultdict(set)
     for left in sweeps:
         for pair in left:
@@ -903,9 +905,9 @@ def sweep_blocks(sweeps, culls, placed, made, counts):
     def is_set(ids):
         return ([f'OR({len(ids)})'] if len(ids) > 1 else []) + [f'Global("DSCULL","GLOBAL",{i})' for i in sorted(ids)]
 
-    def block(cond, acts):
+    def block(cond, acts, more=True):
         out.extend(['IF', *(f'  {c}' for c in cond), 'THEN', '  RESPONSE #100', *(f'    {a}' for a in acts),
-                    '    Continue()', 'END', ''])
+                    *(['    Continue()'] if more else []), 'END', ''])
     for oid in sorted({o for o, _ in flags}):
         me, keep = f'DS{oid}', f'DS{oid}_KEEP'
         for k in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made.get(oid, 0) + 1):
@@ -916,7 +918,7 @@ def sweep_blocks(sweeps, culls, placed, made, counts):
                   [f'SetScriptName("{me}","{keep}")'] * new
                   + _peel(oid, culls[oid][1])
                   + [f'SetScriptName("{keep}","{me}")'] * new)
-    block(['!Global("DSCULL","GLOBAL",0)'], ['SetGlobal("DSCULL","GLOBAL",0)'])
+    block(['!Global("DSCULL","GLOBAL",0)'], ['SetGlobal("DSCULL","GLOBAL",0)'], more=False)
     return out
 
 
