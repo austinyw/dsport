@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import functools, itertools, os, re, sys
+import functools, itertools, math, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
@@ -158,28 +158,37 @@ _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED +
 
 
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
+_CREATE_BY = re.compile(r'^CreateCreatureObjectOffset\("D1C(\d{5})",(.+),\[(-?\d+)\.(-?\d+)\]\)$')
+_HOSTILE = re.compile(r'^ChangeEnemyAlly\("DS(\d+)",255\)$')
+_SENT = re.compile(r'^ActionOverride\("DS(\d+)",(?:Attack|MoveToObject)\(.*\)\)$')
 SPREAD_PX = 16
 _SPREAD = sorted(((x, y) for x in range(-3, 4) for y in range(-3, 4)), key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
 
 
 def spread_attackers(acts):
-    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart.
-    GemRB's CreateCreature moves copies off the point itself, but can leave two 6 px apart; the group then blocks
-    each other's path searches and never leaves (the arena waves at 600,1416: about 1 in 3 stood at the gate for
-    good; none did 16 px apart)."""
-    hostile = {int(m.group(1)) for a in acts for m in [re.match(r'ChangeEnemyAlly\("DS(\d+)",255\)$', a)] if m}
-    if not hostile:
+    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart; those
+    made at one offset from an actor also when the list only sends them at someone (GPL 171's templars walk up to the
+    party and turn on it in the dialog). GemRB moves copies off the point itself, but can leave
+    two 6 px apart; the group then blocks each other's path searches and never leaves (the arena waves at 600,1416:
+    about 1 in 3 stood at the gate for good; GPL 171's templars around the party: every run; none did 16 px apart).
+    A group made on an actor's own spot ([0.0]) goes around it: the actor stands there, and the copy GemRB moves off it
+    lands beside the others and holds them all (Dagolar's five slimes, GPL 48: every run)."""
+    hostile, sent = ({int(m.group(1)) for a in acts for m in [p.match(a)] if m} for p in (_HOSTILE, _SENT))
+    if not hostile and not sent:
         return acts
-    out, used = [], set()
+    on_actor = [m.group(2) for a in acts for m in [_CREATE_BY.match(a)] if m and (m.group(3), m.group(4)) == ('0', '0')]
+    out, used = [], {(who, 0, 0) for who in on_actor if on_actor.count(who) > 1}
     for a in acts:
-        m = _CREATE_AT.match(a)
-        if m:
-            oid, x, y, face = map(int, m.groups())
-            if (x, y) in used and oid in hostile:
+        at, by = _CREATE_AT.match(a), _CREATE_BY.match(a)
+        if at or by:
+            oid, who = int((at or by).group(1)), by.group(2) if by else None
+            x, y = (int(v) for v in ((at.group(2), at.group(3)) if at else (by.group(3), by.group(4))))
+            if (who, x, y) in used and (oid in hostile or by and oid in sent):
                 free = ((x + dx * SPREAD_PX, y + dy * SPREAD_PX) for dx, dy in _SPREAD)
-                x, y = next((p for p in free if p not in used and min(p) >= 0), (x, y))
-                a = f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{face})'
-            used.add((x, y))
+                x, y = next((p for p in free if (who, *p) not in used and (by or min(p) >= 0)), (x, y))
+                a = f'CreateCreatureObjectOffset("D1C{oid:05d}",{who},[{x}.{y}])' if by else \
+                    f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{at.group(4)})'
+            used.add((who, x, y))
         out.append(a)
     return out
 
@@ -1712,6 +1721,41 @@ def mirror_formula(a, b, op, n, env, los=False):
     return None
 
 
+def disc_bounds(cell, r):
+    """DS cells within distance r of `cell` (DSUN.EXE 0898:000C: the smallest d with d*d >= dx*dx + dy*dy, so
+    d <= r is the plain circle) -> DNF of bounds: a few boxes [-w..w] x [-h..h] that hold the whole circle and
+    nothing beyond r + 1 (r + 2 from 16 on: the exact steps, 13 boxes for r = 19, made "far from all three
+    placements" too big for CNF)."""
+    out, last, reach = [], -1, r + (1 if r < 16 else 2)
+    for h in range(r, -1, -1):
+        if math.isqrt(r * r - h * h) > last:               # a row of the circle no box holds yet
+            last = min(r, math.isqrt(reach ** 2 - h * h))
+            out.append([cell[0] - last, cell[0] + last, cell[1] - h, cell[1] + h])
+    return out
+
+
+def scenery_range_formula(a, b, op, n, env):
+    """RANGE(party, X) op n in the handler of an item used from the pack, X an object placed in its region as
+    scenery (scenery_of: no actor has its name, so neither Range nor NextTriggerObject finds it) -> the party
+    (Player1: it moves as one) stands in the circle round one of X's placements (DS measures to the nearest
+    one), else None. DS1 GPL 17@0x0433, the bottle 30042 near 1106 (task ds1-item-30042-region-1d). Other
+    scripts have the same test, most of them in DS2: task range-party-scenery-scripts."""
+    if not env.get('_geom') or '_placed' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
+        return None
+    owner = env.get('_owner') or (None, False)
+    if owner[1] or env.get('_usewith_item') is None or env['_usewith_item'] != owner[0]:
+        return None                                        # not bafbuild.item_use
+    party, x = (b, a) if b in MIRROR_PARTY else (a, b)
+    if party not in MIRROR_PARTY or not scenery_of(x, env):
+        return None
+    r = n if op in ('<=', '>') else n - 1
+    cells = sorted(set(env['_placed'](int(re.fullmatch(r'"DS(\d+)"', x).group(1)))))
+    if not cells or r < 0:
+        return None
+    near = in_boxes('Player1', [bnd for c in cells for bnd in disc_bounds(c, r)], env['_geom'])
+    return near if op in ('<', '<=') else simplify(('not', near))
+
+
 _COPY_REF = re.compile(r'"DS\d+"')
 
 
@@ -1902,6 +1946,8 @@ def range_formula(ins, op, n, env, chunk):
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
+        if mirror is None:
+            mirror = scenery_range_formula(a, b, op, n, env)
         if mirror is not None:
             return mirror
         # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
@@ -4306,6 +4352,7 @@ def walk_var(oid):
 # as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
 # (TRANSFORM_X, oid) becomes object `oid`
 FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+PARTY_POINT = (-4, -4)         # GO(gname[5], object) in a dialog an item use opens: the object walks to Player1
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
 
@@ -4383,7 +4430,8 @@ PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / t
 
 def search_formula(ins, env, chunk):
     """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
-    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
+    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself and everything
+    linked to it (0826:040B): has the item, or for an id that is no item, is in the party;
     DS2's range 16-17 = the ready list: has it equipped."""
     who, lo_hi, crit = _search_parts(ins)
     if crit == [(72, 3, None)]:                    # GPL 153@0x03d8: does the merchant need restocking?
@@ -4402,6 +4450,8 @@ def search_formula(ins, env, chunk):
         return ('const', False)
     if lo_hi == (0, 0):
         if who == ('num', 32766):
+            if item_res(oid):      # GPL 156@0x01ee: does the party bring Notaku the terror bloom (1553)?
+                return ('lit', f'PartyHasItem("{item_res(oid)}")')
             return ('lit', f'InParty("{obj_script_name(oid)}")')
         raise Untranslatable('SEARCH of one object for itself')
     if lo_hi not in ((77, 80), 'ready'):
