@@ -695,6 +695,8 @@ def split_submaps(area, rects, names):
                     it['poly'] = [[min(max(x, 0), pw), min(max(y, 0), ph)] for x, y in _shift_pts(it['poly'], X0, Y0)]
                     if it.get('use_x') or it.get('use_y'):
                         it['use_x'], it['use_y'] = it['use_x'] - X0, it['use_y'] - Y0
+                    if 'launch_x' in it:
+                        it['launch_x'], it['launch_y'] = it['launch_x'] - X0, it['launch_y'] - Y0
                 else:
                     it['x'], it['y'] = it['x'] - X0, it['y'] - Y0
                     if k == 'containers':
