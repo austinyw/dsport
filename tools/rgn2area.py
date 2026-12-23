@@ -552,14 +552,26 @@ def _shift_pts(pts, dx, dy):
     return [[x - dx, y - dy] for x, y in pts]
 
 
-def split_submaps(area, rects, names):
-    """Cut a converted (and translated) area into one area per sub-map rect (cells, x,y,w,h).
+def anchor(kind, it):
+    """Area px of the point that decides which sub-map holds object `it` of an area's list `kind`."""
+    if kind not in ('doors', 'regions'):
+        return it['x'], it['y']
+    pts = it['poly'] if kind == 'regions' else it['closed'] or it['open']
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+
+
+def split_submaps(area, rects, names, opened):
+    """Cut the sub-maps in `opened` (a set of names) out of a converted (and translated) area, one area each.
+
+    rects (cells, x,y,w,h) and names list all sub-maps of the area, the ones that stay in it included.
 
     Each sub-area's origin is the rect's corner snapped down to ALIGN cells of the area grid, so tiles,
     search-map cells and door tile indexes move by whole units; the pixels and search cells outside the
     rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
     smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
-    to every rect that holds them. Returns (sub-areas, [(kind, name) of objects in no rect])."""
+    to every rect that holds them. What a cut-out sub-area holds is taken out of `area`, so each object
+    stands in one area only. Returns (sub-areas, number of objects moved into them)."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
@@ -580,29 +592,17 @@ def split_submaps(area, rects, names):
                     best = (size, i)
         return best and best[1]
 
-    def centre(pts):
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
-
     where = {k: [] for k in ('actors', 'doors', 'containers', 'regions', 'animations')}
-    lost = []
     for k, items in where.items():
         for it in getattr(area, k):
-            if k == 'doors':
-                p = centre(it['closed'] or it['open'])
-            elif k == 'regions':
-                p = centre(it['poly'])
-            else:
-                p = (it['x'], it['y'])
-            i = owner(*p)
-            items.append(i)
-            if i is None:
-                lost.append((k, it.get('name', '?')))
+            items.append(owner(*anchor(k, it)))
     pal = area.art['pal']
     dark = int(np.argmin([sum(c) for c in pal]))
     w_old = area.wed_spec[0]
-    out = []
+    out, cut = [], set()
     for i, (r, name) in enumerate(zip(clip, names)):
+        if name not in opened:
+            continue
         if r is None:
             print(f'  warning: {name}: rect {rects[i]} lies outside {area.name}\'s crop')
             continue
@@ -685,7 +685,16 @@ def split_submaps(area, rects, names):
             s.entrances.append(('Entry', int(mx), int(my), 0))
         s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
         out.append(s)
-    return out, lost
+        cut.add(i)
+    moved = 0
+    gone = {d['wed'] for d, o in zip(area.doors, where['doors']) if o in cut}
+    for k, owners in where.items():
+        keep = [it for it, o in zip(getattr(area, k), owners) if o not in cut]
+        moved += len(owners) - len(keep)
+        setattr(area, k, keep)
+    if gone:
+        area.wed_spec = (*area.wed_spec[:2], [d for d in area.wed_spec[2] if d[0] not in gone])
+    return out, moved
 
 
 if __name__ == '__main__':

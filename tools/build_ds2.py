@@ -115,12 +115,13 @@ def region_picture(area, rid, bmps, resource, ramp=None):
 
 
 def split_submaps(areas, table=None, resource=None):
-    """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
+    """A sub-area for each DS2 sub-map the party travels to as its own area (submaps.OPEN_ROOMS; the table is
+    submaps.table, .okf/reference/ds2-sub-maps.md).
 
-    The region areas stay whole: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
-    teleports go to the sub-area (ds2-submap-teleports, room_scripts); a rect that covers the whole crop is the region area itself. With resource
-    (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture). Returns the
-    sub-areas."""
+    Its actors, doors, containers and regions move out of the region area. Every other room, and what stands in
+    no sub-map, stays in the region area, where the party walks it: no area is built for a room no script leads to
+    (ds2-submap-region-remainder). With resource (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its
+    minimap (submap_picture). Returns the sub-areas."""
     from translate import submaps
     if table is None:
         table = submaps.table('ds2')
@@ -137,16 +138,17 @@ def split_submaps(areas, table=None, resource=None):
         if all(covers(*rc) for rc in rects):
             region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
-        subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
+        subs, moved = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx],
+                                             {rgn2area.submap_name('D2', *room) for room in submaps.OPEN_ROOMS})
         out += subs
         pics = []
         if resource is not None:
             by_name = {rgn2area.submap_name('D2', r, i): table[r][i] for i in idx}
             pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource, ramp)]
         region_picture(area, r, bmps, resource, ramp)      # after the split: the sub-areas cut the tile map
-        print(f'  {area.name}: {len(subs)} sub-areas, {len(pics)} with a DS2 map picture'
-              + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
-                 + (' ...' if len(lost) > 8 else '') if lost else ''))
+        if subs:
+            print(f'  {area.name}: {len(subs)} of {len(idx)} rooms are sub-areas ({len(pics)} with a DS2 map picture), '
+                  f'{moved} objects moved into them')
     return out
 
 

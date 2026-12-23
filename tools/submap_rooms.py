@@ -2,21 +2,22 @@
 
 A sub-area (D2<rr><nn>, rgn2area.split_submaps) is cut out of its region area D2RG<rr> with its own origin. A
 room the party travels to (submaps.OPEN_ROOMS) gets its own copies of the region's area script and of its
-regions' scripts, moved to that origin (rebase). Everything else stays written for the region area, so a room is
+regions' scripts, moved to that origin (rebase), and its objects stand only there. Every other room has no area of
+its own: it is part of the region area. Everything else stays written for the region area, so a room is
 fit for travel only when:
  - point: nothing but the room's own region scripts uses a point or box inside the room, no such point of theirs
    lies outside it, and no script or dialog of its creatures uses any. Views (MoveViewPoint), LeaveAreaLUA and
    MoveGlobal don't count: the translator writes those per sub-area (driver.Ctx.place);
  - names: the room's own scripts and dialogs name no object that stands only elsewhere in the region;
- - named: no script or dialog from outside the room names an object that stands in it (it would act on, or
-   test, the copy in the region area).
+ - named: no script or dialog from outside the room names an object that stands in it (it would find none in the
+   region area).
 
 `python tools/submap_rooms.py [src]` prints every room with what keeps it closed; problems(src) returns that as
 {(region, index): {kind: [text]}}. src is DS2's Stage A output, work/ds2/src by
 default. --selftest checks rebase and the room lookups."""
 import collections, functools, glob, os, re, sys
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import paths
+import paths, rgn2area
 from plain import areasrc
 from translate import submaps
 
@@ -88,13 +89,23 @@ def problems(src=paths.DS2_SRCDIR, only=None):
     bafs, dlgs = read('baf', '.baf'), read('dlg', '.d')
     table, out = submaps.table('ds2'), {}
     for r in sorted(table):
-        rooms = [i for i in range(len(table[r])) if (only is None or (r, i) in only)
-                 and os.path.exists(os.path.join(src, 'areas', f'D2{r:02X}{i:02d}.yaml'))]
-        if not rooms:
-            continue
+        if not os.path.exists(os.path.join(src, 'areas', f'D2RG{r:02X}.yaml')):
+            continue                                    # a partial build
         area = load(f'D2RG{r:02X}')
-        everything = _names(area)
-        cx, cy = area['crop'][0] // 16, area['crop'][1] // 16
+        cx, cy, ex, ey = (v // 16 for v in area['crop'])
+        subs = {}                                       # what stands in each room: an open one's area, else its part of the region
+        for i, s in enumerate(table[r]):
+            x, y, w, h = s.rect
+            if s.rect in submaps.DROP.get(r, ()) or x <= cx and y <= cy and x + w >= ex and y + h >= ey:
+                continue                                # another region's room, or the whole region
+            if (r, i) in submaps.OPEN_ROOMS:
+                subs[i] = load(rgn2area.submap_name('D2', r, i))
+                continue
+            cell = lambda k, it: [int(v) // CELL + c for v, c in zip(rgn2area.anchor(k, it), (cx, cy))]
+            subs[i] = {k: [it for it in area.get(k, ()) if submaps.room_at(r, *cell(k, it)) == i]
+                       for k in ('actors', 'doors', 'containers', 'regions')}
+        rooms = [i for i in subs if only is None or (r, i) in only]
+        everything = _names(area).union(*(_names(s) for s in subs.values()))
         # every text that belongs to the region: its area and region scripts, its actors' own scripts and the
         # dialogs of the chunks its MAS reaches
         text = {n: t for n, t in bafs.items() if n.startswith(f'D2RG{r:02X}')}
@@ -103,7 +114,7 @@ def problems(src=paths.DS2_SRCDIR, only=None):
         code = {n: _code(t) for n, t in text.items()}
         used = {n: c[0] for n, c in code.items()}
         for i in rooms:
-            sub = load(f'D2{r:02X}{i:02d}')
+            sub = subs[i]
             x, y, w, h = table[r][i].rect
             x0, y0, x1, y1 = ((x - cx) * CELL, (y - cy) * CELL, (x + w - cx) * CELL, (y + h - cy) * CELL)
             here = _names(sub)
