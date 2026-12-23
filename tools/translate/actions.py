@@ -139,7 +139,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.place(ctx.region, x, y, ctx.region)
+            _, px, py = ctx.point(ctx.region, x, y)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
@@ -325,6 +325,44 @@ def usewith_bit(k):
     return 1 << (k - 1)
 
 
+def own_var(letter):
+    """LOCALS of a creature: the handler registered on this copy alone (own_key), 0 = none. T<letter><oid> is one
+    global for every copy of an object, so it cannot order only the slave the party asked (GPL 216@0x127b)."""
+    return f'T{letter}OWN'
+
+
+def own_key(chunk, off):
+    """Value of own_var for the handler at GPL (chunk, off): the same for every object, as the dialog that sets it
+    can have speakers of several objects, each numbering its handlers itself."""
+    return chunk << 16 | off
+
+
+def own_check(letter, chunk, off):
+    return f'Global("{own_var(letter)}","LOCALS",{own_key(chunk, off)})'
+
+
+def _own_copy(ins, letter, env, chunk, ctx, off, ch):
+    """A NOORDERS registration (or clear: file 0) on gname[6]/[7], one copy of an object placed several times: the
+    speaker of a talk dialog with several speakers, or the owner of a handler that was itself registered so
+    (C.OWN_COPY). -> the actions, None: not that case. The handler is noted for every object the speaker can be."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if letter != 'N' or who[:2] != ('var', 'gname') or who[2] not in (6, 7) or not isinstance(off, int) \
+            or not isinstance(ch, int) or (ch and ch not in ctx.g.types.get('GPL ', {})) or env.get(f'_reg{who[2]}'):
+        return None
+    if C.OWN_COPY is not None:
+        if C.OWN_COPY != (letter, ctx.owner):
+            return None
+        oids = (ctx.owner,)
+    elif len(C.DIALOG_SPEAKERS) > 1 and C.DIALOG_ENTRY and C.DIALOG_ENTRY[0] == chunk \
+            and C.obj_ref(who, env, chunk) == 'Myself':
+        oids = C.speakers_at(ctx.chunk(chunk), C.DIALOG_ENTRY[1], ins.addr, C.DIALOG_SPEAKERS)
+    else:
+        return None
+    for oid in oids:
+        ctx.entity_handler(letter, oid, ch, off, C.OWN, ins.name)
+    return [f'SetGlobal("{own_var(letter)}","LOCALS",{own_key(ch, off) if ch else 0})']
+
+
 def trig_check(letter, oid, k):
     """The trigger literal 'handler k of (letter, oid) is registered'."""
     if letter == 'W':
@@ -397,6 +435,9 @@ def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
         return [], None
+    own = _own_copy(ins, letter, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk))
+    if own is not None:
+        return own, None
     oid = owner_id(ins.args[io], ctx, env)
     if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
@@ -1479,9 +1520,8 @@ def map_action(ins, env, chunk, ctx):
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
-            # an object that goes to a room with its own sub-area is only ever seen there; the party goes there
-            # from inside the region (driver.Ctx.place)
-            area, px, py = ctx.place(r, tx, ty, ctx.region if w == 'Player1' else r)
+            # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
+            area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first

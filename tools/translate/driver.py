@@ -222,17 +222,6 @@ class Ctx:
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
-    def place(self, r, tx, ty, here):
-        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
-        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
-        another region gets the region area, where the region's init runs."""
-        name, px, py = self.point(r, tx, ty)
-        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
-        if (r, i) not in submaps.OPEN_ROOMS:
-            return name, px, py
-        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
-        return f'D2{r:02X}{i:02d}', px - dx, py - dy
-
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
@@ -345,7 +334,9 @@ class Ctx:
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999).
         `los`: the test is a GET_LOS (task get-los-visual-range), which takes such a template only when it has a
-        monster record (C.MINDS): scenery and items are no viewers or targets."""
+        monster record (C.MINDS): scenery and items are no viewers or targets.
+        An id that only a rename makes (C.renamed_ids) is a creature too: SetScriptName gives it the name, so it is
+        found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -359,7 +350,7 @@ class Ctx:
             for o, k in getattr(self, 'outside_instances', {}).items():
                 self._placed[o] = max(self._placed[o], k)
             self._made = self.templates | C.scan_created(self.g, self.ft)
-        if any(o is not None and not self._placed[o] and o not in self.creatures
+        if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
@@ -709,9 +700,6 @@ class _RecordCtx:
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
 
-    def place(self, r, tx, ty, here):
-        return self._lookup('place', r, tx, ty, here)
-
     def door(self, oid):
         return self._lookup('door', oid)
 
@@ -988,7 +976,8 @@ def _worker_job(args, base=None):
         regions = C.REGION_AREAS
         C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-        C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
+        C.DIALOG_SPEAKERS = (tuple(sorted(rctx.speakers.get(name, ()))) or C.renamed_speakers(rctx.talkers, ch, off)) \
+            if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = rctx.dialog_hosts.get(name)
@@ -1249,7 +1238,8 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         return
     seed, facing = _seed_facing(seed)
     saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-    C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+    C.DIALOG_SPEAKERS = (tuple(sorted(ctx.speakers.get(name, ()))) or C.renamed_speakers(ctx.talkers, ch, off)) \
+        if len(item) == 2 else ()
     if gname is not None:
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
     hosts = ctx.dialog_hosts.get(name)

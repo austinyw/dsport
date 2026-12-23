@@ -10,8 +10,13 @@ bumps nobody during a fight, and a bumped creature steps back when its place is 
 A creature that a dialog sends to the party (core.PARTY_POINT) gets it too (build_game.translate_game, task
 ds1-item-30042-region-1d): its walk ends touching Player1, and its next walk stalled there, about 1 time in 10, until
 the party moved away.
+
+DS2's scheduled NPCs (translate/schedule.py) get it too: they come in and leave by the same gate, so one on its way out
+met those on their way in and stood there until the next hour's order (task ds2-schedule-clock-rate).
 """
 import re
+
+from translate import schedule
 
 IE_NPCBUMP = 190
 MOD_ABSOLUTE = 1
@@ -38,6 +43,11 @@ def round_points(lines, oid):
 
 def walks_round(lines, oid):
     return len(round_points(lines, oid)) > 1
+
+
+def walks_schedule(lines, oid):
+    """Is this the script of an NPC with a day schedule (schedule.leave_blocks)?"""
+    return any(f'"{schedule.leave_var(oid)}"' in line for line in lines)
 
 
 def let_bump(cre):

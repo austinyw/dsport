@@ -220,6 +220,24 @@ REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME
 REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 
 
+# DS1 creatures whose own script asks for the nearest other copy of themselves (task get-los-own-kind): object id ->
+# the CRE SPECIFIC value of all its copies (a byte; other DS1 CREs carry 0, or 1 from the demo's; DS2's are its factions,
+# ds2_specific). An IDS object leaves out the script's own creature, the dead and those out of sight, nearest first.
+KIND_MARKS = {215: 215}
+
+
+def other_copy(ins, env):
+    """GET_LOS(gname[7], name(-X), r) in creature X's own script: the IE object "nearest other copy of X in sight",
+    which the call also leaves in gname[8]. None: not such a call, or X has no mark (KIND_MARKS)."""
+    owner = env.get('_owner')
+    if GAME != 'ds1' or ins.name != 'GET_LOS' or not (owner and owner[1]) or owner[0] not in KIND_MARKS:
+        return None
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if tuple(a[:3]) != ('var', 'gname', 7) or b[0] != 'name' or abs(b[1]) != owner[0]:
+        return None
+    return f'[0.0.0.0.{KIND_MARKS[owner[0]]}]'
+
+
 def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
@@ -606,6 +624,9 @@ def _clobber_walk(x, env):
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             # the match nearest to a (several placements of one scenery object: scenery_cell_formula)
             near = obj_ref(unwrap(args[0]), env, None) if oid is not None else None
+            copy = other_copy(x[1], env)
+            if copy:
+                ref, near = copy, None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
             if near:
                 env[f'_reg{REG_OTHER}_near'] = near
@@ -730,9 +751,10 @@ def scan_constants(gpldata, field_types):
 
 
 def scan_talkers(gpldata, field_types):
-    """Object ids that get a talk handler somewhere (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
+    """{object id: {(chunk, handler address)}} of the talk handlers objects get somewhere
+    (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
     import gplir
-    out = set()
+    out = {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -741,8 +763,58 @@ def scan_talkers(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name == 'CREATE_TALKTO_TRIGGER' and ins.args[2][0] == 'name':
-                    out.add(abs(ins.args[2][1]))
+                    out.setdefault(abs(ins.args[2][1]), set()).add((ins.args[1][1], ins.args[0][1]))
     return out
+
+
+def renamed_speakers(talkers, chunk, off):
+    """The speaker of a talk handler no placed actor has, when its one object is an id only renames make
+    (RENAMED_IDS): one creature carries that name at a time (GPL 197@0x01c0, 144: the First who leads the party)."""
+    who = [o for o, hs in talkers.items() if (chunk, off) in hs]
+    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else ()
+
+
+def speakers_at(code, entry, addr, speakers):
+    """Which of a talk handler's `speakers` can run its instruction at `addr`: the handler at `entry` picks a case by
+    the speaker's id (COMPARE gname[6]/[7].72; GPL 216@0x0094) and `addr` lies in what those cases reach, else all
+    of them. Follows every jump and local call, whatever its condition."""
+    import gplir
+    ins = code.ins
+    cases, inside = {}, False          # index of an IFCOMPARE on the speaker's id -> (that id, where the case ends)
+    for i, x in enumerate(ins):
+        if x.name == 'COMPARE':
+            e = unwrap(x.args[0])
+            inside = e[0] == 'field' and e[1] in (('special', 0x26), ('special', 0x27)) and fpath(e) == F_ID
+        elif x.name == 'CMPEND':
+            inside = False
+        elif x.name == 'IFCOMPARE' and inside and unwrap(x.args[0])[0] == 'name':
+            cases[i] = (abs(unwrap(x.args[0])[1]), gplir.addr_of(x.args[1]))
+
+    def reach(start, stop=None):
+        seen, todo = set(), [start]
+        while todo:
+            i = todo.pop()
+            if i is None or i >= len(ins) or i in seen or ins[i].addr == stop:
+                continue
+            seen.add(i)
+            x = ins[i]
+            if i in cases:
+                todo.append(code.index(cases[i][1]))
+                continue
+            if x.name == 'MENU':
+                to = [f for _t, f, _c in x.extra['entries']]
+            elif x.name in ('IF', 'ELSE', 'WHILE', 'WEND', 'JUMP', 'CALL_LOCAL', 'ORELSE'):
+                to = x.args[:1]
+            else:
+                to = x.args[1:2] if x.name == 'IFCOMPARE' else []
+            todo += [code.index(gplir.addr_of(t)) for t in to if gplir.addr_of(t) is not None]
+            if x.name not in ('LOCAL_RET', 'EXIT_GPL', 'END_FUNCTION', 'JUMP'):
+                todo.append(i + 1)
+        return {ins[i].addr for i in seen}
+    if not cases or addr in reach(code.index(entry)):
+        return tuple(speakers)
+    who = {oid for i, (oid, end) in cases.items() if addr in reach(i + 1, end)}
+    return tuple(s for s in speakers if s in who) or tuple(speakers)
 
 
 def usewith_pair(a, b):
@@ -1920,6 +1992,9 @@ def get_los_formula(ins, env, chunk):
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
+    copy = other_copy(ins, env)
+    if copy:
+        return ('lit', f'Range({copy},{3 * r})')        # the object itself is only one in sight
     f = range_formula(ins, '<=', r, env, chunk)
     if '_owner' not in env and '_geom' not in env:
         # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
@@ -2955,6 +3030,8 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
                         *F_DS2_ALLEGIANCE, ('ds2', 25)}
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
+OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
 def mind_var(obj):

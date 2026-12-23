@@ -474,11 +474,20 @@ DROP = {0x01: {(63, 0, 63, 27)}}
 REGION_BMPS = {0x3D: (1,)}
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
-# (region, index in table()) of the rooms the party is sent to as a sub-area; it walks every other room in the
-# whole region area. Open a room only when tools/submap_rooms.py calls it fit and scripts lead in and out of it.
-# D24109 is fit but stays closed: its way out (GPL 119) looks for the room by the party's cell in the region, so its
-# Yes led nowhere from the sub-area (tried 2026-12-22).
-OPEN_ROOMS = frozenset({(0x01, 3), (0x01, 10), (0x38, 13), (0x38, 23), (0x38, 24), (0x42, 2)})
+# {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
+# what tools/submap_rooms.py found fit on the full build of 2026-12-23. A region's main room is the region area; the
+# other rooms are walked there too (the tool names what keeps each one closed).
+OPEN_ROOMS = frozenset((r, i) for r, rooms in {
+    0x01: (0, 1, 2, 3, 4, 7, 10),
+    0x34: (1,),
+    0x36: (4, 5, 6),
+    0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),
+    0x39: (3, 4, 5, 6, 7, 8, 9, 10, 11),
+    0x3A: (0, 1, 2, 3, 4, 6, 7, 8, 10, 12),
+    0x3B: (0, 2, 3),
+    0x42: (1, 2, 3, 4),
+    0x43: (0, 2, 3, 4, 5, 6, 7, 8),
+}.items() for i in rooms)
 
 
 def room_at(region, x, y):
