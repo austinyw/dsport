@@ -911,7 +911,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = type(ex).__name__
                     again, drop = drop and b.dropped, False
                     if again:                          # the same try with the dead values
-                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                        queue.insert(0, (widen, collapse, forks, tests, copies, pics, cells))
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
