@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import partymenu, patrol
+from translate import metalwand, partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -2664,8 +2664,6 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
-# MAS 99 item USE handlers not offered yet: DS1's wand of metal detection (task ds1-metal-wand)
-USE_LATER = {'ds1': {30120}, 'ds2': set()}
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -3797,6 +3795,12 @@ def translate_inits(ctx, regions, src_dir):
         a, var = ctx.areas[rid], iu_var(oid)
         ctx.region = rid
         ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+        if ctx.game == 'ds1' and oid == metalwand.ITEM:          # no walk of GPL 85: written as one piece
+            metalwand.write_dialog(ctx, src_dir)
+            ctx.dialog_hosts.setdefault(metalwand.DIALOG, set()).add(('area', oid, rid))
+            blocks.setdefault(('area', rid), []).append((-2, metalwand.area_blocks(
+                ctx.chunk(ch), a, rid, ctx.scale, var, DIALOG_START.format(metalwand.DIALOG))))
+            return
         h = InitBuilder(ctx, rid, a.name, placed_in.get(rid, set()), handler=True, host='area', owner=oid, pc=pc,
                         gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
         h.dlg_gname = dict(h.gname)
@@ -3821,7 +3825,7 @@ def translate_inits(ctx, regions, src_dir):
     # MAS 99 runs at the game's start and no region of either game replaces its item handlers (a region that
     # registers one of those items names the same handler): they need no T<kind> variable and work in every region
     for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
-        if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER[ctx.game]:
+        if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
             for rid in area_text:
                 item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
