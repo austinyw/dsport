@@ -733,7 +733,10 @@ def _value_cases(u, vals, env, chunk):
 # 0x132e the same on the note sheet: the recipe's steps noted so far (gnum[73] - 1; the dialog was too big);
 # 0x0fb2 the note of a scale reading, `gnum[31] |= lnum[2]`, lnum[2] = the hint's bit, set on the page before (its
 # global is written; the value is lost to DialogBuilder.widen after a few hints: the note was then not taken).
-PATH_FORKS = {(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
+# GPL 230@0x0188, the scribe's bill after his menu: `gnum[114] = 24 * lnum[5]`, `CHANGE_MONEY(lnum[5] * -6000)`,
+# lnum[5] = the days the ordered scroll takes (set by each order, 0x1427-0x15ee), under lflag[19] (an order was made).
+PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
+(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
               (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
@@ -1277,7 +1280,13 @@ def _installed_flis():
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
-    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+    if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
+        k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        env.pop(f'_counted{k}', None)
+        held = env.pop(f'_count{k}', None)
+        if held is not None and n.endswith('+=') and C.count_var_add(*ins.args, held, env, chunk):
+            return [], None
+    if n == 'SEARCH':                      # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
         for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
             C.set_register(env, k, None)
         return [], None
@@ -1308,7 +1317,9 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk, ctx)
+        acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        C.count_moved(env, acts)
+        return acts, why
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
