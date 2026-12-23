@@ -855,6 +855,12 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
 
 
+# More transitions than this in a collapsed dialog: built again with the menus that close by themselves once no reply is
+# left staying open instead (DialogBuilder.auto_close; the player still has Goodbye). Every answer page has the whole
+# way out of the dialog otherwise: Acar (G1280001) had 22,000 transitions, seconds to open; Matthias has 2,800
+MAX_CLOSE_TRANS = 10000
+
+
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
@@ -880,6 +886,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far
     drop = True                  # the very first build only (see build_tries)
+    auto_close = True            # see MAX_CLOSE_TRANS
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
         low = top                # the poorest cell tests queued
@@ -893,7 +900,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
-                b.drop_dead = drop
+                b.drop_dead, b.auto_close = drop, auto_close
                 b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
@@ -901,6 +908,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = 'ok'
                 try:
                     built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if collapse and auto_close and sum(len(s['trans']) for s in b.states) > MAX_CLOSE_TRANS:
+                        auto_close, outcome = False, 'ok, but built again with the menus staying open'
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                        continue
                     if probe is None:
                         return built
                     queue, probe = probe, None

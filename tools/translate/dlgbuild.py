@@ -171,6 +171,7 @@ def push(stack, frame):
 class DialogBuilder:
     def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
+        self.auto_close = True      # False: an IF that only closes a menu loop is skipped (driver.MAX_CLOSE_TRANS)
         self.ahead = {}             # reads_ahead's results
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
@@ -324,7 +325,8 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state).
         carry: a root state, whose `pending` actions run on its own exits: what they write is stale there, SetGlobals
-        too (G1720001 tested L170F05, set by the talk before, ahead of its reset, and closed after the greeting)."""
+        too (G1720001 tested L170F05, set by the talk before, ahead of its reset, and closed after the greeting).
+        Unknown values are not kept for it: a test of one is assumed true (G1030001 offered every topic)."""
         loc = (kind, chunk, addr, stack)
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
@@ -335,7 +337,9 @@ class DialogBuilder:
             return env, key                  # inside a loop over the party's names (names_members): one pass per
             #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
-        stale = written if carry else stale_writes(pending)
+        unknown = {C.var_name(*k) for k, v in env.items() if v is C.OPAQUE and isinstance(k, tuple) and len(k) == 3
+                   and k[0] in self.LOCALS} if carry else ()
+        stale = written.difference(unknown) if carry else stale_writes(pending)
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
@@ -361,7 +365,11 @@ class DialogBuilder:
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
                 out.update({x: env[x] for x in (f'_callv{k}', f'_copyu{k}') if x in env})
+            out.update({k: env[k] for k in flags})
             return out
+        # the exit flags of the menu loops around it, in the collapsed tries: else every answer page of the loop
+        # also has the exits of the code after it (G1280001: 27 MB, 20 s to open)
+        flags = [k for k in self.loop_tests(chunk, addr, stack) if isinstance(env.get(k), int)] if self.collapse else ()
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
@@ -543,7 +551,11 @@ class DialogBuilder:
                         addr = tgt; continue
                 if self.collapse and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
-                    if written is not None and not written & self.loop_tests(chunk, addr, stack):
+                    flags = self.loop_tests(chunk, addr, stack) if written else set()
+                    if written and written <= flags and not self.auto_close:
+                        self.note(chunk, ins, 'the menu stays open when no reply is left (dialog too big)')
+                        addr = tgt; continue
+                    if written is not None and not written & flags:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
