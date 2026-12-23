@@ -412,6 +412,11 @@ class DialogBuilder:
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
+                if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
+                                                        self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'IF':
+                    env['accum'], nxt = C.others_chain(env.get('accum', ('num', 0)), ch, k, tgt, env)
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
@@ -1253,7 +1258,8 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
-        self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
+        if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
+            self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
