@@ -2887,9 +2887,14 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     USE/LOOK click dialogs), or into W<oid> as its dialog if it has none. Objects that are no actors: W<oid>,
     opened by the info point's click block, with [Use <item>], [Use/Look] (UW = -1: the normal click
     handler) and [Leave]. Call after translate_inits and before the dialogs are compiled; may add ARE
-    dialog assignments to `assign` ({rid: {oid: dlg}}). Returns (creature dialogs changed, W dialogs written)."""
+    dialog assignments to `assign` ({rid: {oid: dlg}}). A creature no region places, only scripts create, has no
+    ARE actor to carry its W<oid>: its CRE does (build_game; the sand pile 1262). An item is left out: it lies on
+    the ground as a pile, which cannot talk.
+    Returns (creature dialogs changed, W dialogs written, {oid: W dialog for its CRE})."""
     ddir = os.path.join(src_dir, 'dlg')
-    n_changed, n_written = 0, 0
+    n_changed, n_written, in_cre = 0, 0, {}
+    placed = {act['oid'] for a in ctx.areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     clicks_of = getattr(ctx, 'talker_clicks', {})
     for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
         hs = ctx.usewith_handlers.get(oid, [])
@@ -2937,6 +2942,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
                 for rid, a in ctx.areas.items():
                     if any(act.get('oid') == oid for act in a.actors):
                         assign.setdefault(rid, {})[oid] = name
+                if oid not in placed and C.item_res(oid) is None:
+                    in_cre[oid] = name
                 n_written += 1
                 continue
             for d in dialogs:
@@ -2965,7 +2972,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             n_written += 1
-    return n_changed, n_written
+    return n_changed, n_written, in_cre
 
 
 # DS1's fire rings: using one of these objects rests the party, in DSUN.EXE itself (no GPL handler). The
