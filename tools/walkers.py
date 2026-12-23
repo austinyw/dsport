@@ -6,6 +6,10 @@ GemRB lets an actor nudge a standing one aside only if the party controls it or 
 other for ever: DS1 palace guards 120 and 250 start in one group and stood at their post like that. So a creature whose
 no-orders handler has two points or more gets the stat by a permanent effect in its CRE, when its script goes in. GemRB
 bumps nobody during a fight, and a bumped creature steps back when its place is free again.
+
+A creature that a dialog sends to the party (core.PARTY_POINT) gets it too (build_game.translate_game, task
+ds1-item-30042-region-1d): its walk ends touching Player1, and its next walk stalled there, about 1 time in 10, until
+the party moved away.
 """
 import re
 
