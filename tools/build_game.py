@@ -503,6 +503,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+        driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
+        ctx.multi_copy = frozenset(driver.C.MULTI_COPY)        # a Ctx field, so in the script cache's key (scriptcache)
     if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
         ctx.partial_stage = partial
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
@@ -786,6 +788,24 @@ def merge_patches(lay):
     return n
 
 
+def clear_dir(path):
+    """rmtree(path), but a file another process holds open is emptied in place instead: Windows cannot delete it,
+    while GemRB opens its files shared for writing, so the build can still overwrite them (a game left over from a
+    killed harness.py failed the ds2-gpl245-guard-ranges gate, 2026-12-22). Returns the files kept; each must be
+    rewritten by the build, or it stays empty."""
+    kept = []
+
+    def failed(func, name, err):
+        if func is os.rmdir and any(k.startswith(os.path.join(name, '')) for k in kept):
+            return                                        # not empty: it keeps such a file
+        if not isinstance(err, PermissionError) or not os.path.isfile(name) or os.stat(name).st_nlink > 1:
+            raise err                                     # a hard link's data belongs to another folder too
+        open(name, 'wb').close()
+        kept.append(name)
+    shutil.rmtree(path, onexc=failed)
+    return kept
+
+
 @exclusive
 def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
@@ -797,10 +817,13 @@ def compile_game(lay=paths.DS1):
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     buildslots.phase('assets')
     src = lay.merged
+    held = []
     if os.path.isdir(lay.game):
         for d in ('override', 'music', 'movies', 'sounds', 'data'):
             if os.path.isdir(os.path.join(lay.game, d)):
-                shutil.rmtree(os.path.join(lay.game, d))
+                held += clear_dir(os.path.join(lay.game, d))
+    if held:
+        print(f'  note: held open by another process, rewritten in place: {", ".join(map(os.path.basename, held))}')
     os.makedirs(lay.ovr, exist_ok=True)
     # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
     import casecheck                                      # here, not at the top: a Stage B module only
@@ -986,6 +1009,9 @@ def compile_game(lay=paths.DS1):
         casecheck.uninstall()
         if casecheck.report(check[1], written):
             sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    stale = [f for f in held if os.path.isfile(f) and not os.path.getsize(f)]
+    if stale:
+        sys.exit(f'build failed: another process holds files this build no longer writes: {", ".join(stale)}')
     buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
