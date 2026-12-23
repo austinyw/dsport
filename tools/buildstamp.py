@@ -116,6 +116,14 @@ def _parse(text):
     return ast.parse(text)
 
 
+@functools.lru_cache(maxsize=1024)
+def _import_nodes(text):
+    """Every import statement of `text`, function-local ones too, once per text: walking the whole trees was 3 s per
+    receipt key (gate-receipt-main-moves, 2026-12-23)."""
+    import ast
+    return [n for n in ast.walk(_parse(text)) if isinstance(n, (ast.Import, ast.ImportFrom))]
+
+
 def _read_tree_files(tree, cwd):
     blobs = []
     for line in subprocess.run(['git', 'ls-tree', '-r', '--full-tree', tree, '--', 'tools'], cwd=cwd,
@@ -218,7 +226,6 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
-    import ast
     exists, read, not_build = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
@@ -230,12 +237,11 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
-            tree_ = _parse(read(rel))
+            nodes = _import_nodes(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
-        for node in ast.walk(tree_):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                todo.extend(_import_files(node, base, exists))
+        for node in nodes:
+            todo.extend(_import_files(node, base, exists))
     return seen
 
 

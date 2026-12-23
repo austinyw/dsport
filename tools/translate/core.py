@@ -1101,6 +1101,10 @@ def static(e, env, chunk):
         return acc
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
+        if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_click_gname7') \
+                and env.get('_click_point') is not None:
+            return env['_click_point']            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds
+                                                  # 6 to it (the berry bush 3519 becomes the picked one, 3525)
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
