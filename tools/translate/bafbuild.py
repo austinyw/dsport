@@ -3380,12 +3380,11 @@ def copy_talks(ctx, regions, placed_in):
 
 
 def region_area_names(ctx, rid):
-    """The areas a creature of region rid can stand in: the region's own and its open rooms (DS2 submaps.OPEN_ROOMS)."""
+    """The areas a creature of region rid can stand in: the region's own and its open rooms (submaps.open_rooms)."""
     out = [ctx.areas[rid].name]
-    if ctx.game == 'ds2':
-        import rgn2area
-        from translate import submaps
-        out += [rgn2area.submap_name('D2', r, i) for r, i in sorted(submaps.OPEN_ROOMS) if r == rid]
+    import rgn2area
+    from translate import submaps
+    out += [rgn2area.submap_name(out[0][:2], r, i) for r, i in sorted(submaps.open_rooms(ctx.game)) if r == rid]
     return out
 
 

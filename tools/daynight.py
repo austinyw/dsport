@@ -37,8 +37,9 @@ DAY_NIGHT = F.AT_OUTDOOR | F.AT_DAYNIGHT
 
 
 def is_outdoor(name: str) -> bool:
+    from translate import submaps                         # a DS1 part (D1<rr><nn>) says it in its table
     n = name.upper()
-    return any(n in s for s in OUTDOOR.values())
+    return any(n in s for s in OUTDOOR.values()) or n in submaps.outdoor_parts()
 
 
 def area_type(name: str, area_type: int) -> int:
