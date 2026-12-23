@@ -2069,8 +2069,10 @@ def idle_copies(acts):
         return acts
     out = []
     for a in acts:
-        if _LOCAL_COPY.match(a):
-            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+        m = _LOCAL_COPY.match(a)
+        if m:       # with the SetGlobal(v,0) copy_set writes right before it; a sum (core._build_value) adds more parts
+            if out and out[-1] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                out.pop()
         else:
             out.append(a)
     return out
