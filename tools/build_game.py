@@ -429,7 +429,7 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); their
     copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
     placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
@@ -897,13 +897,15 @@ def compile_game(lay=paths.DS1):
     # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
     # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
     # (CharAnimations::MaybeOverrideStance; task walk-animation-glides). The DS party figures have jog cycles of
-    # their own (FIGURE_STANCES; task jog-ds-figure-cadence)
+    # their own (FIGURE_STANCES; task jog-ds-figure-cadence), the rendered figures a run (sprite3d.STANCE_ROWS;
+    # task sprite3d-run-cycle)
     ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
                    if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
     stances = demo_rows('stances.2da')
     figures = range(rules.PC_ANIM_BASE, rules.PC_ANIM_BASE + sprites.PC_FIGURES)
+    own = {**dict.fromkeys(figures, FIGURE_STANCES), **{e['anim']: sprite3d.STANCE_ROWS for e in rendered}}
     stances += [f'0x{anim:04x}     {a:<10} {b}' for anim in ours
-                for a, b in (FIGURE_STANCES if anim in figures else ((RUN_STANCE, WALK_STANCE),))]
+                for a, b in own.get(anim, ((RUN_STANCE, WALK_STANCE),))]
     open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
