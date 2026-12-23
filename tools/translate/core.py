@@ -636,13 +636,74 @@ GLOBAL_CONST = {}                 # var_key -> value for globals only ever assig
 # for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
 # nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
 LOCAL_STR_CONST = {}
+# (chunk, n) -> the literals GPL chunk `chunk` compares lstr[n] with, when it only ever copies literals into it
+# (scan_constants). Such a string has a number at runtime (string_test_var): GPL 96's passage letters.
+# Two literals or more: DS1 GPL 91 only asks for "Drakath", which its dialogs know (they copy it themselves).
+STRING_TESTS = {}
+
+
+def string_test_var(n, chunk):
+    """Global that holds which literal lstr[n] of `chunk` is (string_test_value), beside its text token, or None when
+    no test needs it (STRING_TESTS). No trigger can read a token."""
+    return f'L{chunk:03d}C{n:02d}' if (chunk, n) in STRING_TESTS else None
+
+
+def string_test_value(n, chunk, text):
+    """1-based index of `text` among the literals lstr[n] is compared with; 0 = unset or any other text."""
+    lits = STRING_TESTS[chunk, n]
+    return lits.index(text) + 1 if text in lits else 0
+
+
+def _string_test(ins):
+    """STRING_COMPARE(lstr[n], "literal"), either way round -> (n, literal), else None."""
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if a[0] == 'str':
+        a, b = b, a
+    return (a[2], b[1]) if a[:2] == ('var', 'lstr') and b[0] == 'str' else None
+
+
+def _string_tests(e):
+    """Every _string_test inside expression `e`."""
+    if not isinstance(e, tuple) or not e:
+        return []
+    if e[0] == 'call':
+        t = _string_test(e[1]) if e[1].name == 'STRING_COMPARE' else None
+        return [t] if t else []
+    return [t for x in e for t in _string_tests(x)]
+
+
+def note_string_tests(e, env, chunk):
+    """A script tests a known lstr[n] (GPL 96@0x02e6: is it "x"?): remember the outcome under env['_strt<chunk>_<n>'],
+    for the dialog a path starts later (string_test_seed). The text itself when it was equal, else the literals it is not."""
+    for n, lit in _string_tests(e):
+        v = env.get(('lstr', n, chunk))
+        if (chunk, n) in STRING_TESTS and isinstance(v, str):
+            k = f'_strt{chunk}_{n}'
+            old = env.get(k, ())
+            if not isinstance(old, str):
+                env[k] = v if v == lit else tuple(sorted({*old, lit}))
+
+
+def string_test_seed(env, chunks):
+    """What a dialog of GPL `chunks` starts knowing about the strings its script tested (note_string_tests). Not the
+    text of every string: the dialogs of GPL 96's eleven passages stay one, which reads string_test_var. Such a dialog
+    also knows the chunk's lflags that are still 0: GPL 96@0x0298 tests lflag[0] (the region's own start, not a
+    passage), and forking on it again after the text took the dialog over dlgbuild.MAX_TRANS."""
+    out = {}
+    for chunk, n in STRING_TESTS:
+        v = env.get(f'_strt{chunk}_{n}') if chunk in chunks else None
+        if v:
+            out[('lstr', n, chunk) if isinstance(v, str) else f'_strt{chunk}_{n}'] = v
+            out.update({k: 0 for k, x in env.items() if k[:1] == ('lflag',) and k[2] == chunk and type(x) is int
+                        and x == 0})
+    return out
 
 
 def scan_constants(gpldata, field_types):
     """Find global strings assigned exactly one constant value anywhere in GPL/MAS code (e.g. the menu
     title gstr[1] = "What do you say?" set once in MAS 99) so they can be inlined at translation time."""
     import gplir
-    seen = {}
+    seen, tests = {}, {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -650,6 +711,8 @@ def scan_constants(gpldata, field_types):
             except Exception:
                 continue
             for ins in ins_list:
+                for n, lit in (t for a in ins.args for t in _string_tests(a)) if tag == 'GPL ' else ():
+                    tests.setdefault((num, n), set()).add(lit)
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
                         and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
@@ -660,6 +723,9 @@ def scan_constants(gpldata, field_types):
     GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
     LOCAL_STR_CONST.clear()
     LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
+    STRING_TESTS.clear()
+    STRING_TESTS.update({(c, n): tuple(sorted(lits)) for (c, n), lits in sorted(tests.items())
+                         if len(lits) > 1 and all(isinstance(v, str) for v in seen.get(('GPL ', c, n), {None}))})
     return dict(GLOBAL_CONST)
 
 
@@ -4043,13 +4109,19 @@ def string_compare_formula(ins, env, chunk):
     """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
     known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
     called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
-    untranslatable (the exe's case rule is not traced)."""
+    untranslatable (the exe's case rule is not traced). A dialog that does not know the string tests the global
+    its script set beside the token (string_test_var; GPL 96@0x09bf, ds2-rg3a-passage-destinations)."""
     a, b = (static(x, env, chunk) for x in ins.args[:2])
     if isinstance(a, str) and isinstance(b, str):
         if a == b:
             return ('const', True)
         if a.lower() != b.lower():
             return ('const', False)
+    t = _string_test(ins)
+    if t and (var := string_test_var(t[0], chunk)) and not isinstance(env.get(('lstr', t[0], chunk)), str):
+        if t[1] in env.get(f'_strt{chunk}_{t[0]}', ()):
+            return ('const', False)
+        return ('lit', f'Global("{var}","GLOBAL",{string_test_value(t[0], chunk, t[1])})')
     raise Untranslatable('condition on command STRING_COMPARE')
 
 
