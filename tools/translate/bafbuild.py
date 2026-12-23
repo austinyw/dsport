@@ -2040,12 +2040,14 @@ def idle_copies(acts):
     copied = {m[1] for a in acts if (m := _LOCAL_COPY.match(a))}
     if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
         return acts
-    out = []
+    out, last = [], None
     for a in acts:
-        if _LOCAL_COPY.match(a):
-            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+        if m := _LOCAL_COPY.match(a):
+            if last == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                out.pop()       # copy_set writes it right before; a sum of flags (core.flag_sum_set) adds several to one
         else:
             out.append(a)
+        last = a
     return out
 
 
