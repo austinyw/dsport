@@ -309,7 +309,7 @@ def apply_pc_figures(ovr, added, log=print):
     """Rewrite the chargen tables in ovr for the added PC figures and write PCFIGCOL.2DA (always, so chargen can
     load it: a row per rendered PC figure, else one row 0 of -1s). -> pc_figures(added)."""
     figures = pc_figures(added)
-    for name in ('RACES.2DA', 'RACETEXT.2DA'):
+    for name in ('races.2da', 'racetext.2da'):     # as build_game writes them (Linux: case matters)
         path = os.path.join(ovr, name)
         if not figures or not os.path.exists(path):
             continue
