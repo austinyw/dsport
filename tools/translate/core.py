@@ -1838,6 +1838,18 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
+
+
+def _handler_owner(obj, chunk):
+    """Is `obj` the creature whose handler started the dialog being built (gname[7], '"DS60"'), and does the party
+    stand beside it (OWNER_BESIDE)? Then Player1's cell stands in for its cell in a half-plane test, not the
+    creature's own (cell_owner): both guards start the same dialog, which names only the one it was built for. GPL
+    118@0x0d23 `gname[1] > 65` tells the Tari's east gate (DS243) from the west one (DS60). Not for any chunk: the
+    guard of GPL 14@0x0270 speaks from 42 cells away. Task gap-cond-pc-fields."""
+    return GAME == 'ds1' and chunk in OWNER_BESIDE and bool(obj) and obj[0] == '"' and obj == GNAME_OBJECT.get(7)
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
@@ -1849,9 +1861,11 @@ def _pos_cmp(l, op, r, env, chunk):
                     return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
-            who = cell_owner(env.get('getxy') or env.get('_reg_getxy')) if isinstance(c, int) and DIALOG_CELLS else None
-            if who is not None:
-                return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
+            if isinstance(c, int) and DIALOG_CELLS:
+                ref = env.get('getxy') or env.get('_reg_getxy')
+                who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
+                if who is not None:
+                    return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
     return None
 
 
@@ -1881,6 +1895,10 @@ def _region_cmp(l, op, r, env, chunk):
 REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
 VAR_VALUES = {}                             # var_key -> frozenset of every constant it is ever SET to
                                             # (only variables written by constant SETs alone; scan_var_values)
+STEP_VALUES = {}                            # lnum var_key -> frozenset of its SET constants plus every sum of its
+                                            # few unguarded `+=`/`-=` constants, each run at most once (GPL 205's
+                                            # charisma target: 14, menu entries that can be picked once add -2 or 2)
+MAX_LOOSE_STEPS = 4
 MAX_VAR_VALUES = 24                         # a computed money test branches on at most this many values
 # (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
 
@@ -1992,6 +2010,7 @@ def scan_var_values(gpldata, field_types):
     import gplir
     seen, bad, steps, derived = {}, set(), {}, {}
     batches = {}
+    loose, loose_bad = {}, set()             # unguarded constant steps of locals (STEP_VALUES)
     FIELD7_WRITERS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
@@ -2024,10 +2043,26 @@ def scan_var_values(gpldata, field_types):
                     batches[var_key(t, cid)] = factor
                 elif ins.name.endswith('='):
                     st = _guarded_step(ins_list, i, t)
+                    k = var_key(t, cid)
                     if st:
-                        steps.setdefault(var_key(t, cid), []).append(st)
+                        steps.setdefault(k, []).append(st)
                     else:
-                        bad.add(var_key(t, cid))
+                        c = unwrap(ins.args[1]) if len(ins.args) > 1 else ('?',)
+                        if t[1] == 'lnum' and c[0] == 'num' and ins.name[-2:] in ('+=', '-=') and k not in bad:
+                            loose.setdefault(k, []).append(c[1] if ins.name[-2] == '+' else -c[1])
+                        else:
+                            bad.add(k)
+                elif ins.name.endswith(('_INC', '_DEC')):
+                    loose_bad.add(var_key(t, cid))
+    STEP_VALUES.clear()
+    for k, ds in loose.items():
+        if k in seen and not (k in bad or k in loose_bad or k in steps or k in derived or k in batches) \
+                and len(ds) <= MAX_LOOSE_STEPS:
+            vals = set(seen[k]) - {0}        # a handler's own local is SET before its steps
+            for d in ds:
+                vals |= {x + d for x in vals}
+            STEP_VALUES[k] = frozenset(vals)
+    bad.update(loose)
     # SET(v, expr of one variable u) (DS2 GPL 230@0x1624 price = lnum[5] * 6000): v also holds expr at every
     # value of u, once u's own set is final (u has no derived SETs or steps of its own left to resolve)
     for k, factor in batches.items():
@@ -2172,6 +2207,10 @@ def exclusive_cases(pos, neg):
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+# GPL 42@0x121e/0x154c read the sex off the combat record (`.21`), which has none; the port reads the sex the script
+# means ("wo"man, "her"), as it does for the race (F_RACE).
+F_SEX_BARE = (21,)
+F_HP, F_MAX_HP = (67,), ((43,), (71, 43))        # current / most hit points
 # DS2 numbers its fields differently (OBJEX.GFF FNFO 1-3, .okf reference ds2-field-map): every check below reads
 # a path through fpath(), which gives a DS2 path its DS1 (GPLX 1) equivalent when the meaning is the same, else
 # ('ds2', ...) so no DS1 meaning fires (DS2's 25 is the combat flags byte, not Con). driver.Ctx sets GAME.
@@ -2303,14 +2342,16 @@ def field86_var(ref, env):
     return (field86_name(oid), ('f86', oid), ITEM_CHARGES.get(oid, 0)) if oid is not None else None
 
 
-# DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
-# fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
-# bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
+# DS2 field 32 (combat +0x1F) and DS1 field 95 (combat +0x38): the walker's facing, 0-7 clockwise from north (DS2:
+# the Tyr west gate GPL 137@0x0cd9 fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W.
+# DS1: GPL 120@0x0b18 asks to climb "the wall to the south" for 3-5 only). Move-box handlers test it; while
+# bafbuild translates one (or a sight handler: all 8), WALKER_FACING holds the directions the party can walk into its box
 # (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant; any other test there
 # reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
-F_DS2_FACING = ('ds2', 32)
+F_FACING = (('ds2', 32), (95,))
 WALKER_FACING = None
-CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing) or a sight handler's: no
+                       # dialog seed
 
 def ds2_facing_of(orient):
     """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
@@ -2324,8 +2365,10 @@ def ds2_facing_of(orient):
 
 
 def walker_facing_formula(obj, op, c):
-    """Runtime `facing(obj) op c` (DS2 field 32) for a box whose shape cannot decide it: the GemRB orientations
+    """Runtime `facing(obj) op c` (F_FACING) for a box whose shape cannot decide it: the GemRB orientations
     whose DS facing passes, as IsRotation(obj, o) ORs (trigger 0x40E8, tools/gen_ids.py)."""
+    global FACING_FOLD
+    FACING_FOLD = FACING_FOLD or GAME == 'ds1'       # DS1 combines two tests per box; DS2's scripts stay as they are
     hit = [o for o in range(16) if _CMP[op](ds2_facing_of(o), c)]
     if not hit or len(hit) == 16:
         return ('const', bool(hit))
@@ -2383,7 +2426,9 @@ SKILL_PASS = 51
 STAT_ROLL_MOD = (5, 0, -5, -10)                           # STAT_ROLL difficulties 0..3 (yuan-ti CharacterRules)
 STAT_ROLL_STAT = (36, 40, 41, 38, 39, 42)                 # STAT_ROLL ability 0..5: STR, DEX, CON, INT, WIS, CHA
 PARTY_CHECK_WHO = (('num', 32766), ('var', 'gname', 5), ('var', 'gname', 6))
-ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF'}   # Allegiance() trigger: EA range of a side
+# Allegiance() trigger: EA range of a side. 4 is DS1's bystander (193 of its 269 creature records): neither side bit,
+# so actions.allegiance_ea and the CREs make it NEUTRAL, as 0.
+ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF', 4: 'NEUTRAL'}
 DIALOG_PARTIES = ('Myself', 'LastTalkedToBy')   # only talk dialogs map registers to these (bafbuild: owner/LastTrigger)
 
 
@@ -2848,7 +2893,17 @@ def field_formula(l, op, r, env, chunk):
             if op in ('==', '!=') and c > 0:
                 f = party_single_class_formula(c)
                 return f if op == '==' else ('not', f)
-    if path == F_DS2_FACING and l[1] in PC_SPECIAL:
+        u = unwrap(r)
+        if path in ABILITY_STAT and op in _CMP and u[0] == 'var' and var_key(u, chunk) not in env:
+            # `ability op v`, v a local that only ever holds a few values (STEP_VALUES): one case per value
+            vals = STEP_VALUES.get(var_key(u, chunk))
+            if vals:
+                name = var_name(u[1], u[2], chunk)
+                cases = [(('not', ('lit', f'Global("{name}","GLOBAL",{v})')),
+                          party_ability_formula(ABILITY_STAT[path], op, v)) for v in sorted(vals)]
+                return exclusive_cases(('and', [('or', [g, p]) for g, p in cases]),
+                                       ('and', [('or', [g, ('not', p)]) for g, p in cases]))
+    if path in F_FACING and l[1] in PC_SPECIAL:
         c = static(r, env, chunk)
         if WALKER_FACING and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
             hits = {_CMP[op](d, c) for d in WALKER_FACING}
@@ -2898,6 +2953,10 @@ def field_formula(l, op, r, env, chunk):
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
+    if path == F_HP and op in ('<', '>=') and r[0] == 'field' and r[1] == l[1] and fpath(r) in F_MAX_HP \
+            and not (o[0] == 'id' and not o[2]):
+        f = ('lit', f'HPPercentLT({obj},100)')        # hurt at all (GPL 117@0x1280 "I will heal quickly enough.")
+        return f if op == '<' else ('not', f)
     if op not in ('==', '!=') and path != F_STATUS and path not in F_DS2_ALLEGIANCE:
         raise Untranslatable(f'field comparison {text}')
     neg = op == '!='
@@ -2936,7 +2995,7 @@ def field_formula(l, op, r, env, chunk):
         return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
         f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
-    elif path == F_SEX and c in (1, 2):
+    elif path in (F_SEX, F_SEX_BARE) and c in (1, 2):
         f = ('lit', f'Gender({obj},{c})')
     elif path in F_MIND:
         f = mind_formula(o, obj, c, text)
@@ -4201,6 +4260,63 @@ def _simplify_kept(f, t):
     return r
 
 
+FACING_FOLD = False      # set with the first DS1 facing test (walker_facing_formula): no formula has one before it
+_ALL_ORIENT = frozenset(range(16))
+_ORIENT_LIT = re.compile(r'IsRotation\((.*),(\d+)\)')
+
+
+def _orient_set(f):
+    """A formula of IsRotation tests of one object only -> (object, the orientations that pass it), else None."""
+    if f[0] == 'lit':
+        m = _ORIENT_LIT.fullmatch(f[1])
+        return (m[1], frozenset((int(m[2]),))) if m else None
+    if f[0] == 'not':
+        s = _orient_set(f[1])
+        return s and (s[0], _ALL_ORIENT - s[1])
+    if f[0] in ('and', 'or'):
+        sets = []
+        for q in f[1]:
+            s = _orient_set(q)
+            if s is None or sets and s[0] != sets[0][0]:
+                return None
+            sets.append(s)
+        vals = [s[1] for s in sets]
+        return sets[0][0], (frozenset.union if f[0] == 'or' else frozenset.intersection)(*vals)
+    return None
+
+
+def _fold_facing(k, parts):
+    """The IsRotation tests of one object among the parts of an and/or as one test (GPL 28@0x06bc
+    `facing < 4 || facing > 0` holds always; its ELSE and the paths behind it were 16 runtime tests each and
+    used up the branch budget) -> parts, or None: an `and` that never, an `or` that always holds."""
+    sets, at = {}, {}
+    for i, p in enumerate(parts):
+        s = _orient_set(p)
+        if s:
+            at.setdefault(s[0], []).append(i)
+            old = sets.get(s[0])
+            sets[s[0]] = s[1] if old is None else (old & s[1] if k == 'and' else old | s[1])
+    out, drop = {}, set()
+    for obj, idx in at.items():
+        if len(idx) < 2:
+            continue
+        hit = sets[obj]
+        if hit == (frozenset() if k == 'and' else _ALL_ORIENT):
+            return None
+        lits = lambda ns: [('lit', f'IsRotation({obj},{o})') for o in sorted(ns)]
+        if k == 'or':
+            new = lits(hit)
+        elif len(hit) > 8:
+            new = [('not', q) for q in lits(_ALL_ORIENT - hit)]
+        else:
+            new = lits(hit) if len(hit) == 1 else [_Simple(('or', lits(hit)))]
+        out[idx[0]] = new
+        drop.update(idx)
+    if not out:
+        return parts
+    return [q for i, p in enumerate(parts) for q in out.get(i, () if i in drop else (p,))]
+
+
 CELL_LIT = re.compile(r'Global\("(DSC(M|\d+)?[XYB]_\w+)","(?:GLOBAL|LOCALS)",1\)')
 
 
@@ -4277,6 +4393,10 @@ def _simplify(f):
                 return _Simple(('const', False))
             if folded is not parts:
                 return simplify(('and', folded))
+        if FACING_FOLD and len(parts) > 1:
+            parts = _fold_facing(k, parts)
+            if parts is None:
+                return _Simple(('const', k == 'or'))
         if not parts:
             return _Simple(('const', k == 'and'))
         return simplify(parts[0]) if len(parts) == 1 else _Simple((k, parts))
@@ -4322,6 +4442,9 @@ def _to_triggers(f):
             return None
         raise Untranslatable('condition is statically false')
     clauses = cnf(f)
+    if FACING_FOLD:                               # a clause every orientation passes (see _fold_facing) says nothing
+        clauses = [c for c in clauses if len(c) < 2 or not any(map(_orient_set, c))
+                   or simplify(('or', list(c))) != ('const', True)]
     if clauses == []:
         return None
     lines = []
