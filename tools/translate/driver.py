@@ -87,7 +87,7 @@ class Ctx:
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
         self.handler_regions = {}     # (letter, oid, chunk, off, range, kind) -> [every region that registers it]
-        self.script_dialogs = {}      # (chunk, off, stack, gname) ->dialog name (dialogs started by scripts)
+        self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
         self.dialog_jobs = {}         # that key without a stack the dialog can't read -> (job name, {site names})
         self.dialog_leaders = {}      # (region, a job key without its host) -> the first job with it
         self.dialog_followers = {}    # job another host started -> its leader (see _follow)

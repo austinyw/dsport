@@ -84,7 +84,7 @@ def preload(ctx, facts, built):
         ctx.handlers[(letter, oid)] = [tuple(h) for h in hs]
     for k, rs in facts.get('handler_regions', ()):
         ctx.handler_regions[tuple(k)] = list(rs)
-    # handlers a region not built registered:numbered, but not translated (bafbuild.translate_inits)
+    # handlers a region not built registered: numbered, but not translated (bafbuild.translate_inits)
     ctx.foreign_handlers = {((letter, oid), i) for letter, oid, hs in facts.get('handlers', ())
                             for i, h in enumerate(hs) if h[4] not in built}
     ctx.outside_actors = frozenset(o for r, oids in facts['actors'].items() if int(r) not in built for o in oids)
