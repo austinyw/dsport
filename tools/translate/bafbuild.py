@@ -273,6 +273,7 @@ class InitBuilder:
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
         self.prefixes = []           # shared prefixes of the current unit (prefix, resolve_prefixes)
         self.max_depth = MAX_DEPTH
+        self.sight_range = None      # an INLOS handler's range in DS cells (core.range_formula)
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
         self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
@@ -371,6 +372,24 @@ class InitBuilder:
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             self.ctx.owner = saved_owner
 
+    def know_actor_range(self, key, addr, stack, env):
+        """A dialog this handler is about to start tests RANGE(gname[6], gname[7]) (one test in its chunk): a dialog
+        cannot measure it, the event is over and Player1 talks to itself, so the script does. -> (test, formula)
+        to fork on (the answer goes into the dialog's seed, env['_actor_range']), or None."""
+        if not self.handler or key[0] != 'GPL ' or self.side_ret is not None or '_actor_range' in env \
+                or self.host not in ('actor', 'sensor'):
+            return None
+        tests = set().union(*(C.actor_range_tests(i) for i in self.chunk(key).ins))
+        if len(tests) != 1 or not C.reads_reg_from(self.ctx, key[1], addr, 'actor_range', [(k[1], a) for k, a in stack],
+                                                   hit=C.actor_range_tests):
+            return None
+        op, n = test = tests.pop()
+        call = gplir.Instr(addr, 0, 'RANGE', [('var', 'gname', 6), ('var', 'gname', 7)])
+        try:
+            return test, C.simplify(C.range_formula(call, op, n, env, self.cid(key)))
+        except C.Untranslatable:
+            return None                               # the dialog notes it
+
     def start_dialog(self, key, addr, stack, env, actions):
         """Text or a menu in a handler: the rest of this path is a dialog (Player1 with itself) that starts
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
@@ -414,6 +433,8 @@ class InitBuilder:
         if who in ('owner', 'pc') and C.reads_reg_from(
                 self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
             regs['_actor'] = who
+        if '_actor_range' in env:                    # know_actor_range
+            regs['_actor_range'] = env['_actor_range']
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
                 **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
@@ -730,6 +751,8 @@ class InitBuilder:
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             if uid and env.get('_actor') == 'attacker':
                 env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
+            if not uid and self.sight_range is not None:
+                env['_sight_range'] = self.sight_range     # the party is within it now (dispatch_guard)
             self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
             self.resolve_prefixes()
             self.units.append((uid, self.paths))
@@ -1528,6 +1551,18 @@ class InitBuilder:
                     path = C.simplify(('and', [path, f])); env[vk] = v
                     actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); addr = nxt; continue
                 self.do_set(ins, env, actions, key); addr = nxt; continue
+            if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU') and (know := self.know_actor_range(key, addr, stack, env)):
+                (op, rn), f = know
+                if f[0] == 'const':
+                    env['_actor_range'] = (op, rn, f[1])
+                else:
+                    if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    t_env = dict(env); t_env['_actor_range'] = (op, rn, True)
+                    actions = self.prefix(path, actions)
+                    self.run(key, addr, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                    env['_actor_range'] = (op, rn, False)
+                    path = C.simplify(('and', [path, C.negate(f)]))
             if n == 'PRINT_STRING':
                 v = C.static(ins.args[1], env, cid)
                 if v == 'BOOK':                           # DS2: the note sheet, no text (dlgbuild.control)
@@ -3801,6 +3836,7 @@ def translate_inits(ctx, regions, src_dir):
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
+            h.sight_range = max(rng or 0, 0) if kind == 'CREATE_INLOS_TRIGGER' else None
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
