@@ -1,0 +1,2 @@
+# Markdown is stored and checked out with LF whatever an editor or script writes (okf-line-endings-lf)
+*.md text eol=lf
