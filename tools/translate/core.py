@@ -351,11 +351,12 @@ def _graph_reads_reg(ctx, cid, k):
     return gcache[key]
 
 
-def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
+def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
     """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
     obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`.
     With `hit` (an instruction predicate) instead: can it reach an instruction `hit` accepts? `k` is then
-    only the memo key (not a register number: pick one no other caller uses)."""
+    only the memo key (not a register number: pick one no other caller uses); `kill(chunk, ins)`: an instruction
+    that ends the path."""
     if hit is None:
         if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
             return False
@@ -398,7 +399,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                 cache[ck] = (True, False)
                 local[(cid, start)] = (True, False, False)
                 return True, False, False
-            if _kills_register(ins, k):
+            if _kills_register(ins, k) or kill and kill(cid, ins):
                 continue
             if n in ('EXIT_GPL', 'SHOP', 'FIGHT'):
                 continue
@@ -944,6 +945,8 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     e = unwrap(val)
     if e[0] == 'call' and e[1].name == 'SEARCH':
         f = search_formula(e[1], env, chunk)
+        if f[0] == 'const':                       # an item that does not exist (GPL 69@0x0fba)
+            return [(('const', True), int(f[1]))]
         return [(f, 1), (('not', f), 0)]
     return rand_alternatives(val, env, chunk, last_true, fork)   # RAND(m) (+/- c): DS2 `lnum = RAND(2) + 39`
 
@@ -3544,6 +3547,8 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_callv{key}', None)
     env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
+    env.pop(f'_count{key}', None)
+    env.pop(f'_counted{key}', None)
     forget_copies(env, key)
     if f'_srch{key}' in env and not isinstance(static(val, env, chunk), int):
         env.pop(f'_srch{key}')                   # a constant keeps it: other paths' global still means it
@@ -3730,6 +3735,9 @@ def formula(e, env, chunk):
         f = search_flag_formula(e, env, chunk)
     if f is not None:
         return f
+    f = count_var_formula(e, env, chunk)
+    if f is not None:
+        return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
@@ -3793,6 +3801,8 @@ def formula(e, env, chunk):
                     return f
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
+                if s[1].name == 'SEARCH' and _CMP[op](0, rv) == _CMP[op](1, rv):
+                    return ('const', bool(_CMP[op](0, rv)))     # "any equal" or'ed over the party: never > 1
                 raise Untranslatable(f'comparison {gpl_text(e)}')
             if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
                     and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
@@ -3805,9 +3815,9 @@ def formula(e, env, chunk):
                 return f if at1 else simplify(('not', f))
             if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
                     and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
-                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                    and all(_never_negative(unwrap(x)) for x in s[1][::2])):
                 # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
-                # (GPL 134@0x0270)
+                # (GPL 134@0x0270); so are DS2's `(classes & 1536) + SEARCH(gname[5], .., boots)` (GPL 39@0x020b)
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
@@ -3879,6 +3889,15 @@ def formula(e, env, chunk):
             return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
+
+
+def _never_negative(e):
+    """A term of a sum that is a flag, a boolean SEARCH or `x & constant`: true exactly when it is above 0."""
+    if e[0] == 'var':
+        return e[1] in ('lflag', 'gflag')
+    if e[0] == 'call':
+        return e[1].name == 'SEARCH' and not is_count_search(e)
+    return e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '&' and unwrap(e[1][2])[0] == 'num'
 
 
 def set_other_formula(ins, env, chunk):
@@ -3962,9 +3981,20 @@ def search_formula(ins, env, chunk):
     -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
     DS2's range 16-17 = the ready list: has it equipped."""
     who, lo_hi, crit = _search_parts(ins)
+    if crit == [(72, 3, None)]:                    # GPL 153@0x03d8: does the merchant need restocking?
+        raise Untranslatable('SEARCH counting every item someone carries: no trigger counts an inventory')
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
-    oid = _search_oid(crit[0][2])
+    if GAME == 'ds2' and chunk == 24 and who == ('var', 'gname', REG_OTHER):
+        # GPL 24@0x0957 (the tracking roll): "does the tracker wear the Boots". Every caller of its entry 0x0949
+        # (GPL 39, 187, 234, 236, 238, 245) rolls for the active member, most by SET_OTHER(gname[5]) just before
+        who = ('var', 'gname', 5)
+    if unwrap(crit[0][2])[0] != 'name' and who not in PARTY_WHO:
+        # GPL 153@0x048e, 54@0x1ae9: does the merchant still have one of its wares? Those are in its STO here
+        raise Untranslatable(f"SEARCH of another's stock for a computed object: {gpl_text(unwrap(crit[0][2]))}")
+    oid = _search_oid(crit[0][2], env, chunk)
+    if lo_hi != (0, 0) and _no_such_item(oid):
+        return ('const', False)
     if lo_hi == (0, 0):
         if who == ('num', 32766):
             return ('lit', f'InParty("{obj_script_name(oid)}")')
@@ -3990,11 +4020,21 @@ def _search_parts(ins):
     return unwrap(ins.args[0]), lo_hi, crit
 
 
-def _search_oid(value):
+def _search_oid(value, env, chunk):
+    """The object id a SEARCH criterion names: name(-n), or NUMTONAME(v) / v of an id known here."""
     target = unwrap(value)
     if target[0] != 'name':
-        raise Untranslatable('SEARCH for a computed object')
+        v = static(target, env, chunk)
+        v = v if name_value(v) is None else name_value(v)
+        if type(v) is not int or v <= 0:
+            raise Untranslatable(f'SEARCH for a computed object: {gpl_text(target)}')
+        return v
     return target[1]
+
+
+def _no_such_item(oid):
+    """No item record has this id (DS2 1707, GPL 69@0x0fba): nobody ever carries one, in the original either."""
+    return bool(ITEM_NAMES) and oid not in ITEM_NAMES
 
 
 def _search_res(oid):
@@ -4012,26 +4052,301 @@ def _search_who(who, env, chunk):
 
 
 def is_count_search(e):
-    """SEARCH(who, inventory, [id == item, total quantity]): how many of an item someone carries."""
+    """SEARCH(who, inventory, [id == item, total quantity]) or DS2's [id == item, how many objects match]
+    (`[72 == id, 72 op 3]`; the items asked for, 681, 1700 and 30042, never stack): how many of an item
+    someone carries."""
     if not (e[0] == 'call' and e[1].name == 'SEARCH'):
         return False
     _, lo_hi, crit = _search_parts(e[1])
     return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
-            and crit[1][0] == 82 and crit[1][1] in (2, 3))
+            and (crit[1][0] == 82 and crit[1][1] in (2, 3) or crit[1][:2] == (72, 3)))
 
 
 def search_count_formula(ins, op, c, env, chunk):
     """Quantity SEARCH (is_count_search) `op` c -> NumItems / NumItemsParty (GemRB counts stacks, as the
     exe sums field 82 over the matching items; dsun-exe-reference SEARCH)."""
+    return count_formula(_count_terms(ins, env, chunk), op, c)
+
+
+def _count_terms(ins, env, chunk):
+    """Quantity SEARCH -> ((holder, ITM resref),): holder None for the party, else an object specifier; ()
+    for an item that does not exist."""
     who, _, crit = _search_parts(ins)
-    res = _search_res(_search_oid(crit[0][2]))
-    if who in PARTY_WHO:
-        t = lambda sfx, n: ('lit', f'NumItemsParty{sfx}("{res}",{n})')
+    oid = _search_oid(crit[0][2], env, chunk)
+    if _no_such_item(oid):
+        return ()
+    return ((None if who in PARTY_WHO else _search_who(who, env, chunk), _search_res(oid), None),)
+
+
+def count_formula(terms, op, c):
+    """(sum of the item totals `terms`, see _count_terms) `op` c -> formula. A sum of several totals only
+    against 0: no trigger adds two items up. A term with a mark (COUNT_VARS) counts only while that global is set."""
+    if op in ('>=', '<='):
+        op, c = ('>', c - 1) if op == '>=' else ('<', c + 1)
+    if not terms:
+        return ('const', _CMP[op](0, c))
+    if len(terms) == 1:
+        (who, res, mark), = terms
+        t = lambda sfx: ('lit', f'NumItemsParty{sfx}("{res}",{c})' if who is None else
+                         f'NumItems{sfx}("{res}",{who},{c})')
+        f = {'==': t(''), '!=': ('not', t('')), '>': t('GT'), '<': t('LT')}[op]
+        if mark:
+            unset = ('lit', f'Global("{mark}","GLOBAL",0)')
+            f = ('or', [unset, f]) if _CMP[op](0, c) else ('and', [('not', unset), f])
+        return f
+    some = ('or', [count_formula((x,), '>', 0) for x in terms])      # totals are never negative
+    if (op, c) in (('>', 0), ('!=', 0)):
+        return some
+    if (op, c) in (('==', 0), ('<', 1)):
+        return ('not', some)
+    raise Untranslatable('sum of several item totals compared with a number other than 0')
+
+
+# v = the total of an item (`lnum[2] = SEARCH(32766, inventory, [id, total])`, DS2 GPL 145, 150). No IE action
+# reads a count into a variable, so v's global never holds the number: env['_count<key>'] keeps what v counts
+# (_count_terms) and a test of v tests the live total (count_var_formula). That is the stored one until the
+# script moves the item: GemRB tests a transition before running its actions, so the total stays good up to the
+# next page (count_moved, drop_moved_counts).
+# A variable of COUNT_VARS only ever holds one total or 0, so its global is a mark: 1 = "holds the total". A test
+# that no longer knows the path (DialogBuilder.widen) reads mark and total. Without it G1500001 (GPL 150, five
+# totals, each 0 once sold) was too big: every combination was a state of its own.
+COUNT_VARS = {}       # var_key -> the count SEARCHes (Instr) whose sum it holds
+
+
+def scan_count_vars(gpldata, field_types):
+    """COUNT_VARS: the local variables whose every write is 0 or the same item total (plus a `+=` of a second
+    total right after it: GPL 150@0x01c3 both kinds of snake egg)."""
+    COUNT_VARS.clear()
+    for num in sorted(gpldata.types.get('GPL ', {})):
+        try:
+            code = gplir.decode(gpl.chunk(gpldata, 'GPL ', num), field_types)
+        except Exception:
+            continue
+        found, bad, added = {}, set(), set()
+        for i, ins in enumerate(code):
+            v = ins.args[0] if ins.args else None
+            if not (isinstance(v, tuple) and v[:1] == ('var',) and v[1] in ('lnum', 'lbignum')) or \
+                    not (ins.name.endswith('=') or ins.name.endswith(('_INC', '_DEC')) or ins.name == 'SET'):
+                continue
+            if i in added or ins.name == 'SET' and unwrap(ins.args[1]) == ('num', 0):
+                continue
+            sums = [unwrap(ins.args[1])] if ins.name == 'SET' else []
+            nx = code[i + 1] if i + 1 < len(code) else None
+            if sums and nx and nx.name.endswith('+=') and nx.args[0] == v:
+                sums.append(unwrap(nx.args[1])); added.add(i + 1)
+            if not sums or not all(is_count_search(s) for s in sums):
+                bad.add(v); continue
+            text = repr([_search_parts(s[1]) for s in sums])
+            if found.setdefault(v, (text, [s[1] for s in sums]))[0] != text:
+                bad.add(v)
+        COUNT_VARS.update({var_key(v, num): calls for v, (_, calls) in found.items() if v not in bad})
+
+
+def widen_counts(ctx, chunk, addr, stack, env):
+    """env without the stored totals nothing reachable from here reads before the next write (GPL 150's copies
+    lnum[7] and lnum[9]): dead ones would split states that differ in nothing."""
+    gone = set()
+    for k in env:
+        v = _COUNT_KEYS.get(k)
+        if v is None:
+            continue
+        var = ('var', v[0], v[1])
+
+        def reads(ins):
+            if any(var in _vars_in(a) for a in ins.args[1 if ins.name == 'SET' and ins.args[0] == var else 0:]
+                   if isinstance(a, tuple)):
+                return True
+            return ins.name == 'MENU' and bool(ins.extra) and \
+                any(var in _vars_in(c) for _t, _f, c in ins.extra['entries'] if isinstance(c, tuple))
+
+        def kills(cid, ins):
+            return cid == v[2] and ins.name == 'SET' and ins.args[0] == var
+        if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
+                and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
+            gone |= {k, f'_counted{v}', v}
+    return {k: x for k, x in env.items() if k not in gone} if gone else env
+
+
+_COUNT_KEYS = {}      # '_count<key>' -> key
+
+
+def mark_count(k):
+    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS)?"""
+    return _COUNT_KEYS.get(k) in COUNT_VARS
+
+
+def count_var_set(tgt, val, env, chunk):
+    """SET tgt = an item's total, or a copy or sum of variables holding some (GPL 150@0x03e2 `lnum[7] = lnum[3] +
+    lnum[4]`): remember it; True if tgt now holds one. Raises Untranslatable."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] == 'gname':
+        return False
+    key, moved = var_key(tgt, chunk), False
+    if is_count_search(e):
+        terms = _count_terms(e[1], env, chunk)
     else:
-        o = _search_who(who, env, chunk)
-        t = lambda sfx, n: ('lit', f'NumItems{sfx}("{res}",{o},{n})')
-    return {'==': t('', c), '!=': ('not', t('', c)), '>': t('GT', c), '<': t('LT', c),
-            '>=': t('GT', c - 1), '<=': t('LT', c + 1)}[op]
+        held = _held_counts(e, env, chunk)
+        if held is None or held[1] != 0:
+            return False
+        terms = held[0]
+        moved = any(f'_counted{var_key(v, chunk)}' in env for v in _vars_in(e))
+    env[f'_count{key}'] = terms
+    _COUNT_KEYS[f'_count{key}'] = key
+    env.pop(f'_counted{key}', None)
+    if moved:
+        env[f'_counted{key}'] = True
+    env[key] = OPAQUE
+    return True
+
+
+def _held_counts(e, env, chunk):
+    """`v` or `v + w + ...`, each term a stored item total or a static number, at least one a total ->
+    (terms, the numbers' sum), else None."""
+    e = unwrap(e)
+    parts = [e]
+    if e[0] == 'bin' and len(e[1]) >= 3 and all(o == '+' for o in e[1][1::2]):
+        parts = [unwrap(x) for x in e[1][::2]]
+    terms, n, found = (), 0, False
+    for x in parts:
+        key = var_key(x, chunk) if x[0] == 'var' and x[1] != 'gname' else None
+        held = env.get(f'_count{key}') if key else None
+        if held is None and key in COUNT_VARS and key not in env:       # path forgotten: by its mark
+            name = var_name(x[1], x[2], chunk)
+            held = tuple((who, res, name) for i in COUNT_VARS[key] for who, res, _ in _count_terms(i, env, chunk))
+        if held is not None:
+            terms, found = terms + held, True
+            continue
+        v = static(x, env, chunk)
+        if type(v) is not int:
+            return None
+        n += v
+    return (terms, n) if found else None
+
+
+def count_var_add(tgt, amt, terms, env, chunk):
+    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped."""
+    e = unwrap(amt)
+    if not is_count_search(e):
+        return False
+    try:
+        more = _count_terms(e[1], env, chunk)
+    except Untranslatable:
+        return False
+    env[f'_count{var_key(tgt, chunk)}'] = terms + more
+    return True
+
+
+def count_var_formula(e, env, chunk):
+    """`v op c`, bare `v`, or `(v + w + ...) op c` with c static and each term a stored item total or a static
+    number (GPL 150@0x06be: nothing to sell) -> formula, else None."""
+    e = unwrap(e)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+        if type(c) is not int:
+            l, op, c = unwrap(e[1][2]), _FLIP[op], static(e[1][0], env, chunk)
+    else:
+        l, op, c = e, '!=', 0
+    if type(c) is not int:
+        return None
+    held = _held_counts(l, env, chunk)
+    return count_formula(held[0], op, c - held[1]) if held else None
+
+
+def count_moved(env, acts):
+    """`acts` (GIVE/TAKE/DROP) change what someone carries: totals of those items are stale from the next page."""
+    text = ' '.join(acts)
+    for k, terms in list(env.items()):
+        if isinstance(k, str) and k.startswith('_count(') and \
+                any(f'"{res}"' in text or 'DropInventory' in text for _, res, _ in terms):
+            env[f'_counted{k[6:]}'] = True
+
+
+def drop_moved_counts(env):
+    """env at the start of a page, without the totals count_moved marked: their variables stay OPAQUE."""
+    gone = [k[8:] for k in env if isinstance(k, str) and k.startswith('_counted')]
+    return {k: v for k, v in env.items()
+            if k not in {p + g for g in gone for p in ('_count', '_counted')}} if gone else env
+
+
+COUNT_FORK = 4       # a script's SET v = item total splits into at most this many exact values, then "more"
+
+
+def count_alternatives(val, env, chunk, uses):
+    """SET v = item total in a script -> [(formula, value)], one case per number the code after it can tell
+    apart, or None. uses: the constants v is compared with, plus 'value' where its amount matters (GIVE(v, ..)):
+    then COUNT_FORK + 1 stands for more. A later dialog reads v's global, so the cases write it."""
+    e = unwrap(val)
+    if not is_count_search(e) or not uses:
+        return None
+    top = max([COUNT_FORK if u == 'value' else u for u in uses])
+    if top > COUNT_FORK or min([0 if u == 'value' else u for u in uses]) < 0:
+        return None
+    terms = _count_terms(e[1], env, chunk)
+    if not terms:
+        return [(('const', True), 0)]
+    return [(count_formula(terms, '==', n), n) for n in range(top + 1)] + [(count_formula(terms, '>', top), top + 1)]
+
+
+def count_uses(ch, ins):
+    """How the code after `ins` (SET v = item total), up to the next write of v by address, uses v: the set of
+    constants it is compared with, plus 'value' for a GIVE of v items; None: another use (arithmetic, text)."""
+    v, uses = ins.args[0], set()
+
+    def walk(e):
+        e = unwrap(e) if isinstance(e, tuple) and e and isinstance(e[0], str) else e
+        if e == v:
+            uses.add(0)                              # bare `v` as a condition
+            return True
+        if not isinstance(e, (tuple, list)):
+            return True
+        if isinstance(e, tuple) and e[:1] == ('bin',) and len(e[1]) == 3 and e[1][1] in _FLIP:
+            l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+            if r == v:
+                l, op, r = r, _FLIP[op], l
+            if l == v:
+                if r[0] != 'num':
+                    return False
+                uses.add(r[1] - 1 if op in ('<', '>=') else r[1])
+                return True
+        if isinstance(e, tuple) and e[:1] == ('bin',):
+            return all(walk(x) for x in e[1][::2]) if set(e[1][1::2]) <= {'&&', '||'} else v not in _vars_in(e)
+        if isinstance(e, tuple) and e[:1] == ('call',):
+            return all(v not in _vars_in(a) for a in e[1].args)
+        return v not in _vars_in(tuple(e))
+
+    for i in ch.ins:
+        if i.addr <= ins.addr or not i.args:
+            continue
+        if i.name == 'SET' and i.args[0] == v:
+            return uses if v not in _vars_in(i.args[1]) else None
+        if i.name == 'GIVE' and unwrap(i.args[0]) == v:
+            uses.add('value')
+        elif i.name in ('ACCUM', 'IF', 'WHILE', 'MENU'):
+            if not all(walk(a) for a in i.args if isinstance(a, tuple)):
+                return None
+        elif any(v in _vars_in(a) for a in i.args if isinstance(a, tuple)):
+            return None
+    return uses
+
+
+COUNT_AMOUNT = "an item's total used as a number: no action reads a count into a variable"
+
+
+def search_set_reason(val, env, chunk):
+    """Why SET v = val is not expressible, when val is a SEARCH; else None."""
+    e = unwrap(val)
+    if e[0] != 'call' or e[1].name != 'SEARCH':
+        return None
+    if is_count_search(e):
+        return COUNT_AMOUNT
+    _, _, crit = _search_parts(e[1])
+    if len(crit) == 2 and crit[1] == (('ds2', 3), 2, None):
+        return "SEARCH total of the items' value (field 3): no trigger reads an item's price"
+    try:
+        search_formula(e[1], env, chunk)
+    except Untranslatable as why:
+        return str(why)
+    return None
 
 
 def _rand(e):
