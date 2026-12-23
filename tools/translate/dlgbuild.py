@@ -72,6 +72,9 @@ MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (mem
 MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
+# GPL 96's passage prompt: 4184 for the exits of twelve rooms, 3600 of them rooms 8 and 9 (GPL 95@0x0001, seven
+# independent bits of gnum[30]); past the limit scripts would run its IFs (collapse)
+CHUNK_MAX_TRANS = {96: 4608}
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
 # Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
 # (DialogBuilder.reply_tail_call): DS2 caravan from Tyr (3 copies), the underdark exit (13), the tunnel, "<CHARNAME> falls"
@@ -260,14 +263,16 @@ class DialogBuilder:
             # and a known routine's result cases (core.known_routine): its variable is never written
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
+            # and the literals a tested string is known not to be (core.string_test_seed)
             # and the search a flag's global may stand for (core.search_flag_set)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch'))) or
+                                                                  '_owner', '_actor', '_srch', '_strt'))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                    (k[0] == 'cmp' or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
+                     or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
@@ -1584,9 +1589,9 @@ class DialogBuilder:
         return out
 
     def capped(self, trans):
-        """A state's transitions, at most MAX_TRANS (a reply forking on many runtime conditions, e.g. 15
+        """A state's transitions, at most max_trans (a reply forking on many runtime conditions, e.g. 15
         PartyHasItem checks in S211067A, is 2^15 transitions: too big, the driver retries without forks)."""
-        if len(trans) > MAX_TRANS:
+        if len(trans) > self.max_trans:
             raise TooBig(self.name)
         return trans
 
@@ -1816,6 +1821,7 @@ class DialogBuilder:
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
+        self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
