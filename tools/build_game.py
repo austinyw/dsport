@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -368,9 +368,11 @@ def extract(regions=None, reason=None):
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
+    print(f'  {daynight.door_sight(areas.values(), src)} doors of outdoor areas block sight again')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
@@ -427,7 +429,7 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); their
     copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
     placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
@@ -503,6 +505,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+        driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
+        ctx.multi_copy = frozenset(driver.C.MULTI_COPY)        # a Ctx field, so in the script cache's key (scriptcache)
     if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
         ctx.partial_stage = partial
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
@@ -525,8 +529,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = scriptcache.translate_inits(ctx, list(areas), src, partial=replay)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
-            nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
-            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
+            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
+                  f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             buildslots.phase('script-creatures')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
@@ -652,7 +658,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
-    nset = nfar = 0
+    nset = nfar = nround = 0
     for oid, sname in obj_scripts.items():
         if sname.upper() not in scripts:
             continue
@@ -661,11 +667,15 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             b = bytearray(open(p, 'rb').read())
             b[0x248:0x250] = sname.upper().encode('ascii').ljust(8, b'\0')
             with open(os.path.join(src, 'baf', sname + '.baf'), encoding='utf-8') as f:
-                far = sight.visual_range(f)
+                script = f.read().splitlines()
+            far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid):   # it may push past others
+                b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
-    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight; '
+    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight, '
+          f'{nround} walk a round or a schedule and may push past others; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     if ctx.no_pics:
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
@@ -786,6 +796,24 @@ def merge_patches(lay):
     return n
 
 
+def clear_dir(path):
+    """rmtree(path), but a file another process holds open is emptied in place instead: Windows cannot delete it,
+    while GemRB opens its files shared for writing, so the build can still overwrite them (a game left over from a
+    killed harness.py failed the ds2-gpl245-guard-ranges gate, 2026-12-22). Returns the files kept; each must be
+    rewritten by the build, or it stays empty."""
+    kept = []
+
+    def failed(func, name, err):
+        if func is os.rmdir and any(k.startswith(os.path.join(name, '')) for k in kept):
+            return                                        # not empty: it keeps such a file
+        if not isinstance(err, PermissionError) or not os.path.isfile(name) or os.stat(name).st_nlink > 1:
+            raise err                                     # a hard link's data belongs to another folder too
+        open(name, 'wb').close()
+        kept.append(name)
+    shutil.rmtree(path, onexc=failed)
+    return kept
+
+
 @exclusive
 def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
@@ -797,10 +825,13 @@ def compile_game(lay=paths.DS1):
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     buildslots.phase('assets')
     src = lay.merged
+    held = []
     if os.path.isdir(lay.game):
         for d in ('override', 'music', 'movies', 'sounds', 'data'):
             if os.path.isdir(os.path.join(lay.game, d)):
-                shutil.rmtree(os.path.join(lay.game, d))
+                held += clear_dir(os.path.join(lay.game, d))
+    if held:
+        print(f'  note: held open by another process, rewritten in place: {", ".join(map(os.path.basename, held))}')
     os.makedirs(lay.ovr, exist_ok=True)
     # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
     import casecheck                                      # here, not at the top: a Stage B module only
@@ -831,7 +862,9 @@ def compile_game(lay=paths.DS1):
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # Infravision (group infravision, the options panel's row): defaults.ini says 1, the port starts with 0, so the
+    # red night view needs every selected character to have it (user, options-group-infravision).
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\nInfravision = 0\n', 1)
     # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
     # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
     # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
@@ -864,13 +897,15 @@ def compile_game(lay=paths.DS1):
     # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
     # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
     # (CharAnimations::MaybeOverrideStance; task walk-animation-glides). The DS party figures have jog cycles of
-    # their own (FIGURE_STANCES; task jog-ds-figure-cadence)
+    # their own (FIGURE_STANCES; task jog-ds-figure-cadence), the rendered figures a run (sprite3d.STANCE_ROWS;
+    # task sprite3d-run-cycle)
     ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
                    if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
     stances = demo_rows('stances.2da')
     figures = range(rules.PC_ANIM_BASE, rules.PC_ANIM_BASE + sprites.PC_FIGURES)
+    own = {**dict.fromkeys(figures, FIGURE_STANCES), **{e['anim']: sprite3d.STANCE_ROWS for e in rendered}}
     stances += [f'0x{anim:04x}     {a:<10} {b}' for anim in ours
-                for a, b in (FIGURE_STANCES if anim in figures else ((RUN_STANCE, WALK_STANCE),))]
+                for a, b in own.get(anim, ((RUN_STANCE, WALK_STANCE),))]
     open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
@@ -984,6 +1019,9 @@ def compile_game(lay=paths.DS1):
         casecheck.uninstall()
         if casecheck.report(check[1], written):
             sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    stale = [f for f in held if os.path.isfile(f) and not os.path.getsize(f)]
+    if stale:
+        sys.exit(f'build failed: another process holds files this build no longer writes: {", ".join(stale)}')
     buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)

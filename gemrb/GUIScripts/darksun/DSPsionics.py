@@ -65,6 +65,7 @@ import CommonTables
 import GUICommon
 import DSSlots
 from GUIDefines import IE_SPELL_TYPE_INNATE, GTV_STR
+from ie_restype import RES_2DA
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
 from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
@@ -243,9 +244,11 @@ def RaiseRank(pc, spl):
 
 def ItemPower(itm):
 	"""The power SPL the item `itm` teaches (DSPSITEM.2DA, tools/items.py: DS1 RDFF 1419-1430), or None."""
-	T = GemRB.LoadTable("dspsitem", False, True)   # DS2 has no power items and no table
+	if not GemRB.HasResource("dspsitem", RES_2DA):   # DS2 has no power items and no table: LoadTable raises then,
+		return None                                  # its silent flag too, and every potion's Use failed
+	T = GemRB.LoadTable("dspsitem")
 	itm = itm.upper()
-	for r in range(T.GetRowCount() if T else 0):
+	for r in range(T.GetRowCount()):
 		if T.GetRowName(r).upper() == itm:
 			return T.GetValue(r, 0, GTV_STR).upper()
 	return None

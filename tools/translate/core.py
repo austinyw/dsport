@@ -97,6 +97,11 @@ RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
 ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
                            (0x29, 1223)})
+# (game, object) that a script's TRANSFORM makes only from fixed scenery, so no actor of that name ever stands anywhere:
+# DS2's mirror in D2RG3C. Its last shard turns the broken one (2971, an info point here) into 2972, and 1911's handler
+# (GPL 101@0x0225) turns 2972 back. A RANGE to 2972 as a creature would translate that second TRANSFORM, which makes 2971
+# a creature: the placed mirror then loses its info point and takes no shard (task range-mirror-static-copies).
+SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
@@ -213,6 +218,24 @@ REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE', 'BITSNOOP'}
 # RANGE(a, b) / NEXTTO(a, b) / GET_LOS(a, b, r) make b's nearest match "other" (yuan-ti dsun-exe-reference, Queries)
 REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
+
+
+# DS1 creatures whose own script asks for the nearest other copy of themselves (task get-los-own-kind): object id ->
+# the CRE SPECIFIC value of all its copies (a byte; other DS1 CREs carry 0, or 1 from the demo's; DS2's are its factions,
+# ds2_specific). An IDS object leaves out the script's own creature, the dead and those out of sight, nearest first.
+KIND_MARKS = {215: 215}
+
+
+def other_copy(ins, env):
+    """GET_LOS(gname[7], name(-X), r) in creature X's own script: the IE object "nearest other copy of X in sight",
+    which the call also leaves in gname[8]. None: not such a call, or X has no mark (KIND_MARKS)."""
+    owner = env.get('_owner')
+    if GAME != 'ds1' or ins.name != 'GET_LOS' or not (owner and owner[1]) or owner[0] not in KIND_MARKS:
+        return None
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if tuple(a[:3]) != ('var', 'gname', 7) or b[0] != 'name' or abs(b[1]) != owner[0]:
+        return None
+    return f'[0.0.0.0.{KIND_MARKS[owner[0]]}]'
 
 
 def set_register(env, k, ref, oid=None):
@@ -607,6 +630,9 @@ def _clobber_walk(x, env):
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             # the match nearest to a (several placements of one scenery object: scenery_cell_formula)
             near = obj_ref(unwrap(args[0]), env, None) if oid is not None else None
+            copy = other_copy(x[1], env)
+            if copy:
+                ref, near = copy, None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
             if near:
                 env[f'_reg{REG_OTHER}_near'] = near
@@ -731,9 +757,10 @@ def scan_constants(gpldata, field_types):
 
 
 def scan_talkers(gpldata, field_types):
-    """Object ids that get a talk handler somewhere (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
+    """{object id: {(chunk, handler address)}} of the talk handlers objects get somewhere
+    (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
     import gplir
-    out = set()
+    out = {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -742,8 +769,58 @@ def scan_talkers(gpldata, field_types):
                 continue
             for ins in ins_list:
                 if ins.name == 'CREATE_TALKTO_TRIGGER' and ins.args[2][0] == 'name':
-                    out.add(abs(ins.args[2][1]))
+                    out.setdefault(abs(ins.args[2][1]), set()).add((ins.args[1][1], ins.args[0][1]))
     return out
+
+
+def renamed_speakers(talkers, chunk, off):
+    """The speaker of a talk handler no placed actor has, when its one object is an id only renames make
+    (RENAMED_IDS): one creature carries that name at a time (GPL 197@0x01c0, 144: the First who leads the party)."""
+    who = [o for o, hs in talkers.items() if (chunk, off) in hs]
+    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else ()
+
+
+def speakers_at(code, entry, addr, speakers):
+    """Which of a talk handler's `speakers` can run its instruction at `addr`: the handler at `entry` picks a case by
+    the speaker's id (COMPARE gname[6]/[7].72; GPL 216@0x0094) and `addr` lies in what those cases reach, else all
+    of them. Follows every jump and local call, whatever its condition."""
+    import gplir
+    ins = code.ins
+    cases, inside = {}, False          # index of an IFCOMPARE on the speaker's id -> (that id, where the case ends)
+    for i, x in enumerate(ins):
+        if x.name == 'COMPARE':
+            e = unwrap(x.args[0])
+            inside = e[0] == 'field' and e[1] in (('special', 0x26), ('special', 0x27)) and fpath(e) == F_ID
+        elif x.name == 'CMPEND':
+            inside = False
+        elif x.name == 'IFCOMPARE' and inside and unwrap(x.args[0])[0] == 'name':
+            cases[i] = (abs(unwrap(x.args[0])[1]), gplir.addr_of(x.args[1]))
+
+    def reach(start, stop=None):
+        seen, todo = set(), [start]
+        while todo:
+            i = todo.pop()
+            if i is None or i >= len(ins) or i in seen or ins[i].addr == stop:
+                continue
+            seen.add(i)
+            x = ins[i]
+            if i in cases:
+                todo.append(code.index(cases[i][1]))
+                continue
+            if x.name == 'MENU':
+                to = [f for _t, f, _c in x.extra['entries']]
+            elif x.name in ('IF', 'ELSE', 'WHILE', 'WEND', 'JUMP', 'CALL_LOCAL', 'ORELSE'):
+                to = x.args[:1]
+            else:
+                to = x.args[1:2] if x.name == 'IFCOMPARE' else []
+            todo += [code.index(gplir.addr_of(t)) for t in to if gplir.addr_of(t) is not None]
+            if x.name not in ('LOCAL_RET', 'EXIT_GPL', 'END_FUNCTION', 'JUMP'):
+                todo.append(i + 1)
+        return {ins[i].addr for i in seen}
+    if not cases or addr in reach(code.index(entry)):
+        return tuple(speakers)
+    who = {oid for i, (oid, end) in cases.items() if addr in reach(i + 1, end)}
+    return tuple(s for s in speakers if s in who) or tuple(speakers)
 
 
 def usewith_pair(a, b):
@@ -867,6 +944,83 @@ def scan_templates(gpldata, field_types):
     """Object ids that TRANSFORM (REQUEST 9) or CLONE make copies of. The copies run the template's CRE
     script and answer to its script name, so an IE action on that name reaches only one of them."""
     return scan_transforms(gpldata, field_types)[0]
+
+
+CREATED_VALUES = 4096    # scan_created: an expression that can take more values than this is given up
+CREATED_BARE = 100       # ... a plain number below this in an operand's variable is a counter, not an object id
+
+
+def _calls_in(e):
+    """Every instruction called inside argument(s) `e`: ACCUM(CLONE(..)) > IF tests the CLONE's result."""
+    if hasattr(e, 'args'):
+        return [e] + _calls_in(e.args)
+    return [c for x in e for c in _calls_in(x)] if isinstance(e, (tuple, list)) else []
+
+
+def scan_created(gpldata, field_types):
+    """Object ids a CLONE, TRANSFORM (REQUEST 9) or TRAP (REQUEST 7) can make, also inside an expression, and
+    with computed operands (NUMTONAME(lnum[1]), lnum[4] + 6000): every value the scripts SET to the operand's
+    variables anywhere (locals per chunk). Which path runs is not looked at, so it can hold ids nothing makes
+    (a variable's plain numbers below CREATED_BARE are left out: scripts write small ids as name(-N)), and it
+    misses an operand read from the game's state (an object's field, a REQUEST's result). It depends on the GPL
+    data alone, unlike driver.Ctx.creatures, which grows as scripts are translated (driver.range_mirror, task
+    range-mirror-static-copies)."""
+    import gplir
+    writes, steps, operands = {}, {}, []
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for c in _calls_in(ins):
+                    if c.name == 'CLONE':
+                        operands.append((c.args[0], cid))
+                    elif c.name == 'REQUEST' and len(c.args) > 2 and tuple(c.args[0]) in (('num', 9), ('num', 7)):
+                        operands.append((c.args[2 if c.args[0][1] == 9 else 1], cid))
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',) and len(t) == 3):
+                    continue
+                if ins.name == 'SET':
+                    writes.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+                elif ins.name in _ADDS:
+                    steps.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+
+    def values(e, cid, seen):
+        """{(value, True when a name(-N) is part of it)}"""
+        e = unwrap(e)
+        if e[0] in ('num', 'name'):
+            return {(abs(e[1]), e[0] == 'name')} if isinstance(e[1], int) else set()
+        if e[0] == 'call' and e[1].name in ('NAMETONUM', 'NUMTONAME') and e[1].args:
+            return values(e[1].args[0], cid, seen)
+        if e[0] == 'call' and e[1].name == 'RAND' and e[1].args and e[1].args[0][0] == 'num':
+            n = e[1].args[0][1]
+            return {(v, False) for v in range(n + 1)} if n < CREATED_VALUES else set()
+        if e[0] == 'var':
+            k = var_key(e, cid)
+            if k in seen:
+                return set()
+            seen = seen | {k}
+            out = set().union(*(values(v, c, seen) for v, c in writes.get(k, ())))
+            for v, c in steps.get(k, ()):                             # v += c: once
+                out |= add(out, values(v, c, seen), 1)
+            return out
+        if e[0] == 'bin' and all(o in ('+', '-') for o in e[1][1::2]):
+            out = values(e[1][0], cid, seen)
+            for o, x in zip(e[1][1::2], e[1][2::2]):
+                out = add(out, values(x, cid, seen), 1 if o == '+' else -1)
+            return out
+        return set()
+
+    def add(xs, ys, sign):
+        if len(xs) * len(ys) > CREATED_VALUES:
+            return set()
+        return {(a + sign * b, m or n) for a, m in xs for b, n in ys}
+
+    return {v for e, cid in operands for v, named in values(e, cid, frozenset())
+            if v >= CREATED_BARE or (named and v > 0)}
 
 
 # ------------------------------------------------------------------ static evaluation
@@ -1754,6 +1908,9 @@ STATE_STUNNED = 0x8    # GemRB state bit (ie_stats.h STATE_STUNNED)
 # shows again (driver.Ctx sets it from scan_returning). GemRB finds a hidden actor by name, so InMyArea stays
 # true; IsActive (Actor::Schedule with checkhide) is false while it is hidden.
 STORED_NAMES = set()
+# objects placed more than once in one area (driver.Ctx; a partial build adds main's, crossregion): "is another
+# DS<oid> here" needs the living-copy count (alive_var), a name reaches one copy only
+MULTI_COPY = set()
 
 
 def here_formula(a):
@@ -1848,7 +2005,7 @@ def alive_var(oid):
     return f'DSAL{oid}'
 
 
-def mirror_formula(a, b, op, n, env, templates=False):
+def mirror_formula(a, b, op, n, env, los=False):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
     NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
     range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
@@ -1856,7 +2013,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
     (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
     present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
-    X makes no creature (`templates`, set for a GET_LOS: see there). Of several copies of X, GemRB's
+    X makes no creature (`los`, set for a GET_LOS: see there). Of several copies of X, GemRB's
     NextTriggerObject takes only the first match, so a
     creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
     None: not such a test."""
@@ -1876,7 +2033,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other, templates)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, 3 * cells, other, los)   # 3 search-map units per DS cell (range_formula)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -1916,6 +2073,71 @@ _RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d,
               '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
 
 
+def others_formula(ins, a, b, env):
+    """RANGE(gname[7], name(-X)) as a presence test ("is a (nother) X still here", DS2 GPL 245@0x06c2: the
+    yuan-ti are beaten when no 433, 434, 467, 432 and 6 is left) in the handler of creature gname[7], or in a
+    dialog it started. `a`, `b`: the sides as object text. gname[7] itself is in the area, so only X is tested.
+    X placed more than once, or gname[7]'s own kind (El's death asks for another El): its living-copy count (alive_var; instances.count_blocks keeps it), since a name
+    finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
+    script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
+    runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
+    one runs no more. In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
+    party and no copy of X, so only X is tested there too. None: not such a test."""
+    sides = [unwrap(x) for x in ins.args[:2]]
+    if tuple(sides[0][:3]) != ('var', 'gname', 7):
+        sides, (a, b) = sides[::-1], (b, a)
+    if tuple(sides[0][:3]) != ('var', 'gname', 7) or sides[1][0] != 'name':
+        return None
+    if env.get('_usewith_item') is not None:
+        oid = abs(sides[1][1])
+        if oid not in MINDS or oid == env['_usewith_item']:
+            return None
+        return ('lit', f'GlobalGT("{alive_var(oid)}","MYAREA",0)') if oid in MULTI_COPY \
+            else here_formula(f'"{obj_script_name(oid)}"')
+    if '_click_owner' in env:
+        return None
+    script = '_owner' in env or '_geom' in env
+    if script and not (env.get('_owner') or (None, False))[1]:
+        return None                                        # an area host: gname[7] is no creature
+    if a != 'Myself' and not _COPY_REF.fullmatch(a or '') and (script or a is not None):
+        return None                                        # (a dialog an object started: gname[7] is None there)
+    oid = abs(sides[1][1])
+    if (oid in MULTI_COPY or a == b) and oid in MINDS:                 # a creature (MINDS: monsters.json), not scenery
+        return ('lit', f'GlobalGT("{alive_var(oid)}","MYAREA",{int(script and a == b and not env.get('_resumed'))})')
+    # scripts: range_formula's own InMyArea and scenery cases do (gname[7] is Myself there)
+    return None if script or oid not in MINDS else here_formula(f'"{obj_script_name(oid)}"')
+
+
+def _others_test(e):
+    """RANGE(gname[7], name(-X)) op n as a presence test (others_formula)."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _RANGE_OPS:
+        return False
+    r, n = unwrap(e[1][0]), unwrap(e[1][2])
+    return (r[0] == 'call' and r[1].name == 'RANGE' and n[0] == 'num' and n[1] >= RANGE_ABSENT
+            and tuple(unwrap(r[1].args[0])[:3]) == ('var', 'gname', 7) and unwrap(r[1].args[1])[0] == 'name')
+
+
+def others_chain(e, ch, k, tgt, env):
+    """`IF others gone { IF others gone { .. } }` (ch.ins[k] the first IF, `e` its condition, `tgt` its jump) with
+    nothing between and every jump to the same place: one condition (DS2 GPL 245@0x06c2-0x070f, five deep). As
+    five forks they used up a block's branches, and the rest was cut into a resume unit, which a dying creature
+    (one script pass) never runs. -> (condition, address of the innermost body)."""
+    def past(addr):
+        j = ch.index(addr)
+        while j is not None and j < len(ch.ins) and ch.ins[j].name == 'ENDIF':
+            j += 1
+        return j
+    es, end = [e], past(tgt)
+    while _others_test(es[-1]) and k + 2 < len(ch.ins) and ch.ins[k + 1].name == 'ACCUM' and ch.ins[k + 2].name == 'IF' \
+            and _others_test(ch.ins[k + 1].args[0]) and past(gplir.addr_of(ch.ins[k + 2].args[0])) == end:
+        es.append(ch.ins[k + 1].args[0]); k += 2
+    if len(es) == 1:
+        return e, ch.ins[k].addr + ch.ins[k].size
+    set_register(env, REG_OTHER, None)
+    return ('bin', [y for i, x in enumerate(es) for y in ((x,) if i == 0 else ('&&', x))]), ch.ins[k].addr + ch.ins[k].size
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -1934,7 +2156,11 @@ def range_formula(ins, op, n, env, chunk):
             and env['_usewith_item'] != (env.get('_owner') or (None,))[0]:
         # USEWITH with the item first: gname[7] is the item in the pack, which stands nowhere in the region. GPL
         # 149@0x03b1 (the pick at the dig spots) says "too far away" when RANGE(gname[5], gname[7]) < 4, so DS
-        # measures it as far away: 999, as any object that is not there (task range-gname6-actor-handlers)
+        # measures it as far away: 999, as any object that is not there (task range-gname6-actor-handlers). Not
+        # "is an X still here" (others_formula): the conche's victory test (GPL 245@0x06c2) asks for the living X
+        pres = others_formula(ins, None, None, env) if n >= RANGE_ABSENT else None
+        if pres is not None:
+            return pres if op in ('<', '<=', '!=') else ('not', pres)
         return ('const', _RANGE_OPS[op](999, n))
     actor_pair = set(regs) == {6, 7}
     if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
@@ -1943,6 +2169,10 @@ def range_formula(ins, op, n, env, chunk):
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
+    if n >= RANGE_ABSENT and op in _RANGE_OPS:
+        pres = others_formula(ins, a, b, env)
+        if pres is not None:
+            return pres if op in ('<', '<=', '!=') else ('not', pres)
     click_oid = env.get('_click_owner')
     g7 = env.get('_click_gname7')
     if (click_oid is not None or g7) and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
@@ -1998,10 +2228,17 @@ def range_formula(ins, op, n, env, chunk):
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
-        mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
+        mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
-        raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
+        # measures from the narrator, who stands by the talk: it stands in for that creature (GPL 206@0x05d2)
+        speaker = None if script else GNAME_OBJECT.get(6)
+        refs = [obj_ref(unwrap(x), env, chunk) for x in ins.args[:2]] if speaker and regs else []
+        other = next((refs[1 - i] for i, r in enumerate(refs) if r == speaker and regs[i] not in (None, 6, 7)), None)
+        if other in (None, 'Myself'):
+            raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        a, b = other, 'Myself'
     if area_host and n < RANGE_ABSENT:
         raise Untranslatable(f'RANGE distance from an area script: {instr_text(ins)}')
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
@@ -2049,6 +2286,9 @@ def get_los_formula(ins, env, chunk):
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
+    copy = other_copy(ins, env)
+    if copy:
+        return ('lit', f'Range({copy},{3 * r})')        # the object itself is only one in sight
     f = range_formula(ins, '<=', r, env, chunk)
     if '_owner' not in env and '_geom' not in env:
         # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
@@ -3108,6 +3348,8 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
                         *F_DS2_ALLEGIANCE, ('ds2', 25)}
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
+OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
 def mind_var(obj):
@@ -3832,13 +4074,13 @@ def cases_formula(e, env, chunk):
 # A count of set flags kept in a local: `lnum[1] = lflag[1] + .. + lflag[3]; lnum[1] += lflag[7] + ..;
 # ACCUM <= lnum[1] == 0` (DS1 GPL 70@0x0310: every menu entry used up, the talk ends). No action stores a sum a
 # trigger of the same page could read, so the test reads the flags themselves: flag_sums rewrites the chunk once,
-# when it is decoded, and flag_count_formula translates the comparison (task gap-local-flag-sum). DS2 has the same
-# pattern and is left as it was: task ds2-flag-sums.
-FLAG_SUM_GAMES = ('ds1',)
+# when it is decoded, and flag_count_formula translates the comparison (tasks gap-local-flag-sum, ds2-flag-sums).
 FLAG_COUNT_MAX = 4              # flags of unknown value a count other than "none set" is spelled out for
-# Tests of such a local further on, the flags unchanged since the sum: (chunk, address of the ACCUM). DS1 GPL 15's
-# hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
-FLAG_SUM_LATER = {(15, 0x129a)}
+FLAG_COUNT_CLAUSES = 12         # ... and the ORs / ANDs a threshold (`< 2`, `> 1`) over more flags may take
+# Tests of such a local further on, the flags unchanged since the sum: game -> (chunk, address of the ACCUM). DS1
+# GPL 15's hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
+# DS2 GPL 50 sums in a routine (0x058b) and tests after the call; GPL 67 tests the same sum twice.
+FLAG_SUM_LATER = {'ds1': {(15, 0x129a)}, 'ds2': {(50, 0x0553), (67, 0x0cdd)}}
 _ADDS = ('BYTE+=', 'WORD+=', 'LONG+=')
 
 
@@ -3860,9 +4102,12 @@ def _subst_var(e, v, new):
 
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
-    sum in place of the local, and the assignments become no-ops when nothing else reads it. -> ch"""
-    if GAME not in FLAG_SUM_GAMES or ch.tag != 'GPL ':
+    sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
+    loop's counter (DS2 GPL 109@0x067a: `lnum[1] = 15 flags; while lnum[1] < 5 { ..; lnum[1]++ }`) keeps its
+    variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
+    if ch.tag != 'GPL ':
         return ch
+    later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
             continue
@@ -3870,10 +4115,14 @@ def flag_sums(ch):
         while ch.ins[j].name in _ADDS and ch.ins[j].args[0] == v and (more := _flag_terms(ch.ins[j].args[1])):
             terms, j = terms + more, j + 1
         read = lambda i: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
-        if ch.ins[j].name != 'ACCUM' or not read(ch.ins[j]):
-            continue
         total = ('bin', (('bin', tuple(y for t in terms for y in ('+', t))[1:]),))
-        tests = [j] + [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in FLAG_SUM_LATER and read(x)]
+        tests = [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in later and read(x)]
+        if ch.ins[j].name == 'ACCUM' and read(ch.ins[j]) and ch.ins[j + 1].name != 'WHILE':
+            tests.insert(0, j)
+        if GAME == 'ds2' and j > k + 1 and any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j and i not in tests):
+            ch.ins[k] = _instr_like(first, 'SET', [v, total])
+            for i in range(k + 1, j):
+                ch.ins[i] = _instr_like(ch.ins[i], 'SOURCE_TRACE', [])
         for i in tests:
             ch.ins[i] = _instr_like(ch.ins[i], 'ACCUM', [_subst_var(tuple(ch.ins[i].args), v, total)[0]])
         if not any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j):
@@ -3893,16 +4142,48 @@ def flag_count_formula(terms, op, c, env, chunk):
     """`(flag + flag + ..) op c`, flags being 0 or 1 -> formula over the flags not known here, else None."""
     known = [static(t, env, chunk) for t in terms]
     base = sum(bool(x) for x in known if x is not UNKNOWN)
+    hit = [_CMP[op](base + n, c) for n in range(known.count(UNKNOWN) + 1)]
+    if len(set(hit)) == 1:          # the known ones settle it (GPL 186@0x0194: 2 set, `< 2`), whatever the rest hold
+        return ('const', hit[0])
     left = [formula(t, env, chunk) for t, x in zip(terms, known) if x is UNKNOWN]
     if len(left) > FLAG_COUNT_MAX:
-        return None
+        return _threshold(left, hit)
     hits = []
     for bits in range(1 << len(left)):
         if _CMP[op](base + bin(bits).count('1'), c):
             hits.append(('and', [f if bits >> i & 1 else ('not', f) for i, f in enumerate(left)]))
-    if len(hits) == 1 << len(left):
-        return ('const', True)
-    return simplify(('or', hits)) if hits else ('const', False)
+    return simplify(('or', hits))
+
+
+def _threshold(lits, hit):
+    """The formula "hit[number of true lits]" when hit (not constant) changes once (at least / at most k of them) and the ORs or
+    ANDs that spell it out are few (FLAG_COUNT_CLAUSES), else None."""
+    n = len(lits)
+    k = hit.index(not hit[0])
+    if len(set(hit[k:])) != 1:
+        return None
+    if hit[0]:                                    # fewer than k are true: at least n-k+1 are false
+        lits, k = [('not', f) for f in lits], n - k + 1
+    for size, inner, outer in ((n - k + 1, 'or', 'and'), (k, 'and', 'or')):
+        groups = list(itertools.islice(itertools.combinations(lits, size), FLAG_COUNT_CLAUSES + 1))
+        if len(groups) <= FLAG_COUNT_CLAUSES:
+            return simplify((outer, [(inner, list(g)) if size > 1 else g[0] for g in groups]))
+    return None
+
+
+def flag_sum_store(tgt, val, env, chunk):
+    """`lnum = flag + flag + ...` (lflags too, any number) -> the actions that add it up in the local's global, for
+    the script that runs the loop it counts (flag_sums), or None. No test here may use it: it stays OPAQUE."""
+    terms = _flag_terms(val) if GAME == 'ds2' and tgt[1] == 'lnum' else None
+    if not terms:
+        return None
+    if any(env.get(var_key(t, chunk)) in (OPAQUE, STALE) for t in terms):
+        return None
+    known = [static(t, env, chunk) for t in terms]
+    name = var_name(tgt[1], tgt[2], chunk)
+    env[var_key(tgt, chunk)] = OPAQUE
+    return [f'SetGlobal("{name}","GLOBAL",{sum(bool(x) for x in known if x is not UNKNOWN)})'] + [
+        f'AddGlobals("{name}","{var_name(t[1], t[2], chunk)}")' for t, x in zip(terms, known) if x is UNKNOWN]
 
 
 # Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
@@ -3995,6 +4276,30 @@ def call_var_set(tgt, val, env, chunk):
         new = gplir.Instr(i.addr, i.op, i.name, [x, x], i.extra)
         new.size = i.size
         env[f'_callv{key}'] = ('call', new)
+
+
+_ONLY_TESTED = {}
+
+
+def call_var_only_tested(tgt, env, chunk, ins):
+    """The local variable `tgt`, just set from a CALL_VARS call (call_var_set), is read nowhere in its chunk's
+    instructions `ins` but in conditions: each test is translated on the call itself (call_var_formula) or notes
+    its own gap, so the SET leaves nothing untranslated (DS2 GPL 245@0x0596 lnum[2..4] = RANGE(..))."""
+    if tgt[0] != 'var' or tgt[1] not in ('lnum', 'lbignum', 'lflag') or f'_callv{var_key(tgt, chunk)}' not in env:
+        return False
+    var = tuple(tgt[:3])
+
+    def reads(x):
+        if hasattr(x, 'args'):
+            return any(reads(a) for a in x.args)
+        if isinstance(x, dict):
+            return any(reads(y) for y in x.values())
+        return isinstance(x, (list, tuple)) and (tuple(x[:3]) == var or any(reads(y) for y in x))
+    key = (chunk, len(ins), var)                           # one chunk list per game data
+    if key not in _ONLY_TESTED:
+        _ONLY_TESTED[key] = not any(reads(i.args[1:] if i.name == 'SET' else (i.args, i.extra))
+                                    for i in ins if i.name != 'ACCUM')
+    return _ONLY_TESTED[key]
 
 
 COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a number copied to a flag is cut to a bit
@@ -4258,7 +4563,7 @@ def formula(e, env, chunk):
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
-            if GAME in FLAG_SUM_GAMES and isinstance(rv, int) and (terms := _flag_terms(s)):
+            if isinstance(rv, int) and (terms := _flag_terms(s)):
                 f = flag_count_formula(terms, op, rv, env, chunk)
                 if f is not None:
                     return f
@@ -4363,6 +4668,29 @@ def walk_var(oid):
     """Global a dialog sets to k (1-based index into Ctx.dialog_walks[oid]) to have object `oid` walk to that
     point once the dialog ends (bafbuild.walk_blocks); its script resets it to 0."""
     return f'WK{oid}'
+
+
+# as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
+# (TRANSFORM_X, oid) becomes object `oid`
+FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
+
+
+def speaker_order(ins):
+    """FLEE(gname[n]) -> FLEE_POINT, GO(gname[5], gname[n]) -> GO_POINT, TRANSFORM(gname[12], oid, 0) ->
+    (TRANSFORM_X, oid), else None. gname[n] is one creature, which may be one of several copies. (A TRANSFORM of
+    gname[6|7], GPL 5@0x0107, or with b = 1, GPL 148@0x0821, is of a single object in mid-talk, and the pages after
+    it address the new one: it stays in the page.)"""
+    if ins.name == 'FLEE' and unwrap(ins.args[0])[:2] == ('var', 'gname'):
+        return FLEE_POINT
+    if ins.name == 'GO' and unwrap(ins.args[0])[:3] == ('var', 'gname', 5) and unwrap(ins.args[1])[:2] == ('var', 'gname'):
+        return GO_POINT
+    if ins.name == 'REQUEST' and static(ins.args[0], {}, None) == 9 and \
+            unwrap(ins.args[1])[:3] == ('var', 'gname', REG_OTHER1) and static(ins.args[3], {}, None) == 0:
+        oid = name_value(static(ins.args[2], {}, None))
+        if isinstance(oid, int) and oid > 0:
+            return TRANSFORM_X, oid
+    return None
 
 
 def follow_var(oid):

@@ -330,6 +330,44 @@ def usewith_bit(k):
     return 1 << (k - 1)
 
 
+def own_var(letter):
+    """LOCALS of a creature: the handler registered on this copy alone (own_key), 0 = none. T<letter><oid> is one
+    global for every copy of an object, so it cannot order only the slave the party asked (GPL 216@0x127b)."""
+    return f'T{letter}OWN'
+
+
+def own_key(chunk, off):
+    """Value of own_var for the handler at GPL (chunk, off): the same for every object, as the dialog that sets it
+    can have speakers of several objects, each numbering its handlers itself."""
+    return chunk << 16 | off
+
+
+def own_check(letter, chunk, off):
+    return f'Global("{own_var(letter)}","LOCALS",{own_key(chunk, off)})'
+
+
+def _own_copy(ins, letter, env, chunk, ctx, off, ch):
+    """A NOORDERS registration (or clear: file 0) on gname[6]/[7], one copy of an object placed several times: the
+    speaker of a talk dialog with several speakers, or the owner of a handler that was itself registered so
+    (C.OWN_COPY). -> the actions, None: not that case. The handler is noted for every object the speaker can be."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if letter != 'N' or who[:2] != ('var', 'gname') or who[2] not in (6, 7) or not isinstance(off, int) \
+            or not isinstance(ch, int) or (ch and ch not in ctx.g.types.get('GPL ', {})) or env.get(f'_reg{who[2]}'):
+        return None
+    if C.OWN_COPY is not None:
+        if C.OWN_COPY != (letter, ctx.owner):
+            return None
+        oids = (ctx.owner,)
+    elif len(C.DIALOG_SPEAKERS) > 1 and C.DIALOG_ENTRY and C.DIALOG_ENTRY[0] == chunk \
+            and C.obj_ref(who, env, chunk) == 'Myself':
+        oids = C.speakers_at(ctx.chunk(chunk), C.DIALOG_ENTRY[1], ins.addr, C.DIALOG_SPEAKERS)
+    else:
+        return None
+    for oid in oids:
+        ctx.entity_handler(letter, oid, ch, off, C.OWN, ins.name)
+    return [f'SetGlobal("{own_var(letter)}","LOCALS",{own_key(ch, off) if ch else 0})']
+
+
 def trig_check(letter, oid, k):
     """The trigger literal 'handler k of (letter, oid) is registered'."""
     if letter == 'W':
@@ -402,6 +440,9 @@ def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
         return [], None
+    own = _own_copy(ins, letter, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk))
+    if own is not None:
+        return own, None
     oid = owner_id(ins.args[io], ctx, env)
     if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
@@ -1172,6 +1213,31 @@ def cull_routine(tchunk, addr, env, chunk, ctx):
     return [a + C.CULLED if a.endswith(',DestroySelf())') else a for a in acts], why
 
 
+def near_cull(e, body, env, chunk, ctx):
+    """`while RANGE(O, name(-X)) < n { TELEPORT(gname[8], 255, ..) }` (condition `e`, instructions `body` after the
+    WHILE; DS2 GPL 245@0x0530-0x0587): RANGE makes the nearest X "other", so the loop puts every X within n cells
+    of O away. A script or dialog can't test each copy, so it gives an order (a timer, instances.NEAR_CULL) and
+    each copy of X that had O in range at its last script pass leaves by itself (instances.cull_blocks; the
+    range is noted beforehand because the caller may remove O too, 0x0639). -> actions, None: another loop."""
+    e = C.unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('<', '<=') or len(body) < 2 or body[1].name != 'WEND':
+        return None
+    r, n, t = C.unwrap(e[1][0]), C.static(e[1][2], env, chunk), body[0]
+    if r[0] != 'call' or r[1].name != 'RANGE' or not isinstance(n, int) or n >= C.RANGE_ABSENT or t.name != 'TELEPORT' \
+            or tuple(C.unwrap(t.args[0])[:3]) != ('var', 'gname', C.REG_OTHER) or C.static(t.args[1], env, chunk) != 255:
+        return None
+    x = C.unwrap(r[1].args[1])
+    near = re.fullmatch(r'"DS(\d+)"', C.obj_ref(r[1].args[0], env, chunk) or '')
+    if x[0] != 'name' or not near or abs(x[1]) in ctx.returning or abs(x[1]) == int(near[1]) \
+            or abs(x[1]) not in C.MINDS:
+        return None
+    C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    return [f'SetGlobalTimer("DSNC{abs(x[1])}_{3 * (n - (e[1][1] == "<"))}_{near[1]}","GLOBAL",{NEAR_CULL_SECS})']
+
+
+NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
+
+
 # A cull count read in a dialog (task ds1-cull-loop-leftovers): a dialog can't test anything between two of
 # its actions, and forking the response on the objects' presence (the script form, core.cases_formula) doubled
 # every GPL 125 path of G1200001. Instead each culled copy that stands here runs the count's effect itself:
@@ -1493,6 +1559,12 @@ def map_action(ins, env, chunk, ctx):
             return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
                            if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
+        # the party goes to the cell (or one up to 2 away) that GETXY just read from an object of this region:
+        # beside it (GPL 73@0x06cc, @0x0860)
+        off = [_cell_offset(e, v) for e, v in zip((x, y), CELL)]
+        if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
+                and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
+            return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -1558,6 +1630,9 @@ def map_action(ins, env, chunk, ctx):
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                acts = _speaker_order(ins, who, env, ctx)
+                if acts:
+                    return acts, None
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
                 # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
@@ -1714,8 +1789,16 @@ def map_action(ins, env, chunk, ctx):
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
         who = _obj_ref(ins.args[0], env, chunk, ctx)
+        if who == 'Player1':
+            # the party member who set the handler off (GPL 137@0x1065, 200@0x049d): his target is himself, so the
+            # order ends at the next map update (DSUN.EXE 1A0A:1499: within one cell -> order 0) and nothing happens
+            return [], None
         if who:
-            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
+            order = _order(ins.args[0], 'HUNT', env, chunk, ctx)
+            oid = _order_oid(ins.args[0], env, chunk, ctx)
+            if order and who == f'"{C.obj_script_name(oid)}"' and (oid, chunk, ins.addr) in ctx.own_hunts:
+                return order, None              # its own script attacks (bafbuild.own_hunt_block)
+            return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
@@ -1747,6 +1830,9 @@ def map_action(ins, env, chunk, ctx):
         if not (tgt and who):
             return [], f'{n} of a computed object'
         if n == 'GO':
+            acts = _speaker_order(ins, who, env, ctx)
+            if acts:
+                return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:
@@ -1762,6 +1848,9 @@ def map_action(ins, env, chunk, ctx):
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
+        acts = _speaker_order(ins, who, env, ctx)
+        if acts:
+            return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
         key = C.var_key(ins.args[0], chunk)
@@ -1806,6 +1895,15 @@ def bout_over():
     return [l for oid, n in foes.items() for l in
             ('OR(2)', '  ' + celgor,
              f'  GlobalGT("SPRITE_IS_DEAD{C.obj_script_name(oid)}","GLOBAL",{n - 1})')]
+
+
+def _speaker_order(ins, who, env, ctx):
+    """FLEE/GO/TRANSFORM of the creature whose script started this dialog (bafbuild.start_dialog): only that copy
+    does it, from its own script once the dialog is over (bafbuild.walk_blocks). [] for any other order."""
+    oid, point = env.get('_regspeaker'), C.speaker_order(ins)
+    if oid is None or point is None or who != f'"{C.obj_script_name(oid)}"':
+        return []
+    return [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *point)})']
 
 
 def _order_oid(e, env, chunk, ctx):
@@ -1939,7 +2037,7 @@ def mind_actions(ref, value, env, chunk):
     who = _field_object(ref[1], env)
     if who is None or not isinstance(v, int):
         return [], 'AI disposition (field 75) of a computed object/value'
-    if not who:
+    if not who or who == 'Player1':         # no creature, or a party member: the player steers him, not a mind
         return [], None
     res = mind_script(v) or 'NONE'          # ForceAIScript "NONE" clears the slot (Scriptable::SetScript)
     acts = [f'ForceAIScript("{res}",{who},{SCR_DEFAULT})']

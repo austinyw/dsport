@@ -1,6 +1,7 @@
 """Rendered sprite frames (tools/blender/render_sprites.py) -> GemRB creature animation BAMs, avatars.2da TYPE 6.
 
 usage: sprite3d.py bam <frames dir> <out dir> [--prefix D3HM] [--size H] [--free-palette]
+       sprite3d.py addseq <frames dir> <bam dir> --seq run [--prefix D3TK] [--size K]
        sprite3d.py install [<bam dir> [<game override dir>]]   (defaults: paths.SPRITE3D, paths.OVR)
        sprite3d.py sheet <frames dir> <out png>   (contact sheet: a row per sequence and direction 0, 1, 2, 4)
        sprite3d.py preview <bam dir>[=label][,...] <out png> [--prefix D3TK] [--palette skin=88,...] [--bg2 ...]
@@ -22,10 +23,18 @@ stance a block of 8 direction cycles (FALLBACK for older renders); HIDE loads th
 written as the stand cycle. TYPE 6 draws the equipped weapon, shield and helmet as overlays: each rendered gear
 item (frames in <frames dir>/gear/<name>/, the body held out) becomes WP<size><ITM animation code><suffix>[E]
 with the same cycles (table GEAR; sprite3d-equipment-overlays).
+addseq: a new sequence for figures already called final: only that sequence's G1 cycles in <bam dir>'s BAMs are
+replaced (add_sequence); the frames dir holds walk and the new sequence (render_sprites.py --seq walk,run).
 Which animation ids use which rendered prefix is the table gemrb/sprite3d.json. build_game.py calls add_to_game()
 after writing avatars.2da: for every table entry whose BAMs are all in the BAM dir (paths.SPRITE3D) it copies
 them and its size's gear overlays into override and adds the TYPE 6 avatars.2da row; an entry without BAMs is
-skipped, so the DS sprites stay.
+skipped, so the DS sprites stay. The default BAM dir is art/sprite3d: the figures the user called final, committed
+(git ignores art/, so a new file there needs `git add -f`), so no build or player install needs Blender.
+Regenerate the thri-kreen (0x7F01) with Blender, then look at it with `sheet` / `preview` before copying it over:
+  blender --background --factory-startup --python tools/blender/render_sprites.py -- <frames dir>
+          --body sheetkreen --gear weapons          (every other setting at its default)
+  sprite3d.py bam <frames dir> art/sprite3d --prefix D3TK --size K
+A figure still being worked on stays out of art/sprite3d: `install` it into a built game.
 install: the same, into an already built game (no rebuild after a re-render).
 """
 import argparse, json, os, shutil, sys
@@ -42,11 +51,12 @@ DIRS = 8
 # IE_ANI_TWENTYTWO (TYPE 6, CharAnimations::AddMHRSuffix): file suffix -> [(first cycle, rendered sequence,
 # frame order 'fwd' / 'rev' / 'last')]; cycle = first + orient / 2, <name>E holds orientations 10-15 (both files
 # get all 8 directions). G1: walk, ready, stand (AWAKE), two-weapon ready, head turn, damage, die (also GET_UP),
-# twitch, sleep. Attacks by weapon type (1H, 2H, two weapons): slash A1 A2 A7, backslash A3 A4 A8, jab A5 A6 A9;
+# twitch, sleep. The stand is in the ready cycles; stand's own (16) hold the run, the party's jog: STANCE_ROWS
+# sends AWAKE to READY and RUN to AWAKE. Attacks by weapon type (1H, 2H, two weapons): slash A1 A2 A7, backslash A3 A4 A8, jab A5 A6 A9;
 # the 2H ones (A2 A4 A6) are the two-handed sequences, both hands on the haft (render_sprites.py TWO_HANDED);
 # shoot: SA bow, SX crossbow (a sling uses A1). CA: cast (looping), then conjure. HIDE: the bare prefix.
 STANCES = {
-    'G1': [(0, 'walk', 'fwd'), (8, 'stand', 'fwd'), (16, 'stand', 'fwd'), (24, 'stand', 'fwd'),
+    'G1': [(0, 'walk', 'fwd'), (8, 'stand', 'fwd'), (16, 'run', 'fwd'), (24, 'stand', 'fwd'),
            (32, 'headturn', 'fwd'), (40, 'hit', 'fwd'), (48, 'die', 'fwd'), (56, 'twitch', 'fwd'),
            (64, 'sleep', 'fwd')],
     **{s: [(0, 'attack', 'fwd')] for s in ('A1', 'A3', 'A7', 'A8')},
@@ -57,6 +67,10 @@ STANCES = {
     '': [(0, 'stand', 'fwd')],
 }
 ANIM_TYPE = 6
+# stances.2da rows (stance, the stance shown instead) of a rendered figure: RUN (15 = HIDE) has no cycle of its own
+# in TYPE 6 (AddMHRSuffix: the bare prefix, cycle 0 for every direction), so it takes AWAKE's (1), and AWAKE shows
+# READY's (7), the same stand. AWAKE is a looping stance, as a run must be (GetAnimation: the attacks play once).
+STANCE_ROWS = ((15, 1), (1, 7))
 # rendered gear item (render_sprites.py GEAR) -> ITM animation code (0x22, tools/items.py ANIM_CODE); GemRB loads
 # its overlay as WP<size><code><suffix>[E] (GetMHREquipmentRef; size: the avatars.2da SIZE column), same cycles
 GEAR = {'sword': 'S1', 'shortsword': 'SS', 'dagger': 'DD', 'axe': 'AX', 'mace': 'MC', 'spear': 'SP',
@@ -64,7 +78,7 @@ GEAR = {'sword': 'S1', 'shortsword': 'SS', 'dagger': 'DD', 'axe': 'AX', 'mace': 
         'shield': 'D3', 'helmet': 'H1'}
 # a render without a stance's own sequence (the pilot's six, or a --seq subset) reuses the nearest one, followed
 # until a rendered one (jab2h -> jab -> attack)
-FALLBACK = {'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
+FALLBACK = {'run': ('walk', 'fwd'), 'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
             'attack2h': ('attack', 'fwd'), 'jab2h': ('jab', 'fwd'),
             'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last'),
             # a stand/walk/attack review render (kiln_sheet.py, --seq stand,walk,attack): enough BAMs for a preview
@@ -167,19 +181,20 @@ def role_map(ida, mask, role_rgb):
 ROLE_FALLBACK = 3                       # skin, for any lit pixel no role reached
 
 
-def clown(info, imgs, ids):
+def clown(info, imgs, ids, span=None):
     """-> (pal, {key: full-size index array}): each pixel in its role's range, shaded by its lit luminance
-    stretched over that role's percentiles across every frame."""
+    stretched over that role's percentiles across every frame, or over span {role index: (lo, hi)} where it has
+    the role."""
     roles = info['roles']
     rmaps = {k: role_map(ids[k], a[..., 3] >= ALPHA_MIN, info['role_rgb']) for k, a in imgs.items()}
     lums = {k: lum(a[..., :3].astype(np.float32)) for k, a in imgs.items()}
     pal = [(0, 255, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]
-    span = {}
+    given, span = span or {}, {}
     for r in range(len(roles)):
         vals = np.concatenate([lums[k][rmaps[k] == r] for k in imgs])
         if vals.size:
             lo, hi = np.percentile(vals, LUM_PCT)
-            span[r] = (float(lo), max(float(hi), float(lo) + 1))
+            span[r] = given.get(r) or (float(lo), max(float(hi), float(lo) + 1))
             base = np.concatenate([imgs[k][..., :3][rmaps[k] == r] for k in imgs]).mean(0)
         else:
             base = np.array([128.0, 128.0, 128.0])
@@ -255,6 +270,96 @@ def write_set(frames_dir, out_dir, prefix, free, label, hide=True):
           f'prefix {prefix}, {kind}')
 
 
+REF_SEQ = 'walk'        # the sequence whose shades in the final BAMs tell add_sequence their luminance spans
+
+
+def g1_base(seq):
+    return next(first for first, s, _ in STANCES['G1'] if s == seq)
+
+
+def full_index(frame, anchor, shape):
+    """A BAM frame -> its indices on the render's canvas (0 around it)."""
+    a, cx, cy = frame
+    out = np.zeros(shape, np.uint8)
+    y, x = anchor[1] - cy, anchor[0] - cx
+    out[y:y + a.shape[0], x:x + a.shape[1]] = a
+    return out
+
+
+def fit_spans(roles, imgs, ids, info, final):
+    """The luminance span of each role in final BAMs, from final {key: index canvas} of frames rendered again
+    (imgs, ids): a straight line through luminance over shade, without the two clamped end shades -> {role index: (lo, hi)};
+    a role with too few pixels is left out."""
+    lums, shades, rs = [], [], []
+    for k, f in final.items():
+        both = (imgs[k][..., 3] >= ALPHA_MIN) & (f >= CLOWN_BASE)
+        rm = role_map(ids[k], imgs[k][..., 3] >= ALPHA_MIN, info['role_rgb'])
+        r, sh = np.divmod(f.astype(int) - CLOWN_BASE, SHADES)
+        ok = both & (r == rm) & (sh > 0) & (sh < SHADES - 1)
+        lums.append(lum(imgs[k][..., :3].astype(np.float32))[ok])
+        shades.append(sh[ok])
+        rs.append(r[ok])
+    lums, shades, rs = map(np.concatenate, (lums, shades, rs))
+    span = {}
+    for r in range(len(roles)):
+        x, y = shades[rs == r], lums[rs == r]
+        if x.size < 100 or np.unique(x).size < 3:
+            continue
+        slope, top = np.polyfit(x + 0.5, y, 1)
+        if slope < 0:
+            span[r] = (float(top + slope * SHADES), float(top))
+    return span
+
+
+def add_sequence(frames_dir, bam_dir, prefix, size, seq):
+    """Put a newly rendered sequence into the G1 BAMs of a final figure and its gear in bam_dir; every other cycle
+    keeps its pixels, and the palette stays (one per figure). The shades match the final BAMs': their luminance
+    spans came from a full render, so they are read back from REF_SEQ, rendered again beside the new sequence."""
+    info = json.load(open(os.path.join(frames_dir, 'frames.json'), encoding='utf-8'))
+    sets = [(frames_dir, prefix)] + [(os.path.join(frames_dir, 'gear', g), f'WP{size}{GEAR[g]}')
+                                     for g in info.get('gear', [])]
+    for src, pre in sets:
+        info, imgs = load(src)
+        ids = load(src, '_id')[1]
+        shadows = load(src, '_sh')[1] if info.get('shadow') else {}
+        path = os.path.join(bam_dir, pre + 'G1.BAM')
+        frames, cycles, pal, _ = read_bam(open(path, 'rb').read())
+        ref = {k: full_index(frames[cycles[g1_base(REF_SEQ) + k[1]][k[2]]], info['anchor'], a.shape[:2])
+               for k, a in imgs.items() if k[0] == REF_SEQ}
+        span = fit_spans(info['roles'], imgs, ids, info, ref)
+        idxs = clown(info, imgs, ids, span)[1]
+        near = [np.abs(idxs[k].astype(int) - f)[(f >= CLOWN_BASE) & (imgs[k][..., 3] >= ALPHA_MIN)] for k, f in ref.items()]
+        near = np.concatenate(near)
+        base, n = g1_base(seq), info['seqs'][seq]
+        pool, cyc = [], []
+        for c, old in enumerate(cycles):
+            if base <= c < base + DIRS:
+                new = [to_frame(imgs[seq, c - base, k], idxs[seq, c - base, k], info['anchor'],
+                                shadow_mask(shadows[seq, c - base, k]) if shadows else None)
+                       or (np.zeros((1, 1), np.uint8), 0, 0) for k in range(n)]
+            else:
+                new = [frames[g] for g in old]
+            cyc.append([])
+            for f in new:
+                sig = (f[0].tobytes(), f[0].shape, f[1], f[2])
+                hit = next((i for i, (s, _) in enumerate(pool) if s == sig), None)
+                if hit is None:
+                    hit = len(pool)
+                    pool.append((sig, f))
+                cyc[-1].append(hit)
+        data = F.write_bam([f for _, f in pool], cyc, [tuple(c) for c in pal])
+        f2, c2, pal2, _ = read_bam(data)
+        for c, old in enumerate(cycles):              # the final cycles must come through unchanged
+            if not base <= c < base + DIRS:
+                assert all(np.array_equal(frames[i][0], f2[j][0]) and frames[i][1:] == f2[j][1:]
+                           for i, j in zip(old, c2[c], strict=True)), (pre, c)
+        assert [tuple(c) for c in pal2] == [tuple(c) for c in pal], pre
+        for e in ('', 'E'):
+            open(os.path.join(bam_dir, f'{pre}G1{e}.BAM'), 'wb').write(data)
+        print(f'{pre}: {seq} in G1 cycles {base}-{base + DIRS - 1}, {n} frames; {REF_SEQ} rendered again: '
+              f'{(near <= 1).mean():.1%} of its pixels within one shade of the final BAM')
+
+
 def bam_names(prefix):
     """The BAM resrefs (upper case) a TYPE 6 animation with this prefix loads for its body
     (check_anims.stance_bams with every weapon type)."""
@@ -303,7 +408,7 @@ def apply_pc_figures(ovr, added, log=print):
     """Rewrite the chargen tables in ovr for the added PC figures and write PCFIGCOL.2DA (always, so chargen can
     load it: a row per rendered PC figure, else one row 0 of -1s). -> pc_figures(added)."""
     figures = pc_figures(added)
-    for name in ('RACES.2DA', 'RACETEXT.2DA'):
+    for name in ('races.2da', 'racetext.2da'):     # as build_game writes them (Linux: case matters)
         path = os.path.join(ovr, name)
         if not figures or not os.path.exists(path):
             continue
@@ -390,8 +495,8 @@ def sheet(frames_dir, out_png, dirs=(0, 1, 2, 4)):
 # so look decisions are judged on what the player sees (ALPHA_MIN's hard edge, 12-shade role ramps, no alpha).
 PAL16 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'override', 'pal16.png')
 # (label, BAM suffix, first cycle, render direction, frame: 'first' / 'mid'); cycle = first + direction
-PREVIEW = [('stand S', 'G1', 16, 0, 'first'), ('stand W', 'G1', 16, 2, 'first'), ('stand N', 'G1', 16, 4, 'first'),
-           ('walk S', 'G1', 0, 0, 'mid'), ('attack S', 'A1', 0, 0, 'mid')]
+PREVIEW = [('stand S', 'G1', 8, 0, 'first'), ('stand W', 'G1', 8, 2, 'first'), ('stand N', 'G1', 8, 4, 'first'),
+           ('walk S', 'G1', 0, 0, 'mid'), ('run W', 'G1', 16, 2, 'mid'), ('attack S', 'A1', 0, 0, 'mid')]
 BG2_DIR = 'E:/games/Baldurs Gate 2'
 # BG2 reference sprites, read at run time (never copied): BAM:cycle[@CRE whose colour stats recolour it with BG2's
 # MPALETTE]. CHMF4G1 cycle 9: human fighter (plate) standing south, in Minsc's colours; MTROG1 9: a troll.
@@ -567,11 +672,12 @@ def preview_selftest():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['bam', 'install', 'sheet', 'preview'])
+    ap.add_argument('cmd', choices=['bam', 'addseq', 'install', 'sheet', 'preview'])
     ap.add_argument('src', nargs='?')
     ap.add_argument('dst', nargs='?')
     ap.add_argument('--prefix', default='D3HM')
     ap.add_argument('--size', default='H', help='the avatars.2da SIZE letter in the gear overlay names')
+    ap.add_argument('--seq', default='run', help='addseq: the new sequence')
     ap.add_argument('--free-palette', action='store_true', help='one quantized palette, no clown colours')
     ap.add_argument('--palette', help='preview: role=pal16 row,... (default: the table entry pc colours)')
     ap.add_argument('--bg2', default=','.join(BG2_REFS), help="preview: BG2 BAM:cycle[@CRE],... ('' for none)")
@@ -592,6 +698,10 @@ def main():
         if not (a.src and a.dst):
             ap.error('bam needs <frames dir> <out dir>')
         build(a.src, a.dst, a.prefix.upper(), a.size.upper(), a.free_palette)
+    elif a.cmd == 'addseq':
+        if not (a.src and a.dst):
+            ap.error('addseq needs <frames dir> <bam dir>')
+        add_sequence(a.src, a.dst, a.prefix.upper(), a.size.upper(), a.seq)
     elif a.cmd == 'sheet':
         if not (a.src and a.dst):
             ap.error('sheet needs <frames dir> <out png>')

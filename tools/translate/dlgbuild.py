@@ -457,6 +457,11 @@ class DialogBuilder:
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
+                if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
+                                                        self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'IF':
+                    env['accum'], nxt = C.others_chain(env.get('accum', ('num', 0)), ch, k, tgt, env)
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'IF' and f[0] != 'const' and C.GAME == 'ds2':
                     acts = self.flag_loads(chunk, ch, k, tgt, env)
@@ -1267,7 +1272,8 @@ class DialogBuilder:
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
             acts = (C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE) or C.flag_copy_actions(tgt, val, env, chunk)
-                    or C.flag_sum_set(tgt, val, env, chunk) or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE))
+                    or C.flag_sum_set(tgt, val, env, chunk) or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE)
+                    or C.flag_sum_store(tgt, val, env, chunk))
             if acts is not None:                      # v = obj.25 (DS2 scratch bits), a count of flags, flags packed
                 actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
@@ -1304,7 +1310,8 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
-        self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
+        if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
+            self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
