@@ -1718,7 +1718,9 @@ class WalkBoxes:
     time it comes too late: a region script runs every 16 ticks, and one who walks straight through a one-cell strip
     is past it by then (move-box-cell-test-late). `boxes`: per ARE region a tuple of cell boxes [xmin, xmax, ymin,
     ymax] (inclusive). `split`: the tests the boxes answer differently ({test: answer per box}); bafbuild then gives
-    each answer its own script. A box that a test cuts in two (answer None) keeps the run-time test, and so does an
+    each answer its own script. Where a test cuts a box in two, the run-time test stays, but open past the box's edge
+    (in a box of cells 101-102, `x == 101` is x <= 101): one who has left the box counts as in its nearest cell
+    (DS2 GPL 74@0x010c, the tents of D2RG3B). The plain run-time test stays for joined exit boxes that differ and for an
     `==` test that none of the handler's boxes (`every`) holds: DS1 GPL 205@0x000e asks for row 55 between its boxes
     in rows 54 and 56, and the guard's attack behind it is reached only by a walker already past the box."""
     WALKER = ('LastTrigger', 'Player1')              # the party moves as one figure
@@ -1728,15 +1730,16 @@ class WalkBoxes:
 
     @staticmethod
     def answer(box, dnf):
-        """Is every cell of `box` (its parts) in one of the bounds `dnf`: True, False (no cell is) or None (some)."""
+        """Are the cells of `box` in one of the bounds `dnf`: True (all), False (none), the bounds of those that are,
+        open at the box's edges (some), or None (the box's parts differ)."""
         got = set()
         for part in box:
-            m = [meet(part, bnd) for bnd in dnf]
-            got.add(True if part in m else None if any(x[0] <= x[1] and x[2] <= x[3] for x in m) else False)
+            m = [x for x in (meet(part, bnd) for bnd in dnf) if x[0] <= x[1] and x[2] <= x[3]]
+            got.add(True if part in m else tuple(tuple(None if v == p else v for v, p in zip(x, part)) for x in m) or False)
         return got.pop() if len(got) == 1 else None
 
     def test(self, dnf, op):
-        """The answer all boxes share to `cell[axis] op c` (bounds `dnf`), or None (a run-time test)."""
+        """The answer all boxes share to `cell[axis] op c` (bounds `dnf`; see `answer`), or None."""
         if op in ('==', '!=') and len({self.answer(b, dnf) for b in self.every} - {op == '!='}) == 0:
             return None
         got = tuple(self.answer(b, dnf) for b in self.boxes)
@@ -1901,7 +1904,7 @@ def _pos_cmp(l, op, r, env, chunk):
             if isinstance(c, int) and env.get('_walk_box') and env.get('getxy') in WalkBoxes.WALKER:
                 hit = env['_walk_box'].test(axis_bounds(AXIS[a[2]], o, c), o)
                 if hit is not None:
-                    return ('const', hit)
+                    return ('const', hit) if isinstance(hit, bool) else in_boxes(env['getxy'], hit, env['_geom'])
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
             if isinstance(c, int) and DIALOG_CELLS:
