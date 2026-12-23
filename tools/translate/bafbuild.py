@@ -3586,14 +3586,18 @@ def translate_inits(ctx, regions, src_dir):
                 facing.setdefault(tuple(r['handler'][:2]), []).append(r['poly'])
 
         def creature_script(ch, off, ids):
-            """The handler of a box of gate WALKER_ANY, run for each of the creatures `ids` it names."""
+            """The handler of a box of gate WALKER_ANY, run for each of the creatures `ids` it names; None when it
+            does nothing for any of them (GPL 312@0x0001 names 496 only to leave)."""
             if (ch, off) not in walkers:
-                name = f'{a.name}W{len(walkers):X}'     # its own series: the other scripts keep their names
+                name = f'{a.name}W{sum(map(bool, walkers.values())):X}'     # its own series: the other scripts keep their names
                 latches, texts, n = [], [], 0
                 for oid in ids:
                     h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}_{oid}')
                     h.set_walker(oid)
                     hu = h.build_handler(ch, off)
+                    if not h.todo and all(a == CONTINUE or _RESET.match(a) for _u, paths in hu for _f, acts in paths
+                                          for a in acts):
+                        continue
                     var, block = walker_latch(oid)
                     latches.append(block)
                     texts.append(units_baf(hu, h.pc, [f'Global("{var}","LOCALS",1)'],
@@ -3601,8 +3605,13 @@ def translate_inits(ctx, regions, src_dir):
                                            start_tail=[f'SetGlobal("{var}","LOCALS",0)'], arm_sets=True))
                     todo[rid] += [(f'{name}.baf', t) for t in h.todo]
                     n += len(h.todo)
-                _write(bdir, name, f'// {name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), creature '
-                                   f'region script; {len(ids)} creature(s), {n} TODO(s).\n\n' + '\n'.join(latches + texts))
+                if not texts:
+                    walkers[(ch, off)] = None
+                    return None
+                region_text[name] = (f'// {name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), creature '
+                                     f'region script; {len(texts)} creature(s), {n} TODO(s).\n\n'
+                                     + '\n'.join(latches + texts))
+                _write(bdir, name, region_text[name])
                 walkers[(ch, off)] = name
             return walkers[(ch, off)]
 
@@ -3676,7 +3685,8 @@ def translate_inits(ctx, regions, src_dir):
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
-        a.regions += [{**r, 'script': creature_script(ch, off, ids)} for r, ch, off, ids in by_creature]
+        a.regions += [{**r, 'script': name} for r, ch, off, ids in by_creature
+                      for name in [creature_script(ch, off, ids)] if name]
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
     # DS1 GPL 98 random encounters: the templates' sight handler, their AL<oid> hostility and the area blocks,

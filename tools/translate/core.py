@@ -150,6 +150,7 @@ def _clone_before_transform(acts):
 # the cull reach every copy of the object, also CLONEs that share its script name.
 CULLED = '@cull'
 _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
+_LEAVES = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)(?:' + CULLED + ')?$')
 
 
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
@@ -183,11 +184,13 @@ def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
-    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
+    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs). So does a TELEPORT away of another object that
+    a CLONE brings back (GPL 47@0x0d12: Goburnix 235 goes into the flames and comes out on the pressure plate):
+    GemRB's name lookup takes the newest actor (Map::GetActor)."""
     acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
     first, last = [], []
     for i, a in enumerate(acts):
-        m = _CULL_OF.match(a)
+        m = _LEAVES.match(a)
         stays = 'DestroySelf()' not in a or \
             m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
         (first if stays else last).append(a)
