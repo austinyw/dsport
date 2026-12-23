@@ -188,6 +188,8 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
+        self.drop_dead = False      # every unread OTHER / GETXY value leaves the environment (live_registers)
+        self.dropped = False        # ... and one did: without drop_dead the build may differ
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
         self.vars_copied = False    # one was made
@@ -213,24 +215,21 @@ class DialogBuilder:
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
     def live_registers(self, chunk, addr, stack, env):
-        """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
-        before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
-        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled).
+        """env without core.dead_registers: dead values would split states that differ in nothing the dialog
+        uses (Outcast G2010001 went over budget, S184E627 doubled). Without `drop_dead` only gname[8]'s object
+        goes: every driver.build_tries build after the first.
         Nor the searches of flags (core.search_flag_set) whose chunk's call has returned: locals are per call, and
         Algernon's four menus (G2110001) multiplied each other's."""
-        dead = [x for x in env if isinstance(x, str) and x.startswith('_srch')
+        gone = [x for x in env if isinstance(x, str) and x.startswith('_srch')
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
-        if dead:
-            env = {x: v for x, v in env.items() if x not in dead}
-        k = C.REG_OTHER
-        if f'_reg{k}' not in env:
-            return env
-        if any(C.uses_register(v, k) for key, v in env.items()
-               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp')):
-            return env
-        if C.reads_reg_from(self.ctx, chunk, addr, k, stack):
-            return env
-        return {x: v for x, v in env.items() if x not in (f'_reg{k}', f'_regid{k}')}
+        if gone:
+            env = {x: v for x, v in env.items() if x not in gone}
+        dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
+        if dead and not self.drop_dead:
+            dead = tuple(k for k in dead if k in C.OTHER_KEYS[:2]) if C.OTHER_KEYS[0] in dead else ()
+        elif not self.dropped:
+            self.dropped = any(k not in C.OTHER_KEYS[:2] for k in dead)
+        return {x: v for x, v in env.items() if x not in dead} if dead else env
 
     def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
@@ -269,6 +268,7 @@ class DialogBuilder:
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
@@ -1171,6 +1171,9 @@ class DialogBuilder:
             except C.Untranslatable as e:
                 env[key] = C.OPAQUE
                 self.note(chunk, ins, str(e)); return
+            acts = A.mask_step(ins, env, chunk)
+            if acts is not None:                      # GPL 170's relic masks
+                actions.extend(acts); return
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
@@ -1813,6 +1816,8 @@ class DialogBuilder:
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
+        if self.drop_dead:
+            env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door

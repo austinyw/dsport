@@ -770,7 +770,9 @@ def compile_game(lay=paths.DS1):
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(lay.ovr, f))
-    demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+    # without '#' comment lines, which GemRB skips too (master's avatars.2da has one): rows are parsed and counted
+    demo_rows = lambda f: [r for r in open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+                           if not r.startswith('#')]
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
     rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
