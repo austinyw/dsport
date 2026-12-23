@@ -1591,10 +1591,11 @@ def map_action(ins, env, chunk, ctx):
                 oid = C.obj_id(ins.args[1], env, chunk)
             door = ctx.door(oid) if oid is not None else None
             who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
-            if who and oid == owner_id(('var', 'gname', 6), ctx, env):
-                # the object running the handler toggles itself (an attacked lava bubble 2006, placed 49 times):
-                # refer to it as gname[6] does (Myself in its own script), not by a name every copy shares
-                who = _obj_ref(('var', 'gname', 6), env, chunk, ctx) or who
+            if who and oid == owner_id(('var', 'gname', 6), ctx):
+                # the object running the handler toggles itself (a lava bubble 2006 the pick is used on, placed 49
+                # times): Myself in its own script, not a name every copy shares. Without env: gname[6] of the path
+                # is who used or attacked it, this asks for the handler's owner
+                who = C.GNAME_OBJECT.get(6) or who
             if who and ctx.toggle_actor(oid):
                 # an actor (a creature-hosted object, or one a script creates): its toggled picture is a second
                 # animation 0x8000 above its own (actors.ActorBuilder.build_toggled). GemRB masks the animation
@@ -1649,9 +1650,16 @@ def map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
+                oid = owner_id(ins.args[1], ctx, env)
+                if who == env.get('_reg6') == 'Player1' and allegiance_ea(a, ctx.game) == EA_ENEMY:
+                    # a party member stays the player's: the creature he attacked turns on him instead (DS2 warrior
+                    # 123: GPL 23@0x005b is written for a creature that turns hostile, its sight handlers share it)
+                    who, oid = C.GNAME_OBJECT.get(7), owner_id(('var', 'gname', 6), ctx)
+                    if who is None or oid is None:
+                        return [], 'SET_ALLEGIANCE of a party member to the enemy'
                 if ctx.game == 'ds2':
-                    return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), a, ctx), None
-                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
+                    return ds2_set_allegiance(who, oid, a, ctx), None
+                return set_allegiance(who, oid, allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
             return [], None
@@ -1950,7 +1958,8 @@ def rename_actions(ref, value, env, chunk):
         if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
             who = 'Myself'
             for k in (6, 7):
-                C.set_register(env, k, who, abs(n))
+                if k == 7 or not env.get('_reg6') and not C.actor_unknown(env):   # gname[6] may be who used or hit it
+                    C.set_register(env, k, who, abs(n))
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
