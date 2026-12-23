@@ -3140,7 +3140,8 @@ def status_formula(obj, op, c, talking=False):
 
 
 ATTACKED_BY_PC = 'AttackedBy([PC],0)'
-HIT_BY_PC = 'HitBy([PC],0)'              # the same for the blow that killed (bafbuild.death_paths)
+KILLER = 'LastHitter(Myself)'            # who hurt the running creature last, by a weapon or a spell
+KILLED_BY_PC = f'InParty({KILLER})'      # ATTACKED_BY_PC for the killing blow (bafbuild.death_paths)
 ATTACKER = 'LastAttackerOf(Myself)'      # GemRB records no attack by a PC there: right only for the other attackers
 
 

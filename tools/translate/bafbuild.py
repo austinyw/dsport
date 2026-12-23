@@ -2381,9 +2381,8 @@ _VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
 
 
 ATTACKED = 'AttackedBy([ANYONE],0)'          # an attack handler's start (dispatch_guard)
-HIT = 'HitBy([ANYONE],0)'
-DEAD = ('lit', 'HPLT(Myself,1)')            # the running creature is down (core.status_formula)
-BLOW = ['OR(2)', '  ' + ATTACKED, '  ' + HIT]
+DYING = ['Die()', f'Exists({C.KILLER})']    # its start in the dying pass (death_paths)
+DEAD, DIES = ('lit', 'HPLT(Myself,1)'), ('lit', 'Die()')      # DEAD: core.status_formula
 
 
 def _with_lit(f, lit, by):
@@ -2395,52 +2394,37 @@ def _with_lit(f, lit, by):
     return by if tuple(f) == lit else f
 
 
-def cond_top(cond):
-    """The trigger lines of `cond` (core.to_triggers) that stand in no OR, as '  <trigger>'."""
-    out, n = set(), 0
-    for line in (cond or '').split('\r\n'):
-        m = re.fullmatch(r'\s*OR\((\d+)\)', line)
-        if n:
-            n -= 1
-        elif m:
-            n = int(m.group(1))
-        else:
-            out.add('  ' + line.strip())
-    return out
-
-
-def needs_death(f):
-    """Can condition `f` hold only while the running creature is down?"""
-    return C.simplify(_with_lit(f, DEAD, ('const', False))) == ('const', False)
-
-
 def death_paths(paths):
-    """The start paths of an attack handler, ready for the killing blow. DSUN.EXE runs the handler behind the damage
-    of a swing (612E:188E) or of a harmful spell (7D80:04C2), so it sees the creature dead. GemRB sets AttackedBy
-    when the swing is rolled and HitBy with the damage, up to a script pass later: that pass runs the living branch
-    and clears AttackedBy, and the dying pass has HitBy alone (task attack-handler-misses-killing-blow). A path that
-    needs the creature down (needs_death) starts on either (blocks_baf, BLOW). One that also holds for a living
-    creature has had its turn with AttackedBy, unless only the death made it true: it gets a second path for that.
-    There the attacker is the one who hit."""
+    """The start paths of an attack handler, with those of the killing blow split off: `Die()` and the condition.
+    DSUN.EXE runs the handler behind the damage of a swing (612E:188E) or of a harmful spell (7D80:04C2), so it
+    sees the creature dead. GemRB sets AttackedBy when the swing is rolled, and a script pass before the damage uses
+    it up; a spell never sets it. Die() holds in exactly one pass of every creature that dies (task
+    attack-handler-misses-killing-blow). So a path that is true because the creature is down runs in that pass, for
+    one that somebody has hurt (a script's Kill is no attack); a path that holds for a living creature too has had
+    its turn with AttackedBy, and keeps it."""
     out = []
     for f, acts in paths:
         f0 = C.simplify(f)
-        if '(Myself,1)' not in C.formula_text(f0):
+        if DEAD not in _lit_set(f0):
             out.append((f, acts))
             continue
-        by_pc = ('or', [('lit', C.ATTACKED_BY_PC), ('lit', C.HIT_BY_PC)])
-        if needs_death(f0):
-            out.append((C.simplify(_with_lit(f0, ('lit', C.ATTACKED_BY_PC), by_pc)), acts))
-            continue
-        out.append((f, acts))
-        if all(_RESET.match(a) or a.startswith('//') for a in acts):
-            continue
-        down, up = (_with_lit(f0, DEAD, ('const', v)) for v in (True, False))
-        late = C.simplify(('and', [('not', ('lit', ATTACKED)), ('lit', HIT), DEAD] + [
-            _with_lit(x, ('lit', C.ATTACKED_BY_PC), ('lit', C.HIT_BY_PC)) for x in (down, ('not', up))]))
-        if late != ('const', False):
-            out.append((late, acts))
+        down, up = (C.simplify(_with_lit(f0, DEAD, ('const', v))) for v in (True, False))
+        if up != ('const', False):              # the part that holds without the death
+            out.append((f0 if down == ('const', False) else C.simplify(('and', [f0, up])), acts))
+            if all(_RESET.match(a) or a.startswith('//') for a in acts):
+                continue
+        f = C.simplify(('and', [_with_lit(x, ('lit', C.ATTACKED_BY_PC), ('lit', C.KILLED_BY_PC))
+                                for x in (down, ('not', up))]))
+        if f != ('const', False):
+            out.append((('and', [DIES, f]), acts))
     return out
+
+
+def _lit_set(f):
+    """The literals of formula `f`, as formulas."""
+    if f[0] in ('and', 'or'):
+        return set().union(*map(_lit_set, f[1]))
+    return _lit_set(f[1]) if f[0] == 'not' else {tuple(f)}
 
 
 def queue_holds(blocks, guard):
@@ -2481,6 +2465,14 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
     at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait)."""
+    if ATTACKED in guard:           # the paths of the dying pass have a guard of their own (death_paths)
+        dying = [(f[1][1], acts) for f, acts in paths if f[0] == 'and' and f[1][0] == DIES]
+        if dying:
+            i = guard.index(ATTACKED)
+            # first: AttackedBy may hold in the dying pass too, and a death spell leaves hit points (!HPLT)
+            return blocks_baf(dying, guard[:i] + DYING + guard[i + 1:], tail, header, dlg_guard, head, arms) + \
+                blocks_baf([(f, acts) for f, acts in paths if not (f[0] == 'and' and f[1][0] == DIES)], guard, tail,
+                           '', dlg_guard, head, arms)
     out = [f'// {line}' for line in header.splitlines()]
     # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
     # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
@@ -2494,11 +2486,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 if C.simplify(f) != ('const', False):
                     out.append(f'// TODO path condition not expressible: {e}; block left out')
     paths = [(f, acts) for f, acts in paths if not (acts and acts[-1] == CONTINUE)]
-    merged = merge_paths(paths)
-    if ATTACKED in guard:           # the paths of a dying creature have a guard of their own (death_paths)
-        dying = [needs_death(f) for f, _acts in paths]
-        merged = [m for d in (True, False) for m in merge_paths([p for p, x in zip(paths, dying) if x == d])]
-    for f, acts in merged:
+    for f, acts in merge_paths(paths):
         # a merged block whose OR grows too big for CNF goes back to one block per path (the paths are
         # mutually exclusive, so this matches the same ticks; task ds1-translator-gaps). Not for a path that
         # only resets handler locals: it does nothing, and its block (no Continue) would match every tick and
@@ -2520,9 +2508,6 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     hold = queue_holds(blocks, guard)
     for (cond, acts, side), held in zip(blocks, hold):
         g = list(guard)
-        if ATTACKED in g and '  HPLT(Myself,1)' in cond_top(cond):
-            i = g.index(ATTACKED)       # a late path (death_paths) names its triggers itself
-            g[i:i + 1] = [] if HIT in cond else BLOW
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += [x for x in dialog_wait(dlg_guard) if x not in g]
         out += ['', 'IF'] + ['  ' + x for x in g]
@@ -2641,26 +2626,26 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     def start(paths):
         """Unit 0, its shared local resets (shared_resets) first in one entry block. Only the blocks that end the
         tick count: a Continue() block (side, prefix) runs only together with one of them, which it precedes."""
-        if ATTACKED in guard_start:
-            paths = death_paths(paths)
         last = [p for p in paths if p[1][-1:] != [CONTINUE]]
         guard0 = guard_start + held(paths)
         resets, cond = shared_resets(last, len(guard0), dlg_guard)
-        if not resets:
-            return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
+        attack = ATTACKED in guard0
+        split = death_paths if attack else list
+        if not resets or attack and C.ATTACKED_BY_PC in [x.strip() for x in cond]:
+            return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms)
         drop = set(resets)
         paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
                  for f, acts in paths
                  for n in [next((i for i, a in enumerate(acts) if not _RESET.match(a)), len(acts))]]
         g = guard0 + cond
-        if ATTACKED in g and any(needs_death(f) for f, _acts in last):      # for the late paths too (death_paths)
+        if attack and any(DEAD in _lit_set(C.simplify(f)) for f, _acts in last):
             i = g.index(ATTACKED)
-            g[i:i + 1] = BLOW + ['OR(2)', '  ' + ATTACKED, '  ' + DEAD[1]]
+            g[i:i + 1] = ['OR(2)', '  ' + ATTACKED, '  Die()']
         entry = [f'// {line}' for line in header.splitlines()]
         entry += ['', '// GPL local resets shared by the blocks below (bafbuild shared_resets)', 'IF']
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
         entry += ['    Continue()', 'END', '']
-        return '\n'.join(entry) + blocks_baf(paths, guard0, start_tail, '', dlg_guard, start_head, arms)
+        return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms)
     out = [start(paths)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard) + held(paths), (),
