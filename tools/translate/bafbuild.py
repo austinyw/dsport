@@ -504,10 +504,8 @@ class InitBuilder:
         depth): state} as dlgbuild keeps it, so the ORELSE behind them stays skipped: the Tari gate guard (GPL
         118@0x0642) asked again in his ORELSE case after `case 243` had asked. Only one whose rest still has an
         ORELSE (or a case 0, which an empty switch would match): carrying the others would only make copies.
-        DS1 only: about 150 DS2 script dialogs have the same fault (task ds2-dialog-orelse-after-match)."""
+        DS2 too: the overheard talk of GPL 299@0x019f played a second one, scenario ds2_overheard_talk_once."""
         out = {}
-        if C.GAME == 'ds2':
-            return out
         for d, (k, a) in enumerate(tuple(stack) + ((key, addr),)):
             if not env.get(('cmp', d), (None, False))[1]:
                 continue
