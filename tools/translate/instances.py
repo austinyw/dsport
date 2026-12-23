@@ -22,6 +22,8 @@ ds2-temple-creature-script-size):
 """
 import collections, glob, os, re, zlib
 
+from translate import core
+
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
 DEDUP_ACT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|SetGlobal)\(("[^"]+")')
 KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()')
@@ -121,6 +123,8 @@ def _guard_reads(trig_lines, stem):
 
 
 def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
+    if reads and (m := FIRST_ARG.match(s)) and ('gone', int(m.group(2))) in reads:
+        return False                # the block renames that object after its orders (visit_copies)
     if s.endswith(CULLED):          # its place among the block's CreateCreature actions counts
         return False
     # A write to something the block's own condition reads stays inline: deferred to an atom it can
@@ -220,6 +224,7 @@ def _factor_baf(text, counts, stem):
                     var_counts[m.group(1)] += 1
         multi_vars = {v for v, c in var_counts.items() if c > 1}
         reads = _guard_reads(btrig, stem)
+        reads.update(('gone', int(m.group(1))) for m in map(GONE_LINE.match, real) if m)
         block_info[idx] = (safe, deduped, multi_vars, has_dialog, reads)
         if safe:
             seen_in_block = set()
@@ -409,6 +414,80 @@ def _sender_copy_blocks(block, own, names):
     return out + block[:first] + block[after:]
 
 
+GONE_LINE = re.compile(r'SetScriptName\("DS(\d+)","DS\1_GONE"\)')
+
+
+LOOP_BLOCK = re.compile(r'^IF\n(.*?)^THEN\n *RESPONSE #100\n(.*?)^END', re.S | re.M)
+RESUME_LOOP = re.compile(r'SetGlobal\("(P\w+)","(GLOBAL|LOCALS|MYAREA)",(\d+)\)  // resume: loop')
+
+
+def replace_loops(text):
+    """{oid: [(head, rest, action lines)]} of the loops in BAF `text` that replace every object `oid` one after
+    another (GPL 119@0x0ff2: WHILE RANGE(gname[5], NUMTONAME(lnum[0])) != 999: TRANSFORM ..): the blocks that test
+    InMyArea("DS<oid>"), destroy it and resume the loop. head: the triggers before that test, rest: from it on."""
+    out = collections.defaultdict(list)
+    for cond, resp in LOOP_BLOCK.findall(text) if '// resume: loop' in text else ():
+        if 'DestroySelf()' not in resp or not RESUME_LOOP.search(resp):
+            continue
+        lines = [x.strip() for x in cond.splitlines()]
+        for i, x in enumerate(lines):
+            m = re.fullmatch(r'InMyArea\("DS(\d+)"\)', x)
+            if m and f'ActionOverride("DS{m.group(1)}",DestroySelf())' in resp and \
+                    not lines[i - 1].startswith('OR('):
+                out[int(m.group(1))].append((tuple(lines[:i]), tuple(lines[i:]), [r.strip() for r in resp.splitlines()]))
+    return dict(out)
+
+
+def visit_copies(text, loops, names):
+    """BAF `text` of a creature with replace_loops `loops`, made to take every copy of the object, one per pass, as
+    DS does. The translated loop leaves after one pass (the walk knows the object as gone, env['_gone']), and it
+    looks for the name DS<oid> only. So:
+    - a pass renames its object to DS<oid>_GONE after the orders to it: the next one can't find it again while
+      it still walks;
+    - at the resume point the pass leaves to, the pass repeats while a living DS<oid> is there;
+    - before both, a corpse named DS<oid> gives up the name (it hides living copies), and when no DS<oid> is left
+      the next living DS<oid>_<k> (placed, or renamed by name_created_copies; k up to names(oid)) takes it.
+    These blocks go to the top, before the resume points' own."""
+    out = []
+
+    def block(cond, acts):
+        out.extend(['IF', *(f'  {c}' for c in cond), 'THEN', '  RESPONSE #100', *(f'    {a}' for a in acts), 'END', ''])
+
+    def heads(hs):              # those that differ in the resume point only, as one
+        at = collections.defaultdict(list)
+        for h in dict.fromkeys(hs):
+            at[h[1:]].append(h[0])
+        for rest, first in at.items():
+            yield ([f'OR({len(first)})'] if len(first) > 1 else []) + first + list(rest)
+
+    for oid, blocks in sorted(loops.items()):
+        me = f'DS{oid}'
+        gone = f'SetScriptName("{me}","{me}_GONE")'
+        kill = f'ActionOverride("{me}",DestroySelf())'
+        text = re.sub(rf'^( *){re.escape(kill)}$', lambda m: f'{m.group(0)}\n{m.group(1)}{gone}', text, flags=re.M)
+        passes = collections.defaultdict(list)          # the resume point a pass leaves to -> (rest, actions) per head
+        for _, rest, acts in blocks:
+            passes[next(m.groups() for m in map(RESUME_LOOP.match, acts) if m)].append((rest, acts))
+        again = [(f'Global("{v}","{scope}",{n})', 'ActionListEmpty()') for v, scope, n in passes]
+        for head in heads([h for h, _, _ in blocks] + again):
+            block(head + [f'InMyArea("{me}")', f'StateCheck("{me}",2048)'], [gone])
+            for k in range(2, names(oid) + 1):
+                n = _name(oid, k)
+                block(head + [f'!InMyArea("{me}")', f'InMyArea("{n}")', f'!StateCheck("{n}",2048)'],
+                      [f'SetScriptName("{n}","{me}")', 'Continue()'])
+        for head in heads(again):
+            for same in passes.values():
+                rest, acts = same[0]
+                # not what one head's actions alone do (the counts of the object before); the last block of a random
+                # choice is its else (two rolls could miss both, and the resume point would go on)
+                acts = [x for x in acts if all(x in other for _, other in same)]
+                block(head + [x for x in rest if not x.startswith('!RandomNum')],
+                      [y for x in acts for y in ((x, gone) if x == kill else (x,))])
+    i = text.index('IF\n') if text.startswith('IF\n') else text.index('\nIF\n') + 1
+    return text[:i] + '// the loops below take every copy of their object (instances.visit_copies)\n' + \
+        '\n'.join(out) + '\n' + text[i:]
+
+
 PLAIN_CREATE = re.compile(r'^(\s*)CreateCreature(?:ObjectOffset|ImpassableAllowOverlap)?\("D1C(\d{5})"')
 
 
@@ -487,13 +566,15 @@ def copies_made(text, tested=frozenset()):
     return {oid: (c if oid in renamed else 0) for oid, c in created_copies(text).items()}
 
 
-def area_facts(src, areas):
+def area_facts(src, areas, visit=True):
     """{area: (tested, made)} for the area's own and region scripts. tested: objects a trigger names in those
     scripts or in any other script (creature scripts run in every area). A renamed copy is out of reach of such
     a trigger: DS's InMyArea(obj) or StateCheck(obj, dead) looks at every object of that name, GemRB's at the
     one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
     first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
-    orders in every script of the area reach the copies another of its scripts creates."""
+    orders in every script of the area reach the copies another of its scripts creates. A creature's loop that
+    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies),
+    if `visit`."""
     per_area, other = collections.defaultdict(list), set()
     for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
         stem = os.path.splitext(os.path.basename(p))[0].upper()
@@ -503,7 +584,7 @@ def area_facts(src, areas):
         if area:
             per_area[area].append(text)
         else:
-            other |= trigger_oids(text)
+            other |= trigger_oids(text) - set(replace_loops(text) if visit else ())
     out = {}
     for area in areas:
         tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))
@@ -607,13 +688,18 @@ def script_area(stem, areas):
     return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
 
 
-def expand_text(text, counts, kind, stem='', placed=None, facts=None):
-    """facts: the script's area's (tested, made) from area_facts; without them this text's own."""
+def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None):
+    """facts: the script's area's (tested, made) from area_facts; without them this text's own. names: oid -> the
+    most instance names an area has of it, for visit_copies (None: not in this game)."""
     if kind == 'baf' and placed is not None:
         tested, made = facts or (frozenset(), copies_made(text))
         here = local_counts(counts, placed, made)
     else:
         tested, here = frozenset(), counts
+        loops = replace_loops(text) if kind == 'baf' and names else {}
+        if loops:
+            text = visit_copies(text, loops, names)
+            here = {o: c for o, c in counts.items() if o not in loops}      # its orders are to the copy at hand
     text = name_created_copies(text, here, kind, placed, tested)
     text = _expand_text(text, here, kind, stem)
     return sender_copy_first(text, counts, stem) if kind == 'baf' else text
@@ -826,15 +912,18 @@ def add_sweeps(src, areas, facts, counts, culls, sweeps):
 
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, sweeps)."""
-    paths, counts, kind, areas, facts, culls = args
+    paths, counts, kind, areas, facts, culls, visit = args
     added, sweeps = 0, set()
+
+    def names(oid):
+        return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
         stem = os.path.splitext(os.path.basename(p))[0]
         n = expand_text(t, counts, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
-                        facts=script_area(stem, facts) if kind == 'baf' else None)
+                        facts=script_area(stem, facts) if kind == 'baf' else None, names=names if visit else None)
         if CULLED in n:
             here = counts
             if kind == 'baf' and script_area(stem, areas) is not None:
@@ -855,16 +944,18 @@ def expand_sources(src, counts, pool=None, areas=None):
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
         areas = area_placements(src)
-    facts = area_facts(src, areas)
+    # here and not in the workers: driver.Ctx sets core.GAME in this process
+    visit = core.range_objects()        # DS2: task ds2-range-object-vars
+    facts = area_facts(src, areas, visit)
     files = {'baf': sorted(glob.glob(os.path.join(src, 'baf/*.baf'))), 'd': sorted(glob.glob(os.path.join(src, 'dlg/*.d')))}
     culls = cull_facts(files['baf'] + files['d'], areas, facts, pool)
     done = []
     for kind, paths in files.items():
         if pool is None or len(paths) < 16:
-            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls)))
+            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, visit)))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, visit) for i in range(0, len(paths), step)]
             done += pool.map(_expand_chunk, chunks)
     added = sum(n for n, _ in done) + forward_copy_deaths(src, areas)
     return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, s in done)))
