@@ -2896,9 +2896,14 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     USE/LOOK click dialogs), or into W<oid> as its dialog if it has none. Objects that are no actors: W<oid>,
     opened by the info point's click block, with [Use <item>], [Use/Look] (UW = -1: the normal click
     handler) and [Leave]. Call after translate_inits and before the dialogs are compiled; may add ARE
-    dialog assignments to `assign` ({rid: {oid: dlg}}). Returns (creature dialogs changed, W dialogs written)."""
+    dialog assignments to `assign` ({rid: {oid: dlg}}). A creature no region places, only scripts create, has no
+    ARE actor to carry its W<oid>: its CRE does (build_game; the sand pile 1262). An item is left out: it lies on
+    the ground as a pile, which cannot talk.
+    Returns (creature dialogs changed, W dialogs written, {oid: W dialog for its CRE})."""
     ddir = os.path.join(src_dir, 'dlg')
-    n_changed, n_written = 0, 0
+    n_changed, n_written, in_cre = 0, 0, {}
+    placed = {act['oid'] for a in ctx.areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     clicks_of = getattr(ctx, 'talker_clicks', {})
     for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
         hs = ctx.usewith_handlers.get(oid, [])
@@ -2946,6 +2951,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
                 for rid, a in ctx.areas.items():
                     if any(act.get('oid') == oid for act in a.actors):
                         assign.setdefault(rid, {})[oid] = name
+                if oid not in placed and C.item_res(oid) is None:
+                    in_cre[oid] = name
                 n_written += 1
                 continue
             for d in dialogs:
@@ -2974,7 +2981,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             n_written += 1
-    return n_changed, n_written
+    return n_changed, n_written, in_cre
 
 
 # DS1's fire rings: using one of these objects rests the party, in DSUN.EXE itself (no GPL handler). The
@@ -3345,14 +3352,17 @@ COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created 
 
 
 def copy_talks(ctx, regions, placed_in):
-    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object it does not place and
-    whose CRE has no dialog (talk_cre): another region places the object, or its handlers name several dialogs. The
-    last registration in a MAS wins, as in driver.translate_regions."""
+    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
+    have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
+    handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
+    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions.
+    The second kind is DS1 only: DS2's 19 are not checked yet (task ds2-copy-talk-same-region)."""
     from translate import driver
     cre = getattr(ctx, 'talk_cre', {})
+    copied = ctx.templates if ctx.game == 'ds1' else ()
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if oid not in placed_in(rid) and cre.get(oid) != C.dlg_name(ch, off)}
+            if (oid in copied if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
 
 
 def region_area_names(ctx, rid):
@@ -3368,15 +3378,22 @@ def region_area_names(ctx, rid):
 def copy_talk_blocks(ctx, oid, talks):
     """Blocks of creature oid's CRE script for its copy_talks (talks: [(region, dialog)]): every copy that is in
     the registering region takes that region's dialog once, however it got there (CLONE, TRANSFORM, TELEPORT) and
-    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took."""
+    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took.
+    Where the region also places the object, its placed actors run the block too (they have the dialog already, from
+    the ARE). It then waits for an empty action list: a block that fires clears the queue, and the area script may
+    have just given a placed actor an order there (D1RG0B: DestroySelf for 111, 115 and 197). They pass it in their
+    first idle script round, so it does not undo a dialog that a talk gives them later (SetDialog)."""
     v, out = f'TT{oid}', ''
     for rid, d in talks:
+        placed = any(act.get('oid') == oid for act in ctx.areas[rid].actors)
         names = region_area_names(ctx, rid)
         area = ''.join(f'  AreaCheck("{n}")\n' for n in names)
         if len(names) > 1:
             area = f'  OR({len(names)})\n' + area
-        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which does not place it\n'
+        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which '
+                + ('places it and also gets created copies' if placed else 'does not place it') + '\n'
                 f'IF\n{area}  !Global("{v}","LOCALS",{rid})\n'
+                + ('  ActionListEmpty()\n' if placed else '') +
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
                 '    Continue()\nEND\n')
     return out
@@ -4121,7 +4138,7 @@ def translate_inits(ctx, regions, src_dir):
         d = C.dlg_name(ch, off)               # built by driver.translate_regions
         if (oid in actors or oid in ctx.creatures) and d in ctx.dialogs:
             talks[oid].append((rid, d))
-        else:
+        elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
                 f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
     for oid, t in talks.items():     # after its side, before its handlers

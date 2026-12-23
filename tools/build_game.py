@@ -529,8 +529,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = scriptcache.translate_inits(ctx, list(areas), src, partial=replay)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
-            nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
-            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
+            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
+                  f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             buildslots.phase('script-creatures')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
