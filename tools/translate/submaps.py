@@ -23,7 +23,8 @@ import paths
 
 W, H = 128, 98   # cells per DS2 region (REQUEST 33 clamps to this)
 # rect = (x, y, w, h) cells; variants = other borders of the same room; sites = 'GPL n@0xaddr'
-SubMap = collections.namedtuple('SubMap', 'rect variants bmps entries sites')
+# rects = the cells of a part no single rect holds (DS1's PARTS; rect is then their bounding box), else empty
+SubMap = collections.namedtuple('SubMap', 'rect variants bmps entries sites rects', defaults=((),))
 Site = collections.namedtuple('Site', 'chunk addr rect bmp region how alts')  # alts: all candidate regions
 
 # chunk-reference argument per instruction: index of the GPL chunk number
@@ -422,11 +423,11 @@ def _assigned(sites, entries):
 
 @functools.lru_cache(maxsize=2)
 def table(game='ds2'):
-    """{region: [SubMap(rect, variants, bmps, entries, sites)]} sorted by rect; DS1 has none.
+    """{region: [SubMap(rect, variants, bmps, entries, sites)]} sorted by rect; DS1's are its PARTS.
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
     site (GPL 38 grows the room as its doors open), are variants of the largest."""
     if game != 'ds2':
-        return {}
+        return {r: [SubMap(_bounds(p.rects), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
     sites, entries = _scan(game)
     keep, _ = _assigned(sites, entries)
     per = collections.defaultdict(list)
@@ -490,12 +491,42 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 }.items() for i in rooms)
 
 
-def room_at(region, x, y):
-    """Index in table() of the sub-map that owns cell (x, y): the smallest rect holding it, as the split; or None."""
+# DS1's separate places that share a region's map with others and become areas of their own (ds1-split-areas-tool;
+# survey, rects and crossings: .okf/reference/ds1-area-parts.md). No DS1 script tells them apart (REQUEST 33 is
+# DS2's), so the table is written by hand: {region: (Part, ...)}, rects in cells x, y, w, h. The area of part n of
+# region rr is D1<rr><nn> (D12B00). Unlike DS2's rooms the part leaves the region area altogether, ground included.
+Part = collections.namedtuple('Part', 'name rects outdoor')
+PARTS = {
+    0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
+}
+
+
+def _bounds(rects):
+    x, y = min(q[0] for q in rects), min(q[1] for q in rects)
+    return x, y, max(q[0] + q[2] for q in rects) - x, max(q[1] + q[3] for q in rects) - y
+
+
+def outdoor_parts():
+    """Area names of the DS1 parts under the open sky."""
+    return {f'D1{r:02X}{i:02d}' for r, parts in PARTS.items() for i, p in enumerate(parts) if p.outdoor}
+
+
+def own(sub):
+    """The rects of cells a sub-map holds."""
+    return sub.rects or (sub.rect,)
+
+
+def open_rooms(game='ds2'):
+    """{(region, index in table(game))} of the areas of their own for the party: OPEN_ROOMS, or every DS1 part."""
+    return OPEN_ROOMS if game == 'ds2' else frozenset((r, i) for r, parts in PARTS.items() for i in range(len(parts)))
+
+
+def room_at(region, x, y, game='ds2'):
+    """Index in table() of the sub-map that owns cell (x, y): the smallest one holding it, as the split; or None."""
     best = None
-    for i, s in enumerate(table('ds2').get(region, ())):
-        if s.rect not in DROP.get(region, ()) and _inside(s.rect, (x, y)):
-            size = s.rect[2] * s.rect[3]
+    for i, s in enumerate(table(game).get(region, ())):
+        if (game != 'ds2' or s.rect not in DROP.get(region, ())) and any(_inside(q, (x, y)) for q in own(s)):
+            size = sum(q[2] * q[3] for q in own(s))
             if best is None or size < best[0]:
                 best = (size, i)
     return best and best[1]

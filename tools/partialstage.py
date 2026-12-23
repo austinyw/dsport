@@ -15,7 +15,7 @@ import json, os, re, subprocess
 
 import paths
 
-AREA = re.compile(r'^D([12])RG([0-9A-Fa-f]{2})$')
+AREA = re.compile(r'^D([12])(?:RG(?=..$)|(?=..\d\d$))([0-9A-Fa-f]{2})(?:\d\d)?$')   # D1RG2B, or a sub-area of it: D12B00
 
 
 def _git(*args):
@@ -70,7 +70,7 @@ def scenario_regions(name, game, start_region):
     if not isinstance(sc, dict) or sc.get('game', 'ds1') != game:
         return []
     tag = game[2]
-    out = [int(a[4:], 16) for a in _areas(sc) if a[1] == tag]
+    out = [int(AREA.match(a).group(2), 16) for a in _areas(sc) if a[1] == tag]
     if not (sc.get('start') or {}).get('area'):
         out.append(start_region)
     return list(dict.fromkeys(out))
@@ -284,6 +284,8 @@ def selftest():
         if got != want:
             fails.append(name)
     case('area match', AREA.match('D1RG2A').group(2), '2A')
+    case('sub-area match', AREA.match('D12B00').group(2), '2B')
+    case('no region script', AREA.match('D1RG2B00'), None)
     case('areas in a scenario', _areas({'about': 'D1RG01 text', 'start': {'area': 'D1RG27'}, 'steps': [{'to': 'D2RG32'}]}),
          ['D1RG27', 'D2RG32'])
     case('plan ids', plan(['2a', '42'], 'ds1', 0x2A, keep=False), [0x2A, 0x42])
