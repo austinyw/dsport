@@ -16,7 +16,7 @@ Model
   IE RandomNum re-rolls per evaluation, so random switches are expressed by ordering (see branch()).
 Untranslatable statements are recorded in `todo` and skipped.
 """
-import copy, functools, os, re, sys
+import copy, functools, itertools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
@@ -76,6 +76,7 @@ MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 # independent bits of gnum[30]); past the limit scripts would run its IFs (collapse)
 CHUNK_MAX_TRANS = {96: 4608}
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
+DOOM_WITNESSES = 8   # random alternatives DialogBuilder.doom follows at a time
 # Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
 # (DialogBuilder.reply_tail_call): DS2 caravan from Tyr (3 copies), the underdark exit (13), the tunnel, "<CHARNAME> falls"
 REPLY_TAIL_TRIAL = frozenset(
@@ -148,6 +149,11 @@ class TooDeep(TooBig):
     less path sensitivity fail the same way (DS2 region 37: 87 dialogs, 5 tries each, none passed)."""
 
 
+class NotDoomed(Exception):
+    """A doomed try (DialogBuilder.doom) met something its cheap rest cannot follow: the driver builds the try again
+    in full (may_doom = False)."""
+
+
 class _NoChoice(Exception):
     """string_switch: the region does more than pick constant reply texts."""
 
@@ -197,6 +203,14 @@ class DialogBuilder:
         self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
         self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
+        self.may_doom = False       # stop the formula work once the try must end TooBig (doom; the driver sets it)
+        self.doomed = False
+        self.frames = []            # branch() calls in progress in this reply: [condition, side's condition, Alts so far,
+                                    # their random ones (doom)]
+        self.reply_nest = 0         # self.nest at this reply's start
+        self.next_doom = 0          # self.runs before which doom() is not tried again
+        self.dry_memo = {}          # run_memo once doomed: key -> how many Alts at most
+        self.dry_len = {}           # once doomed: self.nest -> Alts its runs returned, at most
         self.value_cases = {}       # page_value_set: v -> (u, {u value: v value}, chunk, ins); None: conflicting
 
     # ---------------------------------------------------------------- helpers
@@ -318,8 +332,15 @@ class DialogBuilder:
             self.active.add(here)
         try:
             if self.nest > MAX_NEST:
-                raise TooDeep(self.name)
-            return self._memo_run(chunk, addr, stack, env, actions)
+                raise NotDoomed(self.name) if self.doomed else TooDeep(self.name)
+            if self.doomed:
+                self.dry_len[self.nest] = 0
+            alts = self._memo_run(chunk, addr, stack, env, actions)
+            if self.doomed:                                # only how many there may be, not which (doom)
+                self.dry_len[self.nest - 1] = (self.dry_len.get(self.nest - 1, 0) + self.dry_len.pop(self.nest, 0)
+                                               + len(alts))
+                return []
+            return alts
         finally:
             self.nest -= 1
             self.active.discard(here)
@@ -340,8 +361,17 @@ class DialogBuilder:
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
         hit = self.run_memo.get(key)
+        if hit is None and key in self.dry_memo:
+            self.copies += self.dry_memo[key]
+            self.dry_len[self.nest] = self.dry_memo[key]
+            if self.copies > MAX_COPIES:                   # an upper bound: the full walk may not get there
+                raise NotDoomed(self.name)
+            return []
         if hit is None:
             alts = self._run(chunk, addr, stack, env, actions)
+            if self.doomed:
+                self.dry_memo[key] = self.dry_len.get(self.nest, 0) + len(alts)
+                return alts
             self.run_memo[key] = (len(actions), alts)
             return alts
         n, alts = hit
@@ -815,14 +845,59 @@ class DialogBuilder:
         self.refine(cond_e, t_env, chunk)
         C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
         out = []
+        frame = [f, f, out, None]
+        self.frames.append(frame)
+        try:
+            return self._branch_alts(frame, chunk, then_addr, else_addr, stack, t_env, e_env, actions)
+        finally:
+            self.frames.pop()
+
+    def _branch_alts(self, frame, chunk, then_addr, else_addr, stack, t_env, e_env, actions):
+        """branch(): both sides' alternatives."""
+        f, _, out, _ = frame
         for a in self.run(chunk, then_addr, stack, t_env, actions):
             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+        if self.may_doom and not self.doomed and self.runs >= self.next_doom:
+            self.doomed = self.doom()
         # RandomNum re-rolls per evaluation, so a random switch is expressed by ordering:
         # cases carry RandomNum(n,k) only, the fall-through gets no condition (lowest priority).
-        nf = ('const', True) if self.is_random(f) else C.negate(f)
+        nf = frame[1] = ('const', True) if self.is_random(f) else C.negate(f)
         for a in self.run(chunk, else_addr, stack, e_env, actions):
             out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target))
+        if self.doomed:
+            return out
         return out if self.has_random(f) else self.merge_alts(out)
+
+    def doom(self):
+        """Is this player reply certain to end in exclusive_alts' TooBig (task ds2-s137dd86-failed-tries: S137DD86's
+        Yes makes 80,736 alternatives, most of the time after the 256 it may have)? Alternatives already made count
+        when no branch in progress can still merge them: merge_alts leaves a list with a RandomNum in it alone. So
+        a few alternatives with a RandomNum (`ws`) are followed out through the conditions the branches will add to it.
+        A doomed try's alternatives do not matter any more, but its walk does: what it registers on the Ctx (scripts,
+        handlers, creatures) stays in the build. So the walk goes on to its end without the formula work (a quarter
+        of the time), then reply_run raises TooBig. Where the full walk could have ended or registered something
+        else it raises NotDoomed instead: a new state, cell tests (CellsTooBig, doubled limits), core.COMPLEMENT
+        (simplify results then depend on when they were made), MAX_COPIES, TooDeep (its TOO BIG line has the copies)."""
+        if not self.in_reply() or self.nest - self.reply_nest != len(self.frames) or C.CELL_TESTS or C.COMPLEMENT:
+            return False
+        total = sum(len(frame[2]) for frame in self.frames)
+        if total <= MAX_EXCLUSIVE:
+            return False
+        total, ws = 0, []
+        for frame in reversed(self.frames):
+            f, side, out, found = frame
+            ws = [w for w in (C.simplify(('and', [side, w])) for w in ws) if 'RandomNum(' in C.formula_text(w)]
+            total += len(out)
+            if found is None and out:                      # full: the first side's, until the second one returns
+                frame[3] = found = list(itertools.islice(
+                    (a.cond for a in out if 'RandomNum(' in C.formula_text(a.cond)), DOOM_WITNESSES))
+            ws = (ws + (found or []))[:DOOM_WITNESSES]
+            if not ws and not self.has_random(f):
+                total = 0                                  # this branch may merge all of them: count from the next
+        if not ws or total <= MAX_EXCLUSIVE:
+            self.next_doom = self.runs + 20 + self.runs // 20
+            return False
+        return True
 
     def merge_alts(self, alts):
         """Paths are not joined after an IF (in any mode), so a chain of guards (`IF in area { IF in area ..`,
@@ -1108,8 +1183,12 @@ class DialogBuilder:
                 env.pop(k, None)
         names = [C.var_name(x[1], x[2], chunk) for x in (u, v)]
         stores = lambda n: [f'SetGlobal("{x}","GLOBAL",{n})' for x in names]
+        if self.doomed:
+            raise NotDoomed(self.name)                     # its exits multiply: dry_len would not know
         i, first = len(actions), stores(cases[0][1])
         exits = self.run(chunk, nxt, stack, env, actions + first)
+        if self.doomed:
+            raise NotDoomed(self.name)
         return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target)
                 for f, n in cases for a in exits]
 
@@ -1269,6 +1348,8 @@ class DialogBuilder:
         return self.cells is True and bool(C.CELL_TESTS) and 'far' not in C.CELL_TESTS
 
     def new_state(self, key, text):
+        if self.doomed:
+            raise NotDoomed(self.name)
         if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
@@ -1741,11 +1822,15 @@ class DialogBuilder:
 
     def reply_run(self, *args):
         """run() for a player reply: a random fork there cannot carry a cut sentence (see _run's IF)."""
-        saved, self.reply_depth = self.reply_depth, self.depth
+        saved = self.reply_depth, self.reply_nest, self.frames
+        self.reply_depth, self.reply_nest, self.frames = self.depth, self.nest, []
         try:
-            return self.run(*args)
+            alts = self.run(*args)
+            if self.doomed:
+                raise NotDoomed(self.name) if C.CELL_TESTS or C.COMPLEMENT else TooBig(self.name)
+            return alts
         finally:
-            self.reply_depth = saved
+            self.reply_depth, self.reply_nest, self.frames = saved
 
     @staticmethod
     def continue_trans(alts):

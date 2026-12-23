@@ -7,7 +7,7 @@ import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -892,6 +892,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far
     drop = True                  # the very first build only (see build_tries)
+    may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
         low = top                # the poorest cell tests queued
         probe = None             # the queue to go on with if this first try with fewer cell tests fits
@@ -905,6 +906,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
                 b.drop_dead = drop
+                b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -914,9 +916,15 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if probe is None:
                         return built
                     queue, probe = probe, None
+                except NotDoomed:
+                    outcome, may_doom = 'NotDoomed', False
+                    queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                    continue
                 except (CellsTooBig, TooBig) as ex:
                     outcome = type(ex).__name__
-                    again, drop = drop and b.dropped, False
+                    # Doomed with one state: the dead values would only split its runs (no other state to widen),
+                    # so the same paths end too big again
+                    again, drop = drop and b.dropped and not (b.doomed and len(b.states) == 1), False
                     if again:                          # the same try with the dead values
                         queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
                         continue
@@ -933,6 +941,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     met |= C.CELL_TESTS
                     if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
                         queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)]
+                    # so would one whose limit no location went past (0: twice the runs, DialogBuilder._run)
+                    most = max(b.variants.values(), default=0)
+                    queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)
+                             or not max(most, 1) <= t[0] < widen]
                     if copies:
                         tried.add((collapse, forks, rand_cmp, pics, cells))
                     if b.vars_copied:
