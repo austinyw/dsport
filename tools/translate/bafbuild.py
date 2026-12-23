@@ -744,10 +744,12 @@ class InitBuilder:
                 # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
                 C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
         elif getattr(self, 'other_is_owner', False) and self.owner is not None:
-            # object triggers (USE/LOOK/ATTACK/PICKUP): before the handler runs, DSUN.EXE puts the target in
+            # object triggers (USE/LOOK/ATTACK/PICKUP) and USEWITH: before the handler, DSUN.EXE puts the target in
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
             # then switches on gname[12] over the 15 objects the handler is registered on
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+            if getattr(self, 'usewith_point', False):
+                env0['_usewith_point'] = self.owner     # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
@@ -3157,6 +3159,20 @@ def object_points(a, scale, oid):
     return out
 
 
+# Where the party stands to use an object, as a DS cell, where the walkable point nearest the object is no use:
+# (region, object, placement) -> cell. The gates of D2RG44's stone ring are used from outside the ring: the nearest
+# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut.
+USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27)}
+
+
+def placement_use_point(a, scale, rid, oid, j, poly):
+    """use_point of placement `j` of object `oid` in region `rid`, unless USE_CELLS_DS2 names its cell."""
+    cell = USE_CELLS_DS2.get((rid, oid, j)) if C.GAME == 'ds2' else None
+    if cell is None:
+        return use_point(a, poly)
+    return areaproj.of(a, scale).to_px(cell[0] * C.CELL_PX + C.CELL_PX // 2, cell[1] * C.CELL_PX + C.CELL_PX // 2)
+
+
 def use_point(a, poly):
     """Walkable (SR 1 or 3) area pixel point nearest the center of info-point polygon `poly`, outside `poly`
     (with 16 px margin for the PC's feet circle) so the PC stands beside the object instead of covering it."""
@@ -4157,7 +4173,12 @@ def translate_inits(ctx, regions, src_dir):
             h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
-            h.other_is_owner = letter in OBJECT_TRIGGERS              # gname[8] is the object too (build_units)
+            # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
+            # (039D:033F; the same code in DS2) sets gname[7]/[8] from the event, the item used and its target. DS2
+            # USEWITH(gate, scepter) runs GPL 124@0x005e SET_OTHER(gname[8]), which then switches on the gates. Not a
+            # creature: GPL 31@0x0e73 tests field 7 of one, which is no scratch word (task ds2-usewith-gname7-item)
+            h.other_is_owner = letter in OBJECT_TRIGGERS or (letter == 'W' and oid not in ctx.creatures)
+            h.usewith_point = letter == 'W' and host == 'area'
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
@@ -4314,7 +4335,7 @@ def translate_inits(ctx, regions, src_dir):
                 continue
             _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             for j, (poly, (fx, fy)) in enumerate(object_boxes(a, ctx.scale, oid, feet=True)):
-                ux, uy = use_point(a, poly)
+                ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
