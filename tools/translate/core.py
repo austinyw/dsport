@@ -637,13 +637,74 @@ GLOBAL_CONST = {}                 # var_key -> value for globals only ever assig
 # for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
 # nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
 LOCAL_STR_CONST = {}
+# (chunk, n) -> the literals GPL chunk `chunk` compares lstr[n] with, when it only ever copies literals into it
+# (scan_constants). Such a string has a number at runtime (string_test_var): GPL 96's passage letters.
+# Two literals or more: DS1 GPL 91 only asks for "Drakath", which its dialogs know (they copy it themselves).
+STRING_TESTS = {}
+
+
+def string_test_var(n, chunk):
+    """Global that holds which literal lstr[n] of `chunk` is (string_test_value), beside its text token, or None when
+    no test needs it (STRING_TESTS). No trigger can read a token."""
+    return f'L{chunk:03d}C{n:02d}' if (chunk, n) in STRING_TESTS else None
+
+
+def string_test_value(n, chunk, text):
+    """1-based index of `text` among the literals lstr[n] is compared with; 0 = unset or any other text."""
+    lits = STRING_TESTS[chunk, n]
+    return lits.index(text) + 1 if text in lits else 0
+
+
+def _string_test(ins):
+    """STRING_COMPARE(lstr[n], "literal"), either way round -> (n, literal), else None."""
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if a[0] == 'str':
+        a, b = b, a
+    return (a[2], b[1]) if a[:2] == ('var', 'lstr') and b[0] == 'str' else None
+
+
+def _string_tests(e):
+    """Every _string_test inside expression `e`."""
+    if not isinstance(e, tuple) or not e:
+        return []
+    if e[0] == 'call':
+        t = _string_test(e[1]) if e[1].name == 'STRING_COMPARE' else None
+        return [t] if t else []
+    return [t for x in e for t in _string_tests(x)]
+
+
+def note_string_tests(e, env, chunk):
+    """A script tests a known lstr[n] (GPL 96@0x02e6: is it "x"?): remember the outcome under env['_strt<chunk>_<n>'],
+    for the dialog a path starts later (string_test_seed). The text itself when it was equal, else the literals it is not."""
+    for n, lit in _string_tests(e):
+        v = env.get(('lstr', n, chunk))
+        if (chunk, n) in STRING_TESTS and isinstance(v, str):
+            k = f'_strt{chunk}_{n}'
+            old = env.get(k, ())
+            if not isinstance(old, str):
+                env[k] = v if v == lit else tuple(sorted({*old, lit}))
+
+
+def string_test_seed(env, chunks):
+    """What a dialog of GPL `chunks` starts knowing about the strings its script tested (note_string_tests). Not the
+    text of every string: the dialogs of GPL 96's eleven passages stay one, which reads string_test_var. Such a dialog
+    also knows the chunk's lflags that are still 0: GPL 96@0x0298 tests lflag[0] (the region's own start, not a
+    passage), and forking on it again after the text took the dialog over dlgbuild.MAX_TRANS."""
+    out = {}
+    for chunk, n in STRING_TESTS:
+        v = env.get(f'_strt{chunk}_{n}') if chunk in chunks else None
+        if v:
+            out[('lstr', n, chunk) if isinstance(v, str) else f'_strt{chunk}_{n}'] = v
+            out.update({k: 0 for k, x in env.items() if k[:1] == ('lflag',) and k[2] == chunk and type(x) is int
+                        and x == 0})
+    return out
 
 
 def scan_constants(gpldata, field_types):
     """Find global strings assigned exactly one constant value anywhere in GPL/MAS code (e.g. the menu
     title gstr[1] = "What do you say?" set once in MAS 99) so they can be inlined at translation time."""
     import gplir
-    seen = {}
+    seen, tests = {}, {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -651,6 +712,8 @@ def scan_constants(gpldata, field_types):
             except Exception:
                 continue
             for ins in ins_list:
+                for n, lit in (t for a in ins.args for t in _string_tests(a)) if tag == 'GPL ' else ():
+                    tests.setdefault((num, n), set()).add(lit)
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
                         and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
@@ -661,6 +724,9 @@ def scan_constants(gpldata, field_types):
     GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
     LOCAL_STR_CONST.clear()
     LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
+    STRING_TESTS.clear()
+    STRING_TESTS.update({(c, n): tuple(sorted(lits)) for (c, n), lits in sorted(tests.items())
+                         if len(lits) > 1 and all(isinstance(v, str) for v in seen.get(('GPL ', c, n), {None}))})
     return dict(GLOBAL_CONST)
 
 
@@ -4332,13 +4398,19 @@ def string_compare_formula(ins, env, chunk):
     """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
     known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
     called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
-    untranslatable (the exe's case rule is not traced)."""
+    untranslatable (the exe's case rule is not traced). A dialog that does not know the string tests the global
+    its script set beside the token (string_test_var; GPL 96@0x09bf, ds2-rg3a-passage-destinations)."""
     a, b = (static(x, env, chunk) for x in ins.args[:2])
     if isinstance(a, str) and isinstance(b, str):
         if a == b:
             return ('const', True)
         if a.lower() != b.lower():
             return ('const', False)
+    t = _string_test(ins)
+    if t and (var := string_test_var(t[0], chunk)) and not isinstance(env.get(('lstr', t[0], chunk)), str):
+        if t[1] in env.get(f'_strt{chunk}_{t[0]}', ()):
+            return ('const', False)
+        return ('lit', f'Global("{var}","GLOBAL",{string_test_value(t[0], chunk, t[1])})')
     raise Untranslatable('condition on command STRING_COMPARE')
 
 
@@ -4426,11 +4498,12 @@ def _search_who(who, env, chunk):
 def is_count_search(e):
     """SEARCH(who, inventory, [id == item, total quantity]) or DS2's [id == item, how many objects match]
     (`[72 == id, 72 op 3]`; the items asked for, 681, 1700 and 30042, never stack): how many of an item
-    someone carries."""
+    someone carries. DS1's four of the second form (GPL 157@0x0bc1, Notaku's components) name no word range."""
     if not (e[0] == 'call' and e[1].name == 'SEARCH'):
         return False
     _, lo_hi, crit = _search_parts(e[1])
-    return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
+    return ((lo_hi == (77, 80) or GAME == 'ds1' and lo_hi == (0, 0))
+            and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
             and (crit[1][0] == 82 and crit[1][1] in (2, 3) or crit[1][:2] == (72, 3)))
 
 
@@ -4483,12 +4556,42 @@ def count_formula(terms, op, c):
 # that no longer knows the path (DialogBuilder.widen) reads mark and total. Without it G1500001 (GPL 150, five
 # totals, each 0 once sold) was too big: every combination was a state of its own.
 COUNT_VARS = {}       # var_key -> the count SEARCHes (Instr) whose sum it holds
+# Notaku counts the components the party carries in gnum[60..62] and gnum[4] (GPL 157@0x0bc1) and sells them in
+# GPL 159. Other scripts use these globals for other things, so they are marks only inside these two chunks.
+# The sale needs the number itself (price * count, `gnum[97] += gnum[60]`): `lnum[0] = gnum[60]`, run as the player
+# picks what to sell, splits into one case per count, which stores it in both globals (count_copy_cases).
+COUNT_GLOBALS = {}    # var_key -> the same, valid in COUNT_GLOBAL_CHUNKS (DS1)
+COUNT_GLOBAL_CHUNKS = (157, 159)
+# (chunk, address) -> the highest count told apart; a larger one is paid as that many. A sand howler leaves 2 to 4
+# eyes, the others 1 part each (GPL 154), and only while Notaku's order (13 eyes, 11 tongues, 6 wings) is open.
+COUNT_COPIES = {(159, 0x0114): 40, (159, 0x0165): 25, (159, 0x01bc): 10, (159, 0x020a): 25}
+
+
+def count_calls(key, chunk):
+    """The count SEARCHes whose sum the variable holds while its global is not 0, else None."""
+    return COUNT_VARS.get(key) or (COUNT_GLOBALS.get(key) if chunk in COUNT_GLOBAL_CHUNKS else None)
+
+
+def count_copy_cases(ins, env, chunk):
+    """`SET v = u` of COUNT_COPIES, u an item total above 0 -> [(formula total == k, k)], the last one for more;
+    else None."""
+    top = COUNT_COPIES.get((chunk, ins.addr)) if GAME == 'ds1' else None
+    held = _held_counts(ins.args[1], env, chunk) if top else None
+    if held is None or held[1] != 0 or len(held[0]) != 1:
+        return None
+    (who, res, _), = held[0]                    # the menu offers the sale only with u's mark set
+    terms = ((who, res, None),)
+    return [(count_formula(terms, '==', k), k) for k in range(1, top + 1)] + [(count_formula(terms, '>', top), top)]
 
 
 def scan_count_vars(gpldata, field_types):
     """COUNT_VARS: the local variables whose every write is 0 or the same item total (plus a `+=` of a second
-    total right after it: GPL 150@0x01c3 both kinds of snake egg)."""
-    COUNT_VARS.clear()
+    total right after it: GPL 150@0x01c3 both kinds of snake egg). COUNT_GLOBALS: GPL 157's."""
+    COUNT_VARS.clear(); COUNT_GLOBALS.clear()
+    if GAME == 'ds1':
+        for ins in gplir.decode(gpl.chunk(gpldata, 'GPL ', 157), field_types):
+            if ins.name == 'SET' and ins.args[0][:2] == ('var', 'gnum') and is_count_search(unwrap(ins.args[1])):
+                COUNT_GLOBALS[var_key(ins.args[0], 157)] = [unwrap(ins.args[1])[1]]
     for num in sorted(gpldata.types.get('GPL ', {})):
         try:
             code = gplir.decode(gpl.chunk(gpldata, 'GPL ', num), field_types)
@@ -4532,7 +4635,7 @@ def widen_counts(ctx, chunk, addr, stack, env):
                 any(var in _vars_in(c) for _t, _f, c in ins.extra['entries'] if isinstance(c, tuple))
 
         def kills(cid, ins):
-            return cid == v[2] and ins.name == 'SET' and ins.args[0] == var
+            return cid in (v[2:] or (cid,)) and ins.name == 'SET' and ins.args[0] == var
         if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
                 and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
             gone |= {k, f'_counted{v}', v}
@@ -4543,8 +4646,8 @@ _COUNT_KEYS = {}      # '_count<key>' -> key
 
 
 def mark_count(k):
-    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS)?"""
-    return _COUNT_KEYS.get(k) in COUNT_VARS
+    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS, COUNT_GLOBALS)?"""
+    return _COUNT_KEYS.get(k) in COUNT_VARS or _COUNT_KEYS.get(k) in COUNT_GLOBALS
 
 
 def count_var_set(tgt, val, env, chunk):
@@ -4578,13 +4681,16 @@ def _held_counts(e, env, chunk):
     parts = [e]
     if e[0] == 'bin' and len(e[1]) >= 3 and all(o == '+' for o in e[1][1::2]):
         parts = [unwrap(x) for x in e[1][::2]]
+        if GAME == 'ds1' and chunk in COUNT_GLOBAL_CHUNKS:
+            parts = [unwrap(y) for x in parts for y in
+                     (x[1][::2] if x[0] == 'bin' and all(o == '+' for o in x[1][1::2]) else (x,))]
     terms, n, found = (), 0, False
     for x in parts:
         key = var_key(x, chunk) if x[0] == 'var' and x[1] != 'gname' else None
         held = env.get(f'_count{key}') if key else None
-        if held is None and key in COUNT_VARS and key not in env:       # path forgotten: by its mark
+        if held is None and key and key not in env and count_calls(key, chunk):       # path forgotten: by its mark
             name = var_name(x[1], x[2], chunk)
-            held = tuple((who, res, name) for i in COUNT_VARS[key] for who, res, _ in _count_terms(i, env, chunk))
+            held = tuple((who, res, name) for i in count_calls(key, chunk) for who, res, _ in _count_terms(i, env, chunk))
         if held is not None:
             terms, found = terms + held, True
             continue
@@ -4596,9 +4702,17 @@ def _held_counts(e, env, chunk):
 
 
 def count_var_add(tgt, amt, terms, env, chunk):
-    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped."""
+    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped.
+    GPL 157@0x0c05: `lnum[0]`, 0 so far (no terms), += each of Notaku's four counts."""
     e = unwrap(amt)
-    if not is_count_search(e):
+    if chunk in COUNT_GLOBAL_CHUNKS and e[0] == 'var' and var_key(e, chunk) in COUNT_GLOBALS:
+        held, key = _held_counts(e, env, chunk), var_key(tgt, chunk)
+        if held is None:
+            return False
+        env[f'_count{key}'], env[key] = terms + held[0], OPAQUE
+        _COUNT_KEYS[f'_count{key}'] = key
+        return True
+    if not terms or not is_count_search(e):
         return False
     try:
         more = _count_terms(e[1], env, chunk)
@@ -4612,6 +4726,9 @@ def count_var_formula(e, env, chunk):
     """`v op c`, bare `v`, or `(v + w + ...) op c` with c static and each term a stored item total or a static
     number (GPL 150@0x06be: nothing to sell) -> formula, else None."""
     e = unwrap(e)
+    if e[0] == 'bin' and len(e[1]) == 5 and e[1][1] == '+' and e[1][3] in _FLIP \
+            and GAME == 'ds1' and chunk in COUNT_GLOBAL_CHUNKS:        # 159@0x00e1 `(a + b) + (c + d) == 0`
+        e = ('bin', [('bin', e[1][:3]), *e[1][3:]])
     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
         l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
         if type(c) is not int:
