@@ -392,3 +392,4 @@
 416 SetScriptName(O:Object*,S:ScriptName*)
 417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
 418 SetDoorFlag(O:Door*,I:Flags*,I:OnOff*Boolean)
+419 JumpToObject(O:Object*)

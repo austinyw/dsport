@@ -97,6 +97,11 @@ RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
 ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
                            (0x29, 1223)})
+# (game, object) that a script's TRANSFORM makes only from fixed scenery, so no actor of that name ever stands anywhere:
+# DS2's mirror in D2RG3C. Its last shard turns the broken one (2971, an info point here) into 2972, and 1911's handler
+# (GPL 101@0x0225) turns 2972 back. A RANGE to 2972 as a creature would translate that second TRANSFORM, which makes 2971
+# a creature: the placed mirror then loses its info point and takes no shard (task range-mirror-static-copies).
+SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
@@ -863,6 +868,83 @@ def scan_templates(gpldata, field_types):
     return scan_transforms(gpldata, field_types)[0]
 
 
+CREATED_VALUES = 4096    # scan_created: an expression that can take more values than this is given up
+CREATED_BARE = 100       # ... a plain number below this in an operand's variable is a counter, not an object id
+
+
+def _calls_in(e):
+    """Every instruction called inside argument(s) `e`: ACCUM(CLONE(..)) > IF tests the CLONE's result."""
+    if hasattr(e, 'args'):
+        return [e] + _calls_in(e.args)
+    return [c for x in e for c in _calls_in(x)] if isinstance(e, (tuple, list)) else []
+
+
+def scan_created(gpldata, field_types):
+    """Object ids a CLONE, TRANSFORM (REQUEST 9) or TRAP (REQUEST 7) can make, also inside an expression, and
+    with computed operands (NUMTONAME(lnum[1]), lnum[4] + 6000): every value the scripts SET to the operand's
+    variables anywhere (locals per chunk). Which path runs is not looked at, so it can hold ids nothing makes
+    (a variable's plain numbers below CREATED_BARE are left out: scripts write small ids as name(-N)), and it
+    misses an operand read from the game's state (an object's field, a REQUEST's result). It depends on the GPL
+    data alone, unlike driver.Ctx.creatures, which grows as scripts are translated (driver.range_mirror, task
+    range-mirror-static-copies)."""
+    import gplir
+    writes, steps, operands = {}, {}, []
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for c in _calls_in(ins):
+                    if c.name == 'CLONE':
+                        operands.append((c.args[0], cid))
+                    elif c.name == 'REQUEST' and len(c.args) > 2 and tuple(c.args[0]) in (('num', 9), ('num', 7)):
+                        operands.append((c.args[2 if c.args[0][1] == 9 else 1], cid))
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',) and len(t) == 3):
+                    continue
+                if ins.name == 'SET':
+                    writes.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+                elif ins.name in _ADDS:
+                    steps.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+
+    def values(e, cid, seen):
+        """{(value, True when a name(-N) is part of it)}"""
+        e = unwrap(e)
+        if e[0] in ('num', 'name'):
+            return {(abs(e[1]), e[0] == 'name')} if isinstance(e[1], int) else set()
+        if e[0] == 'call' and e[1].name in ('NAMETONUM', 'NUMTONAME') and e[1].args:
+            return values(e[1].args[0], cid, seen)
+        if e[0] == 'call' and e[1].name == 'RAND' and e[1].args and e[1].args[0][0] == 'num':
+            n = e[1].args[0][1]
+            return {(v, False) for v in range(n + 1)} if n < CREATED_VALUES else set()
+        if e[0] == 'var':
+            k = var_key(e, cid)
+            if k in seen:
+                return set()
+            seen = seen | {k}
+            out = set().union(*(values(v, c, seen) for v, c in writes.get(k, ())))
+            for v, c in steps.get(k, ()):                             # v += c: once
+                out |= add(out, values(v, c, seen), 1)
+            return out
+        if e[0] == 'bin' and all(o in ('+', '-') for o in e[1][1::2]):
+            out = values(e[1][0], cid, seen)
+            for o, x in zip(e[1][1::2], e[1][2::2]):
+                out = add(out, values(x, cid, seen), 1 if o == '+' else -1)
+            return out
+        return set()
+
+    def add(xs, ys, sign):
+        if len(xs) * len(ys) > CREATED_VALUES:
+            return set()
+        return {(a + sign * b, m or n) for a, m in xs for b, n in ys}
+
+    return {v for e, cid in operands for v, named in values(e, cid, frozenset())
+            if v >= CREATED_BARE or (named and v > 0)}
+
+
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
 
@@ -1520,7 +1602,7 @@ def alive_var(oid):
     return f'DSAL{oid}'
 
 
-def mirror_formula(a, b, op, n, env, templates=False):
+def mirror_formula(a, b, op, n, env, los=False):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
     NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
     range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
@@ -1528,7 +1610,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
     (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
     present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
-    X makes no creature (`templates`, set for a GET_LOS: see there). Of several copies of X, GemRB's
+    X makes no creature (`los`, set for a GET_LOS: see there). Of several copies of X, GemRB's
     NextTriggerObject takes only the first match, so a
     creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
     None: not such a test."""
@@ -1548,7 +1630,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other, templates)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, 3 * cells, other, los)   # 3 search-map units per DS cell (range_formula)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -1743,7 +1825,7 @@ def range_formula(ins, op, n, env, chunk):
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
-        mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
+        mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
         # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
