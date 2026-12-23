@@ -286,6 +286,11 @@ def _static_object_id(e, env, chunk):
     if u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
         u = u[1].args[0]
     v = C.static(u, env, chunk)
+    if v is C.UNKNOWN and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') and _unwrap(u[1][2])[0] == 'num':
+        # lnum[4] = NAMETONUM(name(-6454)), then lnum[4] - 6000 (GPL 244@0x0892): the id is a name, not a number
+        base = C.name_value(C.static(u[1][0], env, chunk))
+        k = _unwrap(u[1][2])[1]
+        v = C.UNKNOWN if base is None else base + (k if u[1][1] == '+' else -k)
     oid = C.name_value(v) if isinstance(v, tuple) else v
     return oid if isinstance(oid, int) and oid > 0 else None
 
@@ -1463,6 +1468,9 @@ def map_action(ins, env, chunk, ctx):
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
         w = C.obj_ref(who, env, chunk)
+        slab = C.slab_of(w or f'"DS{_static_object_id(who, env, chunk)}"') if r == 255 else None
+        if slab is not None:                      # GPL 189@0x0147: the stone is in lnum[0]
+            return slab_actions(slab, False), None
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
             oid = owner_id(who, ctx, env)
             # GPL 99's encounter cleanup: the name reaches one runtime copy, the rest go at re-entry
@@ -1512,6 +1520,10 @@ def map_action(ins, env, chunk, ctx):
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        import doors
+        if ctx.game == 'ds2' and oid in doors.SLABS.get(ctx.region, ()) and \
+                doors.slab_cells(ctx.region, oid)[0] == tuple(C.static(a, env, chunk) for a in ins.args[2:4]):
+            return slab_actions(oid, True), None        # (GPL 188 also puts copies of 5129 and 5130 elsewhere)
         if C.item_res(oid) and oid not in getattr(ctx, 'no_ojff', ()):
             who = _at_player(ins.args[2], ins.args[3], env, chunk)
             if who:                         # a new item at the player's own cell: into the pack (or at the feet)
@@ -1629,6 +1641,8 @@ def map_action(ins, env, chunk, ctx):
                     return [], None         # the toggle's other cells
                 env['door_toggled'] = code
                 return door_actions(door, code == 11), None
+            if isinstance(x, int) and isinstance(y, int) and is_slab_cell(ctx.region, x, y, ctx):
+                return [], None
             # any other cell: a hidden cell door (rgn2area.add_cell_doors)
             if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
                     ctx.region is not None and ctx.has_region(ctx.region):
@@ -1853,6 +1867,21 @@ def _order(e, kind, env, chunk, ctx):
 def toggle_var(door):
     """GLOBAL set to 1 to ask the area script to toggle scenery door `door` (DR<oid> -> TQ<oid>)."""
     return 'TQ' + door.name[2:]
+
+
+def slab_actions(oid, there):
+    """A stone of doors.SLABS taken away or put back: its door blocks or frees the 3x3 cells, its picture (the area
+    animation of the same name) goes or comes."""
+    import doors
+    name = doors.slab_name(oid)
+    return [f'{"OpenDoor" if there else "CloseDoor"}("{name}")', f'AmbientActivate("{name}",{int(there)})']
+
+
+def is_slab_cell(region, x, y, ctx):
+    """GMAP cell (x, y) belongs to a stone of doors.SLABS: its door does the REQUEST 10/11 that goes with the
+    stone's TELEPORT or CLONE."""
+    import doors
+    return ctx.game == 'ds2' and any((x, y) in doors.slab_cells(region, o) for o in doors.SLABS.get(region, ()))
 
 
 def door_actions(door, open_it):

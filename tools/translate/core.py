@@ -609,7 +609,7 @@ def _clobber_walk(x, env):
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
             if near:
                 env[f'_reg{REG_OTHER}_near'] = near
-        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
+        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]) and not _sleeper_field(x[1], env):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
             if n == 'GETPARTY':             # gname[8] = the next party member: a loop over the party
@@ -624,6 +624,18 @@ def _condition_request(i):
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
             and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
+
+
+def _sleeper_field(i, env):
+    """DS2 REQUEST 48 (GET_FIELD) of gname[8], a creature of doors.SLEEPERS or its still object, keeps gname[8]: GPL
+    244@0x0874 keeps two fields of it, transforms it and writes them back. The same read elsewhere (GPL 98@0x1797,
+    287@0x0409, @0x04a5) still loses it: task ds2-get-field-keeps-other."""
+    if GAME != 'ds2' or i.name != 'REQUEST' or unwrap(i.args[0]) != ('num', 48) \
+            or unwrap(i.args[1])[:3] != ('var', 'gname', REG_OTHER):
+        return False
+    import doors
+    oid = env.get(f'_regid{REG_OTHER}')
+    return any(oid in s or (oid or 0) + 6000 in s for s in doors.SLEEPERS.values())
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
@@ -1497,6 +1509,7 @@ def field86_read_actions(tgt, val, env, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+SLAB_FAR = 100         # more cells than the stones' region 3F has between a stone and the party that steps on one
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
@@ -1545,7 +1558,7 @@ def dialog_door(ref, env):
     is placed as an actor too (DIALOG_ACTOR: guard 281 of D1RG1D, doors that can be attacked: 1139, 2187) keeps
     its InMyArea test: its attack handler removes it."""
     m = re.fullmatch(r'"DS(\d+)"', ref or '')
-    return bool(m and range_objects() and '_door' not in env and DIALOG_DOOR is not None
+    return bool(m and '_door' not in env and DIALOG_DOOR is not None
                 and DIALOG_DOOR(int(m.group(1))) is not None
                 and not (DIALOG_ACTOR is not None and DIALOG_ACTOR(int(m.group(1)))))
 
@@ -1569,6 +1582,20 @@ def presence_formula(a, b, env):
     if b == 'Myself':
         return None                      # range_formula's own InMyArea case (and its area-host check)
     return here_formula(a)
+
+
+def slab_of(ref):
+    """IE object text '"DS<oid>"' of a stone that scripts take away and put back (doors.SLABS, DS2 only) -> its oid,
+    else None."""
+    import doors
+    m = re.fullmatch(r'"DS(\d+)"', ref or '') if GAME == 'ds2' else None
+    return int(m.group(1)) if m and any(int(m.group(1)) in s for s in doors.SLABS.values()) else None
+
+
+def slab_there(oid):
+    """The stone `oid` lies in the region: its door is open (rgn2area.add_slabs)."""
+    import doors
+    return ('lit', f'OpenState("{doors.slab_name(oid)}",TRUE)')
 
 
 MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a creature-measured RANGE
@@ -1763,6 +1790,10 @@ def range_formula(ins, op, n, env, chunk):
     if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
         return ('const', env['_actor_range'][2])      # a dialog: its script measured (bafbuild.know_actor_range)
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    slab = next((s for s in map(slab_of, (a, b)) if s is not None), None)
+    if slab is not None and op in _RANGE_OPS and n >= SLAB_FAR:
+        # GPL 189@0x013e `RANGE(gname[5], NUMTONAME(lnum[0])) < 100`: is the stone there at all
+        return slab_there(slab) if op in ('<', '<=', '!=') else ('not', slab_there(slab))
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
@@ -3733,17 +3764,10 @@ def _stable_arg(a):
     return False
 
 
-# DS2 has the same calls (GPL 189@0x0131, 244@0x073f, 174@0x0134, ...), each a change of its own to check in play:
-# task ds2-range-object-vars turns this on there.
-def range_objects():
-    """RANGE to an object held in a variable, kept in a local, is translated in this game."""
-    return GAME == 'ds1'
-
-
 def range_object_vars(val):
     """The v of every NUMTONAME(v) argument of val = RANGE(..), else []."""
     u = unwrap(val)
-    if not range_objects() or u[0] != 'call' or u[1].name != 'RANGE':
+    if u[0] != 'call' or u[1].name != 'RANGE':
         return []
     xs = [unwrap(a) for a in u[1].args]
     return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
@@ -3945,8 +3969,7 @@ def placed_cell_formula(e, env, chunk):
     124@0x0fe2 keep the user's cell in lnum[7]/[8] and turn the door only from its side (`gname[2] > lnum[8]`).
     Task gap-cond-lnum-range-global-obj."""
     e = unwrap(e)
-    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env \
-            or not range_objects():
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env:
         return None
     l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
     for a, o, v in ((l, op, r), (r, _FLIP[op], l)):

@@ -565,15 +565,14 @@ def copies_made(text, tested=frozenset()):
     return {oid: (c if oid in renamed else 0) for oid, c in created_copies(text).items()}
 
 
-def area_facts(src, areas, visit=True):
+def area_facts(src, areas):
     """{area: (tested, made)} for the area's own and region scripts. tested: objects a trigger names in those
     scripts or in any other script (creature scripts run in every area). A renamed copy is out of reach of such
     a trigger: DS's InMyArea(obj) or StateCheck(obj, dead) looks at every object of that name, GemRB's at the
     one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
     first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
     orders in every script of the area reach the copies another of its scripts creates. A creature's loop that
-    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies),
-    if `visit`."""
+    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies)."""
     per_area, other = collections.defaultdict(list), set()
     for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
         stem = os.path.splitext(os.path.basename(p))[0].upper()
@@ -583,7 +582,7 @@ def area_facts(src, areas, visit=True):
         if area:
             per_area[area].append(text)
         else:
-            other |= trigger_oids(text) - set(replace_loops(text) if visit else ())
+            other |= trigger_oids(text) - set(replace_loops(text))
     out = {}
     for area in areas:
         tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))
@@ -912,7 +911,7 @@ def add_sweeps(src, areas, facts, counts, culls, sweeps):
 def _expand_chunk(args):
     """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
     copy counts and near culls read (COUNT_READ), sweeps)."""
-    paths, counts, kind, areas, facts, culls, visit = args
+    paths, counts, kind, areas, facts, culls = args
     added, reads, sweeps = 0, set(), set()
 
     def names(oid):
@@ -923,7 +922,7 @@ def _expand_chunk(args):
         stem = os.path.splitext(os.path.basename(p))[0]
         n = expand_text(t, counts, kind, stem=stem,
                         placed=script_area(stem, areas) if kind == 'baf' else None,
-                        facts=script_area(stem, facts) if kind == 'baf' else None, names=names if visit else None)
+                        facts=script_area(stem, facts) if kind == 'baf' else None, names=names)
         if CULLED in n:
             here = counts
             if kind == 'baf' and script_area(stem, areas) is not None:
@@ -1009,18 +1008,16 @@ def expand_sources(src, counts, pool=None, areas=None):
         areas = {(a.script or a.name).upper(): collections.Counter(oid for oid, *_ in a.placements) for a in areas}
     else:
         areas = area_placements(src)
-    # here and not in the workers: driver.Ctx sets core.GAME in this process
-    visit = core.range_objects()        # DS2: task ds2-range-object-vars
-    facts = area_facts(src, areas, visit)
+    facts = area_facts(src, areas)
     files = {'baf': sorted(glob.glob(os.path.join(src, 'baf/*.baf'))), 'd': sorted(glob.glob(os.path.join(src, 'dlg/*.d')))}
     culls = cull_facts(files['baf'] + files['d'], areas, facts, pool)
     done = []
     for kind, paths in files.items():
         if pool is None or len(paths) < 16:
-            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, visit)))
+            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls)))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, visit) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls) for i in range(0, len(paths), step)]
             done += pool.map(_expand_chunk, chunks)
     added = sum(n for n, _, _ in done) + count_blocks(src, set().union(*(r for _, r, _ in done)))
     added += forward_copy_deaths(src, areas)

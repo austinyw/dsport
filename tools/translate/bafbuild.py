@@ -864,6 +864,27 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
+    def cell_loop(self, ch, start, wend, env, cid):
+        """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
+        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
+        (cut carries none of a loop) and did the first cell only. Only in the stones' region (doors.SLABS): the same
+        loops elsewhere (DS1 GPL 163, DS2 GPL 8, 21, 38, ...) are task cell-loops-all-cells."""
+        import doors
+        if C.GAME != 'ds2' or self.rid not in doors.SLABS:
+            return False
+        reads = set()
+        from translate.dlgbuild import DialogBuilder
+        for i in ch.ins[ch.at[start]:ch.at[wend] + 1]:
+            if i.name == 'REQUEST':
+                if C.static(i.args[0], {}, cid) not in (10, 11, 12, 13):
+                    return False
+                DialogBuilder._reads(i.args[2:4], cid, reads)
+            elif i.name not in ('ACCUM', 'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'SET') and i.name not in INCDEC:
+                return False
+            elif i.name in ('ACCUM', 'SET'):
+                DialogBuilder._reads(i.args[-1:], cid, reads)
+        return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
+
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
         [{variable: constant}] of each stretch of code that sets them all; [] when known, or not such a set."""
@@ -1010,7 +1031,7 @@ class InitBuilder:
             # own (63 units). The others are tested when the unit runs, and are gone then.
             gone = env['_gone']
             held = {f'"{C.obj_script_name(C.name_value(v))}"' for k, v in locs if C.name_value(v) is not None}
-            if held and C.range_objects():
+            if held:
                 gone &= held
             if gone:
                 locs += (('_gone', gone),)
@@ -1558,6 +1579,8 @@ class InitBuilder:
                     # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
                     # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
+                if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
+                    addr = tgt; continue                  # a few cells to block or free: all in this response
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -1923,10 +1946,19 @@ class InitBuilder:
             addr += ins.size
         return False
 
+    def counted(self, ch, val, cid):
+        """val = RANGE(a, NUMTONAME(v)) with v a counter this chunk steps: DS2 GPL 183@0x0273 walks the guards 164..175
+        in gnum[34], GPL 27@0x000c and 174@0x0134 likewise. Only the start value is known here, so the test would
+        hold for the first object of the range alone: it stays untranslated as before (DS1 has no such loop left)."""
+        steps = {C.var_key(C.unwrap(i.args[0]), cid) for i in ch.ins if i.name in INCDEC and i.args
+                 and C.unwrap(i.args[0])[0] == 'var'} if C.GAME == 'ds2' else ()
+        return any(v[0] == 'var' and C.var_key(v, cid) in steps for v in C.range_object_vars(val))
+
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
-        val = C.known_objects(val, env, cid)
+        if not self.counted(self.chunk(key), val, cid):
+            val = C.known_objects(val, env, cid)
         C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"

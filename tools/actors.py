@@ -510,6 +510,8 @@ class ActorBuilder:
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
+        if self.g.ds2:
+            ids |= doors.SLEEPERS.get(region.id, set())
         o = self.g.objex
         for x, y, z, fl, oid in region.etab:
             i = abs(oid)

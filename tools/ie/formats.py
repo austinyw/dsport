@@ -266,6 +266,7 @@ class Area:
             struct.pack_into('<hhI', rec, 0x20, an['x'], an['y'], 0x00FFFFFF)   # shown all 24 hours
             rec[0x28:0x30] = resref(an['bam'])
             struct.pack_into('<I', rec, 0x34, an.get('flags', ANIM_BACKGROUND))
+            struct.pack_into('<h', rec, 0x38, an.get('height', 0))
             anims += rec
         # ---- entrances
         ent = b''
