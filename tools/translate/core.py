@@ -585,6 +585,12 @@ def clobber_registers(e, env):
 def _clobber_walk(x, env):
     if not isinstance(x, (list, tuple)):
         return
+    if type(x) is gplir.FieldRead:
+        if x[1] != ('special', 0x20 + REG_OTHER) and env.get(f'_reg{REG_OTHER}') is not None:
+            KEPT_OTHER.add(REG_OTHER)
+            if not READ_KEEPS_OTHER:
+                set_register(env, REG_OTHER, None)
+        return
     if len(x) > 1 and x[0] == 'call':
         n, args = x[1].name, x[1].args
         for a in args:
@@ -892,8 +898,13 @@ def name_value(v):
 
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
-SCRATCH_BITS = True  # and this: DS2 fields 25 and 33, and flags packed for them, as TODOs
-SCRATCH_TESTS = set()  # which of those this dialog build used (scratch_var, flag_sum_actions): none, no such retry
+SCRATCH_BITS = True  # and this: DS2 fields 25 and 33 as TODOs
+SCRATCH_TESTS = set()  # which of the two this dialog build used (scratch_var): without any, that retry is no other try
+# A REQUEST 48 (gplir.FieldRead) leaves gname[8] alone. The object known there splits states and widen never drops
+# it, so the driver clears READ_KEEPS_OTHER for a too-big dialog that kept one that way (KEPT_OTHER): then the read
+# forgets gname[8] like any other REQUEST (Acar's S1287AF9: 1452 states instead of 2128 at widen 1)
+READ_KEEPS_OTHER = True
+KEPT_OTHER = set()
 RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
@@ -1451,11 +1462,6 @@ def flag_sum_actions(tgt, val, env, chunk, unknown, add=False):
     if r is None or not r[0] or not (add or unwrap(val)[0] == 'bin'):
         return None
     if not all(m in copies or re.match(r'GF|L\d+F', m) for m, _ in r[0]):
-        return None
-    # Part of the scratch bits: its AddGlobals make every write of the transition count as stale (dlgbuild.
-    # stale_writes), so widen keeps all their values (Acar's S1287AF9: 1141 states without, over 1500 with)
-    SCRATCH_TESTS.add('sum')
-    if not SCRATCH_BITS:
         return None
     old = env.get(key)
     if add and old is OPAQUE and f'_sum{key}' not in env:

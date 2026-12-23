@@ -38,6 +38,11 @@ class GplError(Exception):
 SCRATCH_FIELDS = (7, 25, 33)      # DS2 fields the scripts keep their own bits in (translate.core.F_DS2_SCRATCH)
 
 
+class FieldRead(tuple):
+    """The field node of a REQUEST 48; equal to the plain node (core._clobber_walk tells them apart)."""
+    __slots__ = ()
+
+
 def scratch_read(ins):
     """DS2's REQUEST(48, who, f, 0) inside an expression (GET_FIELD of the one object `who`: ovr35+0x2327, no
     register is written; DS1 has no code 48) for a scratch field -> the same ('field', who, (f,)) node a direct
@@ -48,8 +53,8 @@ def scratch_read(ins):
     if f[0] != 'num' or f[1] not in SCRATCH_FIELDS:
         return None
     if who[0] == 'var' and who[1] == 'gname':
-        return ('field', ('special', 0x20 + who[2]), (f[1],))
-    return ('field', ('obj', who[1]), (f[1],)) if who[0] == 'name' else None
+        return FieldRead(('field', ('special', 0x20 + who[2]), (f[1],)))
+    return FieldRead(('field', ('obj', who[1]), (f[1],))) if who[0] == 'name' else None
 
 
 class Decoder:

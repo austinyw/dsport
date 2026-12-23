@@ -274,7 +274,7 @@ class DialogBuilder:
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         stale = stale_writes(pending)
-        if C.GAME == 'ds2' and C.SCRATCH_BITS:
+        if C.GAME == 'ds2':
             env = C.settled(env, stale, chunk)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:

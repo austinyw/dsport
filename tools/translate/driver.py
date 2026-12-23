@@ -888,6 +888,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     drop = True                  # the very first build only (see build_tries)
+    keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
     while True:
         level = (top, True)      # the poorest (cell tests, scratch bits) queued
         probe = None             # the queue to go on with if this first try with poorer tests fits
@@ -897,8 +898,8 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
         try:
             while queue:
                 widen, collapse, forks, rand_cmp, copies, scratch, pics, cells = queue.pop(0)
-                C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear()
-                C.RAND_CMP, C.SCRATCH_BITS = rand_cmp, scratch
+                C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
+                C.RAND_CMP, C.SCRATCH_BITS, C.READ_KEEPS_OTHER = rand_cmp, scratch, keeps
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
                 b.var_copies, b.drop_dead = copies, drop
@@ -921,6 +922,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         raise
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, scratch, pics, cells))
+                        continue
+                    if keeps and C.KEPT_OTHER:
+                        keeps = False
                         queue.insert(0, (widen, collapse, forks, rand_cmp, copies, scratch, pics, cells))
                         continue
                     if name in DLG_TIME:               # which limit: the function that raised it
@@ -958,10 +963,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         queue = [(*t, x, False, top) for x in bits for t in fine]
                         queue += [(*t, True, False, top) for t in collapsed]
                 finally:
-                    C.SCRATCH_BITS = True
+                    C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
                     if name in DLG_TIME:
                         print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {copies=} {scratch=} {cells=} pics={pics} '
-                              f'drop={b.drop_dead} {outcome} {time.perf_counter() - started:.2f}s '
+                              f'drop={b.drop_dead} {keeps=} {outcome} {time.perf_counter() - started:.2f}s '
                               f'states={len(b.states)}', flush=True)
             return None
         except CellsTooBig:
