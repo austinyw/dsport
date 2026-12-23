@@ -48,6 +48,8 @@ MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
+CELLS = '_cells'         # a resume point's entry with the values of the locals a TELEPORT ahead reads (cut)
+MAX_CELLS = 8           # InitBuilder.cell_choices: cells of one TELEPORT, a block each
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
 JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
 JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
@@ -273,6 +275,7 @@ class InitBuilder:
             self.gname = dict(gname)
         self.chunks = {}
         self.after = {}          # (chunk key, address) -> what the code from there on reads and writes (code_after)
+        self.cells = {}          # (chunk key, address) -> the locals a TELEPORT from there on reads (teleport_reads)
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.sight, self.wide, self.opens_doors = False, False, False    # open_doors_only (sight: LOS handlers only)
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
@@ -766,6 +769,7 @@ class InitBuilder:
             self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
+            env.update(env.pop(CELLS, ()))                 # the cells a TELEPORT ahead reads (teleport_locals)
             if uid:
                 env['_resumed'] = True                    # core.others_formula: who runs this unit
             if uid and env.get('_actor') == 'attacker':
@@ -862,6 +866,80 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
+    def cell_choices(self, key, ins, env):
+        """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
+        [{variable: constant}] of each stretch of code that sets them all; [] when known, or not such a set."""
+        if ins.name != 'TELEPORT' or C.obj_ref(ins.args[0], env, self.cid(key)) != 'Player1':
+            return []
+        from translate.dlgbuild import DialogBuilder
+        cid, reads = self.cid(key), set()
+        DialogBuilder._reads(ins.args[1:4], cid, reads)
+        if not reads or not all(self.is_local(k) and k[2] == cid for k in reads) \
+                or all(type(env.get(k)) is int for k in reads):
+            return []
+        out, now = [], {}
+        for i in self.chunk(key).ins:
+            if i.name != 'SET':
+                now = {}
+                continue
+            tgt = C.unwrap(i.args[0])
+            if tgt[0] == 'var' and C.var_key(tgt, cid) in reads:
+                now[C.var_key(tgt, cid)] = C.static(i.args[1], {}, cid)
+                if len(now) == len(reads) and all(type(v) is int for v in now.values()) and now not in out:
+                    out.append(dict(now))
+        out = [c for c in out if all(type(env.get(k)) is not int or env[k] == v for k, v in c.items())]
+        return out if len(out) <= MAX_CELLS else []
+
+    def teleport_reads(self, key, addr):
+        """The locals of this chunk whose value at `addr` a TELEPORT that can run from there on takes as its region or
+        cell: one the code sets again on the way is not among them, nor one cell_choices finds at the TELEPORT."""
+        if (key, addr) in self.cells:
+            return self.cells[key, addr]
+        from translate.dlgbuild import DialogBuilder
+        ch, cid, named = self.chunk(key), self.cid(key), set()
+        tele = {i.addr for i in ch.ins if i.name == 'TELEPORT' and not self.cell_choices(key, i, {})}
+        for ins in ch.ins:
+            if ins.addr in tele:
+                DialogBuilder._reads(ins.args[1:4], cid, named)
+        live = set()
+        for var in (k for k in named if self.is_local(k) and k[2] == cid):
+            todo, seen = [addr], set()
+            while todo:
+                a = todo.pop()
+                i = ch.index(a)
+                if a in seen or i is None:
+                    continue
+                seen.add(a)
+                ins = ch.ins[i]; n = ins.name
+                if a in tele:
+                    reads = set()
+                    DialogBuilder._reads(ins.args[1:4], cid, reads)
+                    if var in reads:
+                        live.add(var)
+                        break
+                if n == 'SET' and C.unwrap(ins.args[0])[0] == 'var' and C.var_key(C.unwrap(ins.args[0]), cid) == var:
+                    reads = set()
+                    DialogBuilder._reads(ins.args[1:], cid, reads)
+                    if var not in reads:
+                        continue
+                if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                    todo.append(gplir.addr_of(ins.args[0]))
+                elif n == 'IFCOMPARE':
+                    todo.append(gplir.addr_of(ins.args[1]))
+                if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                    todo.append(a + ins.size)
+        self.cells[key, addr] = live
+        return live
+
+    def teleport_locals(self, key, addr, stack, env):
+        """Static values a cut to (key, addr, stack) must carry because a TELEPORT still ahead, here or in the code it
+        returns to, reads them: DS2 GPL 124@0x05c9 (the doors of D2RG44) picks a cell by the party's position, then moves
+        its followers there (TELEPORT(name(-425), 68, lnum[6], lnum[7])), over several resume points."""
+        reads = set()
+        for k, a in ((key, addr), *stack):
+            reads |= self.teleport_reads(k, a)
+        return {k: env[k] for k in reads if type(env.get(k)) is int}
+
     def cell_subject(self, key, addr, env):
         """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
         own: DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per
@@ -917,12 +995,14 @@ class InitBuilder:
         locs = () if why == 'loop' else tuple(sorted(
             (k, v) for k, v in env.items() if self.is_local(k) and type(v) is int
             and (k[0] in kinds or k in A.award_counters(self.ctx, k[2]))))
-        variants = sum(r[:3] == (key, addr, stack) for r in self.resume_ids)
+        # the points here so far, without the TELEPORT cells they carry: those have a bound of their own (below)
+        known = {tuple(x for x in r[3] if x[0] != CELLS) for r in self.resume_ids if r[:3] == (key, addr, stack)}
+        variants = len(known)
         objs = self.object_locals(key, addr, env)
         with_objs = tuple(sorted({**dict(locs), **objs}.items(), key=repr))
-        if objs and ((key, addr, stack, with_objs) in self.resume_ids or variants < MAX_OBJECT_VARIANTS):
+        if objs and (with_objs in known or variants < MAX_OBJECT_VARIANTS):
             locs = with_objs
-        elif locs and (key, addr, stack, locs) not in self.resume_ids and variants >= MAX_LOCAL_VARIANTS:
+        elif locs and locs not in known and variants >= MAX_LOCAL_VARIANTS:
             locs = ()
         if env.get('_gone'):
             # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
@@ -944,6 +1024,13 @@ class InitBuilder:
             locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
+        carried = dict(locs)
+        cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
+        cells = tuple(sorted((k, v) for k, v in cells.items() if k not in carried))
+        if cells:
+            seen = {x[1] for r in self.resume_ids if r[:3] == (key, addr, stack) for x in r[3] if x[0] == CELLS}
+            if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
+                locs += ((CELLS, cells),)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -1144,6 +1231,8 @@ class InitBuilder:
             ins = ch.ins[k]
             if ins.name not in NOOP:
                 if ins.name in SIDE_STOP:
+                    return None
+                if self.cell_choices(key, ins, t_env):
                     return None
                 got, why = A.map_action(ins, t_env, cid, self.ctx)
                 if A.ends_handler(ins, t_env, cid, self.ctx) or \
@@ -1648,6 +1737,16 @@ class InitBuilder:
                         self.note(key, ins, COPY_TALK_TODO, actions)
                         addr = nxt; continue
                     # DS1: a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
+            if cells := self.cell_choices(key, ins, env):
+                # one resume point for every path that comes here, then a block per cell. Carrying the cell through
+                # the whole handler (teleport_locals) walked GPL 124@0x05c9 once per cell: its BAF 0.4 -> 1.4 MB
+                if depth or self.paths or path != ('const', True) or any(not a.startswith('//') for a in actions):
+                    return self.cut(key, addr, stack, env, path, actions, 'teleport cell')
+                for c in cells[:-1]:
+                    f = ('and', [('lit', f'Global("{C.var_name(*k)}","GLOBAL",{v})') for k, v in sorted(c.items())])
+                    self.run(key, addr, stack, {**env, **c}, C.simplify(('and', [path, f])), actions, depth + 1)
+                    path = C.simplify(('and', [path, C.negate(f)]))
+                env.update(cells[-1])                     # the only one left: the locals hold one of them
             stale = None
             if n in INCDEC and ins.args and ins.args[0][0] == 'var':
                 vk = C.var_key(ins.args[0], cid)
