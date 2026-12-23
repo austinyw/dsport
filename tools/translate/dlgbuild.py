@@ -171,6 +171,7 @@ def push(stack, frame):
 class DialogBuilder:
     def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
+        self.ahead = {}             # reads_ahead's results
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
@@ -241,6 +242,8 @@ class DialogBuilder:
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
         if gone:
             env = {x: v for x, v in env.items() if x not in gone}
+        if self.collapse:
+            env = self.live_locals(chunk, addr, stack, env)
         dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
         if dead and not self.drop_dead:
             dead = tuple(k for k in dead if k in C.OTHER_KEYS[:2]) if C.OTHER_KEYS[0] in dead else ()
@@ -248,14 +251,80 @@ class DialogBuilder:
             self.dropped = any(k not in C.OTHER_KEYS[:2] for k in dead)
         return {x: v for x, v in env.items() if x not in dead} if dead else env
 
-    def widen(self, kind, chunk, addr, stack, env, pending=()):
+    def live_locals(self, chunk, addr, stack, env):
+        """env without the GPL locals that no code ahead of (chunk, addr, stack) reads. For the collapsed tries, which
+        have no room: Acar (G1280001) got 921 copies of each line after his menu, one per set of flags his questions had
+        left, and fitted no try once his Goodbye closed the menu (loop_tests)."""
+        have = [k for k in env if isinstance(k, tuple) and len(k) == 3 and k[0] in self.LOCALS]
+        if not have:
+            return env
+        read = set()
+        for x, v in env.items():
+            if x == 'accum' or isinstance(x, tuple) and x[0] == 'cmp':     # tests still to come
+                self._reads(v, chunk, read)
+                for f in stack:
+                    self._reads(v, f[0], read)
+        for at in ((chunk, addr), *stack):
+            ahead = self.reads_ahead(*at)
+            if ahead is None:
+                return env
+            read |= ahead
+        dead = {k for k in have if k not in read}
+        return {x: v for x, v in env.items() if x not in dead} if dead else env
+
+    LOCALS = ('lflag', 'lnum', 'lbignum', 'lstr')
+
+    def reads_ahead(self, chunk, addr):
+        """The variables that code from `addr` to the end of its call can read, calls and menu replies followed (a
+        superset: every path, writes on the way ignored); None when it calls code not known here."""
+        if (chunk, addr) in self.ahead:
+            return self.ahead[chunk, addr]
+        out, seen, work = set(), set(), [(chunk, addr)]
+        while work:
+            at = c, a = work.pop()
+            if at in seen:
+                continue
+            seen.add(at)
+            ch = self.chunk(c); k = ch.index(a)
+            if k is None:
+                continue                                   # run() ends there
+            ins = ch.ins[k]; n = ins.name; nxt = (c, a + ins.size)
+            plain = n == 'SET' and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var'
+            self._reads(ins.args[1:] if plain else ins.args, c, out)
+            if n in ('EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION', 'FIGHT'):
+                continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                work.append((c, gplir.addr_of(ins.args[0]))); continue
+            work.append(nxt)
+            if n in ('IF', 'WHILE'):
+                work.append((c, self.false_target(c, gplir.addr_of(ins.args[0]))))
+            elif n in ('IFCOMPARE', 'ORELSE'):
+                work.append((c, gplir.addr_of(ins.args[n == 'IFCOMPARE'])))
+            elif n == 'CALL_LOCAL':
+                work.append((c, gplir.addr_of(ins.args[0])))
+            elif n == 'CALL_GLOBAL':
+                tc = C.static(ins.args[1], {}, c)
+                if not isinstance(tc, int):
+                    out = None; break
+                work.append((tc, C.call_entry(tc, gplir.addr_of(ins.args[0]))))
+            elif n == 'MENU' and ins.extra:
+                for text, func, cond in ins.extra['entries']:
+                    self._reads((text, cond), c, out)
+                    if (f := gplir.addr_of(func)) is not None:
+                        work.append((c, f))
+        self.ahead[chunk, addr] = out
+        return out
+
+    def widen(self, kind, chunk, addr, stack, env, pending=(), carry=False):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
         environment there (conditions then become runtime Global() checks). Variables written by the
         `pending` actions (on the transition into this state) are kept: GemRB evaluates this state's
         transition triggers before those queued actions run, so a runtime check would see stale values.
         When those actions are SetGlobals only (IE_DLG_IMMEDIATE, stale_writes is empty), the written values
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
-        well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
+        well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state).
+        carry: a root state, whose `pending` actions run on its own exits: what they write is stale there, SetGlobals
+        too (G1720001 tested L170F05, set by the talk before, ahead of its reset, and closed after the greeting)."""
         loc = (kind, chunk, addr, stack)
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
@@ -266,7 +335,7 @@ class DialogBuilder:
             return env, key                  # inside a loop over the party's names (names_members): one pass per
             #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
-        stale = stale_writes(pending)
+        stale = written if carry else stale_writes(pending)
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
@@ -474,7 +543,7 @@ class DialogBuilder:
                         addr = tgt; continue
                 if self.collapse and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
-                    if written is not None:
+                    if written is not None and not written & self.loop_tests(chunk, addr, stack):
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
@@ -666,6 +735,22 @@ class DialogBuilder:
         seed: the globals hold them, and each combination would be a script of its own."""
         chunks = tuple(sorted({v[2] for v in reads if f'_srch{v}' in env}))
         return {'_marks': chunks} if chunks else {}
+
+    def loop_tests(self, chunk, addr, stack):
+        """The variables that the tests of the WHILE loops around `addr`, and around the calls it runs in, read. An
+        IF that writes one (a menu's exit flag: `lflag[5] = 1` once no reply is left, GPL 170@0x029f; in a routine
+        the loop calls, 128@0x0837) is not collapsed: with the flag unknown the loop would always go round again, and
+        Matthias' talk by click (G1720001) had no way out."""
+        out = set()
+        for c, a in ((chunk, addr), *stack):
+            ch = self.chunk(c)
+            for test, loop in zip(ch.ins, ch.ins[1:]):
+                if loop.addr >= a:
+                    break
+                if loop.name == 'WHILE' and test.name == 'ACCUM' and \
+                        self.false_target(c, gplir.addr_of(loop.args[0])) > a:
+                    self._reads(test.args, c, out)
+        return out
 
     @staticmethod
     def _reads(x, c, out):
@@ -1533,7 +1618,7 @@ class DialogBuilder:
     def text_state(self, chunk, addr, stack, env, pending=(), carry=False):
         """carry: a root state (no incoming transition): the pending pre-actions become this state's
         post-actions, so following states still treat them as not yet executed."""
-        env, key = self.widen(('T', tuple(pending)) if carry else 'T', chunk, addr, stack, env, pending)
+        env, key = self.widen(('T', tuple(pending)) if carry else 'T', chunk, addr, stack, env, pending, carry)
         if key in self.memo:
             return self.memo[key]
         idx = self.new_state(key, '')
@@ -1623,7 +1708,7 @@ class DialogBuilder:
 
     def menu_state(self, chunk, addr, stack, env, _title, post, pending=(), carry=False):
         stack = self.fold_menu(chunk, addr, stack)
-        env, key = self.widen(('M', tuple(pending)) if carry else 'M', chunk, addr, stack, env, pending)
+        env, key = self.widen(('M', tuple(pending)) if carry else 'M', chunk, addr, stack, env, pending, carry)
         if key in self.memo:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
