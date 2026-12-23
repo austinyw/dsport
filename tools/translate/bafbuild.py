@@ -331,8 +331,40 @@ class InitBuilder:
                     k += 1
                 self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
                 return ('const', not guard)
+            known = self.known_exit(e, env, key, ins)
+            if known is not None:
+                self.note(key, ins, f'condition: {ex}; left out of the OR that ends a loop', actions)
+                return known
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
+
+    def known_exit(self, e, env, key, ins):
+        """The IF at ins ends a loop on `a || b` and one operand can't be translated -> the formula of the others,
+        else None. Its body must only set constants, one of them a variable the enclosing WHILE tests. Skipping
+        the body made the loop endless: `(lnum[5] > 900) || (lnum[6] > 9)`, a RANGE or a pass counter, kept the
+        init of D2RG36 in GPL 244@0x0869 (task ds2-rg36-init-loop). Without the operand the loop may only run
+        longer, up to what the others allow."""
+        if ins is None or ins.name != 'IF' or e[0] != 'bin' or any(op != '||' for op in e[1][1::2]):
+            return None
+        ch = self.chunk(key); cid = self.cid(key); end = gplir.addr_of(ins.args[0])
+        body = [i for i in ch.ins if ins.addr < i.addr < end and i.name not in ('ELSE', 'ENDIF')]
+        if not body or any(i.name != 'SET' or i.args[0][0] != 'var' or i.args[1][0] != 'num' for i in body):
+            return None
+        sets = {C.var_key(i.args[0], cid) for i in body}
+        if not any(w.name == 'WHILE' and w.addr < ins.addr < gplir.addr_of(w.args[0]) and a.name == 'ACCUM'
+                   and any(C.var_key(v, cid) in sets for v in C._vars_in(a.args[0]))
+                   for a, w in zip(ch.ins, ch.ins[1:])):
+            return None
+        known = []
+        for x in e[1][::2]:
+            try:
+                known.append(C.simplify(C.formula(x, env, cid)))
+            except C.NeedsCut:
+                return None                               # as before: no exit from values this tick can't read
+            except C.Untranslatable:
+                pass
+        f = C.simplify(('or', known)) if known else ('const', False)
+        return None if f == ('const', False) else f
 
     @staticmethod
     def refine(e, env, cid, truth):
