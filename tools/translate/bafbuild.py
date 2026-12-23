@@ -4111,7 +4111,7 @@ def translate_inits(ctx, regions, src_dir):
                         add(todo, rid, (where, t))
                 continue
             # an object a TRANSFORM made from an info-point object clicks through that object's info point
-            chost = getattr(ctx, 'click_host', {}).get(oid) if not both else None
+            chost = getattr(ctx, 'click_host', {}).get(oid) if not both and rid == first else None
             coid = chost if chost is not None else oid
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, coid)
