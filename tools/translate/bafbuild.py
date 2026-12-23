@@ -260,6 +260,7 @@ class InitBuilder:
     def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC', scope='GLOBAL',
                  gname=None, click_owner=None):
         self.ctx, self.rid, self.area, self.placed = ctx, rid, area, placed
+        self._mas_talkers = None
         self.handler = handler   # translating a trigger handler (not the region init)
         self.host, self.owner = host, owner
         self.click_owner = click_owner   # non-actor info point oid when translating a click handler
@@ -525,6 +526,13 @@ class InitBuilder:
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
+
+    def mas_talkers(self):
+        """Objects the region's own MAS gives a talk handler: their ARE actors carry the dialog."""
+        if self._mas_talkers is None:
+            from translate import driver
+            self._mas_talkers = {o for o, _c, _a in driver.talk_triggers(self.ctx.g, self.rid)}
+        return self._mas_talkers
 
     def flush(self, env, actions):
         t = C.join_text([env.pop('text', '')])
@@ -1718,7 +1726,8 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'CREATE_TALKTO_TRIGGER':
                 who = ins.args[2]
-                if who[0] == 'name' and who[1] in self.placed:
+                if who[0] == 'name' and who[1] in self.placed and not (
+                        C.GAME == 'ds2' and key[0] != 'MAS ' and not self.handler and who[1] not in self.mas_talkers()):
                     addr = nxt; continue              # the ARE actor's dialog field already has it
                 if not self.handler:
                     o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
@@ -1728,10 +1737,10 @@ class InitBuilder:
                         addr = nxt; continue          # the script-created CRE's dialog field has it (talk_cre)
                     if key[0] == 'MAS ' and who[0] == 'name' and (self.ctx.region, who[1]) in self.ctx.copy_talk:
                         addr = nxt; continue          # each copy's own script sets it (copy_talk_blocks)
-                    if C.GAME != 'ds1' or key[0] == 'MAS ':
+                    if key[0] == 'MAS ':
                         self.note(key, ins, COPY_TALK_TODO, actions)
                         addr = nxt; continue
-                    # DS1: a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
+                    # a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
             if cells := self.cell_choices(key, ins, env):
                 # one resume point for every path that comes here, then a block per cell. Carrying the cell through
                 # the whole handler (teleport_locals) walked GPL 124@0x05c9 once per cell: its BAF 0.4 -> 1.4 MB
@@ -3338,14 +3347,22 @@ COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created 
 def copy_talks(ctx, regions, placed_in):
     """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object it does not place and
     whose CRE has no dialog (talk_cre): another region places the object, or its handlers name several dialogs. The
-    last registration in a MAS wins, as in driver.translate_regions. DS1 only: DS2's sites are not checked yet."""
+    last registration in a MAS wins, as in driver.translate_regions."""
     from translate import driver
-    if ctx.game != 'ds1':
-        return {}
     cre = getattr(ctx, 'talk_cre', {})
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
             if oid not in placed_in(rid) and cre.get(oid) != C.dlg_name(ch, off)}
+
+
+def region_area_names(ctx, rid):
+    """The areas a creature of region rid can stand in: the region's own and its open rooms (DS2 submaps.OPEN_ROOMS)."""
+    out = [ctx.areas[rid].name]
+    if ctx.game == 'ds2':
+        import rgn2area
+        from translate import submaps
+        out += [rgn2area.submap_name('D2', r, i) for r, i in sorted(submaps.OPEN_ROOMS) if r == rid]
+    return out
 
 
 def copy_talk_blocks(ctx, oid, talks):
@@ -3354,8 +3371,12 @@ def copy_talk_blocks(ctx, oid, talks):
     whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took."""
     v, out = f'TT{oid}', ''
     for rid, d in talks:
+        names = region_area_names(ctx, rid)
+        area = ''.join(f'  AreaCheck("{n}")\n' for n in names)
+        if len(names) > 1:
+            area = f'  OR({len(names)})\n' + area
         out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which does not place it\n'
-                f'IF\n  AreaCheck("{ctx.areas[rid].name}")\n  !Global("{v}","LOCALS",{rid})\n'
+                f'IF\n{area}  !Global("{v}","LOCALS",{rid})\n'
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
                 '    Continue()\nEND\n')
     return out
