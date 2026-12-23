@@ -10,7 +10,7 @@ from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 from translate.actions import allegiance_ea   # DS2: the record's allegiance -> the CRE's EA
-from translate.core import ds2_specific        # DS2: the record's allegiance -> the CRE's faction mark
+from translate.core import KIND_MARKS, ds2_specific     # CRE SPECIFIC: DS1 copy marks, DS2 factions
 
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
@@ -29,6 +29,22 @@ def trigger_ids(gpldata, rid):
         if ins['op'] in ACTOR_TRIGGERS:
             ids.update(int(m) for m in re.findall(r'name\(-(\d+)', ins['args']))
     return ids
+
+
+def called_talk_ids(gpldata, rid, etab):
+    """Ids placed in a region (its ETAB) whose talk handler a GPL that the region's MAS calls registers, not the MAS
+    itself (DS2's D2RG3C: Asquire 225, Ludwig 226, 279, 280, GPL 100). Without it a static one is baked into the
+    background as scenery, where nobody can talk to it."""
+    import gplir
+    if rid not in gpldata.types.get('MAS ', {}):
+        return set()
+    ft = gpl.field_types(gpldata)
+    calls = {i.args[1][1] for i in gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), ft)
+             if i.name == 'CALL_GLOBAL' and i.args[1][0] == 'num'}
+    placed = {abs(e[4]) for e in etab}
+    return {i.args[2][1] for ch in sorted(calls) if ch in gpldata.types['GPL ']
+            for i in gplir.decode(gpl.chunk(gpldata, 'GPL ', ch), ft)
+            if i.name == 'CREATE_TALKTO_TRIGGER' and i.args[2][0] == 'name' and i.args[2][1] in placed}
 
 
 def instance_name(oid, k):
@@ -510,6 +526,8 @@ class ActorBuilder:
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
+        if self.g.ds2:                        # DS1's only such creatures (0B's 110, 113, 220) are actors already
+            ids |= called_talk_ids(self.g.gpldata, region.id, region.etab)
         o = self.g.objex
         for x, y, z, fl, oid in region.etab:
             i = abs(oid)
@@ -613,12 +631,13 @@ class ActorBuilder:
             psi = mons_powers(m)      # the special-attack code's own power (ds2-monster-attack-powers)
         psi_init = self.psi_script(m) if psi and not self.g.ds2 else ''
         resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
+        kind = None if self.g.ds2 else KIND_MARKS.get(oid)         # DS1: its copies' mark (translate.core.other_copy)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
                          if self.ea_from_records and m.get('allegiance') is not None else 0x80,
                          specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
-                         if self.ea_from_records and m.get('allegiance') is not None else None,
+                         if self.ea_from_records and m.get('allegiance') is not None else kind,
                          # DS1: the character record's base AC (DSUN.EXE compute_AC; the combat record's
                          # 'ac' already holds DEX on 19 records, ds1-pc-record-ac-dex); DEX: dexmod.2da
                          ac=ds_ac(m.get('base_ac', m.get('ac', 10))) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,

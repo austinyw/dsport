@@ -1231,6 +1231,8 @@ class DialogBuilder:
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
                 actions.extend(acts); return
             acts = C.flag_sum_set(tgt, val, env, chunk)
+            if acts is None:
+                acts = C.flag_sum_store(tgt, val, env, chunk)
             if acts is not None:                      # v = flag + flag + ...: a count
                 actions.extend(acts); return
             acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times) if self.var_copies else None

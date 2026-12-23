@@ -22,8 +22,8 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from chargenui import ALIGN_CENTER, ALIGN_LEFT, LBL, OUT, button, label, resref
 
-W, H = 600, 520
-ROWS = 6
+W, H = 600, 574
+ROWS = 7
 ROW_Y, ROW_STEP, ROW_H = 76, 54, 44      # first row's top, distance between rows, row height
 NAME_X, NAME_W = 48, 262                  # the setting's name (left of the value button)
 BTN_W, BTN_H = 196, 44                    # dialogui.CONT_BTN: the value buttons and Back

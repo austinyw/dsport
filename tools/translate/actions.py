@@ -325,6 +325,44 @@ def usewith_bit(k):
     return 1 << (k - 1)
 
 
+def own_var(letter):
+    """LOCALS of a creature: the handler registered on this copy alone (own_key), 0 = none. T<letter><oid> is one
+    global for every copy of an object, so it cannot order only the slave the party asked (GPL 216@0x127b)."""
+    return f'T{letter}OWN'
+
+
+def own_key(chunk, off):
+    """Value of own_var for the handler at GPL (chunk, off): the same for every object, as the dialog that sets it
+    can have speakers of several objects, each numbering its handlers itself."""
+    return chunk << 16 | off
+
+
+def own_check(letter, chunk, off):
+    return f'Global("{own_var(letter)}","LOCALS",{own_key(chunk, off)})'
+
+
+def _own_copy(ins, letter, env, chunk, ctx, off, ch):
+    """A NOORDERS registration (or clear: file 0) on gname[6]/[7], one copy of an object placed several times: the
+    speaker of a talk dialog with several speakers, or the owner of a handler that was itself registered so
+    (C.OWN_COPY). -> the actions, None: not that case. The handler is noted for every object the speaker can be."""
+    who = _unwrap(ins.args[ENTITY[ins.name][1]])
+    if letter != 'N' or who[:2] != ('var', 'gname') or who[2] not in (6, 7) or not isinstance(off, int) \
+            or not isinstance(ch, int) or (ch and ch not in ctx.g.types.get('GPL ', {})) or env.get(f'_reg{who[2]}'):
+        return None
+    if C.OWN_COPY is not None:
+        if C.OWN_COPY != (letter, ctx.owner):
+            return None
+        oids = (ctx.owner,)
+    elif len(C.DIALOG_SPEAKERS) > 1 and C.DIALOG_ENTRY and C.DIALOG_ENTRY[0] == chunk \
+            and C.obj_ref(who, env, chunk) == 'Myself':
+        oids = C.speakers_at(ctx.chunk(chunk), C.DIALOG_ENTRY[1], ins.addr, C.DIALOG_SPEAKERS)
+    else:
+        return None
+    for oid in oids:
+        ctx.entity_handler(letter, oid, ch, off, C.OWN, ins.name)
+    return [f'SetGlobal("{own_var(letter)}","LOCALS",{own_key(ch, off) if ch else 0})']
+
+
 def trig_check(letter, oid, k):
     """The trigger literal 'handler k of (letter, oid) is registered'."""
     if letter == 'W':
@@ -397,6 +435,9 @@ def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     if _party_register(ins, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)):
         return [], None
+    own = _own_copy(ins, letter, env, chunk, ctx, C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk))
+    if own is not None:
+        return own, None
     oid = owner_id(ins.args[io], ctx, env)
     if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
@@ -1498,6 +1539,12 @@ def map_action(ins, env, chunk, ctx):
             return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
                            if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
+        # the party goes to the cell (or one up to 2 away) that GETXY just read from an object of this region:
+        # beside it (GPL 73@0x06cc, @0x0860)
+        off = [_cell_offset(e, v) for e, v in zip((x, y), CELL)]
+        if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
+                and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
+            return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -1727,7 +1774,11 @@ def map_action(ins, env, chunk, ctx):
             # order ends at the next map update (DSUN.EXE 1A0A:1499: within one cell -> order 0) and nothing happens
             return [], None
         if who:
-            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
+            order = _order(ins.args[0], 'HUNT', env, chunk, ctx)
+            oid = _order_oid(ins.args[0], env, chunk, ctx)
+            if order and who == f'"{C.obj_script_name(oid)}"' and (oid, chunk, ins.addr) in ctx.own_hunts:
+                return order, None              # its own script attacks (bafbuild.own_hunt_block)
+            return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)

@@ -8,16 +8,17 @@
 #   row 2  Difficulty: STORY | EASY | BALANCED | HARD | HIDEOUS  (applies at once; difficulty-settings, -story-mode)
 #   row 3  Sound volume: 0-100           (Volume SFX, steps of 25, applies at once; options-sound-volume-rows)
 #   row 4  Music volume: 0-100           (Volume Music, likewise)
-#   row 5  Keys: LIST                    (the list of keys, DSHotkeys.ShowList; task ui-hotkeys)
+#   row 5  Group infravision: ON | OFF   (Infravision, applies at once; options-group-infravision)
+#   row 6  Keys: LIST                    (the list of keys, DSHotkeys.ShowList; task ui-hotkeys)
 # Back (or Esc) closes the panel and returns to the Esc menu's main view.
 import GemRB
 from GUIDefines import *
 
 TITLE_ID, CAPTION_ID = 0x10000000, 0x10000001
 NAME_ID = 0x10000010              # + row
-ROWS = 6                          # optionsui.ROWS
+ROWS = 7                         # optionsui.ROWS
 BACK_ID = 20                      # optionsui.BACK_ID
-MODE_ROW, SCALE_ROW, DIFF_ROW, SFX_ROW, MUSIC_ROW = 0, 1, 2, 3, 4
+MODE_ROW, SCALE_ROW, DIFF_ROW, SFX_ROW, MUSIC_ROW, INFRA_ROW = 0, 1, 2, 3, 4, 5
 KEYS_ROW = ROWS - 1               # the list of keys (DSHotkeys.ShowList, task ui-hotkeys)
 _state = {"win": None, "on_close": None}
 
@@ -37,7 +38,8 @@ def Open(on_close=None):
 	win.GetControl(TITLE_ID).SetText("OPTIONS")
 	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale),
 	        DIFF_ROW: ("Difficulty", NextDifficulty), SFX_ROW: ("Sound volume", NextSoundVolume),
-	        MUSIC_ROW: ("Music volume", NextMusicVolume), KEYS_ROW: ("Keys", ShowKeys)}
+	        MUSIC_ROW: ("Music volume", NextMusicVolume),
+	        INFRA_ROW: ("Group infravision", ToggleInfravision), KEYS_ROW:("Keys", ShowKeys)}
 	for i in range(ROWS):
 		name, fn = rows.get(i, (None, None))
 		win.GetControl(NAME_ID + i).SetVisible(name is not None)
@@ -69,6 +71,7 @@ def Update(caption=None):
 	win.GetControl(DIFF_ROW).SetText(DSOptions.DifficultyName().upper())
 	win.GetControl(SFX_ROW).SetText(str(DSOptions.Volume("Volume SFX")))
 	win.GetControl(MUSIC_ROW).SetText(str(DSOptions.Volume("Volume Music")))
+	win.GetControl(INFRA_ROW).SetText("ON" if DSOptions.GroupInfravision() else "OFF")
 	if caption is None:
 		caption = "Smaller scale, bigger interface"
 		if h != GemRB.GetSystemVariable(SV_HEIGHT):
@@ -112,6 +115,15 @@ def NextSoundVolume():
 
 def NextMusicVolume():
 	_NextVolume("Volume Music", "Music volume")
+
+
+def ToggleInfravision():
+	"""Group infravision on or off: applies at once, stored in the cfg (DSOptions.SetGroupInfravision)."""
+	import DSOptions
+	on = not DSOptions.GroupInfravision()
+	ok = DSOptions.SetGroupInfravision(on)
+	hint = "Night vision if anyone has it" if on else "Night vision if all selected have it"
+	Update(hint if ok else "Cannot store settings")
 
 
 def Close():

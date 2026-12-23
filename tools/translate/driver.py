@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, stores, submaps
+from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -60,6 +60,8 @@ class Ctx:
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
         self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
+        # their guard: dispatch_guard; their HUNTs: own_hunt_block
+        self.hostile_sight, self.own_hunts = hostilesight.armed_hostile(gpldata, self.ft, game)
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
         if C.GAME == 'ds1':                                     # and GPL 98's random encounter monsters
@@ -323,7 +325,7 @@ class Ctx:
             ps.append((px, py))
         return ps.index((px, py)) + 1
 
-    def range_mirror(self, oid, r, other=None, templates=False):
+    def range_mirror(self, oid, r, other=None, los=False):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
         of them (core.mirror_formula). Hybrid (task range-nto-reland, user's choice (d) in
         range-nto-every-copy):
@@ -335,13 +337,15 @@ class Ctx:
           scenario dialog_event_cell_row). A dead copy leaves the count (Die()); it is an area variable, so
           copies in an area the party left do not count elsewhere.
         None: `oid` is no creature the build makes or places (no actor to find or to carry the script).
+        "Created" is a scan of the GPL (core.scan_created), not self.creatures: that set grows while scripts are
+        translated, so the answer would depend on their order (task range-mirror-static-copies). Whether `oid`
+        exists at all is asked of the literal operands (self.templates) and self.creatures, not of the scan: an
+        id only a computed CLONE names may never be made (DS2 GPL 197's 130: the CLONE is a TODO), and a script
+        that waits for it to come near would wait forever.
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999).
-        `templates`: also take a CLONE/TRANSFORM template with a monster record (C.MINDS; no item or scenery) whose
-        CLONE is in a script not translated yet (GPL 133 clones 198 and 202, whose handlers test each other's
-        distance). Only GET_LOS asks for it (task get-los-visual-range): the same RANGE sites translate too, but
-        then GPL 73@0x06c5 swaps the working exit bounce of D1RG03 for a TELEPORT that is still a TODO (scenario
-        village_exit_bounce_defender; task range-unbuilt-templates)."""
+        `los`: the test is a GET_LOS (task get-los-visual-range), which takes such a template only when it has a
+        monster record (C.MINDS): scenery and items are no viewers or targets."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -349,10 +353,18 @@ class Ctx:
                 per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
                 for o, k in per.items():
                     self._placed[o] = max(self._placed[o], k)
+            # a partial Stage A: the regions it leaves out (crossregion.preload)
+            for o in getattr(self, 'outside_actors', ()):
+                self._placed[o] = max(self._placed[o], 1)
+            for o, k in getattr(self, 'outside_instances', {}).items():
+                self._placed[o] = max(self._placed[o], k)
+            self._made = self.templates | C.scan_created(self.g, self.ft)
         if any(o is not None and not self._placed[o] and o not in self.creatures
-               and not (templates and o in self.templates and o in C.MINDS) for o in (oid, other)):
+               and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
-        if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
+        if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
+            return None
+        if self._placed[oid] > 1 or oid in self._made:
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
             return ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
         x = f'"{C.obj_script_name(oid)}"'
@@ -649,7 +661,7 @@ class UnlistedCtxField(Exception):
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
     'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'transformed',
-    'sensed', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
+    'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
     'chunk', 'has_region', 'region_area', 'point', 'place', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
@@ -985,7 +997,8 @@ def _worker_job(args, base=None):
         regions = C.REGION_AREAS
         C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-        C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
+        C.DIALOG_SPEAKERS = (tuple(sorted(rctx.speakers.get(name, ()))) or C.renamed_speakers(rctx.talkers, ch, off)) \
+            if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = rctx.dialog_hosts.get(name)
@@ -1246,7 +1259,8 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         return
     seed, facing = _seed_facing(seed)
     saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-    C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+    C.DIALOG_SPEAKERS = (tuple(sorted(ctx.speakers.get(name, ()))) or C.renamed_speakers(ctx.talkers, ch, off)) \
+        if len(item) == 2 else ()
     if gname is not None:
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
     hosts = ctx.dialog_hosts.get(name)
