@@ -38,6 +38,8 @@ def collect(ctx, actors):
         # and the region that hosts an info point's handler (the first to register it) are the full build's; in
         # registration order, which bafbuild translates them in (it numbers the hosts' <AREA><nn> scripts)
         'handlers': [[letter, oid, [list(h) for h in hs]] for (letter, oid), hs in ctx.handlers.items()],
+        # and every region that registers them: a click handler has an info point in each (bafbuild.second_clicks)
+        'handler_regions': [[list(k), rs] for k, rs in ctx.handler_regions.items() if len(rs) > 1],
         'cell_doors': cells(getattr(ctx, 'cell_doors', {})),
         'cell_sights': cells(getattr(ctx, 'cell_sights', {})),
         # objects placed more than once in an area (actors.instance_counts): instances.expand_sources repeats a
@@ -80,7 +82,9 @@ def preload(ctx, facts, built):
             ctx.click_host.setdefault(int(k), v)
     for letter, oid, hs in facts.get('handlers', ()):
         ctx.handlers[(letter, oid)] = [tuple(h) for h in hs]
-    # handlers a region not built registered: numbered, but not translated (bafbuild.translate_inits)
+    for k, rs in facts.get('handler_regions', ()):
+        ctx.handler_regions[tuple(k)] = list(rs)
+    # handlers a region not built registered:numbered, but not translated (bafbuild.translate_inits)
     ctx.foreign_handlers = {((letter, oid), i) for letter, oid, hs in facts.get('handlers', ())
                             for i, h in enumerate(hs) if h[4] not in built}
     ctx.outside_actors = frozenset(o for r, oids in facts['actors'].items() if int(r) not in built for o in oids)

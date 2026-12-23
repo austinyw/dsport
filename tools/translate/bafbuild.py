@@ -668,7 +668,8 @@ class InitBuilder:
             # registrations included: undoing them here only would number the later handlers differently there
             hs = None
         elif isinstance(handlers, dict):
-            hs = {k: list(v) for k, v in handlers.items()}
+            hs = ({k: list(v) for k, v in handlers.items()},
+                  {k: list(v) for k, v in getattr(c, 'handler_regions', {}).items()})
         if not hasattr(c, 'script_dialogs'):
             return (None, hs)
         return ((dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
@@ -679,7 +680,10 @@ class InitBuilder:
     def ctx_restore(self, snap):
         snap, hs = snap
         c = self.ctx
-        if isinstance(hs, dict):                  # in place: the handler lists are the ctx's own
+        if isinstance(hs, tuple):                 # in place: the handler lists are the ctx's own
+            hs, regions = hs
+            if hasattr(c, 'handler_regions'):
+                c.handler_regions = {k: list(v) for k, v in regions.items()}
             for k in [k for k in c.handlers if k not in hs]:
                 del c.handlers[k]
             for k, v in hs.items():
@@ -3944,19 +3948,48 @@ def translate_inits(ctx, regions, src_dir):
     here_done = set()                          # (rid, oid) whose here_clear block is written
     both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
 
+    # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
+    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration)
+    second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
+
+    def second_clicks():
+        """[((letter, oid), i, region)] of the click handlers' other regions that have no info point yet."""
+        out = []
+        for (letter, oid), hs in list(ctx.handlers.items()):
+            if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
+                continue
+            for i, h in enumerate(hs):
+                for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
+                    a = ctx.areas.get(r)
+                    if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
+                            and oid not in placed_in.get(r, ()) and hasattr(a, 'region') \
+                            and object_boxes(a, ctx.scale, oid):
+                        out.append(((letter, oid), i, r))
+        return out
+
+    def take_back(entries):
+        for d, k, entry in entries:
+            d[k].remove(entry)
+
     def hosts_of(pending):
-        """(handler, host) of each pending handler. Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
-        for (letter, oid), i in pending:
+        """(handler, host, region) of each pending handler, whose entry has a region only from second_clicks.
+        Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
+        for (letter, oid), i, *second in pending:
+            if second:
+                if oid in actors or oid in creature_actors():
+                    both_hosts.add(((letter, oid), i, second[0]))
+                yield (letter, oid), i, 'area', second[0]
+                continue
             done.add(((letter, oid), i))
             rid = ctx.handlers[(letter, oid)][i][4]
             if not (oid in actors or oid in creature_actors()) or (
                     oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)):
-                yield (letter, oid), i, 'area'
+                yield (letter, oid), i, 'area', rid
                 continue
-            yield (letter, oid), i, 'actor'
+            yield (letter, oid), i, 'actor', rid
             if scenery_click(letter, oid, rid):
                 both_hosts.add(((letter, oid), i))
-                yield (letter, oid), i, 'area'
+                yield (letter, oid), i, 'area', rid
 
     def add(d, k, entry):
         d.setdefault(k, []).append(entry)
@@ -3978,11 +4011,15 @@ def translate_inits(ctx, regions, src_dir):
                     and not scenery_sight(hk[0][0], hk[0][1], ctx.handlers[hk[0]][hk[1]][4])
                     or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host))]
             if not redo:
-                break
+                # last, so the scripts of the handlers' first regions keep their names (<AREA><nn>)
+                pending = second_clicks()
+                if not pending:
+                    break
             for hk in redo:                    # take the area version back; the next pass hosts it on the actor
-                for d, k, entry in area_hosted.pop(hk):
-                    d[k].remove(entry)
+                take_back(area_hosted.pop(hk))
                 (letter, oid), i = hk
+                for sk in [sk for sk in second_hosted if sk[:2] == hk]:     # hosted again after it
+                    take_back(second_hosted.pop(sk))
                 uw = ctx.usewith_handlers.get(oid, [])
                 uw[:] = [u for u in uw if u[0] != i + 1]
                 click_uw_fallback.difference_update([k for k in click_uw_fallback if k[1] == oid])  # block taken back
@@ -3994,12 +4031,14 @@ def translate_inits(ctx, regions, src_dir):
                         if any(c['var'] for c in ctx.dialog_calls.values() if dlg in c['dialogs']
                                and (c['var'], ckey) in calls_done):
                             print(f'[bafbuild] redo of {letter}{oid}: {h[0]} call blocks of {dlg} already written')
-            continue
-        for (letter, oid), i, host in hosts_of(pending):
-            ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
-            both = host == 'area' and ((letter, oid), i) in both_hosts    # DS<oid> has this handler too
+            if redo:
+                continue
+        for (letter, oid), i, host, rid in hosts_of(pending):
+            ch, off, rng, kind, first = ctx.handlers[(letter, oid)][i]
+            hk = ((letter, oid), i) if rid == first else ((letter, oid), i, rid)
+            both = host == 'area' and hk in both_hosts    # DS<oid> has this handler too
             uid = placed_id(oid) if both else oid
-            made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
+            made = (area_hosted if rid == first else second_hosted).setdefault(hk, []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
             before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
@@ -4094,7 +4133,10 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 guard = [f'Global("{uw_var(uid)}","GLOBAL",{i + 1})'] + here(oid, uid)
                 tail = [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)
-                ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
+                uws = ctx.usewith_handlers.setdefault(oid, [])
+                if rid != first:                   # one reply in the item dialog all its regions' points open
+                    uws[:] = [u for u in uws if not (u[0] == i + 1 and u[2] == host)]
+                uws.append((i + 1, rng, host, rid, bool(click)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
                     if both and (rid, oid) not in here_done:
@@ -4151,7 +4193,8 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                            host=eff_host, owner=oid, pc=f'P{letter}{uid}_{i + 1}',
+                            host=eff_host, owner=oid,
+                            pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
             h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
@@ -4280,9 +4323,10 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 bl = blocks.setdefault(('click', (rid, oid)), [])
                 hosted = {hk for hk in area_hosted if hk[0][1] == oid and ctx.handlers[hk[0]][hk[1]][4] == rid}
-                if not any(letter in CLICK_ORDER for (letter, _o), _i in hosted):   # after its USEWITH blocks
+                hosted |= {sk for sk in second_hosted if sk[0][1] == oid and sk[2] == rid}
+                if not any(hk[0][0] in CLICK_ORDER for hk in hosted):   # after its USEWITH blocks
                     uid = placed_id(oid) if hosted & both_hosts else oid
-                    items = any(letter == 'W' for (letter, _o), _i in hosted)      # its item dialog asks for [Rest]
+                    items = any(hk[0][0] == 'W' for hk in hosted)      # its item dialog asks for [Rest]
                     bl.append((0, rest_ring_block(ctx, oid, uid if items else None)))
     out = {}
     written = set(ctx.dialogs)
