@@ -1422,7 +1422,8 @@ def Choose(ti):
 	# dialog. Flush first: a queued transition whose write already landed is matched before the reset,
 	# and one still queued writes after it (its actions run with this choice).
 	CheckEffects()
-	GemRB.SetGlobal("DT" + S["dlg"], "GLOBAL", 0)
+	for name in {S["dlg"], *S.get("alts", ())}:
+		GemRB.SetGlobal("DT" + name, "GLOBAL", 0)
 	GemRB.SetVar("DialogChoose", ti)
 	S["pending"] = (S["dlg"], S["state"], ti)
 	if t["next"] is None:
@@ -1451,9 +1452,17 @@ def CheckEffects(final=False):
 	# the newest queued transition the trace variable shows; actions run in order, so every
 	# earlier one has run too (ending a dialog flushes the last two in the same tick)
 	hit = None
+	alts = S.get("alts", ())   # a dialog step's "or": the first trace tells which of the dialogs is open
 	for j, (seq, dlg, want) in enumerate(q):
-		if GemRB.GetGameVar("DT" + dlg) == want:
+		got = next((n for n in (alts if dlg in alts else (dlg,)) if GemRB.GetGameVar("DT" + n) == want), None)
+		if got:
 			hit = j
+			if dlg in alts:
+				S["alts"] = alts = ()
+				if got != dlg:
+					Emit("note", msg="the open dialog is %s, not %s" % (got, dlg))
+					S["dlg"] = got if S["dlg"] == dlg else S["dlg"]
+					q[:] = [(s, got if d == dlg else d, w) for s, d, w in q]
 	if hit is None:
 		if final:
 			for seq, dlg, want in q:
@@ -1679,6 +1688,7 @@ def _Tick():
 				Emit("dialog_unknown", dlg=cur.get("dlg"))
 			else:
 				S["dlg"] = cur["dlg"].upper()
+				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
 				S["state"] = next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
 				ShowState()
 			return
