@@ -108,6 +108,8 @@ def write_baf():
     import rearattack
     out[0] += '; first block: the rear-attack bonus (tools/rearattack.py)'
     block(*rearattack.monster_block())
+    import sight
+    block(*sight.reset_block())      # a creature that turns hostile loses its long scripted sight (tools/sight.py)
     # actions before SetGlobal: a cleared action queue leaves the flag unset and the block fires again
     block(['InParty(Myself)', f'!Global("{VAR}","LOCALS",0)'],
           [f'ApplySpellRES("{REMOVE}",Myself)', f'SetGlobal("{VAR}","LOCALS",0)'])
