@@ -687,12 +687,40 @@ def script_area(stem, areas):
     return areas.get(s) if s in areas else areas.get(s[:-2]) if len(s) > 2 else None
 
 
+WALKER_PART = re.compile(r'^(?=// DS\d+ (?:enters|steps in)$)', re.M)
+
+
+def walker_copies(text, stem, placed, made):
+    """A move box's creature script (bafbuild.creature_script; task move-box-creature-walkers) names each creature
+    by its first copy. -> (the script with the parts of a creature that has more copies in this area once per
+    copy, {its creatures}): the copy that stepped in is known, so the orders are its own and are not expanded.
+    A creature with several copies registers no handler: T<letter><oid> and OR<oid> are shared, so one guard at the
+    box would send every guard away (task gap-trigger-one-copy)."""
+    head, *parts = WALKER_PART.split(text)
+    out, walkers = [head], set()
+    for part in parts:
+        oid = int(re.match(r'// DS(\d+)', part)[1])
+        walkers.add(oid)
+        n = placed.get(oid, 0) + made.get(oid, 0)
+        if n > 1:
+            part = re.sub(rf'^( *)(SetGlobal\("(?:T[A-Z]|OR){oid}",.*)$', r'\1// not for one copy: \2', part, flags=re.M)
+        out.append(part)
+        for k in range(2, n + 1):
+            p = part.replace(f'"DS{oid}"', f'"DS{oid}_{k}"').replace(f'"MB{oid}"', f'"MB{oid}_{k}"')
+            p = p.replace(f'// DS{oid} ', f'// DS{oid}_{k} ', 1)
+            out.append(re.sub(rf'"(P{stem}_{oid})(?=["_])', rf'"\1_{k}', p))
+    return ''.join(x if x.endswith('\n') else x + '\n' for x in out), walkers
+
+
 def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None):
     """facts: the script's area's (tested, made) from area_facts; without them this text's own. names: oid -> the
     most instance names an area has of it, for visit_copies (None: not in this game)."""
     if kind == 'baf' and placed is not None:
         tested, made = facts or (frozenset(), copies_made(text))
         here = local_counts(counts, placed, made)
+        if WALKER_PART.search(text):
+            text, walkers = walker_copies(text, stem, placed, made)
+            here = {o: c for o, c in here.items() if o not in walkers}
     else:
         tested, here = frozenset(), counts
         loops = replace_loops(text) if kind == 'baf' and names else {}
