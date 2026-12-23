@@ -1996,6 +1996,8 @@ class InitBuilder:
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
             acts = C.flag_sum_set(tgt, val, env, cid)
+            if acts is None:
+                acts = C.flag_sum_store(tgt, val, env, cid)
             if acts is not None:                    # v = flag + flag + ...: a count (GPL 119@0x0982)
                 actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
