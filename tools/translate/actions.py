@@ -1280,7 +1280,13 @@ def _installed_flis():
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
-    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+    if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
+        k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        env.pop(f'_counted{k}', None)
+        held = env.pop(f'_count{k}', None)
+        if held is not None and n.endswith('+=') and C.count_var_add(*ins.args, held, env, chunk):
+            return [], None
+    if n == 'SEARCH':                      # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
         for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
             C.set_register(env, k, None)
         return [], None
@@ -1311,7 +1317,9 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk, ctx)
+        acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        C.count_moved(env, acts)
+        return acts, why
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
