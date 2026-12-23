@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, itertools, math, os, re, sys
+import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, buildslots, gpl, gplir, exits, notes
 from translate import core as C
@@ -652,6 +652,7 @@ class InitBuilder:
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
+        self.draws = {}
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
@@ -847,6 +848,33 @@ class InitBuilder:
         keys = tuple(('cmp', n) for n, p in enumerate(at) if ('cmp', n) in env and self.in_switch(*p))
         return keys + (('cmp_at',) if ('cmp', len(stack)) in keys else ())
 
+    def left_draw(self, key, addr, env, expr, matched, skipped):
+        """The state of a switch on RAND at a resume point: the next pass rolls again, so the draw narrows to the
+        values no case before addr took (they were tested and failed). With the full range again the first cases'
+        values drew nobody, or all of them fell to the last case, which has no test of its own (DS1's arena,
+        GPL 2@0x1934 `COMPARE(RAND(29))`: foe 293 came ten times too often)."""
+        rl = None if matched else C.rand_linear(expr, env, self.cid(key))
+        if not rl:
+            return expr, matched, skipped
+        n, base = rl
+        ch, seen, depth = self.chunk(key), set(), 0
+        for ins in ch.ins[ch.index(env['cmp_at']) + 1:ch.index(addr)]:
+            depth += (ins.name == 'COMPARE') - (ins.name == 'CMPEND')
+            if ins.name == 'IFCOMPARE' and not depth and ins.args[0][0] == 'num':
+                seen.add(ins.args[0][1])
+        k = 0
+        while base + k in seen:
+            k += 1
+        if not 0 < k < n:
+            return expr, matched, skipped
+        rk = (key, env['cmp_at'], n - k, base + k)     # one object per draw: resume points compare by it
+        if rk not in self.draws:
+            e = C.unwrap(expr)
+            ins = copy.copy(next(x for x in map(C.unwrap, (e,) if e[0] == 'call' else (e[1][0], e[1][2])) if C._rand(x))[1])
+            ins.args = [('num', n - k - 1)]
+            self.draws[rk] = ('bin', (('call', ins), '+', ('num', base + k)))
+        return self.draws[rk], matched, skipped
+
     def cut(self, key, addr, stack, env, path, actions, why):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
@@ -893,7 +921,8 @@ class InitBuilder:
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
         keep = self.open_switches(key, addr, stack, env)   # walk state the resume point needs
-        locs += tuple((k, env[k]) for k in keep if k in env)
+        locs += tuple((k, self.left_draw(key, addr, env, *env[k]) if k == ('cmp', len(stack)) else env[k])
+                      for k in keep if k in env)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
