@@ -2398,7 +2398,7 @@ def death_paths(paths):
     """The start paths of an attack handler, with those of the killing blow split off: `Die()` and the condition.
     DSUN.EXE runs the handler behind the damage of a swing (612E:188E) or of a harmful spell (7D80:04C2), so it
     sees the creature dead. GemRB sets AttackedBy when the swing is rolled, and a script pass before the damage uses
-    it up; a spell never sets it. Die() holds in exactly one pass of every creature that dies (task
+    it up. Die() holds in exactly one pass of every creature that dies (task
     attack-handler-misses-killing-blow). So a path that is true because the creature is down runs in that pass, for
     one that somebody has hurt (a script's Kill is no attack); a path that holds for a living creature too has had
     its turn with AttackedBy, and keeps it."""
