@@ -1200,6 +1200,61 @@ def rand_global_set(name, val, env, chunk, key):
     return f'SetGlobalRandom("{name}","GLOBAL",{base},{base + n - 1})'
 
 
+# A saving throw: `lnum[2] = drinker.71.62; lnum[3] = RAND(19) + 1; if (lnum[3] > 3) lnum[3] -= 3;
+# if (lnum[2] > lnum[3]) poisoned` (DS1 GPL 29@0x0761, Tobrian's wine, the only one). The five saves are fields
+# 71.62-66 (character record), in GemRB's order; a throw below the save fails, as in GemRB.
+SAVE_STAT = {(71, 62 + i): 9 + i for i in range(5)}      # -> IE_SAVEVSDEATH ..
+
+
+def save_set(tgt, val, env, chunk):
+    """SET v = the active member's saving throw -> True: v is unknown (OPAQUE), `_save<key>` names the stat for
+    save_cmp_formula. The global is not written: nothing copies a stat into one."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] == 'gname' or e[0] != 'field' or e[1] != ('special', 0x25) or fpath(e) not in SAVE_STAT:
+        return False
+    key = var_key(tgt, chunk)
+    env[key] = OPAQUE
+    env[f'_save{key}'] = SAVE_STAT[fpath(e)]
+    return True
+
+
+def shifted_roll(env, key, by):
+    """The roll `_randx<key>` after `v += by` as RAND(m) +/- constant, None if there is none. Only where a saving
+    throw waits for it (`_save*`): other tests of a changed roll stay untranslatable."""
+    e = env.get(f'_randx{key}')
+    if e is None or not isinstance(by, int) or not any(isinstance(k, str) and k.startswith('_save') for k in env):
+        return None
+    rl = rand_linear(e, env, None)
+    return ('bin', (e if _rand(e) else next(x for x in e[1][::2] if _rand(unwrap(x))), '+', ('num', rl[1] + by)))
+
+
+def save_cmp_formula(l, op, r, env, chunk):
+    """`save > roll` (either side; roll = RAND(m) +/- c) -> formula, else None. No trigger compares a stat with a
+    roll, so it is AND_t(save > t | roll < t), and its negation AND_t(save <= t | roll > t): both hold a clause per
+    roll and no more (exclusive_cases). RandomNumLT/GT of one script pass read one roll, so the replies agree."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        a = unwrap(a)
+        stat = env.get(f'_save{var_key(a, chunk)}') if a[0] == 'var' and a[1] != 'gname' else None
+        if stat is None or o not in ('>', '<='):
+            continue
+        b = unwrap(b)
+        rl = rand_linear(env.get(f'_randx{var_key(b, chunk)}', b) if b[0] == 'var' else b, env, chunk)
+        if rl is None:
+            return None
+        n, base = rl
+        who = GNAME_OBJECT[5]
+        pos, neg = [], []
+        for t in range(max(base, 0), base + n):            # a save is 1 or more: it beats every roll below 1
+            over = ('lit', f'CheckStatGT({who},{t},{stat})') if t else ('const', True)
+            pos.append(('or', [over, rand_test(n, '<', t - base)]))
+            neg.append(('or', [('not', over), rand_test(n, '>', t - base)]))
+        if not pos:
+            return ('const', o == '>')
+        f = exclusive_cases(('and', pos), ('and', neg))
+        return f if o == '>' else simplify(('not', f))
+    return None
+
+
 def rand_range(val):
     """RAND(m) with a constant m -> m (values 0..m), else None."""
     n = _rand(unwrap(val))
@@ -3947,6 +4002,7 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_callv{key}', None)
     env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
+    env.pop(f'_save{key}', None)
     env.pop(f'_count{key}', None)
     env.pop(f'_counted{key}', None)
     forget_copies(env, key)
@@ -4160,6 +4216,8 @@ def formula(e, env, chunk):
     if f is not None:
         return f
     f = count_var_formula(e, env, chunk)
+    if f is None and t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        f = save_cmp_formula(*e[1], env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):

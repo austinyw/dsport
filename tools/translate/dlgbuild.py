@@ -1289,6 +1289,8 @@ class DialogBuilder:
             a = C.rand_global_set(name, val, env, chunk, key)
             if a is not None:                         # a RAND too wide to split on: a random value, in its global
                 actions.append(a); return
+            if C.save_set(tgt, val, env, chunk):      # v = a saving throw: its test reads the stat
+                return
             acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
