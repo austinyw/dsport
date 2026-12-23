@@ -28,7 +28,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -151,34 +151,54 @@ def split_submaps(areas, table=None, resource=None):
 
 
 def room_scripts(subs, areas, src):
-    """Give each sub-area the party travels to (submaps.OPEN_ROOMS) its own copy of the region's area script and of
-    its regions' scripts, in its own coordinates (submap_rooms.rebase): D2RG4209 -> D2420209. Returns the count."""
+    """Make the rooms of submaps.OPEN_ROOMS areas of their own (submap_rooms.World): actions that reach across rooms
+    are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
+    region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
+    an open room. Returns the count of copies."""
+    import glob
     import submap_rooms
     from translate import submaps
+    rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
+    opened = submaps.OPEN_ROOMS & set(rooms)
+    if not opened:
+        return 0
+    read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
+                           for f in glob.glob(os.path.join(src, d, '*' + ext))}
+    world = submap_rooms.World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
+                               {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened})
+    files, scripts = world.run()
+    for (r, i), why in sorted(world.problems.items(), key=str):
+        for kind, lines in why.items() if (r, i) in opened else ():
+            print(f'  warning: {rooms[r, i].name} is open but {kind}: {len(lines)} ({sorted(lines)[0][:140]})')
+
+    def write(name, text, ext='baf'):
+        with open(os.path.join(src, 'dlg' if ext == 'd' else 'baf', f'{name}.{ext}'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    for n, text in files.items():
+        write(n, text, 'd' if n in world.dlgs else 'baf')
     n = 0
-    for s in subs:
-        r, i = int(s.name[2:4], 16), int(s.name[4:])
-        if (r, i) not in submaps.OPEN_ROOMS:
-            continue
-        at = submaps.origin(submaps.table('ds2')[r][i].rect, areas[r].crop)
-        new = {}
-        for item in [None] + s.regions:
-            old = item['script'] if item else s.script
-            path = os.path.join(src, 'baf', f'{old}.baf')
-            if not old or not os.path.exists(path):
-                continue
-            if old not in new:
-                new[old] = s.name + old[6:]
-                text = submap_rooms.rebase(open(path, encoding='utf-8').read(), at, (s.w, s.h))
-                if item:             # the walk-in guard; the area script keeps the region's name: no init here
-                    text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
-                open(os.path.join(src, 'baf', new[old] + '.baf'), 'w', encoding='utf-8', newline='\n').write(
-                    f'// {new[old]}: {old} in the coordinates of sub-area {s.name} (build_ds2.room_scripts)\n' + text)
-                n += 1
-            if item:
-                item['script'] = new[old]
-            else:
-                s.script = new[old]
+    for (r, i), got in scripts.items():
+        s = areas[r] if i is submap_rooms.MAIN else rooms[r, i]
+        for old, text in got.items():
+            new = old if s is areas[r] else s.name + old[6:]
+            head = '' if new == old else f'// {new}: {old} in the coordinates of sub-area {s.name} (build_ds2.room_scripts)\n'
+            if head and old != areas[r].script:            # the walk-in guard
+                text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
+            write(new, head + text)
+            n += bool(head)
+        if s is not areas[r]:
+            for item in s.regions:
+                if item.get('script') in got:
+                    item['script'] = s.name + item['script'][6:]
+            s.script = s.name + s.script[6:]
+    for r in {r for r, _ in opened}:                       # doors stay: they are cut into the region's tiles
+        a, mid = areas[r], lambda v: (min(v) + max(v)) // 2
+        keep = lambda x, y: world.place(r, x, y) is submap_rooms.MAIN
+        a.actors = [x for x in a.actors if keep(x['x'], x['y'])]
+        a.containers = [x for x in a.containers if keep(x['x'], x['y'])]
+        a.regions = [x for x in a.regions if keep(mid([p[0] for p in x['poly']]), mid([p[1] for p in x['poly']]))]
+    print(f'  cross-room references written: {sum(world.refs.values())} '
+          + ' '.join(f'D2RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
     return n
 
 
@@ -328,7 +348,8 @@ def extract(regions=None, reason=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     buildslots.phase('items')
-    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'),
+                                pals=spawnpal.Palettes(g, every))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g.gpldata), itms, strref)} notes ({notes.TABLE})')
