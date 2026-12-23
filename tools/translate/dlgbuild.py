@@ -1528,6 +1528,10 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
+        elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env)):
+            self.states[idx]['trans'] = self.capped([
+                {**t, 'cond': C.simplify(('and', [f, t['cond']]))}
+                for f, at, e in asks for t in self.yes_no_trans(chunk, at, stack, e, post)])
         else:
             # trial: the text-free rest after the last text ("<CHARNAME> falls headlong into the pit!", S0090707)
             alts = self.reply_tail_call(chunk, addr, stack, env, post, False) \
@@ -1625,6 +1629,26 @@ class DialogBuilder:
     def yes_no_set(ins):
         """SET(var, ASK_YES_NO()): a prompt whose answer is stored and tested later (DS2's usual form)."""
         return ins.name == 'SET' and ins.args[0][0] == 'var' and has_yes_no(ins.args[1])
+
+    def yes_no_forks(self, chunk, ch, k, env):
+        """A prompt whose ASK_YES_NO stands in both branches of an IF (GPL 120@0x0bb5, the sewer wall: one answer for
+        the climber on its north side, another on the south) -> [(the branch's condition, address of the IF testing
+        the answer, env)], else None."""
+        ins = ch.ins[k]
+        if ins.name != 'IF':
+            return None
+        ats = [ch.index(a) for a in (ins.addr + ins.size, self.false_target(chunk, gplir.addr_of(ins.args[0])))]
+        if not all(j is not None and j + 1 < len(ch.ins) and ch.ins[j].name == 'ACCUM' and
+                   has_yes_no(ch.ins[j].args[0]) and ch.ins[j + 1].name == 'IF' for j in ats):
+            return None
+        f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins)
+        out = []
+        for j, g in zip(ats, (f, C.negate(f))):
+            e = {**env, 'accum': ch.ins[j].args[0]}
+            e.pop('accumv', None)
+            if g != ('const', False):
+                out.append((g, ch.ins[j + 1].addr, e))
+        return out
 
     def yes_no_trans(self, chunk, addr, stack, env, post, set_ins=None):
         """ASK_YES_NO (DS1's yes/no prompt after a text) -> 'Yes' / 'No' replies; each runs on with the
