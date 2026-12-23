@@ -618,7 +618,9 @@ def _addsub(ins, env, chunk, sign, ctx=None):
 # GPL 46 (the giant Ptar sells Magnolia): his price gnum[48] becomes the xp award gnum[3], and the offer lnum[3] the
 # price. GPL 98's scale: lnum[1] = what lies on one side (gnum[20], gnum[14]).
 RUNTIME_COPIES = {(229, 0x1454): 24, (229, 0x145c): 1, (46, 0x0e02): 1, (46, 0x1a3d): 1,
-                  (98, 0x07c2): 1, (98, 0x07eb): 1}
+                  (98, 0x07c2): 1, (98, 0x07eb): 1,
+                  # GPL 170, DS172: lnum[0] (the relics still to find) kept in lnum[4] while 0x1b6d names one of them
+                  (170, 0x1998): 1, (170, 0x19a0): 1, (170, 0x1ad3): 1, (170, 0x1adb): 1}
 # Of these, the copies tested before their source changes again: the test reads the source instead (`_callv`,
 # core.call_var_formula), as the copy itself runs too late for a trigger of the same page.
 RUNTIME_ALIASES = {(46, 0x0e02), (98, 0x07c2), (98, 0x07eb)}
@@ -627,7 +629,7 @@ RUNTIME_ALIASES = {(46, 0x0e02), (98, 0x07c2), (98, 0x07eb)}
 def runtime_copy(ins, env, chunk):
     """Actions for `v = u * k` of RUNTIME_COPIES, u's global holding its value; None: not such a step."""
     k = RUNTIME_COPIES.get((chunk, ins.addr))
-    if k is None:
+    if k is None or chunk == 170 and C.GAME != 'ds2':
         return None
     v, u = ins.args[0], C.unwrap(ins.args[1])
     if k > 1:
@@ -651,6 +653,55 @@ def runtime_copy(ins, env, chunk):
     if (chunk, ins.addr) in RUNTIME_ALIASES:
         env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
     return acts
+
+
+# GPL 170 (DS172, the relic quest) splits gnum[92] into the relics still to find (lnum[0], bits 1/2/4) and, per relic,
+# its bits "found" and "reported" (lnum[1..3]). The first page after that tests them, and a BitGlobal on the way there
+# would run too late and make every flag set beside it unknown in the menu. So they are kept apart from
+# gnum[92] (tests: core.mask_var_formula):
+# - lnum[0] holds the bits it has lost since (0x1b6d names a relic, then clears its bit): 0 at the start.
+# - lnum[1..3] are never stored. The menu offers "I found ..." for found and not reported (lnum[1] == 8), sets
+#   lnum[1] = 512 for a reported one, and 0x02c7 adds that to gnum[92]. Nothing else reads the reported bits, so here
+#   the found bit alone says "to report": reporting clears it, at once (actions at 0x02c7, on the way out, would keep
+#   every flag's values apart on the pages after the menu: over MAX_STATES).
+# - MAS 51@0x020e/0x0248/0x0281 sets the found bit again on every arrival in the region. So a report also sets
+#   RELIC_<bit> to the bit, and the init takes that off again. A test of both in the menu tripled S170503F.
+MASK_COPY = {(170, 0x005f)}
+MASK_CLEAR = {(170, 0x1b80), (170, 0x1b9e), (170, 0x1bae)}
+MASK_VAR_SETS = {(170, 0x00fe), (170, 0x0106), (170, 0x010e)}
+MASK_REPORT = {(170, 0x09d4), (170, 0x09dd), (170, 0x09e6)}
+MASK_SAVED = {(170, 0x02c7)}
+MASK_FOUND = {(1051, 0x020e): 8, (1051, 0x0248): 16, (1051, 0x0281): 32}      # bafbuild.cid: 1000 + the MAS id
+
+
+def mask_step(ins, env, chunk):
+    """Actions for a step of DS2 GPL 170's relic masks (above), else None."""
+    at = (chunk, ins.addr)
+    if C.GAME == 'ds2' and at in MASK_FOUND:         # only in the area script; the bit is set just before the minus
+        acts = C.bit_set_actions(*ins.args, env, chunk, C.STALE)
+        src = C.var_name(*ins.args[0][1:3], chunk)
+        return acts + [f'GlobalSubGlobal("{src}","GLOBAL","RELIC_{MASK_FOUND[at]}","GLOBAL")']
+    if C.GAME != 'ds2' or at not in MASK_COPY | MASK_CLEAR | MASK_VAR_SETS | MASK_REPORT | MASK_SAVED:
+        return None
+    if at in MASK_SAVED:
+        return []
+    v = ins.args[0]
+    key, name = C.var_key(v, chunk), C.var_name(v[1], v[2], chunk)
+    if at in MASK_CLEAR:                             # v = v &~ k: k joins the lost bits
+        k = C.unwrap(ins.args[1])[1][2]
+        if isinstance(env.get(key), int):
+            env[key] |= C.static(k, env, chunk)
+            return [f'SetGlobal("{name}","GLOBAL",{env[key]})']
+        return C.bit_set_actions(v, ('bin', (v, '|', k)), env, chunk, C.OPAQUE)
+    if at in MASK_COPY:
+        env[key] = 0
+        return [f'SetGlobal("{name}","GLOBAL",0)']
+    env.pop(key, None)
+    if at in MASK_VAR_SETS:
+        return []
+    u, found = C.MASK_VARS[chunk, v[1], v[2]]
+    return (C.bit_set_actions(u, ('bin', (u, '&~', ('num', found))), env, chunk, C.OPAQUE)
+            + [f'SetGlobal("RELIC_{found}","GLOBAL",{found})'])
 
 
 # GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
@@ -682,7 +733,10 @@ def _value_cases(u, vals, env, chunk):
 # 0x132e the same on the note sheet: the recipe's steps noted so far (gnum[73] - 1; the dialog was too big);
 # 0x0fb2 the note of a scale reading, `gnum[31] |= lnum[2]`, lnum[2] = the hint's bit, set on the page before (its
 # global is written; the value is lost to DialogBuilder.widen after a few hints: the note was then not taken).
-PATH_FORKS = {(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
+# GPL 230@0x0188, the scribe's bill after his menu: `gnum[114] = 24 * lnum[5]`, `CHANGE_MONEY(lnum[5] * -6000)`,
+# lnum[5] = the days the ordered scroll takes (set by each order, 0x1427-0x15ee), under lflag[19] (an order was made).
+PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
+(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
               (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
@@ -1226,7 +1280,13 @@ def _installed_flis():
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
-    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+    if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
+        k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        env.pop(f'_counted{k}', None)
+        held = env.pop(f'_count{k}', None)
+        if held is not None and n.endswith('+=') and C.count_var_add(*ins.args, held, env, chunk):
+            return [], None
+    if n == 'SEARCH':                      # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
         for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
             C.set_register(env, k, None)
         return [], None
@@ -1257,7 +1317,9 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk, ctx)
+        acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        C.count_moved(env, acts)
+        return acts, why
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
