@@ -9,7 +9,7 @@ The stat is also how far a creature picks its combat targets and casts, so only 
 race script of every monster, applies RESET_SPL as soon as it is hostile or on the party's side (`reset_block`). The sight
 handlers run for a creature that is not hostile only (bafbuild.dispatch_guard), so a hostile one needs no long sight.
 """
-import os, re, struct
+import os, re
 
 IE_VISUALRANGE = 147
 DEFAULT = 28              # Scriptable::VOODOO_VISUAL_RANGE outside PST, in Range units (3 per DS cell)
@@ -44,21 +44,10 @@ def visual_range(lines):
     return min(r + MARGIN, MAX) if r >= DEFAULT else None
 
 
-def _effect(value):
-    from ie import formats as F
-    return F.eff_v1(F.FX_SET_STAT, value, (MOD_ABSOLUTE << 16) | IE_VISUALRANGE)
-
-
 def widen(cre, value):
-    """CRE bytes with one more effect: the visual range set to `value`. The effect list moves to the end of the
-    file, so no other offset changes."""
-    b = bytearray(cre)
-    off, n = struct.unpack_from('<II', b, 0x2C4)
-    assert not n or b[0x33] == 0, 'EFF v1 effect blocks expected'
-    old = bytes(b[off:off + 0x30 * n])
-    b[0x33] = 0
-    struct.pack_into('<II', b, 0x2C4, len(b), n + 1)
-    return bytes(b + old + _effect(value))
+    """CRE bytes with one more effect: the visual range set to `value`."""
+    from ie import formats as F
+    return F.add_effect(cre, F.eff_v1(F.FX_SET_STAT, value, (MOD_ABSOLUTE << 16) | IE_VISUALRANGE))
 
 
 def reset_block():

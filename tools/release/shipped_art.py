@@ -8,4 +8,5 @@ freeze_installer.py and make_release.py refuse to build if any listed entry is m
 SHIPPED_ART = (
     'art/items3d',         # rendered item icons (items.py)
     'art/portraits-game',  # painted L-size portraits (portraits.py)
+    'art/sprite3d',        # rendered creature BAMs (sprite3d.py)
 )
