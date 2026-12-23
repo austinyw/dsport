@@ -558,6 +558,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
+        rolled = C.copy_plus_roll(env, vk, amt, chunk) if sign == 1 else None
+        was = env.get(f'_copyu{vk}')
         changed_in_place(env, vk)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
         if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
@@ -581,6 +583,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if rl and name and rl[1] >= 0:
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
+            if rolled:
+                env[f'_callv{vk}'], env[f'_copyu{vk}'] = rolled, was
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     u = C.unwrap(amt)
     if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and sign == -1 and \

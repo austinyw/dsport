@@ -2239,6 +2239,7 @@ def attack_dialog_block():
 
 _LOCAL_SET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",-?\d+\)$')
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
+_ROLL = re.compile(r'SetGlobalRandom\("DSRND","GLOBAL",0,\d+\)$')
 _LOCAL_COPY = re.compile(r'AddGlobals\("(L\d{3}[FNB]\d{2})","\w+"\)$')
 
 
@@ -2247,16 +2248,16 @@ def idle_copies(acts):
     but those and resets: the locals die with it, and its block would match every pass and starve the ones below it
     (DS116's wait at GPL 206@0x00e9)."""
     copied = {m[1] for a in acts if (m := _LOCAL_COPY.match(a))}
-    if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
+    # the SetGlobal(v,k) copy_set writes right before its copy
+    starts = {i for i, a in enumerate(acts[:-1]) if _LOCAL_SET.match(a) and (m := _LOCAL_COPY.match(acts[i + 1]))
+              and a.startswith(f'SetGlobal("{m[1]}",')}
+    if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) or _ROLL.match(a)
+                             or i in starts for i, a in enumerate(acts)):
         return acts
     out = []
     for i, a in enumerate(acts):
-        if m := _LOCAL_COPY.match(a):
-            # the SetGlobal(v,0) copy_set writes right before it; `v += w` (actions.py) and the second flag of a
-            # flag sum have none
-            if i and acts[i - 1] == f'SetGlobal("{m[1]}","GLOBAL",0)':
-                out.pop()
-        else:
+        # `v += w` (actions.py) and the second flag of a flag sum have no such SetGlobal: only the copy goes
+        if i not in starts and not _LOCAL_COPY.match(a) and not _ROLL.match(a):
             out.append(a)
     return out
 
@@ -2648,6 +2649,20 @@ def fight_over_blocks(tv, rid):
              f'IF\n  CombatCounter(0)\n  Global("{seen}","GLOBAL",1)\n'
              f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",0)\nEND\n')
     return latch, reset
+
+
+# DS2 no-orders handlers of an unseen object, registered just before FIGHT to run once it is over: the arena of the
+# mind flayers (region 3A) checks the round there and starts the next one (GPL 94@0x0e7f). An area is idle in a
+# fight too, so without a wait every round came on top of the one before.
+AFTER_FIGHT = {(94, 0x0fdf)}
+
+
+def after_fight_latch(tv, i):
+    """(latch variable, area block): notes a fight while handler `i` of trigger variable `tv` is registered."""
+    seen = f'DSFIGHT{tv}'
+    return seen, (f'// {tv} = {i} runs when the fight that follows its registration is over\n'
+                  f'IF\n  Global("{tv}","GLOBAL",{i})\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
+                  f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",1)\n    Continue()\nEND\n')
 
 
 def iu_var(oid):
@@ -4012,6 +4027,11 @@ def translate_inits(ctx, regions, src_dir):
                 guard = dispatch_guard(letter, kind, rng, eff_host, before_fight)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
+                if C.GAME == 'ds2' and letter == 'N' and host == 'area' and a is not None and (ch, off) in AFTER_FIGHT:
+                    seen, latch = after_fight_latch(A.trig_var(letter, oid), i + 1)
+                    add(blocks, ('area', rid), (-5, latch))
+                    guard = guard + ['CombatCounter(0)', f'Global("{seen}","GLOBAL",1)']
+                    tail = [f'SetGlobal("{seen}","GLOBAL",0)']
             if click:
                 where = f'{a.name} info point of object {oid}'
             elif sensor:
