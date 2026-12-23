@@ -170,11 +170,14 @@ def spread_attackers(acts):
     made at one offset from an actor also when the list only sends them at someone (GPL 171's templars walk up to the
     party and turn on it in the dialog). GemRB moves copies off the point itself, but can leave
     two 6 px apart; the group then blocks each other's path searches and never leaves (the arena waves at 600,1416:
-    about 1 in 3 stood at the gate for good; GPL 171's templars around the party: every run; none did 16 px apart)."""
+    about 1 in 3 stood at the gate for good; GPL 171's templars around the party: every run; none did 16 px apart).
+    A group made on an actor's own spot ([0.0]) goes around it: the actor stands there, and the copy GemRB moves off it
+    lands beside the others and holds them all (Dagolar's five slimes, GPL 48: every run)."""
     hostile, sent = ({int(m.group(1)) for a in acts for m in [p.match(a)] if m} for p in (_HOSTILE, _SENT))
     if not hostile and not sent:
         return acts
-    out, used = [], set()
+    on_actor = [m.group(2) for a in acts for m in [_CREATE_BY.match(a)] if m and (m.group(3), m.group(4)) == ('0', '0')]
+    out, used = [], {(who, 0, 0) for who in on_actor if on_actor.count(who) > 1}
     for a in acts:
         at, by = _CREATE_AT.match(a), _CREATE_BY.match(a)
         if at or by:
