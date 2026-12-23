@@ -1066,9 +1066,28 @@ def PinRandom():
 	GemRB.SetGlobal("DSPSFORCE", "GLOBAL", int(S["sc"].get("psi_check", 1)))
 
 
+def SplitTriggers(line):
+	"""The triggers of one line, cut at each outermost closing bracket as GemRB's dialog importer does
+	(DLGImporter.cpp GetStrings). EvaluateString reads only a line's first trigger."""
+	out, level, quoted, start = [], 0, False, 0
+	for i, c in enumerate(line):
+		if c == '"':
+			quoted = not quoted
+		elif c == "(" and not quoted:
+			level += 1
+		elif c == ")" and not quoted and level:
+			level -= 1
+			if not level:
+				out.append(line[start:i + 1].strip())
+				start = i + 1
+	rest = line[start:].strip()
+	return out + [rest] if rest else out
+
+
 def Eval(lines):
-	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context. GemRB runs dialog
-	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
+	"""AND of IE triggers (one or more per line), with OR(n) groups; evaluated in the area script context. GemRB
+	runs dialog triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
+	lines = [t for ln in lines for t in SplitTriggers(ln)]
 	if S.get("speaker"):
 		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
 		# The talk sets the speaker's LastTalkedToBy to Player1 (BeginDialog swaps to the protagonist), but in
