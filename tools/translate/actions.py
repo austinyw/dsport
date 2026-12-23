@@ -1720,7 +1720,11 @@ def map_action(ins, env, chunk, ctx):
             # order ends at the next map update (DSUN.EXE 1A0A:1499: within one cell -> order 0) and nothing happens
             return [], None
         if who:
-            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
+            order = _order(ins.args[0], 'HUNT', env, chunk, ctx)
+            oid = _order_oid(ins.args[0], env, chunk, ctx)
+            if order and who == f'"{C.obj_script_name(oid)}"' and (oid, chunk, ins.addr) in ctx.own_hunts:
+                return order, None              # its own script attacks (bafbuild.own_hunt_block)
+            return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
