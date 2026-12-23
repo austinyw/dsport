@@ -139,7 +139,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.place(ctx.region, x, y, ctx.region)
+            _, px, py = ctx.point(ctx.region, x, y)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
@@ -819,9 +819,30 @@ PATH_FORKS_DS1 = {(159, 0x056d): (('var', 'lbignum', 0), (50, 100, 300)),
 # it. Its whole text goes on one page (DialogBuilder.loop_text). Its counter is read by nothing after it.
 TEXT_LOOPS = {(98, 0x165f): 0x175f, (98, 0x132e): 0x148f}
 
+# Dialog code that uses GETXY's cell (gname[1] / gname[2]) as a number, where it can only be one of a few: (chunk,
+# address) -> [(x bound, cell)], the first cell whose `gname[1] < bound` holds (bound None: any). GPL 120, the sewer wall
+# of D1RG28: the climb starts on one of MAS 40's four move boxes, 14,12 / 20,12 (north side, `gname[2] < 14`: 0x0bfa,
+# 5 rows down) and 14,15 / 20,15 (0x0c9f, 5 rows up). 0x0c7a is the cell of the Red Slaad (gname[8], found by the RANGE
+# before it) where MAS 40 places it: it steps 2 cells aside, then hunts the party.
+CELL_FORKS_DS1 = {(120, 0x0bfa): [(18, (15, 12)), (None, (21, 12))],
+                  (120, 0x0c9f): [(18, (15, 15)), (None, (21, 15))],
+                  (120, 0x0c7a): [(None, (28, 10))]}
+
 
 def path_forks(chunk, addr, env):
-    """At an address of PATH_FORKS, its variable not known here -> [(condition, the env with the value)], else None."""
+    """At an address of PATH_FORKS, its variable not known here -> [(condition, the env with the value)], else None.
+    The same for the cells of CELL_FORKS_DS1 (env '_cellfork': the address whose cell the env holds)."""
+    cells = CELL_FORKS_DS1.get((chunk, addr)) if C.GAME == 'ds1' else None
+    if cells:
+        if env.get('_cellfork') == (chunk, addr):
+            return None
+        env = {k: v for k, v in env.items() if k not in (C.var_key(CELL[0], chunk), C.var_key(CELL[1], chunk))}
+        out, rest = [], ('const', True)
+        for bound, (x, y) in cells:
+            f = rest if bound is None else C.formula(('bin', [CELL[0], '<', ('num', bound)]), env, chunk)
+            out.append((f, {**env, '_cellfork': (chunk, addr), C.var_key(CELL[0], chunk): x, C.var_key(CELL[1], chunk): y}))
+            rest = C.negate(f)
+        return out
     u, vals = (PATH_FORKS if C.GAME == 'ds2' else PATH_FORKS_DS1).get((chunk, addr), (None, ()))
     if u is None or C.var_key(u, chunk) in env:
         return None
@@ -1520,9 +1541,8 @@ def map_action(ins, env, chunk, ctx):
                 return left + _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
-            # an object that goes to a room with its own sub-area is only ever seen there; the party goes there
-            # from inside the region (driver.Ctx.place)
-            area, px, py = ctx.place(r, tx, ty, ctx.region if w == 'Player1' else r)
+            # in the region's coordinates; build_ds2.room_scripts sends it to a room with an area of its own
+            area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
