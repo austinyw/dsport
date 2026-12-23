@@ -4054,11 +4054,12 @@ def _search_who(who, env, chunk):
 def is_count_search(e):
     """SEARCH(who, inventory, [id == item, total quantity]) or DS2's [id == item, how many objects match]
     (`[72 == id, 72 op 3]`; the items asked for, 681, 1700 and 30042, never stack): how many of an item
-    someone carries."""
+    someone carries. DS1's four of the second form (GPL 157@0x0bc1, Notaku's components) name no word range."""
     if not (e[0] == 'call' and e[1].name == 'SEARCH'):
         return False
     _, lo_hi, crit = _search_parts(e[1])
-    return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
+    return ((lo_hi == (77, 80) or GAME == 'ds1' and lo_hi == (0, 0))
+            and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
             and (crit[1][0] == 82 and crit[1][1] in (2, 3) or crit[1][:2] == (72, 3)))
 
 
@@ -4111,12 +4112,42 @@ def count_formula(terms, op, c):
 # that no longer knows the path (DialogBuilder.widen) reads mark and total. Without it G1500001 (GPL 150, five
 # totals, each 0 once sold) was too big: every combination was a state of its own.
 COUNT_VARS = {}       # var_key -> the count SEARCHes (Instr) whose sum it holds
+# Notaku counts the components the party carries in gnum[60..62] and gnum[4] (GPL 157@0x0bc1) and sells them in
+# GPL 159. Other scripts use these globals for other things, so they are marks only inside these two chunks.
+# The sale needs the number itself (price * count, `gnum[97] += gnum[60]`): `lnum[0] = gnum[60]`, run as the player
+# picks what to sell, splits into one case per count, which stores it in both globals (count_copy_cases).
+COUNT_GLOBALS = {}    # var_key -> the same, valid in COUNT_GLOBAL_CHUNKS (DS1)
+COUNT_GLOBAL_CHUNKS = (157, 159)
+# (chunk, address) -> the highest count told apart; a larger one is paid as that many. A sand howler leaves 2 to 4
+# eyes, the others 1 part each (GPL 154), and only while Notaku's order (13 eyes, 11 tongues, 6 wings) is open.
+COUNT_COPIES = {(159, 0x0114): 40, (159, 0x0165): 25, (159, 0x01bc): 10, (159, 0x020a): 25}
+
+
+def count_calls(key, chunk):
+    """The count SEARCHes whose sum the variable holds while its global is not 0, else None."""
+    return COUNT_VARS.get(key) or (COUNT_GLOBALS.get(key) if chunk in COUNT_GLOBAL_CHUNKS else None)
+
+
+def count_copy_cases(ins, env, chunk):
+    """`SET v = u` of COUNT_COPIES, u an item total above 0 -> [(formula total == k, k)], the last one for more;
+    else None."""
+    top = COUNT_COPIES.get((chunk, ins.addr)) if GAME == 'ds1' else None
+    held = _held_counts(ins.args[1], env, chunk) if top else None
+    if held is None or held[1] != 0 or len(held[0]) != 1:
+        return None
+    (who, res, _), = held[0]                    # the menu offers the sale only with u's mark set
+    terms = ((who, res, None),)
+    return [(count_formula(terms, '==', k), k) for k in range(1, top + 1)] + [(count_formula(terms, '>', top), top)]
 
 
 def scan_count_vars(gpldata, field_types):
     """COUNT_VARS: the local variables whose every write is 0 or the same item total (plus a `+=` of a second
-    total right after it: GPL 150@0x01c3 both kinds of snake egg)."""
-    COUNT_VARS.clear()
+    total right after it: GPL 150@0x01c3 both kinds of snake egg). COUNT_GLOBALS: GPL 157's."""
+    COUNT_VARS.clear(); COUNT_GLOBALS.clear()
+    if GAME == 'ds1':
+        for ins in gplir.decode(gpl.chunk(gpldata, 'GPL ', 157), field_types):
+            if ins.name == 'SET' and ins.args[0][:2] == ('var', 'gnum') and is_count_search(unwrap(ins.args[1])):
+                COUNT_GLOBALS[var_key(ins.args[0], 157)] = [unwrap(ins.args[1])[1]]
     for num in sorted(gpldata.types.get('GPL ', {})):
         try:
             code = gplir.decode(gpl.chunk(gpldata, 'GPL ', num), field_types)
@@ -4160,7 +4191,7 @@ def widen_counts(ctx, chunk, addr, stack, env):
                 any(var in _vars_in(c) for _t, _f, c in ins.extra['entries'] if isinstance(c, tuple))
 
         def kills(cid, ins):
-            return cid == v[2] and ins.name == 'SET' and ins.args[0] == var
+            return cid in (v[2:] or (cid,)) and ins.name == 'SET' and ins.args[0] == var
         if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
                 and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
             gone |= {k, f'_counted{v}', v}
@@ -4171,8 +4202,8 @@ _COUNT_KEYS = {}      # '_count<key>' -> key
 
 
 def mark_count(k):
-    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS)?"""
-    return _COUNT_KEYS.get(k) in COUNT_VARS
+    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS, COUNT_GLOBALS)?"""
+    return _COUNT_KEYS.get(k) in COUNT_VARS or _COUNT_KEYS.get(k) in COUNT_GLOBALS
 
 
 def count_var_set(tgt, val, env, chunk):
@@ -4206,13 +4237,16 @@ def _held_counts(e, env, chunk):
     parts = [e]
     if e[0] == 'bin' and len(e[1]) >= 3 and all(o == '+' for o in e[1][1::2]):
         parts = [unwrap(x) for x in e[1][::2]]
+        if GAME == 'ds1' and chunk in COUNT_GLOBAL_CHUNKS:
+            parts = [unwrap(y) for x in parts for y in
+                     (x[1][::2] if x[0] == 'bin' and all(o == '+' for o in x[1][1::2]) else (x,))]
     terms, n, found = (), 0, False
     for x in parts:
         key = var_key(x, chunk) if x[0] == 'var' and x[1] != 'gname' else None
         held = env.get(f'_count{key}') if key else None
-        if held is None and key in COUNT_VARS and key not in env:       # path forgotten: by its mark
+        if held is None and key and key not in env and count_calls(key, chunk):       # path forgotten: by its mark
             name = var_name(x[1], x[2], chunk)
-            held = tuple((who, res, name) for i in COUNT_VARS[key] for who, res, _ in _count_terms(i, env, chunk))
+            held = tuple((who, res, name) for i in count_calls(key, chunk) for who, res, _ in _count_terms(i, env, chunk))
         if held is not None:
             terms, found = terms + held, True
             continue
@@ -4224,9 +4258,17 @@ def _held_counts(e, env, chunk):
 
 
 def count_var_add(tgt, amt, terms, env, chunk):
-    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped."""
+    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped.
+    GPL 157@0x0c05: `lnum[0]`, 0 so far (no terms), += each of Notaku's four counts."""
     e = unwrap(amt)
-    if not is_count_search(e):
+    if chunk in COUNT_GLOBAL_CHUNKS and e[0] == 'var' and var_key(e, chunk) in COUNT_GLOBALS:
+        held, key = _held_counts(e, env, chunk), var_key(tgt, chunk)
+        if held is None:
+            return False
+        env[f'_count{key}'], env[key] = terms + held[0], OPAQUE
+        _COUNT_KEYS[f'_count{key}'] = key
+        return True
+    if not terms or not is_count_search(e):
         return False
     try:
         more = _count_terms(e[1], env, chunk)
@@ -4240,6 +4282,9 @@ def count_var_formula(e, env, chunk):
     """`v op c`, bare `v`, or `(v + w + ...) op c` with c static and each term a stored item total or a static
     number (GPL 150@0x06be: nothing to sell) -> formula, else None."""
     e = unwrap(e)
+    if e[0] == 'bin' and len(e[1]) == 5 and e[1][1] == '+' and e[1][3] in _FLIP \
+            and GAME == 'ds1' and chunk in COUNT_GLOBAL_CHUNKS:        # 159@0x00e1 `(a + b) + (c + d) == 0`
+        e = ('bin', [('bin', e[1][:3]), *e[1][3:]])
     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
         l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
         if type(c) is not int:

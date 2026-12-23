@@ -265,7 +265,7 @@ class DialogBuilder:
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
                                                                   '_owner', '_actor', '_srch'))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
-                     (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k]) in names)) or
+                     (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
                      or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
@@ -528,6 +528,8 @@ class DialogBuilder:
                         for a in self.run(chunk, nxt, stack, t_env, actions + [f'SetGlobal("{name}","GLOBAL",{v})']):
                             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
                     return out
+                if (cases := C.count_copy_cases(ins, env, chunk)) is not None:
+                    return self.count_copy(ins, cases, chunk, nxt, stack, env, actions)
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue
             if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='):
                 alts = self.addsub_forks(ins, env, chunk)
@@ -1085,6 +1087,22 @@ class DialogBuilder:
         out.append(dict(t, cond=C.simplify(('and', [t['cond']] + rest))))
         return out
 
+    def count_copy(self, ins, cases, chunk, nxt, stack, env, actions):
+        """`SET v = u`, u an item total (core.count_copy_cases): one exit per count, which stores it in both globals.
+        The exits lead to the same pages: from here on v and u are runtime values (their globals)."""
+        v, u = ins.args[0], C.unwrap(ins.args[1])
+        for x in (v, u):
+            key = C.var_key(x, chunk)
+            C.forget_copies(env, key)
+            for k in (key, *(f'{p}{key}' for p in ('_count', '_counted', '_cases', '_callv', '_copyu', '_randx'))):
+                env.pop(k, None)
+        names = [C.var_name(x[1], x[2], chunk) for x in (u, v)]
+        stores = lambda n: [f'SetGlobal("{x}","GLOBAL",{n})' for x in names]
+        i, first = len(actions), stores(cases[0][1])
+        exits = self.run(chunk, nxt, stack, env, actions + first)
+        return [Alt(C.simplify(('and', [f, a.cond])), a.actions[:i] + stores(n) + a.actions[i + len(first):], a.target)
+                for f, n in cases for a in exits]
+
     def set_forks(self, ins, env, chunk):
         """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
         The last RAND case is the unconditioned fall-through, like a random switch's."""
@@ -1165,7 +1183,7 @@ class DialogBuilder:
             env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
             try:
                 if name and C.count_var_set(tgt, val, env, chunk):
-                    if key in C.COUNT_VARS:
+                    if C.count_calls(key, chunk):
                         actions.append(f'SetGlobal("{name}","GLOBAL",1)')     # its mark
                     return                           # v = an item's total: tests of v test the total
             except C.Untranslatable as e:
