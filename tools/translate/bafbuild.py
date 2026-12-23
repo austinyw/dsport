@@ -3369,15 +3369,16 @@ def follow_blocks(ctx, oid):
     pass, e.g. GPL 56@0x0605 for Mow, cut the walk and starved a walk block placed last: follow-order-flaky-
     under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
     keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
-    (reached only when the walk block no longer matches) clears the flag."""
+    (reached only when the walk block no longer matches) clears the flag. A target in another area is left alone:
+    the walk (C.follow_walk) would go to an exit after it."""
     out = ''
     fw = C.follow_walk_var(oid)
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
         out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
                 f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
-                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
                 f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","GLOBAL",1)\n'
-                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    MoveToObject({tgt})\nEND\n')
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    {C.follow_walk(tgt)}\nEND\n')
     if out:
         out += (f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
                 f'IF\n  Global("{fw}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",0)\n'
@@ -3436,12 +3437,11 @@ def copy_talks(ctx, regions, placed_in):
 
 
 def region_area_names(ctx, rid):
-    """The areas a creature of region rid can stand in: the region's own and its open rooms (DS2 submaps.OPEN_ROOMS)."""
+    """The areas a creature of region rid can stand in: the region's own and its open rooms (submaps.open_rooms)."""
     out = [ctx.areas[rid].name]
-    if ctx.game == 'ds2':
-        import rgn2area
-        from translate import submaps
-        out += [rgn2area.submap_name('D2', r, i) for r, i in sorted(submaps.OPEN_ROOMS) if r == rid]
+    import rgn2area
+    from translate import submaps
+    out += [rgn2area.submap_name(out[0][:2], r, i) for r, i in sorted(submaps.open_rooms(ctx.game)) if r == rid]
     return out
 
 
