@@ -2460,7 +2460,7 @@ def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
                 # scene before the fight. Its foes attack as soon as they see the party, so no calm to wait for;
                 # it runs once, so it cannot restart in the fight (Wyrmias, task teaquetzl-wyrmias-scene)
                 calm = []
-            return calm +['See(Player1)', f'Range(Player1,{r})']
+            return calm + ['See(Player1)', f'Range(Player1,{r})']
         # NOTINLOS: out of sight, but on this map. DS runs sight scripts on the party's map only; GemRB keeps
         # running the old area while a party member is still in it, so a PC that just travelled away "left
         # the sight" there and D1RG08's prisoners (DS95) opened their "the magera moving off" dialog in
@@ -2471,15 +2471,17 @@ def dispatch_guard(letter, kind, rng, host, armed_hostile=False):
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
 
 
-def scene_hunt_block(oid, var):
-    """Object `oid` goes after the party while its scene before the fight is armed (`var`) and it was told to HUNT.
-    As an action of its own script, so that the script keeps testing the sight (core.hold_hunts)."""
-    return (f'// HUNT of object {oid} until its scene has opened\n'
-            f'IF\n  {var}\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n  ActionListEmpty()\n'
-            f'  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
+def own_hunt_block(oid):
+    """HUNT of an object with a scene before the fight (hostilesight.armed_hostile): it goes after the party by its own
+    script. GemRB runs no script of an actor whose current action came by ActionOverride, so its sight block would
+    not be tested until the party lay dead. The HUNT may come in the same response as the registration, in an earlier
+    one or in an earlier dialog answer: actions.map_action leaves those in ctx.own_hunts to this block."""
+    return (f'// HUNT of object {oid}\n'
+            f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["HUNT"]})\n  Allegiance(Myself,ENEMY)\n'
+            f'  ActionListEmpty()\n  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
 
 
-DISPATCH_ORDER = 'APLN'                       # first true block wins: events, then sight, then idle
+DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
 
 # DS2 event pseudo-objects: OBJEX records placed in no region but the test region 0xFF, whose USE handlers DS2
 # runs on a game event (ds2-unplaced-use-triggers). 2975 "Olive Branch": the fight is over (registered just
@@ -3905,8 +3907,10 @@ def translate_inits(ctx, regions, src_dir):
                              dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
-            if before_fight and host == 'actor':
-                add(blocks, hkey, (order + 0.5, scene_hunt_block(oid, var)))
+            if before_fight:
+                if host != 'actor':                       # actions.map_action left its HUNT to its script
+                    raise SystemExit(f'object {oid}: a scene before the fight, but no script of its own to HUNT from')
+                add(blocks, hkey, (order + 0.5, own_hunt_block(oid)))
             for t in h.todo:
                 add(todo, rid, (where, t))
     made = None

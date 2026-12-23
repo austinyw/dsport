@@ -58,7 +58,8 @@ class Ctx:
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
         self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
-        self.hostile_sight = hostilesight.armed_hostile(gpldata, self.ft, game)   # their guard: dispatch_guard
+        # their guard: dispatch_guard; their HUNTs: own_hunt_block
+        self.hostile_sight, self.own_hunts = hostilesight.armed_hostile(gpldata, self.ft, game)
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
         if C.GAME == 'ds1':                                     # and GPL 98's random encounter monsters
@@ -647,7 +648,7 @@ class UnlistedCtxField(Exception):
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
     'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'transformed',
-    'sensed', 'hostile_sight', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
+    'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
     'chunk', 'has_region', 'region_area', 'point', 'place', 'door', 'toggle_sets', 'no_ojff', 'missile_fx',
