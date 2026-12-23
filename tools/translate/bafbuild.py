@@ -3343,26 +3343,35 @@ COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created 
 
 
 def copy_talks(ctx, regions, placed_in):
-    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object it does not place and
-    whose CRE has no dialog (talk_cre): another region places the object, or its handlers name several dialogs. The
-    last registration in a MAS wins, as in driver.translate_regions. DS1 only: DS2's sites are not checked yet."""
+    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
+    have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
+    handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
+    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions.
+    DS1 only: DS2's sites are not checked yet."""
     from translate import driver
     if ctx.game != 'ds1':
         return {}
     cre = getattr(ctx, 'talk_cre', {})
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if oid not in placed_in(rid) and cre.get(oid) != C.dlg_name(ch, off)}
+            if (oid in ctx.templates if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
 
 
 def copy_talk_blocks(ctx, oid, talks):
     """Blocks of creature oid's CRE script for its copy_talks (talks: [(region, dialog)]): every copy that is in
     the registering region takes that region's dialog once, however it got there (CLONE, TRANSFORM, TELEPORT) and
-    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took."""
+    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took.
+    Where the region also places the object, its placed actors run the block too (they have the dialog already, from
+    the ARE). It then waits for an empty action list: a block that fires clears the queue, and the area script may
+    have just given a placed actor an order there (D1RG0B: DestroySelf for 111, 115 and 197). They pass it in their
+    first idle script round, so it does not undo a dialog that a talk gives them later (SetDialog)."""
     v, out = f'TT{oid}', ''
     for rid, d in talks:
-        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which does not place it\n'
+        placed = any(act.get('oid') == oid for act in ctx.areas[rid].actors)
+        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which '
+                + ('places it and also gets created copies' if placed else 'does not place it') + '\n'
                 f'IF\n  AreaCheck("{ctx.areas[rid].name}")\n  !Global("{v}","LOCALS",{rid})\n'
+                + ('  ActionListEmpty()\n' if placed else '') +
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
                 '    Continue()\nEND\n')
     return out
@@ -4107,7 +4116,7 @@ def translate_inits(ctx, regions, src_dir):
         d = C.dlg_name(ch, off)               # built by driver.translate_regions
         if (oid in actors or oid in ctx.creatures) and d in ctx.dialogs:
             talks[oid].append((rid, d))
-        else:
+        elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
                 f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
     for oid, t in talks.items():     # after its side, before its handlers
