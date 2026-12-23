@@ -682,7 +682,10 @@ def _value_cases(u, vals, env, chunk):
 # 0x132e the same on the note sheet: the recipe's steps noted so far (gnum[73] - 1; the dialog was too big);
 # 0x0fb2 the note of a scale reading, `gnum[31] |= lnum[2]`, lnum[2] = the hint's bit, set on the page before (its
 # global is written; the value is lost to DialogBuilder.widen after a few hints: the note was then not taken).
-PATH_FORKS = {(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
+# GPL 230@0x0188, the scribe's bill after his menu: `gnum[114] = 24 * lnum[5]`, `CHANGE_MONEY(lnum[5] * -6000)`,
+# lnum[5] = the days the ordered scroll takes (set by each order, 0x1427-0x15ee), under lflag[19] (an order was made).
+PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
+(98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
               (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
