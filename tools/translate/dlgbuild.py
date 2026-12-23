@@ -49,6 +49,80 @@ def arithmetic_writes(actions):
     return frozenset(name for a in actions if (name := arithmetic_target(a)))
 
 
+_INCREMENT = re.compile(r'IncrementGlobal\("(\w+)","GLOBAL",(-?\d+)\)')
+_QUOTED = re.compile(r'"(\w+)"')
+STEP_TMP = 'DSINC'
+
+
+def _names(action):
+    return set(_QUOTED.findall(action)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
+
+
+def counts_first(actions, reads):
+    """A transition's `actions` with its IncrementGlobals of the variables in `reads` done before the next page is
+    tested, None when that cannot be. IncrementGlobal cannot be made instant itself: a corpse runs an instant
+    override (cull_gate), so v += k becomes SetGlobal(DSINC,k) and AddGlobals(v,DSINC), both in dlginst.ids. With
+    other delayed actions in the list, every action on the counter (and on what those use) goes in front of them and
+    a BreakInstants() (dsrc.starts_immediate)."""
+    hit = {m[1] for a in actions if (m := _INCREMENT.fullmatch(a)) and m[1] in reads}
+    if not hit:
+        return actions
+    head, rest = [], actions
+    if BREAK in actions:
+        head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
+
+    def instant(acts):
+        out = []
+        for a in acts:
+            m = _INCREMENT.fullmatch(a)
+            if m and m[1] in hit:
+                out += [f'SetGlobal("{STEP_TMP}","GLOBAL",{m[2]})', f'AddGlobals("{m[1]}","{STEP_TMP}")']
+            else:
+                out.append(a)
+        return out
+    if immediate(head + instant(rest)):
+        return head + instant(rest)
+    names, size = set(hit), 0
+    while len(names) != size:                              # what the moved actions mention moves with them
+        size = len(names)
+        for a in rest:
+            if names & _names(a):
+                names |= _names(a)
+    first = instant([a for a in rest if names & _names(a)])
+    if not immediate(first):
+        return None
+    return head + first + [BREAK] + [a for a in rest if not names & _names(a)]
+
+
+def pending_steps(actions):
+    """{variable: sum} of the IncrementGlobals in `actions` that no other write of the variable follows."""
+    steps = {}
+    for a in actions:
+        m = a.startswith('IncrementGlobal(') and _INCREMENT.fullmatch(a)
+        if m:
+            steps[m[1]] = steps.get(m[1], 0) + int(m[2])
+        elif steps:
+            for v in _sets(a):
+                steps.pop(v, None)
+    return steps
+
+
+_COUNT_LIT = re.compile(r'(Global(?:GT|LT)?\("(\w+)","GLOBAL",)(-?\d+)\)')
+
+
+def before_steps(f, steps):
+    """The condition `f` on counters as they are before their pending `steps`: `v += 1; IF v > 2` becomes a trigger
+    on the transition whose actions hold the IncrementGlobal, and GemRB tests it first, so it must ask v > 1."""
+    if f[0] == 'lit':
+        m = _COUNT_LIT.fullmatch(f[1])
+        return ('lit', f'{m[1]}{int(m[3]) - steps[m[2]]})') if m and m[2] in steps else f
+    if f[0] == 'not':
+        return ('not', before_steps(f[1], steps))
+    if f[0] in ('and', 'or'):
+        return (f[0], [before_steps(x, steps) for x in f[1]])
+    return f
+
+
 def stale_writes(actions):
     """Variables a transition's `actions` write that the next state's triggers still see with their old value.
     GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
@@ -356,7 +430,8 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), arithmetic_writes(actions), not stale_writes(actions), self.in_reply())
+                   written(actions), arithmetic_writes(actions), frozenset(pending_steps(actions).items()),
+                   not stale_writes(actions), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -448,7 +523,7 @@ class DialogBuilder:
                     actions.extend(got); addr = tgt; continue
                 if n == 'IF':
                     env['accum'], nxt = C.others_chain(env.get('accum', ('num', 0)), ch, k, tgt, env)
-                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True, actions=actions)
                 menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
                     actions.extend(menu[0]); addr = menu[1]
@@ -490,7 +565,7 @@ class DialogBuilder:
                                    guard=guard)
                 if alts is not None:
                     return alts
-                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, guard=guard, quiet=True)
+                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, guard=guard, quiet=True, actions=actions)
                 addr = nxt if f[1] else tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
@@ -545,7 +620,7 @@ class DialogBuilder:
                 alts = self.branch(chunk, nxt, nxt_case, stack, env2, actions, test, ins, else_env=env)
                 if alts is not None:
                     return alts
-                f = self.cond_of(test, env, chunk, ins)
+                f = self.cond_of(test, env, chunk, ins, actions=actions)
                 if f[1]:
                     env = env2; addr = nxt
                 else:
@@ -799,11 +874,13 @@ class DialogBuilder:
         env.pop('accum', None)
         return new
 
-    def cond_of(self,e, env, chunk, ins, guard=False, quiet=False):
-        """An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
+    def cond_of(self, e, env, chunk, ins, guard=False, quiet=False, actions=()):
+        """`actions`: what the transition the condition goes on does before it (before_steps). An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
         out of range or the target is dead): assuming that true would drop the whole handler."""
         try:
-            return C.simplify(C.formula(e, env, chunk))
+            f = C.simplify(C.formula(e, env, chunk))
+            steps = f[0] != 'const' and pending_steps(actions)
+            return C.simplify(before_steps(f, steps)) if steps else f
         except C.Untranslatable as ex:
             if not quiet:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
@@ -823,7 +900,7 @@ class DialogBuilder:
 
     def branch(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env=None, guard=False):
         """Dynamic condition -> alternatives; None if statically decided."""
-        f = self.cond_of(cond_e, env, chunk, ins, guard=guard)
+        f = self.cond_of(cond_e, env, chunk, ins, guard=guard, actions=actions)
         if f[0] == 'const':
             return None
         # GPL 159@0131 and @0182 test the new total in the same run. A trigger
@@ -1612,7 +1689,7 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
-        elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env)):
+        elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env, post)):
             self.states[idx]['trans'] = self.capped([
                 {**t, 'cond': C.simplify(('and', [f, t['cond']]))}
                 for f, at, e in asks for t in self.yes_no_trans(chunk, at, stack, e, post)])
@@ -1657,7 +1734,7 @@ class DialogBuilder:
         # they would split every later state (the loop sets them again before it shows the menu again)
         renv = {k: v for k, v in env.items() if not (isinstance(v, tuple) and v[:1] == ('choice',))}
         for text, func, cond in ins.extra['entries']:
-            f = self.cond_of(cond, env, chunk, ins)
+            f = self.cond_of(cond, env, chunk, ins, actions=post)
             if f == ('const', False):
                 continue
             v = env.get(C.var_key(text, chunk)) if text[0] == 'var' and text[1] == 'lstr' else None
@@ -1714,7 +1791,7 @@ class DialogBuilder:
         """SET(var, ASK_YES_NO()): a prompt whose answer is stored and tested later (DS2's usual form)."""
         return ins.name == 'SET' and ins.args[0][0] == 'var' and has_yes_no(ins.args[1])
 
-    def yes_no_forks(self, chunk, ch, k, env):
+    def yes_no_forks(self, chunk, ch, k, env, post):
         """A prompt whose ASK_YES_NO stands in both branches of an IF (GPL 120@0x0bb5, the sewer wall: one answer for
         the climber on its north side, another on the south) -> [(the branch's condition, address of the IF testing
         the answer, env)], else None."""
@@ -1725,7 +1802,7 @@ class DialogBuilder:
         if not all(j is not None and j + 1 < len(ch.ins) and ch.ins[j].name == 'ACCUM' and
                    has_yes_no(ch.ins[j].args[0]) and ch.ins[j + 1].name == 'IF' for j in ats):
             return None
-        f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins)
+        f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, actions=post)
         out = []
         for j, g in zip(ats, (f, C.negate(f))):
             e = {**env, 'accum': ch.ins[j].args[0]}
@@ -1922,10 +1999,28 @@ class DialogBuilder:
                 else:
                     i += 1
 
+    def early_counts(self):
+        """No page may test (or print) a counter before the IncrementGlobal of the transition into it has run
+        (counts_first): DS1 GPL 93's menu offers a reply once two questions are asked, and offered it a page late.
+        What cannot run early gets a page in between (separate_arithmetic_reads)."""
+        reads = {}
+        for state in self.states:
+            for t in state['trans']:
+                dst = t['next']
+                if not isinstance(dst, int) or not any(a.startswith('IncrementGlobal(') for a in t['actions']):
+                    continue
+                if dst not in reads:
+                    reads[dst] = _names(' '.join(C.formula_text(u['cond']) for u in self.states[dst]['trans']))
+                shown = {v for v in self.num_vars if f'<{v}>' in self.states[dst]['text']}
+                acts = counts_first(t['actions'], reads[dst] | shown)
+                if acts is not None:
+                    t['actions'] = acts
+
     def separate_arithmetic_reads(self):
         """A runtime sum cannot be carried through widening as a known value.
         Give the queued actions a choice boundary before a dependent menu (Notaku,
         GPL 159). Share the continue state across edges entering the same menu."""
+        self.early_counts()
         bridges = {}
         reads = {}
         for state in self.states[:]:
@@ -1933,8 +2028,13 @@ class DialogBuilder:
                 dst = t['next']
                 if not isinstance(dst, int):
                     continue
-                targets = arithmetic_writes(t['actions'])
-                if not targets or immediate(t['actions']):      # immediate: they run before the menu is tested
+                acts = t['actions']
+                if BREAK in acts:                               # what is before it runs before the menu is tested
+                    acts = acts[acts.index(BREAK) + 1:]
+                elif immediate(acts):
+                    continue
+                targets = arithmetic_writes(acts) | {m[1] for a in acts if (m := _INCREMENT.fullmatch(a))}
+                if not targets:
                     continue
                 if dst not in reads:
                     reads[dst] = set(re.findall(r'"(\w+)"', ' '.join(
