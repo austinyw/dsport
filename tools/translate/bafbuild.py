@@ -3914,6 +3914,12 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas.get(rid)
             before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
+            own = rng == C.OWN                 # registered on one copy (actions._own_copy)
+            if own and any(h[2] != C.OWN for h in ctx.handlers[(letter, oid)]):
+                add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
+                                        f'object {oid}: one copy and all copies have a handler; both run')))
+            if own and not ch:
+                continue                       # a clear: no handler
             talker_click = host == 'actor' and letter in CLICK_ORDER and oid in ctx.talkers
             if host == 'actor' and letter in CLICK_ORDER and not talker_click:
                 # BG2-style click on a creature: talk if it has a talk handler, else use, else look. The handler
@@ -4046,8 +4052,9 @@ def translate_inits(ctx, regions, src_dir):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
                 continue
+            var = A.own_check(letter, ch, off) if own else A.trig_check(letter, oid, i + 1)
             if letter == 'N' and host == 'actor' and a is not None and patrol.is_patrol(ctx, ch, off):
-                for block in patrol.patrol_blocks(ctx, rid, a, oid, A.trig_check(letter, oid, i + 1)):
+                for block in patrol.patrol_blocks(ctx, rid, a, oid, var):
                     add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
@@ -4067,11 +4074,11 @@ def translate_inits(ctx, regions, src_dir):
                 # a party member seen by the object faces any way (GPL 28@0x0605: the ambush at the caravan camp
                 # comes from the side Player1 faces); the DS2 sight handlers test no facing
                 C.WALKER_FACING, C.CLICK_FACING = ALL_FACINGS, True
+            C.OWN_COPY = (letter, oid) if own else None
             try:
                 hu = h.build_handler(ch, off)
             finally:
-                C.WALKER_FACING, C.CLICK_FACING = None, False
-            var = A.trig_check(letter, oid, i + 1)
+                C.WALKER_FACING, C.CLICK_FACING, C.OWN_COPY = None, False, None
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
@@ -4106,6 +4113,8 @@ def translate_inits(ctx, regions, src_dir):
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
+            if own:                               # the other copies run this script too: its resume point is this one's
+                text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
             add(blocks, hkey, (order, text))
             if before_fight:
                 if host != 'actor':                       # actions.map_action left its HUNT to its script
