@@ -1483,6 +1483,9 @@ def map_action(ins, env, chunk, ctx):
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                acts = _speaker_order(ins, who, env, ctx)
+                if acts:
+                    return acts, None
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
                 # back to Sender->Pos in GemRB's CreateCreatureCore. On the sender itself GemRB appends the
@@ -1744,8 +1747,8 @@ def bout_over():
 
 
 def _speaker_order(ins, who, env, ctx):
-    """FLEE/GO of the creature whose script started this dialog (bafbuild.start_dialog): only that copy moves, from
-    its own script once the dialog is over (bafbuild.walk_blocks). [] for any other order."""
+    """FLEE/GO/TRANSFORM of the creature whose script started this dialog (bafbuild.start_dialog): only that copy
+    does it, from its own script once the dialog is over (bafbuild.walk_blocks). [] for any other order."""
     oid, point = env.get('_regspeaker'), C.speaker_order(ins)
     if oid is None or point is None or who != f'"{C.obj_script_name(oid)}"':
         return []

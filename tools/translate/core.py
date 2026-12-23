@@ -3915,18 +3915,26 @@ def walk_var(oid):
     return f'WK{oid}'
 
 
-# as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1
-FLEE_POINT, GO_POINT = (-1, -1), (-2, -2)
+# as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
+# (TRANSFORM_X, oid) becomes object `oid`
+FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
 
 def speaker_order(ins):
-    """FLEE(gname[n]) -> FLEE_POINT, GO(gname[5], gname[n]) -> GO_POINT, else None. gname[n] is one creature, which
-    may be one of several copies."""
+    """FLEE(gname[n]) -> FLEE_POINT, GO(gname[5], gname[n]) -> GO_POINT, TRANSFORM(gname[12], oid, 0) ->
+    (TRANSFORM_X, oid), else None. gname[n] is one creature, which may be one of several copies. (A TRANSFORM of
+    gname[6|7], GPL 5@0x0107, or with b = 1, GPL 148@0x0821, is of a single object in mid-talk, and the pages after
+    it address the new one: it stays in the page.)"""
     if ins.name == 'FLEE' and unwrap(ins.args[0])[:2] == ('var', 'gname'):
         return FLEE_POINT
     if ins.name == 'GO' and unwrap(ins.args[0])[:3] == ('var', 'gname', 5) and unwrap(ins.args[1])[:2] == ('var', 'gname'):
         return GO_POINT
+    if ins.name == 'REQUEST' and static(ins.args[0], {}, None) == 9 and \
+            unwrap(ins.args[1])[:3] == ('var', 'gname', REG_OTHER1) and static(ins.args[3], {}, None) == 0:
+        oid = name_value(static(ins.args[2], {}, None))
+        if isinstance(oid, int) and oid > 0:
+            return TRANSFORM_X, oid
     return None
 
 

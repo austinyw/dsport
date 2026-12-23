@@ -407,7 +407,7 @@ class InitBuilder:
             regs = {k: me if v == 'Myself' else v for k, v in regs.items()}
         if self.host == 'actor' and C.reads_reg_from(self.ctx, key[1], addr, 'speaker_order',
                                                      [(k[1], a) for k, a in stack], hit=C.speaker_order):
-            regs['_regspeaker'] = self.owner             # its FLEE/GO: this copy only (walk_blocks)
+            regs['_regspeaker'] = self.owner             # its FLEE/GO/TRANSFORM: this copy only (walk_blocks)
             actions.append(f'SetGlobal("{C.SPOKE}","LOCALS",1)')
         ins = self.chunk(key).ins
         # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
@@ -3162,12 +3162,14 @@ def walk_blocks(ctx, oid):
     walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
     v, out = C.walk_var(oid), ''
     for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
-        if (px, py) in (C.FLEE_POINT, C.GO_POINT):
-            # FLEE/GO of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
+        if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
+            # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
             # order forgets that it spoke once the party is gone.
             order, act = (('FLEE', f'RunAwayFrom(Player1,{A.FLEE_TIME})') if (px, py) == C.FLEE_POINT else
-                          ('GO', 'MoveToObject(Player1)'))
-            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke moves after the talk ({v} = {k})\n'
+                          ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
+                          (f'TRANSFORM into object {py}',
+                           f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
+            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
                     f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
                     f'    {act}\nEND\n'
