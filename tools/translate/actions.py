@@ -1604,6 +1604,13 @@ def map_action(ins, env, chunk, ctx):
                 if oid not in getattr(ctx, 'no_ojff', ()):
                     env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                point = env.get('_click_point')
+                if point is not None and who == f'"{C.obj_script_name(point)}"':
+                    # the placed object whose info point runs this handler (bafbuild scenery_click): no actor to
+                    # replace. The new object is made at its feet (the point's launch position) and this point, one
+                    # placement, takes no more clicks; the new creature has its own handlers
+                    return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
+                            'TriggerActivation(Myself,0)'], None
                 acts = _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
