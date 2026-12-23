@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import cre_name, effect_name, item_res, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -368,6 +368,7 @@ def extract(regions=None, reason=None):
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
+    print(f'  {daynight.door_sight(areas.values(), src)} doors of outdoor areas block sight again')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
