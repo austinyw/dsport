@@ -499,15 +499,13 @@ class InitBuilder:
                         DialogBuilder._reads(e[1][2], c, reads)
         return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
 
-    def matched_switches(self, key, addr, stack, env, resume=False):
+    def matched_switches(self, key, addr, stack, env):
         """The COMPAREs around a dialog's start or a resume point whose case was already found, {('cmp', call
         depth): state} as dlgbuild keeps it, so the ORELSE behind them stays skipped: the Tari gate guard (GPL
         118@0x0642) asked again in his ORELSE case after `case 243` had asked. Only one whose rest still has an
         ORELSE (or a case 0, which an empty switch would match): carrying the others would only make copies.
-        Dialogs in DS1 only: about 150 DS2 script dialogs have the same fault (task ds2-dialog-orelse-after-match)."""
+        DS2 too: the overheard talk of GPL 299@0x019f played a second one, scenario ds2_overheard_talk_once."""
         out = {}
-        if C.GAME == 'ds2' and not resume:
-            return out
         for d, (k, a) in enumerate(tuple(stack) + ((key, addr),)):
             if not env.get(('cmp', d), (None, False))[1]:
                 continue
@@ -1007,7 +1005,7 @@ class InitBuilder:
         """((env key, value), ...) of the open switches for a resume at addr: one still looking for its case goes on
         with its expression (left_draw), one that found it only keeps its ORELSE skipped (matched_switches)."""
         here, out = ('cmp', len(stack)), []
-        done = self.matched_switches(key, addr, stack, env, resume=True)
+        done = self.matched_switches(key, addr, stack, env)
         for k in self.open_switches(key, addr, stack, env):
             if k == 'cmp_at':
                 if not env[here][1] and k in env:
@@ -3419,6 +3417,12 @@ def walk_blocks(ctx, oid):
                     f'    {act}\nEND\n'
                     f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
                     f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
+            continue
+        if (px, py) == C.PARTY_POINT:
+            # the wait: the dialog's owner beside Player1 blocks the path until it has left (actions.py, GO)
+            out += (f'\n// GO in a dialog: object {oid} walks to the party after the talk ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                    f'    SmallWait(5)\n    MoveToObject(Player1)\nEND\n')
             continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
                 f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'

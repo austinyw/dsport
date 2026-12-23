@@ -775,9 +775,10 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
     return res
 
 
-def convert(game, records, out_dir, strref, report=None):
+def convert(game, records, out_dir, strref, report=None, pals=None):
     """Write the ITMs and icon BAMs. Returns ({rdff: resref} for the converted records, icon BAMs written).
-    report: a json path listing the items whose type has no gear model, so they keep the DS icon."""
+    report: a json path listing the items whose type has no gear model, so they keep the DS icon.
+    pals: DS2's spawnpal.Palettes, for the icons whose slots the UI palette leaves magenta."""
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
@@ -809,8 +810,8 @@ def convert(game, records, out_dir, strref, report=None):
             kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
             if bmp is not None and bmp not in icons:
                 frame = icon_frame(o.get('BMP ', bmp))
-                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
-                                                                                     game.default_pal))
+                pal = pals.icon(rdff, bmp) if pals else game.default_pal
+                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
                 icons.add(bmp)
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
