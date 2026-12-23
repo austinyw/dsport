@@ -152,12 +152,39 @@ CULLED = '@cull'
 _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
 
 
+_CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
+SPREAD_PX = 16
+_SPREAD = sorted(((x, y) for x in range(-3, 4) for y in range(-3, 4)), key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
+
+
+def spread_attackers(acts):
+    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart.
+    GemRB's CreateCreature moves copies off the point itself, but can leave two 6 px apart; the group then blocks
+    each other's path searches and never leaves (the arena waves at 600,1416: about 1 in 3 stood at the gate for
+    good; none did 16 px apart)."""
+    hostile = {int(m.group(1)) for a in acts for m in [re.match(r'ChangeEnemyAlly\("DS(\d+)",255\)$', a)] if m}
+    if not hostile:
+        return acts
+    out, used = [], set()
+    for a in acts:
+        m = _CREATE_AT.match(a)
+        if m:
+            oid, x, y, face = map(int, m.groups())
+            if (x, y) in used and oid in hostile:
+                free = ((x + dx * SPREAD_PX, y + dy * SPREAD_PX) for dx, dy in _SPREAD)
+                x, y = next((p for p in free if p not in used and min(p) >= 0), (x, y))
+                a = f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{face})'
+            used.add((x, y))
+        out.append(a)
+    return out
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
     114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
-    acts = _clone_before_transform(resolve_aliases(acts))
+    acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
     first, last = [], []
     for i, a in enumerate(acts):
         m = _CULL_OF.match(a)
@@ -1345,7 +1372,7 @@ def alive_var(oid):
     return f'DSAL{oid}'
 
 
-def mirror_formula(a, b, op, n, env):
+def mirror_formula(a, b, op, n, env, templates=False):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
     NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
     range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
@@ -1353,7 +1380,8 @@ def mirror_formula(a, b, op, n, env):
     as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
     (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
     present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
-    X makes no creature. Of several copies of X, GemRB's NextTriggerObject takes only the first match, so a
+    X makes no creature (`templates`, set for a GET_LOS: see there). Of several copies of X, GemRB's
+    NextTriggerObject takes only the first match, so a
     creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
     None: not such a test."""
     if '_mirror' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
@@ -1372,7 +1400,7 @@ def mirror_formula(a, b, op, n, env):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, 3 * cells, other, templates)   # 3 search-map units per DS cell (range_formula)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -1469,7 +1497,7 @@ def range_formula(ins, op, n, env, chunk):
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
-        mirror = mirror_formula(a, b, op, n, env)
+        mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
         raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
@@ -3006,6 +3034,50 @@ def scan_clock(gpldata, field_types):
     return out
 
 
+def scan_times(gpldata, field_types):
+    """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
+    (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
+    from or to one. Times live in timers, so copy_set must not copy the global."""
+    import gplir
+    times, copies = set(), []
+
+    def names(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return set()
+        if len(x) == 3 and x[0] == 'var':
+            return {CLOCK if x[:3] == CLOCK[:3] else var_name(x[1], x[2], cid)}
+        return {n for y in x for n in names(y, cid)}
+
+    def compared(x, cid):
+        if isinstance(x, (list, tuple)):
+            if x and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+                yield names(x, cid)
+            for y in x:
+                yield from compared(y, cid)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for found in compared(ins.args, cid):
+                    if CLOCK in found:
+                        times |= found
+                if ins.name == 'SET' and unwrap(ins.args[0])[0] == 'var':
+                    tgt, val = names(ins.args[0], cid), unwrap(ins.args[1])
+                    if CLOCK in names(val, cid):
+                        times |= tgt
+                    elif val[0] == 'var':
+                        copies.append(tgt | names(val, cid))
+    while any(c & times and not c <= times for c in copies):
+        for c in copies:
+            if c & times:
+                times |= c
+    return times - {CLOCK, None}
+
+
 # Engine routines whose result the translation states as a formula instead of running them: (game, chunk,
 # address) -> {variable: ((value, formula), ...)}, the cases being exclusive and complete. DS1 GPL 74@0x0588
 # (called by the healers, GPL 12/37/40 before "Will you heal our wounds?") walks the party with GETPARTY and
@@ -3049,6 +3121,7 @@ def known_routine(tchunk, addr, env):
     if rid not in KNOWN_ROUTINES:
         return False
     for key in KNOWN_ROUTINES[rid]():
+        forget_copies(env, key)
         env[key] = OPAQUE
         env[f'_cases{key}'] = rid                 # hashable (envs are keys); cases_formula rebuilds the cases
     return True
@@ -3295,9 +3368,13 @@ def call_var_set(tgt, val, env, chunk):
         return
     key = var_key(tgt, chunk)
     env.pop(f'_callv{key}', None)
+    env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
     env.pop(f'_count{key}', None)
     env.pop(f'_counted{key}', None)
+    forget_copies(env, key)
+    if f'_srch{key}' in env and not isinstance(static(val, env, chunk), int):
+        env.pop(f'_srch{key}')                   # a constant keeps it: other paths' global still means it
     u = unwrap(val)
     if tgt[1] == 'gname' or u[0] != 'call' or u[1].name not in CALL_VARS:
         return
@@ -3316,9 +3393,99 @@ def call_var_set(tgt, val, env, chunk):
         env[f'_callv{key}'] = ('call', new)
 
 
+COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a number copied to a flag is cut to a bit
+_COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
+
+
+def copy_set(tgt, val, env, chunk, unknown, clocks):
+    """SET v = u, both variables, u not known here -> `SetGlobal(v,0)`, `AddGlobals(v,u)`, or None. (IE scripts
+    have no variable-to-variable copy; both actions are instant.) The copy runs with the block's other actions,
+    so a test of v before that reads u instead (`_callv`, call_var_formula) until u changes (forget_copies).
+    `unknown`: what v is to later tests that can't: STALE in scripts (cut to a new block), OPAQUE in dialogs.
+    None when u's global may not hold its value: OPAQUE (its own SET was not translated), known bits only, or a
+    time (`clocks`, scan_times: those live in timers)."""
+    u = unwrap(val)
+    if tgt[0] != 'var' or u[0] != 'var' or u[1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS) \
+            or tgt[1] not in _COPY_NUMS:
+        return None
+    name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
+    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
+        return None
+    key, uk = var_key(tgt, chunk), var_key(u, chunk)
+    if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
+        return None
+    w = env.get(uk)
+    if w is STALE:
+        env[key] = STALE
+    elif w is None or (w is OPAQUE and f'_copyu{uk}' in env):
+        env[key] = unknown
+        if w is None and (tgt[1].startswith('l') or u[1].startswith('g')):      # a local means one chunk's
+            env[key] = OPAQUE
+            env[f'_callv{key}'], env[f'_copyu{key}'] = u, unknown
+    else:
+        return None
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+
+
+def forget_copies(env, key):
+    """The variable `key` changes: tests of its copies (copy_set) can't read it any more."""
+    for k in [k for k in env if isinstance(k, tuple) and k[0] in _COPY_NUMS and f'_copyu{k}' in env]:
+        u = env.get(f'_callv{k}')
+        if u is not None and var_key(u, k[2] if len(k) > 2 else None) == key:
+            env.pop(f'_callv{k}')
+            if env[k] is OPAQUE:
+                env[k] = env[f'_copyu{k}']
+
+
+def search_mark(call):
+    """What the global of a flag holds while it still means "what this SEARCH says" (search_flag_set): never 0 or 1."""
+    return call.addr + 2
+
+
+def search_flag_set(tgt, val, env, chunk):
+    """Dialogs too big to fork on `flag = SEARCH(..)` (15 fruits: 2^15 paths, DS1 GPL 213@0x0216): the flag's
+    global gets the search's mark and every test of the flag runs the search itself (search_flag_formula); a later
+    `flag = 0` or 1 is stored as usual. Before a script the dialog calls runs, its host turns the marks into 1 or 0
+    (bafbuild.search_mark_blocks). Only a chunk's locals (no other script reads the global). -> actions, or None."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] != 'lflag' or e[0] != 'call' or e[1].name != 'SEARCH' \
+            or not _stable_arg(e[1].args[0]):
+        return None
+    try:
+        search_formula(e[1], env, chunk)
+    except Untranslatable:
+        return None
+    key = var_key(tgt, chunk)
+    env[key], env[f'_srch{key}'] = OPAQUE, e
+    return [f'SetGlobal("{var_name(tgt[1], tgt[2], chunk)}","GLOBAL",{search_mark(e[1])})']
+
+
+def search_flag_formula(e, env, chunk):
+    """`v op c` or bare `v` (c static) on a flag set by search_flag_set -> formula, else None. Right after the SET
+    the search; where the path to here is not known (dlgbuild.widen dropped v) the global tells which it is."""
+    e = unwrap(e)
+    if e[0] == 'var':
+        v, op, c = e, '!=', 0
+    elif e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _CMP:
+        v, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+        if v[0] != 'var' or not isinstance(c, int) or isinstance(c, bool):
+            return None
+    else:
+        return None
+    key = var_key(v, chunk)
+    call = env.get(f'_srch{key}')
+    if call is None or env.get(key, OPAQUE) is not OPAQUE:
+        return None
+    on = search_formula(call[1], env, chunk)
+    if key not in env:
+        on = ('or', [_cmp(v, '==', 1, chunk), ('and', [_cmp(v, '==', search_mark(call[1]), chunk), on])])
+    at0, at1 = _CMP[op](0, c), _CMP[op](1, c)
+    return ('const', at0) if at0 == at1 else simplify(on if at1 else ('not', on))
+
+
 def call_var_formula(e, env, chunk):
-    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) and not
-    changed since (still OPAQUE) -> the formula of the same test on the call, else None."""
+    """`v op c` or bare `v` (c static) on a variable last set from a CALL_VARS call (call_var_set) or copied from
+    another one (copy_set), and not changed since (still OPAQUE) -> the same test on the call or source, else None."""
     e = unwrap(e)
     if e[0] == 'var':
         v, op, c = e, '!=', 0
@@ -3384,6 +3551,8 @@ def formula(e, env, chunk):
     if f is not None:
         return f
     f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
+    if f is None:
+        f = search_flag_formula(e, env, chunk)
     if f is not None:
         return f
     f = count_var_formula(e, env, chunk)
@@ -4594,7 +4763,7 @@ def print_text(e, env, chunk):
     return '...'
 
 
-PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (instant.ids 248)
+PARTY_NAME_TOKEN = 'DSPCNAME'      # <DSPCNAMEn> = PlayerN's name, set by SetTokenObject (dlginst.ids 248)
 
 
 def print_number(e, env, chunk):
