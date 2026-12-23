@@ -751,6 +751,8 @@ class InitBuilder:
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
+                env0['_click_point'] = self.click_owner
             if getattr(self, 'click_gname7', False):
                 env0['_click_gname7'] = True
         if self.handler and self.actor:
@@ -2868,18 +2870,39 @@ INFO_USEPOINT = 0x400                          # ARE info-point flag (_TRAP_USEP
 CLICK_ARRIVE = ('WalkedToTrigger([ANYONE])', 'ObjectActionListEmpty(LastTrigger)', 'Range(LastTrigger,5)')
 
 
-def click_guard(letter, oid, usewith=False):
+def click_guard(letter, oid, usewith=False, uid=None):
     """USE / LOOK on an object that is no actor: an info point over its sprite, run on arrival after a click
     (TRAP_USEPOINT -> TriggerWalkTo -> WalkedToTrigger). GemRB has one click, DS had separate commands: the
     click uses the object if it has a USE handler, else looks at it. usewith: the object also takes items
-    (USEWITH); both its item dialog's [Use/Look] reply and a no-item arrival set UW<oid> = -1."""
-    g = [f'Global("{uw_var(oid)}","GLOBAL",-1)'] if usewith else list(CLICK_ARRIVE)
+    (USEWITH); both its item dialog's [Use/Look] reply and a no-item arrival set UW<oid> = -1.
+    uid: what UW<..> is named after (placed_id), default oid."""
+    g = [f'Global("{uw_var(uid or oid)}","GLOBAL",-1)'] + here(oid, uid) if usewith else list(CLICK_ARRIVE)
     if letter == 'K':
         g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
     return g
 
 
-def click_usewith_fallback(oid):
+HERE = 'DSHERE'                                 # LOCALS of an info point (placed_id): the last item click was on it
+
+
+def here(oid, uid):
+    """Triggers: this placement of `oid` is the one clicked. UW<..> is one global for all its placements, and the
+    first info point to run would take the use (the outlets 5860). Only for placed_id hosts."""
+    return [f'Global("{HERE}","LOCALS",1)'] if uid not in (None, oid) else []
+
+
+def here_set(oid, uid, v):
+    return [f'SetGlobal("{HERE}","LOCALS",{v})'] if uid not in (None, oid) else []
+
+
+def here_clear(uid):
+    """Info-point block (last): the item dialog closed without a use ([Leave]), so the click is over."""
+    return '\n'.join(['// the item dialog closed without a use', '', 'IF', f'  Global("{HERE}","LOCALS",1)',
+                      f'  Global("{uw_var(uid)}","GLOBAL",0)', '  ObjectActionListEmpty(Player1)', 'THEN',
+                      '  RESPONSE #100', f'    SetGlobal("{HERE}","LOCALS",0)', 'END', ''])
+
+
+def click_usewith_fallback(oid, uid=None):
     """Info-point block (order -2.5, after usewith_entry): when clicked without a matching item, route arrival
     to the normal USE/LOOK handler via UW<oid> = -1."""
     lines = [f'// Click arrival on object {oid} without a USEWITH item -> run normal USE/LOOK', '',
@@ -2887,7 +2910,8 @@ def click_usewith_fallback(oid):
              '  ObjectActionListEmpty(Player1)', '  OR(2)',
              f'    !Global("{A.trig_var("U", oid)}","GLOBAL",0)',
              f'    !Global("{A.trig_var("K", oid)}","GLOBAL",0)',
-             'THEN', '  RESPONSE #100', f'    SetGlobal("{uw_var(oid)}","GLOBAL",-1)', 'END', '']
+             'THEN', '  RESPONSE #100'] + [f'    {x}' for x in here_set(oid, uid, 1)] + [
+             f'    SetGlobal("{uw_var(uid or oid)}","GLOBAL",-1)', 'END', '']
     return '\n'.join(lines)
 
 
@@ -2934,6 +2958,13 @@ def uw_var(oid):
     return f'UW{oid}'
 
 
+def placed_id(oid):
+    """The name part UW<..>, W<..> and P<letter><..> use for an object's info point when a CLONE/TRANSFORM also makes
+    it a creature: DS<oid> keeps the plain ones, so neither host takes the other's request (the sand pile 1262's
+    clones lie in the region of the placed one; task scenery-click-lost-to-creature)."""
+    return f'O{oid}'
+
+
 def uc_var(oid):
     """A talker's USE/LOOK request: the [Use]/[Look] reply chosen in its talk root (U: handler number,
     K: 100 + handler number; 0 = none)."""
@@ -2945,22 +2976,23 @@ def dw_var(oid):
     return f'DW{oid}'
 
 
-def usewith_entry(oid, k, item):
+def usewith_entry(oid, k, item, uid=None):
     """Info-point block: arriving after a click with the registered item in the party opens the item dialog."""
-    lines = [f'// USEWITH handler {k} of object {oid} (item {item}): a click with the item opens W{oid}', '',
+    lines = [f'// USEWITH handler {k} of object {oid} (item {item}): a click with the item opens W{uid or oid}', '',
              'IF'] + [f'  {c}' for c in CLICK_ARRIVE] + [
              f'  {A.trig_check("W", oid, k)}',
              f'  PartyHasItem("{C.item_res(item)}")', '  ObjectActionListEmpty(Player1)', 'THEN',
-             '  RESPONSE #100', f'    ActionOverride(Player1,StartDialogOverride("W{oid}",Player1))', 'END', '']
+             '  RESPONSE #100'] + [f'    {x}' for x in here_set(oid, uid, 1)] + [
+             f'    ActionOverride(Player1,StartDialogOverride("W{uid or oid}",Player1))', 'END', '']
     return '\n'.join(lines)
 
 
-def _use_replies(oid, hs):
+def _use_replies(oid, hs, uid=None):
     out = []
     for k, item, *_ in hs:
         name = C.ITEM_NAMES.get(item) or f'item {item}'
         out += [f'  IF ~{A.trig_check("W", oid, k)} PartyHasItem("{C.item_res(item)}")~ THEN',
-                f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",{k})~ EXIT']
+                f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(uid or oid)}","GLOBAL",{k})~ EXIT']
     return out
 
 
@@ -2981,9 +3013,27 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     placed = {act['oid'] for a in ctx.areas.values() for act in a.actors if 'oid' in act}
     placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     clicks_of = getattr(ctx, 'talker_clicks', {})
+    def write_point(oid, hs, uid):
+        """The item dialog an info point opens."""
+        clicks = ('U', oid) in ctx.handlers or ('K', oid) in ctx.handlers
+        label = '[Use/Look]' if clicks else '[Rest]' if rest_ring(ctx, oid) else None
+        other = [f'  IF ~~ THEN REPLY ~{label}~ DO ~SetGlobal("{uw_var(uid)}","GLOBAL",-1)~ EXIT'] if label else []
+        name = f'W{uid}'
+        text = '\n'.join([f'// {name}: item dialog of object {oid} (opened by its info point when the party has '
+                          f'a registered item); tools/translate/bafbuild.py write_usewith_dialogs',
+                          f'BEGIN ~{name}~', '', 'IF ~True()~ THEN BEGIN s0', '  SAY ~You could use an item here.~']
+                         + _use_replies(oid, hs, uid) + other + ['  IF ~~ THEN REPLY ~[Leave]~ EXIT', 'END', ''])
+        with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
     for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
         hs = ctx.usewith_handlers.get(oid, [])
         clicks = clicks_of.get(oid, [])
+        if any(h[2] == 'actor' for h in hs):           # a creature, and maybe also placed scenery
+            points = [h for h in hs if h[2] != 'actor' and h[4]]
+            hs = [h for h in hs if h[2] == 'actor']
+            if points:
+                write_point(oid, points, placed_id(oid))
+                n_written += 1
         uses = _use_replies(oid, hs)
         if any(h[2] == 'actor' for h in hs) or clicks:
             conds = [('and', [('lit', A.trig_check("W", oid, k)),
@@ -3047,15 +3097,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
         else:
             if not any(h[4] for h in hs):
                 continue                              # no info point: its handlers are reported as TODO
-            other = [f'  IF ~~ THEN REPLY ~[Use/Look]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",-1)~ EXIT'] \
-                if ('U', oid) in ctx.handlers or ('K', oid) in ctx.handlers else []
-            name = f'W{oid}'
-            text = '\n'.join([f'// {name}: item dialog of object {oid} (opened by its info point when the party has '
-                              f'a registered item); tools/translate/bafbuild.py write_usewith_dialogs',
-                              f'BEGIN ~{name}~', '', 'IF ~True()~ THEN BEGIN s0', '  SAY ~You could use an item here.~']
-                             + uses + other + ['  IF ~~ THEN REPLY ~[Leave]~ EXIT', 'END', ''])
-            with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
-                f.write(text)
+            write_point(oid, hs, oid)
             n_written += 1
     return n_changed, n_written, in_cre
 
@@ -3069,17 +3111,28 @@ REST_OBJECTS = (1307, 1310)
 NO_REST_IN_COMBAT = 'No resting during combat.'      # DSUN.EXE ds:0x2524, "NO RESTING DURING COMBAT"
 
 
-def rest_ring_block(ctx, oid):
+def rest_ring(ctx, oid):
+    """Does a click on object `oid` rest the party (DS1's fire rings)?"""
+    return ctx.game == 'ds1' and oid in REST_OBJECTS
+
+
+def rest_ring_block(ctx, oid, uid=None):
     """The info-point script of a DS1 fire ring (rest-fire-rings-healing): a PC that walked to it rests the party,
     unless the party is fighting (CombatCounter, as DSUN.EXE's rest routine refuses in combat). DS1 rests only
     there (manual p5, "Safe places to rest are depicted by a fire ring"); the areas lack AT_CAN_REST_INDOORS
     (build_game.py), so the Rest button refuses elsewhere, while RestParty() has no checks. The trigger tests
-    are those of the other object info points (units_baf)."""
+    are those of the other object info points (units_baf). uid: the ring also takes an item (the vulture cooked on
+    1310), so resting is a reply of its item dialog W<uid> too (UW<uid> = -1)."""
+    def ask(asked, reset):
+        return (f'{asked}  CombatCounter(0)\nTHEN\n  RESPONSE #100\n{reset}    RestParty()\nEND\n\n'
+                f'{asked}  !CombatCounter(0)\nTHEN\n  RESPONSE #100\n{reset}'
+                f'    DisplayStringNoName(Myself,{ctx.string_ref(NO_REST_IN_COMBAT)})\nEND\n')
     walked = 'IF\n  WalkedToTrigger([ANYONE])\n  ObjectActionListEmpty(LastTrigger)\n  Range(LastTrigger,5)\n'
     return (f'// the fire ring (object {oid}): rest here (DS1 manual p5; DSUN.EXE, REST_OBJECTS)\n'
-            f'{walked}  CombatCounter(0)\nTHEN\n  RESPONSE #100\n    RestParty()\nEND\n\n'
-            f'{walked}  !CombatCounter(0)\nTHEN\n  RESPONSE #100\n'
-            f'    DisplayStringNoName(Myself,{ctx.string_ref(NO_REST_IN_COMBAT)})\nEND\n')
+            + (ask(''.join(f'{x}\n' for x in ['IF', f'  Global("{uw_var(uid)}","GLOBAL",-1)']
+                             + [f'  {t}' for t in here(oid, uid)]),
+                     ''.join(f'    {x}\n' for x in [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)))
+               + '\n' if uid else '') + ask(walked, ''))
 
 
 def scenery_ids(ctx, rid):
@@ -3112,8 +3165,9 @@ def placed_cells(a, oid):
     return [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == oid]
 
 
-def object_boxes(a, scale, oid):
-    """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop)."""
+def object_boxes(a, scale, oid, feet=False):
+    """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop).
+    feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]."""
     P = areaproj.of(a, scale)
     W, H = P.size()
     out = []
@@ -3134,7 +3188,9 @@ def object_boxes(a, scale, oid):
         l, t = max(L, 0), max(T, 0)
         r, b = min(L + bw * scale, W), min(T + bh * scale, H)
         if r - l >= scale and b - t >= scale:
-            out.append([(l, t), (r, t), (r, b), (l, b)])
+            poly = [(l, t), (r, t), (r, b), (l, b)]
+            fx, fy = P.to_px(x, y)
+            out.append((poly, (max(0, fx), max(0, fy - z * scale))) if feet else poly)
     return out
 
 
@@ -3948,6 +4004,29 @@ def translate_inits(ctx, regions, src_dir):
         return letter in 'LA' and oid not in placed_in.get(rid, ()) and a is not None and hasattr(a, 'region') \
             and bool(object_points(a, ctx.scale, oid))
 
+    def scenery_click(letter, oid, rid):
+        # The same for USE/LOOK/USEWITH: the placed object keeps its info point, next to the DS<oid> of the
+        # creature made elsewhere (task scenery-click-lost-to-creature: DS2's berry bushes 3519-3521)
+        a = ctx.areas.get(rid)
+        return letter in CLICK_ORDER + 'W' and C.item_res(oid) is None and oid not in placed_in.get(rid, ()) \
+            and a is not None and hasattr(a, 'region') and bool(object_boxes(a, ctx.scale, oid))
+    here_done = set()                          # (rid, oid) whose here_clear block is written
+    both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
+
+    def hosts_of(pending):
+        """(handler, host) of each pending handler. Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
+        for (letter, oid), i in pending:
+            done.add(((letter, oid), i))
+            rid = ctx.handlers[(letter, oid)][i][4]
+            if not (oid in actors or oid in creature_actors()) or (
+                    oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)):
+                yield (letter, oid), i, 'area'
+                continue
+            yield (letter, oid), i, 'actor'
+            if scenery_click(letter, oid, rid):
+                both_hosts.add(((letter, oid), i))
+                yield (letter, oid), i, 'area'
+
     def add(d, k, entry):
         d.setdefault(k, []).append(entry)
         if made is not None:
@@ -3964,9 +4043,9 @@ def translate_inits(ctx, regions, src_dir):
             continue                           # a dialog call started a dialog (reply_tail_call): drain it
         if not pending:
             # also handlers of an object that a TRANSFORM (in a dialog drained after them) gave an info point
-            redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()
+            redo = [hk for hk in area_hosted if hk not in both_hosts and (hk[0][1] in creature_actors()
                     and not scenery_sight(hk[0][0], hk[0][1], ctx.handlers[hk[0]][hk[1]][4])
-                    or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host)]
+                    or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host))]
             if not redo:
                 break
             for hk in redo:                    # take the area version back; the next pass hosts it on the actor
@@ -3985,12 +4064,10 @@ def translate_inits(ctx, regions, src_dir):
                                and (c['var'], ckey) in calls_done):
                             print(f'[bafbuild] redo of {letter}{oid}: {h[0]} call blocks of {dlg} already written')
             continue
-        for (letter, oid), i in pending:
-            done.add(((letter, oid), i))
+        for (letter, oid), i, host in hosts_of(pending):
             ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
-            # ctx.creatures grows while handlers run (CLONE/TRANSFORM): read it live, not the set taken above
-            host = 'actor' if (oid in actors or oid in creature_actors()) and not (
-                oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)) else 'area'
+            both = host == 'area' and ((letter, oid), i) in both_hosts    # DS<oid> has this handler too
+            uid = placed_id(oid) if both else oid
             made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
@@ -4064,7 +4141,7 @@ def translate_inits(ctx, regions, src_dir):
                         add(todo, rid, (where, t))
                 continue
             # an object a TRANSFORM made from an info-point object clicks through that object's info point
-            chost = getattr(ctx, 'click_host', {}).get(oid)
+            chost = getattr(ctx, 'click_host', {}).get(oid) if not both else None
             coid = chost if chost is not None else oid
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, coid)
@@ -4084,20 +4161,23 @@ def translate_inits(ctx, regions, src_dir):
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'USEWITH of object {rng}, which is no converted item')))
                     continue
-                guard = [f'Global("{uw_var(oid)}","GLOBAL",{i + 1})']
-                tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+                guard = [f'Global("{uw_var(uid)}","GLOBAL",{i + 1})'] + here(oid, uid)
+                tail = [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)
                 ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
                 if click:
-                    add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng)))
+                    add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
+                    if both and (rid, oid) not in here_done:
+                        here_done.add((rid, oid))
+                        add(blocks, ('click', (rid, coid)), (len(DISPATCH_ORDER) + 1, here_clear(uid)))
             elif click:
-                guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
+                guard = click_guard(letter, oid, usewith=oid in ctx.usewith, uid=uid)
                 if letter == 'U':
                     head = use_toggle(ctx, a, oid)
                 if oid in ctx.usewith:
-                    tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+                    tail = [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)
                     if (rid, oid) not in click_uw_fallback:
                         click_uw_fallback.add((rid, oid))
-                        add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid)))
+                        add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid, uid)))
             elif letter == 'P':
                 det = pickup_detectors(a, oid, oid in ctx.templates) if a is not None else None
                 if det is None:
@@ -4140,8 +4220,9 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                            host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
+                            host=eff_host, owner=oid, pc=f'P{letter}{uid}_{i + 1}',
                             click_owner=oid if click else None)
+            h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             h.other_is_owner = letter in OBJECT_TRIGGERS              # gname[8] is the object too (build_units)
@@ -4206,7 +4287,7 @@ def translate_inits(ctx, regions, src_dir):
                 add(todo, rid, (where, t))
     made = None
     # check: no handler of a creature is left hosted on the area (the redo above should leave none)
-    late = sorted(hk for hk in area_hosted if hk[0][1] in creature_actors())
+    late = sorted(hk for hk in area_hosted if hk[0][1] in creature_actors() and hk not in both_hosts)
     for (letter, oid), i in late:
         todo.setdefault(255, []).append(('late host', (f'{letter}{oid}', f'handler {i + 1}',
                                                        'hosted on the area, but its object is a creature')))
@@ -4264,8 +4345,14 @@ def translate_inits(ctx, regions, src_dir):
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
             for oid in REST_OBJECTS:
-                if ('click', (rid, oid)) not in blocks and object_boxes(a, ctx.scale, oid):
-                    blocks[('click', (rid, oid))] = [(0, rest_ring_block(ctx, oid))]
+                if not object_boxes(a, ctx.scale, oid):
+                    continue
+                bl = blocks.setdefault(('click', (rid, oid)), [])
+                hosted = {hk for hk in area_hosted if hk[0][1] == oid and ctx.handlers[hk[0]][hk[1]][4] == rid}
+                if not any(letter in CLICK_ORDER for (letter, _o), _i in hosted):   # after its USEWITH blocks
+                    uid = placed_id(oid) if hosted & both_hosts else oid
+                    items = any(letter == 'W' for (letter, _o), _i in hosted)      # its item dialog asks for [Rest]
+                    bl.append((0, rest_ring_block(ctx, oid, uid if items else None)))
     out = {}
     written = set(ctx.dialogs)
     leaf_doors = door_leaf_hosts(ctx, [k for host, k in blocks if host == 'click'])
@@ -4294,10 +4381,12 @@ def translate_inits(ctx, regions, src_dir):
                            f'{door["name"]} runs leaf {host_oid}\'s handler (one script per door)\n' + text)
                 continue
             _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
-            for j, poly in enumerate(object_boxes(a, ctx.scale, oid)):
+            for j, (poly, (fx, fy)) in enumerate(object_boxes(a, ctx.scale, oid, feet=True)):
                 ux, uy = use_point(a, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
+                if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
+                    a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
             rid, oid = k
             a = ctx.areas[rid]
