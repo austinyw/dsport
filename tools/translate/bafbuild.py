@@ -4279,7 +4279,8 @@ def translate_inits(ctx, regions, src_dir):
                 hosted = {hk for hk in area_hosted if hk[0][1] == oid and ctx.handlers[hk[0]][hk[1]][4] == rid}
                 if not any(letter in CLICK_ORDER for (letter, _o), _i in hosted):   # after its USEWITH blocks
                     uid = placed_id(oid) if hosted & both_hosts else oid
-                    bl.append((0, rest_ring_block(ctx, oid, uid if hosted else None)))
+                    items = any(letter == 'W' for (letter, _o), _i in hosted)      # its item dialog asks for [Rest]
+                    bl.append((0, rest_ring_block(ctx, oid, uid if items else None)))
     out = {}
     written = set(ctx.dialogs)
     leaf_doors = door_leaf_hosts(ctx, [k for host, k in blocks if host == 'click'])
