@@ -1497,6 +1497,12 @@ def map_action(ins, env, chunk, ctx):
             return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
                            if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
+        # the party goes to the cell (or one up to 2 away) that GETXY just read from an object of this region:
+        # beside it (GPL 73@0x06cc, @0x0860)
+        off = [_cell_offset(e, v) for e, v in zip((x, y), CELL)]
+        if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
+                and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
+            return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -1651,7 +1657,7 @@ def map_action(ins, env, chunk, ctx):
             who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
                 oid = owner_id(ins.args[1], ctx, env)
-                if who == env.get('_reg6') == 'Player1' and allegiance_ea(a, ctx.game) == EA_ENEMY:
+                if who == env.get('_reg6') == 'Player1' and allegiance_ea(a, ctx.game) == 255:      # ENEMY
                     # a party member stays the player's: the creature he attacked turns on him instead (DS2 warrior
                     # 123: GPL 23@0x005b is written for a creature that turns hostile, its sight handlers share it)
                     who, oid = C.GNAME_OBJECT.get(7), owner_id(('var', 'gname', 6), ctx)
@@ -1734,7 +1740,11 @@ def map_action(ins, env, chunk, ctx):
             # order ends at the next map update (DSUN.EXE 1A0A:1499: within one cell -> order 0) and nothing happens
             return [], None
         if who:
-            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
+            order = _order(ins.args[0], 'HUNT', env, chunk, ctx)
+            oid = _order_oid(ins.args[0], env, chunk, ctx)
+            if order and who == f'"{C.obj_script_name(oid)}"' and (oid, chunk, ins.addr) in ctx.own_hunts:
+                return order, None              # its own script attacks (bafbuild.own_hunt_block)
+            return order + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
