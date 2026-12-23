@@ -222,17 +222,6 @@ class Ctx:
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
 
-    def place(self, r, tx, ty, here):
-        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
-        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
-        another region gets the region area, where the region's init runs."""
-        name, px, py = self.point(r, tx, ty)
-        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
-        if (r, i) not in submaps.OPEN_ROOMS:
-            return name, px, py
-        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
-        return f'D2{r:02X}{i:02d}', px - dx, py - dy
-
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
         if name not in self.requested:
@@ -710,9 +699,6 @@ class _RecordCtx:
 
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
-
-    def place(self, r, tx, ty, here):
-        return self._lookup('place', r, tx, ty, here)
 
     def door(self, oid):
         return self._lookup('door', oid)
