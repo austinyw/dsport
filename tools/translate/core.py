@@ -1753,7 +1753,14 @@ def range_formula(ins, op, n, env, chunk):
         mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
-        raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
+        # measures from the narrator, who stands by the talk: it stands in for that creature (GPL 206@0x05d2)
+        speaker = None if script else GNAME_OBJECT.get(6)
+        refs = [obj_ref(unwrap(x), env, chunk) for x in ins.args[:2]] if speaker and regs else []
+        other = next((refs[1 - i] for i, r in enumerate(refs) if r == speaker and regs[i] not in (None, 6, 7)), None)
+        if other in (None, 'Myself'):
+            raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        a, b = other, 'Myself'
     if area_host and n < RANGE_ABSENT:
         raise Untranslatable(f'RANGE distance from an area script: {instr_text(ins)}')
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
@@ -4101,6 +4108,29 @@ def walk_var(oid):
     """Global a dialog sets to k (1-based index into Ctx.dialog_walks[oid]) to have object `oid` walk to that
     point once the dialog ends (bafbuild.walk_blocks); its script resets it to 0."""
     return f'WK{oid}'
+
+
+# as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
+# (TRANSFORM_X, oid) becomes object `oid`
+FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
+
+
+def speaker_order(ins):
+    """FLEE(gname[n]) -> FLEE_POINT, GO(gname[5], gname[n]) -> GO_POINT, TRANSFORM(gname[12], oid, 0) ->
+    (TRANSFORM_X, oid), else None. gname[n] is one creature, which may be one of several copies. (A TRANSFORM of
+    gname[6|7], GPL 5@0x0107, or with b = 1, GPL 148@0x0821, is of a single object in mid-talk, and the pages after
+    it address the new one: it stays in the page.)"""
+    if ins.name == 'FLEE' and unwrap(ins.args[0])[:2] == ('var', 'gname'):
+        return FLEE_POINT
+    if ins.name == 'GO' and unwrap(ins.args[0])[:3] == ('var', 'gname', 5) and unwrap(ins.args[1])[:2] == ('var', 'gname'):
+        return GO_POINT
+    if ins.name == 'REQUEST' and static(ins.args[0], {}, None) == 9 and \
+            unwrap(ins.args[1])[:3] == ('var', 'gname', REG_OTHER1) and static(ins.args[3], {}, None) == 0:
+        oid = name_value(static(ins.args[2], {}, None))
+        if isinstance(oid, int) and oid > 0:
+            return TRANSFORM_X, oid
+    return None
 
 
 def follow_var(oid):
