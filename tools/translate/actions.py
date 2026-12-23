@@ -1766,6 +1766,16 @@ def map_action(ins, env, chunk, ctx):
             acts = _speaker_order(ins, who, env, ctx)
             if acts:
                 return _order(ins.args[1], 'GO', env, chunk, ctx) + acts, None
+            oid = _order_oid(ins.args[1], env, chunk, ctx)
+            if getattr(ctx, 'in_dialog', False) and env.get('_usewith_item') is not None and tgt == 'Player1' and \
+                    isinstance(oid, int) and oid > 0 and who == f'"{C.obj_script_name(oid)}"' and \
+                    _acts_on_arrival(ins, oid, env, chunk, ctx):
+                # the dialog's invisible owner stands beside Player1, and GemRB's path search counts it as an obstacle
+                # (TraversabilityCache ignores DNJ_UNHINDERED): the walk found no path and ended at once, so the
+                # object's NOORDERS handler ran where it stood. Its own script walks once the owner has left. Dialogs
+                # of other handlers, orders without a NOORDERS handler: task narrator-blocks-go-party
+                return (_order(ins.args[1], 'GO', env, chunk, ctx) +
+                        [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.PARTY_POINT)})']), None
             return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
         oid = _order_oid(ins.args[1], env, chunk, ctx)
         if oid is None:
@@ -1837,6 +1847,15 @@ def _speaker_order(ins, who, env, ctx):
     if oid is None or point is None or who != f'"{C.obj_script_name(oid)}"':
         return []
     return [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *point)})']
+
+
+def _acts_on_arrival(ins, oid, env, chunk, ctx):
+    """Is a GO followed by CREATE_NOORDERS_TRIGGER for the same object? Then the handler runs where the walk ends."""
+    code = ctx.chunk(chunk)
+    k = code.index(ins.addr)
+    after = code.ins[k + 1] if k is not None and k + 1 < len(code.ins) else None
+    return after is not None and after.name == 'CREATE_NOORDERS_TRIGGER' and \
+        _order_oid(after.args[2], env, chunk, ctx) == oid
 
 
 def _order_oid(e, env, chunk, ctx):
