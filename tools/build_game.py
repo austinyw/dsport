@@ -372,6 +372,7 @@ def extract(regions=None, reason=None):
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)

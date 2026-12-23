@@ -404,7 +404,16 @@ class InitBuilder:
             raise _SideAbort
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
+        # as the dialog names them: Myself is the narrator there (narrator_dialogs), so a register on this script's
+        # creature must say "DS<N>" (GPL 92@0x01be: FLEE(gname[12]) made Player1 run, not the guard who spoke)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
+        me = self.dlg_gname.get(6) if self.host in ('actor', 'sensor') else None
+        if me:
+            regs = {k: me if v == 'Myself' else v for k, v in regs.items()}
+        if self.host == 'actor' and C.reads_reg_from(self.ctx, key[1], addr, 'speaker_order',
+                                                     [(k[1], a) for k, a in stack], hit=C.speaker_order):
+            regs['_regspeaker'] = self.owner             # its FLEE/GO/TRANSFORM: this copy only (walk_blocks)
+            actions.append(f'SetGlobal("{C.SPOKE}","LOCALS",1)')
         ins = self.chunk(key).ins
         # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
         # Only when the dialog can reach that REQUEST(9, gname[6|7], ..): seeding it otherwise makes one
@@ -3191,6 +3200,20 @@ def walk_blocks(ctx, oid):
     walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
     v, out = C.walk_var(oid), ''
     for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
+        if (px, py) in (C.FLEE_POINT, C.GO_POINT) or px == C.TRANSFORM_X:
+            # FLEE/GO/TRANSFORM of the speaker: only the copy that spoke (C.SPOKE). One whose talk ended without such an
+            # order forgets that it spoke once the party is gone.
+            order, act = (('FLEE', f'RunAwayFrom(Player1,{A.FLEE_TIME})') if (px, py) == C.FLEE_POINT else
+                          ('GO', 'MoveToObject(Player1)') if (px, py) == C.GO_POINT else
+                          (f'TRANSFORM into object {py}',
+                           f'CreateCreatureObjectOffset("{ctx.creature(py)}",Myself,[0.0])\n    DestroySelf()'))
+            out += (f'\n// {order} in a dialog: the copy of object {oid} that spoke does it after the talk ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\n  Global("{C.SPOKE}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{v}","GLOBAL",0)\n    SetGlobal("{C.SPOKE}","LOCALS",0)\n'
+                    f'    {act}\nEND\n'
+                    f'\nIF\n  Global("{C.SPOKE}","LOCALS",1)\n  !Range(Player1,30)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{C.SPOKE}","LOCALS",0)\n    Continue()\nEND\n')
+            continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
                 f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                 f'    MoveToPoint([{px}.{py}])\nEND\n')
