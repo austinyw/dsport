@@ -493,12 +493,30 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
 _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
+OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))   # ... on gname[1..2]
+
+
+def dead_registers(ctx, chunk, addr, stack, env):
+    """The entries of `env` about OTHER (gname[8]) and about GETXY's object (read only through gname[1|2]) that
+    nothing reachable from `(chunk, addr, stack)` can read before overwriting them. RANGE/NEXTTO/GET_LOS and GETXY
+    set them on every call, so dead ones split states that differ in nothing the dialog uses (S039F66F / S039F670)."""
+    out = ()
+    for keys, regs in ((OTHER_KEYS, (REG_OTHER,)), (GETXY_KEYS, tuple(AXIS))):
+        have = tuple(k for k in keys if k in env)
+        if not have or (keys is GETXY_KEYS and env.get('_cellvar')):       # a variable that holds GETXY's cell
+            continue
+        if any(uses_register(v, r) for key, v in env.items()
+               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp') for r in regs):
+            continue
+        if not any(reads_reg_from(ctx, chunk, addr, r, stack) for r in regs):
+            out += have
+    return out
+
+
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
-    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
-    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key.
-    Dropping it from the build's environment too moves the size limits: DS2 G1570001 went over them and lost its
-    random rumours (dialog-jobs-across-hosts)."""
+    else ()."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)
@@ -1061,6 +1079,13 @@ def _bit_test(l, op, rv, env, chunk):
     v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
     if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
         return None
+    fb = field25_bit(v, k, env, chunk)
+    if fb:
+        at0, at1 = _CMP[op](0, rv), _CMP[op](k, rv)
+        if fb[1] in env or at0 == at1:
+            return ('const', at1 if env.get(fb[1]) else at0)
+        off = ('lit', f'Global("{fb[0]}","GLOBAL",0)')
+        return off if at0 else ('not', off)
     closed = door_closed(v, env) if k == 1 else None
     if closed:                                     # `(door.0 & 1) > 0` (GPL 56@0x0657), `== 0` (GPL 51@0x0012)
         at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
@@ -1109,6 +1134,34 @@ def _bit_test(l, op, rv, env, chunk):
     return None
 
 
+# DS2 GPL 170's relic masks of gnum[92] (actions.mask_step). (chunk, variable) -> (u, bit): the variable is `bit` when
+# u has it (found, not reported yet), and is never stored. LOST_BITS: it is u without the bits its global holds.
+MASK_VARS = {(170, 'lnum', n): (('var', 'gnum', 92), 8 << n - 1) for n in (1, 2, 3)}
+LOST_BITS = {(170, 'lnum', 0): ('var', 'gnum', 92)}
+
+
+def mask_var_formula(e, env, chunk):
+    """A test on those masks, on their source, else None: `v == bit`; `((v1 + v2 + v3) & bits) == 0` (0x02a2, no relic
+    to report: the menu may close); `(v & bit) > 0` with v of LOST_BITS."""
+    if GAME != 'ds2' or (chunk, 'lnum', 0) not in LOST_BITS or e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+    var = lambda x: MASK_VARS.get((chunk, *x[1:3])) if x[0] == 'var' else None
+    if var(l) and (op, c) == ('==', var(l)[1]):
+        u, bit = var(l)
+        return _bit_test(('bin', (u, '&', ('num', bit))), '==', bit, env, chunk)
+    if c != 0 or l[0] != 'bin' or len(l[1]) != 3 or l[1][1] != '&':
+        return None
+    s, k = unwrap(l[1][0]), static(l[1][2], env, chunk)
+    if op == '>' and s[0] == 'var' and (chunk, *s[1:3]) in LOST_BITS:
+        has = _bit_test(('bin', (LOST_BITS[chunk, s[1], s[2]], '&', ('num', k))), '>', 0, env, chunk)
+        return simplify(('and', [has, ('not', _bit_test(l, '>', 0, env, chunk))]))
+    vs = [var(unwrap(x)) for x in s[1][::2]] if s[0] == 'bin' and set(s[1][1::2]) == {'+'} else [None]
+    if op != '==' or not all(vs) or sum(b for _, b in vs) != k:
+        return None
+    return _bit_test(('bin', (vs[0][0], '&', ('num', k))), '==', 0, env, chunk)
+
+
 BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
 
 
@@ -1142,6 +1195,12 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
 
 def field7_set_actions(tgt, val, env, chunk, unknown):
     """DS2 `obj.7 = obj.7 | k` / `&~ k` / `c` -> actions, or None if `tgt` is not a known object's field 7."""
+    e = unwrap(val)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '|' and unwrap(e[1][0]) == tgt:
+        fb = field25_bit(tgt, static(e[1][2], env, chunk), env, chunk)
+        if fb:
+            env[fb[1]] = 1
+            return [f'SetGlobal("{fb[0]}","GLOBAL",1)']
     if tgt[0] != 'field' or fpath(tgt) != F_DS2_FIELD7:
         return None
     acts = bit_set_actions(tgt, val, env, chunk, unknown)
@@ -2133,6 +2192,11 @@ F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # DS2 field 7 (item +0x0D, charges): scripts use it as an object's own scratch word / bitfield (e.g. GPL 137's
 # warded door 2974 in D2RG32). Mapped to a per-object GLOBAL `F7_<oid>` when the object id is statically known.
 F_DS2_FIELD7 = ('ds2', 7)
+# DS2 field 25 (combat flags) as a creature's own bits, one global `F25_<oid>_<bit>` each: a SetGlobal runs before the
+# next page's tests, a BitGlobal after them. Only in these audited chunks (all others: task ds2-field-scratch-bits).
+# GPL 170: what DS172 has already said (8) and paid for the relics (2 the gythka, 4 the wand).
+F_DS2_FIELD25 = ('ds2', 25)
+FIELD25_CHUNKS = {170: {('special', 0x27): 172}}         # chunk -> the objects of its gname registers
 # DS1 field 86 (item +0x0E, charges): per-object counter / scratch byte (Ruins 1642 = 3, Lava Domes = 1,
 # Sewer Drains = 0, Nests = 0, Fungus traps 1278/1279 = 1, Wand 30120 = 25). Mapped to GLOBAL `F86_<oid>`.
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
@@ -2175,6 +2239,15 @@ def _field_oid(base, env):
             if m:
                 return int(m[1])
     return None
+
+
+def field25_bit(ref, k, env, chunk):
+    """Bit k of a DS2 `obj.25` in FIELD25_CHUNKS -> (global name, env key), else None."""
+    if chunk not in FIELD25_CHUNKS or ref[0] != 'field' or fpath(ref) != F_DS2_FIELD25 \
+            or not isinstance(k, int) or k <= 0 or k & (k - 1):
+        return None
+    oid = _field_oid(ref[1], env) or FIELD25_CHUNKS[chunk].get(ref[1])
+    return (f'F25_{oid}_{k}', ('f25', oid, k)) if oid is not None else None
 
 
 def field7_var(ref, env):
@@ -3576,6 +3649,9 @@ def placed_cell_formula(e, env, chunk):
 
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
+    f = mask_var_formula(e, env, chunk)
+    if f is not None:
+        return f
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
