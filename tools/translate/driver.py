@@ -345,7 +345,9 @@ class Ctx:
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999).
         `los`: the test is a GET_LOS (task get-los-visual-range), which takes such a template only when it has a
-        monster record (C.MINDS): scenery and items are no viewers or targets."""
+        monster record (C.MINDS): scenery and items are no viewers or targets.
+        An id that only a rename makes (C.renamed_ids) is a creature too: SetScriptName gives it the name, so it is
+        found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -359,7 +361,7 @@ class Ctx:
             for o, k in getattr(self, 'outside_instances', {}).items():
                 self._placed[o] = max(self._placed[o], k)
             self._made = self.templates | C.scan_created(self.g, self.ft)
-        if any(o is not None and not self._placed[o] and o not in self.creatures
+        if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
