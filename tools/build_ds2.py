@@ -317,6 +317,7 @@ def extract(regions=None, reason=None):
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
     for a in list(areas.values()) + subs:
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
