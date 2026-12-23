@@ -1993,6 +1993,7 @@ def set_allegiance(who, oid, ea, ctx):
 # -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
 MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
 SCR_DEFAULT = 7
+SCR_OVERRIDE = 0        # the CRE's object-trigger script DS<oid>
 SCR_SPECIFICS = 2       # no converted CRE uses it; a renamed creature's DS<N> script (rename_actions)
 
 
@@ -2044,7 +2045,9 @@ def rename_actions(ref, value, env, chunk):
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
-        return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
+        # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
+        slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
+        return [f'ForceAIScript("{name}",{who},{slot})', f'SetScriptName({who},"{name}")'], None
     return [f'{C.ALIAS} "{name}" {who}'], None
 
 
