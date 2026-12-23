@@ -938,9 +938,10 @@ def add_sweeps(src, areas, facts, counts, culls, sweeps):
 
 
 def _expand_chunk(args):
-    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, sweeps)."""
+    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, the
+    copy counts and near culls read (COUNT_READ), sweeps)."""
     paths, counts, kind, areas, facts, culls, visit = args
-    added, sweeps = 0, set()
+    added, reads, sweeps = 0, set(), set()
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -957,11 +958,76 @@ def _expand_chunk(args):
                 here = local_counts(counts, script_area(stem, areas), script_area(stem, facts)[1])
             n, more = reach_culled_copies(n, here, culls, kind)
             sweeps |= more
+        if kind == 'baf' and 'SetGlobalTimer("DSNC' in n:
+            n = hold_order(n)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
-    return added, sweeps
+        reads.update(COUNT_READ.findall(n))
+    return added, reads, sweeps
+
+
+# what makes a creature's script keep a living-copy count (core.others_formula, alive_var) or a near-cull range
+# (actions.near_cull: DSNC<object>_<range in search-map units>_<the object it is measured to>), in scripts and dialogs
+COUNT_READ = re.compile(r'GlobalGT\("(DSAL\d+)","MYAREA"|SetGlobalTimer\("(DSNC\d+_\d+_\d+)"')
+COUNT_HELD = re.compile(r'^// (?:RANGE mirror|alive-copy count): (\w+) \(MYAREA\)', re.M)
+COUNT_MARK = '// copy counts and near culls (instances.count_blocks)'
+
+
+CULL_BLOCK = re.compile(r'^IF\n((?:(?!THEN\n).*\n)*)THEN\n(?:(?!END\n).*\n)*?.*SetGlobalTimer\("(DSNC\w+)"', re.M)
+
+
+def hold_order(text):
+    """A handler that gives a near-cull order (actions.near_cull) does not start (its PA.. stage is 0) while an
+    order stands. In DS a handler and its pages end before the next one runs; here the pages of the first (DS2
+    GPL 245@0x0596: the prisoners escape, 10000 xp) are still queued when a second attacked guard runs the same
+    code, so the player got them twice. No game time passes in a dialog, so the order outlasts the pages."""
+    return CULL_BLOCK.sub(lambda m: m[0] if not re.search(r'^  Global\("PA\w+","GLOBAL",0\)$', m[1], re.M)
+                          else f'IF\n  !GlobalTimerNotExpired("{m[2]}","GLOBAL")\n' + m[0][3:], text)
+
+
+def cull_blocks(var, held):
+    """BAF of near cull `var` (actions.near_cull) in the culled object's script: a copy notes in its LOCALS
+    whether the other object is in range; while the order (the timer) stands, a copy that had it in range leaves
+    the area counts `held` it is in (DestroySelf runs no Die() pass) and destroys itself. The leaving blocks come
+    first: the order's code may have removed the other object already. SetGlobal is instant (instant.ids)."""
+    _x, r, other = re.fullmatch(r'DSNC(\d+)_(\d+)_(\d+)', var).groups()
+    order = f'IF\n  GlobalTimerNotExpired("{var}","GLOBAL")\n  Global("{var}","LOCALS",1)\n  !Die()\n'
+    here = f'  Range("DS{other}",{r})\n  !StateCheck("DS{other}",2048)\n'
+    away = f'  OR(2)\n    !Range("DS{other}",{r})\n    StateCheck("DS{other}",2048)\n'
+    return (f'// near cull {var}: copies with object {other} within {r} leave\n' + ''.join(
+        f'{order}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",0)\n'
+        f'    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n' for v in held)
+        + f'{order}THEN\n  RESPONSE #100\n    DestroySelf()\nEND\n\n' + ''.join(
+        f'IF\n  !Die()\n{when}  Global("{var}","LOCALS",{1 - v})\nTHEN\n  RESPONSE #100\n'
+        f'    SetGlobal("{var}","LOCALS",{v})\n    Continue()\nEND\n\n' for when, v in ((here, 1), (away, 0))))
+
+
+def count_blocks(src, reads):
+    """Put the blocks behind `reads` (COUNT_READ matches in the scripts and dialogs) at the top of each counted
+    or culled object's script -> lines added. On the finished sources, not in the translator: dialogs are built
+    in other processes or come from the cache, and their text says what they read."""
+    from translate.bafbuild import alive_blocks
+    want = collections.defaultdict(set)
+    for v in {a or c for a, c in reads}:
+        want[int(re.match(r'DS(?:AL|NC)(\d+)', v)[1])].add(v)
+    added = 0
+    for oid, vs in sorted(want.items()):
+        p = os.path.join(src, 'baf', f'DS{oid}.baf')
+        t = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+        if COUNT_MARK in t:
+            continue                        # done already (a rerun on the same sources)
+        held = COUNT_HELD.findall(t)
+        alive = f'DSAL{oid}'
+        new = alive in vs and alive not in held
+        out = COUNT_MARK + '\n' + ''.join(cull_blocks(v, held + [alive] * new) for v in sorted(vs) if v != alive)
+        if new:
+            out += alive_blocks(None, oid)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(out + '\n' + t)
+        added += out.count('\n') + 1
+    return added
 
 
 def expand_sources(src, counts, pool=None, areas=None):
@@ -984,8 +1050,9 @@ def expand_sources(src, counts, pool=None, areas=None):
             step = max(1, (len(paths) + 31) // 32)
             chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, visit) for i in range(0, len(paths), step)]
             done += pool.map(_expand_chunk, chunks)
-    added = sum(n for n, _ in done) + forward_copy_deaths(src, areas)
-    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, s in done)))
+    added = sum(n for n, _, _ in done) + count_blocks(src, set().union(*(r for _, r, _ in done)))
+    added += forward_copy_deaths(src, areas)
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s in done)))
 
 
 RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')
