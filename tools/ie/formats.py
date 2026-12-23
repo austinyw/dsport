@@ -463,6 +463,18 @@ def eff_v1(opcode, p1=0, p2=0, timing=1, target=1, duration=0) -> bytes:
                        100, 0, b'', 0, 0, 0, 0) + bytes(4)
 
 
+def add_effect(cre, effect) -> bytes:
+    """CRE bytes with one more EFF v1 block (eff_v1). The effect list moves to the end of the file, so no other
+    offset changes."""
+    b = bytearray(cre)
+    off, n = struct.unpack_from('<II', b, 0x2C4)
+    assert not n or b[0x33] == 0, 'EFF v1 effect blocks expected'
+    old = bytes(b[off:off + 0x30 * n])
+    b[0x33] = 0
+    struct.pack_into('<II', b, 0x2C4, len(b), n + 1)
+    return bytes(b + old + effect)
+
+
 def apr_code(halves):
     """CRE 0x53 attacks-per-round code for DS attack halves: 2n -> n, 2n+1 -> 6+n (n+1/2); at most 5."""
     h = max(1, min(10, halves))
