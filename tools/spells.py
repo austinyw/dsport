@@ -273,9 +273,9 @@ def hit_fx_name(oid):
 def hit_effects(sid, game='ds1'):
     """DS1's hit visual (opcode 215, played once at the target) and hit sound (opcode 174), before the
     damage so a killing hit still shows them; no save. DS2 SPLs get none yet (D1E/D1S are DS1 resources)."""
-    if game != 'ds1' or sid not in HIT_FX:
+    if game != 'ds1' or sid not in HIT_FX and sid not in ITEM_HIT_FX:
         return []
-    oid, snd = HIT_FX[sid]
+    oid, snd = HIT_FX.get(sid) or ITEM_HIT_FX[sid]
     sound = [dict(op=174, p1=0, p2=0, timing=1, dur=0, res=f'D1S{snd:03d}')]
     if oid is None:   # no hit object and no AoE template (Armor, Fire Shield): the sound only
         return sound
@@ -1101,6 +1101,52 @@ MONS_ON_HIT.update({8: {1: 294}, 10: {1: 297, 2: 297, 3: 297},
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL),
          'psi': (PSIONICS, PSI_AREA, {}), 'mons': (MONS, MONS_AREA, {})}
 
+# Fruit and potions (task fruit-potion-other-spells). USE on a fruit or potion casts its spell on the user alone, caster
+# level 6, whatever the spell's own target is, and takes it: DS1 91F7:03D0 (file 0x8B8D9, RDFF 31017-31040), DS2 file
+# 0x99C39 (RDFF 31900-31999), both through the one-target router (0x598:0x89 / 0x608:0x89), which places no ground field.
+# From id 249 (DS1) / 326 (DS2) the user's hit points become the maximum instead. ITEM_SPELLS are the ids only such an
+# item casts, written as DSIT<id>: {game: {id: (name, effects at ITEM_LEVEL)}}; the other ids are the game's DSSP SPLs.
+ITEM_LEVEL = 6
+ITEM_SPELLS = {
+    'ds1': {
+        24: ('Strength', lambda L: rolled(6, lambda k: buff(44, 6 * L * TURN, p1=k))),   # +1d6, L hours of 60 rounds
+        # Blessed (7) for 1 + L rounds and Extra Hit Points (69) 1d8 for 600 = 10 rounds (80F5:3142)
+        81: ('Aid', lambda L: [dict(e, dur=(1 + L) * ROUND) for e in bless(L)] + rolled(8, lambda k: buff(18, TURN, p1=k))),
+        82: ('Barkskin', ds2_barkskin),                                  # AC 6 - L / 4 (80F5:39B7), saves +1 (text)
+        99: ('Dispel Magic', SPELLS[27][5]),
+        102: ('Prayer', lambda L: ds2_subs()[ds2_prayer_sub(True, L)]),  # the user is on the caster's side
+        134: ('Ironskin', lambda L: rolled(6, lambda k: buff(218, HOUR, p1=k))),   # 1d6 charges, one a blow
+        249: ('Restore hit points', lambda L: [hp(0, 0, 999)]),
+    },
+    'ds2': {
+        168: ('Cloak of Bravery', lambda L: DS2_SCRIPT_COND[18][0]),     # condition 18 Brave
+        # ends what Remove Paralysis does (the same handler, ovr10+0x1EC0), then keeps it off (condition 41): slow,
+        # hold (three opcodes), cannot move
+        176: ('Free Action', lambda L: ds2_remove_paralysis(L)
+              + [buff(101, L * TURN, p2=op) for op in (40, 109, 175, HOLD_UNDEAD_OP, 176)]),
+        179: ('Neutralize Poison', lambda L: [buff(11, 0, timing=1), dict(buff(321, 0, timing=1), res=cond_res(71, True))]),
+        184: ('Protection from Lightning', lambda L: [buff(29, L * TURN, p1=50)]),   # as Protection from Fire
+        201: ('Iron Skin', lambda L: [buff(218, HOUR, p1=21)]),          # 6d6 charges (dice averaged)
+        326: ('Restore hit points', lambda L: [hp(0, 0, 999)]),
+    }}
+# no effect on the user: Creeping Doom (DS2 potion 31935) only fills the pool of 1000 points (DS:627E, ovr10+0x153D) that
+# its ground field's tick (ovr24+0x1249, field 0xDD) deals out, and a potion places no field
+ITEM_NO_EFFECT = {'ds1': (), 'ds2': (222,)}
+# DS1's hit visual and sound of the ITEM_SPELLS, as HIT_FX (249 has no power record)
+ITEM_HIT_FX = {24: (8309, 94), 81: (8301, 96), 82: (8301, 94), 99: (8211, 97), 102: (8308, 96), 134: (8301, 94)}
+
+
+def item_spl(sid, game):
+    """the SPL a fruit or potion with spell id `sid` applies to its user, or None (no effect, or not ported)."""
+    if sid in ITEM_SPELLS[game]:
+        return f'DSIT{sid:03d}'
+    return resref(sid) if sid in GAMES[game][0] else None
+
+
+def item_subs(game):
+    """{resref: [effect]} of the ITEM_SPELLS."""
+    return {f'DSIT{sid:03d}': hit_effects(sid, game) + fx(ITEM_LEVEL) for sid, (_, fx) in ITEM_SPELLS[game].items()}
+
 
 def mons_resref(pid):
     return f'DSMN{pid:03d}'
@@ -1334,6 +1380,8 @@ def write(ovr, strref, game='ds1'):
         for name, fx in {**cond_spls(), **ds2_subs()}.items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
+    for name, fx in item_subs(game).items():
+        open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     for name, fx in psi_subs().items():
         open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
@@ -1754,6 +1802,10 @@ def selftest():
     check('MM hit: D1E08211 visual, D1S097 sound, every header',
           all([(e['op'], e['res']) for e in h[5]] == [(215, 'D1E08211'), (174, 'D1S097')] for h in heads))
     check('every DS1 spell and ported power has a hit effect', set(HIT_FX) == set(SPELLS) | set(PSIONICS))
+    # the build extracts the FX objects and sounds of HIT_FX only
+    check('ITEM_HIT_FX: its own ids, resources HIT_FX has', set(ITEM_HIT_FX) == set(ITEM_SPELLS['ds1']) - {249}
+          and all({v[i] for v in ITEM_HIT_FX.values()} <= {v[i] for v in HIT_FX.values()} for i in (0, 1)))
+    check('ITEM_SPELLS are no DSSP ids', not any(set(t) & set(GAMES[g][0]) for g, t in ITEM_SPELLS.items()))
     kind, level, heads = parse(spl(139, 1, 2, 'psi'))
     check('Detonate: innate, 1d10 crushing burst of 40 at range 135, DS1 hit effects',
           (kind, level, len(heads)) == (INNATE, 1, 1) and heads[0][1] == 135 and len(heads[0][5]) == 2 and
@@ -1857,6 +1909,7 @@ def selftest():
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
+        check('ITEM_HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == v for sid, v in ITEM_HIT_FX.items()))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
     pe = parse(spl(77, 1, 3))[2]
