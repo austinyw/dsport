@@ -193,6 +193,22 @@ def spread_attackers(acts):
     return out
 
 
+_SHAKE = re.compile(r'^ScreenShake\(\[(\d+)\.(\d+)\],(\d+)\)$')
+
+
+def merge_shakes(acts):
+    """The ScreenShakes of one dialog action list as one, at the place of the first: the largest amplitude, all their
+    steps together. SHAKE is a blocking blit loop in DS2, so GPL 24@0x0929 fades out over four of them; ScreenShake
+    only sets the timer's counter and does not end the action pass (Scriptable::ProcessActions), so each one replaced
+    the one before and only the last, weakest one showed. No wait can part them here: a dialog freezes the scripts."""
+    found = [tuple(int(v) for v in m.groups()) for m in map(_SHAKE.match, acts) if m]
+    if len(found) < 2:
+        return acts
+    x, y, steps = max(f[0] for f in found), max(f[1] for f in found), sum(f[2] for f in found)
+    first = next(i for i, a in enumerate(acts) if _SHAKE.match(a))
+    return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by

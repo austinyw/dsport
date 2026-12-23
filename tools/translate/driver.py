@@ -503,7 +503,7 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
                     trig = 'False()'
                 else:
                     b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.order_actions(t['actions']),
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.merge_shakes(C.order_actions(t['actions'])),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
