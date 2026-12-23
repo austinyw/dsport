@@ -496,7 +496,8 @@ class DialogBuilder:
             if n in ('PRINT_STRING', 'PRINT_NEWLINE') or (n == 'PRINT_NUMBER' and self.number_of(ins, env, chunk)[0] is not None):
                 cut = self.split_text(chunk, addr, env)
                 if cut:                                    # a sentence cut by a switch: carry it into the cases
-                    env['prefix'], addr = env.get('prefix', ()) + cut[0], cut[1]; continue
+                    actions.extend(cut[3])                 # the SETs between the pieces
+                    env, addr = {**cut[2], 'prefix': env.get('prefix', ()) + cut[0]}, cut[1]; continue
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
                 return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
                             self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
@@ -1526,9 +1527,11 @@ class DialogBuilder:
 
     def split_text(self, chunk, addr, env):
         """Text pieces from `addr` (PRINT_STRING / PRINT_NEWLINE, forward ELSE/JUMP) -> (pieces, address where
-        they end) when they stop at a switch (maybe after the effect-free ACCUM of its test) with the sentence
-        (carried prefix + pieces) unfinished; else None. run() goes on from that address."""
-        lines, acc, end = [], env.get('accum'), None
+        they end, environment there, actions of the quiet SETs passed) when they stop at a switch (maybe after
+        the effect-free ACCUM of its test) with the sentence (carried prefix + pieces) unfinished; else None.
+        run() goes on from that address, so a SET passed here runs here (GPL 170@0x0cc1: Matthias' farewell sets
+        the menu's exit flag between the name and ' -- and don't forget,')."""
+        lines, acc, end, env, actions = [], env.get('accum'), None, dict(env), []
         while True:
             ch = self.chunk(chunk); k = ch.index(addr)
             if k is None:
@@ -1556,9 +1559,9 @@ class DialogBuilder:
                 end = addr if end is None else end
             elif n in ('ELSE', 'JUMP') and gplir.addr_of(ins.args[0]) > addr:
                 addr = gplir.addr_of(ins.args[0]); continue
-            elif n in self.PREFIX_NOOP or n == 'SET' and self.quiet_set(ins, env, chunk):
-                pass                                       # run() does the SetGlobal on the way to the switch
-            else:
+            elif n == 'SET' and self.quiet_set(ins, env, chunk):
+                self.do_set(ins, env, actions, chunk)
+            elif n not in self.PREFIX_NOOP:
                 break
             addr += ins.size
         if n not in self.SPLIT_AT or n == 'IF' and (self.collapse or has_yes_no(acc)):
@@ -1566,7 +1569,7 @@ class DialogBuilder:
         text = ''.join(env.get('prefix', ()) + tuple(lines))
         if not text.strip() or text.rstrip(' ').endswith(self.SENTENCE_END):
             return None
-        return tuple(lines), addr if end is None else end
+        return tuple(lines), addr if end is None else end, env, actions
 
     def loop_text(self, chunk, addr, end, env):
         """The text pieces printed from `addr` to `end` (actions.TEXT_LOOPS), every test known from `env`; None: a
