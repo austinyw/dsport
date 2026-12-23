@@ -436,7 +436,8 @@ class InitBuilder:
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
         seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
-                **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack})}
+                **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
+                **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
@@ -479,6 +480,31 @@ class InitBuilder:
                     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in C.BIT_MODES and C.unwrap(e[1][0]) == ins.args[0]:
                         DialogBuilder._reads(e[1][2], c, reads)
         return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
+
+    def matched_switches(self, key, addr, stack, env):
+        """The COMPAREs around a dialog's start or a resume point whose case was already found, {('cmp', call
+        depth): state} as dlgbuild keeps it, so the ORELSE behind them stays skipped: the Tari gate guard (GPL
+        118@0x0642) asked again in his ORELSE case after `case 243` had asked. Only one whose rest still has an
+        ORELSE (or a case 0, which an empty switch would match): carrying the others would only make copies.
+        DS1 only: about 150 DS2 script dialogs have the same fault (task ds2-dialog-orelse-after-match)."""
+        out = {}
+        if C.GAME == 'ds2':
+            return out
+        for d, (k, a) in enumerate(tuple(stack) + ((key, addr),)):
+            if not env.get(('cmp', d), (None, False))[1]:
+                continue
+            ch, depth = self.chunk(k), 0
+            for ins in ch.ins[ch.index(a):]:
+                if ins.name == 'COMPARE':
+                    depth += 1
+                elif ins.name == 'CMPEND':
+                    depth -= 1
+                    if depth < 0:
+                        break
+                elif not depth and (ins.name == 'ORELSE' or ins.name == 'IFCOMPARE' and ins.args[0] == ('num', 0)):
+                    out['cmp', d] = (('num', 0), True)
+                    break
+        return out
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
@@ -899,6 +925,7 @@ class InitBuilder:
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
+        locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -1801,7 +1828,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
-            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            acts = A.mask_step(ins, env, cid)
+            if acts is None:
+                acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
             acts = C.field7_read_actions(tgt, val, env, cid)
@@ -2082,9 +2111,12 @@ def idle_copies(acts):
     if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
         return acts
     out = []
-    for a in acts:
-        if _LOCAL_COPY.match(a):
-            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+    for i, a in enumerate(acts):
+        if m := _LOCAL_COPY.match(a):
+            # the SetGlobal(v,0) copy_set writes right before it; `v += w` (actions.py) and the second flag of a
+            # flag sum have none
+            if i and acts[i - 1] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                out.pop()
         else:
             out.append(a)
     return out
@@ -2291,7 +2323,8 @@ def box_poly(area, scale, box):
     return areaproj.of(area, scale).rect_to_poly(ax, ay, bx1, by1)
 
 
-FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
+ALL_FACINGS = frozenset(range(8))
+FACING_EDGE = 192        # pixels: a box this close to a map edge is walked into toward that edge
 
 
 FACING_OVERRIDE = {
@@ -2302,13 +2335,16 @@ FACING_OVERRIDE = {
 
 
 def walk_in_facing(area, scale, polys, handler=None):
-    """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
+    """Move boxes test the walker's facing (DS2 field 32, DS1 95, 0-7 clockwise from north: core.F_FACING) to fire
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
     of those. All of `polys` (one handler's boxes) together -> frozenset of directions (all 8 for a squarish
     box: a test the directions do not decide becomes a runtime IsRotation test, core.walker_facing_formula), or
-    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape.
+    DS1 folds by shape only when one direction is left (a strip at a map edge). Its handlers ask for a direction with
+    two tests (GPL 193@0x02e8 `facing > 6 || facing < 2`): with {0, 4} the shape decided the first (false) and left
+    the second to run time, so a party walking in north-west (7) was lost."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
     W, H = areaproj.of(area, scale).size()
@@ -2320,9 +2356,11 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
-            return frozenset(range(8)) if C.GAME == 'ds2' else None
+        else:
+            return ALL_FACINGS
         dirs |= d
+    if C.GAME == 'ds1' and len(dirs) > 1:
+        return ALL_FACINGS
     return frozenset(dirs) or None
 
 
@@ -3812,6 +3850,10 @@ def translate_inits(ctx, regions, src_dir):
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
+            elif letter == 'L' and C.GAME == 'ds1':
+                # a party member seen by the object faces any way (GPL 28@0x0605: the ambush at the caravan camp
+                # comes from the side Player1 faces); the DS2 sight handlers test no facing
+                C.WALKER_FACING, C.CLICK_FACING = ALL_FACINGS, True
             try:
                 hu = h.build_handler(ch, off)
             finally:
