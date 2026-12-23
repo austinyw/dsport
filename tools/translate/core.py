@@ -158,28 +158,34 @@ _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED +
 
 
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
+_CREATE_BY = re.compile(r'^CreateCreatureObjectOffset\("D1C(\d{5})",(.+),\[(-?\d+)\.(-?\d+)\]\)$')
+_HOSTILE = re.compile(r'^ChangeEnemyAlly\("DS(\d+)",255\)$')
+_SENT = re.compile(r'^ActionOverride\("DS(\d+)",(?:Attack|MoveToObject)\(.*\)\)$')
 SPREAD_PX = 16
 _SPREAD = sorted(((x, y) for x in range(-3, 4) for y in range(-3, 4)), key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
 
 
 def spread_attackers(acts):
-    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart.
-    GemRB's CreateCreature moves copies off the point itself, but can leave two 6 px apart; the group then blocks
-    each other's path searches and never leaves (the arena waves at 600,1416: about 1 in 3 stood at the gate for
-    good; none did 16 px apart)."""
-    hostile = {int(m.group(1)) for a in acts for m in [re.match(r'ChangeEnemyAlly\("DS(\d+)",255\)$', a)] if m}
-    if not hostile:
+    """Creatures made at one point and turned hostile in the same list each get their own spot, SPREAD_PX apart; those
+    made at one offset from an actor also when the list only sends them at someone (GPL 171's templars walk up to the
+    party and turn on it in the dialog). GemRB moves copies off the point itself, but can leave
+    two 6 px apart; the group then blocks each other's path searches and never leaves (the arena waves at 600,1416:
+    about 1 in 3 stood at the gate for good; GPL 171's templars around the party: every run; none did 16 px apart)."""
+    hostile, sent = ({int(m.group(1)) for a in acts for m in [p.match(a)] if m} for p in (_HOSTILE, _SENT))
+    if not hostile and not sent:
         return acts
     out, used = [], set()
     for a in acts:
-        m = _CREATE_AT.match(a)
-        if m:
-            oid, x, y, face = map(int, m.groups())
-            if (x, y) in used and oid in hostile:
+        at, by = _CREATE_AT.match(a), _CREATE_BY.match(a)
+        if at or by:
+            oid, who = int((at or by).group(1)), by.group(2) if by else None
+            x, y = (int(v) for v in ((at.group(2), at.group(3)) if at else (by.group(3), by.group(4))))
+            if (who, x, y) in used and (oid in hostile or by and oid in sent):
                 free = ((x + dx * SPREAD_PX, y + dy * SPREAD_PX) for dx, dy in _SPREAD)
-                x, y = next((p for p in free if p not in used and min(p) >= 0), (x, y))
-                a = f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{face})'
-            used.add((x, y))
+                x, y = next((p for p in free if (who, *p) not in used and (by or min(p) >= 0)), (x, y))
+                a = f'CreateCreatureObjectOffset("D1C{oid:05d}",{who},[{x}.{y}])' if by else \
+                    f'CreateCreature("D1C{oid:05d}",[{x}.{y}],{at.group(4)})'
+            used.add((who, x, y))
         out.append(a)
     return out
 
