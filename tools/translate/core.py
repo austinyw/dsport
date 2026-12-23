@@ -220,6 +220,24 @@ REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME
 REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 
 
+# DS1 creatures whose own script asks for the nearest other copy of themselves (task get-los-own-kind): object id ->
+# the CRE SPECIFIC value of all its copies (a byte; other DS1 CREs carry 0, or 1 from the demo's; DS2's are its factions,
+# ds2_specific). An IDS object leaves out the script's own creature, the dead and those out of sight, nearest first.
+KIND_MARKS = {215: 215}
+
+
+def other_copy(ins, env):
+    """GET_LOS(gname[7], name(-X), r) in creature X's own script: the IE object "nearest other copy of X in sight",
+    which the call also leaves in gname[8]. None: not such a call, or X has no mark (KIND_MARKS)."""
+    owner = env.get('_owner')
+    if GAME != 'ds1' or ins.name != 'GET_LOS' or not (owner and owner[1]) or owner[0] not in KIND_MARKS:
+        return None
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if tuple(a[:3]) != ('var', 'gname', 7) or b[0] != 'name' or abs(b[1]) != owner[0]:
+        return None
+    return f'[0.0.0.0.{KIND_MARKS[owner[0]]}]'
+
+
 def set_register(env, k, ref, oid=None):
     """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
     env.pop(f'_regid{k}', None)
@@ -606,6 +624,9 @@ def _clobber_walk(x, env):
             ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             # the match nearest to a (several placements of one scenery object: scenery_cell_formula)
             near = obj_ref(unwrap(args[0]), env, None) if oid is not None else None
+            copy = other_copy(x[1], env)
+            if copy:
+                ref, near = copy, None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
             if near:
                 env[f'_reg{REG_OTHER}_near'] = near
@@ -1883,6 +1904,9 @@ def get_los_formula(ins, env, chunk):
     r = static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
     if not isinstance(r, int):
         raise Untranslatable(f'GET_LOS with a computed range: {instr_text(ins)}')
+    copy = other_copy(ins, env)
+    if copy:
+        return ('lit', f'Range({copy},{3 * r})')        # the object itself is only one in sight
     f = range_formula(ins, '<=', r, env, chunk)
     if '_owner' not in env and '_geom' not in env:
         # a dialog: the owner stands in for the talker (range_formula), so a See from it is not DS's sight
