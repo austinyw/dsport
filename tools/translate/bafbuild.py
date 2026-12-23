@@ -2104,9 +2104,12 @@ def idle_copies(acts):
     if not copied or not all(a.startswith('//') or _RESET.match(a) or _LOCAL_COPY.match(a) for a in acts):
         return acts
     out = []
-    for a in acts:
-        if _LOCAL_COPY.match(a):
-            out.pop()                                      # the SetGlobal(v,0) copy_set writes right before it
+    for i, a in enumerate(acts):
+        if m := _LOCAL_COPY.match(a):
+            # the SetGlobal(v,0) copy_set writes right before it; `v += w` (actions.py) and the second flag of a
+            # flag sum have none
+            if i and acts[i - 1] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                out.pop()
         else:
             out.append(a)
     return out
