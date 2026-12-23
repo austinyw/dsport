@@ -293,7 +293,7 @@ class InitBuilder:
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
         if key not in self.chunks:
-            self.chunks[key] = C.flag_sums(gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft))
+            self.chunks[key] = S.clock(C.flag_sums(gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft)))
         return self.chunks[key]
 
     @staticmethod
