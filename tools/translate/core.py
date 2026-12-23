@@ -267,6 +267,26 @@ def click_range_call(c):
         tuple(unwrap(a)[:3]) == ('var', 'gname', 7) for a in c.args[:2])
 
 
+def _reg_side(x):
+    """k when `x` is gname[k] itself, else None."""
+    x = unwrap(x)
+    return x[2] if tuple(x[:2]) == ('var', 'gname') else None
+
+
+def actor_range_tests(x):
+    """{(op, n)} of the tests `RANGE(gname[6], gname[7]) op n` in instruction or expression `x`: how far the actor
+    of the event stands from its object (range_formula, bafbuild.know_actor_range)."""
+    if hasattr(x, 'args'):
+        return actor_range_tests(x.args)
+    if not isinstance(x, (list, tuple)):
+        return set()
+    if len(x) == 2 and x[0] == 'bin' and len(x[1]) == 3:
+        c, n = unwrap(x[1][0]), unwrap(x[1][2])
+        if c[0] == 'call' and c[1].name == 'RANGE' and n[0] == 'num' and {_reg_side(a) for a in c[1].args[:2]} == {6, 7}:
+            return {(x[1][1], n[1])}
+    return set().union(*(actor_range_tests(y) for y in x))
+
+
 def _kills_register(ins, k):
     """Does executing `ins` unconditionally overwrite register `k` (checked only after `uses_register`)?"""
     if k != REG_OTHER:
@@ -1770,6 +1790,16 @@ def range_formula(ins, op, n, env, chunk):
     if area_host and env.get('_usewith_item') is not None and env['_usewith_item'] == (env.get('_owner') or (None,))[0] \
             and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
         return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
+    regs = [_reg_side(x) for x in ins.args[:2]] if ins.name == 'RANGE' else []
+    if script and 7 in regs and op in _RANGE_OPS and env.get('_usewith_item') is not None \
+            and env['_usewith_item'] != (env.get('_owner') or (None,))[0]:
+        # USEWITH with the item first: gname[7] is the item in the pack, which stands nowhere in the region. GPL
+        # 149@0x03b1 (the pick at the dig spots) says "too far away" when RANGE(gname[5], gname[7]) < 4, so DS
+        # measures it as far away: 999, as any object that is not there (task range-gname6-actor-handlers)
+        return ('const', _RANGE_OPS[op](999, n))
+    actor_pair = set(regs) == {6, 7}
+    if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
+        return ('const', env['_actor_range'][2])      # a dialog: its script measured (bafbuild.know_actor_range)
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
@@ -1795,6 +1825,21 @@ def range_formula(ins, op, n, env, chunk):
     if gone and (a in gone or b in gone) and op in _RANGE_OPS:
         # transformed earlier in this walk (actions TRANSFORM): DS's RANGE to a removed object is 999
         return ('const', _RANGE_OPS[op](999, n))
+    if script and owner and owner[1] and actor_pair and a == b == 'Myself' and n < RANGE_ABSENT and op in _CMP:
+        # the actor of the event against its object, in a handler hosted by a creature (actor_formula's kinds)
+        who, reach = env.get('_actor'), None
+        if who == 'pc':
+            reach = 1                     # the PC walked up to the object it used (as the click fold above)
+        elif who == 'owner':
+            # sight and no-orders scripts: the actor is the creature itself; DSUN.EXE writes no target
+            # (creature_check_los 1A0A:1914), so gname[7] is left from the last event. The party stands in.
+            a, reach = 'Player1', env.get('_sight_range')
+        elif who in ('attacker', 'attacked'):
+            a = '[PC]'                    # GemRB names no PC attacker (ATTACKER): the nearest party member
+        if reach is not None:
+            at = {_CMP[op](d, n) for d in range(reach + 1)}
+            if len(at) == 1:
+                return ('const', at.pop())
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
