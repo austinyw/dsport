@@ -3771,10 +3771,10 @@ def translate_inits(ctx, regions, src_dir):
             '_geom': areaproj.of(ar, ctx.scale), '_mirror': ctx.range_mirror,
             '_scenery': lambda oid, rid=rid: oid in scenery_ids(ctx, rid)} if hasattr(ar, 'crop') else {})
     # object triggers: handlers register more handlers, so work until nothing new appears
-    actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
-    # an item that a region not built CLONEs is no actor (creature_actors); a full build only learns of it later
-    actors -= {o for o in getattr(ctx, 'preloaded_creatures', ()) if C.item_res(o) is not None}
-    actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
+    # an item that an init or a dialog CLONEs is in ctx.creatures too, but it is no actor and runs no DS<oid>: its
+    # handlers go to the area (DS2 30040's PICKUP and 30057's USE, DS1 30107's USE; ds2-item-30040-pickup-dead-script)
+    actors = set().union(*placed_in.values()) | {o for o in ctx.creatures if C.item_res(o) is None}
+    actors |=getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
