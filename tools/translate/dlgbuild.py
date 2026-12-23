@@ -171,7 +171,8 @@ def push(stack, frame):
 class DialogBuilder:
     def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
-        self.auto_close = True      # False: an IF that only closes a menu loop is skipped (driver.MAX_CLOSE_TRANS)
+        self.auto_close = True      # False: an IF that only closes a menu loop is skipped (close_size)
+        self.closes = False         # one was kept
         self.ahead = {}             # reads_ahead's results
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
@@ -326,7 +327,8 @@ class DialogBuilder:
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state).
         carry: a root state, whose `pending` actions run on its own exits: what they write is stale there, SetGlobals
         too (G1720001 tested L170F05, set by the talk before, ahead of its reset, and closed after the greeting).
-        Unknown values are not kept for it: a test of one is assumed true (G1030001 offered every topic)."""
+        Only known values are kept for it: a test of an unknown one is assumed true (G1030001 offered every topic,
+        Notaku, G1500001, asked about the giant skeleton each time)."""
         loc = (kind, chunk, addr, stack)
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
@@ -337,8 +339,8 @@ class DialogBuilder:
             return env, key                  # inside a loop over the party's names (names_members): one pass per
             #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
-        unknown = {C.var_name(*k) for k, v in env.items() if v is C.OPAQUE and isinstance(k, tuple) and len(k) == 3
-                   and k[0] in self.LOCALS} if carry else ()
+        unknown = {C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) for k, v in env.items()
+                   if isinstance(k, tuple) and k[0] != 'cmp' and not isinstance(v, (int, str))} if carry else ()
         stale = written.difference(unknown) if carry else stale_writes(pending)
 
         def keep(names):
@@ -555,6 +557,7 @@ class DialogBuilder:
                     if written and written <= flags and not self.auto_close:
                         self.note(chunk, ins, 'the menu stays open when no reply is left (dialog too big)')
                         addr = tgt; continue
+                    self.closes = self.closes or bool(written and written & flags)
                     if written is not None and not written & flags:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
@@ -763,6 +766,18 @@ class DialogBuilder:
                         self.false_target(c, gplir.addr_of(loop.args[0])) > a:
                     self._reads(test.args, c, out)
         return out
+
+    def close_size(self):
+        """The triggers this dialog's transitions take (their CNF's literals; infinite when one is too big for CNF)
+        if menus in it close by themselves (loop_tests), else 0. Every answer page of such a menu tests that no
+        other reply is left, and has the whole way out of the dialog: Acar (G1280001) took 20 s to open."""
+        size = 0
+        for t in (t for s in self.states for t in s['trans'] if self.closes):
+            try:
+                size += sum(map(len, C.cnf(t['cond'])))
+            except C.Untranslatable:
+                return float('inf')
+        return size
 
     @staticmethod
     def _reads(x, c, out):
