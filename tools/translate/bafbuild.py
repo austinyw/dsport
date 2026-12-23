@@ -710,6 +710,7 @@ class InitBuilder:
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
+        env0['_other_copies'] = self.ctx.other_copies                           # core.other_copies_formula
         env0.update(self.seed)
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
