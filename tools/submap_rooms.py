@@ -40,6 +40,7 @@ TALK = re.compile(r'"([GS]\d{3}[0-9A-F]{4})"')
 SET_TALK = re.compile(r'ActionOverride\("(\w+)",SetDialog\("(\w+)"')
 AREA_OF = re.compile(r'"D2RG([0-9A-F]{2})"')
 STATE = re.compile(r'(!?)(InMyArea|Exists|IsActive|StateCheck)\("(\w+)"(?:,2048)?\)$')
+PILE = re.compile(r'!?Contains\("\w+","(\w+)"\)$')
 AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT')
 NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
 MAIN = None                                               # the region area itself, as a place
@@ -318,7 +319,7 @@ class World:
                 continue
             pts = [] if NO_POINT.search(ln) else [self.place(r, x, y) for x, y in POINT.findall(ln)]
             over, verb = OVER.match(ln), VERB.match(ln)
-            obj = over[1] if over else verb[2] if verb and not MAIL_FROM.match(ln) else None
+            obj = over[1] if over else verb[2] if verb and 'Global' not in verb[1] and not MAIL_FROM.match(ln) else None
             if MAIL_FROM.match(ln) and pts:
                 p = pts[0]
                 m = CREATED.match(ln)
@@ -438,7 +439,10 @@ class World:
             for t in cl:
                 n = re.match(r'(!?)(\w+)\("(\w+)"', t)
                 more = [[t]]
-                if n and n[2] not in AWAY_FALSE:
+                box = PILE.match(t)
+                if box and len(ctx) == 1 and all(box[1] in self.homes[r] and p not in self.homes[r][box[1]] for r, p in ctx):
+                    more = [['False()']]                   # a pile is emptied where it lies: no pickup is seen from here
+                elif n and n[2] not in AWAY_FALSE and 'Global' not in n[2]:   # a variable may be named like a pile
                     o = base(n[3])
                     for r in rs if o not in self.mobile else ():
                         hs, here = self.homes[r].get(o, set()), {c[1] for c in ctx if c[0] == r}
@@ -783,6 +787,15 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # a pile of the region area (its variable has its name): only the area it lies in sees it emptied
+    pick = ('IF\n  !Contains("DI00005","PK5_1")\n  Global("PK5_1","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+            '    SetGlobal("PK5_1","GLOBAL",1)\nEND\n')
+    w = World({0x42: dict(area, containers=[{'name': 'PK5_1', 'x': 3864, 'y': 2760}])}, {'D2RG42': init + '\n' + pick}, {}, {(0x42, 2)})
+    scripts = w.run()[1]
+    assert not w.problems, dict(w.problems)
+    room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
+    assert '!Contains("DI00005","PK5_1")' in whole and 'SetGlobal("PK5_1","GLOBAL",1)' in whole, whole
+    assert 'PK5_1' not in room, room
     print('submap_rooms selftest ok')
 
 
