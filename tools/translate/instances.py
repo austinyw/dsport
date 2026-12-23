@@ -7,7 +7,7 @@ are compiled, repeats every action whose first argument is "DS<oid>" once per in
 name an instance an area does not have do nothing there.
 
 Only action lines are touched (BAF: between RESPONSE and END; dialogs: inside DO ~...~). Triggers on
-an object keep the first instance.
+an object keep the first instance, except a dialog's identity test of its speaker (mark_speakers).
 
 Two size reductions keep DS2 scripts from blowing up (ds2-instance-expansion-size,
 ds2-temple-creature-script-size):
@@ -48,8 +48,12 @@ MAX_ATOM_VARS = 4
 CULLED = '@cull'                # = core.CULLED: the destroy of a cull, expanded by reach_culled_copies
 
 
+# a speaker's own cell mark (bafbuild.cell_blocks): each copy has a block of its own
+OWN_CELL = re.compile(r'^\s*ActionOverride\("DS\d+",SetGlobal\("DSCM')
+
+
 def expand_line(line, counts):
-    if line.endswith(CULLED):
+    if line.endswith(CULLED) or OWN_CELL.match(line):
         return [line]
     m = FIRST_ARG.match(line)
     if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
@@ -909,10 +913,59 @@ def add_sweeps(src, areas, facts, counts, culls, sweeps):
     return added
 
 
+SPEAKER_NAME = re.compile(r'\bName\("DS(\d+)",Myself\)')
+ID_VAR = 'DSOID'                # LOCALS of a creature: the DS object id it is a placement of (id_block)
+SPEAKER_ID = re.compile(rf'\bGlobal\("{ID_VAR}","LOCALS",(\d+)\)')
+
+
+def mark_speakers(text, oids):
+    """Dialog `text` with the speaker's identity test Name("DS<oid>",Myself), true for the first placement only,
+    turned into a test of the mark that every placement's script sets (id_block), for the objects `oids`; and the
+    objects whose mark it reads (also from an earlier pass: a partial Stage A keeps other regions' dialogs). One
+    trigger for one trigger: an OR over the names (49 copies of DS1 object 2006) would multiply the big dialogs."""
+    text = SPEAKER_NAME.sub(lambda m: f'Global("{ID_VAR}","LOCALS",{m.group(1)})' if int(m.group(1)) in oids
+                            else m.group(0), text)
+    return text, {int(o) for o in SPEAKER_ID.findall(text)}
+
+
+def markable(src, counts):
+    """The objects of `counts` whose placements all run <src>/baf/DS<oid>.baf, which can set the mark. Not the ones
+    a script renames to another object (core.RENAMED_IDS): their name is their identity."""
+    fixed = core.renamed_ids() | set(core.RENAMED_FROM if core.GAME == 'ds1' else ())
+    return frozenset(o for o in counts if o not in fixed and os.path.exists(os.path.join(src, 'baf', f'DS{o}.baf')))
+
+
+def id_block(oid):
+    """BAF block of creature oid's script: every copy notes once which object it is. It is the script's first block,
+    so the mark is there from the copy's first script pass, also in a game saved before the mark existed."""
+    return (f'// every placement of object {oid} knows its id: dialogs test it (instances.mark_speakers)\n'
+            f'IF\n  !Global("{ID_VAR}","LOCALS",{oid})\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{ID_VAR}","LOCALS",{oid})\n    Continue()\nEND\n\n')
+
+
+def add_id_blocks(src, oids):
+    """Prepend id_block to the script of each object whose mark a dialog reads -> lines added."""
+    added = 0
+    for oid in sorted(oids):
+        p = os.path.join(src, 'baf', f'DS{oid}.baf')
+        if not os.path.exists(p):
+            continue                        # a dialog kept from another build, its creature not in this one
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        if f'SetGlobal("{ID_VAR}",' in t:
+            continue                        # marked already (a rerun on the same sources)
+        block = id_block(oid)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(block + t)
+        added += block.count('\n')
+    return added
+
+
 def _expand_chunk(args):
-    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, sweeps)."""
-    paths, counts, kind, areas, facts, culls, visit = args
-    added, sweeps = 0, set()
+    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place -> (lines added, sweeps,
+    objects whose mark the dialogs read)."""
+    paths, counts, kind, areas, facts, culls, visit, marks = args
+    added, sweeps, marked = 0, set(), set()
 
     def names(oid):
         return max((n[oid] + facts[a][1].get(oid, 0) for a, n in areas.items()), default=1)
@@ -929,11 +982,14 @@ def _expand_chunk(args):
                 here = local_counts(counts, script_area(stem, areas), script_area(stem, facts)[1])
             n, more = reach_culled_copies(n, here, culls, kind)
             sweeps |= more
+        if kind == 'd':
+            n, ids = mark_speakers(n, marks)
+            marked |= ids
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(n)
-    return added, sweeps
+    return added, sweeps, marked
 
 
 def expand_sources(src, counts, pool=None, areas=None):
@@ -948,16 +1004,18 @@ def expand_sources(src, counts, pool=None, areas=None):
     facts = area_facts(src, areas, visit)
     files = {'baf': sorted(glob.glob(os.path.join(src, 'baf/*.baf'))), 'd': sorted(glob.glob(os.path.join(src, 'dlg/*.d')))}
     culls = cull_facts(files['baf'] + files['d'], areas, facts, pool)
+    marks = markable(src, counts)
     done = []
     for kind, paths in files.items():
         if pool is None or len(paths) < 16:
-            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, visit)))
+            done.append(_expand_chunk((paths, counts, kind, areas, facts, culls, visit, marks)))
         else:
             step = max(1, (len(paths) + 31) // 32)
-            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, visit) for i in range(0, len(paths), step)]
+            chunks = [(paths[i:i + step], counts, kind, areas, facts, culls, visit, marks) for i in range(0, len(paths), step)]
             done += pool.map(_expand_chunk, chunks)
-    added = sum(n for n, _ in done) + forward_copy_deaths(src, areas)
-    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, s in done)))
+    added = sum(n for n, *_ in done) + forward_copy_deaths(src, areas)
+    added += add_id_blocks(src, set().union(*(m for *_, m in done)))
+    return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, s, _ in done)))
 
 
 RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')

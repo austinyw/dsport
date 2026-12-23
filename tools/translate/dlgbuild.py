@@ -1285,8 +1285,11 @@ class DialogBuilder:
     def split_text(self, chunk, addr, env):
         """Text pieces from `addr` (PRINT_STRING / PRINT_NEWLINE, forward ELSE/JUMP) -> (pieces, address where
         they end) when they stop at a switch (maybe after the effect-free ACCUM of its test) with the sentence
-        (carried prefix + pieces) unfinished; else None. run() goes on from that address."""
+        (carried prefix + pieces) unfinished; else None. run() goes on from that address. A quiet_set on the way
+        ends the pieces: run() does it and comes back here for the text after it (GPL 187@0x038b sets the flags
+        of a stranger's replies after "Traveller"; jumped over, no villager was ever asked for a name)."""
         lines, acc, end = [], env.get('accum'), None
+        first_set = None                                   # (number of pieces before it, its address)
         while True:
             ch = self.chunk(chunk); k = ch.index(addr)
             if k is None:
@@ -1314,8 +1317,10 @@ class DialogBuilder:
                 end = addr if end is None else end
             elif n in ('ELSE', 'JUMP') and gplir.addr_of(ins.args[0]) > addr:
                 addr = gplir.addr_of(ins.args[0]); continue
-            elif n in self.PREFIX_NOOP or n == 'SET' and self.quiet_set(ins, env, chunk):
-                pass                                       # run() does the SetGlobal on the way to the switch
+            elif n in self.PREFIX_NOOP:
+                pass
+            elif n == 'SET' and self.quiet_set(ins, env, chunk):
+                first_set = first_set or (len(lines), addr)
             else:
                 break
             addr += ins.size
@@ -1324,6 +1329,8 @@ class DialogBuilder:
         text = ''.join(env.get('prefix', ()) + tuple(lines))
         if not text.strip() or text.rstrip(' ').endswith(self.SENTENCE_END):
             return None
+        if first_set:
+            return tuple(lines[:first_set[0]]), first_set[1]
         return tuple(lines), addr if end is None else end
 
     def loop_text(self, chunk, addr, end, env):
