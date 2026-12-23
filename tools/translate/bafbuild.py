@@ -2401,6 +2401,16 @@ def queue_holds(blocks, guard):
     return out
 
 
+def copy_order_first(acts):
+    """A creature that sends the nearest other copy of itself after the party (core.other_copy) attacks itself too:
+    its own Attack holds its action queue until Player1 is dead, so the copy's order would never run. The Attack goes
+    last. (Only here: other responses still have actions behind an Attack, task orders-behind-own-attack.)"""
+    own = 'Attack(Player1)'
+    if own in acts and any(a.startswith('ActionOverride([0.0.0.0.') for a in acts):
+        return [a for a in acts if a != own] + [own]
+    return acts
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
@@ -2451,7 +2461,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         if side:
             out += ['    ' + a for a in ([HOLD] if held else []) + drop_dead_sets(list(acts))]
         else:
-            acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+            acts = copy_order_first(drop_dead_sets(list(head) + list(acts) + list(tail)))
             if dlg_guard == 'attack':
                 acts = mark_attack_dialog(acts)
             out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
