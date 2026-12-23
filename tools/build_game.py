@@ -856,7 +856,9 @@ def compile_game(lay=paths.DS1):
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # Infravision (group infravision, the options panel's row): defaults.ini says 1, the port starts with 0, so the
+    # red night view needs every selected character to have it (user, options-group-infravision).
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\nInfravision = 0\n', 1)
     # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
     # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
     # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
