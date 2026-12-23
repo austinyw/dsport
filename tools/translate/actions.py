@@ -1852,7 +1852,7 @@ def map_action(ins, env, chunk, ctx):
         # follow_blocks); OF<oid> picks the target (index into ctx.followers[oid], 0 = Player1)
         k = ctx.follow(oid, tgt)
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
-                _who_actions(who, f'MoveToObject({tgt})')), None
+                _who_actions(who, C.follow_walk(tgt))), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):
         return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party

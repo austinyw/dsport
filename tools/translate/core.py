@@ -160,7 +160,7 @@ _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED +
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
 _CREATE_BY = re.compile(r'^CreateCreatureObjectOffset\("D1C(\d{5})",(.+),\[(-?\d+)\.(-?\d+)\]\)$')
 _HOSTILE = re.compile(r'^ChangeEnemyAlly\("DS(\d+)",255\)$')
-_SENT = re.compile(r'^ActionOverride\("DS(\d+)",(?:Attack|MoveToObject)\(.*\)\)$')
+_SENT = re.compile(r'^ActionOverride\("DS(\d+)",(?:Attack|MoveToObject|MoveToObjectFollow)\(.*\)\)$')
 SPREAD_PX = 16
 _SPREAD = sorted(((x, y) for x in range(-3, 4) for y in range(-3, 4)), key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
 
@@ -4376,6 +4376,14 @@ def speaker_order(ins):
 def follow_var(oid):
     """Global holding which target object `oid` follows (index into Ctx.followers[oid]; 0 = Player1)."""
     return f'OF{oid}'
+
+
+def follow_walk(tgt):
+    """Action that walks the actor after `tgt` for DS FOLLOW. Not MoveToObject: its path search ends on the target's own
+    cell, which a walking target covers and nobody may bump, so every search fails after going over the whole map,
+    again every other tick (DS2 D2RG01's road patrol: 4 escorts, 0.4 s a tick; with this action 2 ms). The search of
+    MoveToObjectFollow ends within reach of the target. It follows a target that left the area to an exit."""
+    return f'MoveToObjectFollow({tgt})'
 
 
 def follow_walk_var(oid):
