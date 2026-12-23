@@ -97,6 +97,11 @@ RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
 ABSENT_CLICKS = frozenset({(0x05, 2297), (0x28, 1337), (0x29, 1211), (0x29, 1212), (0x29, 1219), (0x29, 1222),
                            (0x29, 1223)})
+# (game, object) that a script's TRANSFORM makes only from fixed scenery, so no actor of that name ever stands anywhere:
+# DS2's mirror in D2RG3C. Its last shard turns the broken one (2971, an info point here) into 2972, and 1911's handler
+# (GPL 101@0x0225) turns 2972 back. A RANGE to 2972 as a creature would translate that second TRANSFORM, which makes 2971
+# a creature: the placed mirror then loses its info point and takes no shard (task range-mirror-static-copies).
+SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
@@ -863,6 +868,83 @@ def scan_templates(gpldata, field_types):
     return scan_transforms(gpldata, field_types)[0]
 
 
+CREATED_VALUES = 4096    # scan_created: an expression that can take more values than this is given up
+CREATED_BARE = 100       # ... a plain number below this in an operand's variable is a counter, not an object id
+
+
+def _calls_in(e):
+    """Every instruction called inside argument(s) `e`: ACCUM(CLONE(..)) > IF tests the CLONE's result."""
+    if hasattr(e, 'args'):
+        return [e] + _calls_in(e.args)
+    return [c for x in e for c in _calls_in(x)] if isinstance(e, (tuple, list)) else []
+
+
+def scan_created(gpldata, field_types):
+    """Object ids a CLONE, TRANSFORM (REQUEST 9) or TRAP (REQUEST 7) can make, also inside an expression, and
+    with computed operands (NUMTONAME(lnum[1]), lnum[4] + 6000): every value the scripts SET to the operand's
+    variables anywhere (locals per chunk). Which path runs is not looked at, so it can hold ids nothing makes
+    (a variable's plain numbers below CREATED_BARE are left out: scripts write small ids as name(-N)), and it
+    misses an operand read from the game's state (an object's field, a REQUEST's result). It depends on the GPL
+    data alone, unlike driver.Ctx.creatures, which grows as scripts are translated (driver.range_mirror, task
+    range-mirror-static-copies)."""
+    import gplir
+    writes, steps, operands = {}, {}, []
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                for c in _calls_in(ins):
+                    if c.name == 'CLONE':
+                        operands.append((c.args[0], cid))
+                    elif c.name == 'REQUEST' and len(c.args) > 2 and tuple(c.args[0]) in (('num', 9), ('num', 7)):
+                        operands.append((c.args[2 if c.args[0][1] == 9 else 1], cid))
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',) and len(t) == 3):
+                    continue
+                if ins.name == 'SET':
+                    writes.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+                elif ins.name in _ADDS:
+                    steps.setdefault(var_key(t, cid), []).append((ins.args[1], cid))
+
+    def values(e, cid, seen):
+        """{(value, True when a name(-N) is part of it)}"""
+        e = unwrap(e)
+        if e[0] in ('num', 'name'):
+            return {(abs(e[1]), e[0] == 'name')} if isinstance(e[1], int) else set()
+        if e[0] == 'call' and e[1].name in ('NAMETONUM', 'NUMTONAME') and e[1].args:
+            return values(e[1].args[0], cid, seen)
+        if e[0] == 'call' and e[1].name == 'RAND' and e[1].args and e[1].args[0][0] == 'num':
+            n = e[1].args[0][1]
+            return {(v, False) for v in range(n + 1)} if n < CREATED_VALUES else set()
+        if e[0] == 'var':
+            k = var_key(e, cid)
+            if k in seen:
+                return set()
+            seen = seen | {k}
+            out = set().union(*(values(v, c, seen) for v, c in writes.get(k, ())))
+            for v, c in steps.get(k, ()):                             # v += c: once
+                out |= add(out, values(v, c, seen), 1)
+            return out
+        if e[0] == 'bin' and all(o in ('+', '-') for o in e[1][1::2]):
+            out = values(e[1][0], cid, seen)
+            for o, x in zip(e[1][1::2], e[1][2::2]):
+                out = add(out, values(x, cid, seen), 1 if o == '+' else -1)
+            return out
+        return set()
+
+    def add(xs, ys, sign):
+        if len(xs) * len(ys) > CREATED_VALUES:
+            return set()
+        return {(a + sign * b, m or n) for a, m in xs for b, n in ys}
+
+    return {v for e, cid in operands for v, named in values(e, cid, frozenset())
+            if v >= CREATED_BARE or (named and v > 0)}
+
+
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
 
@@ -1520,7 +1602,7 @@ def alive_var(oid):
     return f'DSAL{oid}'
 
 
-def mirror_formula(a, b, op, n, env, templates=False):
+def mirror_formula(a, b, op, n, env, los=False):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: measured from X with
     NextTriggerObject (task range-mirror-native-nto, replacing the mirror globals of task
     range-party-distance): X present and alive (here_formula; DS: 999 when it is not there) and
@@ -1528,7 +1610,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     as one; LastTrigger would be X's own once X is the Sender). RANGE(A, B) between two distinct creatures
     (task range-creature-pair) measures from B (or A when B makes no CRE) to the other, which must be
     present and alive too. env['_mirror'] (driver.range_mirror, set by bafbuild) gives the formula, None when
-    X makes no creature (`templates`, set for a GET_LOS: see there). Of several copies of X, GemRB's
+    X makes no creature (`los`, set for a GET_LOS: see there). Of several copies of X, GemRB's
     NextTriggerObject takes only the first match, so a
     creature with several copies keeps a mirror global that counts every copy (task range-nto-reland).
     None: not such a test."""
@@ -1548,7 +1630,7 @@ def mirror_formula(a, b, op, n, env, templates=False):
     if cells < 0:
         return ('const', op == '>=')
     for oid, other in pairs:
-        near = env['_mirror'](oid, 3 * cells, other, templates)   # 3 search-map units per DS cell (range_formula)
+        near = env['_mirror'](oid, 3 * cells, other, los)   # 3 search-map units per DS cell (range_formula)
         if near is not None:
             return near if op in ('<', '<=') else ('not', near)
     return None
@@ -1743,7 +1825,7 @@ def range_formula(ins, op, n, env, chunk):
         # region for good, so a match is always found (task ds2-scenery-exists-rect)
         return ('const', op in ('<', '<=', '!='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
-        mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
+        mirror = mirror_formula(a, b, op, n, env, los=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
         # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
@@ -3557,13 +3639,13 @@ def cases_formula(e, env, chunk):
 # A count of set flags kept in a local: `lnum[1] = lflag[1] + .. + lflag[3]; lnum[1] += lflag[7] + ..;
 # ACCUM <= lnum[1] == 0` (DS1 GPL 70@0x0310: every menu entry used up, the talk ends). No action stores a sum a
 # trigger of the same page could read, so the test reads the flags themselves: flag_sums rewrites the chunk once,
-# when it is decoded, and flag_count_formula translates the comparison (task gap-local-flag-sum). DS2 has the same
-# pattern and is left as it was: task ds2-flag-sums.
-FLAG_SUM_GAMES = ('ds1',)
+# when it is decoded, and flag_count_formula translates the comparison (tasks gap-local-flag-sum, ds2-flag-sums).
 FLAG_COUNT_MAX = 4              # flags of unknown value a count other than "none set" is spelled out for
-# Tests of such a local further on, the flags unchanged since the sum: (chunk, address of the ACCUM). DS1 GPL 15's
-# hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
-FLAG_SUM_LATER = {(15, 0x129a)}
+FLAG_COUNT_CLAUSES = 12         # ... and the ORs / ANDs a threshold (`< 2`, `> 1`) over more flags may take
+# Tests of such a local further on, the flags unchanged since the sum: game -> (chunk, address of the ACCUM). DS1
+# GPL 15's hook question (menu 0x0ce5, offered through the sum) runs no code that writes lflag[14] or lflag[5].
+# DS2 GPL 50 sums in a routine (0x058b) and tests after the call; GPL 67 tests the same sum twice.
+FLAG_SUM_LATER = {'ds1': {(15, 0x129a)}, 'ds2': {(50, 0x0553), (67, 0x0cdd)}}
 _ADDS = ('BYTE+=', 'WORD+=', 'LONG+=')
 
 
@@ -3585,9 +3667,12 @@ def _subst_var(e, v, new):
 
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
-    sum in place of the local, and the assignments become no-ops when nothing else reads it. -> ch"""
-    if GAME not in FLAG_SUM_GAMES or ch.tag != 'GPL ':
+    sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
+    loop's counter (DS2 GPL 109@0x067a: `lnum[1] = 15 flags; while lnum[1] < 5 { ..; lnum[1]++ }`) keeps its
+    variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
+    if ch.tag != 'GPL ':
         return ch
+    later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
             continue
@@ -3595,10 +3680,14 @@ def flag_sums(ch):
         while ch.ins[j].name in _ADDS and ch.ins[j].args[0] == v and (more := _flag_terms(ch.ins[j].args[1])):
             terms, j = terms + more, j + 1
         read = lambda i: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
-        if ch.ins[j].name != 'ACCUM' or not read(ch.ins[j]):
-            continue
         total = ('bin', (('bin', tuple(y for t in terms for y in ('+', t))[1:]),))
-        tests = [j] + [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in FLAG_SUM_LATER and read(x)]
+        tests = [i for i, x in enumerate(ch.ins) if (ch.num, x.addr) in later and read(x)]
+        if ch.ins[j].name == 'ACCUM' and read(ch.ins[j]) and ch.ins[j + 1].name != 'WHILE':
+            tests.insert(0, j)
+        if GAME == 'ds2' and j > k + 1 and any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j and i not in tests):
+            ch.ins[k] = _instr_like(first, 'SET', [v, total])
+            for i in range(k + 1, j):
+                ch.ins[i] = _instr_like(ch.ins[i], 'SOURCE_TRACE', [])
         for i in tests:
             ch.ins[i] = _instr_like(ch.ins[i], 'ACCUM', [_subst_var(tuple(ch.ins[i].args), v, total)[0]])
         if not any(read(x) for i, x in enumerate(ch.ins) if not k <= i < j):
@@ -3618,16 +3707,48 @@ def flag_count_formula(terms, op, c, env, chunk):
     """`(flag + flag + ..) op c`, flags being 0 or 1 -> formula over the flags not known here, else None."""
     known = [static(t, env, chunk) for t in terms]
     base = sum(bool(x) for x in known if x is not UNKNOWN)
+    hit = [_CMP[op](base + n, c) for n in range(known.count(UNKNOWN) + 1)]
+    if len(set(hit)) == 1:          # the known ones settle it (GPL 186@0x0194: 2 set, `< 2`), whatever the rest hold
+        return ('const', hit[0])
     left = [formula(t, env, chunk) for t, x in zip(terms, known) if x is UNKNOWN]
     if len(left) > FLAG_COUNT_MAX:
-        return None
+        return _threshold(left, hit)
     hits = []
     for bits in range(1 << len(left)):
         if _CMP[op](base + bin(bits).count('1'), c):
             hits.append(('and', [f if bits >> i & 1 else ('not', f) for i, f in enumerate(left)]))
-    if len(hits) == 1 << len(left):
-        return ('const', True)
-    return simplify(('or', hits)) if hits else ('const', False)
+    return simplify(('or', hits))
+
+
+def _threshold(lits, hit):
+    """The formula "hit[number of true lits]" when hit (not constant) changes once (at least / at most k of them) and the ORs or
+    ANDs that spell it out are few (FLAG_COUNT_CLAUSES), else None."""
+    n = len(lits)
+    k = hit.index(not hit[0])
+    if len(set(hit[k:])) != 1:
+        return None
+    if hit[0]:                                    # fewer than k are true: at least n-k+1 are false
+        lits, k = [('not', f) for f in lits], n - k + 1
+    for size, inner, outer in ((n - k + 1, 'or', 'and'), (k, 'and', 'or')):
+        groups = list(itertools.islice(itertools.combinations(lits, size), FLAG_COUNT_CLAUSES + 1))
+        if len(groups) <= FLAG_COUNT_CLAUSES:
+            return simplify((outer, [(inner, list(g)) if size > 1 else g[0] for g in groups]))
+    return None
+
+
+def flag_sum_store(tgt, val, env, chunk):
+    """`lnum = flag + flag + ...` (lflags too, any number) -> the actions that add it up in the local's global, for
+    the script that runs the loop it counts (flag_sums), or None. No test here may use it: it stays OPAQUE."""
+    terms = _flag_terms(val) if GAME == 'ds2' and tgt[1] == 'lnum' else None
+    if not terms:
+        return None
+    if any(env.get(var_key(t, chunk)) in (OPAQUE, STALE) for t in terms):
+        return None
+    known = [static(t, env, chunk) for t in terms]
+    name = var_name(tgt[1], tgt[2], chunk)
+    env[var_key(tgt, chunk)] = OPAQUE
+    return [f'SetGlobal("{name}","GLOBAL",{sum(bool(x) for x in known if x is not UNKNOWN)})'] + [
+        f'AddGlobals("{name}","{var_name(t[1], t[2], chunk)}")' for t, x in zip(terms, known) if x is UNKNOWN]
 
 
 # Engine calls whose result a script may keep in a variable and test later: `lnum[0] = RANGE(gname[5],
@@ -3994,7 +4115,7 @@ def formula(e, env, chunk):
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
-            if GAME in FLAG_SUM_GAMES and isinstance(rv, int) and (terms := _flag_terms(s)):
+            if isinstance(rv, int) and (terms := _flag_terms(s)):
                 f = flag_count_formula(terms, op, rv, env, chunk)
                 if f is not None:
                     return f

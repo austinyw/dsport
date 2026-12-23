@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import partymenu, patrol
+from translate import metalwand, partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -260,6 +260,7 @@ class InitBuilder:
     def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC', scope='GLOBAL',
                  gname=None, click_owner=None):
         self.ctx, self.rid, self.area, self.placed = ctx, rid, area, placed
+        self._mas_talkers = None
         self.handler = handler   # translating a trigger handler (not the region init)
         self.host, self.owner = host, owner
         self.click_owner = click_owner   # non-actor info point oid when translating a click handler
@@ -525,6 +526,13 @@ class InitBuilder:
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
+
+    def mas_talkers(self):
+        """Objects the region's own MAS gives a talk handler: their ARE actors carry the dialog."""
+        if self._mas_talkers is None:
+            from translate import driver
+            self._mas_talkers = {o for o, _c, _a in driver.talk_triggers(self.ctx.g, self.rid)}
+        return self._mas_talkers
 
     def flush(self, env, actions):
         t = C.join_text([env.pop('text', '')])
@@ -1480,6 +1488,10 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'WHILE' and self.rename_loop(ch, nxt):
+                    self.note(key, ins, 'loop that renames each copy it finds (names are fixed here, so it would '
+                              'never end); left out', actions)
+                    addr = tgt; continue
                 if n == 'IF':
                     e, nxt = C.others_chain(e, ch, k, tgt, env)
                 if n == 'WHILE' and (got := A.near_cull(e, ch.ins[k + 1:k + 3], env, cid, self.ctx)) is not None:
@@ -1714,7 +1726,8 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'CREATE_TALKTO_TRIGGER':
                 who = ins.args[2]
-                if who[0] == 'name' and who[1] in self.placed:
+                if who[0] == 'name' and who[1] in self.placed and not (
+                        C.GAME == 'ds2' and key[0] != 'MAS ' and not self.handler and who[1] not in self.mas_talkers()):
                     addr = nxt; continue              # the ARE actor's dialog field already has it
                 if not self.handler:
                     o, c = C.static(ins.args[0], env, cid), C.static(ins.args[1], env, cid)
@@ -1724,10 +1737,10 @@ class InitBuilder:
                         addr = nxt; continue          # the script-created CRE's dialog field has it (talk_cre)
                     if key[0] == 'MAS ' and who[0] == 'name' and (self.ctx.region, who[1]) in self.ctx.copy_talk:
                         addr = nxt; continue          # each copy's own script sets it (copy_talk_blocks)
-                    if C.GAME != 'ds1' or key[0] == 'MAS ':
+                    if key[0] == 'MAS ':
                         self.note(key, ins, COPY_TALK_TODO, actions)
                         addr = nxt; continue
-                    # DS1: a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
+                    # a GPL the init calls registers it, as a handler would (SetDialog, actions.map_action)
             if cells := self.cell_choices(key, ins, env):
                 # one resume point for every path that comes here, then a block per cell. Carrying the cell through
                 # the whole handler (teleport_locals) walked GPL 124@0x05c9 once per cell: its BAF 0.4 -> 1.4 MB
@@ -1764,6 +1777,18 @@ class InitBuilder:
     #                                          ELSE done = 1
     # -> flag = v if Exists([PC][rect]) for one of the boxes (the same member must satisfy one conjunction,
     #    so each conjunction is one rectangle).
+    @staticmethod
+    def rename_loop(ch, addr):
+        """The WHILE body at addr only renames objects (GPL 96@0x0dcb: `WHILE RANGE(party, name(-5152)) < 15`
+        { other.id = name(-5154) }): in DS each pass takes one copy out of the condition."""
+        k, seen = ch.index(addr), False
+        while k is not None and k < len(ch.ins) and ch.ins[k].name != 'WEND':
+            ins = ch.ins[k]
+            if ins.name not in ('SET', 'SETRECORD') or ins.args[0][0] != 'field' or C.fpath(ins.args[0]) != C.F_ID:
+                return False
+            k, seen = k + 1, True
+        return seen
+
     def party_scan(self, key, addr, end, cid):
         """WHILE at addr (loop exit at end) -> ((flag var, value, DNF of bounds), iterator var, (done var, value))
         or None if the loop is not exactly that idiom."""
@@ -1971,6 +1996,8 @@ class InitBuilder:
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
             acts = C.flag_sum_set(tgt, val, env, cid)
+            if acts is None:
+                acts = C.flag_sum_store(tgt, val, env, cid)
             if acts is not None:                    # v = flag + flag + ...: a count (GPL 119@0x0982)
                 actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
@@ -2648,8 +2675,6 @@ def item_use_reset(oid):
             f'IF\n  Global("{v}","MYAREA",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","MYAREA",0)\nEND\n')
 
 
-# MAS 99 item USE handlers not offered yet: DS1's wand of metal detection (task ds1-metal-wand)
-USE_LATER = {'ds1': {30120}, 'ds2': set()}
 ITEM_USE_LABEL = '@USE@'           # itemdial.2da's button label; Stage B (compile_game) puts the "Use" strref in
 
 
@@ -2871,9 +2896,14 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     USE/LOOK click dialogs), or into W<oid> as its dialog if it has none. Objects that are no actors: W<oid>,
     opened by the info point's click block, with [Use <item>], [Use/Look] (UW = -1: the normal click
     handler) and [Leave]. Call after translate_inits and before the dialogs are compiled; may add ARE
-    dialog assignments to `assign` ({rid: {oid: dlg}}). Returns (creature dialogs changed, W dialogs written)."""
+    dialog assignments to `assign` ({rid: {oid: dlg}}). A creature no region places, only scripts create, has no
+    ARE actor to carry its W<oid>: its CRE does (build_game; the sand pile 1262). An item is left out: it lies on
+    the ground as a pile, which cannot talk.
+    Returns (creature dialogs changed, W dialogs written, {oid: W dialog for its CRE})."""
     ddir = os.path.join(src_dir, 'dlg')
-    n_changed, n_written = 0, 0
+    n_changed, n_written, in_cre = 0, 0, {}
+    placed = {act['oid'] for a in ctx.areas.values() for act in a.actors if 'oid' in act}
+    placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
     clicks_of = getattr(ctx, 'talker_clicks', {})
     for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
         hs = ctx.usewith_handlers.get(oid, [])
@@ -2921,6 +2951,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
                 for rid, a in ctx.areas.items():
                     if any(act.get('oid') == oid for act in a.actors):
                         assign.setdefault(rid, {})[oid] = name
+                if oid not in placed and C.item_res(oid) is None:
+                    in_cre[oid] = name
                 n_written += 1
                 continue
             for d in dialogs:
@@ -2949,7 +2981,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             n_written += 1
-    return n_changed, n_written
+    return n_changed, n_written, in_cre
 
 
 # DS1's fire rings: using one of these objects rests the party, in DSUN.EXE itself (no GPL handler). The
@@ -3320,26 +3352,48 @@ COPY_TALK_TODO = 'talk trigger for an object not placed in this region (created 
 
 
 def copy_talks(ctx, regions, placed_in):
-    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object it does not place and
-    whose CRE has no dialog (talk_cre): another region places the object, or its handlers name several dialogs. The
-    last registration in a MAS wins, as in driver.translate_regions. DS1 only: DS2's sites are not checked yet."""
+    """{(region, oid): (chunk, offset)} of the talk handlers a region's MAS registers for an object whose copies there
+    have no dialog: one it does not place and whose CRE has none (talk_cre: another region places the object, or its
+    handlers name several dialogs), and one it places that a script also makes copies of (ctx.templates: only the
+    placed ones get the ARE actor's dialog). The last registration in a MAS wins, as in driver.translate_regions.
+    The second kind is DS1 only: DS2's 19 are not checked yet (task ds2-copy-talk-same-region)."""
     from translate import driver
-    if ctx.game != 'ds1':
-        return {}
     cre = getattr(ctx, 'talk_cre', {})
+    copied = ctx.templates if ctx.game == 'ds1' else ()
     return {(rid, oid): (ch, off) for rid in regions
             for oid, ch, off in driver.talk_triggers(ctx.g, rid)
-            if oid not in placed_in(rid) and cre.get(oid) != C.dlg_name(ch, off)}
+            if (oid in copied if oid in placed_in(rid) else cre.get(oid) != C.dlg_name(ch, off))}
+
+
+def region_area_names(ctx, rid):
+    """The areas a creature of region rid can stand in: the region's own and its open rooms (DS2 submaps.OPEN_ROOMS)."""
+    out = [ctx.areas[rid].name]
+    if ctx.game == 'ds2':
+        import rgn2area
+        from translate import submaps
+        out += [rgn2area.submap_name('D2', r, i) for r, i in sorted(submaps.OPEN_ROOMS) if r == rid]
+    return out
 
 
 def copy_talk_blocks(ctx, oid, talks):
     """Blocks of creature oid's CRE script for its copy_talks (talks: [(region, dialog)]): every copy that is in
     the registering region takes that region's dialog once, however it got there (CLONE, TRANSFORM, TELEPORT) and
-    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took."""
+    whatever its name; copies elsewhere keep theirs. TT<oid> (LOCALS) = the region whose dialog it took.
+    Where the region also places the object, its placed actors run the block too (they have the dialog already, from
+    the ARE). It then waits for an empty action list: a block that fires clears the queue, and the area script may
+    have just given a placed actor an order there (D1RG0B: DestroySelf for 111, 115 and 197). They pass it in their
+    first idle script round, so it does not undo a dialog that a talk gives them later (SetDialog)."""
     v, out = f'TT{oid}', ''
     for rid, d in talks:
-        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which does not place it\n'
-                f'IF\n  AreaCheck("{ctx.areas[rid].name}")\n  !Global("{v}","LOCALS",{rid})\n'
+        placed = any(act.get('oid') == oid for act in ctx.areas[rid].actors)
+        names = region_area_names(ctx, rid)
+        area = ''.join(f'  AreaCheck("{n}")\n' for n in names)
+        if len(names) > 1:
+            area = f'  OR({len(names)})\n' + area
+        out += (f'\n// CREATE_TALKTO_TRIGGER of object {oid} in region {rid:02X}, which '
+                + ('places it and also gets created copies' if placed else 'does not place it') + '\n'
+                f'IF\n{area}  !Global("{v}","LOCALS",{rid})\n'
+                + ('  ActionListEmpty()\n' if placed else '') +
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{rid})\n    SetDialog("{d}")\n'
                 '    Continue()\nEND\n')
     return out
@@ -3739,10 +3793,10 @@ def translate_inits(ctx, regions, src_dir):
             '_geom': areaproj.of(ar, ctx.scale), '_mirror': ctx.range_mirror,
             '_scenery': lambda oid, rid=rid: oid in scenery_ids(ctx, rid)} if hasattr(ar, 'crop') else {})
     # object triggers: handlers register more handlers, so work until nothing new appears
-    actors =set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
-    # an item that a region not built CLONEs is no actor (creature_actors); a full build only learns of it later
-    actors -= {o for o in getattr(ctx, 'preloaded_creatures', ()) if C.item_res(o) is not None}
-    actors |= getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
+    # an item that an init or a dialog CLONEs is in ctx.creatures too, but it is no actor and runs no DS<oid>: its
+    # handlers go to the area (DS2 30040's PICKUP and 30057's USE, DS1 30107's USE; ds2-item-30040-pickup-dead-script)
+    actors = set().union(*placed_in.values()) | {o for o in ctx.creatures if C.item_res(o) is None}
+    actors |=getattr(ctx, 'outside_actors', frozenset())   # a partial Stage A: placed in regions not built (crossregion)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     done |= getattr(ctx, 'foreign_handlers', set())   # a partial Stage A: other regions' handlers (crossregion)
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
@@ -3765,6 +3819,12 @@ def translate_inits(ctx, regions, src_dir):
         a, var = ctx.areas[rid], iu_var(oid)
         ctx.region = rid
         ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid}
+        if ctx.game == 'ds1' and oid == metalwand.ITEM:          # no walk of GPL 85: written as one piece
+            metalwand.write_dialog(ctx, src_dir)
+            ctx.dialog_hosts.setdefault(metalwand.DIALOG, set()).add(('area', oid, rid))
+            blocks.setdefault(('area', rid), []).append((-2, metalwand.area_blocks(
+                ctx.chunk(ch), a, rid, ctx.scale, var, DIALOG_START.format(metalwand.DIALOG))))
+            return
         h = InitBuilder(ctx, rid, a.name, placed_in.get(rid, set()), handler=True, host='area', owner=oid, pc=pc,
                         gname={5: 'Player1', 6: 'Player1'})     # gname[6]: the user, gname[7]: the item (no actor)
         h.dlg_gname = dict(h.gname)
@@ -3789,7 +3849,7 @@ def translate_inits(ctx, regions, src_dir):
     # MAS 99 runs at the game's start and no region of either game replaces its item handlers (a region that
     # registers one of those items names the same handler): they need no T<kind> variable and work in every region
     for (oid, ch, off), regs in sorted(C.USE_REGIONS.items()):
-        if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read | USE_LATER[ctx.game]:
+        if C.GLOBAL_MAS in regs and C.item_res(oid) is not None and oid not in notes_read:
             for rid in area_text:
                 item_use(rid, oid, ch, off, 'CREATE_USE_TRIGGER', f'PG{oid}_{rid:02X}', [])
     via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
@@ -4084,7 +4144,7 @@ def translate_inits(ctx, regions, src_dir):
         d = C.dlg_name(ch, off)               # built by driver.translate_regions
         if (oid in actors or oid in ctx.creatures) and d in ctx.dialogs:
             talks[oid].append((rid, d))
-        else:
+        elif oid not in placed_in.get(rid, ()):      # a placed one without a dialog: a handler with no text
             todo.setdefault(rid, []).append((f'{ctx.areas[rid].name}.baf', (
                 f'GPL{ch}@{off:#06x}', f'talk handler of object {oid}', COPY_TALK_TODO)))
     for oid, t in talks.items():     # after its side, before its handlers
