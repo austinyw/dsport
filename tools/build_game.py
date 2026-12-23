@@ -172,6 +172,78 @@ def empty_key():
 # (manual p5: "Safe places to rest are depicted by a fire ring"); DS2's areas still allow resting.
 MAY_NOT_REST = {'ds1': 'You cannot rest here. Safe places to rest are marked by a fire ring.',
                 'ds2': 'You cannot rest here.'}
+# GemRB's own message lines (strings.2da rows, read by position: HCStrings, includes/strrefs.h). Here: the rows the
+# port reaches that print a broken line without a text (': 600', 'Grub -  (2)', a blank line, or for a refused rest a
+# strref past our TLK). Rows left out print nothing when empty (deaths, level ups, criticals, ...) or are never
+# reached (reputation, LOSTXP, BACKSTAB_DAMAGE); gemrb-facts "Message window" (feedback-lines-empty-text).
+FEEDBACK = {
+    # '<text>: <number>'. Athas counts in ceramic (store-ceramic-not-gold)
+    'GOTGOLD': 'Ceramic gained',
+    'LOSTGOLD': 'Ceramic lost',
+    'GOTXP': 'Experience gained',
+    # '<name> - <text> ...': '(<damage>)', '<target>', '<spell> : <target>', '<roll>'
+    'DAMAGE_STR1': 'Damage taken',
+    'ACTION_ATTACK': 'attacks',
+    'ACTION_CAST': 'casts',
+    'SAVE_SPELL': 'Saves against spells:',
+    'SAVE_BREATH': 'Saves against breath weapons:',
+    'SAVE_DEATH': 'Saves against death:',
+    'SAVE_WANDS': 'Saves against wands:',
+    'SAVE_POLY': 'Saves against polymorph:',
+    # whole lines
+    'BACKSTAB_BAD': 'This weapon cannot be used to backstab.',
+    'BACKSTAB_FAIL': 'The backstab fails.',
+    'SPELLDISRUPTED': 'Spell disrupted.',
+    'SUMMONINGLIMIT': 'You cannot summon more creatures now.',
+    'GOTITEM': 'Item gained.',
+    'LOSTITEM': 'Item lost.',
+    'INVFULL_ITEMDROP': 'No room in the inventory: the item was dropped.',
+    'INVFULL': 'The inventory is full.',
+    'TOOFARAWAY': 'Too far away.',
+    'CURSED': 'This item is cursed and cannot be removed.',
+    'CANT_DROP_ITEM': 'This item cannot be dropped.',
+    'NEEDS_IDENTIFY': 'This item must be identified first.',
+    'HAS_NO_ABILITY': 'This item cannot be used that way.',
+    'HAS_ITEMEXCL': 'This item cannot be worn with another one that is already worn.',
+    'WRONG_ITEMTYPE': 'This item does not go there.',
+    'CANNOT_USE_ITEM': 'This character cannot use that item.',
+    'MAGICWEAPON': 'A magical weapon is in use.',
+    'OFFHAND_USED': 'The off hand is not free.',
+    'TWOHANDED_USED': 'A two-handed weapon needs both hands.',
+    'NOT_IN_OFFHAND': 'This item cannot be used in the off hand.',
+    'NO_RANGED_OFFHAND': 'A ranged weapon cannot be used with a weapon in the off hand.',
+    'DOORLOCKED': 'Locked.',
+    'CONTLOCKED': 'Locked.',
+    'TARGETBUSY': 'That one is busy.',
+    'WHOLEPARTY': 'The whole party must gather here before it can leave.',
+    'DIALOGNOAREAMOVE': 'You cannot leave during a conversation.',
+    'SCATTERED': 'The party is too scattered to rest.',
+    'CANTRESTMONS': 'You cannot rest with enemies nearby.',
+    'CANTTRESTNOCONTROL': 'You cannot rest: a party member is out of control.',
+    'CANTSAVE': 'You cannot save now.',
+    'CANTSAVEMONS': 'You cannot save with enemies nearby.',
+    'CANTSAVECOMBAT': 'You cannot save during combat.',
+    'CANTSAVEDIALOG': 'You cannot save during a conversation.',
+    'CANTSAVEDIALOG2': 'You cannot save: a conversation is about to start.',
+    'CANTSAVENOCTRL': 'You cannot save: a party member is out of control.',
+    'CANTSAVESTORE': 'You cannot save while trading.',
+    'SAVESUCCEED': 'Game saved.',
+    'QSAVESUCCEED': 'Game saved.',
+}
+# STR_BACKSTAB_DOUBLE is the first of four strrefs in a row: GemRB adds (multiplier - 2), and the port's cap is x5.
+# Without a text a x3 backstab printed strref 0, x4 strref 1, ...
+BACKSTABS = ['Backstab: double damage', 'Backstab: triple damage', 'Backstab: quadruple damage',
+             'Backstab: quintuple damage']
+
+
+def feedback_refs(strref, game):
+    """strings.2da placeholder (row name) -> strref, for the texts above."""
+    refs = {row: strref(text) for row, text in FEEDBACK.items()}
+    refs['MAYNOTREST'] = strref(MAY_NOT_REST[game])
+    stabs = [strref(text) for text in BACKSTABS]
+    assert stabs == list(range(stabs[0], stabs[0] + len(stabs))), f'backstab strrefs not in a row: {stabs}'
+    refs['STR_BACKSTAB_DOUBLE'] = stabs[0]
+    return refs
 
 
 class Tlk:
@@ -770,7 +842,9 @@ def compile_game(lay=paths.DS1):
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(lay.ovr, f))
-    demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+    # without '#' comment lines, which GemRB skips too (master's avatars.2da has one): rows are parsed and counted
+    demo_rows = lambda f: [r for r in open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+                           if not r.startswith('#')]
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
     rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
@@ -856,12 +930,9 @@ def compile_game(lay=paths.DS1):
     actions.write_xplist(lay.ovr, game)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
-    # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
-    # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
-    may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
-    # the message window's money lines (HCStrings::GotGold / LostGold; GemRB adds ': <amount>'): without a text
-    # they read ': 70'. Athas counts in ceramic (store-ceramic-not-gold)
-    got_gold, lost_gold = strref('Ceramic gained'), strref('Ceramic lost')
+    # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's
+    # strref 10309, past our TLK's end; rest-fire-rings-healing)
+    feedback = feedback_refs(strref, 'ds2' if lay.name == 'ds2' else 'ds1')
     # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
     p = os.path.join(lay.ovr, 'itemdial.2da')
     if os.path.isfile(p):
@@ -896,8 +967,9 @@ def compile_game(lay=paths.DS1):
     print(f'  {btnfit.apply(lay.ovr)} BTNHOR sizes fitted')
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
-        text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
-        text = text.replace('@GOTGOLD@', str(got_gold)).replace('@LOSTGOLD@', str(lost_gold))
+        text = open(p).read().replace('@START@', start)
+        if f == 'strings.2da':
+            text = re.sub(r'@(\w+)@', lambda m: str(feedback[m[1]]), text)
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.

@@ -72,6 +72,9 @@ MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (mem
 MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
+# GPL 96's passage prompt: 4184 for the exits of twelve rooms, 3600 of them rooms 8 and 9 (GPL 95@0x0001, seven
+# independent bits of gnum[30]); past the limit scripts would run its IFs (collapse)
+CHUNK_MAX_TRANS = {96: 4608}
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
 # Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
 # (DialogBuilder.reply_tail_call): DS2 caravan from Tyr (3 copies), the underdark exit (13), the tunnel, "<CHARNAME> falls"
@@ -188,6 +191,8 @@ class DialogBuilder:
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
         self.root_pic_conds = []    # [(PORT id, cond)] of first pages with a pre-page SHOW_PIC (driver.root_pics)
+        self.drop_dead = False      # every unread OTHER / GETXY value leaves the environment (live_registers)
+        self.dropped = False        # ... and one did: without drop_dead the build may differ
         self.pic_actions = True     # SHOW_PIC -> portrait action (the driver drops them for a too-big dialog)
         self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
         self.vars_copied = False    # one was made
@@ -213,24 +218,21 @@ class DialogBuilder:
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
     def live_registers(self, chunk, addr, stack, env):
-        """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
-        before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
-        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled).
+        """env without core.dead_registers: dead values would split states that differ in nothing the dialog
+        uses (Outcast G2010001 went over budget, S184E627 doubled). Without `drop_dead` only gname[8]'s object
+        goes: every driver.build_tries build after the first.
         Nor the searches of flags (core.search_flag_set) whose chunk's call has returned: locals are per call, and
         Algernon's four menus (G2110001) multiplied each other's."""
-        dead = [x for x in env if isinstance(x, str) and x.startswith('_srch')
+        gone = [x for x in env if isinstance(x, str) and x.startswith('_srch')
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
-        if dead:
-            env = {x: v for x, v in env.items() if x not in dead}
-        k = C.REG_OTHER
-        if f'_reg{k}' not in env:
-            return env
-        if any(C.uses_register(v, k) for key, v in env.items()
-               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp')):
-            return env
-        if C.reads_reg_from(self.ctx, chunk, addr, k, stack):
-            return env
-        return {x: v for x, v in env.items() if x not in (f'_reg{k}', f'_regid{k}')}
+        if gone:
+            env = {x: v for x, v in env.items() if x not in gone}
+        dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
+        if dead and not self.drop_dead:
+            dead = tuple(k for k in dead if k in C.OTHER_KEYS[:2]) if C.OTHER_KEYS[0] in dead else ()
+        elif not self.dropped:
+            self.dropped = any(k not in C.OTHER_KEYS[:2] for k in dead)
+        return {x: v for x, v in env.items() if x not in dead} if dead else env
 
     def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
@@ -241,7 +243,8 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
-        env = self.live_registers(chunk, addr, stack, env)
+        env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
+        env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
@@ -258,13 +261,19 @@ class DialogBuilder:
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
+            # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
+            # and the literals a tested string is known not to be (core.string_test_seed)
             # and the search a flag's global may stand for (core.search_flag_set)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch'))) or
+                                                                  '_owner', '_actor', '_srch', '_strt'))) or
+                    (isinstance(k, str) and k in C._COUNT_KEYS and
+                     (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                    (k[0] == 'cmp' or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
+                     or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
@@ -1159,6 +1168,17 @@ class DialogBuilder:
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
             env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
+            try:
+                if name and C.count_var_set(tgt, val, env, chunk):
+                    if key in C.COUNT_VARS:
+                        actions.append(f'SetGlobal("{name}","GLOBAL",1)')     # its mark
+                    return                           # v = an item's total: tests of v test the total
+            except C.Untranslatable as e:
+                env[key] = C.OPAQUE
+                self.note(chunk, ins, str(e)); return
+            acts = A.mask_step(ins, env, chunk)
+            if acts is not None:                      # GPL 170's relic masks
+                actions.extend(acts); return
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
@@ -1215,7 +1235,7 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
-        self.note(chunk, ins, 'assignment not expressible')
+        self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
@@ -1259,7 +1279,10 @@ class DialogBuilder:
 
     def number_of(self, ins, env, chunk):
         """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
-        return C.print_number(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
+        e = C.unwrap(ins.args[1] if len(ins.args) > 1 else ins.args[0])
+        if e[0] == 'var' and e[1] != 'gname' and f'_count{C.var_key(e, chunk)}' in env:
+            self.note(chunk, ins, C.COUNT_AMOUNT)          # the token shows the unwritten global
+        return C.print_number(e, env, chunk)
 
     # ---------------------------------------------------------------- a sentence cut by a switch
     # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the
@@ -1566,9 +1589,9 @@ class DialogBuilder:
         return out
 
     def capped(self, trans):
-        """A state's transitions, at most MAX_TRANS (a reply forking on many runtime conditions, e.g. 15
+        """A state's transitions, at most max_trans (a reply forking on many runtime conditions, e.g. 15
         PartyHasItem checks in S211067A, is 2^15 transitions: too big, the driver retries without forks)."""
-        if len(trans) > MAX_TRANS:
+        if len(trans) > self.max_trans:
             raise TooBig(self.name)
         return trans
 
@@ -1798,6 +1821,9 @@ class DialogBuilder:
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
+        self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
+        if self.drop_dead:
+            env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door

@@ -199,10 +199,6 @@ IE_VISUALRANGE = 147
 SENSOR_RANGE = 100
 
 
-# the env keys a GETXY sets (actions): the object whose cell gname[1]/[2] hold
-CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))
-
-
 def gname_maps(host, owner):
     """Engine object registers for a handler hosted by `host` -> (in its script, in a dialog it starts).
     gname[5] = active party member, gname[6]/[7] = the object the trigger belongs to. A script-started
@@ -436,7 +432,9 @@ class InitBuilder:
             regs['_actor'] = who
         if '_actor_range' in env:                    # know_actor_range
             regs['_actor_range'] = env['_actor_range']
-        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs}
+        seed = {**self.dialog_seed(key[1], stack, env), **partymenu.seeds(env), **regs,
+                **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
+                **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
@@ -479,6 +477,31 @@ class InitBuilder:
                     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in C.BIT_MODES and C.unwrap(e[1][0]) == ins.args[0]:
                         DialogBuilder._reads(e[1][2], c, reads)
         return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
+
+    def matched_switches(self, key, addr, stack, env):
+        """The COMPAREs around a dialog's start or a resume point whose case was already found, {('cmp', call
+        depth): state} as dlgbuild keeps it, so the ORELSE behind them stays skipped: the Tari gate guard (GPL
+        118@0x0642) asked again in his ORELSE case after `case 243` had asked. Only one whose rest still has an
+        ORELSE (or a case 0, which an empty switch would match): carrying the others would only make copies.
+        DS1 only: about 150 DS2 script dialogs have the same fault (task ds2-dialog-orelse-after-match)."""
+        out = {}
+        if C.GAME == 'ds2':
+            return out
+        for d, (k, a) in enumerate(tuple(stack) + ((key, addr),)):
+            if not env.get(('cmp', d), (None, False))[1]:
+                continue
+            ch, depth = self.chunk(k), 0
+            for ins in ch.ins[ch.index(a):]:
+                if ins.name == 'COMPARE':
+                    depth += 1
+                elif ins.name == 'CMPEND':
+                    depth -= 1
+                    if depth < 0:
+                        break
+                elif not depth and (ins.name == 'ORELSE' or ins.name == 'IFCOMPARE' and ins.args[0] == ('num', 0)):
+                    out['cmp', d] = (('num', 0), True)
+                    break
+        return out
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
@@ -753,7 +776,10 @@ class InitBuilder:
         for ins in self.chunk(('GPL ', chunk)).ins:
             DialogBuilder._reads(ins.args, chunk, keys)
         keys = sorted(k for k in keys if self.is_local(k) and k[2] == chunk)
-        return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
+        strs = [n for c, n in C.STRING_TESTS if c == chunk]      # a tested string starts empty (core.string_test_var)
+        return ({**{k: 0 for k in keys}, **{('lstr', n, chunk): '' for n in strs}},
+                [f'SetGlobal("{v}","GLOBAL",0)' for v in
+                 [C.var_name(*k) for k in keys] + [C.string_test_var(n, chunk) for n in strs]])
 
     def keep_read_resets(self, resets):
         """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
@@ -816,36 +842,6 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
-    def cell_subject(self, key, addr, env):
-        """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
-        own: DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per
-        iteration. Without it the resumed test had no object, so the loop never ended (ds2-rg41-init-loop)."""
-        if not env.get('getxy') or not self.reads_cell(key, addr):
-            return ()
-        return tuple((k, env[k]) for k in CELL_ENV if env.get(k) is not None)
-
-    def reads_cell(self, key, addr):
-        """Can code of this chunk that runs from `addr` on read gname[1] or [2] before a GETXY?"""
-        ch, todo, seen = self.chunk(key), [addr], set()
-        while todo:
-            a = todo.pop()
-            i = ch.index(a)
-            if a in seen or i is None:
-                continue
-            seen.add(a)
-            ins = ch.ins[i]; n = ins.name
-            if n == 'GETXY':
-                continue
-            if any(C.uses_register(ins, r) for r in C.AXIS):
-                return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
-        return False
-
     @staticmethod
     def known_other1(env):
         ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
@@ -855,6 +851,8 @@ class InitBuilder:
         """Whose cell gname[1]/[2] hold, for a cut to (key, addr, stack): the object of the path's last GETXY, when
         it is not the one every unit starts with (the event cell) and the code from there on reads the cell before
         a GETXY of its own. Otherwise (): DS14's loop over copies would get a second, equal resume unit.
+        DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per pass:
+        without the object the loop never ended (ds2-rg41-init-loop).
         A region script's LastTrigger is not carried either: its handler starts on Entered(Player1), but on a later
         tick a member who stepped in after the leader is LastTrigger (every Entered sets it, svtriobj.ids). The
         event cell (Player1) stays the walker's."""
@@ -913,10 +911,9 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-        if why == 'loop':
-            locs += self.cell_subject(key, addr, env)
         locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
         locs += self.cell_object(key, addr, stack, env, keep)
+        locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -1346,6 +1343,7 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
+                C.note_string_tests(e, env, cid)
                 actions.extend(acts)
                 for why in whys:
                     self.note(key, ins, why, actions)
@@ -1733,6 +1731,8 @@ class InitBuilder:
             return None
         fork = C.RAND_SWITCH_FORK if key is not None and self.switch_follows(key, nxt, tgt) else C.RAND_FORK
         try:
+            if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
+                return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
             return C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
@@ -1818,7 +1818,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
-            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            acts = A.mask_step(ins, env, cid)
+            if acts is None:
+                acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
             acts = C.field7_read_actions(tgt, val, env, cid)
@@ -1864,7 +1866,7 @@ class InitBuilder:
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
-        self.note(key, ins, 'assignment not expressible', actions)
+        self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
 
 
 def bcs_estimate(paths):
@@ -2101,8 +2103,10 @@ def idle_copies(acts):
     out = []
     for i, a in enumerate(acts):
         if m := _LOCAL_COPY.match(a):
+            # the SetGlobal(v,0) copy_set writes right before it; `v += w` (actions.py) and the second flag of a
+            # flag sum have none
             if i and acts[i - 1] == f'SetGlobal("{m[1]}","GLOBAL",0)':
-                out.pop()                                  # written right before it (a flag sum has one for all its adds)
+                out.pop()
         else:
             out.append(a)
     return out
@@ -2309,7 +2313,8 @@ def box_poly(area, scale, box):
     return areaproj.of(area, scale).rect_to_poly(ax, ay, bx1, by1)
 
 
-FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
+ALL_FACINGS = frozenset(range(8))
+FACING_EDGE = 192        # pixels: a box this close to a map edge is walked into toward that edge
 
 
 FACING_OVERRIDE = {
@@ -2320,13 +2325,16 @@ FACING_OVERRIDE = {
 
 
 def walk_in_facing(area, scale, polys, handler=None):
-    """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
+    """Move boxes test the walker's facing (DS2 field 32, DS1 95, 0-7 clockwise from north: core.F_FACING) to fire
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
     of those. All of `polys` (one handler's boxes) together -> frozenset of directions (all 8 for a squarish
     box: a test the directions do not decide becomes a runtime IsRotation test, core.walker_facing_formula), or
-    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    None (no box). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape.
+    DS1 folds by shape only when one direction is left (a strip at a map edge). Its handlers ask for a direction with
+    two tests (GPL 193@0x02e8 `facing > 6 || facing < 2`): with {0, 4} the shape decided the first (false) and left
+    the second to run time, so a party walking in north-west (7) was lost."""
     if handler in FACING_OVERRIDE:
         return FACING_OVERRIDE[handler]
     W, H = areaproj.of(area, scale).size()
@@ -2338,9 +2346,11 @@ def walk_in_facing(area, scale, polys, handler=None):
             d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
         elif b - t >= 2 * (r - l):
             d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
-        else:                                    # DS1 has no facing field: keep its dialog seeds as they were
-            return frozenset(range(8)) if C.GAME == 'ds2' else None
+        else:
+            return ALL_FACINGS
         dirs |= d
+    if C.GAME == 'ds1' and len(dirs) > 1:
+        return ALL_FACINGS
     return frozenset(dirs) or None
 
 
@@ -3830,6 +3840,10 @@ def translate_inits(ctx, regions, src_dir):
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
                 C.WALKER_FACING, C.CLICK_FACING = click_facing(a, object_boxes(a, ctx.scale, coid)), True
+            elif letter == 'L' and C.GAME == 'ds1':
+                # a party member seen by the object faces any way (GPL 28@0x0605: the ambush at the caravan camp
+                # comes from the side Player1 faces); the DS2 sight handlers test no facing
+                C.WALKER_FACING, C.CLICK_FACING = ALL_FACINGS, True
             try:
                 hu = h.build_handler(ch, off)
             finally:

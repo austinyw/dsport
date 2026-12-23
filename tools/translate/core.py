@@ -354,11 +354,12 @@ def _graph_reads_reg(ctx, cid, k):
     return gcache[key]
 
 
-def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
+def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
     """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
     obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`.
     With `hit` (an instruction predicate) instead: can it reach an instruction `hit` accepts? `k` is then
-    only the memo key (not a register number: pick one no other caller uses)."""
+    only the memo key (not a register number: pick one no other caller uses); `kill(chunk, ins)`: an instruction
+    that ends the path."""
     if hit is None:
         if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
             return False
@@ -401,7 +402,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
                 cache[ck] = (True, False)
                 local[(cid, start)] = (True, False, False)
                 return True, False, False
-            if _kills_register(ins, k, ctx):
+            if _kills_register(ins, k, ctx) or kill and kill(cid, ins):
                 continue
             if n in ('EXIT_GPL', 'SHOP', 'FIGHT'):
                 continue
@@ -496,12 +497,30 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
 _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
+OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))   # ... on gname[1..2]
+
+
+def dead_registers(ctx, chunk, addr, stack, env):
+    """The entries of `env` about OTHER (gname[8]) and about GETXY's object (read only through gname[1|2]) that
+    nothing reachable from `(chunk, addr, stack)` can read before overwriting them. RANGE/NEXTTO/GET_LOS and GETXY
+    set them on every call, so dead ones split states that differ in nothing the dialog uses (S039F66F / S039F670)."""
+    out = ()
+    for keys, regs in ((OTHER_KEYS, (REG_OTHER,)), (GETXY_KEYS, tuple(AXIS))):
+        have = tuple(k for k in keys if k in env)
+        if not have or (keys is GETXY_KEYS and env.get('_cellvar')):       # a variable that holds GETXY's cell
+            continue
+        if any(uses_register(v, r) for key, v in env.items()
+               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp') for r in regs):
+            continue
+        if not any(reads_reg_from(ctx, chunk, addr, r, stack) for r in regs):
+            out += have
+    return out
+
+
 def seed_registers(key):
     """The gname register whose object a script dialog's seed entry `key` is ('_reg12' / '_regid12' -> (12,)),
-    else (). Only those: a '_reg8_near' (or GETXY's '_reg_getxy*') the dialog never reads still splits its
-    states where the dialog clears it (S039F66F / S039F670, task dialog-dedupe-stack-key), so it stays in the key.
-    Dropping it from the build's environment too moves the size limits: DS2 G1570001 went over them and lost its
-    random rumours (dialog-jobs-across-hosts)."""
+    else ()."""
     if not isinstance(key, str):
         return ()
     m = _SEED_REG.fullmatch(key)
@@ -615,13 +634,74 @@ GLOBAL_CONST = {}                 # var_key -> value for globals only ever assig
 # for text (print_text) when the path no longer knows the local: an unset token in a root state's reply shows
 # nothing (G1160025 s21 'See you later.', task gap-cond-lflag-or-chain)
 LOCAL_STR_CONST = {}
+# (chunk, n) -> the literals GPL chunk `chunk` compares lstr[n] with, when it only ever copies literals into it
+# (scan_constants). Such a string has a number at runtime (string_test_var): GPL 96's passage letters.
+# Two literals or more: DS1 GPL 91 only asks for "Drakath", which its dialogs know (they copy it themselves).
+STRING_TESTS = {}
+
+
+def string_test_var(n, chunk):
+    """Global that holds which literal lstr[n] of `chunk` is (string_test_value), beside its text token, or None when
+    no test needs it (STRING_TESTS). No trigger can read a token."""
+    return f'L{chunk:03d}C{n:02d}' if (chunk, n) in STRING_TESTS else None
+
+
+def string_test_value(n, chunk, text):
+    """1-based index of `text` among the literals lstr[n] is compared with; 0 = unset or any other text."""
+    lits = STRING_TESTS[chunk, n]
+    return lits.index(text) + 1 if text in lits else 0
+
+
+def _string_test(ins):
+    """STRING_COMPARE(lstr[n], "literal"), either way round -> (n, literal), else None."""
+    a, b = (unwrap(x) for x in ins.args[:2])
+    if a[0] == 'str':
+        a, b = b, a
+    return (a[2], b[1]) if a[:2] == ('var', 'lstr') and b[0] == 'str' else None
+
+
+def _string_tests(e):
+    """Every _string_test inside expression `e`."""
+    if not isinstance(e, tuple) or not e:
+        return []
+    if e[0] == 'call':
+        t = _string_test(e[1]) if e[1].name == 'STRING_COMPARE' else None
+        return [t] if t else []
+    return [t for x in e for t in _string_tests(x)]
+
+
+def note_string_tests(e, env, chunk):
+    """A script tests a known lstr[n] (GPL 96@0x02e6: is it "x"?): remember the outcome under env['_strt<chunk>_<n>'],
+    for the dialog a path starts later (string_test_seed). The text itself when it was equal, else the literals it is not."""
+    for n, lit in _string_tests(e):
+        v = env.get(('lstr', n, chunk))
+        if (chunk, n) in STRING_TESTS and isinstance(v, str):
+            k = f'_strt{chunk}_{n}'
+            old = env.get(k, ())
+            if not isinstance(old, str):
+                env[k] = v if v == lit else tuple(sorted({*old, lit}))
+
+
+def string_test_seed(env, chunks):
+    """What a dialog of GPL `chunks` starts knowing about the strings its script tested (note_string_tests). Not the
+    text of every string: the dialogs of GPL 96's eleven passages stay one, which reads string_test_var. Such a dialog
+    also knows the chunk's lflags that are still 0: GPL 96@0x0298 tests lflag[0] (the region's own start, not a
+    passage), and forking on it again after the text took the dialog over dlgbuild.MAX_TRANS."""
+    out = {}
+    for chunk, n in STRING_TESTS:
+        v = env.get(f'_strt{chunk}_{n}') if chunk in chunks else None
+        if v:
+            out[('lstr', n, chunk) if isinstance(v, str) else f'_strt{chunk}_{n}'] = v
+            out.update({k: 0 for k, x in env.items() if k[:1] == ('lflag',) and k[2] == chunk and type(x) is int
+                        and x == 0})
+    return out
 
 
 def scan_constants(gpldata, field_types):
     """Find global strings assigned exactly one constant value anywhere in GPL/MAS code (e.g. the menu
     title gstr[1] = "What do you say?" set once in MAS 99) so they can be inlined at translation time."""
     import gplir
-    seen = {}
+    seen, tests = {}, {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -629,6 +709,8 @@ def scan_constants(gpldata, field_types):
             except Exception:
                 continue
             for ins in ins_list:
+                for n, lit in (t for a in ins.args for t in _string_tests(a)) if tag == 'GPL ' else ():
+                    tests.setdefault((num, n), set()).add(lit)
                 if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
                         and ins.args[0][1] in ('gstr', 'lstr'):
                     src = ins.args[1]
@@ -639,6 +721,9 @@ def scan_constants(gpldata, field_types):
     GLOBAL_CONST.update({k: v for k, v in one.items() if k[0] == 'gstr'})
     LOCAL_STR_CONST.clear()
     LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
+    STRING_TESTS.clear()
+    STRING_TESTS.update({(c, n): tuple(sorted(lits)) for (c, n), lits in sorted(tests.items())
+                         if len(lits) > 1 and all(isinstance(v, str) for v in seen.get(('GPL ', c, n), {None}))})
     return dict(GLOBAL_CONST)
 
 
@@ -929,6 +1014,8 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     e = unwrap(val)
     if e[0] == 'call' and e[1].name == 'SEARCH':
         f = search_formula(e[1], env, chunk)
+        if f[0] == 'const':                       # an item that does not exist (GPL 69@0x0fba)
+            return [(('const', True), int(f[1]))]
         return [(f, 1), (('not', f), 0)]
     return rand_alternatives(val, env, chunk, last_true, fork)   # RAND(m) (+/- c): DS2 `lnum = RAND(2) + 39`
 
@@ -1064,6 +1151,13 @@ def _bit_test(l, op, rv, env, chunk):
     v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
     if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
         return None
+    fb = field25_bit(v, k, env, chunk)
+    if fb:
+        at0, at1 = _CMP[op](0, rv), _CMP[op](k, rv)
+        if fb[1] in env or at0 == at1:
+            return ('const', at1 if env.get(fb[1]) else at0)
+        off = ('lit', f'Global("{fb[0]}","GLOBAL",0)')
+        return off if at0 else ('not', off)
     closed = door_closed(v, env) if k == 1 else None
     if closed:                                     # `(door.0 & 1) > 0` (GPL 56@0x0657), `== 0` (GPL 51@0x0012)
         at0, at1 = _CMP[op](0, rv), _CMP[op](1, rv)
@@ -1112,6 +1206,34 @@ def _bit_test(l, op, rv, env, chunk):
     return None
 
 
+# DS2 GPL 170's relic masks of gnum[92] (actions.mask_step). (chunk, variable) -> (u, bit): the variable is `bit` when
+# u has it (found, not reported yet), and is never stored. LOST_BITS: it is u without the bits its global holds.
+MASK_VARS = {(170, 'lnum', n): (('var', 'gnum', 92), 8 << n - 1) for n in (1, 2, 3)}
+LOST_BITS = {(170, 'lnum', 0): ('var', 'gnum', 92)}
+
+
+def mask_var_formula(e, env, chunk):
+    """A test on those masks, on their source, else None: `v == bit`; `((v1 + v2 + v3) & bits) == 0` (0x02a2, no relic
+    to report: the menu may close); `(v & bit) > 0` with v of LOST_BITS."""
+    if GAME != 'ds2' or (chunk, 'lnum', 0) not in LOST_BITS or e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+    var = lambda x: MASK_VARS.get((chunk, *x[1:3])) if x[0] == 'var' else None
+    if var(l) and (op, c) == ('==', var(l)[1]):
+        u, bit = var(l)
+        return _bit_test(('bin', (u, '&', ('num', bit))), '==', bit, env, chunk)
+    if c != 0 or l[0] != 'bin' or len(l[1]) != 3 or l[1][1] != '&':
+        return None
+    s, k = unwrap(l[1][0]), static(l[1][2], env, chunk)
+    if op == '>' and s[0] == 'var' and (chunk, *s[1:3]) in LOST_BITS:
+        has = _bit_test(('bin', (LOST_BITS[chunk, s[1], s[2]], '&', ('num', k))), '>', 0, env, chunk)
+        return simplify(('and', [has, ('not', _bit_test(l, '>', 0, env, chunk))]))
+    vs = [var(unwrap(x)) for x in s[1][::2]] if s[0] == 'bin' and set(s[1][1::2]) == {'+'} else [None]
+    if op != '==' or not all(vs) or sum(b for _, b in vs) != k:
+        return None
+    return _bit_test(('bin', (vs[0][0], '&', ('num', k))), '==', 0, env, chunk)
+
+
 BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal
 
 
@@ -1145,6 +1267,12 @@ def bit_set_actions(tgt, val, env, chunk, unknown):
 
 def field7_set_actions(tgt, val, env, chunk, unknown):
     """DS2 `obj.7 = obj.7 | k` / `&~ k` / `c` -> actions, or None if `tgt` is not a known object's field 7."""
+    e = unwrap(val)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '|' and unwrap(e[1][0]) == tgt:
+        fb = field25_bit(tgt, static(e[1][2], env, chunk), env, chunk)
+        if fb:
+            env[fb[1]] = 1
+            return [f'SetGlobal("{fb[0]}","GLOBAL",1)']
     if tgt[0] != 'field' or fpath(tgt) != F_DS2_FIELD7:
         return None
     acts = bit_set_actions(tgt, val, env, chunk, unknown)
@@ -1780,6 +1908,18 @@ def scenery_cell_formula(ref, dnf, env):
     return None
 
 
+OWNER_BESIDE = {118}         # DS1 GPL chunks whose handler speaks once its creature stands beside the party
+
+
+def _handler_owner(obj, chunk):
+    """Is `obj` the creature whose handler started the dialog being built (gname[7], '"DS60"'), and does the party
+    stand beside it (OWNER_BESIDE)? Then Player1's cell stands in for its cell in a half-plane test, not the
+    creature's own (cell_owner): both guards start the same dialog, which names only the one it was built for. GPL
+    118@0x0d23 `gname[1] > 65` tells the Tari's east gate (DS243) from the west one (DS60). Not for any chunk: the
+    guard of GPL 14@0x0270 speaks from 42 cells away. Task gap-cond-pc-fields."""
+    return GAME == 'ds1' and chunk in OWNER_BESIDE and bool(obj) and obj[0] == '"' and obj == GNAME_OBJECT.get(7)
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
@@ -1791,9 +1931,11 @@ def _pos_cmp(l, op, r, env, chunk):
                     return f
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
-            who = cell_owner(env.get('getxy') or env.get('_reg_getxy')) if isinstance(c, int) and DIALOG_CELLS else None
-            if who is not None:
-                return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
+            if isinstance(c, int) and DIALOG_CELLS:
+                ref = env.get('getxy') or env.get('_reg_getxy')
+                who = '' if _handler_owner(ref, chunk) else cell_owner(ref)
+                if who is not None:
+                    return _cell_test(*cell_var(AXIS[a[2]], o, c, who))
     return None
 
 
@@ -1823,6 +1965,10 @@ def _region_cmp(l, op, r, env, chunk):
 REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
 VAR_VALUES = {}                             # var_key -> frozenset of every constant it is ever SET to
                                             # (only variables written by constant SETs alone; scan_var_values)
+STEP_VALUES = {}                            # lnum var_key -> frozenset of its SET constants plus every sum of its
+                                            # few unguarded `+=`/`-=` constants, each run at most once (GPL 205's
+                                            # charisma target: 14, menu entries that can be picked once add -2 or 2)
+MAX_LOOSE_STEPS = 4
 MAX_VAR_VALUES = 24                         # a computed money test branches on at most this many values
 # (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
 
@@ -1934,6 +2080,7 @@ def scan_var_values(gpldata, field_types):
     import gplir
     seen, bad, steps, derived = {}, set(), {}, {}
     batches = {}
+    loose, loose_bad = {}, set()             # unguarded constant steps of locals (STEP_VALUES)
     FIELD7_WRITERS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
@@ -1966,10 +2113,26 @@ def scan_var_values(gpldata, field_types):
                     batches[var_key(t, cid)] = factor
                 elif ins.name.endswith('='):
                     st = _guarded_step(ins_list, i, t)
+                    k = var_key(t, cid)
                     if st:
-                        steps.setdefault(var_key(t, cid), []).append(st)
+                        steps.setdefault(k, []).append(st)
                     else:
-                        bad.add(var_key(t, cid))
+                        c = unwrap(ins.args[1]) if len(ins.args) > 1 else ('?',)
+                        if t[1] == 'lnum' and c[0] == 'num' and ins.name[-2:] in ('+=', '-=') and k not in bad:
+                            loose.setdefault(k, []).append(c[1] if ins.name[-2] == '+' else -c[1])
+                        else:
+                            bad.add(k)
+                elif ins.name.endswith(('_INC', '_DEC')):
+                    loose_bad.add(var_key(t, cid))
+    STEP_VALUES.clear()
+    for k, ds in loose.items():
+        if k in seen and not (k in bad or k in loose_bad or k in steps or k in derived or k in batches) \
+                and len(ds) <= MAX_LOOSE_STEPS:
+            vals = set(seen[k]) - {0}        # a handler's own local is SET before its steps
+            for d in ds:
+                vals |= {x + d for x in vals}
+            STEP_VALUES[k] = frozenset(vals)
+    bad.update(loose)
     # SET(v, expr of one variable u) (DS2 GPL 230@0x1624 price = lnum[5] * 6000): v also holds expr at every
     # value of u, once u's own set is final (u has no derived SETs or steps of its own left to resolve)
     for k, factor in batches.items():
@@ -2114,6 +2277,10 @@ def exclusive_cases(pos, neg):
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+# GPL 42@0x121e/0x154c read the sex off the combat record (`.21`), which has none; the port reads the sex the script
+# means ("wo"man, "her"), as it does for the race (F_RACE).
+F_SEX_BARE = (21,)
+F_HP, F_MAX_HP = (67,), ((43,), (71, 43))        # current / most hit points
 # DS2 numbers its fields differently (OBJEX.GFF FNFO 1-3, .okf reference ds2-field-map): every check below reads
 # a path through fpath(), which gives a DS2 path its DS1 (GPLX 1) equivalent when the meaning is the same, else
 # ('ds2', ...) so no DS1 meaning fires (DS2's 25 is the combat flags byte, not Con). driver.Ctx sets GAME.
@@ -2136,6 +2303,11 @@ F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # DS2 field 7 (item +0x0D, charges): scripts use it as an object's own scratch word / bitfield (e.g. GPL 137's
 # warded door 2974 in D2RG32). Mapped to a per-object GLOBAL `F7_<oid>` when the object id is statically known.
 F_DS2_FIELD7 = ('ds2', 7)
+# DS2 field 25 (combat flags) as a creature's own bits, one global `F25_<oid>_<bit>` each: a SetGlobal runs before the
+# next page's tests, a BitGlobal after them. Only in these audited chunks (all others: task ds2-field-scratch-bits).
+# GPL 170: what DS172 has already said (8) and paid for the relics (2 the gythka, 4 the wand).
+F_DS2_FIELD25 = ('ds2', 25)
+FIELD25_CHUNKS = {170: {('special', 0x27): 172}}         # chunk -> the objects of its gname registers
 # DS1 field 86 (item +0x0E, charges): per-object counter / scratch byte (Ruins 1642 = 3, Lava Domes = 1,
 # Sewer Drains = 0, Nests = 0, Fungus traps 1278/1279 = 1, Wand 30120 = 25). Mapped to GLOBAL `F86_<oid>`.
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
@@ -2178,6 +2350,15 @@ def _field_oid(base, env):
             if m:
                 return int(m[1])
     return None
+
+
+def field25_bit(ref, k, env, chunk):
+    """Bit k of a DS2 `obj.25` in FIELD25_CHUNKS -> (global name, env key), else None."""
+    if chunk not in FIELD25_CHUNKS or ref[0] != 'field' or fpath(ref) != F_DS2_FIELD25 \
+            or not isinstance(k, int) or k <= 0 or k & (k - 1):
+        return None
+    oid = _field_oid(ref[1], env) or FIELD25_CHUNKS[chunk].get(ref[1])
+    return (f'F25_{oid}_{k}', ('f25', oid, k)) if oid is not None else None
 
 
 def field7_var(ref, env):
@@ -2231,14 +2412,16 @@ def field86_var(ref, env):
     return (field86_name(oid), ('f86', oid), ITEM_CHARGES.get(oid, 0)) if oid is not None else None
 
 
-# DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
-# fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
-# bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
+# DS2 field 32 (combat +0x1F) and DS1 field 95 (combat +0x38): the walker's facing, 0-7 clockwise from north (DS2:
+# the Tyr west gate GPL 137@0x0cd9 fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W.
+# DS1: GPL 120@0x0b18 asks to climb "the wall to the south" for 3-5 only). Move-box handlers test it; while
+# bafbuild translates one (or a sight handler: all 8), WALKER_FACING holds the directions the party can walk into its box
 # (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant; any other test there
 # reads the walker's orientation at run time (walker_facing_formula). None elsewhere (the test stays TODO).
-F_DS2_FACING = ('ds2', 32)
+F_FACING = (('ds2', 32), (95,))
 WALKER_FACING = None
-CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing): no dialog seed
+CLICK_FACING = False   # WALKER_FACING is a USE/LOOK clicker's (bafbuild.click_facing) or a sight handler's: no
+                       # dialog seed
 
 def ds2_facing_of(orient):
     """GemRB orientation (0-15: 0 south, 4 west, 8 north, 12 east) -> DS2 facing (0-7 clockwise from north).
@@ -2252,8 +2435,10 @@ def ds2_facing_of(orient):
 
 
 def walker_facing_formula(obj, op, c):
-    """Runtime `facing(obj) op c` (DS2 field 32) for a box whose shape cannot decide it: the GemRB orientations
+    """Runtime `facing(obj) op c` (F_FACING) for a box whose shape cannot decide it: the GemRB orientations
     whose DS facing passes, as IsRotation(obj, o) ORs (trigger 0x40E8, tools/gen_ids.py)."""
+    global FACING_FOLD
+    FACING_FOLD = FACING_FOLD or GAME == 'ds1'       # DS1 combines two tests per box; DS2's scripts stay as they are
     hit = [o for o in range(16) if _CMP[op](ds2_facing_of(o), c)]
     if not hit or len(hit) == 16:
         return ('const', bool(hit))
@@ -2311,7 +2496,9 @@ SKILL_PASS = 51
 STAT_ROLL_MOD = (5, 0, -5, -10)                           # STAT_ROLL difficulties 0..3 (yuan-ti CharacterRules)
 STAT_ROLL_STAT = (36, 40, 41, 38, 39, 42)                 # STAT_ROLL ability 0..5: STR, DEX, CON, INT, WIS, CHA
 PARTY_CHECK_WHO = (('num', 32766), ('var', 'gname', 5), ('var', 'gname', 6))
-ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF'}   # Allegiance() trigger: EA range of a side
+# Allegiance() trigger: EA range of a side. 4 is DS1's bystander (193 of its 269 creature records): neither side bit,
+# so actions.allegiance_ea and the CREs make it NEUTRAL, as 0.
+ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF', 4: 'NEUTRAL'}
 DIALOG_PARTIES = ('Myself', 'LastTalkedToBy')   # only talk dialogs map registers to these (bafbuild: owner/LastTrigger)
 
 
@@ -2776,7 +2963,17 @@ def field_formula(l, op, r, env, chunk):
             if op in ('==', '!=') and c > 0:
                 f = party_single_class_formula(c)
                 return f if op == '==' else ('not', f)
-    if path == F_DS2_FACING and l[1] in PC_SPECIAL:
+        u = unwrap(r)
+        if path in ABILITY_STAT and op in _CMP and u[0] == 'var' and var_key(u, chunk) not in env:
+            # `ability op v`, v a local that only ever holds a few values (STEP_VALUES): one case per value
+            vals = STEP_VALUES.get(var_key(u, chunk))
+            if vals:
+                name = var_name(u[1], u[2], chunk)
+                cases = [(('not', ('lit', f'Global("{name}","GLOBAL",{v})')),
+                          party_ability_formula(ABILITY_STAT[path], op, v)) for v in sorted(vals)]
+                return exclusive_cases(('and', [('or', [g, p]) for g, p in cases]),
+                                       ('and', [('or', [g, ('not', p)]) for g, p in cases]))
+    if path in F_FACING and l[1] in PC_SPECIAL:
         c = static(r, env, chunk)
         if WALKER_FACING and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
             hits = {_CMP[op](d, c) for d in WALKER_FACING}
@@ -2826,6 +3023,10 @@ def field_formula(l, op, r, env, chunk):
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
+    if path == F_HP and op in ('<', '>=') and r[0] == 'field' and r[1] == l[1] and fpath(r) in F_MAX_HP \
+            and not (o[0] == 'id' and not o[2]):
+        f = ('lit', f'HPPercentLT({obj},100)')        # hurt at all (GPL 117@0x1280 "I will heal quickly enough.")
+        return f if op == '<' else ('not', f)
     if op not in ('==', '!=') and path != F_STATUS and path not in F_DS2_ALLEGIANCE:
         raise Untranslatable(f'field comparison {text}')
     neg = op == '!='
@@ -2862,7 +3063,7 @@ def field_formula(l, op, r, env, chunk):
         return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
         f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
-    elif path == F_SEX and c in (1, 2):
+    elif path in (F_SEX, F_SEX_BARE) and c in (1, 2):
         f = ('lit', f'Gender({obj},{c})')
     elif path in F_MIND:
         f = mind_formula(o, obj, c, text)
@@ -3415,6 +3616,8 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_callv{key}', None)
     env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
+    env.pop(f'_count{key}', None)
+    env.pop(f'_counted{key}', None)
     forget_copies(env, key)
     if f'_srch{key}' in env and not isinstance(static(val, env, chunk), int):
         env.pop(f'_srch{key}')                   # a constant keeps it: other paths' global still means it
@@ -3579,6 +3782,9 @@ def placed_cell_formula(e, env, chunk):
 
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
+    f = mask_var_formula(e, env, chunk)
+    if f is not None:
+        return f
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
@@ -3596,6 +3802,9 @@ def formula(e, env, chunk):
     f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
     if f is None:
         f = search_flag_formula(e, env, chunk)
+    if f is not None:
+        return f
+    f = count_var_formula(e, env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
@@ -3661,6 +3870,8 @@ def formula(e, env, chunk):
                     return f
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
+                if s[1].name == 'SEARCH' and _CMP[op](0, rv) == _CMP[op](1, rv):
+                    return ('const', bool(_CMP[op](0, rv)))     # "any equal" or'ed over the party: never > 1
                 raise Untranslatable(f'comparison {gpl_text(e)}')
             if (s[0] == 'bin' and len(s[1]) >= 3 and isinstance(rv, int)
                     and all(s[1][i] in ('&&', '||') for i in range(1, len(s[1]), 2))):
@@ -3673,9 +3884,9 @@ def formula(e, env, chunk):
                 return f if at1 else simplify(('not', f))
             if (s[0] == 'bin' and len(s[1]) >= 3 and rv == 0 and op in ('==', '!=', '>')
                     and all(s[1][i] == '+' for i in range(1, len(s[1]), 2))
-                    and all(unwrap(x)[0] == 'var' and unwrap(x)[1] in ('lflag', 'gflag') for x in s[1][::2])):
+                    and all(_never_negative(unwrap(x)) for x in s[1][::2])):
                 # `(lflag[2] + lflag[3] + ...) == 0`: flags are 0 or 1, so the sum is 0 when none is set
-                # (GPL 134@0x0270)
+                # (GPL 134@0x0270); so are DS2's `(classes & 1536) + SEARCH(gname[5], .., boots)` (GPL 39@0x020b)
                 f = formula(('bin', [y for i, x in enumerate(s[1][::2]) for y in ((x,) if i == 0 else ('||', x))]),
                             env, chunk)
                 return simplify(('not', f)) if op == '==' else f
@@ -3702,10 +3913,11 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
-            # DS2 GPL183 resets both counters to 164/175 before calling GPL27.
-            # Only its increment reaches this test between resets. Other scripts
+            # DS2 GPL183 resets both counters to 164/175 before calling GPL27, and before its own loop
+            # @0x026d (every visit with gnum[85] bits 8192 and 16384 clear, ds2-rg33-gpl183-loop).
+            # Only the loop's increment reaches this test between resets. Other scripts
             # can have missing TODO writers, so don't generalize to arbitrary pairs.
-            if (GAME == 'ds2' and env.get('_camp_init') and chunk == 27 and op == '>'
+            if (GAME == 'ds2' and env.get('_camp_init') and chunk in (27, 183) and op == '>'
                     and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
                 return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
@@ -3747,6 +3959,15 @@ def formula(e, env, chunk):
             return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
+
+
+def _never_negative(e):
+    """A term of a sum that is a flag, a boolean SEARCH or `x & constant`: true exactly when it is above 0."""
+    if e[0] == 'var':
+        return e[1] in ('lflag', 'gflag')
+    if e[0] == 'call':
+        return e[1].name == 'SEARCH' and not is_count_search(e)
+    return e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '&' and unwrap(e[1][2])[0] == 'num'
 
 
 def set_other_formula(ins, env, chunk):
@@ -3809,13 +4030,19 @@ def string_compare_formula(ins, env, chunk):
     """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
     known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
     called routine tests it against literals (GPL 96@0x02e6, @0x09c7). Strings that differ only in case stay
-    untranslatable (the exe's case rule is not traced)."""
+    untranslatable (the exe's case rule is not traced). A dialog that does not know the string tests the global
+    its script set beside the token (string_test_var; GPL 96@0x09bf, ds2-rg3a-passage-destinations)."""
     a, b = (static(x, env, chunk) for x in ins.args[:2])
     if isinstance(a, str) and isinstance(b, str):
         if a == b:
             return ('const', True)
         if a.lower() != b.lower():
             return ('const', False)
+    t = _string_test(ins)
+    if t and (var := string_test_var(t[0], chunk)) and not isinstance(env.get(('lstr', t[0], chunk)), str):
+        if t[1] in env.get(f'_strt{chunk}_{t[0]}', ()):
+            return ('const', False)
+        return ('lit', f'Global("{var}","GLOBAL",{string_test_value(t[0], chunk, t[1])})')
     raise Untranslatable('condition on command STRING_COMPARE')
 
 
@@ -3830,9 +4057,20 @@ def search_formula(ins, env, chunk):
     -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
     DS2's range 16-17 = the ready list: has it equipped."""
     who, lo_hi, crit = _search_parts(ins)
+    if crit == [(72, 3, None)]:                    # GPL 153@0x03d8: does the merchant need restocking?
+        raise Untranslatable('SEARCH counting every item someone carries: no trigger counts an inventory')
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
-    oid = _search_oid(crit[0][2])
+    if GAME == 'ds2' and chunk == 24 and who == ('var', 'gname', REG_OTHER):
+        # GPL 24@0x0957 (the tracking roll): "does the tracker wear the Boots". Every caller of its entry 0x0949
+        # (GPL 39, 187, 234, 236, 238, 245) rolls for the active member, most by SET_OTHER(gname[5]) just before
+        who = ('var', 'gname', 5)
+    if unwrap(crit[0][2])[0] != 'name' and who not in PARTY_WHO:
+        # GPL 153@0x048e, 54@0x1ae9: does the merchant still have one of its wares? Those are in its STO here
+        raise Untranslatable(f"SEARCH of another's stock for a computed object: {gpl_text(unwrap(crit[0][2]))}")
+    oid = _search_oid(crit[0][2], env, chunk)
+    if lo_hi != (0, 0) and _no_such_item(oid):
+        return ('const', False)
     if lo_hi == (0, 0):
         if who == ('num', 32766):
             return ('lit', f'InParty("{obj_script_name(oid)}")')
@@ -3858,11 +4096,21 @@ def _search_parts(ins):
     return unwrap(ins.args[0]), lo_hi, crit
 
 
-def _search_oid(value):
+def _search_oid(value, env, chunk):
+    """The object id a SEARCH criterion names: name(-n), or NUMTONAME(v) / v of an id known here."""
     target = unwrap(value)
     if target[0] != 'name':
-        raise Untranslatable('SEARCH for a computed object')
+        v = static(target, env, chunk)
+        v = v if name_value(v) is None else name_value(v)
+        if type(v) is not int or v <= 0:
+            raise Untranslatable(f'SEARCH for a computed object: {gpl_text(target)}')
+        return v
     return target[1]
+
+
+def _no_such_item(oid):
+    """No item record has this id (DS2 1707, GPL 69@0x0fba): nobody ever carries one, in the original either."""
+    return bool(ITEM_NAMES) and oid not in ITEM_NAMES
 
 
 def _search_res(oid):
@@ -3880,26 +4128,301 @@ def _search_who(who, env, chunk):
 
 
 def is_count_search(e):
-    """SEARCH(who, inventory, [id == item, total quantity]): how many of an item someone carries."""
+    """SEARCH(who, inventory, [id == item, total quantity]) or DS2's [id == item, how many objects match]
+    (`[72 == id, 72 op 3]`; the items asked for, 681, 1700 and 30042, never stack): how many of an item
+    someone carries."""
     if not (e[0] == 'call' and e[1].name == 'SEARCH'):
         return False
     _, lo_hi, crit = _search_parts(e[1])
     return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
-            and crit[1][0] == 82 and crit[1][1] in (2, 3))
+            and (crit[1][0] == 82 and crit[1][1] in (2, 3) or crit[1][:2] == (72, 3)))
 
 
 def search_count_formula(ins, op, c, env, chunk):
     """Quantity SEARCH (is_count_search) `op` c -> NumItems / NumItemsParty (GemRB counts stacks, as the
     exe sums field 82 over the matching items; dsun-exe-reference SEARCH)."""
+    return count_formula(_count_terms(ins, env, chunk), op, c)
+
+
+def _count_terms(ins, env, chunk):
+    """Quantity SEARCH -> ((holder, ITM resref),): holder None for the party, else an object specifier; ()
+    for an item that does not exist."""
     who, _, crit = _search_parts(ins)
-    res = _search_res(_search_oid(crit[0][2]))
-    if who in PARTY_WHO:
-        t = lambda sfx, n: ('lit', f'NumItemsParty{sfx}("{res}",{n})')
+    oid = _search_oid(crit[0][2], env, chunk)
+    if _no_such_item(oid):
+        return ()
+    return ((None if who in PARTY_WHO else _search_who(who, env, chunk), _search_res(oid), None),)
+
+
+def count_formula(terms, op, c):
+    """(sum of the item totals `terms`, see _count_terms) `op` c -> formula. A sum of several totals only
+    against 0: no trigger adds two items up. A term with a mark (COUNT_VARS) counts only while that global is set."""
+    if op in ('>=', '<='):
+        op, c = ('>', c - 1) if op == '>=' else ('<', c + 1)
+    if not terms:
+        return ('const', _CMP[op](0, c))
+    if len(terms) == 1:
+        (who, res, mark), = terms
+        t = lambda sfx: ('lit', f'NumItemsParty{sfx}("{res}",{c})' if who is None else
+                         f'NumItems{sfx}("{res}",{who},{c})')
+        f = {'==': t(''), '!=': ('not', t('')), '>': t('GT'), '<': t('LT')}[op]
+        if mark:
+            unset = ('lit', f'Global("{mark}","GLOBAL",0)')
+            f = ('or', [unset, f]) if _CMP[op](0, c) else ('and', [('not', unset), f])
+        return f
+    some = ('or', [count_formula((x,), '>', 0) for x in terms])      # totals are never negative
+    if (op, c) in (('>', 0), ('!=', 0)):
+        return some
+    if (op, c) in (('==', 0), ('<', 1)):
+        return ('not', some)
+    raise Untranslatable('sum of several item totals compared with a number other than 0')
+
+
+# v = the total of an item (`lnum[2] = SEARCH(32766, inventory, [id, total])`, DS2 GPL 145, 150). No IE action
+# reads a count into a variable, so v's global never holds the number: env['_count<key>'] keeps what v counts
+# (_count_terms) and a test of v tests the live total (count_var_formula). That is the stored one until the
+# script moves the item: GemRB tests a transition before running its actions, so the total stays good up to the
+# next page (count_moved, drop_moved_counts).
+# A variable of COUNT_VARS only ever holds one total or 0, so its global is a mark: 1 = "holds the total". A test
+# that no longer knows the path (DialogBuilder.widen) reads mark and total. Without it G1500001 (GPL 150, five
+# totals, each 0 once sold) was too big: every combination was a state of its own.
+COUNT_VARS = {}       # var_key -> the count SEARCHes (Instr) whose sum it holds
+
+
+def scan_count_vars(gpldata, field_types):
+    """COUNT_VARS: the local variables whose every write is 0 or the same item total (plus a `+=` of a second
+    total right after it: GPL 150@0x01c3 both kinds of snake egg)."""
+    COUNT_VARS.clear()
+    for num in sorted(gpldata.types.get('GPL ', {})):
+        try:
+            code = gplir.decode(gpl.chunk(gpldata, 'GPL ', num), field_types)
+        except Exception:
+            continue
+        found, bad, added = {}, set(), set()
+        for i, ins in enumerate(code):
+            v = ins.args[0] if ins.args else None
+            if not (isinstance(v, tuple) and v[:1] == ('var',) and v[1] in ('lnum', 'lbignum')) or \
+                    not (ins.name.endswith('=') or ins.name.endswith(('_INC', '_DEC')) or ins.name == 'SET'):
+                continue
+            if i in added or ins.name == 'SET' and unwrap(ins.args[1]) == ('num', 0):
+                continue
+            sums = [unwrap(ins.args[1])] if ins.name == 'SET' else []
+            nx = code[i + 1] if i + 1 < len(code) else None
+            if sums and nx and nx.name.endswith('+=') and nx.args[0] == v:
+                sums.append(unwrap(nx.args[1])); added.add(i + 1)
+            if not sums or not all(is_count_search(s) for s in sums):
+                bad.add(v); continue
+            text = repr([_search_parts(s[1]) for s in sums])
+            if found.setdefault(v, (text, [s[1] for s in sums]))[0] != text:
+                bad.add(v)
+        COUNT_VARS.update({var_key(v, num): calls for v, (_, calls) in found.items() if v not in bad})
+
+
+def widen_counts(ctx, chunk, addr, stack, env):
+    """env without the stored totals nothing reachable from here reads before the next write (GPL 150's copies
+    lnum[7] and lnum[9]): dead ones would split states that differ in nothing."""
+    gone = set()
+    for k in env:
+        v = _COUNT_KEYS.get(k)
+        if v is None:
+            continue
+        var = ('var', v[0], v[1])
+
+        def reads(ins):
+            if any(var in _vars_in(a) for a in ins.args[1 if ins.name == 'SET' and ins.args[0] == var else 0:]
+                   if isinstance(a, tuple)):
+                return True
+            return ins.name == 'MENU' and bool(ins.extra) and \
+                any(var in _vars_in(c) for _t, _f, c in ins.extra['entries'] if isinstance(c, tuple))
+
+        def kills(cid, ins):
+            return cid == v[2] and ins.name == 'SET' and ins.args[0] == var
+        if not any(var in _vars_in(env[a]) for a in env if a == 'accum' or isinstance(a, tuple) and a[0] == 'cmp') \
+                and not reads_reg_from(ctx, chunk, addr, ('count', v), stack, hit=reads, kill=kills):
+            gone |= {k, f'_counted{v}', v}
+    return {k: x for k, x in env.items() if k not in gone} if gone else env
+
+
+_COUNT_KEYS = {}      # '_count<key>' -> key
+
+
+def mark_count(k):
+    """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS)?"""
+    return _COUNT_KEYS.get(k) in COUNT_VARS
+
+
+def count_var_set(tgt, val, env, chunk):
+    """SET tgt = an item's total, or a copy or sum of variables holding some (GPL 150@0x03e2 `lnum[7] = lnum[3] +
+    lnum[4]`): remember it; True if tgt now holds one. Raises Untranslatable."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] == 'gname':
+        return False
+    key, moved = var_key(tgt, chunk), False
+    if is_count_search(e):
+        terms = _count_terms(e[1], env, chunk)
     else:
-        o = _search_who(who, env, chunk)
-        t = lambda sfx, n: ('lit', f'NumItems{sfx}("{res}",{o},{n})')
-    return {'==': t('', c), '!=': ('not', t('', c)), '>': t('GT', c), '<': t('LT', c),
-            '>=': t('GT', c - 1), '<=': t('LT', c + 1)}[op]
+        held = _held_counts(e, env, chunk)
+        if held is None or held[1] != 0:
+            return False
+        terms = held[0]
+        moved = any(f'_counted{var_key(v, chunk)}' in env for v in _vars_in(e))
+    env[f'_count{key}'] = terms
+    _COUNT_KEYS[f'_count{key}'] = key
+    env.pop(f'_counted{key}', None)
+    if moved:
+        env[f'_counted{key}'] = True
+    env[key] = OPAQUE
+    return True
+
+
+def _held_counts(e, env, chunk):
+    """`v` or `v + w + ...`, each term a stored item total or a static number, at least one a total ->
+    (terms, the numbers' sum), else None."""
+    e = unwrap(e)
+    parts = [e]
+    if e[0] == 'bin' and len(e[1]) >= 3 and all(o == '+' for o in e[1][1::2]):
+        parts = [unwrap(x) for x in e[1][::2]]
+    terms, n, found = (), 0, False
+    for x in parts:
+        key = var_key(x, chunk) if x[0] == 'var' and x[1] != 'gname' else None
+        held = env.get(f'_count{key}') if key else None
+        if held is None and key in COUNT_VARS and key not in env:       # path forgotten: by its mark
+            name = var_name(x[1], x[2], chunk)
+            held = tuple((who, res, name) for i in COUNT_VARS[key] for who, res, _ in _count_terms(i, env, chunk))
+        if held is not None:
+            terms, found = terms + held, True
+            continue
+        v = static(x, env, chunk)
+        if type(v) is not int:
+            return None
+        n += v
+    return (terms, n) if found else None
+
+
+def count_var_add(tgt, amt, terms, env, chunk):
+    """tgt += another total (GPL 150@0x01d4: both kinds of snake egg), tgt holding `terms`: True if mapped."""
+    e = unwrap(amt)
+    if not is_count_search(e):
+        return False
+    try:
+        more = _count_terms(e[1], env, chunk)
+    except Untranslatable:
+        return False
+    env[f'_count{var_key(tgt, chunk)}'] = terms + more
+    return True
+
+
+def count_var_formula(e, env, chunk):
+    """`v op c`, bare `v`, or `(v + w + ...) op c` with c static and each term a stored item total or a static
+    number (GPL 150@0x06be: nothing to sell) -> formula, else None."""
+    e = unwrap(e)
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+        if type(c) is not int:
+            l, op, c = unwrap(e[1][2]), _FLIP[op], static(e[1][0], env, chunk)
+    else:
+        l, op, c = e, '!=', 0
+    if type(c) is not int:
+        return None
+    held = _held_counts(l, env, chunk)
+    return count_formula(held[0], op, c - held[1]) if held else None
+
+
+def count_moved(env, acts):
+    """`acts` (GIVE/TAKE/DROP) change what someone carries: totals of those items are stale from the next page."""
+    text = ' '.join(acts)
+    for k, terms in list(env.items()):
+        if isinstance(k, str) and k.startswith('_count(') and \
+                any(f'"{res}"' in text or 'DropInventory' in text for _, res, _ in terms):
+            env[f'_counted{k[6:]}'] = True
+
+
+def drop_moved_counts(env):
+    """env at the start of a page, without the totals count_moved marked: their variables stay OPAQUE."""
+    gone = [k[8:] for k in env if isinstance(k, str) and k.startswith('_counted')]
+    return {k: v for k, v in env.items()
+            if k not in {p + g for g in gone for p in ('_count', '_counted')}} if gone else env
+
+
+COUNT_FORK = 4       # a script's SET v = item total splits into at most this many exact values, then "more"
+
+
+def count_alternatives(val, env, chunk, uses):
+    """SET v = item total in a script -> [(formula, value)], one case per number the code after it can tell
+    apart, or None. uses: the constants v is compared with, plus 'value' where its amount matters (GIVE(v, ..)):
+    then COUNT_FORK + 1 stands for more. A later dialog reads v's global, so the cases write it."""
+    e = unwrap(val)
+    if not is_count_search(e) or not uses:
+        return None
+    top = max([COUNT_FORK if u == 'value' else u for u in uses])
+    if top > COUNT_FORK or min([0 if u == 'value' else u for u in uses]) < 0:
+        return None
+    terms = _count_terms(e[1], env, chunk)
+    if not terms:
+        return [(('const', True), 0)]
+    return [(count_formula(terms, '==', n), n) for n in range(top + 1)] + [(count_formula(terms, '>', top), top + 1)]
+
+
+def count_uses(ch, ins):
+    """How the code after `ins` (SET v = item total), up to the next write of v by address, uses v: the set of
+    constants it is compared with, plus 'value' for a GIVE of v items; None: another use (arithmetic, text)."""
+    v, uses = ins.args[0], set()
+
+    def walk(e):
+        e = unwrap(e) if isinstance(e, tuple) and e and isinstance(e[0], str) else e
+        if e == v:
+            uses.add(0)                              # bare `v` as a condition
+            return True
+        if not isinstance(e, (tuple, list)):
+            return True
+        if isinstance(e, tuple) and e[:1] == ('bin',) and len(e[1]) == 3 and e[1][1] in _FLIP:
+            l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+            if r == v:
+                l, op, r = r, _FLIP[op], l
+            if l == v:
+                if r[0] != 'num':
+                    return False
+                uses.add(r[1] - 1 if op in ('<', '>=') else r[1])
+                return True
+        if isinstance(e, tuple) and e[:1] == ('bin',):
+            return all(walk(x) for x in e[1][::2]) if set(e[1][1::2]) <= {'&&', '||'} else v not in _vars_in(e)
+        if isinstance(e, tuple) and e[:1] == ('call',):
+            return all(v not in _vars_in(a) for a in e[1].args)
+        return v not in _vars_in(tuple(e))
+
+    for i in ch.ins:
+        if i.addr <= ins.addr or not i.args:
+            continue
+        if i.name == 'SET' and i.args[0] == v:
+            return uses if v not in _vars_in(i.args[1]) else None
+        if i.name == 'GIVE' and unwrap(i.args[0]) == v:
+            uses.add('value')
+        elif i.name in ('ACCUM', 'IF', 'WHILE', 'MENU'):
+            if not all(walk(a) for a in i.args if isinstance(a, tuple)):
+                return None
+        elif any(v in _vars_in(a) for a in i.args if isinstance(a, tuple)):
+            return None
+    return uses
+
+
+COUNT_AMOUNT = "an item's total used as a number: no action reads a count into a variable"
+
+
+def search_set_reason(val, env, chunk):
+    """Why SET v = val is not expressible, when val is a SEARCH; else None."""
+    e = unwrap(val)
+    if e[0] != 'call' or e[1].name != 'SEARCH':
+        return None
+    if is_count_search(e):
+        return COUNT_AMOUNT
+    _, _, crit = _search_parts(e[1])
+    if len(crit) == 2 and crit[1] == (('ds2', 3), 2, None):
+        return "SEARCH total of the items' value (field 3): no trigger reads an item's price"
+    try:
+        search_formula(e[1], env, chunk)
+    except Untranslatable as why:
+        return str(why)
+    return None
 
 
 def _rand(e):
@@ -4119,6 +4642,63 @@ def _simplify_kept(f, t):
     return r
 
 
+FACING_FOLD = False      # set with the first DS1 facing test (walker_facing_formula): no formula has one before it
+_ALL_ORIENT = frozenset(range(16))
+_ORIENT_LIT = re.compile(r'IsRotation\((.*),(\d+)\)')
+
+
+def _orient_set(f):
+    """A formula of IsRotation tests of one object only -> (object, the orientations that pass it), else None."""
+    if f[0] == 'lit':
+        m = _ORIENT_LIT.fullmatch(f[1])
+        return (m[1], frozenset((int(m[2]),))) if m else None
+    if f[0] == 'not':
+        s = _orient_set(f[1])
+        return s and (s[0], _ALL_ORIENT - s[1])
+    if f[0] in ('and', 'or'):
+        sets = []
+        for q in f[1]:
+            s = _orient_set(q)
+            if s is None or sets and s[0] != sets[0][0]:
+                return None
+            sets.append(s)
+        vals = [s[1] for s in sets]
+        return sets[0][0], (frozenset.union if f[0] == 'or' else frozenset.intersection)(*vals)
+    return None
+
+
+def _fold_facing(k, parts):
+    """The IsRotation tests of one object among the parts of an and/or as one test (GPL 28@0x06bc
+    `facing < 4 || facing > 0` holds always; its ELSE and the paths behind it were 16 runtime tests each and
+    used up the branch budget) -> parts, or None: an `and` that never, an `or` that always holds."""
+    sets, at = {}, {}
+    for i, p in enumerate(parts):
+        s = _orient_set(p)
+        if s:
+            at.setdefault(s[0], []).append(i)
+            old = sets.get(s[0])
+            sets[s[0]] = s[1] if old is None else (old & s[1] if k == 'and' else old | s[1])
+    out, drop = {}, set()
+    for obj, idx in at.items():
+        if len(idx) < 2:
+            continue
+        hit = sets[obj]
+        if hit == (frozenset() if k == 'and' else _ALL_ORIENT):
+            return None
+        lits = lambda ns: [('lit', f'IsRotation({obj},{o})') for o in sorted(ns)]
+        if k == 'or':
+            new = lits(hit)
+        elif len(hit) > 8:
+            new = [('not', q) for q in lits(_ALL_ORIENT - hit)]
+        else:
+            new = lits(hit) if len(hit) == 1 else [_Simple(('or', lits(hit)))]
+        out[idx[0]] = new
+        drop.update(idx)
+    if not out:
+        return parts
+    return [q for i, p in enumerate(parts) for q in out.get(i, () if i in drop else (p,))]
+
+
 CELL_LIT = re.compile(r'Global\("(DSC(M|\d+)?[XYB]_\w+)","(?:GLOBAL|LOCALS)",1\)')
 
 
@@ -4195,6 +4775,10 @@ def _simplify(f):
                 return _Simple(('const', False))
             if folded is not parts:
                 return simplify(('and', folded))
+        if FACING_FOLD and len(parts) > 1:
+            parts = _fold_facing(k, parts)
+            if parts is None:
+                return _Simple(('const', k == 'or'))
         if not parts:
             return _Simple(('const', k == 'and'))
         return simplify(parts[0]) if len(parts) == 1 else _Simple((k, parts))
@@ -4240,6 +4824,9 @@ def _to_triggers(f):
             return None
         raise Untranslatable('condition is statically false')
     clauses = cnf(f)
+    if FACING_FOLD:                               # a clause every orientation passes (see _fold_facing) says nothing
+        clauses = [c for c in clauses if len(c) < 2 or not any(map(_orient_set, c))
+                   or simplify(('or', list(c))) != ('const', True)]
     if clauses == []:
         return None
     lines = []
