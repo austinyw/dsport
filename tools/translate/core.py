@@ -1601,7 +1601,14 @@ def range_formula(ins, op, n, env, chunk):
         mirror = mirror_formula(a, b, op, n, env, templates=ins.name == 'GET_LOS')
         if mirror is not None:
             return mirror
-        raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        # a script's dialog names the creature that started it "DS<N>" (bafbuild.start_dialog), but Range only
+        # measures from the narrator, who stands by the talk: it stands in for that creature (GPL 206@0x05d2)
+        speaker = None if script else GNAME_OBJECT.get(6)
+        refs = [obj_ref(unwrap(x), env, chunk) for x in ins.args[:2]] if speaker and regs else []
+        other = next((refs[1 - i] for i, r in enumerate(refs) if r == speaker and regs[i] not in (None, 6, 7)), None)
+        if other in (None, 'Myself'):
+            raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+        a, b = other, 'Myself'
     if area_host and n < RANGE_ABSENT:
         raise Untranslatable(f'RANGE distance from an area script: {instr_text(ins)}')
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
