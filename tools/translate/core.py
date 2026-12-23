@@ -1115,21 +1115,9 @@ def _bit_test(l, op, rv, env, chunk):
 
 
 # DS2 GPL 170's relic masks of gnum[92] (actions.mask_step). (chunk, variable) -> (u, bit): the variable is `bit` when
-# u has it (found) and its mark relic_mark(bit) is not set (reported), and is never stored. LOST_BITS: it is u without the bits its global holds.
+# u has it (found, not reported yet), and is never stored. LOST_BITS: it is u without the bits its global holds.
 MASK_VARS = {(170, 'lnum', n): (('var', 'gnum', 92), 8 << n - 1) for n in (1, 2, 3)}
 LOST_BITS = {(170, 'lnum', 0): ('var', 'gnum', 92)}
-
-
-def relic_mark(bit):
-    """The "reported" mark of a found bit of MASK_VARS -> (global name, env key)."""
-    return f'RELIC_{bit}', ('relic', bit)
-
-
-def _to_report(u, bit, env, chunk):
-    """Formula: bit `bit` of `u` is set and not reported."""
-    n, key = relic_mark(bit)
-    new = ('const', not env[key]) if key in env else ('lit', f'Global("{n}","GLOBAL",0)')
-    return simplify(('and', [_bit_test(('bin', (u, '&', ('num', bit))), '==', bit, env, chunk), new]))
 
 
 def mask_var_formula(e, env, chunk):
@@ -1140,7 +1128,8 @@ def mask_var_formula(e, env, chunk):
     l, op, c = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
     var = lambda x: MASK_VARS.get((chunk, *x[1:3])) if x[0] == 'var' else None
     if var(l) and (op, c) == ('==', var(l)[1]):
-        return _to_report(*var(l), env, chunk)
+        u, bit = var(l)
+        return _bit_test(('bin', (u, '&', ('num', bit))), '==', bit, env, chunk)
     if c != 0 or l[0] != 'bin' or len(l[1]) != 3 or l[1][1] != '&':
         return None
     s, k = unwrap(l[1][0]), static(l[1][2], env, chunk)
@@ -1150,7 +1139,7 @@ def mask_var_formula(e, env, chunk):
     vs = [var(unwrap(x)) for x in s[1][::2]] if s[0] == 'bin' and set(s[1][1::2]) == {'+'} else [None]
     if op != '==' or not all(vs) or sum(b for _, b in vs) != k:
         return None
-    return simplify(('and', [('not', _to_report(u, bit, env, chunk)) for u, bit in vs]))
+    return _bit_test(('bin', (vs[0][0], '&', ('num', k))), '==', 0, env, chunk)
 
 
 BIT_MODES = {'|': 2, '&~': 4, '&': 1}     # GemRB BitOp OR / NAND / AND (globals.h), for BitGlobal

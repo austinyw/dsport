@@ -661,20 +661,26 @@ def runtime_copy(ins, env, chunk):
 # gnum[92] (tests: core.mask_var_formula):
 # - lnum[0] holds the bits it has lost since (0x1b6d names a relic, then clears its bit): 0 at the start.
 # - lnum[1..3] are never stored. The menu offers "I found ..." for found and not reported (lnum[1] == 8), sets
-#   lnum[1] = 512 for a reported one, and 0x02c7 adds that to gnum[92]. Here the report sets a global of its own per
-#   relic (core.relic_mark), at once: actions at 0x02c7, on the way out, would keep every flag's values apart on the
-#   pages after the menu (over MAX_STATES). The found bit cannot stand for it: MAS 51@0x020e/0x0248/0x0281 sets it
-#   again on every arrival in the region. Nothing but GPL 170 reads the reported bits.
+#   lnum[1] = 512 for a reported one, and 0x02c7 adds that to gnum[92]. Nothing else reads the reported bits, so here
+#   the found bit alone says "to report": reporting clears it, at once (actions at 0x02c7, on the way out, would keep
+#   every flag's values apart on the pages after the menu: over MAX_STATES).
+# - MAS 51@0x020e/0x0248/0x0281 sets the found bit again on every arrival in the region. So a report also sets
+#   RELIC_<bit> to the bit, and the init takes that off again. A test of both in the menu tripled S170503F.
 MASK_COPY = {(170, 0x005f)}
 MASK_CLEAR = {(170, 0x1b80), (170, 0x1b9e), (170, 0x1bae)}
 MASK_VAR_SETS = {(170, 0x00fe), (170, 0x0106), (170, 0x010e)}
 MASK_REPORT = {(170, 0x09d4), (170, 0x09dd), (170, 0x09e6)}
 MASK_SAVED = {(170, 0x02c7)}
+MASK_FOUND = {(1051, 0x020e): 8, (1051, 0x0248): 16, (1051, 0x0281): 32}      # bafbuild.cid: 1000 + the MAS id
 
 
 def mask_step(ins, env, chunk):
     """Actions for a step of DS2 GPL 170's relic masks (above), else None."""
     at = (chunk, ins.addr)
+    if C.GAME == 'ds2' and at in MASK_FOUND:         # only in the area script; the bit is set just before the minus
+        acts = C.bit_set_actions(*ins.args, env, chunk, C.STALE)
+        src = C.var_name(*ins.args[0][1:3], chunk)
+        return acts + [f'GlobalSubGlobal("{src}","GLOBAL","RELIC_{MASK_FOUND[at]}","GLOBAL")']
     if C.GAME != 'ds2' or at not in MASK_COPY | MASK_CLEAR | MASK_VAR_SETS | MASK_REPORT | MASK_SAVED:
         return None
     if at in MASK_SAVED:
@@ -693,9 +699,9 @@ def mask_step(ins, env, chunk):
     env.pop(key, None)
     if at in MASK_VAR_SETS:
         return []
-    mark, key = C.relic_mark(C.MASK_VARS[chunk, v[1], v[2]][1])
-    env[key] = 1
-    return [f'SetGlobal("{mark}","GLOBAL",1)']
+    u, found = C.MASK_VARS[chunk, v[1], v[2]]
+    return (C.bit_set_actions(u, ('bin', (u, '&~', ('num', found))), env, chunk, C.OPAQUE)
+            + [f'SetGlobal("RELIC_{found}","GLOBAL",{found})'])
 
 
 # GPL 98@0x0648, the finished potion: `gnum[3] = 15000 - (1000 * gnum[25])` xp, gnum[25] = the failures, capped at 5
