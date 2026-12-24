@@ -204,6 +204,22 @@ def spread_attackers(acts):
     return out
 
 
+_SHAKE = re.compile(r'^ScreenShake\(\[(\d+)\.(\d+)\],(\d+)\)$')
+
+
+def merge_shakes(acts):
+    """The ScreenShakes of one dialog action list as one, at the place of the first: the largest amplitude, all their
+    steps together. SHAKE is a blocking blit loop in DS2, so GPL 24@0x0929 fades out over four of them; ScreenShake
+    only sets the timer's counter and does not end the action pass (Scriptable::ProcessActions), so each one replaced
+    the one before and only the last, weakest one showed. No wait can part them here: a dialog freezes the scripts."""
+    found = [tuple(int(v) for v in m.groups()) for m in map(_SHAKE.match, acts) if m]
+    if len(found) < 2:
+        return acts
+    x, y, steps = max(f[0] for f in found), max(f[1] for f in found), sum(f[2] for f in found)
+    first = next(i for i, a in enumerate(acts) if _SHAKE.match(a))
+    return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
@@ -658,7 +674,7 @@ def _clobber_walk(x, env):
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
             if near:
                 env[f'_reg{REG_OTHER}_near'] = near
-        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
+        elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]) and not _sleeper_field(x[1], env):
             for k in REG_CLOBBERED_BY_CALLS:
                 set_register(env, k, None)
             if n == 'GETPARTY':             # gname[8] = the next party member: a loop over the party
@@ -673,6 +689,18 @@ def _condition_request(i):
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
             and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
+
+
+def _sleeper_field(i, env):
+    """DS2 REQUEST 48 (GET_FIELD) of gname[8], a creature of doors.SLEEPERS or its still object, keeps gname[8]: GPL
+    244@0x0874 keeps two fields of it, transforms it and writes them back. The same read elsewhere (GPL 98@0x1797,
+    287@0x0409, @0x04a5) still loses it: task ds2-get-field-keeps-other."""
+    if GAME != 'ds2' or i.name != 'REQUEST' or unwrap(i.args[0]) != ('num', 48) \
+            or unwrap(i.args[1])[:3] != ('var', 'gname', REG_OTHER):
+        return False
+    import doors
+    oid = env.get(f'_regid{REG_OTHER}')
+    return any(oid in s or (oid or 0) + 6000 in s for s in doors.SLEEPERS.values())
 
 
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
@@ -1124,6 +1152,8 @@ def static(e, env, chunk):
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
+        if v is UNKNOWN and chunk == 29 and '_owner_group' in env:      # the road group's talk (dlgbuild.build)
+            v = dict(env['_owner_group']).get(k, UNKNOWN)
         return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] in _MARKERS) else v
     if t == 'bin':
         items = e[1]
@@ -2262,6 +2292,7 @@ def field86_read_actions(tgt, val, env, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+SLAB_FAR = 100         # more cells than the stones' region 3F has between a stone and the party that steps on one
 FAR = 128                  # DS cells: a region's width
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
@@ -2311,7 +2342,7 @@ def dialog_door(ref, env):
     is placed as an actor too (DIALOG_ACTOR: guard 281 of D1RG1D, doors that can be attacked: 1139, 2187) keeps
     its InMyArea test: its attack handler removes it."""
     m = re.fullmatch(r'"DS(\d+)"', ref or '')
-    return bool(m and range_objects() and '_door' not in env and DIALOG_DOOR is not None
+    return bool(m and '_door' not in env and DIALOG_DOOR is not None
                 and DIALOG_DOOR(int(m.group(1))) is not None
                 and not (DIALOG_ACTOR is not None and DIALOG_ACTOR(int(m.group(1)))))
 
@@ -2335,6 +2366,20 @@ def presence_formula(a, b, env):
     if b == 'Myself':
         return None                      # range_formula's own InMyArea case (and its area-host check)
     return here_formula(a)
+
+
+def slab_of(ref):
+    """IE object text '"DS<oid>"' of a stone that scripts take away and put back (doors.SLABS, DS2 only) -> its oid,
+    else None."""
+    import doors
+    m = re.fullmatch(r'"DS(\d+)"', ref or '') if GAME == 'ds2' else None
+    return int(m.group(1)) if m and any(int(m.group(1)) in s for s in doors.SLABS.values()) else None
+
+
+def slab_there(oid):
+    """The stone `oid` lies in the region: its door is open (rgn2area.add_slabs)."""
+    import doors
+    return ('lit', f'OpenState("{doors.slab_name(oid)}",TRUE)')
 
 
 MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a creature-measured RANGE
@@ -2471,6 +2516,36 @@ _RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d,
               '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
 
 
+REGION_REACH = 162      # DS cells: more than the diagonal of a region (128 x 98), so RANGE > n for n >= 161 means absent
+
+
+def other_copies_formula(ins, op, n, env, oid):
+    """RANGE(gname[7], name(-X)) op n in a handler of creature X itself (`oid`): DS measures to X's matches other
+    than gname[7] (yuan-ti dsun-exe-reference "Queries"), so with n beyond any distance in a region (`> 200`,
+    `== 999`) it asks "is another living X here?" (GPL 96@0x05b8: the last of ten 119 falls, task
+    gap-range-other-copies). The copies may share one script name, which finds the newest one or a corpse, so
+    X's own script counts the living ones (env['_other_copies'], driver.Ctx.other_copies). DS1 only.
+    None: not such a test (a real distance to the nearest other copy stays untranslated)."""
+    sides = [unwrap(x) for x in ins.args[:2]]
+    if ins.name != 'RANGE' or '_other_copies' not in env or op not in _CMP or env.get('_sensor'):
+        return None
+    owner_reg = [tuple(s[:3]) == ('var', 'gname', 7) or (tuple(s[:3]) == ('var', 'gname', 6) and
+                 env.get('_actor') == 'owner') for s in sides]        # gname[6] of an attack is the attacker
+    if not any(r and tuple(o[:2]) == ('name', oid) for r, o in zip(owner_reg, reversed(sides))):
+        return None
+    at = {_CMP[op](d, n) for d in range(REGION_REACH)}
+    absent = _CMP[op](999, n)
+    if len(at) > 1:
+        return None                       # depends on the distance
+    here = at.pop()
+    if here == absent:
+        return ('const', here)
+    # A resumed ATTACK handler ('attacked'): the DS1 sites asking there (GPL 41 and 173) test the creature's status > 2
+    # first. It is dead, has left the count by now, and a survivor may run the rest: any living copy is another one.
+    others = env['_other_copies'](oid, 0 if env.get('_actor') == 'attacked' else 1)
+    return others if here else ('not', others)
+
+
 def others_formula(ins, a, b, env):
     """RANGE(gname[7], name(-X)) as a presence test ("is a (nother) X still here", DS2 GPL 245@0x06c2: the
     yuan-ti are beaten when no 433, 434, 467, 432 and 6 is left) in the handler of creature gname[7], or in a
@@ -2564,6 +2639,10 @@ def range_formula(ins, op, n, env, chunk):
     if actor_pair and env.get('_actor_range', ())[:2] == (op, n):
         return ('const', env['_actor_range'][2])      # a dialog: its script measured (bafbuild.know_actor_range)
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    slab = next((s for s in map(slab_of, (a, b)) if s is not None), None)
+    if slab is not None and op in _RANGE_OPS and n >= SLAB_FAR:
+        # GPL 189@0x013e `RANGE(gname[5], NUMTONAME(lnum[0])) < 100`: is the stone there at all
+        return slab_there(slab) if op in ('<', '<=', '!=') else ('not', slab_there(slab))
     owner = env.get('_owner')
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
@@ -2618,6 +2697,10 @@ def range_formula(ins, op, n, env, chunk):
         pres = presence_formula(a, b, env)
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
+    if script and owner and owner[1] and a == b == 'Myself':
+        others = other_copies_formula(ins, op, n, env, owner[0])
+        if others is not None:
+            return others
     if n < RANGE_ABSENT and op in ('<', '<=', '>', '>=') and _is_copy_walk(ins, env, chunk):
         # RANGE(other, name(-X)) with other a copy of X: the nearest other copy (DS skips the source) becomes
         # "other"; the loop around it walks copy to copy (task range-copy-loop, copy_walk). Taken as true: the
@@ -3186,6 +3269,14 @@ def _guarded_step(ins_list, i, t):
         return None
     op = _NEG_CMP[e[1][1]] if in_else else e[1][1]
     return (c[1] if ins.name.endswith('+=') else -c[1]), op, unwrap(e[1][2])[1]
+
+
+def static_test_vars(e, env, chunk):
+    """The variables a WHILE test reads with their values, when the whole test is static; else () (the test is
+    only assumed true, so counting its passes would never end the loop)."""
+    if static(e, env, chunk) is UNKNOWN:
+        return ()
+    return tuple((v[1:], static(v, env, chunk)) for v in sorted(set(_vars_in(e))))
 
 
 def _vars_in(e):
@@ -4035,6 +4126,8 @@ def field_formula(l, op, r, env, chunk):
     neg = op == '!='
     if path == F_ID:
         r = unwrap(r)
+        if r[0] == 'call' and r[1].name == 'NAMETONUM' and r[1].args and unwrap(r[1].args[0])[0] == 'name':
+            r = unwrap(r[1].args[0])                  # obj.0 == NAMETONUM(name(-131)) (GPL 29@0x05b1)
         rid = env.get(f'_regid{l[1][1] - 0x20}') if l[1][0] == 'special' else None
         if r[0] == 'name' and o[0] == 'ref' and rid is not None:
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
@@ -4673,17 +4766,10 @@ def _stable_arg(a):
     return False
 
 
-# DS2 has the same calls (GPL 189@0x0131, 244@0x073f, 174@0x0134, ...), each a change of its own to check in play:
-# task ds2-range-object-vars turns this on there.
-def range_objects():
-    """RANGE to an object held in a variable, kept in a local, is translated in this game."""
-    return GAME == 'ds1'
-
-
 def range_object_vars(val):
     """The v of every NUMTONAME(v) argument of val = RANGE(..), else []."""
     u = unwrap(val)
-    if not range_objects() or u[0] != 'call' or u[1].name != 'RANGE':
+    if u[0] != 'call' or u[1].name != 'RANGE':
         return []
     xs = [unwrap(a) for a in u[1].args]
     return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
@@ -5009,8 +5095,7 @@ def placed_cell_formula(e, env, chunk):
     124@0x0fe2 keep the user's cell in lnum[7]/[8] and turn the door only from its side (`gname[2] > lnum[8]`).
     Task gap-cond-lnum-range-global-obj."""
     e = unwrap(e)
-    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env \
-            or not range_objects():
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom') or '_placed' not in env:
         return None
     l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
     for a, o, v in ((l, op, r), (r, _FLIP[op], l)):
@@ -5038,6 +5123,11 @@ def formula(e, env, chunk):
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
+    if GAME == 'ds2' and chunk == 45:             # GPL 45@0x0d3d: the road group is gone
+        from translate import patrol
+        f = patrol.gone_formula(e, env, chunk)
+        if f is not None:
+            return f
     e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':
@@ -5203,6 +5293,9 @@ def formula(e, env, chunk):
                     return ('const', truth[0])
                 f = formula(('bin', items[:3]), env, chunk)
                 return f if truth[1] else ('not', f)
+        # a bare `flag + flag + ..` (GPL 186@0x0aad, Dmitri on Humbleton): true when any of them is set
+        if _flag_terms(e):
+            return simplify(('or', [formula(x, env, chunk) for x in items[::2]]))
         if items[1] == '&':     # `gnum[131] & lnum[0]` as a truth value; `gnum[99] & 64 > 0` is `(gnum[99] & 64) > 0`
             m = ('bin', tuple(items[:3]))
             if len(items) > 3:

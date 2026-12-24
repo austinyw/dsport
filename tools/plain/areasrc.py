@@ -66,7 +66,7 @@ TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
 
 # ARE fields, in file order; the rest of an Area object (region, crop, door groups, ...) is build state
 SCALARS = ('name', 'size', 'crop', 'flags', 'area_type', 'script', 'songs', 'cycles')
-LISTS = ('entrances', 'actors', 'regions', 'doors', 'containers')
+LISTS = ('entrances', 'actors', 'regions', 'doors', 'containers', 'animations')
 
 
 def _json(v):
@@ -104,6 +104,8 @@ def dump(area, path):
         for k, suffix in ART.items():
             img = area.sr if k == 'sr' else area.art[k]
             _write_png(base + suffix, img, SR_PAL if k == 'sr' else area.art['pal'])
+    for name, img in getattr(area, 'slab_art', {}).items():        # pictures of the animations (picture_animations)
+        _write_png(os.path.join(os.path.dirname(path), area.name + name), img, area.art['pal'])
     open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
 
 
@@ -176,6 +178,19 @@ def _base36(n: int) -> str:
         n, r = divmod(n, 36)
         s += '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[r]
     return s or '0'
+
+
+def picture_animations(area, path, out_dir):
+    """The animations listed in the area source, whose `art` is a picture beside it (rgn2area.add_slabs): a BAM of
+    one frame, named by its content as in cycle_animations."""
+    out = []
+    for an in area.animations:
+        img, _pal = _read_png(os.path.join(os.path.dirname(path), an['art']))
+        bam = F.write_bam([(img, 0, 0)], [[0]], area.art['pal'])
+        ref = 'D' + _base36(int(hashlib.sha1(bam).hexdigest(), 16))[:7]
+        open(os.path.join(out_dir, ref + '.BAM'), 'wb').write(bam)
+        out.append({**{k: v for k, v in an.items() if k != 'art'}, 'bam': ref})
+    return out
 
 
 def cycle_animations(area, out_dir, cycles):
@@ -284,7 +299,7 @@ def _build_area_from_vals(path, v, out_dir):
     a.entrances = [tuple(e) for e in a.entrances]
     load_art(path, a, v)
     if v.get('cycles') and getattr(a, 'art', None):
-        a.animations = cycle_animations(a, out_dir, v['cycles'])
+        a.animations = picture_animations(a, path, out_dir) + cycle_animations(a, out_dir, v['cycles'])
     open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
     if getattr(a, 'art', None):
         write_art(a, out_dir)

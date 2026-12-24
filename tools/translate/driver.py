@@ -68,6 +68,9 @@ class Ctx:
         if C.GAME == 'ds1':                                     # and GPL 98's random encounter monsters
             from translate import encounters as E
             self.templates |= E.template_oids(gpldata, self.ft)
+        else:                                                   # GPL 45's road groups: CLONE(NUMTONAME(lnum[15|16]))
+            from translate import patrol
+            self.templates |= {oid for g in patrol.GROUPS.items() for oid in g}
         # creatures only a computed or nested CLONE makes and a SET_ALLEGIANCE names: it reaches all their copies
         # too, and a new copy starts with its own allegiance (actions.new_copy)
         self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
@@ -373,6 +376,13 @@ class Ctx:
             parts += C.here_formula(to)[1]
         return ('and', parts)
 
+    def other_copies(self, oid, counted=1):
+        """In a script of creature `oid`: another living copy of it is in the area (core.other_copies_formula).
+        The count holds the owner too, also in the pass it dies in: alive_blocks' IncrementGlobal is queued, so it
+        runs after the pass (`counted` 1; 0 when the owner died in an earlier pass). Also for an object placed
+        once: a script translated later may create more."""
+        return ('lit', f'GlobalGT("{self.alive_mirror(oid)}","MYAREA",{counted})')
+
     def alive_mirror(self, oid):
         """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
         and return the variable name (bafbuild.alive_blocks)."""
@@ -511,7 +521,7 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
                     trig = 'False()'
                 else:
                     b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.order_actions(t['actions']),
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.merge_shakes(C.order_actions(t['actions'])),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
