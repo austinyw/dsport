@@ -339,6 +339,7 @@ class InitBuilder:
         self.seed = {}           # build_call: static values every unit starts from
         self.walk_box = None     # region script: core.WalkBoxes, the boxes it runs for
         self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
+        self.actor_seen = {}     # actor_reads
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.dlg_code = set()    # (chunk key, address) the dialogs of this walk start at and return to (start_dialog)
         self.gname, self.dlg_gname = gname_maps(host, owner)
@@ -510,6 +511,38 @@ class InitBuilder:
         except C.Untranslatable:
             return None                               # the dialog notes it
 
+    def actor_reads(self, key, addr, stack):
+        """core.actor_reads of the code from here on, once per place."""
+        k = (key, addr, stack)
+        if k not in self.actor_seen:
+            self.actor_seen[k] = C.actor_reads(self.chunk, key, addr, stack)
+        return self.actor_seen[k]
+
+    def fork_attacker(self, env, names=()):
+        """An attack handler is about to need its attacker (gname[6]): an action on him, or a dialog or a resume
+        point, where AttackedBy no longer tells. -> [(formula, env)], the cases to split the path into: a party
+        member, each creature of `names` (what the code ahead compares him with), any other; [] when known."""
+        ref = env.get('_reg6')
+        if env.get('_actor') not in ('attacker', 'attacked') or env.get('_regid6') is not None \
+                or ref not in (None, C.ATTACKER) or (ref is None and env['_actor'] != 'attacker') or (ref and not names):
+            return []
+        cases = [] if ref else [(('lit', C.ATTACKED_BY_PC), 'Player1', None)]
+        cases += [(('lit', f'Name("{C.obj_script_name(n)}",{C.ATTACKER})'), f'"{C.obj_script_name(n)}"', n)
+                  for n in sorted(names)]
+        out, rest = [], []
+        for f, who, oid in cases + [(None, C.ATTACKER, 0 if names else None)]:
+            e = dict(env)
+            C.set_register(e, 6, who, oid)
+            out.append((C.simplify(('and', rest + ([f] if f else []))), e))
+            if f:
+                rest = rest + [('not', f)]
+        return out
+
+    def opens_dialog(self, key, ins, stack, env):
+        """Will this text or menu start a dialog (start_dialog), rather than be a DisplayString or a control mark?"""
+        return self.handler and self.side_ret is None and key[0] == 'GPL ' and all(k[0] == 'GPL ' for k, _ in stack) \
+            and not (ins.name == 'PRINT_STRING' and C.static(ins.args[1], env, self.cid(key)) in C.TEXT_CONTROLS)
+
     def start_dialog(self, key, addr, stack, env, actions):
         """Text or a menu in a handler: the rest of this path is a dialog (Player1 with itself) that starts
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
@@ -556,8 +589,11 @@ class InitBuilder:
         # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
         # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
         attacker = regs.get('_reg6')
-        if attacker == C.ATTACKER:
+        if attacker and not self.actor_reads(key, addr, stack)[0]:
+            regs.pop('_reg6'); regs.pop('_regid6', None)     # seeded only where it is read: no copies per actor
+        elif attacker == C.ATTACKER:
             del regs['_reg6']
+            regs['_regid6'] = 0                              # none of the creatures the dialog asks about
         who = ('pc' if attacker == 'Player1' else 'owner') if attacker else env.get('_actor')
         if who in ('owner', 'pc') and C.reads_reg_from(
                 self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
@@ -871,6 +907,8 @@ class InitBuilder:
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
             if getattr(self, 'usewith_point', False):
                 env0['_usewith_point'] = self.owner     # an info point, no actor (actions: TRANSFORM)
+        if self.handler and self.actor == 'pc' and self.host != 'region' and self.owner is not None:
+            C.set_register(env0, 6, 'Player1')     # USE, LOOK, USEWITH, PICKUP: the party member, not the object
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
@@ -1313,6 +1351,13 @@ class InitBuilder:
             # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
             # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
             return
+        if C.actor_unknown(env) and self.actor_reads(key, addr, stack)[0]:
+            cases = self.fork_attacker(env)
+            if cases:
+                actions = self.prefix(path, actions)
+                for f, e in cases:
+                    self.cut(key, addr, stack, e, C.simplify(('and', [path, f])), list(actions), why)
+                return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
@@ -1346,7 +1391,7 @@ class InitBuilder:
         if env.get(partymenu.PICKED):                      # the party member it chose stays gname[12]
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
-            locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
+            locs += tuple((k, env[k]) for k in ('_reg6', '_regid6') if k in env)   # the attacker this path knows
         if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
             locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
@@ -1559,7 +1604,7 @@ class InitBuilder:
                 return None
             ins = ch.ins[k]
             if ins.name not in NOOP:
-                if ins.name in SIDE_STOP:
+                if ins.name in SIDE_STOP or (C.actor_unknown(env) and C.reads_actor(ins)):
                     return None
                 if self.cell_choices(key, ins, t_env):
                     return None
@@ -1798,6 +1843,19 @@ class InitBuilder:
                 return self.cut(key, 0x014b, stack, env, path, [], 'wave over')
             if n in NOOP:
                 addr = nxt; continue
+            if env.get('_actor') in ('attacker', 'attacked'):
+                reads, names = self.actor_reads(key, addr, stack) if n in ('PRINT_STRING', 'PRINT_NUMBER', 'MENU') \
+                    and self.opens_dialog(key, ins, stack, env) else \
+                    (C.actor_unknown(env) and C.reads_actor(ins, tests=False), ())
+                cases = self.fork_attacker(env, names) if reads else []
+                if cases:
+                    if len(self.paths) + len(cases) >= self.max_paths or depth >= self.max_depth:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    actions = self.prefix(path, actions)
+                    for f, e in cases[:-1]:
+                        self.run(key, addr, stack, e, C.simplify(('and', [path, f])), actions, depth + 1)
+                    f, env = cases[-1]
+                    path = C.simplify(('and', [path, f]))
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
                 C.note_string_tests(e, env, cid)
@@ -1982,8 +2040,10 @@ class InitBuilder:
                     # D2RG3D, DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
                     return self.cut(key, addr, stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
+                C.learn_attacker(test, t_env, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
+                C.learn_attacker(test, env, False)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
                 _, matched, skipped = env.get(('cmp', len(stack)), (None, False, False))
@@ -2777,10 +2837,9 @@ def death_paths(paths):
             out.append((f0 if down == ('const', False) else C.simplify(('and', [f0, up])), acts))
             if all(_RESET.match(a) or a.startswith('//') for a in acts):
                 continue
-        f = C.simplify(('and', [_with_lit(x, ('lit', C.ATTACKED_BY_PC), ('lit', C.KILLED_BY_PC))
-                                for x in (down, ('not', up))]))
+        f = C.simplify(('and', [_by_killer(x) for x in (down, ('not', up))]))
         if f != ('const', False):
-            out.append((('and', [DIES, f]), acts))
+            out.append((('and', [DIES, f]), [a.replace(C.ATTACKER, C.KILLER) for a in acts]))
     return out
 
 
@@ -2811,6 +2870,24 @@ def dying_first(text):
     if not dying:
         return text
     return DYING_HEAD + '\n'.join(dying) + '\n' + re.sub(r'\n{3,}', '\n\n', rest)
+
+
+_ATTACKED_BY_ONE = re.compile(r'AttackedBy\(("[^"]+"),0\)$')
+
+
+def _by_killer(f):
+    """Formula `f` with its tests of who attacked asked of who dealt the killing blow: in the dying pass AttackedBy
+    and LastAttackerOf may be used up or another creature's (death_paths)."""
+    if f[0] in ('and', 'or'):
+        return (f[0], [_by_killer(x) for x in f[1]])
+    if f[0] == 'not':
+        return ('not', _by_killer(f[1]))
+    if f[0] != 'lit':
+        return f
+    if f[1] == C.ATTACKED_BY_PC:
+        return ('lit', C.KILLED_BY_PC)
+    m = _ATTACKED_BY_ONE.match(f[1])                      # core.actor_id_formula
+    return ('lit', f'Name({m[1]},{C.KILLER})' if m else f[1].replace(C.ATTACKER, C.KILLER))
 
 
 def _lit_set(f):
@@ -3465,12 +3542,16 @@ def item_pair_entry(oid, k, item):
     return '\n'.join(out)
 
 
-def _use_replies(oid, hs, uid=None):
+def _use_replies(oid, hs, uid=None, copies=False):
+    """The [Use <item>] replies of handlers `hs`. uid: what UW<..> is named after (placed_id), default oid. `copies`:
+    the speaker is one of several placed copies that share the script; the reply marks it, so that it runs the handler
+    and not whichever copy comes first."""
+    mark = f'SetGlobal("{C.USED}","LOCALS",1) ' if copies else ''
     out = []
     for k, item, *_ in hs:
         name = C.ITEM_NAMES.get(item) or f'item {item}'
         out += [f'  IF ~{A.trig_check("W", oid, k)} PartyHasItem("{C.item_res(item)}")~ THEN',
-                f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(uid or oid)}","GLOBAL",{k})~ EXIT']
+                f'    REPLY ~[Use {name}]~ DO ~{mark}SetGlobal("{uw_var(uid or oid)}","GLOBAL",{k})~ EXIT']
     return out
 
 
@@ -3512,7 +3593,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             if points:
                 write_point(oid, points, placed_id(oid))
                 n_written += 1
-        uses = _use_replies(oid, hs)
+        uses = _use_replies(oid, hs, copies=oid in getattr(ctx, 'usewith_copies', ()))
         if any(h[2] == 'actor' for h in hs) or clicks:
             conds = [('and', [('lit', A.trig_check("W", oid, k)),
                               ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]
@@ -4828,6 +4909,11 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 guard = [f'Global("{uw_var(uid)}","GLOBAL",{i + 1})'] + here(oid, uid)
                 tail = [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)
+                if host == 'actor' and a is not None and sum(x.get('oid') == oid for x in a.actors) > 1:
+                    # placed copies share the script (DS1's lava domes 2006): the one the item was used on runs it
+                    ctx.usewith_copies = getattr(ctx, 'usewith_copies', frozenset()) | {oid}
+                    guard.append(f'Global("{C.USED}","LOCALS",1)')
+                    tail.append(f'SetGlobal("{C.USED}","LOCALS",0)')
                 uws = ctx.usewith_handlers.setdefault(oid, [])
                 if rid != first:                   # one reply in the item dialog all its regions' points open
                     uws[:] = [u for u in uws if not (u[0] == i + 1 and u[2] == host)]

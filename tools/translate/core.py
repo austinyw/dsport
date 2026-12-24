@@ -2762,6 +2762,10 @@ def range_formula(ins, op, n, env, chunk):
         # GPL 189@0x013e `RANGE(gname[5], NUMTONAME(lnum[0])) < 100`: is the stone there at all
         return slab_there(slab) if op in ('<', '<=', '!=') else ('not', slab_there(slab))
     owner = env.get('_owner')
+    if script and owner and owner[1] and env.get('_actor') in ('pc', 'attacker', 'attacked'):
+        # the creature the event is about stands in for gname[6], who used or hit it: GemRB measures from the script's
+        # own creature only (gname[6] against gname[7] goes by the kind of event below)
+        a, b = ('Myself' if _reg_side(x) == 6 else y for x, y in zip(ins.args[:2], (a, b)))
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
     if n >= RANGE_ABSENT and op in _RANGE_OPS:
@@ -3582,7 +3586,7 @@ def _field_oid(base, env):
     if base[0] == 'special':
         k = base[1] - 0x20
         if env.get(f'_regid{k}') is not None:
-            return env[f'_regid{k}']
+            return env[f'_regid{k}'] or None
         fo = field_obj(base, env)
         if fo and fo[0] == 'id':
             return fo[1]
@@ -3727,6 +3731,10 @@ PARTY_SLOTS = (1, 2, 3, 4)                                # DS1 MaxPartySize = 4
 # opends known-bugs 3.6.1, yuan-ti fix `fix.ds1.halfling-race`); the port reads the race the script means.
 # DS race code (DSUN.EXE race index) -> GemRB race.ids, both from tools/rules.py RACES.
 F_RACE = ((20,), (71, 20))
+# Field 7 is an item's charges (ref/ds2-field-map); creatures have none. DS2 GPL 289@0x0017 picks the page of the
+# scroll 30028 by it, off the register of who used the scroll. DS2 numbers its carried quest items from 30000
+F_CHARGES = 7
+DS2_ITEM_OIDS = 30000
 RACE_IDS = {r[4]: r[2] for r in rules.RACES}
 CLASS_BIT_IDS = ((0x00F, 3), (0x010, 11), (0x020, 2), (0x040, 2), (0x080, 1), (0x100, 22), (0x200, 12), (0x400, 4))
 # DS1 REQUEST(3, who, skill, situation) -> GemRB stat. Dark Sun uses BG2-style rules (no IWD2 skillsta.2da,
@@ -3786,17 +3794,17 @@ def party_class_formula(mask):
     return ('or', [('lit', f'LevelInClassGT(Player{p},0,{cid})') for p in PARTY_SLOTS for cid in cids])
 
 
-def party_race_formula(op, c):
+def party_race_formula(op, c, slots=PARTY_SLOTS):
     """Formula: the party passes `race op c` (DS1 sites: gpl031 `== 6` halfling, gpl080 `== 8` thri-kreen,
     gpl203 `< 8` not a kreen). The smaller side is tested: when the races passing `op` are fewer than those
-    failing it, some member is one of them (OR of `Race(PlayerK, id)`); else no member is one of the failing
-    races. So each op is the exact complement of its negation (`!= 6` = not `== 6`, `< 8` = not `>= 8`), as
+    failing it, some member of `slots` is one of them (OR of `Race(PlayerK, id)`); else none is one of the
+    failing races. So each op is the exact complement of its negation (`!= 6` = not `== 6`, `< 8` = not `>= 8`), as
     the ability tests are, and a trigger holds at most half the races."""
     test = {'==': c.__eq__, '!=': c.__ne__, '<': c.__gt__, '<=': c.__ge__, '>': c.__lt__, '>=': c.__le__}[op]
     codes = sorted(RACE_IDS)
     yes = [RACE_IDS[k] for k in codes if test(k)]
     no = [RACE_IDS[k] for k in codes if not test(k)]
-    any_of = lambda ids: ('or', [('lit', f'Race(Player{p},{rid})') for p in PARTY_SLOTS for rid in ids]) \
+    any_of = lambda ids: ('or', [('lit', f'Race(Player{p},{rid})') for p in slots for rid in ids]) \
         if ids else ('const', False)
     # a tie tests the side without the first code, so an op and its negation still pick the same side
     if len(yes) < len(no) or (len(yes) == len(no) and not test(codes[0])):
@@ -3988,7 +3996,9 @@ def field_obj(base, env):
         return ('id', env['_usewith_item'], False)
     own = env.get('_owner')
     if k == 6 and env.get('_reg6'):
-        return ('ref', env['_reg6'])                      # an attack handler's attacker (learn_attacker)
+        return ('ref', env['_reg6'])                      # who set the handler off (actor_formula)
+    if k == 6 and (actor_unknown(env) or env.get('_regid6') == 0):
+        return None                                       # an attacker nothing names: not the owner
     if k in (6, 7) and own:
         return ('id',) + own
     if k == 7 and env.get('_click_gname7') and env.get('_click_owner') is not None:
@@ -4145,9 +4155,155 @@ def reads_actor_test(x):
             reads_actor_test(t) or reads_actor_test(c) for t, _f, c in x.extra['entries']))
     if not isinstance(x, (list, tuple)):
         return False
-    if len(x) == 2 and x[0] == 'bin' and actor_test(x):
+    if len(x) == 2 and x[0] == 'bin' and (actor_test(x) or (actor_id_test(x) or ('',))[0] == 'party'):
         return True
     return any(reads_actor_test(y) for y in x)
+
+
+def actor_unknown(env):
+    """Is gname[6] an attacker the path has not told apart yet (actor_formula)? It is not the handler's owner then,
+    so nothing may name it: bafbuild.fork_attacker splits the path first."""
+    return bool(env) and env.get('_actor') in ('attacker', 'attacked') and not env.get('_reg6')
+
+
+def actor_id_test(e):
+    """A test of gname[6]'s id that names no register -> ('name', op, N) for `gname[6].id ==/!= name(-N)`, or
+    ('party', op, None) for `gname[6].id < 17` / `> 16000` (DS1 GPL 152@0x0627, DS2 GPL 58@0x0262: the party's
+    objects are 0-3, a creature's id is the word -N), op '==' when a true test means the party; else None."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return None
+    l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+    if _register_id(l) != 6:
+        if op not in ('==', '!=') or _register_id(r) != 6:
+            return None
+        l, r = r, l
+    if r[0] == 'name' and op in ('==', '!='):
+        return 'name', op, abs(r[1])
+    if r[0] == 'num' and 3 < r[1] < 0x8000 and op in ('<', '<=', '>', '>='):
+        return 'party', '==' if op in ('<', '<=') else '!=', None
+    return None
+
+
+def actor_id_formula(e, env, text):
+    """The formula of an actor_id_test `e` where the kind of event or the path tells who the actor is, else None."""
+    t = actor_id_test(e)
+    if t is None:
+        return None
+    kind, op, n = t
+    if kind == 'party':
+        return actor_formula(op, env, text)
+    if env.get('_reg6') == 'Player1':
+        f = ('const', False)
+    elif env.get('_regid6') is not None:
+        f = ('const', env['_regid6'] == n)                 # 0: none of the creatures the scripts name
+    elif env.get('_reg6') == ATTACKER:
+        f = ('lit', f'Name("{obj_script_name(n)}",{ATTACKER})')
+    elif env.get('_actor') == 'attacker':
+        f = ('lit', f'AttackedBy("{obj_script_name(n)}",0)')
+    elif actor_unknown(env):
+        raise Untranslatable(f'object identity {text}')
+    else:
+        return None
+    return simplify(('not', f) if op == '!=' else f)
+
+
+def reads_actor(x, tests=True):
+    """Does instruction or expression `x` read gname[6]? Not RANGE(gname[6], gname[7]), which range_formula answers by
+    the kind of event. tests=False: nor the identity tests (actor_test, actor_id_test), which need no known attacker."""
+    if hasattr(x, 'args'):
+        if x.name == 'RANGE' and {_reg_side(a) for a in x.args[:2]} == {6, 7}:
+            return False
+        if x.name == 'COMPARE' and not tests and _register_id(x.args[0]) == 6:
+            return False                                   # its cases are the tests
+        return any(reads_actor(a, tests) for a in x.args) or (x.name == 'MENU' and bool(x.extra) and any(
+            reads_actor(t, tests) or reads_actor(c, tests) for t, _f, c in x.extra['entries']))
+    if not isinstance(x, (list, tuple)):
+        return False
+    if tuple(x[:3]) == ('var', 'gname', 6) or tuple(x[:2]) == ('special', 0x26):
+        return True
+    if not tests and len(x) == 2 and x[0] == 'bin' and (actor_test(x) or actor_id_test(x)):
+        return False
+    return any(reads_actor(y, tests) for y in x)
+
+
+def actor_names(x):
+    """The creatures {N} that instruction or expression `x` compares gname[6] with (actor_id_test)."""
+    if hasattr(x, 'args'):
+        return actor_names(x.args) | (actor_names([(t, c) for t, _f, c in x.extra['entries']])
+                                      if x.name == 'MENU' and x.extra else set())
+    if not isinstance(x, (list, tuple)):
+        return set()
+    t = actor_id_test(x) if len(x) == 2 and x[0] == 'bin' else None
+    return {t[2]} if t and t[0] == 'name' else set().union(*(actor_names(y) for y in x))
+
+
+def actor_reads(chunk_of, key, addr, stack):
+    """What the code from (key, addr) on, returning through `stack`, asks of gname[6] -> (does it read it at all,
+    {N: a creature it compares it with}). `chunk_of(key)`: the decoded chunk; keys are bafbuild's ('GPL ', n)."""
+    import gplir
+    reads, names, seen = [False], set(), {}
+
+    def walk(key, start):
+        """Can the code return to its caller?"""
+        if (key, start) in seen:
+            return seen[(key, start)]
+        seen[(key, start)] = True                          # a recursive call: taken to return
+        ch, todo, done, ret = chunk_of(key), [start], set(), False
+        subject = {}
+        case = []
+        for i in ch.ins:                                   # whose cases an IFCOMPARE is one of
+            if i.name == 'COMPARE':
+                case.append(i.args[0])
+            elif i.name == 'CMPEND' and case:
+                case.pop()
+            elif i.name == 'IFCOMPARE' and case:
+                subject[i.addr] = case[-1]
+        while todo:
+            a = todo.pop()
+            k = ch.index(a)
+            if a in done or k is None:
+                continue
+            done.add(a)
+            i = ch.ins[k]; n = i.name; nxt = a + i.size
+            reads[0] = reads[0] or reads_actor(i)
+            names.update(actor_names(i))
+            if n == 'IFCOMPARE' and a in subject:
+                names.update(actor_names([('bin', (subject[a], '==', i.args[0]))]))
+            if n == 'EXIT_GPL':
+                continue
+            if n in ('LOCAL_RET', 'END_FUNCTION'):
+                ret = True; continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                todo.append(gplir.addr_of(i.args[0])); continue
+            if n in ('IF', 'WHILE', 'ORELSE'):
+                t = gplir.addr_of(i.args[0]); ti = ch.index(t)
+                todo.append(t + ch.ins[ti].size if n != 'ORELSE' and ti is not None and ch.ins[ti].name == 'ELSE' else t)
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(i.args[1]))
+            elif n == 'CALL_LOCAL':
+                if not walk(key, gplir.addr_of(i.args[0])):
+                    continue
+            elif n == 'CALL_GLOBAL' and i.args[1][0] == 'num':
+                t = i.args[1][1]
+                try:
+                    back = walk(('GPL ', t), call_entry(t, gplir.addr_of(i.args[0])))
+                except KeyError:                           # no such chunk
+                    back = True
+                if not back:
+                    continue
+            elif n == 'MENU' and i.extra:                  # a reply calls its function, then goes on after the menu
+                back = [walk(key, f) for f in (gplir.addr_of(e[1]) for e in i.extra['entries']) if f is not None]
+                if back and not any(back):
+                    continue
+            todo.append(nxt)
+        seen[(key, start)] = ret
+        return ret
+
+    for k, a in ((key, addr), *reversed(stack)):
+        if not walk(k, a):
+            break
+    return reads[0], frozenset(names)
 
 
 def actor_formula(op, env, text):
@@ -4172,12 +4328,16 @@ def actor_formula(op, env, text):
 def learn_attacker(e, env, truth):
     """On the branch of an attack handler where condition `e` is `truth`: gname[6] is the party (Player1 stands in)
     or LastAttackerOf (which GemRB sets for an attacker that is no PC)."""
-    if env.get('_actor') not in ('attacker', 'attacked') or env.get('_reg6'):
+    if env.get('_actor') not in ('attacker', 'attacked') or env.get('_reg6') not in (None, ATTACKER) \
+            or env.get('_regid6') is not None:
         return
     e = unwrap(e)
-    op = actor_test(e)
-    if op:
-        set_register(env, 6, 'Player1' if (op == '==') == truth else ATTACKER)
+    op, t = actor_test(e), actor_id_test(e)
+    if t and t[0] == 'name':
+        if (t[1] == '==') == truth:
+            set_register(env, 6, f'"{obj_script_name(t[2])}"', t[2])
+    elif env.get('_reg6') is None and (op or t):
+        set_register(env, 6, 'Player1' if ((op or t[1]) == '==') == truth else ATTACKER)
     elif e[0] == 'bin' and len(e[1]) > 1 and all(o == ('&&' if truth else '||') for o in e[1][1::2]):
         for x in e[1][::2]:
             learn_attacker(x, env, truth)
@@ -4189,9 +4349,16 @@ def field_formula(l, op, r, env, chunk):
         l, op, r = r, _FLIP[op], l
     if l[0] != 'field':
         return None
+    item, own = env.get('_usewith_item'), env.get('_owner')
+    if (l[1] == ('special', 0x26) and tuple(l[2]) == (F_CHARGES,) and env.get('_reg6') == 'Player1'
+            and item is not None and item >= DS2_ITEM_OIDS and own in (None, (item, False))):
+        l = (l[0], ('special', 0x27)) + tuple(l[2:])      # a used item's own counter, not its user's (item_use)
     text = gpl_text(('bin', [l, op, r]))
     if actor_test(('bin', [l, op, r])):
         return actor_formula(op, env, text)
+    f = actor_id_formula(('bin', [l, op, r]), env, text)
+    if f is not None:
+        return f
     o, path = field_obj(l[1], env), fpath(l)
     slot = party_slot_ref(l[1], env)
     if slot:
@@ -4217,7 +4384,9 @@ def field_formula(l, op, r, env, chunk):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
             if path in F_RACE:
-                return party_race_formula(op, c)
+                # the party member who set the handler off is known: his race, not anybody's in the party
+                acts = l[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'
+                return party_race_formula(op, c, (1,) if acts else PARTY_SLOTS)
             if path in ABILITY_STAT:
                 return party_ability_formula(ABILITY_STAT[path], op, c)
             if op in ('==', '!=') and c > 0:
@@ -5590,6 +5759,7 @@ def walk_var(oid):
 # as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
 # (TRANSFORM_X, oid) becomes object `oid`
 FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+USED = 'DSUSED'                # LOCALS: 1 on the placed copy an item was used on (bafbuild._use_replies)
 PARTY_POINT = (-4, -4)         # GO(gname[5], object) in a dialog an item use opens: the object walks to Player1
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
@@ -7077,8 +7247,9 @@ def print_text(e, env, chunk):
         return LOCAL_STR_CONST[(chunk, e[2])]
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
-    if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
-        return '<CHARNAME>'
+    if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) and (
+            e[1] == ('special', 0x25) or e[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'):
+        return '<CHARNAME>'                    # the active member, or the member who set the handler off
     slot = party_slot_ref(e[1], env) if e[0] == 'field' and fpath(e) == (PLAYER_NAME_FIELD,) else None
     if slot:
         return f'<{PARTY_NAME_TOKEN}{slot[6:]}>'      # a GETPARTY loop's member: dlgbuild.party_name_tokens
@@ -7120,7 +7291,9 @@ def obj_id(e, env, chunk):
         return e[1]
     if e[0] == 'var' and e[1] == 'gname':
         if env and env.get(f'_regid{e[2]}') is not None:
-            return env[f'_regid{e[2]}']
+            return env[f'_regid{e[2]}'] or None            # 0: an attacker nothing names
+        if e[2] == 6 and actor_unknown(env):
+            return None
         if env and env.get(f'_reg{e[2]}'):
             return None                                # a register holding an object we only know as text
         if e[2] == 7 and env and env.get('_usewith_item') is not None:
@@ -7143,6 +7316,8 @@ def obj_ref(e, env, chunk):
     if e[0] == 'var' and e[1] == 'gname':
         if env and env.get(f'_reg{e[2]}'):
             return env[f'_reg{e[2]}']
+        if e[2] == 6 and (actor_unknown(env) or env and env.get('_regid6') == 0):
+            return None                                    # an attacker nothing names: not the owner
         if e[2] in GNAME_OBJECT:
             return GNAME_OBJECT[e[2]]
     if e[0] == 'var' or (e[0] == 'call' and e[1].name == 'NAMETONUM'):
