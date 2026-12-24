@@ -20,17 +20,17 @@ Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the
 import json, os, shutil, sys
 from types import SimpleNamespace
 import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
-from gff import game_file
+from gff import GFF, game_file
 
 from region import Game, Region
 import rgn2area, submap_rooms
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
+import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes, sprites
 import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, startui, storeui, uimixui
 import buildstamp
-from translate import dialogcache, journal
+from translate import dialogcache, ds2req, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -242,6 +242,9 @@ def extract(regions=None, reason=None):
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
+    with open(os.path.join(bino, ds2req.BRAIN_BAM + '.BAM'), 'wb') as f:
+        f.write(sprites.brain_bam(g.objex, GFF(game_file(DS2_DATA, "RESOURCE.GFF")).get('BMP ', ds2req.BRAIN_BMP),
+                                  g.world_pal, ds2req.BRAIN_TICKS))
     partial = sorted(regions) if regions is not None else None   # the stamp names them: the gate refuses a partial
     every = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     if regions is None:                                    # start region first, as build_game does
@@ -265,7 +268,8 @@ def extract(regions=None, reason=None):
                  if o in itm_ids and o not in ids}
         buildslots.phase('region-art')
         name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
-        area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
+        area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b1 battle
+        area.combat_rows = [song_idx[b] for b in ds2music.BUCKETS]     # translate.ds2req: REQUEST 52 picks one
         buildslots.phase('actors')
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)

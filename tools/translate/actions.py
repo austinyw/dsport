@@ -6,6 +6,7 @@ import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 from translate import submaps
+from translate import ds2req
 import fli2mve
 import areaproj
 import gplir
@@ -122,11 +123,13 @@ def ds2_request(code, ins, env, chunk, ctx):
         # 29/30 keep the caller's locals across a CALL_GLOBAL (DS2 shares one local area); IE locals are per chunk
         # (core.var_name), so a callee never clobbers them
         return [], None
+    r = ds2req.request(code, ins, env, chunk, ctx)
+    if r is not None:
+        return r
     if code == 27:                          # SHAKE(who, amp*10 + axis, steps): ovr35+0x1f06 -> ovr35+0x0
         a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(a, int) and isinstance(b, int) and a > 0 and b > 0:
-            amp, axis = 2 * (a // 10), a % 10      # DS pixels on its 320x200 screen; GemRB's view is ~2x
-            x, y = (0, amp) if axis == 1 else (amp, 0) if axis == 2 else (amp, amp)
+            x, y = ds2req.shake_steps(a)
             return [f'ScreenShake([{x}.{y}],{b})'], None       # one step a frame; Duration is in AI ticks
         return [], 'SHAKE with a computed amplitude or length'
     if code == 37:                          # FADE(who, a, b)
@@ -173,12 +176,12 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
-        if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
-            ref = ('field', _field_base(ins.args[1]), (f,))
+        if f in F49_SCRATCH or f == ds2req.F49_VALUE:   # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
+            ref = ('field', _field_base(ins.args[1]), (gplir.REQUEST_FIELD3 if f == ds2req.F49_VALUE else f,))
             named = C.scratch_var(ref, env) is not None
             unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
             acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
-            if acts is None and item:
+            if acts is None and (item or f == ds2req.F49_VALUE):
                 acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is not None:
                 return acts, None
@@ -1756,8 +1759,13 @@ def map_action(ins, env, chunk, ctx):
             if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
                     and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
-                return [], 'TRANSFORM of an info point'
+                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
+                # this handler: the new object stands on its spot, and the point takes no more clicks
+                if oid is None:
+                    return [], 'TRANSFORM of an info point into a computed object'
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
+                        'TriggerActivation(Myself,0)'], None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -1829,14 +1837,15 @@ def map_action(ins, env, chunk, ctx):
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
                 # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
-                ctx.toggle(door)
-                return [f'SetGlobal("{toggle_var(door)}","GLOBAL",1)'], None
+                return scenery_toggle(ins.args[1], oid, door, env, chunk, ctx), None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
                 env['door_toggle'] = door
                 env.pop('door_toggled', None)
                 return [], None
+            return [], (f'TOGGLE_STATE of object {oid}, which is no door, scenery or creature here' if oid is not None else
+                        'TOGGLE_STATE of a computed object')
         if code in (10, 11):                # BLOCK_CELL / UNBLOCK_CELL(who, x, y)
             door = env.get('door_toggle')
             x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
@@ -2099,6 +2108,26 @@ def _order(e, kind, env, chunk, ctx):
     """order_set for the object in `e` when its id is known (READORDERS tests then see the order), else []."""
     oid = _order_oid(e, env, chunk, ctx)
     return [C.order_set(oid, kind)] if isinstance(oid, int) and oid > 0 else []
+
+
+CLICKED_COPY = 2             # value of a toggle var: the copy whose info point was clicked last (bafbuild.clicked_copy_blocks)
+
+
+def scenery_toggle(ref, oid, door, env, chunk, ctx):
+    """REQUEST 5 on toggled scenery `door` -> actions. A name means every copy of the object in the region (the request
+    runs for each match); a register means one of them, the one the party clicked."""
+    import doors
+    ctx.door(oid)                               # fills ctx._doors
+    copies = doors.copies_of(oid, ctx._doors)
+    refs = [ctx.door(o) for o in copies] if len(copies) > 1 else [door]
+    for d in refs:
+        ctx.toggle(d)
+    if len(refs) > 1 and _unwrap(ref)[0] == 'var':
+        if not hasattr(ctx, 'clicked_copies'):
+            ctx.clicked_copies = set()
+        ctx.clicked_copies.add(oid)
+        return [f'SetGlobal("{toggle_var(door)}","GLOBAL",{CLICKED_COPY})']
+    return [f'SetGlobal("{toggle_var(d)}","GLOBAL",1)' for d in refs]
 
 
 def toggle_var(door):

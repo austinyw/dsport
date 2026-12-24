@@ -399,3 +399,4 @@
 423 GlobalShR(S:Name*,S:Area*,I:Value*)
 424 MoveToObjectOffset(O:Target*,P:Offset*)
 425 CreateItemNumGlobal(S:Name*,S:ResRef*)
+440 SetMusic(I:Slot*,I:Resource*)

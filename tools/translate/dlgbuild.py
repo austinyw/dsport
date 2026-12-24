@@ -686,9 +686,16 @@ class DialogBuilder:
             if n == 'SHOP':
                 # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
                 # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
-                acts, why = stores.shop_action(ins, self.ctx, self.name)
+                acts, why = stores.shop_action(ins, self.ctx, self.name, env)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
+                after = ch.ins[k + 1] if k + 1 < len(ch.ins) else None
+                if C.GAME == 'ds2' and after is not None and after.name == 'TELEPORT' and after.args[0] == ins.args[0]:
+                    # the merchant made for this trade (GPL 148, 157, 158) goes away again; the STO needs no actor
+                    away, why = A.map_action(after, env, chunk, self.ctx)
+                    if why:
+                        self.note(chunk, after, why)
+                    actions = actions + away
                 return [Alt(('const', True), actions + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)

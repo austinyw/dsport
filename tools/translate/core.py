@@ -102,6 +102,8 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
 # (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
+# DS2's: GPL 198@0x19c3 CLONEs a 124 into region 3E and names it 287, the messenger GPL 209@0x13d4 waits for.
+RENAMED_IDS_DS2 = frozenset({287})
 # DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
 # (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
 # lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
@@ -127,7 +129,7 @@ SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
-    return RENAMED_IDS if GAME == 'ds1' else frozenset(RENAMED_COPIES)
+    return RENAMED_IDS if GAME == 'ds1' else RENAMED_IDS_DS2 | frozenset(RENAMED_COPIES)
 
 
 def renamed_copies():
@@ -2229,7 +2231,7 @@ def scratch_set_actions(tgt, val, env, chunk, unknown):
     e, old = unwrap(val), env.get(key)
     v = static(val, env, chunk)
     if isinstance(v, int) and not isinstance(v, bool):
-        v = v if key[0] == 'f7' else v & 255                  # 25 and 33 are bytes
+        v = v if key[0] in ('f7', 'f3') else v & 255                  # 25 and 33 are bytes
         env[key] = v
         _drop_copies(env, key, unknown)
         return [f'SetGlobal("{n}","GLOBAL",{v})']
@@ -3489,7 +3491,7 @@ F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # "already said that". The engine never touches +0x20; of +0x18 it uses bits 0x20 and 0x40 of the four party slots
 # only (COMPUTER CONTROL IS ON / LOCKED, ovr29 file 0x78d42), and a party member is no known object here.
 F_DS2_FIELD7 = ('ds2', 7)
-F_DS2_SCRATCH = {F_DS2_FIELD7: 7, ('ds2', 25): 25, ('ds2', 33): 33}
+F_DS2_SCRATCH = {F_DS2_FIELD7: 7, ('ds2', 25): 25, ('ds2', 33): 33, ('ds2', gplir.REQUEST_FIELD3): 3}
 # DS2 field 25 (combat flags) as a creature's own bits, one global `F25_<oid>_<bit>` each: a SetGlobal runs before the
 # next page's tests, a BitGlobal after them. Only in these audited chunks; these objects have no `F25_<oid>`
 # (scratch_var), all others do.

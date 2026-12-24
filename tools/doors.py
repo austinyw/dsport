@@ -134,7 +134,51 @@ def toggled_ids(game: Game):
                         m = re.match(r'\s*5\s*,\s*name\(-(\d+)\)', ins['args'])
                         if m:
                             _toggled.add(int(m.group(1)))
+        if game.ds2:
+            _toggled |= _computed_toggles(game)
     return _toggled
+
+
+# DS2 objects a script toggles by a counted number: GPL 94@0x02eb `lnum[3]` from 5069 to 5071
+COUNTED_TOGGLES = {5069, 5070, 5071}
+
+
+def _computed_toggles(game: Game):
+    """DS2 scenery that a REQUEST 5 of a computed object (gname[7], gname[12], NUMTONAME ..) can mean: what the chunk
+    names itself, and every object whose trigger runs that chunk. More than are toggled in the end; an object no
+    script reaches just keeps its resting picture."""
+    import re, gpl
+    chunks, names, hosted = set(), {}, {}
+    for tag in ('GPL ', 'MAS '):
+        for num in game.gpldata.types.get(tag, {}):
+            for ins in gpl.disasm(game.gpldata, tag, num):
+                a = ins['args']
+                ids = {int(n) for n in re.findall(r'name\(-(\d+)\)', a)}
+                if tag == 'GPL ':
+                    names.setdefault(num, set()).update(ids)
+                    if ins['op'] == 'REQUEST' and re.match(r'\s*5\s*,', a) and not re.match(r'\s*5\s*,\s*name\(', a):
+                        chunks.add(num)
+                if ins['op'].startswith('CREATE_') and ids:
+                    for n in re.findall(r'(?<![\w(\[-])(\d+)(?![\w\]])', a):
+                        hosted.setdefault(int(n), set()).update(ids)
+    out = set(COUNTED_TOGGLES)
+    for c in chunks:
+        out |= names.get(c, set()) | hosted.get(c, set())
+    return out
+
+
+_creatures = None
+
+
+def _is_creature(game: Game, oid: int) -> bool:
+    """DS2: a creature number (below 1000), an object with a monster record or a walking sprite, or one kept as an
+    actor (SLEEPERS): it is toggled as an actor (actors.build_toggled), not as a door."""
+    global _creatures
+    import sprites
+    if _creatures is None:
+        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json')))}
+        _creatures |= set().union(*SLEEPERS.values())
+    return oid < 1000 or oid in _creatures or sprites.creature_scmd(game.objex, oid, True) is not None
 
 
 _used = None
@@ -170,16 +214,19 @@ def used_toggle_ids(game: Game):
 
 def scenery_frames(game: Game, oid: int):
     """(bmp, rest frame, toggled frame) of a non-door object REQUEST 5 toggles (SCMD header byte 0x44 set), or
-    None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence."""
+    None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence. DS2's OJFF has no SCMD
+    number (+14 is 0): SCMD n belongs to BMP n, and byte 0x44 is 0xFF without a toggle sequence."""
     if is_door(game, oid) or oid not in game.objex.types.get('OJFF', {}):
         return None
     oj = game.objex.get('OJFF', oid)
     ax, ay = struct.unpack_from('<hh', oj, 2)
     bmp, sc = struct.unpack_from('<Hh', oj, 12)
+    if game.ds2:
+        sc = bmp if bmp in game.objex.types.get('SCMD', {}) else 0
     if sc <= 0:
         return None
     b = game.objex.get('SCMD', sc)
-    if not b[0x44]:
+    if b[0x44] in ((0, 0xFF) if game.ds2 else (0,)):
         return None
     starts, recs = scmd.parse(b)
     rest, toggled = _rest(recs, starts[0], (ax, ay)), _rest(recs, b[0x44], (ax, ay))
@@ -188,10 +235,23 @@ def scenery_frames(game: Game, oid: int):
 
 def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> bool:
     """A toggled non-door object (by script or by use) that becomes a hidden toggle door (placed once in
-    `region`, if given)."""
+    `region`, if given). DS2: placed any number of times, each copy its own door (copy_oid)."""
     if (oid not in toggled_ids(game) and oid not in used_toggle_ids(game)) or scenery_frames(game, oid) is None:
         return False
-    return region is None or sum(1 for e in region.etab if abs(e[4]) == oid) == 1
+    if game.ds2 and _is_creature(game, oid):
+        return False
+    n = 1 if region is None else sum(1 for e in region.etab if abs(e[4]) == oid)
+    return n > 0 if game.ds2 else n == 1
+
+
+def copy_oid(oid: int, k: int) -> int:
+    """The door id of copy `k` (0 = first, in ETAB order) of a toggled object: real ids end at 32767."""
+    return oid if k == 0 else oid + k * 100000
+
+
+def copies_of(oid: int, door_oids):
+    """The door ids of all copies of object `oid` among `door_oids`, in order."""
+    return sorted(d for d in door_oids if d % 100000 == oid % 100000)
 
 
 def _cells(x, y, size):
@@ -262,11 +322,13 @@ def region_doors(game: Game, region: Region):
                 d.hinge = d.cells[0]
         out.append(d)
     # toggled scenery (levers, cages, ...): hidden toggle doors with no cells; closed = toggled (flag 0x40)
+    seen = {}
     for x, y, z, fl, oid in region.etab:
         oid = abs(oid)
         if is_toggle_scenery(game, oid, region):
             bmp, rest, toggled = scenery_frames(game, oid)
-            out.append(Door(oid, x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True,
+            seen[oid] = seen.get(oid, -1) + 1
+            out.append(Door(copy_oid(oid, seen[oid]), x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True,
                             used=oid in used_toggle_ids(game)))
     placed = {d.oid for d in out if not d.scenery}
     for d in out:
