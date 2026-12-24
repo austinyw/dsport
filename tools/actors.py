@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, readahead, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -798,8 +798,7 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
-        for f in os.listdir(d):
-            t = open(os.path.join(d, f), encoding='utf-8').read()
+        for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
             named.update(map(int, re.findall(r'"DS(\d+)"', t)))
             seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
     for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):

@@ -150,6 +150,11 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'PlaySoundNotRanged("SPCH{n}")'], None
         return [], 'SPEECH with a computed line'
     if code == 49:                          # SET_FIELD(who, field, value) on every match
+        to = env.pop('_voucher_to', None)
+        form = C.amount_form(ins.args[3], env, chunk) if to and C.static(ins.args[2], env, chunk) == 1 else None
+        if form and (row := C.amount_name((form[0], form[1], form[2] - 1))):
+            # the quantity of the item just made (GPL 76, vouchers for the ore): one is there, here are the others
+            return _who_actions(to, f'CreateItemNumGlobal("GLOBAL{row}","{C.VOUCHER[0]}")'), None
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
@@ -846,7 +851,10 @@ PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
 (98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
-              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
+              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64)),
+              # GPL 130, the price agreed for a pound of ore; GPL 150@0x13e5, which drake hide Notaku takes
+              (130, 0x0722): (('var', 'gnum', 80), (250, 400, 500, 700)),
+              (150, 0x13e5): (('var', 'lnum', 10), (3019, 3335))}
 # GPL 159, Notaku buys components: the price per piece, 50, 100 or 300 (0x0119, 0x016a, 0x01c1, 0x020f), before he
 # raises it (0x056d) and as he pays (0x0655, half as much again after a haggled deal); 0x06b5 which item he takes.
 PATH_FORKS_DS1 = {(159, 0x056d): (('var', 'lbignum', 0), (50, 100, 300)),
@@ -1018,7 +1026,11 @@ def _money_computed(e, chunk):
         acts = [f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")',
                 f'BitGlobal("{MONEY_TMP}","GLOBAL",-1,{BIT_XOR})', f'IncrementGlobal("{MONEY_TMP}","GLOBAL",1)']
         name = MONEY_TMP
-    return acts + [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
+    return acts + _money_global(name)
+
+
+def _money_global(name):
+    return [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
 
 
 # ------------------------------------------------------------------ items (dsun-exe-reference GIVE/TAKE/DROP)
@@ -1140,6 +1152,8 @@ ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
 
 
 def _reads_reg(x, k):
+    if not C.uses_register(x, k):                          # kept by expression; it also counts obj_special(0x20+k)
+        return False
     if isinstance(x, gplir.Instr):
         return any(_reads_reg(a, k) for a in x.args)
     if isinstance(x, (list, tuple)):
@@ -1445,6 +1459,8 @@ def map_action(ins, env, chunk, ctx):
     C.clobber_registers(ins.args, env)
     if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
         k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        if C.amount_step(ins, env, chunk):      # DS2: v = an amount per item handed over (core.COUNT_AMOUNTS)
+            return [], None
         env.pop(f'_counted{k}', None)
         first = env.get(k) == 0 or C.GAME == 'ds1' and (chunk, ins.addr) == (157, 0x0c05)   # lnum[0]'s only sum
         held = env.pop(f'_count{k}', () if first else None)     # (): 0 so far
@@ -1548,7 +1564,8 @@ def map_action(ins, env, chunk, ctx):
             # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
             # NPC) gives at most that actor's own gold, and our CREs carry none.
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
-        acts = _money_computed(ins.args[0], chunk)
+        row = C.amount_var(ins.args[0], env, chunk)
+        acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         return _award(ins, env, chunk)
@@ -1630,6 +1647,8 @@ def map_action(ins, env, chunk, ctx):
                 if oid in C.FIELD7_CHARGED:         # the copy is "other": GPL 165@0x055e sets its counter
                     C.set_register(env, C.REG_OTHER, None)
                     env[f'_regid{C.REG_OTHER}'] = oid
+                if C.GAME == 'ds2' and (C.item_res(oid),) == C.VOUCHER:
+                    env['_voucher_to'] = who        # GPL 76@0x1d98 sets the quantity of this copy next
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also

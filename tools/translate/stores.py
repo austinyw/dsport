@@ -86,11 +86,7 @@ def walk(ctx, chunk, start, limit=20000):
                 work.append((*stack[-1], stack[:-1]))
             continue
         if n in ('IF', 'WHILE'):
-            t = gplir.addr_of(ins.args[0])
-            tk = ch.index(t)
-            if tk is not None and ch.ins[tk].name == 'ELSE':
-                t += ch.ins[tk].size
-            work += [(c, nxt, stack), (c, t, stack)]
+            work += [(c, nxt, stack), (c, ch.false_target(ins), stack)]
         elif n == 'IFCOMPARE':
             work += [(c, nxt, stack), (c, gplir.addr_of(ins.args[1]), stack)]
         elif n in ('ELSE', 'WEND', 'JUMP'):

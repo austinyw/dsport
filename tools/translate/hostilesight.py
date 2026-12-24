@@ -129,7 +129,7 @@ class Scan:
                     go(k + 1, st)
                 continue
             if ins.name in ('IF', 'WHILE'):
-                go(past(ins.args[0]), st)
+                go(code.index(code.false_target(ins)), st)
             elif ins.name in ('IFCOMPARE', 'ORELSE'):
                 go(past(ins.args[-1]), st)
             go(k + 1, self.step(key, ins, st))
