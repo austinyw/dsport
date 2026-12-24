@@ -3130,7 +3130,10 @@ def _pos_cmp(l, op, r, env, chunk):
 REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
 
 
-REGION_NOT = '_not_region'          # env of a dialog: regions this path knows it is not in
+# Off: the build time of DS2 G2120001 with it was never measured (without learn_region it took over 20 minutes). The
+# tests stay on the list until then.
+REGION_IN_DIALOGS = False
+REGION_NOT = '_not_region'         # env of a dialog: regions this path knows it is not in
 REGION_KEY = ('gname', REG_REGION)  # ... and the one it is in (static reads it)
 
 
@@ -3138,7 +3141,7 @@ def learn_region(e, env, truth):
     """On the branch of a dialog where condition `e` is `truth`: what it says about the region (gname[4]), which does
     not change while the dialog lasts."""
     e = unwrap(e)
-    if e[0] != 'bin' or len(e[1]) < 3:
+    if not REGION_IN_DIALOGS or e[0] != 'bin' or len(e[1]) < 3:
         return
     if len(e[1]) == 3 and e[1][1] in ('==', '!='):
         for a, b in ((unwrap(e[1][0]), unwrap(e[1][2])), (unwrap(e[1][2]), unwrap(e[1][0]))):
@@ -3165,6 +3168,8 @@ def _region_cmp(l, op, r, env, chunk):
             if not isinstance(c, int):
                 return None
             if DIALOG_CELLS is not None:
+                if not REGION_IN_DIALOGS:
+                    return None
                 if c in env.get(REGION_NOT, ()) or c not in REGION_AREAS:
                     return ('const', o == '!=')
                 f = ('lit', f'Global("DS_AREA","GLOBAL",{1000 + c})')
