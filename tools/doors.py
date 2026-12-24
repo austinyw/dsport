@@ -212,6 +212,34 @@ def records(game: Game):
     return _records[game.ds2]
 
 
+# DS2 region 3F: the stones across the lava that GPL 189's switches (move triggers on the stones) take away and put
+# back: object -> its middle cell (GPL 189@0x01c7). TELEPORT to region 255 = gone, CLONE = there again; the switch
+# blocks or frees the stone's 3x3 cells with it. 9 of them lie there at the start (ETAB). In the port a stone is a
+# hidden ARE door (open = the stone is there, closed = its cells are blocked) and an area animation (its picture)
+# of the same name (rgn2area.add_slabs, actions.slab_actions; task ds2-range-object-vars).
+SLABS = {0x3F: {5112: (21, 13), 5113: (19, 15), 5114: (16, 11), 5115: (10, 11), 5116: (5, 9), 5117: (13, 14),
+                5118: (11, 16), 5119: (15, 16), 5120: (19, 19), 5121: (17, 21), 5122: (19, 23), 5123: (17, 25),
+                5124: (13, 25), 5125: (15, 27), 5126: (22, 23), 5127: (27, 25), 5128: (20, 29), 5129: (27, 28),
+                5130: (27, 31), 5131: (29, 33), 5132: (22, 27), 5133: (24, 21)}}
+
+
+def slab_name(oid: int) -> str:
+    return f'SL{oid}'
+
+
+def slab_cells(region_id: int, oid: int):
+    """The 3x3 GMAP cells of a stone, top left first."""
+    cx, cy = SLABS[region_id][oid]
+    return [(cx + i, cy + j) for j in (-1, 0, 1) for i in (-1, 0, 1)]
+
+
+# DS2 region 36: objects GPL 244 keeps as a still picture, id + 6000, while the party is in another room; on the way in
+# it transforms each into its creature (`REQUEST(9, gname[8], lnum[4] - 6000)`, and GPL 244@0x0157 for 6550), on the
+# way out back. They are actors for that (actors.candidates): a TRANSFORM of the picture baked into the map does nothing, so the mind
+# flayers, Halla and the two halflings never appeared (task ds2-range-object-vars).
+SLEEPERS = {0x36: {6095, 6097, 6098, 6454, 6550}}
+
+
 def region_doors(game: Game, region: Region):
     """The region's doors, in ETAB order."""
     gm = region.gmap
@@ -244,6 +272,14 @@ def region_doors(game: Game, region: Region):
     for d in out:
         o = other_leaf_number(d.oid)
         d.other = o if o in placed and not d.scenery else None
+    # The cell before a one-cell leaf can be its other leaf's: closed or as its hinge it is blocked, so the leaf
+    # itself gets no hinge, or the open door would stay shut (region 2C's healing chamber, 2137 and 2138)
+    by_oid = {d.oid: d for d in out if not d.scenery}
+    for d in out:
+        o = by_oid.get(d.other)
+        if o is not None and d.hinge and len(d.cells) == 1 and o.hinge == (
+                (d.hinge[0], d.hinge[1] - 1) if d.size >= 10 else (d.hinge[0] - 1, d.hinge[1])):
+            d.hinge = None
     return out
 
 

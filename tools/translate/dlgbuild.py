@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import partymenu, stores
+from translate import partymenu, patrol, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -586,9 +586,10 @@ class DialogBuilder:
                         self.note(chunk, ins, menu[2])
                     continue
                 if n == 'WHILE' and f == ('const', True):
-                    # a GETPARTY name loop: a pass per slot; an award loop: one per value of its counter
+                    # a GETPARTY name loop: a pass per slot; a loop with constant bounds (`WHILE lnum[2] <=
+                    # gnum[60]`: GPL 163@0x0d4b clears rubble row by row): a pass per value of its counter
                     pk = (chunk, addr, stack, C.party_slots_of(env),
-                          tuple(env.get(v) for v in sorted(A.award_counters(self.ctx, chunk))))
+                          C.static_test_vars(env.get('accum', ('num', 0)), env, chunk))
                     if pk in passes:
                         # still true after a pass that changed nothing it reads: the test is one we can't
                         # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
@@ -1476,6 +1477,8 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
+        if patrol.gone_set(tgt, chunk):               # read by the presence test alone (patrol.gone_formula)
+            return
         if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
             self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
 
@@ -2054,8 +2057,11 @@ class DialogBuilder:
             i = 0
             while i + 1 < len(x):
                 m = re.match(r'AddGlobals\("(L\w+)"', x[i + 1])
-                if m and m[1] not in read and x[i] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                if m and m[1] not in read and re.match(rf'SetGlobal\("{m[1]}","GLOBAL",-?\d+\)$', x[i]):
                     del x[i:i + 2]
+                    if x[i:i + 2] == [y for y in x[i:i + 2] if '"DSRND"' in y and
+                                      y.startswith(('SetGlobalRandom(', f'AddGlobals("{m[1]}",'))]:
+                        del x[i:i + 2]            # `v = u + RAND(m)`: its roll
                 else:
                     i += 1
 
@@ -2112,6 +2118,9 @@ class DialogBuilder:
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
         its chunk's locals start at 0 (fresh_locals). seed: static values the starting script set."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        if C.GAME == 'ds2' and chunk == patrol.TALK_131:
+            # its gnum[31] / gnum[12] in the ATTACK handler it calls (core.static); widen keeps `_owner...` keys
+            env = {**env, '_owner_group': tuple(patrol.group_ids(C.GAME, ('GPL ', patrol.ATTACKED), 131).items())}
         if fresh and self.cells:
             # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
             # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
