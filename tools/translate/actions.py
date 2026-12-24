@@ -5,7 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
-from translate import submaps
+from translate import movelatch, submaps
 import fli2mve
 import areaproj
 import gplir
@@ -305,7 +305,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code in (23, 40):
         return ds2_condition(code, ins, env, chunk)
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
-        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
+        site = ('GPL', chunk, ins.addr) if chunk < 1000 else ('MAS', chunk - 1000, ins.addr)     # bafbuild.cid
+        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]), site)
         return [], why and f'{DS2_REQ[code][0]}: {why}'
     if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
         return [], None
@@ -1898,6 +1899,8 @@ def map_action(ins, env, chunk, ctx):
             d = ctx.request_dialog(c, o)
             return _who_actions(w, f'SetDialog("{d}")'), None
         return [], 'dynamic talk trigger'
+    if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER') and chunk < 1000:    # 1000+: MAS (bafbuild.cid)
+        return movelatch.sets(ctx.g, ctx.game, chunk, ins.addr, ins)
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)

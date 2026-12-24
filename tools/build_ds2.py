@@ -18,7 +18,6 @@ on this game.
 Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
 """
 import json, os, shutil, sys
-from types import SimpleNamespace
 import paths                                  # first: sets OPENBLAS_NUM_THREADS before numpy loads
 from gff import game_file
 
@@ -48,24 +47,26 @@ MAP_BMP, MAP_FRAME, STONE = 20100, 20120, (44, 24, 220, 146)
 RAMP_FROM, RAMP = {0x3D: 0x3F, 0x3E: 0x3F}, range(48, 56)
 
 
-def submap_picture(sub, rid, sm, resource, ramp=None):
-    """Give sub-area sub (rgn2area.split_submaps) the DS2 automap picture of its sub-map sm as its minimap.
+def submap_picture(sub, rid, pics, resource, ramp=None):
+    """Give sub-area sub (rgn2area.split_submaps) DS2's automap pictures pics ([(rect, bmps)], submaps.pictures) as its minimap.
 
     The canvas is the sub-area's minimap scaled to fit the map window (areasrc.MAP_CONTROL; GemRB places the
-    markers by the MOS/area ratio per axis, so any size lines up), filled with DS2's stone; the picture
-    is stretched (nearest) onto the sub-map's rect per axis, so the markers sit as in DS2. Quantized to the region palette.
+    markers by the MOS/area ratio per axis, so any size lines up), filled with DS2's stone; each picture
+    is stretched (nearest) onto its rect per axis, so the markers sit as in DS2. Quantized to the region palette.
     DS2 itself draws the picture unscaled, centred in a 186x139 box at (40, 20) of its 265x178 frame, and
     stretches the camera border rect onto the picture per axis to place the party markers (file 0x89939..0x89a9b).
     ramp (a palette) fills the region's magenta RAMP slots for the picture (RAMP_FROM); quantizing then maps them
     to the nearest region colour, so the area's own palette (its TIS) stays as stored.
-    Returns the BMP id, or None (no picture: the sub-area keeps the map drawn from its tiles)."""
+    Returns the first BMP id, or None (no picture: the sub-area keeps the map drawn from its tiles)."""
     import numpy as np
     from PIL import Image
     import dsimg
     from region import T
     have = resource.types.get('BMP ', {})               # the first picture the scripts show (D2RG3C's 21603 is missing)
-    bmp = next((MAP_BMP + rid * 25 + b for b in sm.bmps if b != 255 and MAP_BMP + rid * 25 + b in have), None)
-    if bmp is None:
+    shown = [(rect, next((MAP_BMP + rid * 25 + b for b in bmps if b != 255 and MAP_BMP + rid * 25 + b in have), None))
+             for rect, bmps in pics]
+    shown = [(rect, bmp) for rect, bmp in shown if bmp is not None]
+    if not shown:
         return None
     pal1000 = dsimg.palette(resource.get('PAL ', 1000))
     # DS2's automap (DSUN.EXE file 0x89835) loads no palette: the picture draws with the live one, which is the
@@ -74,17 +75,16 @@ def submap_picture(sub, rid, sm, resource, ramp=None):
     pal = [c if r == (252, 0, 252) else r for c, r in zip(pal1000, sub.art['pal'])]
     if ramp is not None:
         pal = [ramp[i] if i in RAMP and c == (252, 0, 252) else c for i, c in enumerate(pal)]
-    pic = dsimg.decode_upright(resource.get('BMP ', bmp))
-    pim = pic.to_image(pal, transparent=0).convert('RGBA')
     stone = dsimg.decode_upright(resource.get('BMP ', MAP_FRAME)).to_image(pal1000, transparent=None) \
         .convert('RGB').crop(STONE)
     h, w = sub.art['mini'].shape
     k = min(areasrc.MAP_CONTROL[0] / w, areasrc.MAP_CONTROL[1] / h)
     cw, ch = int(w * k), int(h * k)
-    rx, ry, rw, rh = sm.rect                                  # the sub-map's rect in this canvas's pixels
-    bx0, by0 = (rx * T - sub.crop[0]) * k, (ry * T - sub.crop[1]) * k
-    bw, bh = rw * T * k, rh * T * k
-    f = max(1, int(min(bw / pic.w, bh / pic.h)))              # the stone's whole-pixel scale
+    boxes = []
+    for (rx, ry, rw, rh), bmp in shown:                       # the picture's rect in this canvas's pixels
+        pic = dsimg.decode_upright(resource.get('BMP ', bmp))
+        boxes.append((pic, (rx * T - sub.crop[0]) * k, (ry * T - sub.crop[1]) * k, rw * T * k, rh * T * k))
+    f = max(1, int(min(min(bw / pic.w, bh / pic.h) for pic, _, _, bw, bh in boxes)))   # the stone's whole-pixel scale
     canvas = Image.new('RGB', (cw, ch))
     tile = stone.resize((stone.width * f, stone.height * f), Image.NEAREST)
     for ty in range(0, ch, tile.height):
@@ -92,43 +92,42 @@ def submap_picture(sub, rid, sm, resource, ramp=None):
             canvas.paste(tile, (tx, ty))
     # stretched onto the rect per axis, as DS2 maps the rect onto the picture: the party markers land where DS2
     # puts them (the art distorts, up to ~1.8x on one axis: D2RG42's 70x181 picture on a 25x36-cell room)
-    big = pim.resize((max(1, round(bw)), max(1, round(bh))), Image.NEAREST)
-    canvas.paste(big, (round(bx0), round(by0)), big)
+    for pic, bx0, by0, bw, bh in boxes:
+        big = pic.to_image(pal, transparent=0).convert('RGBA').resize((max(1, round(bw)), max(1, round(bh))), Image.NEAREST)
+        canvas.paste(big, (round(bx0), round(by0)), big)
     ref = Image.new('P', (1, 1))
     ref.putpalette([c for rgb in sub.art['pal'] for c in rgb])
     sub.art['mini'] = np.array(canvas.quantize(palette=ref, dither=Image.Dither.NONE), np.uint8)
-    return bmp
+    return shown[0][1]
 
 
-def region_picture(area, rid, bmps, resource, ramp=None):
+def region_picture(area, rid, bmps, resource, ramp=None, rect=None):
     """Give region area `area` the DS2 automap picture bmps (sub-map bmp indexes) on the canvas of submap_picture,
-    centred on the whole region. Prints and returns the BMP id, or None (the map drawn from the tiles stays)."""
+    on `rect` (its main room's) or the whole region. Prints and returns the BMP id, or None (the map drawn from the tiles stays)."""
     if not bmps or resource is None:
         return None
     from region import T
     x0, y0, x1, y1 = area.crop
-    whole = SimpleNamespace(rect=(x0 // T, y0 // T, (x1 - x0) // T, (y1 - y0) // T), bmps=bmps)
-    bmp = submap_picture(area, rid, whole, resource, ramp)
+    bmp = submap_picture(area, rid, [(rect or (x0 // T, y0 // T, (x1 - x0) // T, (y1 - y0) // T), bmps)], resource, ramp)
     if bmp is not None:
         print(f'  {area.name}: region map picture BMP {bmp}')
     return bmp
 
 
-def split_submaps(areas, table=None, resource=None):
+def split_submaps(areas, resource=None):
     """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
 
     The region areas stay whole: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
     teleports go to the sub-area (ds2-submap-teleports, room_scripts); a rect that covers the whole crop is the region area itself. With resource
-    (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture). Returns the
-    sub-areas."""
+    (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture), and the region area shows
+    its main room's on that room. Returns the sub-areas."""
     from translate import submaps
-    if table is None:
-        table = submaps.table('ds2')
+    table = submaps.table('ds2')
     out = []
     for r, area in areas.items():
         x0, y0, x1, y1 = area.crop
         whole = (x0 // 16, y0 // 16, x1 // 16, y1 // 16)
-        idx = [i for i, s in enumerate(table.get(r, ())) if tuple(s.rect) not in submaps.DROP.get(r, ())]
+        idx = submaps.rooms(r)
         rects = [table[r][i].rect for i in idx]
         covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
         # the region area's own picture: submaps.REGION_BMPS, else a border that is the whole region (D2RG32)
@@ -137,13 +136,16 @@ def split_submaps(areas, table=None, resource=None):
         if all(covers(*rc) for rc in rects):
             region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
-        subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
+        subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx],
+                                            claims=[(rect, idx.index(i)) for rect, i in submaps.CLAIMS.get(r, ())])
         out += subs
         pics = []
         if resource is not None:
-            by_name = {rgn2area.submap_name('D2', r, i): table[r][i] for i in idx}
+            by_name = {rgn2area.submap_name('D2', r, i): submaps.pictures(r, i) for i in idx}
             pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource, ramp)]
-        region_picture(area, r, bmps, resource, ramp)      # after the split: the sub-areas cut the tile map
+        rect = None if bmps else table[r][submaps.main_room(r)].rect
+        bmps = bmps or submaps.pictures(r, submaps.main_room(r))[0][1]
+        region_picture(area, r, bmps, resource, ramp, rect)    # after the split: the sub-areas cut the tile map
         print(f'  {area.name}: {len(subs)} sub-areas, {len(pics)} with a DS2 map picture'
               + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
                  + (' ...' if len(lost) > 8 else '') if lost else ''))

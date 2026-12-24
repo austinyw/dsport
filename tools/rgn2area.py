@@ -644,7 +644,7 @@ def _shift_pts(pts, dx, dy):
     return [[x - dx, y - dy] for x, y in pts]
 
 
-def split_submaps(area, rects, names, shared=None):
+def split_submaps(area, rects, names, shared=None, claims=()):
     """Cut a converted (and translated) area into one area per sub-map rect (cells, x,y,w,h), or per list of rects
     that together make one part (a DS1 part, submaps.PARTS): its area is their bounding box.
 
@@ -653,7 +653,8 @@ def split_submaps(area, rects, names, shared=None):
     rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
     smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
     to every rect that holds them. shared: per area (wall rects it shows but nobody walks on, rects it shows and
-    walks on besides its own; submaps.Part). Returns (sub-areas, [(kind, name) of objects in no rect])."""
+    walks on besides its own; submaps.Part). claims: [(rect, index of the rect that owns its cells)], before the
+    smallest (submaps.CLAIMS). Returns (sub-areas, [(kind, name) of objects in no rect])."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
@@ -678,6 +679,9 @@ def split_submaps(area, rects, names, shared=None):
 
     def owner(px, py):
         cx, cy = int(px) // cell, int(py) // cell
+        for (x, y, w, h), i in claims:
+            if x <= cx + cx0 < x + w and y <= cy + cy0 < y + h:
+                return i
         best = None
         for i, own in enumerate(parts):
             if any(r[0] <= cx < r[2] and r[1] <= cy < r[3] for r in own):

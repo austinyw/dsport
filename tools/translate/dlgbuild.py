@@ -160,6 +160,12 @@ REPLY_TAIL_TRIAL = frozenset(
     + ['S096' + s for s in ('07F2', '10CC', '15B1', '3AA1', '4F8F', '5719', '8F55', 'A235', 'B50B', 'E97F', 'EFF1',
                             'F2DE', 'FA94')]) if os.environ.get('DS_REPLY_TAIL') == '1' else frozenset()  # opt-in: see the task's Result
 
+# GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
+# DS_REPLY_TAIL says: (game, chunk, address). DS2 GPL 218@0x077c takes the party through the volcano temple's door, out or
+# in by the side it stands on (@0x07ba `gname[1] > 44`). Its dialogs (the door's question, the guards of GPL 207, 209 and
+# 216) are too big to test a cell as well and assumed "out", so nobody got in from the caves (gpl-sites-ds2-rooms).
+TAIL_CALLS = frozenset({('ds2', 218, 0x077C)})
+
 
 def _split_pic(actions):
     """(actions without portrait_action, last portrait id or None)."""
@@ -683,6 +689,10 @@ class DialogBuilder:
                     addr = nxt; continue
                 if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
+                if (C.GAME, tchunk, gplir.addr_of(ins.args[0])) in TAIL_CALLS and not root:
+                    alts = self.reply_tail_call(chunk, addr, stack, env, actions, False)
+                    if alts is not None:
+                        return alts
                 stack = push(stack, (chunk, nxt)); chunk = tchunk
                 addr = C.call_entry(tchunk, gplir.addr_of(ins.args[0])); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
