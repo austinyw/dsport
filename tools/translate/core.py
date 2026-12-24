@@ -165,6 +165,7 @@ def _clone_before_transform(acts):
 # the cull reach every copy of the object, also CLONEs that share its script name.
 CULLED = '@cull'
 _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
+_LEAVES = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)(?:' + CULLED + ')?$')
 
 
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
@@ -207,11 +208,13 @@ def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
-    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
+    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs). So does a TELEPORT away of another object that
+    a CLONE brings back (GPL 47@0x0d12: Goburnix 235 goes into the flames and comes out on the pressure plate):
+    GemRB's name lookup takes the newest actor (Map::GetActor)."""
     acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
     first, last = [], []
     for i, a in enumerate(acts):
-        m = _CULL_OF.match(a)
+        m = _LEAVES.match(a)
         stays = 'DestroySelf()' not in a or \
             m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
         (first if stays else last).append(a)
@@ -2259,6 +2262,7 @@ def field86_read_actions(tgt, val, env, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+FAR = 128                  # DS cells: a region's width
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
@@ -2605,6 +2609,9 @@ def range_formula(ins, op, n, env, chunk):
                 return ('const', at.pop())
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
+    if not script and n > FAR and env.get('_regid6') is not None and a == env.get('_reg6') and b != a:
+        a = 'Player1'                    # farther than any region is wide: is b here at all? Whoever asks (GPL
+        #                                  217@0x02da, the creature in a move box: bafbuild.set_walker)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
         a, b = b, a
     if script and n >= RANGE_ABSENT:
@@ -4031,6 +4038,8 @@ def field_formula(l, op, r, env, chunk):
         rid = env.get(f'_regid{l[1][1] - 0x20}') if l[1][0] == 'special' else None
         if r[0] == 'name' and o[0] == 'ref' and rid is not None:
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
+        elif r[0] == 'name' and l[1] == ('special', 0x26) and env.get('_party_walker'):
+            f = ('const', False)                      # a party member in a move box: bafbuild runs the creatures apart
         elif r[0] == 'name':
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
