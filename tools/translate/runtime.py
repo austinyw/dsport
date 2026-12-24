@@ -1,0 +1,277 @@
+"""GPL expressions computed at run time (task gpl-runtime-expressions).
+
+What no IE action or trigger can express (a cell read into a variable, a distance between two other objects, an ability
+score plus a roll, a product of two variables) is written as text and evaluated by Python in the game:
+
+    FixEngineRoom()                                does nothing here, but is queued: see below
+    SaveObjectLocation("GLOBALDSX0","",<obj>)      the operands the engine must read, taken by the script itself, so
+    GetStat("GLOBALDSX1",<obj>,<stat>)             Myself, LastTalkedToBy, ... mean what they mean there
+    SetToken("DSOP",@text)                         the expression (GUIScripts/darksun/DSExpr.py evaluates it)
+    SetGlobal("EnginInMaze","GLOBAL",1)
+    FixEngineRoom()                                runs Maze.CustomizeArea at once; the value is in DSOV
+    SetGlobal("<target>","GLOBAL",0)
+    AddGlobals("<target>","DSOV")
+
+All of it is in dlginst.ids, so in a dialog the value is there when the next state is tested. `AddGlobals` last on
+purpose: both translators already know that a test of its target must wait (bafbuild cuts, dlgbuild's 'sum' states).
+
+GemRB runs an actor's non-blocking actions in one go (Scriptable::ProcessActions), so two scripts never mix their operands;
+the one exception is an actor that still has a walk path, where it stops after each action. A SetGlobal in front of
+an empty queue runs by itself, before the queue does (scrinst.ids), so the call starts with an action that never does.
+
+`encode` returns None for whatever it cannot say exactly; the caller then keeps its TODO.
+"""
+import re
+
+import areaproj, gplir
+from plain.dsrc import BREAK, immediate
+from translate import core as C
+from translate import actions as A
+
+OPERANDS = 16                   # DSX0..DSX15
+BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
+       '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
+REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
+CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
+
+
+STAT_STATE = 206                # IE_STATE_ID
+ABSENT = 999                    # RANGE to an object that is not there
+
+
+class _No(Exception):
+    """The expression holds something the runtime cannot read."""
+
+
+class _Encoder:
+    def __init__(self, env, chunk, ctx):
+        self.env, self.chunk, self.ctx = env, chunk, ctx
+        self.reads = set()          # globals; '@' for the state of a creature
+        self.pre, self.slots = [], {}
+
+    def slot(self, key, acts):
+        """The operand slot of `key`, captured by `acts(name)` the first time."""
+        if key not in self.slots:
+            k = len(self.slots)
+            if k >= OPERANDS:
+                raise _No('operands')
+            self.slots[key] = k
+            self.reads.add('@')
+            self.pre += acts(f'DSX{k}')
+        return self.slots[key]
+
+    def point(self, ref):
+        return self.slot(('at', ref), lambda n: [f'SetGlobal("{n}","GLOBAL",-1)',
+                                                 f'SaveObjectLocation("GLOBAL{n}","",{ref})'])
+
+    def stat(self, ref, stat):
+        k = self.slot(('stat', ref, stat), lambda n: [f'GetStat("GLOBAL{n}",{ref},{stat})'])
+        return f'g(DSX{k})'
+
+    def near(self, ref):
+        """Slot of a RANGE side, with a second one that tells a corpse (DS removes the dead: RANGE is 999, as
+        core.here_formula). Of an object with copies DS takes the nearest, a name in GemRB only one: _No."""
+        m = re.fullmatch(r'"DS(\d+)(?:_\d+)?"', ref)
+        if m:
+            oid = int(m[1])
+            if A.has_copies(oid, self.ctx) or self.placements(oid) > 1:
+                raise _No('several copies')
+            if ref in C.STORED_NAMES:
+                raise _No('hidden in storage')
+            return self.point(ref), self.stat(ref, STAT_STATE)
+        return self.point(ref), None
+
+    def placements(self, oid):
+        """How many of creature `oid` the current region places."""
+        area = (getattr(self.ctx, 'areas', None) or {}).get(getattr(self.ctx, 'region', None))
+        return sum(1 for a in getattr(area, 'actors', ()) if a['oid'] == oid)
+
+    def geometry(self):
+        """x0,y0,scale of the current region's area: area pixels -> DS cells (DSExpr._cell)."""
+        area = (getattr(self.ctx, 'areas', None) or {}).get(getattr(self.ctx, 'region', None))
+        if area is None:
+            raise _No('no area')
+        p = areaproj.of(area, self.ctx.scale)
+        if p.iso:
+            raise _No('iso area')
+        return f'{p.crop[0]},{p.crop[1]},{p.scale}'
+
+    def creature(self, e):
+        """IE text of an object the engine finds as an actor; None-safe (scenery has no actor: _No)."""
+        ref = C.obj_ref(C.unwrap(e), self.env, self.chunk)
+        if ref is None:
+            raise _No('object')
+        owner = self.env.get('_owner')
+        if ref == 'Myself' and owner and not owner[1]:
+            raise _No('an area has no place')
+        m = ref.strip('"')
+        if m.startswith('DS') and m[2:].isdigit() and not self.ctx.placed_actor(int(m[2:])) \
+                and int(m[2:]) not in getattr(self.ctx, 'templates', ()):
+            raise _No('scenery')
+        return ref
+
+    def var(self, e):
+        _, kind, idx = e
+        if kind == 'gname':
+            if idx in C.GNAME_STATIC:
+                return str(C.GNAME_STATIC[idx])
+            if idx in (REG_X, REG_Y):
+                at = self.env.get('getxy') or self.env.get('_reg_getxy')
+                if not at:
+                    raise _No('no GETXY')
+                return f'{"cx" if idx == REG_X else "cy"}({self.point(at)},{self.geometry()})'
+            if idx == C.REG_MONEY:
+                self.reads.add('@')
+                return 'money()'
+            raise _No('register')
+        key = C.var_key(e, self.chunk)
+        v = self.env.get(key)
+        name = C.var_name(kind, idx, self.chunk)
+        # OPAQUE: the global was never written with the value, so reading it would be wrong
+        if name is None or v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases')):
+            raise _No('unknown variable')
+        if isinstance(v, tuple):
+            raise _No('object or bits in a variable')
+        self.reads.add(name)
+        return f'g({name})'
+
+    def field(self, e):
+        o, path = C.field_obj(e[1], self.env), C.fpath(e)
+        if path not in C.ABILITY_STAT:
+            raise _No('field')
+        if o is None or (o[0] == 'id' and not o[2]):
+            raise _No('field of no creature')
+        return self.stat(o[1] if o[0] == 'ref' else 'Myself', C.ABILITY_STAT[path])
+
+    def call(self, ins):
+        if ins.name == 'RAND':
+            if C.static(ins.args[0], self.env, self.chunk) == 0:
+                return '0'
+            return f'rand({self(ins.args[0])})'
+        if ins.name == 'RANGE':
+            a, b = (self.creature(x) for x in ins.args[:2])
+            owner = self.env.get('_owner')
+            me = f'"DS{owner[0]}"' if owner and owner[1] else 'Myself'
+            if (me if a == 'Myself' else a) == (me if b == 'Myself' else b):
+                raise _No('an object and itself, or another copy of it')
+            (ka, da), (kb, db) = self.near(a), self.near(b)
+            dead = [f'and({d},{C.STATE_DEAD})' for d in (da, db) if d]
+            out = f'range({ka},{kb},{self.geometry()})'
+            for d in dead:                  # a corpse is no object any more
+                out = f'if({d},{ABSENT},{out})'
+            return out
+        raise _No(ins.name)
+
+    def __call__(self, e):
+        e = C.unwrap(e)
+        v = C.static(e, self.env, self.chunk)
+        if isinstance(v, int):
+            return str(int(v))
+        t = e[0]
+        if t == 'var':
+            return self.var(e)
+        if t == 'field':
+            return self.field(e)
+        if t == 'call':
+            return self.call(e[1])
+        if t == 'toggle':
+            return f'not({self(e[1])})'
+        if t == 'bin':                      # left to right: GPL has no precedence
+            out = self(e[1][0])
+            for op, x in zip(e[1][1::2], e[1][2::2]):
+                if op not in BIN:
+                    raise _No(op)
+                out = f'{BIN[op]}({out},{self(x)})'
+            return out
+        raise _No(t)
+
+
+def encode(e, env, chunk, ctx):
+    """-> (actions that take the operands, expression text, what it reads), or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = enc(e)
+    except _No:
+        return None
+    return enc.pre, text, frozenset(enc.reads)
+
+
+def store(target, e, env, chunk, ctx):
+    """(actions that put the value of `e` into the global `target`, what it reads), or None."""
+    got = encode(e, env, chunk, ctx)
+    if got is None:
+        return None
+    pre, text, reads = got
+    return CALL[1:] + pre + [f'SetToken("DSOP",{ctx.string_ref(text)})'] + CALL + \
+        [f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'], reads
+
+
+def assign(tgt, val, env, chunk, ctx, stale):
+    """`tgt = val` for a numeric variable -> actions (tgt's value is then `stale`: C.STALE in scripts; in dialogs
+    unknown, its write pending), or None."""
+    if tgt[0] != 'var' or tgt[1] == 'gname' or tgt[1] in ('gstr', 'lstr'):
+        return None
+    name = C.var_name(tgt[1], tgt[2], chunk)
+    got = store(name, val, env, chunk, ctx) if name else None
+    if got is None:
+        return None
+    key = C.var_key(tgt, chunk)
+    env.pop(key, None)
+    env.pop(f'_cases{key}', None)
+    if stale is not None:
+        env[key] = stale
+    return got[0]
+
+
+def step(tgt, op, amt, env, chunk, ctx):
+    """`tgt op= amt` for a numeric variable, `env` as it is before the step -> (actions, what they read), or None."""
+    if tgt[0] != 'var' or tgt[1] in ('gname', 'gstr', 'lstr'):
+        return None
+    name = C.var_name(tgt[1], tgt[2], chunk)
+    return store(name, ('bin', (tgt, op, amt)), env, chunk, ctx) if name else None
+
+
+def renaming(ins, addr):
+    """The instruction at `addr` is in a WHILE whose body gives an object another id (`other.72 = name(-270)`, DS1
+    GPL 104@0x083e): in DS each pass takes the copy it found out of the test. Names are fixed here, so a distance
+    computed again would find the same one for ever."""
+    for i in ins:
+        if i.name == 'WHILE' and i.addr <= addr < gplir.addr_of(i.args[0]):
+            if any(j.name in ('SET', 'SETRECORD') and j.args[0][0] == 'field' and C.fpath(j.args[0]) == C.F_ID
+                   for j in ins if i.addr < j.addr < gplir.addr_of(i.args[0])):
+                return True
+    return False
+
+
+def test_name(chunk, addr):
+    """The global that holds the truth of the condition at (chunk, addr)."""
+    return f'DSJ{chunk}_{addr:X}'
+
+
+def test(e, env, chunk, addr, ctx, ins):
+    """(actions, formula to test once they ran, what it reads) for a condition no trigger can express, or None."""
+    if renaming(ins, addr):
+        return None
+    name = test_name(chunk, addr)
+    got = store(name, ('bin', (e, '!=', ('num', 0))), env, chunk, ctx)
+    return None if got is None else (got[0], ('not', ('lit', f'Global("{name}","GLOBAL",0)')), got[1])
+
+
+# actions that leave every creature where and as it is: a call may run ahead of them
+_HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Global\w+|SetGlobalTimer|SetToken\w*|'
+                       r'AddJournalEntry|PlaySound\w*|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef)\(')
+
+
+def before_page(actions, call, reads):
+    """A dialog transition's `actions` plus a `call` whose result the next page tests -> the list, or None. GemRB runs
+    the list before that page only when all of it (or all up to a BreakInstants) is in dlginst.ids; otherwise the call
+    goes in front, if nothing it passes changes what it reads."""
+    if immediate(actions + call):
+        return actions + call
+    head, rest = [], actions
+    if BREAK in actions:
+        head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
+    for a in rest:
+        if '@' in reads and not _HARMLESS.match(a) or reads & set(re.findall(r'"(\w+)"', a)):
+            return None
+    return head + call + [BREAK] + rest if immediate(head + call) else None

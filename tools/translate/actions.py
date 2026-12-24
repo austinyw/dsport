@@ -612,8 +612,28 @@ def _cell_shift(env, v, chunk, d):
         env['_cellvar'] = cv
 
 
+def _computed_step(ins, op, env, chunk, ctx):
+    """`v op= amt` computed by Python in the game (runtime.step), from what is known before the step."""
+    from translate import runtime
+    v, amt = ins.args
+    if ctx is None or v[0] != 'var' or op in ('+', '-') and isinstance(C.static(amt, env, chunk), int):
+        return None
+    got = runtime.step(v, op, amt, env, chunk, ctx)
+    return got[0] if got else None
+
+
+def _computed_done(v, env, chunk):
+    """`v` now holds a computed value: later tests wait for its global (scripts) or read it on the next page."""
+    key = C.var_key(v, chunk)
+    C.forget_bits(env, key); C.forget(env, key); C.forget_copies(env, key)
+    env.pop(key, None); env.pop(f'_cases{key}', None); env.pop(f'_sum{key}', None)
+    if '_door' in env:
+        env[key] = C.STALE
+
+
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    computed = _computed_step(ins, '+' if sign == 1 else '-', env, chunk, ctx)
     m = C.unwrap(amt)
     if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
         # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
@@ -691,6 +711,9 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
+    if computed is not None:
+        _computed_done(v, env, chunk)
+        return computed, None
     return [], 'arithmetic assignment not expressible'
 
 
@@ -1619,6 +1642,12 @@ def map_action(ins, env, chunk, ctx):
         # Preserve the original unit price while adding four more copies.
         return ([f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")']
                 + [f'AddGlobals("{name}","{MONEY_TMP}")'] * (factor - 1)), None
+    if n[:4] in ('BYTE', 'WORD', 'LONG') and n[4:] in ('*=', '/=', '&=', '|='):
+        acts = _computed_step(ins, n[4], env, chunk, ctx)
+        if acts is not None:
+            C.clobber_registers(ins.args[1], env)
+            _computed_done(ins.args[0], env, chunk)
+            return acts, None
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)

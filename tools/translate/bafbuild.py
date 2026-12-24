@@ -36,6 +36,7 @@ from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
 from translate import metalwand, partymenu, patrol
+from translate import runtime as R
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -347,11 +348,17 @@ class InitBuilder:
             actions.append(f'// TODO {where} {text}  -- {why}')
 
     def cond(self, e, env, key, ins, actions):
+        done = self.computed_result(env, key, ins)
+        if done is not None:
+            return done
         try:
             return C.simplify(C.formula(e, env, self.cid(key)))
         except C.NeedsCut:
             return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
+            f = self.computed(e, env, key, ins, actions)
+            if f is not False:
+                return f
             if getattr(self, 'call_stack', None) is not None and ins is not None and ins.name in ('IF', 'WHILE'):
                 # a reply's rest run by a script (dlgbuild.reply_tail_call): the dialog's convention
                 # (DialogBuilder.cond_of), so the script does what the dialog's transitions did
@@ -369,6 +376,31 @@ class InitBuilder:
                 return known
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
+
+    def computed_result(self, env, key, ins):
+        """The test of the condition at `ins` when its value was computed before the cut this unit resumes from
+        (computed), else None. Asked before core.formula: what made the condition untranslatable (core.OPAQUE,
+        object registers) is not carried by a cut, so the formula could now read a global that was never written."""
+        if ins is None or env.get('_rt') != (key, ins.addr):
+            return None
+        del env['_rt']
+        return ('not', ('lit', f'Global("{R.test_name(self.cid(key), ins.addr)}","GLOBAL",0)'))
+
+    def computed(self, e, env, key, ins, actions):
+        """A condition no trigger expresses, computed at run time (translate/runtime.py): adds the call to `actions`
+        and returns None (the caller cuts; computed_result is the test when it resumes). False: it can't be computed
+        either. env['_rt'] (cut carries it) marks the resume point whose call has run."""
+        if ins is None:
+            return False
+        at = (key, ins.addr)
+        got = R.test(e, env, self.cid(key), ins.addr, self.ctx, self.chunk(key).ins)
+        if got is None:
+            return False
+        if self.side_ret is not None:                 # an IF run beside the path can't wait a tick
+            raise _SideAbort
+        self.flush(env, actions)
+        actions.extend(got[0]); env['_rt'] = at
+        return None
 
     def known_exit(self, e, env, key, ins):
         """The IF at ins ends a loop on `a || b` and one operand can't be translated -> the formula of the others,
@@ -1306,6 +1338,8 @@ class InitBuilder:
             locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
+        if env.get('_rt'):
+            locs += (('_rt', env['_rt']),)                 # its condition is computed (computed)
         carried = dict(locs)
         cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
         cells = tuple(sorted((k, v) for k, v in cells.items() if k not in carried))
@@ -1912,14 +1946,18 @@ class InitBuilder:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
                 try:
-                    f = C.simplify(C.formula(test, env, self.cid(key)))
+                    f = self.computed_result(env, key, ins) or C.simplify(C.formula(test, env, self.cid(key)))
                 except C.NeedsCut:
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
                 except C.Untranslatable as ex:
+                    why, f = str(ex), self.computed(test, env, key, ins, actions)
+                    if f is None:                         # resume at this case, with the switch's state
+                        return self.cut(key, addr, stack, env, path, actions, 'computed value')
+                if f is False:
                     if getattr(self, 'call_stack', None) is not None:     # reply tail: as DialogBuilder.cond_of
-                        self.note(key, ins, f'condition: {ex}; assumed true', actions)
+                        self.note(key, ins, f'condition: {why}; assumed true', actions)
                         env[ck] = (cexpr, True, skipped); addr = nxt; continue
-                    self.note(key, ins, f'condition: {ex}; body skipped', actions)
+                    self.note(key, ins, f'condition: {why}; body skipped', actions)
                     env[ck] = (cexpr, False, True)
                     addr = nxt_case; continue
                 if f[0] == 'const':
@@ -2313,6 +2351,10 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
+            if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
+                acts = R.assign(tgt, val, env, cid, self.ctx, C.STALE)
+                if acts is not None:                  # v = <engine values>: computed by Python in the game
+                    actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
