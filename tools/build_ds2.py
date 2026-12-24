@@ -117,8 +117,9 @@ def region_picture(area, rid, bmps, resource, ramp=None):
 def split_submaps(areas, table=None, resource=None):
     """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
 
-    The region areas stay whole: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
-    teleports go to the sub-area (ds2-submap-teleports, room_scripts); a rect that covers the whole crop is the region area itself. With resource
+    The region areas are not cut here: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
+    teleports go to the sub-area and whose ground room_scripts takes out (ds2-submap-teleports,
+    ds2-main-rooms-own-crop); a rect that covers the whole crop is the region area itself. With resource
     (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture). Returns the
     sub-areas."""
     from translate import submaps

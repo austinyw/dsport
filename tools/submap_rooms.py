@@ -727,12 +727,58 @@ class World:
 
 
 
+STAND = 2                                                 # cells kept walkable on each side of where a party lands
+
+
+def room_cut(world, r, entrances=()):
+    """What region r's area loses to its open DS2 rooms (ds2-main-rooms-own-crop) -> rgn2area.cut_parts' (rects, walls,
+    ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them); of those, the
+    strips the rects of the rooms walked in the region area share, whose picture stays; and, since the party lands in
+    the region area before go_on takes it to its room, the ground round every known arrival, every entrance of the
+    area in an open room, and each open room's Entry (a landing anywhere else in the room is moved to the nearest)."""
+    x0, y0, x1, y1 = (v // 16 for v in world.areas[r]['crop'])
+    mine = lambda x, y: (r, submaps.room_at(r, x, y, world.game)) in world.opened
+    rects, live = [], {}                                   # live: (x, w) -> the rect that ends in the row above
+    for y in range(y0, y1):
+        row, x = {}, x0
+        while x < x1:
+            n = x
+            while n < x1 and mine(n, y):
+                n += 1
+            if n > x:
+                q = live.get((x, n - x)) or [x, y, n - x, 0]
+                if not q[3]:
+                    rects.append(q)
+                q[3] += 1
+                row[x, n - x] = q
+            x = max(n, x + 1)
+        live = row
+    walls = []
+    for i, s in enumerate(world.table[r]):
+        if (r, i) not in world.opened and s.rect not in submaps.DROP.get(r, ()):
+            for x, y, w, h in rects:
+                a, b, c, d = s.rect
+                a, b, c, d = max(a, x), max(b, y), min(a + c, x + w), min(b + d, y + h)
+                if a < c and b < d:
+                    walls.append((a, b, c - a, d - b))
+    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
+    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
+        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
+        at.add((x + ox, y + oy))
+    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
+    stand = []
+    for x, y in cells:
+        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
+        stand.append((a, b, c - a, d - b))
+    return [tuple(q) for q in rects], walls, [], stand
+
+
 def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
-    an open room; its doors stay in DS2 (they are cut into the region's tiles), in DS1 the part's ground, walls and
-    doors go too (rgn2area.cut_parts). by: the pass each copy's first line names. Returns the count of copies."""
+    an open room, and the room's picture, ground, walls and doors (rgn2area.cut_parts; DS2: room_cut says where).
+    by: the pass each copy's first line names. Returns the count of copies."""
     tag = 'D' + game[2]
     rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
     opened = submaps.open_rooms(game) & set(rooms)
@@ -767,14 +813,16 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                 if item.get('script') in got:
                     item['script'] = s.name + item['script'][6:]
             s.script = s.name + s.script[6:]
+    import rgn2area
     for r in {r for r, _ in opened}:
         a, mid = areas[r], lambda v: (min(v) + max(v)) // 2
         keep = lambda x, y: world.place(r, x, y) is MAIN
         a.actors = [x for x in a.actors if keep(x['x'], x['y'])]
         a.containers = [x for x in a.containers if keep(x['x'], x['y'])]
         a.regions = [x for x in a.regions if keep(mid([p[0] for p in x['poly']]), mid([p[1] for p in x['poly']]))]
-        if game == 'ds1':
-            import rgn2area
+        if game == 'ds2':
+            rgn2area.cut_parts(a, *room_cut(world, r, a.entrances))
+        else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
             rgn2area.cut_parts(a, *([q for p in parts.values() for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')))
             for k, p in parts.items():
@@ -1024,6 +1072,19 @@ def selftest():
             for link in p.links:
                 assert held(link.to_part, p.rects) and not held(link.to_region, p.rects), link
                 assert not held(link.to_part, [k.back for k in p.links]) and not held(link.to_region, [k.out for k in p.links]), link
+    # what the region area loses: the open room's cells, but not the picture of a strip another room shares, nor the
+    # ground where a party lands (an arrival, the room's Entry); what lies outside the rooms stays
+    area = {'crop': (0, 0, 2048, 1568), 'script': 'D2RG42', 'doors': [], 'containers': [], 'regions': [], 'actors': []}
+    w = World({0x42: area}, {'D2RG42': init}, {}, {(0x42, 2)}, {(0x42, 2): (600, 600)})
+    w.arrivals = {0x42: {(5736, 2088)}}
+    rects, walls, _, stand = room_cut(w, 0x42, [('Entry', 3864, 2760, 0)])
+    held = lambda c, cells: any(submaps._inside(q, c) for q in cells)
+    assert all(held((x, y), rects) == (submaps.room_at(0x42, x, y) == 2) for x in range(128) for y in range(98)), rects
+    assert sorted(stand) == [(110, 50, 5, 5), (117, 41, 5, 5)] and not walls, (stand, walls)
+    w = World({0x39: dict(area, script='D2RG39')}, {}, {}, {k for k in submaps.OPEN_ROOMS if k[0] == 0x39})
+    w.arrivals = {}
+    rects, walls, _, stand = room_cut(w, 0x39)             # the corridor 0,31+128,20 keeps its lower wall, rows 49 and 50
+    assert walls and all(y >= 49 and y + h <= 51 for _, y, _, h in walls) and not stand, walls
     print('submap_rooms selftest ok')
 
 
