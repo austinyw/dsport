@@ -782,6 +782,8 @@ class InitBuilder:
                 env0['_dead'] = self.owner    # DS2 death handler: gname[6]/[7] is a corpse (actions.GIVE)
         if getattr(self, 'usewith_item', None) is not None:
             env0['_usewith_item'] = self.usewith_item  # USEWITH: gname[7] is the item used (GPL 124@0x02c1)
+            if getattr(self, 'carried_pair', False):
+                env0['_carried_pair'] = True           # NAMETONUM(gname[7]) is its id (core.static)
             if self.owner is not None:
                 # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
                 C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
@@ -3211,6 +3213,27 @@ def usewith_entry(oid, k, item, uid=None):
     return '\n'.join(lines)
 
 
+def carried_pair(a, scale, host, oid, item):
+    """Is a USEWITH of `oid` and `item`, registered in area `a`, one of two items the party carries? Not when one of
+    them is placed in the area (DS2's rack 5089): that one is the thing to click."""
+    return host == 'area' and C.item_res(oid) is not None and C.item_res(item) is not None and a is not None \
+        and not (hasattr(a, 'region') and (object_boxes(a, scale, oid) or object_boxes(a, scale, item)))
+
+
+def item_pair_entry(oid, k, item):
+    """Area blocks: the inventory [Use] of either of two carried items (IU<oid>, write_item_uses) asks for their
+    USEWITH handler k while the party has both. An item cannot open a dialog, so there is no [Use <item>] reply."""
+    out = []
+    for used in (oid, item):
+        lines = [f'// USEWITH handler {k} of item {oid} with item {item}: [Use] on item {used} in the inventory', '',
+                 'IF', f'  Global("{iu_var(used)}","MYAREA",1)', f'  {A.trig_check("W", oid, k)}',
+                 f'  PartyHasItem("{C.item_res(oid)}")', f'  PartyHasItem("{C.item_res(item)}")', 'THEN',
+                 '  RESPONSE #100', f'    SetGlobal("{iu_var(used)}","MYAREA",0)',
+                 f'    SetGlobal("{uw_var(oid)}","GLOBAL",{k})', 'END', '']
+        out.append('\n'.join(lines))
+    return '\n'.join(out)
+
+
 def _use_replies(oid, hs, uid=None):
     out = []
     for k, item, *_ in hs:
@@ -3230,7 +3253,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     handler) and [Leave]. Call after translate_inits and before the dialogs are compiled; may add ARE
     dialog assignments to `assign` ({rid: {oid: dlg}}). A creature no region places, only scripts create, has no
     ARE actor to carry its W<oid>: its CRE does (build_game; the sand pile 1262). An item is left out: it lies on
-    the ground as a pile, which cannot talk.
+    the ground as a pile, which cannot talk (two carried items: item_pair_entry).
     Returns (creature dialogs changed, W dialogs written, {oid: W dialog for its CRE})."""
     ddir = os.path.join(src_dir, 'dlg')
     n_changed, n_written, in_cre = 0, 0, {}
@@ -4473,7 +4496,8 @@ def translate_inits(ctx, regions, src_dir):
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
             tail, head = [], []
-            if talker_click:                      # runs when the talk root's [Use]/[Look] reply asks for it
+            pair = False                          # USEWITH of two carried items (carried_pair)
+            if talker_click:                     # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
                 guard = [f'Global("{uc_var(oid)}","GLOBAL",{mark})']
                 tail = [f'SetGlobal("{uc_var(oid)}","GLOBAL",0)']
@@ -4489,6 +4513,14 @@ def translate_inits(ctx, regions, src_dir):
                 if rid != first:                   # one reply in the item dialog all its regions' points open
                     uws[:] = [u for u in uws if not (u[0] == i + 1 and u[2] == host)]
                 uws.append((i + 1, rng, host, rid, bool(click)))
+                pair = carried_pair(a, ctx.scale, host, oid, rng)
+                if pair:                           # two carried items: [Use] on either, see item_pair_entry
+                    ctx.item_uses = getattr(ctx, 'item_uses', set()) | {oid, rng}
+                    add(blocks, ('area', rid), (-2.5, item_pair_entry(oid, i + 1, rng)))
+                    for o in (oid, rng):
+                        if (rid, o) not in item_use_done:
+                            item_use_done.add((rid, o))
+                            add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, item_use_reset(o)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
                     if both and (rid, oid) not in here_done:
@@ -4562,9 +4594,11 @@ def translate_inits(ctx, regions, src_dir):
             # creature: GPL 31@0x0e73 tests field 7 of one, which is no scratch word (task ds2-usewith-gname7-item)
             h.other_is_owner = letter in OBJECT_TRIGGERS or (letter == 'W' and oid not in ctx.creatures)
             h.usewith_point = letter == 'W' and host == 'area'
-            # USEWITH registered with the item first (actions._register): gname[7] is the item used
-            h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
-                else None
+            # USEWITH registered with the item first (actions._register): gname[7] is the item used. Of two carried
+            # items too (DS2 GPL 38 takes the berries used on the chest)
+            h.carried_pair = pair
+            h.usewith_item = rng if letter == 'W' and (
+                pair or getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng) else None
             h.sight_range = max(rng or 0, 0) if kind == 'CREATE_INLOS_TRIGGER' else None
             h.sight = letter == 'L' and host == 'actor'               # no head or tail action on its empty paths
             if click:                             # the clicker stands at the use point facing the object
@@ -4613,7 +4647,9 @@ def translate_inits(ctx, regions, src_dir):
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
+                             # two carried items: like an inventory USE, it does not wait for the user's action to end
+                             dlg_guard='attack' if letter == 'A' or before_fight
+                             else (letter in 'NLW' and not pair) or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             if own:                               # the other copies run this script too: its resume point is this one's
                 text = text.replace(f'"{h.pc}","GLOBAL"', f'"{h.pc}","LOCALS"')
