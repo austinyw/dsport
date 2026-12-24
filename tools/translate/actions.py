@@ -4,6 +4,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 """
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from translate import arith
 from translate import core as C
 from translate import submaps
 import fli2mve
@@ -614,6 +615,7 @@ def _cell_shift(env, v, chunk, d):
 
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    before = dict(env)                                # what was known of v (arith.step)
     m = C.unwrap(amt)
     if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
         # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
@@ -691,6 +693,10 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
+    acts = arith.step(ins, before, chunk, ctx)
+    if acts is not None:                              # `gnum[31] -= RAND(9)`, `lnum[0] += u + 2 * w`
+        env.clear(); env.update(before)
+        return acts, None
     return [], 'arithmetic assignment not expressible'
 
 
@@ -2027,6 +2033,8 @@ def map_action(ins, env, chunk, ctx):
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if (acts := arith.step(ins, env, chunk, ctx)) is not None:       # `lnum[0] *= RAND(3) + 1` of a known number
+        return acts, None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
         key = C.var_key(ins.args[0], chunk)
         if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:

@@ -937,6 +937,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
+    conds = True                 # fork on IFs that only assign constants (condstore)
     drop = True                  # the very first build only (see build_tries)
     keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
@@ -955,6 +956,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
                 b.var_copies, b.drop_dead = copies, drop
+                b.fork_conds = conds
                 b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
@@ -1010,6 +1012,13 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     while queue and (not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied
                                      or not queue[0][3][1] and not C.PENDING_HIT):
                         queue.pop(0)
+                    # Before anything is lost: IFs that only assign constants, computed instead of forked on
+                    if conds and b.saw_conds and probe is None and not collapse and (not queue or queue[0][1]):
+                        conds, tried, copied = False, set(), set()
+                        queue = [(w, False, True, both, c, scratch, pics, cells)
+                                 for w, c in ((WIDEN, True), (0, True), (0, False))] + [
+                                (w, False, False, both, True, scratch, pics, cells) for w in (WIDEN, 0)] + queue
+                        continue
                     # Collapsing splits sentences over windows and loses actions, so before it: DS2's fields 25 and
                     # 33 as TODOs, then fewer cell tests (S163EA68 lost the tapestry's TELEPORT to the tests of a
                     # third creature's cell in GPL 163). The least path-sensitive try goes first: if that one is

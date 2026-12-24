@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import partymenu, patrol, stores
+from translate import arith, condstore, partymenu, patrol, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -288,6 +288,7 @@ class DialogBuilder:
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
         self.fork_loads, self.saw_loads = True, False    # DS2 story flags loaded from scratch bits (flag_loads)
+        self.fork_conds, self.saw_conds = True, False    # IFs that only assign constants (condstore)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
         self.run_memo = {}          # see run()
@@ -399,7 +400,9 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
-        env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
+        env = C.drop_moved_counts(self.live_registers(
+            chunk, addr, stack, env if isinstance(kind, tuple) else condstore.settle(env)))      # a tuple: a root page,
+        # whose triggers are tested before the `pending` actions
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         stale = stale_writes(pending)
         if C.GAME == 'ds2':
@@ -580,6 +583,17 @@ class DialogBuilder:
                             self.text_state(chunk, addr, stack, env, non_pic, carry=root))]
             if n == 'MENU':
                 non_pic, pic = _split_pic(actions) if root else (actions, None)
+                if root and condstore.untold(ins, env, chunk, arithmetic_writes(non_pic)):
+                    key = ('sum', chunk, addr, stack, self.fz(env), tuple(non_pic))
+                    if key not in self.memo:               # its replies ask for what these actions compute
+                        idx = self.new_state(key, '...')
+                        self.depth += 1
+                        try:
+                            self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), non_pic, self.menu_state(
+                                chunk, addr, stack, env, None, [], non_pic))])
+                        finally:
+                            self.depth -= 1
+                    return [Alt(('const', True), [portrait_action(pic)] if pic else [], self.memo[key])]
                 return [Alt(('const', True), ([portrait_action(pic)] if pic else []) if root else actions,
                             self.menu_state(chunk, addr, stack, env, None, [], non_pic, carry=root))]
             if n in NOOP:
@@ -636,10 +650,19 @@ class DialogBuilder:
                 if n == 'WHILE' and f != ('const', False):
                     written, forks, reads = self.silent_body(chunk, nxt, addr, tgt)
                     if written is not None and (forks or f[0] != 'const'):
+                        if (acts := condstore.region(self, chunk, addr, tgt, env, actions)) is not None:
+                            actions.extend(acts); addr = tgt; continue    # it only assigns: done before the next page
                         # a dynamic loop with no text (random loot, merchant stock, walking NPCs): unrolling
                         # it forks every pass; a script runs it (bafbuild, from the dialog's host scripts)
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
+                if n == 'IF' and f[0] != 'const' and (end :=condstore.silent(self, chunk, k, tgt)):
+                    if self.collapse or not self.fork_conds:
+                        acts = condstore.region(self, chunk, addr, end, env, actions)
+                        if acts is not None:                # an IF that only assigns constants: no fork
+                            actions.extend(acts); addr = end; continue
+                    else:
+                        self.saw_conds = True
                 if self.collapse and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     if written is not None:
@@ -993,7 +1016,7 @@ class DialogBuilder:
         # GPL 159@0131 and @0182 test the new total in the same run. A trigger
         # on the adding transition would test the old total. Resume the IF
         # after the write, keeping the queued action order intact.
-        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions)):
+        if any(f'"{name}"' in C.formula_text(f) for name in arithmetic_writes(actions) - condstore.marked(env, chunk)):
             key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
             idx = self.memo.get(key)
             if idx is None:
@@ -1501,6 +1524,11 @@ class DialogBuilder:
             if acts is None:
                 acts = C.search_flag_set(tgt, val, env, chunk)
             if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
+                actions.extend(acts); return
+            acts = condstore.flag_assign(self, tgt, val, env, chunk, actions)
+            if acts is None:
+                acts = arith.store(tgt, val, env, chunk, self.ctx, None)
+            if acts is not None:                      # flag = 1 - flag (GPL 102@0x000d); v = u * 5 + w
                 actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):

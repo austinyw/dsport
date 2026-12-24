@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import metalwand, partymenu, patrol
+from translate import arith, metalwand, partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -2313,6 +2313,9 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
+            acts = arith.store(tgt, val, env, cid, self.ctx, C.STALE)
+            if acts is not None:                    # v = u * 5 + w: computed in its global
+                actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return

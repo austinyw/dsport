@@ -1823,6 +1823,8 @@ def forget(env, key):
     bits (note_mask), no longer holds."""
     for x in ('_callv', '_randx', '_mask'):
         env.pop(f'{x}{key}', None)
+    if (env.get(f'_cases{key}') or ())[:1] == ('cond',):
+        del env[f'_cases{key}']                  # nor the condition it was assigned under (condstore)
     for x in [x for x, vec in env.items() if isinstance(x, str) and x.startswith('_mask')
               and any(var_key(v, None) == key for _, v, _ in vec[1])]:
         del env[x]
@@ -4679,6 +4681,9 @@ def cases_formula(e, env, chunk):
         return None
     if rid[0] == 'flagsum':
         return flag_sum_formula(rid[1], op, c, env, chunk) if op in _CMP else None
+    if rid[0] == 'cond':                          # assigned under a condition by this transition (condstore)
+        from translate import condstore
+        return condstore.cases_test(rid, op, c) if op in _CMP else None
     if rid[0] == 'cull':
         # a cull count (actions.cull_routine): > 0 when a culled object was here before the block's actions ran;
         # its exact size is not known (how many copies), so only comparisons with 0. In a dialog the objects are
@@ -5307,6 +5312,8 @@ def formula(e, env, chunk):
         box = _box_cmp(items, env, chunk)
         if box is not None:
             return box
+        if len(items) > 5 and items[1] in _FLIP and items[3] in ('&&', '||'):
+            items = (('bin', items[:3]),) + items[3:]          # `a == 10 && b < 3`: (a == 10) first (_truth_cmp)
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
             pos = _pos_cmp(l, op, r, env, chunk)
@@ -5430,6 +5437,8 @@ def formula(e, env, chunk):
         f = formula(items[0], env, chunk)
         for i in range(1, len(items), 2):
             op = items[i]
+            if op in _FLIP and i > 1 and (h := _truth_cmp(f, op, items[i + 1], env, chunk)) is not None:
+                f = h; continue
             g = formula(items[i + 1], env, chunk)
             if op == '&&':
                 f = ('and', [f, g])
@@ -5450,6 +5459,17 @@ def formula(e, env, chunk):
             return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
+
+
+def _truth_cmp(f, op, r, env, chunk):
+    """`a || b < 10` without parentheses: the engine computes left to right (ref/opends gpl-vm.md section 3), so it
+    compares the 0 or 1 of `a || b`, whose formula is `f`, with r (DS1 GPL 52@0x22f3 `.. || gflag[229] == 1`: the chain
+    itself; GPL 66@0x006d `gname[4] == 10 && gnum[49] < 3`: always true) -> formula, or None for an r not known."""
+    c = static(r, env, chunk)
+    if not isinstance(c, int):
+        return None
+    at0, at1 = _CMP[op](0, c), _CMP[op](1, c)
+    return ('const', at0) if at0 == at1 else f if at1 else simplify(('not', f))
 
 
 def _never_negative(e):
