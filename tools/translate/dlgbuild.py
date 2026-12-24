@@ -468,7 +468,7 @@ class DialogBuilder:
                 work.append((c, gplir.addr_of(ins.args[0]))); continue
             work.append(nxt)
             if n in ('IF', 'WHILE'):
-                work.append((c, self.false_target(c, gplir.addr_of(ins.args[0]))))
+                work.append((c, ch.false_target(ins)))
             elif n in ('IFCOMPARE', 'ORELSE'):
                 work.append((c, gplir.addr_of(ins.args[n == 'IFCOMPARE'])))
             elif n == 'CALL_LOCAL':
@@ -493,7 +493,7 @@ class DialogBuilder:
         at = (chunk, addr, stack, key)
         if at not in self.zeros:
             v = ('var', *key[:2]); ch = self.chunk(chunk); ins = ch.ins[ch.index(addr)]
-            ahead = ((chunk, addr + ins.size), (chunk, self.false_target(chunk, gplir.addr_of(ins.args[0]))), *stack)
+            ahead = ((chunk, addr + ins.size), (chunk, ch.false_target(ins)), *stack)
             self.zeros[at] = not any(x is None or (x[0], x[1].addr) == (chunk, addr)
                                      for f in ahead for x in self.code_ahead(*f)) and all(
                 x is not None and not (x[0] == key[2] and x[1].name == 'SET' and x[1].args[0] == v
@@ -1030,7 +1030,7 @@ class DialogBuilder:
                     g = C.formula(e.get('accum', ('num', 0)), e, chunk)
                     if g is None:
                         return {}
-                    work.append((self.false_target(chunk, gplir.addr_of(ins.args[0])),
+                    work.append((ch.false_target(ins),
                                  C.simplify(('and', [cond, ('not', g)])), dict(e), dict(sets)))
                     cond = C.simplify(('and', [cond, g]))
                 elif n == 'SET':
@@ -1129,8 +1129,7 @@ class DialogBuilder:
             for test, loop in zip(ch.ins, ch.ins[1:]):
                 if loop.addr >= a:
                     break
-                if loop.name == 'WHILE' and test.name == 'ACCUM' and \
-                        self.false_target(c, gplir.addr_of(loop.args[0])) > a:
+                if loop.name == 'WHILE' and test.name == 'ACCUM' and ch.false_target(loop) > a:
                     self._reads(test.args, c, out)
         return out
 
