@@ -1237,6 +1237,14 @@ def var_key(e, chunk):
 _MARKERS = (('bits',), ('pc',), ('pcs',))      # what is known of a runtime value (bit_set_actions, partymenu)
 
 
+def is_used_id(e):
+    """Is `e` NAMETONUM(obj_special(0x27).0), the id of gname[7] (the object used) as a number?"""
+    if e[0] != 'call' or e[1].name != 'NAMETONUM' or not e[1].args:
+        return False
+    a = unwrap(e[1].args[0])
+    return a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID
+
+
 def static(e, env, chunk):
     """Value of expression if statically known, else UNKNOWN."""
     t = e[0]
@@ -1274,9 +1282,8 @@ def static(e, env, chunk):
         return acc
     if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
-        if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_click_gname7') \
-                and env.get('_click_point') is not None:
-            return env['_click_point']            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds
+        if is_used_id(e) and env and env.get('_click_gname7') and env.get('_click_owner') is not None:
+            return env['_click_owner']            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds
                                                   # 6 to it (the berry bush 3519 becomes the picked one, 3525)
         if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_carried_pair'):
             return ('name', env['_usewith_item'])     # two carried items (bafbuild): the berries of GPL 38@0x0506
@@ -3509,8 +3516,9 @@ def scratch_name(key):
 
 
 # The Font 1002 and the Cup of Life 30002 (GPL 165) count their drinks in field 7 from the charges of their item
-# record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too
-FIELD7_CHARGED = (1002, 30002)
+# record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too.
+# The ten fans of region 38 (translate/fans.py) keep the way they face there.
+FIELD7_CHARGED = (1002, 30002, *range(1305, 1315))
 
 
 def charged_oid(e, env):
@@ -4983,6 +4991,7 @@ _COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
 
 ID_LOCALS = set()    # (chunk, key) of every local scan_sum_guards finds; the driver fills it
 CLAMPS = set()       # (chunk, {key, key}): variables one test compares with each other
+USED_LOCALS = set()  # (chunk, var_key) of each local that holds the id of the object used: NAMETONUM(obj_special(0x27).0)
 
 
 def scan_sum_guards(gpldata, field_types):
@@ -5014,6 +5023,7 @@ def scan_sum_guards(gpldata, field_types):
         return any(mentions(y, cid) for y in x)
     ID_LOCALS.clear()
     CLAMPS.clear()
+    USED_LOCALS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -5025,6 +5035,7 @@ def scan_sum_guards(gpldata, field_types):
                 compared(i.args, cid)
             sets = [(unwrap(i.args[0]), unwrap(i.args[1])) for i in ins_list if i.name == 'SET']
             sets = [(t, v) for t, v in sets if t[0] == 'var' and t[1] in ('lnum', 'lbignum')]
+            USED_LOCALS.update((cid, var_key(t, cid)) for t, v in sets if is_used_id(v))
             size = -1
             while size != len(ID_LOCALS):
                 size = len(ID_LOCALS)

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import partymenu, patrol, stores
+from translate import fans, partymenu, patrol, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -566,6 +566,10 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if (ways := fans.step(self, chunk, ins, env, actions)) is not None:      # DS2's ten fans
+                if len(ways) > 1:
+                    return self.fork(chunk, stack, ways)
+                (_, addr, env, actions), = ways; continue
             if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):

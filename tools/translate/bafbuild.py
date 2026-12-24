@@ -248,6 +248,23 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
+def _reads_used_id(i):
+    """NAMETONUM(obj_special(0x27).0) somewhere in instruction `i`: the id of the clicked object (core.static)."""
+    return C.has_call(i, lambda c: C.is_used_id(('call', c)))
+
+
+def _transforms_by_id(ctx, chunk, addr):
+    """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into one counted from its own id
+    (`REQUEST(9, gname[7], lnum[0] + 3)`, lnum[0] = the id used: the berry bushes 3535-3540 of GPL 38@0x013a)?"""
+    def hit(i):
+        if i.name != 'REQUEST' or len(i.args) < 3 or i.args[0] != ('num', 9) or C.unwrap(i.args[1]) != ('var', 'gname', 7):
+            return False
+        e = C.unwrap(i.args[2])
+        v = C.unwrap(e[1][0]) if e[0] == 'bin' else e
+        return v[0] == 'var' and (chunk, C.var_key(v, chunk)) in C.USED_LOCALS
+    return any(hit(i) for i in ctx.chunk(chunk).ins) and C.reads_reg_from(ctx, chunk, addr, 'transforms_by_id', hit=hit)
+
+
 def _transform_clicked_ins(i):
     """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
     return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
@@ -498,7 +515,10 @@ class InitBuilder:
                 regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
-        if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
+        # GPL 165's font counts its drinks in the dialog; GPL 125@0x04be keeps the id of the gate used (gnum[31])
+        if env.get('_click_owner') in C.FIELD7_CHARGED or env.get('_click_gname7') and any(
+                _reads_used_id(i) for i in ins) and C.reads_reg_from(
+                    self.ctx, key[1], addr, 'used_id', [(c[1], a) for c, a in stack], hit=_reads_used_id):
             regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']
@@ -556,11 +576,11 @@ class InitBuilder:
         dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
         the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
         code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k); and award loop counters
-        (actions.award_counters)."""
+        (actions.award_counters); and the id of the object used (core.USED_LOCALS: GPL 79's fan, one dialog each)."""
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | {k for n, k in C.USED_LOCALS if n == c}
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -4271,10 +4291,11 @@ def rest_cure_blocks():
 
 
 def charges_block():
-    """Global-script block: the drinks in DS2's font and Cup of Life (core.FIELD7_CHARGED), once per game."""
+    """Global-script block: the drinks in DS2's font and Cup of Life, the fans' facings (core.FIELD7_CHARGED), once
+    per game."""
     acts = ''.join(f'    SetGlobal("{C.field7_name(o)}","GLOBAL",{C.ITEM_CHARGES[o]})\n' for o in C.FIELD7_CHARGED
                    if C.ITEM_CHARGES.get(o))
-    return (f'// the drinks in the font and the Cup of Life (bafbuild.charges_block)\n'
+    return (f'// the drinks in the font and the Cup of Life, the way the fans face (bafbuild.charges_block)\n'
             f'IF\n  Global("DSF7INIT","GLOBAL",0)\nTHEN\n  RESPONSE #100\n{acts}'
             f'    SetGlobal("DSF7INIT","GLOBAL",1)\n    Continue()\nEND\n') if acts else ''
 
@@ -4816,7 +4837,8 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid,
                             pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
-            h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
+            # a TRANSFORM of the clicked object (actions.map_action)
+            h.click_point = both or bool(click) and letter in CLICK_ORDER and _transforms_by_id(ctx, ch, off)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             h.actor = ACTOR_KIND.get(letter)
             # gname[8] is the object too (build_units). USEWITH too, whichever object its registration names first: DSUN.EXE
