@@ -781,7 +781,7 @@ class InitBuilder:
 
     def walk_units(self, key, addr, first=0):
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
-        self.dying_units = set()                           # the ids of the units the area script runs (dying_cut)
+        self.dying_units = {}                              # the units the area script runs (dying_cut): id -> living twin
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
         self.draws = {}
@@ -847,7 +847,7 @@ class InitBuilder:
             self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
             self.dying = (DEAD_OWNER, True) in locs
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
-                self.dying_units.add(uid)
+                self.dying_units[uid] = None
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
             self.max_paths = MAX_SWITCH_PATHS if self.wide else MAX_PATHS
             self.prefixes = []
@@ -870,6 +870,9 @@ class InitBuilder:
             if len(self.units) > MAX_UNITS:
                 self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
                 break
+        for (k, a, st, locs), uid in self.resume_ids.items():
+            if uid in self.dying_units:
+                self.dying_units[uid] = self.resume_ids.get((k, a, st, tuple(x for x in locs if x[0] != DEAD_OWNER)))
         if resets:
             self.keep_read_resets(key[1], resets)
         return self.units
@@ -2953,13 +2956,33 @@ def lead_blocks(oid, copies, guard):
     return '\n'.join(out) + '\n'
 
 
+def handover_baf(h, oid):
+    """AttackedBy holds from the swing on, the damage lands some ticks later: the killing blow may have started
+    the handler while its target still lived, and the start of the dying pass then finds what that wrote (GPL 173's
+    gflag[265], the alarm is raised) and does nothing. In its dying pass the creature hands a living resume point
+    to its dying twin, which the area script runs. With another copy alive it does not: that one goes on with it
+    (PA is one global, and the point may be its own)."""
+    twins = sorted((live, uid) for uid, live in h.dying_units.items() if live)
+    if not twins:
+        return ''
+    last = ''
+    if oid in C.MULTI_COPY:
+        count = h.ctx.alive_mirror(oid)
+        last = f'  !GlobalGT("{count}","MYAREA",1)\n'     # still counts this one (core.others_formula)
+    return f'\n// it dies before the rest of its handler ran: the area script goes on ({h.dying_pc})\n' + ''.join(
+        f'IF\n  Die()\n  Global("{h.pc}","{h.scope}",{live})\n{last}THEN\n  RESPONSE #100\n'
+        f'    SetGlobal("{h.dying_pc}","GLOBAL",{uid})\n    SetGlobal("{h.pc}","{h.scope}",0)\nEND\n\n'
+        for live, uid in twins)
+
+
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False, arm_out=None):
+              arm_sets=False, arm_out=None, handover=''):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
     unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top).
     The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
-    (or another copy's do: PC is one global), and the dying creature has this one pass."""
+    (or another copy's do: PC is one global), and the dying creature has this one pass. `handover` (handover_baf)
+    follows unit 0: a pass that starts the handler does not go on with an older one."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     idle = f'Global("{pc}","GLOBAL",0)'
     guard_start = list(start_guard) + [idle]
@@ -2998,7 +3021,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         entry += ['    Continue()', 'END', '']
         return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head,
                                               arms, busy)
-    out = [start(paths)
+    out = [start(paths) + handover
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard) + held(paths), (),
                       f'resume point {uid} of {pc}', dlg_guard, arms=arms)
@@ -4784,6 +4807,7 @@ def translate_inits(ctx, regions, src_dir):
                                             f'the rest of it for a creature that died in it\n'
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack')))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
+                             handover=handover_baf(h, oid),
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              dlg_guard='attack' if letter == 'A' or before_fight
