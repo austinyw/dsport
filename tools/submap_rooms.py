@@ -731,8 +731,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
-    an open room; its doors stay in DS2 (they are cut into the region's tiles), in DS1 the part's ground, walls and
-    doors go too (rgn2area.cut_parts). by: the pass each copy's first line names. Returns the count of copies."""
+    an open room; in DS1 the part's ground and walls go too (rgn2area.cut_parts, which also takes its doors).
+    by: the pass each copy's first line names. Returns the count of copies."""
     tag = 'D' + game[2]
     rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
     opened = submaps.open_rooms(game) & set(rooms)
@@ -767,14 +767,15 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                 if item.get('script') in got:
                     item['script'] = s.name + item['script'][6:]
             s.script = s.name + s.script[6:]
-    for r in {r for r, _ in opened}:
-        a, mid = areas[r], lambda v: (min(v) + max(v)) // 2
-        keep = lambda x, y: world.place(r, x, y) is MAIN
-        a.actors = [x for x in a.actors if keep(x['x'], x['y'])]
-        a.containers = [x for x in a.containers if keep(x['x'], x['y'])]
-        a.regions = [x for x in a.regions if keep(mid([p[0] for p in x['poly']]), mid([p[1] for p in x['poly']]))]
-        if game == 'ds1':
-            import rgn2area
+    import rgn2area
+    for r in {r for r, _ in opened}:                       # each object stands in one area only
+        a = areas[r]
+        for k in ('actors', 'containers', 'regions') + (('doors',) if game == 'ds2' else ()):
+            setattr(a, k, [x for x in getattr(a, k) if world.place(r, *rgn2area.anchor(k, x)) is MAIN])
+        if game == 'ds2':
+            left = {d['wed'] for d in a.doors}
+            a.wed_spec = (*a.wed_spec[:2], [d for d in a.wed_spec[2] if d[0] in left])
+        else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
             rgn2area.cut_parts(a, *([q for p in parts.values() for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')))
             for k, p in parts.items():
@@ -856,6 +857,15 @@ def load(src):
                            for f in sorted(glob.glob(os.path.join(src, d, '*' + ext)))}
     areas = {int(os.path.basename(f)[4:6], 16): areasrc.parse(open(f, encoding='utf-8').read(), f)
              for f in glob.glob(os.path.join(src, 'areas', 'D2RG??.yaml'))}
+    for f in glob.glob(os.path.join(src, 'areas', 'D2[0-9A-F][0-9A-F][0-9][0-9].yaml')):    # the build moved the open rooms' objects there
+        n = os.path.basename(f)
+        r, s = int(n[2:4], 16), areasrc.parse(open(f, encoding='utf-8').read(), f)
+        if r in areas:
+            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, areas[r]['crop'])
+            for k in ('doors', 'regions', 'actors', 'containers'):
+                for x in s[k]:
+                    x = dict(x, **{q: [[a + at[0], b + at[1]] for a, b in x[q]] for q in ('closed', 'open', 'poly') if x.get(q)})
+                    areas[r][k].append(dict(x, x=x['x'] + at[0], y=x['y'] + at[1]) if k in ('actors', 'containers') else x)
     bafs = {n: t for n, t in read('baf', '.baf').items() if not re.match(r'D2[0-9A-F]{4}', n)}
     return areas, bafs, read('dlg', '.d')
 
