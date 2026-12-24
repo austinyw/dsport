@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import ds2req, metalwand, movelatch, partymenu, patrol, presence, toggles
+from translate import arith, ds2req, metalwand, movelatch, partymenu, patrol, presence, toggles
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -133,6 +133,11 @@ def tested_names(conds):
     return set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
 
 
+# Variable arithmetic a script queues (not in scrinst.ids; arith.py): a SetGlobal of the same name after it must wait
+_QUEUED_VAR = ('AddGlobals(', 'GlobalSubGlobal(', 'GlobalBOrGlobal(', 'GlobalBAndGlobal(', 'GlobalShL(', 'GlobalShR(',
+               'BitGlobal(')
+
+
 def instant_hits(conds, acts, tested=None):
     """True when an instant action in `acts` writes a variable (or an object's allegiance) that a trigger in
     `conds` (formulas or BAF text) tests: as a Continue() block, its write would change which of the blocks
@@ -140,12 +145,12 @@ def instant_hits(conds, acts, tested=None):
     and the close path (!GF095 == 0) then matched as well and shut the door again (set_door); D1RG1E's init
     set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
     vars_, objs = tested_names(conds) if tested is None else tested      # `tested`: known already, one scan per unit
-    queued = set()                  # names a queued AddGlobals / GlobalSubGlobal before here reads or writes
+    queued = set()                  # names a queued _QUEUED_VAR action before here reads or writes
     for a in acts:
         m = _INSTANT_VAR.match(a)
         if m and (m.group(1) in vars_ or m.group(1) in queued):
             return True             # ... in `queued`: the write would run before the copy it follows (core.copy_set)
-        if a.startswith(('AddGlobals(', 'GlobalSubGlobal(')):
+        if a.startswith(_QUEUED_VAR):
             queued.update(re.findall(r'"(\w+)"', a))
         m = _INSTANT_OBJ.match(a)
         if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
@@ -2408,6 +2413,9 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
+            acts = arith.store(tgt, val, env, cid, self.ctx, C.STALE)
+            if acts is not None:                    # v = u * 5 + w: computed in its global
+                actions.extend(acts); return
             if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
                 acts = R.assign(tgt, val, env, cid, self.ctx, C.STALE)
                 if acts is not None:                  # v = <engine values>: computed by Python in the game
@@ -2440,7 +2448,8 @@ class InitBuilder:
         if patrol.gone_set(tgt, cid):             # read by the presence test alone (patrol.gone_formula)
             return
         if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
-            self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
+            self.note(key, ins, C.self_set_reason(tgt, val) or C.search_set_reason(val, env, cid)
+                      or 'assignment not expressible', actions)
 
 
 def bcs_estimate(paths):

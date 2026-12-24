@@ -4,6 +4,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 """
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from translate import arith
 from translate import core as C
 from translate import ds2req, movelatch, submaps, toggles
 import fli2mve
@@ -779,6 +780,7 @@ def _computed_done(v, env, chunk):
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
     computed = _computed_step(ins, '+' if sign == 1 else '-', env, chunk, ctx)
+    before = dict(env)                                # what was known of v (arith.step)
     m = C.unwrap(amt)
     if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
         # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
@@ -856,6 +858,10 @@ def _addsub(ins, env, chunk, sign, ctx=None):
                 if sign == 1:
                     return pre + [f'AddGlobals("{name}","{src}")'], None
                 return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
+    acts = arith.step(ins, before, chunk, ctx)
+    if acts is not None:                              # `gnum[31] -= RAND(9)`, `lnum[0] += u + 2 * w`
+        env.clear(); env.update(before)
+        return acts, None
     if computed is not None:
         _computed_done(v, env, chunk)
         return computed, None
@@ -1800,6 +1806,9 @@ def map_action(ins, env, chunk, ctx):
         v = C.static(src, env, chunk)
         if dst[0] == 'var' and dst[1] in ('gstr', 'lstr'):
             env[C.var_key(dst, chunk)] = v if isinstance(v, str) else None
+            if C.is_speaker_name(src):                # DS1 GPL 166@0x0cc0, printed later: the name <CHARNAME> shows
+                env[C.var_key(dst, chunk)] = C.SPEAKER_NAME
+                return [f'SetTokenObject("{C.token_name(dst[1], dst[2], chunk)}",Player1)'], None
             if isinstance(v, str):
                 acts = [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})']
                 if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
@@ -2268,6 +2277,8 @@ def map_action(ins, env, chunk, ctx):
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
+    if (acts := arith.step(ins, env, chunk, ctx)) is not None:       # `lnum[0] *= RAND(3) + 1` of a known number
+        return acts, None
     if n.endswith('=') and ins.args and ins.args[0][0] == 'var':     # WORD/=: a copy or call result no longer
         key = C.var_key(ins.args[0], chunk)
         if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:

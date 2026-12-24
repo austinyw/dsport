@@ -22,6 +22,8 @@ DELIMS = ('~', '"', '%')
 _INSTANT = re.compile(
     r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
     r'SetTokenObject\("[^"]+",Player\d\)|AddGlobals\("[^"]+","[^"]+"\)|'
+    r'SetGlobalRandom\("[^"]+","\w+",-?\d+,-?\d+(?:,-?\d+)?\)|BitGlobal\("[^"]+","\w+",-?\d+,\d+\)|'
+    r'Global(?:Sub|BOr|BAnd)Global\("[^"]+","\w+","[^"]+","\w+"\)|GlobalSh[LR]\("[^"]+","\w+",\d+\)|'
     r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)|'
     r'SaveObjectLocation\("GLOBAL\w+","",[^()]+\)|GetStat\("GLOBAL\w+",[^()]+,\d+\)|FixEngineRoom\(\))'
 )
