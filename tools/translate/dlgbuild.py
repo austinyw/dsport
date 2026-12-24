@@ -25,8 +25,9 @@ from translate import partymenu, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
-_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|GlobalSubGlobal)\("([^"]+)"')
-_ARITH = re.compile(r'(?:AddGlobals|GlobalSubGlobal)\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
+_ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
+_COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -247,6 +248,7 @@ class DialogBuilder:
         self.ctx, self.name = ctx, name
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
+        self.fork_loads, self.saw_loads = True, False    # DS2 story flags loaded from scratch bits (flag_loads)
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
         self.run_memo = {}          # see run()
@@ -301,6 +303,35 @@ class DialogBuilder:
             return addr + ch.ins[k].size
         return addr
 
+    def flag_loads(self, chunk, ch, k, tgt, env):
+        """The IF at ch.ins[k] only loads story flags from a bit of a DS2 scratch field (core.flag_load) ->
+        its actions, for a dialog too big when every such IF forks it (driver.build_tries; `saw_loads`: this one
+        has some). None: another IF, or forking is still on."""
+        sets, seen = {}, 0
+        for ins in ch.ins[k + 1:]:
+            if ins.name == 'ENDIF' or (ins.name == 'ELSE' and seen):
+                break
+            if ins.name == 'ELSE':
+                seen = 1; continue
+            tv = ins.args if ins.name == 'SET' and len(ins.args) == 2 else None
+            if tv is None or tv[0][0] != 'var' or tv[0][1] not in ('gflag', 'lflag') or C.unwrap(tv[1])[0] != 'num':
+                return None
+            sets.setdefault(tv[0], [None, None])[seen] = C.unwrap(tv[1])[1]
+        if not sets or any(on is None for on, _ in sets.values()):
+            return None
+        e2 = dict(env)
+        try:
+            acts = C.flag_load(env.get('accum', ('num', 0)), [(t, *v) for t, v in sets.items()], e2, chunk)
+        except C.Untranslatable:
+            return None
+        if acts is None:
+            return None
+        self.saw_loads = True
+        if self.fork_loads:
+            return None
+        env.clear(); env.update(e2)
+        return acts
+
     @staticmethod
     def fz(env):
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
@@ -333,6 +364,9 @@ class DialogBuilder:
         loc = (kind, chunk, addr, stack)
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
+        stale = stale_writes(pending)
+        if C.GAME == 'ds2':
+            env = C.settled(env, stale, chunk)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
@@ -340,7 +374,6 @@ class DialogBuilder:
             return env, key                  # inside a loop over the party's names (names_members): one pass per
             #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
-        stale = stale_writes(pending)
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
@@ -349,6 +382,8 @@ class DialogBuilder:
             # and a carried sentence (split_text): it is text, not a variable
             # and the click facts (_click_owner, _click_gname7): fixed for the whole dialog (core.range_formula)
             # and a known routine's result cases (core.known_routine): its variable is never written
+            # but not what a masked copy was copied from (core.note_mask): its variable holds the value by then, and
+            # each copy known or overwritten doubled the menu states (G1720001 -> TooBig)
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             # and the literals a tested string is known not to be (core.string_test_seed)
@@ -359,9 +394,9 @@ class DialogBuilder:
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
-                     or (k[0] == 'f7' and C.field7_name(k[1]) in names)
-                     or (k[0] == 'f25' and f'F25_{k[1]}_{k[2]}' in names)
+                    (k[0] == 'cmp' or C.scratch_name(k) in names
+                     or (k[0] == 'lstr' and C.string_test_var(k[1], k[2]) in names)
+                     or (k[0] == 'f25' and len(k) == 3 and f'F25_{k[1]}_{k[2]}' in names)
                      or (k[0] == 'f86' and C.field86_name(k[1]) in names)
                      or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
             for k in [k for k in out if f'_copyu{k}' in env]:      # a copy still pending: what it copies
@@ -371,6 +406,18 @@ class DialogBuilder:
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
         if self.variants.get(loc, 0) >= self.widen_limit:
+            # First forget only what is known about scratch fields (F25_<oid>: a runtime test reads them), so that
+            # they do not cost the script's own variables (GPL 163@0x027a: a TELEPORT to lnum[0..2]).
+            slim = {k: v for k, v in env.items()
+                    if not (isinstance(k, tuple) and C.scratch_name(k)) or C.scratch_name(k) in stale}
+            if len(slim) != len(env):
+                key = (kind, chunk, addr, stack, self.fz(slim))
+                loc3 = ('scratch', loc)
+                if key in self.memo:
+                    return slim, key
+                if self.variants2.get(loc3, 0) < self.widen_limit:
+                    self.variants2[loc3] = self.variants2.get(loc3, 0) + 1
+                    return slim, key
             key = (kind, chunk, addr, stack, self.fz(kept))
             if key in self.memo or len(stale) == len(written):
                 return kept, key
@@ -524,6 +571,14 @@ class DialogBuilder:
                 if n == 'IF':
                     env['accum'], nxt = C.others_chain(env.get('accum', ('num', 0)), ch, k, tgt, env)
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True, actions=actions)
+                if n == 'IF' and f[0] != 'const' and C.GAME == 'ds2':
+                    acts = self.flag_loads(chunk, ch, k, tgt, env)
+                    if acts is not None:
+                        end = gplir.addr_of(ins.args[0])
+                        j = ch.index(end)
+                        if ch.ins[j].name == 'ELSE':
+                            end = gplir.addr_of(ch.ins[j].args[0])
+                        actions.extend(acts); addr = end; continue
                 menu = partymenu.step(ch, k, env, chunk) if n == 'WHILE' and f == ('const', True) else None
                 if menu:                                  # DS2's "Who will drink?": the loops of a party menu
                     actions.extend(menu[0]); addr = menu[1]
@@ -637,7 +692,7 @@ class DialogBuilder:
                 if alts:                                   # SEARCH / RAND: one alternative per value
                     C.clobber_registers(ins.args[1], env)
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
-                    C.forget_copies(env, key)
+                    C.forget(env, key); C.forget_copies(env, key)
                     out = []
                     for f, v in alts:
                         t_env = dict(env); t_env[key] = v
@@ -654,7 +709,7 @@ class DialogBuilder:
                     sign = 1 if n.endswith('+=') else -1
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     cur = env[key]
-                    C.forget_copies(env, key)
+                    C.forget(env, key); C.forget_copies(env, key)
                     out = []
                     for f, dv in alts:
                         delta = sign * dv
@@ -733,6 +788,7 @@ class DialogBuilder:
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
+            C.forget(env, v)
             env[v] = C.OPAQUE
 
     @staticmethod
@@ -1229,8 +1285,8 @@ class DialogBuilder:
         if self.value_cases[name] is None:                 # two different formulas for one variable
             self.note(chunk, ins, 'assignment not expressible')
         key = C.var_key(tgt, chunk)
-        for x in (f'_cases{key}', f'_callv{key}', f'_randx{key}'):
-            env.pop(x, None)
+        C.forget(env, key)
+        env.pop(f'_cases{key}', None)
         env[key] = C.OPAQUE                                # PRINT_NUMBER: the <v> token
         return True
 
@@ -1366,25 +1422,28 @@ class DialogBuilder:
             a = C.rand_global_set(name, val, env, chunk, key)
             if a is not None:                         # a RAND too wide to split on: a random value, in its global
                 actions.append(a); return
+            if C.save_set(tgt, val, env, chunk):      # v = a saving throw: its test reads the stat
+                return
             acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
             acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
+            if acts is None:                          # v = obj.25 [& k], v = <a copy of it> & k (DS2 scratch bits)
+                acts = C.scratch_read_actions(tgt, val, env, chunk, C.OPAQUE)
+            if acts is None:                          # v = w & k, v = v | w: computed in the globals
+                acts = C.masked_set_actions(tgt, val, env, chunk, C.OPAQUE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
-                actions.extend(acts); return
-            acts = C.field7_read_actions(tgt, val, env, chunk)
-            if acts is not None:                      # v = the used item's counter (DS2 GET_FIELD 7)
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, chunk)
             if acts is not None:                      # v = obj.86: copy charges global
                 actions.extend(acts); return
+            acts = (C.flag_copy_actions(tgt, val, env, chunk)
+                    or C.flag_sum_set(tgt, val, env, chunk) or C.flag_sum_actions(tgt, val, env, chunk, C.OPAQUE)
+                    or C.flag_sum_store(tgt, val, env, chunk))
+            if acts is not None:                      # v = a loaded flag, a count of flags, flags packed
+                actions.extend(acts); return
             acts = A.runtime_copy(ins, env, chunk)
             if acts is not None:                      # v = u * k at run time (GPL 229 order)
-                actions.extend(acts); return
-            acts = C.flag_sum_set(tgt, val, env, chunk)
-            if acts is None:
-                acts = C.flag_sum_store(tgt, val, env, chunk)
-            if acts is not None:                      # v = flag + flag + ...: a count
                 actions.extend(acts); return
             acts = C.copy_set(tgt, val, env, chunk, C.OPAQUE, self.ctx.times) if self.var_copies else None
             self.vars_copied |= acts is not None
@@ -1395,7 +1454,7 @@ class DialogBuilder:
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
-        acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
+        acts = C.scratch_set_actions(tgt, val, env, chunk, C.OPAQUE)
         if acts is not None:
             actions.extend(acts); return
         acts = C.charged_copy_actions(tgt, val, env, chunk, C.OPAQUE)
@@ -1976,6 +2035,7 @@ class DialogBuilder:
         used |= {m for s in self.states for t in s['trans'] for a in t['actions'] if arithmetic_target(a)
                  for m in re.findall(r'"(\w+)"', a)[1:]} & names          # AddGlobals(v, local)
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
+        used |= {v for s in self.states for t in s['trans'] for a in t['actions'] for v in _COPIED.findall(a)} & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
