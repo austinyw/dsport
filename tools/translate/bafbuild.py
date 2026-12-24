@@ -876,7 +876,10 @@ class InitBuilder:
             ins, cid = ch.ins[i], self.cid(key); n = ins.name
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
             DialogBuilder._reads(self.read_args(ins), cid, keys)
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+            if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
+                t = gplir.addr_of(ins.args[0]); e = ch.index(t)
+                todo.append((key, t + ch.ins[e].size if e is not None and ch.ins[e].name == 'ELSE' else t))
+            elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append((key, gplir.addr_of(ins.args[0])))
             elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
                 todo.extend((key, gplir.addr_of(f)) for _text, f, _cond in ins.extra['entries'])
