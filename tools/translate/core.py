@@ -4182,10 +4182,10 @@ def field_formula(l, op, r, env, chunk):
         l, op, r = r, _FLIP[op], l
     if l[0] != 'field':
         return None
-    own = env.get('_owner')
+    item, own = env.get('_usewith_item'), env.get('_owner')
     if (l[1] == ('special', 0x26) and tuple(l[2]) == (F_CHARGES,) and env.get('_reg6') == 'Player1'
-            and own and own[0] >= DS2_ITEM_OIDS and env.get('_usewith_item') is None):
-        l = (l[0], ('special', 0x27)) + tuple(l[2:])      # a carried item's own counter, not its user's
+            and item is not None and item >= DS2_ITEM_OIDS and own in (None, (item, False))):
+        l = (l[0], ('special', 0x27)) + tuple(l[2:])      # a used item's own counter, not its user's (item_use)
     text = gpl_text(('bin', [l, op, r]))
     if actor_test(('bin', [l, op, r])):
         return actor_formula(op, env, text)
