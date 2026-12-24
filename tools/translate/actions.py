@@ -1800,7 +1800,12 @@ def map_action(ins, env, chunk, ctx):
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
         return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
             why and f'CLONE of object {oid}: {why}'
-    if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
+    if n == 'GETPARTY' and C.static(ins.args[0], env, chunk) == 9999:
+        # GPL 132@0x16ff, the call alone: its result goes nowhere (lnum[0] stays 9999, so the loop round it ends at
+        # once); it only makes the first member "other"
+        C.set_register(env, C.REG_OTHER, 'Player1')
+        return [], None
+    if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
         C.set_register(env, C.REG_OTHER1, who, oid)

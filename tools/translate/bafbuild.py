@@ -1121,6 +1121,27 @@ class InitBuilder:
                 DialogBuilder._reads(i.args[-1:], cid, reads)
         return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
+    @staticmethod
+    def party_step(ins, env, cid):
+        """`v = GETPARTY(v)`, v known: the next party slot -> (v's key, slot, or None when there is no further one).
+        DSUN.EXE's GETPARTY yields the members in order, sets gname[8] to each, then returns 9999."""
+        tgt, val = ins.args[0], C.unwrap(ins.args[1])
+        if tgt[0] != 'var' or val[0] != 'call' or val[1].name != 'GETPARTY' or not val[1].args:
+            return None
+        at = C.static(val[1].args[0], env, cid)
+        if at not in (9999, *C.PARTY_SLOTS):               # 9999 starts the walk
+            return None
+        slot = C.PARTY_SLOTS[0] if at == 9999 else at + 1
+        return C.var_key(tgt, cid), slot if slot in C.PARTY_SLOTS else None
+
+    @staticmethod
+    def party_loop(ch, start, wend, env, cid):
+        """Is start..wend a walk over the party (`WHILE ..: v = GETPARTY(v)`, v known)? DS does it in one go, so its
+        passes, five at most, follow each other in one response as far as the branch budget lets them."""
+        return any(i.name == 'SET' and C.unwrap(i.args[1])[0] == 'call' and C.unwrap(i.args[1])[1].name == 'GETPARTY'
+                   and C.unwrap(i.args[0])[0] == 'var' and type(env.get(C.var_key(i.args[0], cid))) is int
+                   for i in ch.ins[ch.at[start]:ch.at[wend] + 1])
+
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
         [{variable: constant}] of each stretch of code that sets them all; [] when known, or not such a set."""
@@ -1954,6 +1975,8 @@ class InitBuilder:
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
+                if tgt <= addr and self.party_loop(ch, tgt, addr, env, cid):
+                    addr = tgt; continue
                 if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
@@ -2049,6 +2072,25 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
+            if n == 'SET' and (step := self.party_step(ins, env, cid)):
+                vk, slot = step
+                name = C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                if slot is not None and slot > 1:         # is there a member in this slot? If not, the walk is over
+                    if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    here = ('lit', f'Exists(Player{slot})')
+                    t_env = {**env, vk: slot}
+                    C.set_register(t_env, C.REG_OTHER, f'Player{slot}')
+                    actions = self.prefix(path, actions)
+                    self.run(key, nxt, stack, t_env, C.simplify(('and', [path, here])),
+                             actions + [f'SetGlobal("{name}","GLOBAL",{slot})'], depth + 1)
+                    path, slot = C.simplify(('and', [path, ('not', here)])), None
+                if slot is None:
+                    C.set_register(env, C.REG_OTHER, None)
+                else:
+                    C.set_register(env, C.REG_OTHER, f'Player{slot}')
+                env[vk] = slot or 9999
+                actions.append(f'SetGlobal("{name}","GLOBAL",{env[vk]})'); addr = nxt; continue
             if n == 'SET':
                 alts = self.set_forks(ins, env, cid, key, nxt)
                 if alts:                                  # SEARCH / RAND: one path per value

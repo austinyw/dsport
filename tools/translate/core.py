@@ -4904,9 +4904,10 @@ def range_object_vars(val):
 
 def object_operands(x):
     """The expressions in instruction or expression `x` that say which object it works on, how often and where: a
-    CLONE's object, count and cell, the v of NUMTONAME(v)."""
+    CLONE's object, count and cell, the v of NUMTONAME(v) and of GETPARTY(v)."""
     if hasattr(x, 'args'):
-        own = list(x.args[:4]) if x.name == 'CLONE' else list(x.args[:1]) if x.name == 'NUMTONAME' else []
+        own = list(x.args[:4]) if x.name == 'CLONE' else \
+            list(x.args[:1]) if x.name in ('NUMTONAME', 'GETPARTY') else []
         return own + [y for a in x.args for y in object_operands(a)]
     if isinstance(x, (list, tuple)):
         return [y for p in x for y in object_operands(p)]
