@@ -623,6 +623,13 @@ class DialogBuilder:
                         self.note(chunk, ins, menu[2])
                     continue
                 if n == 'WHILE' and f == ('const', True):
+                    from translate.bafbuild import cell_loop
+                    wend = ch.ins[ch.index(tgt) - 1]
+                    if wend.name == 'WEND' and cell_loop(ch, gplir.addr_of(wend.args[0]), wend.addr, env, chunk):
+                        # cells and doors, every counter known: all in this response. A script it called started
+                        # without the counters and did the first cell only (GPL 187@0x04f9, 188@0x07cb, 323@0x0293)
+                        addr = nxt; continue
+                if n == 'WHILE' and f == ('const', True):
                     # a GETPARTY name loop: a pass per slot; a loop with constant bounds (`WHILE lnum[2] <=
                     # gnum[60]`: GPL 163@0x0d4b clears rubble row by row): a pass per value of its counter
                     pk = (chunk, addr, stack, C.party_slots_of(env),
@@ -1485,6 +1492,8 @@ class DialogBuilder:
             name = C.var_name(tgt[1], tgt[2], chunk)
             key = C.var_key(tgt, chunk)
             env.pop(f'_cases{key}', None)             # a known routine's result is overwritten
+            if A.keep_view(tgt, C.unwrap(val), env, chunk, self.ctx):
+                env[key] = C.OPAQUE; return
             try:
                 if name and C.count_var_set(tgt, val, env, chunk):
                     if C.count_calls(key, chunk):

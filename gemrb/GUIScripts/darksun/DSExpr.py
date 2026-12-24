@@ -159,7 +159,17 @@ def _code(v, *geometry):
 	return _pt(v // 1000, v % 1000, *geometry) if v > 0 else -1
 
 
+def _view(oid):
+	"""Move the view to creature or object `oid` (DS VIEW_CELL at the cell of OTHER1); 0: none, the view stays."""
+	oid = Eval(oid)
+	if oid > 0:
+		GemRB.GameControlLocateActor(-1)       # else it acts through the creature under the mouse
+		GemRB.ExecuteString('MoveViewObject("DS%d",0)' % oid, 0)
+	return oid
+
+
 FUNCS = {
+	"view": _view,
 	"g": Global,
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,

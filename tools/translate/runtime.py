@@ -256,7 +256,7 @@ def orders(x, y, actions, env, chunk, ctx, region=None):
     when None) -> actions, or None. The area runs them right after this one."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region if region is None else region)})'
+        text = f'pt({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region if region is None else region)})'
     except _No:
         return None
     return _call(enc.pre, '|'.join([text, *actions]), ctx)
@@ -271,7 +271,7 @@ def keep_point(var, x, y, env, chunk, ctx):
     """Put the point of the computed cell (x, y) into the global `var` -> actions, or None."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
+        text = f'pt({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
     except _No:
         return None
     return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
@@ -291,7 +291,7 @@ def create(cre, x, y, env, chunk, ctx):
     """Creature `cre` at the computed cell (x, y), in this queue: what follows may name it -> actions, or None."""
     enc = _Encoder(env, chunk, ctx)
     try:
-        text = f'tp({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
+        text = f'tp({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
     except _No:
         return None
     return _call(enc.pre, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
@@ -322,6 +322,24 @@ def save_cells(env, ctx):
             continue
         out += _call(enc.pre, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
     return out
+
+
+def _coord(enc, e):
+    """A cell coordinate as expression text. A variable a RAND was rolled into (core.rand_global_set) has the roll in
+    its global: tests roll again (RandomNum), a place must not."""
+    u = C.unwrap(e)
+    if u[0] == 'var' and u[1] != 'gname':
+        key = C.var_key(u, enc.chunk)
+        if enc.env.get(key) is C.OPAQUE and f'_randx{key}' in enc.env:
+            name = C.var_name(u[1], u[2], enc.chunk)
+            enc.reads.add(name)
+            return f'g({name})'
+    return enc(e)
+
+
+def view_other1(ctx):
+    """[actions] that move the view to gname[12], an object an earlier handler left there (core.OTHER1_GLOBAL)."""
+    return _call([], f'view(g({C.OTHER1_GLOBAL}))', ctx)
 
 
 def assign(tgt, val, env, chunk, ctx, stale):

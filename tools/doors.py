@@ -223,6 +223,13 @@ SLABS = {0x3F: {5112: (21, 13), 5113: (19, 15), 5114: (16, 11), 5115: (10, 11), 
                 5130: (27, 31), 5131: (29, 33), 5132: (22, 27), 5133: (24, 21)}}
 
 
+# DS2 cells that scripts make opaque or clear while they stay walls: MAS 67@0x0028/0x003a and GPL 15@0x02ed/0x02f6, the
+# bars left and right of door 2505 in region 43. The GMAP blocks them and no REQUEST 11 frees them, so a cell door over
+# impassable, see-through ground changes the sight alone (rgn2area.add_cell_doors). On ground one can walk on a
+# GemRB door can not: DOOR_OPAQUE always comes with DOOR_IMPASSABLE (Door::UpdateDoor). region -> cells
+SIGHT_ONLY = {0x43: {(34, 49), (36, 49)}}
+
+
 def slab_name(oid: int) -> str:
     return f'SL{oid}'
 

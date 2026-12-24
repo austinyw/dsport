@@ -715,8 +715,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         crossregion.write(src, crossregion.collect(ctx, actor_facts))
     cell_doors = getattr(ctx, 'cell_doors', {})
     cell_sights = getattr(ctx, 'cell_sights', {})
-    for r, cells in cell_doors.items():
-        rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
+    for r in sorted(set(cell_doors) | set(cell_sights)):       # a cell in cell_sights alone: doors.SIGHT_ONLY
+        rgn2area.add_cell_doors(areas[r], r, cell_doors.get(r, set()) | cell_sights.get(r, set()),
+                                cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
     buildslots.phase('dialog-dedupe')
     # last: every .d and .baf is final, so identical script dialogs collapse to one file (dlgdedupe)

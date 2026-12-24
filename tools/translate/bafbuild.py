@@ -60,6 +60,60 @@ JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-
 JOIN_BIG_MAX = 60
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
+# InitBuilder.cell_loop: the REQUESTs (doors, toggles, cells, allegiance) and the other instructions of a loop that
+# runs whole in one response
+LOOP_REQUESTS = {2, 5, 10, 11, 12, 13, 18}
+LOOP_FLOW = {'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'IFCOMPARE', 'CMPEND', 'HUNT'}
+
+
+def has_call(x):
+    """Does expression `x` hold a call (RAND, RANGE, a query)?"""
+    return isinstance(x, (tuple, list)) and (x[:1] == ('call',) or any(has_call(y) for y in x))
+
+
+def cell_loop(ch, start, wend, env, cid):
+    """The loop start..wend only works cells and doors (LOOP_REQUESTS), its counters known here: DS2 GPL
+    189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone, GPL 27@0x01bf a row or column its caller names, GPL
+    94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full, in a script and in a dialog;
+    one pass per tick lost the counters (cut carries none of a loop) and did the first cell only
+    (cell-loops-all-cells). Every value it reads must be a known number and come from no call, so each test of its
+    WHILE is decided and it ends. A variable the body sets before anything else (GPL 74@0x11b8, each row's column) need
+    not be known yet."""
+    from translate.dlgbuild import DialogBuilder
+    reads, todo, seen, own, first = set(), [(ch.at[start], ch.at[wend] + 1)], set(), set(), True
+    while todo:
+        lo, hi = todo.pop()
+        for i in ch.ins[lo:hi]:
+            if first and i.name == 'SET' and i.args[0][0] == 'var' and C.var_key(i.args[0], cid) not in reads \
+                    and not has_call(i.args[-1:]):
+                now = set()
+                DialogBuilder._reads(i.args[-1:], cid, now)
+                if C.var_key(i.args[0], cid) not in now:
+                    own.add(C.var_key(i.args[0], cid))
+            elif i.addr > start and i.name != 'WHILE':     # behind the loop's own ACCUM and WHILE
+                first = False
+            if i.name == 'REQUEST':
+                if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
+                    return False
+                DialogBuilder._reads(i.args, cid, reads)
+            elif i.name == 'CALL_LOCAL':
+                at = ch.index(gplir.addr_of(i.args[0]))
+                end = next((k for k in range(at, len(ch.ins)) if ch.ins[k].name == 'LOCAL_RET'), None) \
+                    if at is not None else None
+                if end is None:
+                    return False
+                if at not in seen:
+                    seen.add(at); todo.append((at, end))
+            elif i.name in ('ACCUM', 'SET', 'COMPARE'):
+                if has_call(i.args[-1:]):
+                    return False
+                DialogBuilder._reads(i.args[-1:], cid, reads)
+            elif i.name not in LOOP_FLOW and i.name not in INCDEC:
+                return False
+    reads = {k for k in reads - own if k[0] != 'gname'}    # an object register (REQUEST's `who`), no counter
+    return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
+
+
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
@@ -433,6 +487,11 @@ class InitBuilder:
     @staticmethod
     def refine(e, env, cid, truth):
         e = C.solve_linear(e, env, cid)
+        if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '&&' and \
+                all(C.kept_cell_formula(x, env, cid) for x in e[1][::2]):
+            for x in e[1][::2]:                       # (v == 53) && (w == 69) of a cell: both known (GPL 149@0x02ea)
+                InitBuilder.refine(x, env, cid, True)
+            return
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -592,7 +651,7 @@ class InitBuilder:
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c)
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -851,8 +910,10 @@ class InitBuilder:
             if getattr(self, 'carried_pair', False):
                 env0['_carried_pair'] = True           # NAMETONUM(gname[7]) is its id (core.static)
             if self.owner is not None:
-                # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
-                C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+                # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8])). Of several
+                # copies it is this one (the sand piles GPL 149@0x0366 digs away one at a time)
+                C.set_register(env0, C.REG_OTHER, 'Myself' if self.host == 'actor' else
+                               f'"{C.obj_script_name(self.owner)}"', self.owner)
         elif getattr(self, 'other_is_owner', False) and self.owner is not None:
             # object triggers (USE/LOOK/ATTACK/PICKUP) and USEWITH: before the handler, DSUN.EXE puts the target in
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
@@ -1095,27 +1156,6 @@ class InitBuilder:
             if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
                 todo.append(a + ins.size)
         return False
-
-    def cell_loop(self, ch, start, wend, env, cid):
-        """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
-        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
-        (cut carries none of a loop) and did the first cell only. Only in the stones' region (doors.SLABS): the same
-        loops elsewhere (DS1 GPL 163, DS2 GPL 8, 21, 38, ...) are task cell-loops-all-cells."""
-        import doors
-        if C.GAME != 'ds2' or self.rid not in doors.SLABS:
-            return False
-        reads = set()
-        from translate.dlgbuild import DialogBuilder
-        for i in ch.ins[ch.at[start]:ch.at[wend] + 1]:
-            if i.name == 'REQUEST':
-                if C.static(i.args[0], {}, cid) not in (10, 11, 12, 13):
-                    return False
-                DialogBuilder._reads(i.args[2:4], cid, reads)
-            elif i.name not in ('ACCUM', 'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'SET') and i.name not in INCDEC:
-                return False
-            elif i.name in ('ACCUM', 'SET'):
-                DialogBuilder._reads(i.args[-1:], cid, reads)
-        return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
@@ -1898,7 +1938,7 @@ class InitBuilder:
                     # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
                     # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
-                if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
+                if tgt <= addr and cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
                 if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
