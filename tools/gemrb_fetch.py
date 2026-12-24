@@ -24,10 +24,9 @@ On macOS every GemRB ensure() returns is checked by check_macos_deps(): the rele
 (Python, SDL2_mixer, freetype, ...) by absolute path and needs the macOS it was built on; missing formulas are
 brew-installed, a too old macOS stops the installer.
 """
-import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
-    zipfile
+import argparse, glob, os, platform, re, shutil, subprocess, sys, tempfile, zipfile
 
-import paths
+import download, paths
 
 MIN_GEMRB = (0, 9, 6)      # the oldest release the port runs on; raise it as upstream fixes are released
 LAST_OLD = (0, 9, 5)       # the release before it: a source build still called this can be new enough (new_enough)
@@ -232,14 +231,6 @@ def find(verbose=True):
             if hit:
                 return hit
     return None, older
-
-
-def _sha256(p):
-    h = hashlib.sha256()
-    with open(p, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''):
-            h.update(b)
-    return h.hexdigest()
 
 
 def manual_hint():
@@ -458,19 +449,14 @@ def fetch(version=None, archive=None, dest=None):
         f = os.path.join(tmp, name)
         if archive:
             print(f'gemrb: using {archive} (GemRB {version}, {name})')
-            shutil.copyfile(archive, f)
         else:
             print(f'gemrb: downloading the official GemRB {version} release, {name} ({size / 1e6:.0f} MB), '
-                  f'from {url}')
-            try:
-                with urllib.request.urlopen(url, timeout=60) as r, open(f, 'wb') as out:
-                    shutil.copyfileobj(r, out)
-            except (urllib.error.URLError, OSError) as e:
-                sys.exit(f'gemrb: download failed ({e}); ' + manual_hint())
-        got_size, got = os.path.getsize(f), _sha256(f)
-        if (got_size, got) != (size, want):
-            sys.exit(f'gemrb: {name} is {got_size} bytes, SHA-256 {got}, not the pinned {size} bytes, {want}: '
-                     f'refused. ' + manual_hint())
+                  f'from {url}', flush=True)
+        try:
+            download.get(url, f, want, size, archive)
+        except OSError as e:
+            sys.exit(f'gemrb: could not get GemRB: {e}\nThe games run on GemRB, so they cannot be installed without '
+                     f'it. Check the internet connection and run the installer again, or ' + manual_hint())
         if key == 'linux':                # the AppImage unpacks itself (it mounts at a random path when run)
             os.chmod(f, 0o755)
             root, err = _appimage_tree(f, tmp)
@@ -576,11 +562,11 @@ def selftest():
             # a GemRB that is too old, or no release to fetch: a message naming --gemrb, never a download
             g = globals()
             keep = {n: g[n] for n in ('find', 'RELEASE', 'version_of')}
-            real_open = urllib.request.urlopen
+            real_get = download.get
 
             def no_net(*_a, **_k):
                 raise AssertionError('tried to download')
-            urllib.request.urlopen = no_net
+            download.get = no_net
             try:
                 g['find'] = lambda verbose=True: (None, [(tmp, (0, 9, 5, ''), None)])
                 g['RELEASE'] = None
@@ -594,7 +580,7 @@ def selftest():
                 assert ensure(gemrb=stamped) == stamped
             finally:
                 g.update(keep)
-                urllib.request.urlopen = real_open
+                download.get = real_get
             for ver in ('0.9.5', '0.9.6'):
                 root = os.path.join(tmp, 'gemrb', ver)
                 os.makedirs(os.path.join(root, 'GUIScripts', 'demo'))
