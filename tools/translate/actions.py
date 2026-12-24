@@ -1285,6 +1285,48 @@ def near_cull(e, body, env, chunk, ctx):
     return [f'SetGlobalTimer("DSNC{abs(x[1])}_{3 * (n - (e[1][1] == "<"))}_{near[1]}","GLOBAL",{NEAR_CULL_SECS})']
 
 
+def away_loop(ch, k, env, chunk, ctx):
+    """The WHILE at ch.ins[k] sends every copy of an object away under another id, until RANGE finds none (DS1 GPL
+    119@0x0de3: `WHILE lflag[11] { if RANGE(gname[5], name(-242)) != 999 { other.id = name(-63); FLEE(other);
+    CREATE_NOORDERS(107, 74, other) } else lflag[11] = 0 }`: Mikquetzl's last messenger makes room for the next, which
+    the same dialog creates after the loop). A script would run the loop only after the dialog, and find the new one.
+    So the dialog gives the orders itself: no more than one copy is ever there, and with none the actions find no
+    target and do nothing. The new id can have creatures of its own (the worshippers 63), so the copy takes a name
+    that nothing else has (core.away_name). -> actions, None: another loop."""
+    names = ['ACCUM', 'IF', 'SET', 'FLEE', 'CREATE_NOORDERS_TRIGGER', 'ELSE', 'SET', 'ENDIF', 'WEND']
+    body = ch.ins[k + 1:k + 1 + len(names)]
+    if C.GAME != 'ds1' or [x.name for x in body] != names:
+        return None
+    test, _, rename, flee, noorders, _, done = body[:7]
+    e, other = C.unwrap(test.args[0]), ('var', 'gname', C.REG_OTHER)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '!=' or C.static(e[1][2], env, chunk) != 999:
+        return None
+    r, off, to = C.unwrap(e[1][0]), C.static(noorders.args[0], env, chunk), C.static(noorders.args[1], env, chunk)
+    if r[0] != 'call' or r[1].name != 'RANGE' or rename.args[0][0] != 'field' or C.fpath(rename.args[0]) != C.F_ID \
+            or any(tuple(C.unwrap(x)[:3]) != other for x in (flee.args[0], noorders.args[2])) \
+            or done.args[0][:2] != ('var', 'lflag') or C.static(done.args[1], env, chunk) != 0 \
+            or not isinstance(off, int) or not isinstance(to, int):
+        return None
+    x = C.unwrap(r[1].args[1])
+    if x[0] != 'name':
+        return None
+    oid = abs(x[1])
+    who = f'"{C.away_name(oid)}"'
+    for i in ch.ins[k + len(names) + 1:]:                  # the handler of the next copy keeps its number (TN242 = 1)
+        if i.name == noorders.name and _unwrap(i.args[2]) == ('name', oid):
+            at, file = C.static(i.args[0], env, chunk), C.static(i.args[1], env, chunk)
+            if isinstance(at, int) and file in ctx.g.types.get('GPL ', {}):
+                ctx.entity_handler('N', oid, file, at, None, i.name)
+                break
+    ctx.entity_handler('N', oid, to, off, C.AWAY, noorders.name)
+    env[C.var_key(done.args[0], chunk)] = 0
+    C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    return [f'SetGlobal("{C.var_name(*done.args[0][1:3], chunk)}","GLOBAL",0)',
+            f'SetScriptName("{C.obj_script_name(oid)}",{who})',
+            f'ActionOverride({who},SetGlobal("{own_var("N")}","LOCALS",{own_key(to, off)}))',
+            f'ActionOverride({who},RunAwayFrom(Player1,{FLEE_TIME}))']
+
+
 NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
 
 

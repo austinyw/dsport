@@ -137,6 +137,17 @@ def renamed_guard(oid):
     return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
 
 
+def away_name(oid):
+    """Script name of the copy of `oid` that a rename loop sent away (actions.away_loop)."""
+    return f'{obj_script_name(oid)}_AWAY'
+
+
+def away_guard(oid, handlers):
+    """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
+    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
+    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
+
+
 def resolve_aliases(acts):
     """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""
     out, alias = [], {}
@@ -3869,6 +3880,7 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+AWAY = 'away'            # the same, for the copy a rename loop sends away (actions.away_loop): it answers to away_name
 OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
