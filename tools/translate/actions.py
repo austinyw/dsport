@@ -1496,8 +1496,8 @@ def cull_overrides(actions, who, acts):
 
 
 def set_call(val, env, chunk, ctx):
-    """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
-    tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    """SET v = CLONE(..): the copies are made (their actions, gname[8] = the copy) and v = how many (GPL 47 tests
+    `lnum[1] > 0` after it).
     SET v = GIVE(n, ..): the items are given and v = n, since GIVE never fails in the port (accum_effects), so a
     `v != n` branch that CLONEs the rest at the taker's feet folds away (GPL 229@0x15ae, Xarax's potions).
     -> (static value, actions, todo reason) or None when `val` is no such call."""
@@ -1514,7 +1514,9 @@ def set_call(val, env, chunk, ctx):
     acts, why = map_action(e[1], env, chunk, ctx)
     if e[1].name == 'GIVE':
         return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
-    return (None if why else 1), acts, why
+    # the copies made (DSUN.EXE DS2 file 0xf279 counts them, 0 for a count of 0 or an object that does not exist)
+    count = C.static(e[1].args[1], env, chunk)
+    return (None if why or not isinstance(count, int) else max(0, count) if acts else 0), acts, why
 
 
 def ends_handler(ins, env, chunk, ctx) -> bool:
@@ -1773,6 +1775,8 @@ def map_action(ins, env, chunk, ctx):
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,
+            return [], None                 # and "other" stays. GPL 5@0x04cf on Easy (REQUEST(21) = 0)
         import doors
         if ctx.game == 'ds2' and oid in doors.SLABS.get(ctx.region, ()) and \
                 doors.slab_cells(ctx.region, oid)[0] == tuple(C.static(a, env, chunk) for a in ins.args[2:4]):

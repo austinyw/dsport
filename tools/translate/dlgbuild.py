@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import partymenu, patrol, stores
+from translate import gamelevel, partymenu, patrol, stores
 from translate import runtime as R
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
@@ -400,6 +400,7 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
+        env = {k: v for k, v in env.items() if k != gamelevel.KEY} if gamelevel.KEY in env else env
         env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         stale = stale_writes(pending)
@@ -732,7 +733,8 @@ class DialogBuilder:
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     C.forget(env, key); C.forget_copies(env, key)
                     return self.fork(chunk, stack, [
-                        (f, nxt, {**env, key: v}, actions + [f'SetGlobal("{name}","GLOBAL",{v})']) for f, v in alts])
+                        (f, nxt, {**env, key: v, **gamelevel.known(ins.args[1], env, i)},
+                         actions + [f'SetGlobal("{name}","GLOBAL",{v})']) for i, (f, v) in enumerate(alts)])
                 if (cases := C.count_copy_cases(ins, env, chunk)) is not None:
                     return self.count_copy(ins, cases, chunk, nxt, stack, env, actions)
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue

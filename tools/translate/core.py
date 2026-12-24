@@ -8,7 +8,7 @@ from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
 import rules
-from translate import partymenu
+from translate import gamelevel, partymenu
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -786,10 +786,10 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    """DS2 REQUEST 21 (the difficulty) and 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
-            and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
+            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40)))
 
 
 def _sleeper_field(i, env):
@@ -1281,6 +1281,8 @@ def static(e, env, chunk):
         if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_carried_pair'):
             return ('name', env['_usewith_item'])     # two carried items (bafbuild): the berries of GPL 38@0x0506
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'call' and e[1].name == 'REQUEST' and env.get(gamelevel.KEY) is not None and gamelevel.is_level(e[1]):
+        return env[gamelevel.KEY]
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
         return UNKNOWN if c is None else c
@@ -1358,6 +1360,9 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     GemRB rolls RandomNumValue once per script pass (GameScript::Update), and every RandomNum of that pass
     reads it, so the cases are exact and exclusive; last_true leaves the last case unconditioned (dialogs:
     the fall-through, as in a random switch). Raises Untranslatable for a SEARCH it can't express."""
+    levels = gamelevel.alternatives(val, env, chunk)
+    if levels:                                        # DS2 REQUEST(21), the difficulty: one path per level
+        return [(f, v) for f, v, _ in levels]
     e = unwrap(val)
     if e[0] == 'call' and e[1].name == 'SEARCH':
         f = search_formula(e[1], env, chunk)
@@ -4897,6 +4902,17 @@ def range_object_vars(val):
     return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
 
 
+def object_operands(x):
+    """The expressions in instruction or expression `x` that say which object it works on, how often and where: a
+    CLONE's object, count and cell, the v of NUMTONAME(v)."""
+    if hasattr(x, 'args'):
+        own = list(x.args[:4]) if x.name == 'CLONE' else list(x.args[:1]) if x.name == 'NUMTONAME' else []
+        return own + [y for a in x.args for y in object_operands(a)]
+    if isinstance(x, (list, tuple)):
+        return [y for p in x for y in object_operands(p)]
+    return []
+
+
 def known_objects(val, env, chunk):
     """val = RANGE(a, NUMTONAME(v)) with v known on this path -> the RANGE of the object v holds now (a later
     write to v can't change it), else val. The GPL 74@0x05ff/0x0634 door routines (gnum[59]), the wheels of
@@ -5251,6 +5267,9 @@ def formula(e, env, chunk):
         f = patrol.gone_formula(e, env, chunk)
         if f is not None:
             return f
+    f = gamelevel.formula(e, env, chunk)
+    if f is not None:
+        return f
     e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':
