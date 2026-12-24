@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import partymenu, patrol, stores
+from translate import ds2req, partymenu, patrol, stores
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -1410,6 +1410,7 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        ds2req.robbery_amount(val, env, chunk)
         if partymenu.copy(tgt, val, env, chunk):
             return
         val = C.known_objects(val, env, chunk)

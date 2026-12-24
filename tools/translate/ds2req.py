@@ -190,3 +190,31 @@ def shake_blocks(text):
                     '    Continue()\n')
         out += 'END\n'
     return out
+
+
+# GPL 149@0x07f9: the robber 60 takes all the party's money (gname[10]), or 10000 to 20000 of more than 32000, and puts
+# it in the purse 900 he picks up; the purse falls when he dies. Here he carries the sum himself (IE_GOLD), which GemRB
+# drops with his things (Inventory::DropItemAtLocation).
+ROBBERY, ROBBER, ROBBERY_CAP, _LOOT = 149, '"DS60"', 32000, '_robbery'
+
+
+def robbery_amount(value, env, chunk):
+    """SET lnum[2] = gname[10] or a rolled sum in GPL 149: which of the two CHANGE_MONEY will take."""
+    if C.GAME == 'ds2' and chunk == ROBBERY:
+        if C.unwrap(value) == ('var', 'gname', C.REG_MONEY):
+            env[_LOOT] = 'all'
+        elif env.get(_LOOT):
+            env.pop(_LOOT)
+
+
+def robbery(env, chunk):
+    """The actions of GPL 149@0x0817 CHANGE_MONEY(lnum[2] * -1), else None."""
+    if C.GAME != 'ds2' or chunk != ROBBERY:
+        return None
+    if env.pop(_LOOT, None):
+        return [f'ActionOverride({ROBBER},TakePartyGold({ROBBERY_CAP}))']
+    name, tmp = C.var_name('lnum', 2, chunk), 'DSGOLD'
+    return [f'SetGlobal("{tmp}","GLOBAL",0)', f'AddGlobals("{tmp}","{name}")',
+            f'BitGlobal("{tmp}","GLOBAL",-1,3)', f'IncrementGlobal("{tmp}","GLOBAL",1)',
+            f'GiveObjectGoldGlobal("{tmp}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{tmp}","GLOBAL")',
+            f'GiveObjectGoldGlobal("{name}","GLOBAL",{ROBBER})']

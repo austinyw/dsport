@@ -176,6 +176,8 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
+        if f == ds2req.F49_VALUE and chunk == ds2req.ROBBERY:
+            return [], None                 # the purse's worth: the robber carries it (ds2req.robbery)
         if f in F49_SCRATCH or f == ds2req.F49_VALUE:   # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
             ref = ('field', _field_base(ins.args[1]), (gplir.REQUEST_FIELD3 if f == ds2req.F49_VALUE else f,))
             named = C.scratch_var(ref, env) is not None
@@ -1641,6 +1643,8 @@ def map_action(ins, env, chunk, ctx):
             # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
             # NPC) gives at most that actor's own gold, and our CREs carry none.
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
+        if (acts := ds2req.robbery(env, chunk)) is not None:
+            return acts, None
         row = C.amount_var(ins.args[0], env, chunk)
         acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
