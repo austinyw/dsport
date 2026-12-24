@@ -221,7 +221,10 @@ FACTION_FOES = {
 # until the party arrives. GemRB runs DSCOMBAT all the time, so every attack and cast at a non-party foe also
 # needs the party in a fight (CombatCounter: a PC attacked or was attacked in the last 150 ticks) or a PC in
 # sight. Before the faction See, so LastSeenBy stays the faction foe.
-PARTY_GATE = ['OR(2)', '  CombatCounterGT(0)', '  See([PC])']
+# NO_INIT: nor while the area's init, which may still make this creature neutral, runs (bafbuild.init_hold;
+# ds2-jerrid-attacks-on-arrival). In the gate, not a block of its own: that would clear orders the init queued.
+NO_INIT = '!GlobalTimerNotExpired("DSINIT","GLOBAL")'
+PARTY_GATE = [NO_INIT, 'OR(2)', '  CombatCounterGT(0)', '  See([PC])']
 
 
 def faction_blocks(gate=()):
@@ -262,7 +265,7 @@ HEAD_DS2 = '''//
 // attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
 // No fight without the party: the pick, the attack and the faction blocks also need the party in a fight
 // (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE). A foe that has
-// seen a PC goes after the party without that (pursue_blocks).
+// seen a PC goes after the party without that (pursue_blocks). None of it while the area's init runs (DSINIT).
 '''
 
 # GemRB's See() resolves its object with GA_NO_HIDDEN, and the Myself filter applies that flag to the creature
@@ -408,7 +411,7 @@ FOUGHT = 'DSFOUGHT'
 
 
 def fought_block(game='ds1'):
-    return block(['See([PC])' if game == 'ds2' else SEE_ENEMY, 'Allegiance(Myself,ENEMY)', f'Global("{FOUGHT}","LOCALS",0)'],
+    return block(([NO_INIT, 'See([PC])'] if game == 'ds2' else [SEE_ENEMY]) + ['Allegiance(Myself,ENEMY)', f'Global("{FOUGHT}","LOCALS",0)'],
                  [f'SetGlobal("{FOUGHT}","LOCALS",1)', 'Continue()'])
 
 
