@@ -8,7 +8,7 @@ from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, gpl, gplir
 import rules
-from translate import partymenu
+from translate import gamelevel, partymenu
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -654,6 +654,8 @@ def dead_registers(ctx, chunk, addr, stack, env):
                 if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
             continue
         out += have
+    if (REGION_KEY in env or REGION_NOT in env) and not reads_reg_from(ctx, chunk, addr, REG_REGION, stack):
+        out += tuple(k for k in (REGION_KEY, REGION_NOT) if k in env)      # the text no longer depends on the region
     return out
 
 
@@ -792,10 +794,10 @@ def _clobber_walk(x, env):
 
 
 def _condition_request(i):
-    """DS2 REQUEST 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
+    """DS2 REQUEST 21 (the difficulty) and 23/24/40 (conditions) keep gname[8]: GPL 99@0x0979 tests REQUEST(24, gname[8], ..) and then
     removes the condition from that same gname[8] (task ds2-request-conditions)."""
     return (GAME == 'ds2' and i.name == 'REQUEST' and bool(i.args)
-            and unwrap(i.args[0]) in (('num', 23), ('num', 24), ('num', 40)))
+            and unwrap(i.args[0]) in (('num', gamelevel.CODE), ('num', 23), ('num', 24), ('num', 40)))
 
 
 def _sleeper_field(i, env):
@@ -1287,6 +1289,8 @@ def static(e, env, chunk):
         if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_carried_pair'):
             return ('name', env['_usewith_item'])     # two carried items (bafbuild): the berries of GPL 38@0x0506
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
+    if t == 'call' and e[1].name == 'REQUEST' and env.get(gamelevel.KEY) is not None and gamelevel.is_level(e[1]):
+        return env[gamelevel.KEY]
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
         return UNKNOWN if c is None else c
@@ -1364,6 +1368,9 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     GemRB rolls RandomNumValue once per script pass (GameScript::Update), and every RandomNum of that pass
     reads it, so the cases are exact and exclusive; last_true leaves the last case unconditioned (dialogs:
     the fall-through, as in a random switch). Raises Untranslatable for a SEARCH it can't express."""
+    levels = gamelevel.alternatives(val, env, chunk)
+    if levels:                                        # DS2 REQUEST(21), the difficulty: one path per level
+        return [(f, v) for f, v, _ in levels]
     e = unwrap(val)
     if e[0] == 'call' and e[1].name == 'SEARCH':
         f = search_formula(e[1], env, chunk)
@@ -3123,18 +3130,45 @@ def _pos_cmp(l, op, r, env, chunk):
 REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
 
 
+REGION_NOT = '_not_region'          # env of a dialog: regions this path knows it is not in
+REGION_KEY = ('gname', REG_REGION)  # ... and the one it is in (static reads it)
+
+
+def learn_region(e, env, truth):
+    """On the branch of a dialog where condition `e` is `truth`: what it says about the region (gname[4]), which does
+    not change while the dialog lasts."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) < 3:
+        return
+    if len(e[1]) == 3 and e[1][1] in ('==', '!='):
+        for a, b in ((unwrap(e[1][0]), unwrap(e[1][2])), (unwrap(e[1][2]), unwrap(e[1][0]))):
+            if a[:3] == ('var', 'gname', REG_REGION) and b[0] == 'num':
+                if (e[1][1] == '==') == truth:
+                    env[REGION_KEY] = b[1]
+                    env.pop(REGION_NOT, None)
+                else:
+                    env[REGION_NOT] = env.get(REGION_NOT, frozenset()) | {b[1]}
+    elif all(o == ('&&' if truth else '||') for o in e[1][1::2]):
+        for x in e[1][::2]:
+            learn_region(x, env, truth)
+
+
 def _region_cmp(l, op, r, env, chunk):
     """gname[4] (not static: a script or dialog several regions run) ==/!= a constant region -> the party's
-    area at run time, AreaCheckObject("<area>",Player1); else None. Not in dialogs: a dialog that tests
-    gname[4] (DS2 G2120001, == 61 / == 62 at its top) then forks its whole text per region, and merge_alts
-    spent over 20 minutes on it; there the test stays a TODO (gap-cond-dialog-cell-rest)."""
-    if DIALOG_CELLS is not None:
-        return None
+    area at run time, AreaCheckObject("<area>",Player1); else None. In a dialog the region's number instead, which
+    every region's init stores (bafbuild.AREA_VAR): one value, so a second test on the same path folds
+    (learn_region). Without that a dialog with several tests (DS2 G2120001, == 61 / == 62 at its top) forked its
+    whole text at each, and merge_alts spent over 20 minutes on it (gap-cond-dialog-cell-rest)."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_REGION and o in ('==', '!='):
             c = static(b, env, chunk)
             if not isinstance(c, int):
                 return None
+            if DIALOG_CELLS is not None:
+                if c in env.get(REGION_NOT, ()) or c not in REGION_AREAS:
+                    return ('const', o == '!=')
+                f = ('lit', f'Global("DS_AREA","GLOBAL",{1000 + c})')
+                return f if o == '==' else ('not', f)
             area = REGION_AREAS.get(c)
             f = ('lit', f'AreaCheckObject("{area}",Player1)') if area else ('const', False)
             return f if o == '==' else ('not', f) if area else ('const', True)
@@ -4936,14 +4970,44 @@ def range_object_vars(val):
     return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
 
 
+def object_operands(x):
+    """The expressions in instruction or expression `x` that say which object it works on, how often and where: a
+    CLONE's object, count and cell, the v of NUMTONAME(v) and of GETPARTY(v)."""
+    if hasattr(x, 'args'):
+        own = list(x.args[:4]) if x.name == 'CLONE' else \
+            list(x.args[:1]) if x.name in ('NUMTONAME', 'GETPARTY') else []
+        return own + [y for a in x.args for y in object_operands(a)]
+    if isinstance(x, (list, tuple)):
+        return [y for p in x for y in object_operands(p)]
+    return []
+
+
+def numtoname_cmp(l, op, r):
+    """NUMTONAME(v) == name(-n), an object's id in a variable (GPL 99@0x054d) -> the test v == n, else None."""
+    l, r = unwrap(l), unwrap(r)
+    if l[0] == 'name':
+        l, r = r, l
+    if op in ('==', '!=') and r[0] == 'name' and isinstance(r[1], int) and r[1] > 0 \
+            and l[0] == 'call' and l[1].name == 'NUMTONAME' and unwrap(l[1].args[0])[0] == 'var':
+        return ('bin', (unwrap(l[1].args[0]), op, ('num', r[1])))
+    return None
+
+
 def known_objects(val, env, chunk):
     """val = RANGE(a, NUMTONAME(v)) with v known on this path -> the RANGE of the object v holds now (a later
     write to v can't change it), else val. The GPL 74@0x05ff/0x0634 door routines (gnum[59]), the wheels of
     GPL 124@0x0fef (lnum[6]) and GPL 119@0x1007 (lnum[0]) get their object in a variable set just before the
     call. Task gap-cond-lnum-range-global-obj."""
     if not range_object_vars(val):
+        u = unwrap(val)
+        if u[0] == 'call' and u[1].name == 'READORDERS' and unwrap(u[1].args[0])[:2] == ('var', 'gname') \
+                and (oid := obj_id(u[1].args[0], env, chunk)) is not None:
+            # READORDERS(gname[8]) after RANGE(gname[5], name(-4)): of that object, also once the register has moved on
+            # (GPL 100@0x02d5)
+            new = gplir.Instr(u[1].addr, u[1].op, u[1].name, [('name', oid)], u[1].extra)
+            new.size = u[1].size
+            return ('call', new)
         return val
-    import gplir
     ins, args = unwrap(val)[1], []
     for a in ins.args:
         x = unwrap(a)
@@ -5313,6 +5377,9 @@ def formula(e, env, chunk):
         f = patrol.gone_formula(e, env, chunk)
         if f is not None:
             return f
+    f = gamelevel.formula(e, env, chunk)
+    if f is not None:
+        return f
     e = solve_linear(e, env, chunk)
     t = e[0]
     if t == 'toggle':
@@ -5373,6 +5440,9 @@ def formula(e, env, chunk):
             items = (('bin', items[:3]),) + items[3:]          # `a == 10 && b < 3`: (a == 10) first (_truth_cmp)
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
+            named = numtoname_cmp(l, op, r)
+            if named is not None:
+                return formula(named, env, chunk)
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
@@ -5641,14 +5711,27 @@ def order_set(oid, kind):
     return f'SetGlobal("{order_var(oid)}","GLOBAL",{ORDER_KIND[kind]})'
 
 
+MAX_SPEAKER_CASES = 8           # speakers of one dialog a test takes one by one
+
+
 def orders_formula(ins, op, c, env, chunk):
     """READORDERS(obj) op c -> a test of obj's order variable (order_var)."""
     oid = obj_id(ins.args[0], env, chunk)
+
+    def test(oid):
+        g = lambda trig, v: ('lit', f'{trig}("{order_var(oid)}","GLOBAL",{v})')
+        return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
+                '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if oid is None and obj_ref(ins.args[0], env, chunk) == 'Myself' and len(DIALOG_SPEAKERS) == 1:
+        oid = DIALOG_SPEAKERS[0]
+    if oid is None and obj_ref(ins.args[0], env, chunk) == 'Myself' and 1 < len(DIALOG_SPEAKERS) <= MAX_SPEAKER_CASES:
+        # a talk dialog of several creatures (GPL 117@0x0590): whoever speaks, his own
+        who = lambda s: ('lit', f'Name("{obj_script_name(s)}",Myself)')
+        return exclusive_cases(('and', [('or', [('not', who(s)), test(s)]) for s in DIALOG_SPEAKERS]),
+                               ('and', [('or', [('not', who(s)), ('not', test(s))]) for s in DIALOG_SPEAKERS]))
     if oid is None:
         raise Untranslatable(f'READORDERS of a computed object: {instr_text(ins)}')
-    g = lambda trig, v: ('lit', f'{trig}("{order_var(oid)}","GLOBAL",{v})')
-    return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
-            '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    return test(oid)
 
 
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set

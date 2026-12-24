@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
-from translate import arith, condstore, ds2req, partymenu, patrol, stores
+from translate import arith, condstore, ds2req, gamelevel, idvars, partymenu, patrol, stores
 from translate import runtime as R
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
@@ -408,6 +408,7 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
+        env = {k: v for k, v in env.items() if k != gamelevel.KEY} if gamelevel.KEY in env else env
         env = C.drop_moved_counts(self.live_registers(
             chunk, addr, stack, env if isinstance(kind, tuple) else condstore.settle(env)))      # a tuple: a root page,
         # whose triggers are tested before the `pending` actions
@@ -577,6 +578,13 @@ class DialogBuilder:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
                     ways.append((f, at, t_env, actions))
                 return self.fork(chunk, stack, ways)
+            if self.fork_sets and (way := idvars.pick(ins, env, chunk, ch)) is not None:    # an object id in a variable
+                if way[0] == ('num', 1):                   # only one object it can be
+                    env = idvars.split(env, way[1]); continue
+                alts = self.branch(chunk, addr, addr, stack, idvars.split(env, way[1]), actions, way[0], ins,
+                                   else_env=idvars.split(env, way[2]))
+                if alts is not None:
+                    return alts
             if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
@@ -786,7 +794,8 @@ class DialogBuilder:
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     C.forget(env, key); C.forget_copies(env, key)
                     return self.fork(chunk, stack, [
-                        (f, nxt, {**env, key: v}, actions + [f'SetGlobal("{name}","GLOBAL",{v})']) for f, v in alts])
+                        (f, nxt, {**env, key: v, **gamelevel.known(ins.args[1], env, i)},
+                         actions + [f'SetGlobal("{name}","GLOBAL",{v})']) for i, (f, v) in enumerate(alts)])
                 if (cases := C.count_copy_cases(ins, env, chunk)) is not None:
                     return self.count_copy(ins, cases, chunk, nxt, stack, env, actions)
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue
@@ -1096,6 +1105,7 @@ class DialogBuilder:
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
         C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
+        C.learn_region(cond_e, t_env, True); C.learn_region(cond_e, e_env, False)
         out = []
         frame = [f, f, out, None]
         self.frames.append(frame)
@@ -1880,6 +1890,8 @@ class DialogBuilder:
             if k is None or A.path_forks(chunk, addr, env) is not None:    # run() splits the transitions there
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
+            if self.fork_sets and idvars.pick(ins, env, chunk, ch) is not None:
+                break                                      # splits the transitions: run() takes it from here
             ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
             if ctl in ('CLOSE', 'BOOK'):
                 addr = nxt; continue

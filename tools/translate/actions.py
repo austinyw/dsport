@@ -536,6 +536,8 @@ def owner_id(e, ctx, env=None):
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
+        if env and (env.get(f'_reg{e[2]}') or '').startswith('Player'):      # the party member who set the handler off
+            return None
         if ctx.owner is not None:
             return ctx.owner
         ref = C.GNAME_OBJECT.get(e[2])                     # script dialog started by actor/sensor: "DS<oid>"/"TN<oid>"
@@ -594,7 +596,7 @@ def _register(ins, env, chunk, ctx):
     if own is not None:
         return own, None
     oid = owner_id(ins.args[io], ctx, env)
-    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner'):
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner') and not env.get('_reg6'):
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
@@ -1658,8 +1660,8 @@ def cull_overrides(actions, who, acts):
 
 
 def set_call(val, env, chunk, ctx):
-    """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
-    tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    """SET v = CLONE(..): the copies are made (their actions, gname[8] = the copy) and v = how many (GPL 47 tests
+    `lnum[1] > 0` after it).
     SET v = GIVE(n, ..): the items are given and v = n, since GIVE never fails in the port (accum_effects), so a
     `v != n` branch that CLONEs the rest at the taker's feet folds away (GPL 229@0x15ae, Xarax's potions).
     -> (static value, actions, todo reason) or None when `val` is no such call."""
@@ -1678,7 +1680,9 @@ def set_call(val, env, chunk, ctx):
         if not isinstance(C.static(e[1].args[0], env, chunk), int):
             return None                       # the count is known only in the game: runtime.assign
         return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
-    return (None if why else 1), acts, why
+    # the copies made (DSUN.EXE DS2 file 0xf279 counts them, 0 for a count of 0 or an object that does not exist)
+    count = C.static(e[1].args[1], env, chunk)
+    return (None if why or not isinstance(count, int) else max(0, count) if acts else 0), acts, why
 
 
 def ends_handler(ins, env, chunk, ctx) -> bool:
@@ -1806,6 +1810,9 @@ def map_action(ins, env, chunk, ctx):
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
         oid = owner_id(ins.args[0], ctx, env)
+        if oid is None and (C.obj_ref(ins.args[0], env, chunk) or '').startswith('Player'):
+            return [], None                 # a party member: the port registers no in-sight handler on one
+            #                                 (_party_register: the originals' only clear themselves), so none to clear
         if oid is None:
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
@@ -1912,8 +1919,11 @@ def map_action(ins, env, chunk, ctx):
     if n == 'TELEPORT':
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
+        if r is C.UNKNOWN and C.unwrap(reg)[:3] == ('var', 'gname', C.REG_REGION) and isinstance(tx, int) \
+                and isinstance(ty, int):
+            r = ctx.region                        # "this region": GPL 301@0x0756, the gate guard's place in his own
         w = C.obj_ref(who, env, chunk)
-        slab = C.slab_of(w or f'"DS{_static_object_id(who, env, chunk)}"') if r == 255 else None
+        slab =C.slab_of(w or f'"DS{_static_object_id(who, env, chunk)}"') if r == 255 else None
         if slab is not None:                      # GPL 189@0x0147: the stone is in lnum[0]
             return slab_actions(slab, False), None
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
@@ -1986,8 +1996,14 @@ def map_action(ins, env, chunk, ctx):
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
+        named = _unwrap(ins.args[0])
+        if oid is None and named[0] == 'call' and named[1].name == 'NUMTONAME' \
+                and C.static(named[1].args[0], env, chunk) == 0:
+            return [], None                 # a variable never set (idvars.pick): no game has an OJFF 0, nothing made
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
+        if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,
+            return [], None                 # and "other" stays. GPL 5@0x04cf on Easy (REQUEST(21) = 0)
         import doors
         if ctx.game == 'ds2' and oid in doors.SLABS.get(ctx.region, ()) and \
                 doors.slab_cells(ctx.region, oid)[0] == tuple(C.static(a, env, chunk) for a in ins.args[2:4]):
@@ -2011,7 +2027,12 @@ def map_action(ins, env, chunk, ctx):
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
         return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
             why and f'CLONE of object {oid}: {why}'
-    if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
+    if n == 'GETPARTY' and C.static(ins.args[0], env, chunk) == 9999:
+        # GPL 132@0x16ff, the call alone: its result goes nowhere (lnum[0] stays 9999, so the loop round it ends at
+        # once); it only makes the first member "other"
+        C.set_register(env, C.REG_OTHER, 'Player1')
+        return [], None
+    if n == 'SET_OTHER':                    # gname[12] =the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
         C.set_register(env, C.REG_OTHER1, who, oid)
@@ -2583,7 +2604,8 @@ def rename_actions(ref, value, env, chunk):
         if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
             who = 'Myself'
             for k in (6, 7):
-                C.set_register(env, k, who, abs(n))
+                if not (env.get(f'_reg{k}') or '').startswith('Player'):
+                    C.set_register(env, k, who, abs(n))
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))

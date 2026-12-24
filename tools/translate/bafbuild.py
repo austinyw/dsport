@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, ds2req, metalwand, movelatch, partymenu, patrol, presence, toggles
+from translate import arith, ds2req, gamelevel, idvars, metalwand, movelatch, partymenu, patrol, presence, toggles
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -49,7 +49,9 @@ MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
-CELLS = '_cells'         # a resume point's entry with the values of the locals a TELEPORT ahead reads (cut)
+CELLS = '_cells'         # a resume point's entry with what an instruction ahead works on (cut, teleport_locals)
+CARRIED_REGS = (C.REG_OTHER, C.REG_OTHER1)
+FIXED_REF = re.compile(r'(?:"[^"]+"|Player\d)$')     # an object that a later tick's script still means the same by
 MAX_CELLS = 8           # InitBuilder.cell_choices: cells of one TELEPORT, a block each
 PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
 JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
@@ -366,7 +368,9 @@ class InitBuilder:
         self.party_walker = False    # ... by the party, of a box that creatures set off too: gname[6] is none of them
         self.chunks = {}
         self.after = {}          # (chunk key, address) -> what the code from there on reads and writes (code_after)
-        self.cells = {}          # (chunk key, address) -> the locals a TELEPORT from there on reads (teleport_reads)
+        self.cells = {}          # (chunk key, address) -> the locals an instruction ahead works on (teleport_reads)
+        self.operands = {}       # chunk key -> {address: the locals the instruction there works on} (operand_reads)
+        self.reg_reads = {}      # (chunk key, address, k) -> is gname[k] read from there on (reads_register)
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.sight, self.wide, self.opens_doors = False, False, False    # open_doors_only (sight: LOS handlers only)
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
@@ -936,6 +940,11 @@ class InitBuilder:
                 env0['_click_gname7'] = True
         if self.handler and self.actor:
             env0['_actor'] = self.actor
+            if self.actor == 'pc' and self.host != 'region':
+                # USE, LOOK, USEWITH, PICKUP: gname[6] is the party member who did it (DSUN.EXE writes the actor before
+                # the script, dsun-exe-reference "Trigger lists"), not the object: GPL 165@0x0040 hurts the one who
+                # touched the trap. An area-hosted one had no gname[6], a creature's took the creature
+                C.set_register(env0, 6, 'Player1')
         if self.walker is not None:
             C.set_register(env0, 6, f'"{C.obj_script_name(self.walker)}"', self.walker)
         elif self.party_walker:
@@ -1164,6 +1173,27 @@ class InitBuilder:
                 todo.append(a + ins.size)
         return False
 
+    @staticmethod
+    def party_step(ins, env, cid):
+        """`v = GETPARTY(v)`, v known: the next party slot -> (v's key, slot, or None when there is no further one).
+        DSUN.EXE's GETPARTY yields the members in order, sets gname[8] to each, then returns 9999."""
+        tgt, val = ins.args[0], C.unwrap(ins.args[1])
+        if tgt[0] != 'var' or val[0] != 'call' or val[1].name != 'GETPARTY' or not val[1].args:
+            return None
+        at = C.static(val[1].args[0], env, cid)
+        if at not in (9999, *C.PARTY_SLOTS):               # 9999 starts the walk
+            return None
+        slot = C.PARTY_SLOTS[0] if at == 9999 else at + 1
+        return C.var_key(tgt, cid), slot if slot in C.PARTY_SLOTS else None
+
+    @staticmethod
+    def party_loop(ch, start, wend, env, cid):
+        """Is start..wend a walk over the party (`WHILE ..: v = GETPARTY(v)`, v known)? DS does it in one go, so its
+        passes, five at most, follow each other in one response as far as the branch budget lets them."""
+        return any(i.name == 'SET' and C.unwrap(i.args[1])[0] == 'call' and C.unwrap(i.args[1])[1].name == 'GETPARTY'
+                   and C.unwrap(i.args[0])[0] == 'var' and type(env.get(C.var_key(i.args[0], cid))) is int
+                   for i in ch.ins[ch.at[start]:ch.at[wend] + 1])
+
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
         [{variable: constant}] of each stretch of code that sets them all; [] when known, or not such a set."""
@@ -1188,19 +1218,37 @@ class InitBuilder:
         out = [c for c in out if all(type(env.get(k)) is not int or env[k] == v for k, v in c.items())]
         return out if len(out) <= MAX_CELLS else []
 
+    def operand_reads(self, key):
+        """{address: the locals of this chunk that name what the instruction there works on}: a TELEPORT's region and
+        cell (but one cell_choices finds), a CLONE's object, count and cell, the v of any NUMTONAME(v). In the last two
+        not a counter the chunk steps: each of its values would be a resume point."""
+        if key in self.operands:
+            return self.operands[key]
+        from translate.dlgbuild import DialogBuilder
+        ch, cid, out = self.chunk(key), self.cid(key), {}
+        steps = {C.var_key(C.unwrap(i.args[0]), cid) for i in ch.ins if i.name in INCDEC and i.args
+                 and C.unwrap(i.args[0])[0] == 'var'}
+        for ins in ch.ins:
+            reads, named = set(), set()
+            if ins.name == 'TELEPORT' and not self.cell_choices(key, ins, {}):
+                DialogBuilder._reads(ins.args[1:4], cid, reads)
+            for x in C.object_operands(ins):
+                DialogBuilder._reads([x], cid, named)
+            reads |= named - steps
+            if reads:
+                out[ins.addr] = {k for k in reads if self.is_local(k) and k[2] == cid}
+        self.operands[key] = out
+        return out
+
     def teleport_reads(self, key, addr):
-        """The locals of this chunk whose value at `addr` a TELEPORT that can run from there on takes as its region or
-        cell: one the code sets again on the way is not among them, nor one cell_choices finds at the TELEPORT."""
+        """The locals of this chunk whose value at `addr` an instruction that can run from there on works on
+        (operand_reads): one the code sets again on the way is not among them."""
         if (key, addr) in self.cells:
             return self.cells[key, addr]
         from translate.dlgbuild import DialogBuilder
-        ch, cid, named = self.chunk(key), self.cid(key), set()
-        tele = {i.addr for i in ch.ins if i.name == 'TELEPORT' and not self.cell_choices(key, i, {})}
-        for ins in ch.ins:
-            if ins.addr in tele:
-                DialogBuilder._reads(ins.args[1:4], cid, named)
+        ch, cid, tele = self.chunk(key), self.cid(key), self.operand_reads(key)
         live = set()
-        for var in (k for k in named if self.is_local(k) and k[2] == cid):
+        for var in set().union(*tele.values()):
             todo, seen = [addr], set()
             while todo:
                 a = todo.pop()
@@ -1209,12 +1257,9 @@ class InitBuilder:
                     continue
                 seen.add(a)
                 ins = ch.ins[i]; n = ins.name
-                if a in tele:
-                    reads = set()
-                    DialogBuilder._reads(ins.args[1:4], cid, reads)
-                    if var in reads:
-                        live.add(var)
-                        break
+                if var in tele.get(a, ()):
+                    live.add(var)
+                    break
                 if n == 'SET' and C.unwrap(ins.args[0])[0] == 'var' and C.var_key(C.unwrap(ins.args[0]), cid) == var:
                     reads = set()
                     DialogBuilder._reads(ins.args[1:], cid, reads)
@@ -1230,13 +1275,45 @@ class InitBuilder:
         return live
 
     def teleport_locals(self, key, addr, stack, env):
-        """Static values a cut to (key, addr, stack) must carry because a TELEPORT still ahead, here or in the code it
-        returns to, reads them: DS2 GPL 124@0x05c9 (the doors of D2RG44) picks a cell by the party's position, then moves
-        its followers there (TELEPORT(name(-425), 68, lnum[6], lnum[7])), over several resume points."""
-        reads = set()
+        """What a cut to (key, addr, stack) must carry because an instruction still ahead, here or in the code it returns
+        to, works on it. Static values of locals: DS2 GPL 124@0x05c9 (the doors of D2RG44) picks a cell by the party's
+        position, then moves its followers there (TELEPORT(name(-425), 68, lnum[6], lnum[7])), over several resume
+        points. And the object in gname[8] / gname[12] (`_reg<k>`): the handler runs in one go in DS, so it is still the
+        one this path set. Only an object with a name of its own, which reaches it a tick later too."""
+        reads, regs = set(), set(CARRIED_REGS)
         for k, a in ((key, addr), *stack):
             reads |= self.teleport_reads(k, a)
-        return {k: env[k] for k in reads if type(env.get(k)) is int}
+        out = {k: env[k] for k in reads if type(env.get(k)) is int or C.name_value(env.get(k)) is not None}
+        for r in regs:
+            ref = env.get(f'_reg{r}')
+            if ref and FIXED_REF.match(ref) and any(self.reads_register(k, a, r) for k, a in ((key, addr), *stack)):
+                out.update({x: env[x] for x in (f'_reg{r}', f'_regid{r}', f'_reg{r}_near') if env.get(x) is not None})
+        return out
+
+    def reads_register(self, key, addr, reg):
+        """Can code of this chunk that runs from `addr` on read gname[reg] before an instruction that surely sets it?"""
+        at = (key, addr, reg)
+        if at in self.reg_reads:
+            return self.reg_reads[at]
+        ch, todo, seen, found = self.chunk(key), [addr], set(), False
+        while todo and not found:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            found = C.uses_register(ins, reg)
+            if n == ('SET_OTHER' if reg == C.REG_OTHER1 else 'CLONE'):
+                continue
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        self.reg_reads[at] = found
+        return found
 
     def cell_subject(self, key, addr, env):
         """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
@@ -1389,9 +1466,13 @@ class InitBuilder:
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         if env.get('_rt'):
             locs += (('_rt', env['_rt']),)                 # its condition is computed (computed)
+        locs += tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith('_tried')))   # idvars.pick
         carried = dict(locs)
-        cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
-        cells = tuple(sorted((k, v) for k, v in cells.items() if k not in carried))
+        cells = self.teleport_locals(key, addr, stack, env)
+        if why == 'loop':                                  # what no pass of the loop changes: DS2 GPL 183's count
+            fixed = self.code_after(key, addr)[1]
+            cells = {k: v for k, v in cells.items() if isinstance(k, tuple) and k not in fixed}
+        cells = tuple(sorted(((k, v) for k, v in cells.items() if k not in carried), key=repr))
         if cells:
             seen = {x[1] for r in self.resume_ids if r[:3] == (key, addr, stack) for x in r[3] if x[0] == CELLS}
             if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
@@ -1802,6 +1883,21 @@ class InitBuilder:
                 actions.extend(patrol.fresh_group(env))       # and on to its CLONE
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
                 actions.extend(patrol.count_new(addr, env))
+            way = idvars.pick(ins, env, cid, ch)
+            if way is not None:                               # an object id in a variable: one path per value
+                if way[0] == ('num', 1):                      # only one object it can be
+                    env = idvars.split(env, way[1]); continue
+                if self.side_ret is not None:
+                    raise _SideAbort
+                f = self.cond(way[0], env, key, None, actions)
+                if f is None:
+                    return self.cut(key, addr, stack, env, path, actions, 'fresh values')
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                actions = self.prefix(path, actions)
+                self.run(key, addr, stack, idvars.split(env, way[1]), C.simplify(('and', [path, f])), actions, depth + 1)
+                env = idvars.split(env, way[2])
+                path = C.simplify(('and', [path, C.negate(f)])); continue
             sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
             if sched is not None:
                 self.flush(env, actions)
@@ -1949,6 +2045,8 @@ class InitBuilder:
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr and cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
+                if tgt <= addr and self.party_loop(ch, tgt, addr, env, cid):
+                    addr = tgt; continue
                 if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
@@ -2044,6 +2142,25 @@ class InitBuilder:
                 addr = nxt; continue
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
+            if n == 'SET' and (step := self.party_step(ins, env, cid)):
+                vk, slot = step
+                name = C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                if slot is not None and slot > 1:         # is there a member in this slot? If not, the walk is over
+                    if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    here = ('lit', f'Exists(Player{slot})')
+                    t_env = {**env, vk: slot}
+                    C.set_register(t_env, C.REG_OTHER, f'Player{slot}')
+                    actions = self.prefix(path, actions)
+                    self.run(key, nxt, stack, t_env, C.simplify(('and', [path, here])),
+                             actions + [f'SetGlobal("{name}","GLOBAL",{slot})'], depth + 1)
+                    path, slot = C.simplify(('and', [path, ('not', here)])), None
+                if slot is None:
+                    C.set_register(env, C.REG_OTHER, None)
+                else:
+                    C.set_register(env, C.REG_OTHER, f'Player{slot}')
+                env[vk] = slot or 9999
+                actions.append(f'SetGlobal("{name}","GLOBAL",{env[vk]})'); addr = nxt; continue
             if n == 'SET':
                 alts = self.set_forks(ins, env, cid, key, nxt)
                 if alts:                                  # SEARCH / RAND: one path per value
@@ -2059,11 +2176,12 @@ class InitBuilder:
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
                     C.forget(env, vk); C.forget_copies(env, vk)
                     actions = self.prefix(path, actions)
-                    for f, v in alts[:-1]:
-                        t_env = dict(env); t_env[vk] = v
+                    for i, (f, v) in enumerate(alts[:-1]):
+                        t_env = {**env, vk: v, **gamelevel.known(ins.args[1], env, i)}
                         self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])),
                                  actions + [f'SetGlobal("{name}","GLOBAL",{v})'], depth + 1)
                     f, v = alts[-1]
+                    env.update(gamelevel.known(ins.args[1], env, len(alts) - 1))
                     path = C.simplify(('and', [path, f])); env[vk] = v
                     actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); addr = nxt; continue
                 self.do_set(ins, env, actions, key); addr = nxt; continue
