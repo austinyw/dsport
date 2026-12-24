@@ -223,6 +223,15 @@ def raise_spls():
     return out
 
 
+def request_subs():
+    """the SPLs DS2 REQUEST codes put on creatures (translate.ds2req)."""
+    from translate import ds2req as R
+    # FIRST_STRIKE: +30 on d100-like initiative for a side means it acts first. GemRB: an attack round starts after
+    # weapon speed - IE_PHYSICALSPEED + (d6 - 4), clamped to 0-10 (Actor::PerformAttack): +13 / -13 gives 0 / 10
+    return {'DSFSTR0': [buff(190, R.FIRST_STRIKE_SECS, 13)], 'DSFSTR1': [buff(190, R.FIRST_STRIKE_SECS, -13)],
+            R.DEF17: [dict(buff(205, 0, 0, PSI_SECTYPE, timing=1), resist=0)]}      # 0: nothing dispels it
+
+
 def sub_spl(name_ref, effects, level):
     """a one-header priest SPL (cast on one actor, dead or alive) carrying `effects`, cast by opcode 326."""
     hdr = bytearray(0x72)
@@ -1377,7 +1386,7 @@ def write(ovr, strref, game='ds1'):
         for name, fx in raise_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(strref(SPELLS[136][0]), fx, SPELLS[136][2]))
     elif game == 'ds2':
-        for name, fx in {**cond_spls(), **ds2_subs()}.items():
+        for name, fx in {**cond_spls(), **ds2_subs(), **request_subs()}.items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     for name, fx in item_subs(game).items():

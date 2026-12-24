@@ -5,7 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
-from translate import movelatch, submaps
+from translate import ds2req, movelatch, submaps, toggles
 import fli2mve
 import areaproj
 import gplir
@@ -211,11 +211,13 @@ def ds2_request(code, ins, env, chunk, ctx):
         if isinstance(a, int) and a >= 128 or isinstance(b, int) and b >= 98:
             return [], f'{name}: {what}; no effect: the original ignores a cell outside its 128x98 map'
         return [], f'{name}: {what}'
+    r = ds2req.request(code, ins, env, chunk, ctx)
+    if r is not None:
+        return r
     if code == 27:                          # SHAKE(who, amp*10 + axis, steps): ovr35+0x1f06 -> ovr35+0x0
         a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(a, int) and isinstance(b, int) and a > 0 and b > 0:
-            amp, axis = 2 * (a // 10), a % 10      # DS pixels on its 320x200 screen; GemRB's view is ~2x
-            x, y = (0, amp) if axis == 1 else (amp, 0) if axis == 2 else (amp, amp)
+            x, y = ds2req.shake_steps(a)
             return [f'ScreenShake([{x}.{y}],{b})'], None       # one step a frame; Duration is in AI ticks
         return [], 'SHAKE with a computed amplitude or length'
     if code == 37:                          # FADE(who, a, b)
@@ -275,12 +277,14 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
-        if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
-            ref = ('field', _field_base(ins.args[1]), (f,))
+        if f == ds2req.F49_VALUE and chunk == ds2req.ROBBERY:
+            return [], None                 # the purse's worth: the robber carries it (ds2req.robbery)
+        if f in F49_SCRATCH or f == ds2req.F49_VALUE:   # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
+            ref = ('field', _field_base(ins.args[1]), (gplir.REQUEST_FIELD3 if f == ds2req.F49_VALUE else f,))
             named = C.scratch_var(ref, env) is not None
             unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
             acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
-            if acts is None and item:
+            if acts is None and (item or f == ds2req.F49_VALUE):
                 acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is not None:
                 return acts, None
@@ -1810,6 +1814,8 @@ def map_action(ins, env, chunk, ctx):
             # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
             # NPC) gives at most that actor's own gold, and our CREs carry none.
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
+        if (acts := ds2req.robbery(env, chunk)) is not None:
+            return acts, None
         row = C.amount_var(ins.args[0], env, chunk)
         acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
@@ -1952,8 +1958,13 @@ def map_action(ins, env, chunk, ctx):
             if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
                     and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
                     and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
-                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
-                return [], 'TRANSFORM of an info point'
+                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches. It runs
+                # this handler: the new object stands on its spot, and the point takes no more clicks
+                if oid is None:
+                    return [], 'TRANSFORM of an info point into a computed object'
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
+                        'TriggerActivation(Myself,0)'], None
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -2007,9 +2018,19 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
+            if (done := toggles.found(ins, chunk, ctx)) is not None:
+                return done, None
             oid = _static_object_id(ins.args[1], env, chunk)
             if oid is None:                 # gname[8] of an object-trigger handler or after RANGE, ...
                 oid = C.obj_id(ins.args[1], env, chunk)
+            if oid is None:
+                oid = toggles.object_at(ins, chunk)
+            if oid is None:
+                oid = owner_id(ins.args[1], ctx, env)
+            if oid is None:
+                done = toggles.request(ins, chunk, ctx)
+                if done:
+                    return done
             door = ctx.door(oid) if oid is not None else None
             who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
             if who and oid == owner_id(('var', 'gname', 6), ctx, env):
@@ -2031,15 +2052,16 @@ def map_action(ins, env, chunk, ctx):
                 return [], None
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
-                # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
-                ctx.toggle(door)
-                return [f'SetGlobal("{toggle_var(door)}","GLOBAL",1)'], None
+                # area script, which opens or closes it by OpenState (toggles.blocks)
+                return toggles.of_door(ins, chunk, oid, door, ctx, env), None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
                 env['door_toggle'] = door
                 env.pop('door_toggled', None)
                 return [], None
+            return [], (f'TOGGLE_STATE of object {oid}, which is no door, scenery or creature here' if oid is not None else
+                        'TOGGLE_STATE of a computed object')
         if code in (10, 11):                # BLOCK_CELL / UNBLOCK_CELL(who, x, y)
             door = env.get('door_toggle')
             x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)

@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import metalwand, movelatch, partymenu, patrol
+from translate import ds2req, metalwand, movelatch, partymenu, patrol, presence, toggles
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -921,8 +921,8 @@ class InitBuilder:
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
             # then switches on gname[12] over the 15 objects the handler is registered on
             C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
-            if getattr(self, 'usewith_point', False):
-                env0['_usewith_point'] = self.owner     # an info point, no actor (actions: TRANSFORM)
+        if getattr(self, 'usewith_point', False) and self.owner is not None:
+            env0['_usewith_point'] = self.owner         # an info point, no actor (actions: TRANSFORM)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_point', False):        # not passed on to dialogs: Myself is the info point here
@@ -1869,6 +1869,8 @@ class InitBuilder:
                 if n == 'IF':
                     e, nxt = C.others_chain(e, ch, k, tgt, env)
                 if n == 'WHILE' and (got := A.near_cull(e, ch.ins[k + 1:k + 3], env, cid, self.ctx)) is not None:
+                    actions.extend(got); addr = tgt; continue
+                if n == 'WHILE' and (got := ds2req.fading_shake(ch, k, env, cid)) is not None:
                     actions.extend(got); addr = tgt; continue
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
@@ -3736,9 +3738,14 @@ def loot_point(poly, use_x):
     return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
 
 
-def object_boxes(a, scale, oid, feet=False):
+def box_copies(a, scale, oid):
+    """The copy number (ETAB order) of each box of object_boxes, which leaves out a copy outside the crop."""
+    return [k for k, b in enumerate(object_boxes(a, scale, oid, every=True)) if b]
+
+
+def object_boxes(a, scale, oid, feet=False, every=False):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop).
-    feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]."""
+    feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]. every: None for one outside."""
     P = areaproj.of(a, scale)
     W, H = P.size()
     out = []
@@ -3762,6 +3769,8 @@ def object_boxes(a, scale, oid, feet=False):
             poly = [(l, t), (r, t), (r, b), (l, b)]
             fx, fy = P.to_px(x, y)
             out.append((poly, (max(0, fx), max(0, fy - z * scale))) if feet else poly)
+        elif every:
+            out.append(None)
     return out
 
 
@@ -3886,6 +3895,8 @@ def call_targets(ctx, dlg, actors, placed_in, hosts=None):
                 out.append((('area', rid), {5: 'Player1', 6: 'Player1', 7: 'Player1'}, None, rid))
         return out, bad
     speakers = set(ctx.speakers.get(dlg, ())) | {o for o, ds in ctx.click_dialogs.items() if dlg in ds}
+    # and those a GPL script gives it to (ctx.speakers has the regions' MAS triggers): 279 of GPL 97, 100 and 109
+    speakers |= {o for o, hs in ctx.talkers.items() if o in actors and any(C.dlg_name(c, a) == dlg for c, a in hs)}
     for oid in sorted(speakers):
         rid = next((r for r, p in placed_in.items() if oid in p), None)
         if oid in actors:
@@ -3893,6 +3904,18 @@ def call_targets(ctx, dlg, actors, placed_in, hosts=None):
         else:
             bad.append(oid)
     return out, bad
+
+
+def drop_hosted_calls(ctx, done, todo):
+    """A dialog can register a call before its host is known (its script is translated later, or a `redo` moves it), and
+    dialog_calls then notes the call as one no script runs. Drop those notes once the call's units stand in a script."""
+    ran = {(var, k) for var, k in done if isinstance(k, tuple) and k[0] != 'bad'}
+    names = {var for var, _ in ran}
+    stale = {f'dialog call {v}: the dialog has no host script' for v in names} | {
+        f'dialog call {v}: speaker {k[1]} is no actor (no script runs it)'
+        for v, k in done if isinstance(k, tuple) and k[0] == 'bad' and (v, ('actor', k[1])) in ran}
+    for entries in todo.values():
+        entries[:] = [e for e in entries if e[1][2] not in stale]
 
 
 CALL_PC = 'PW@CALL'                            # placeholder PC of a call's units until a host names it
@@ -4314,21 +4337,6 @@ def cell_blocks(ctx, rid, names):
         outside = '\n  '.join(f'!Exists({b})' for b in boxes)
         for v, cond in ((1, inside), (0, outside)):
             out += f'IF\n  !Global("{var}","{scope}",{v})\n  {cond}\n{keep(v)}'
-    return out
-
-
-def toggle_blocks(ctx, area):
-    """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
-    close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
-    from translate.actions import toggle_var
-    names = sorted({d['name'] for d in area.doors} & getattr(ctx, 'toggles', set()))
-    out = ''
-    for name in names:
-        q = toggle_var(C.DoorRef(name, None, [], True, False))
-        out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'
-        for is_open, act in ((True, 'CloseDoor'), (False, 'OpenDoor')):
-            out += (f'IF\n  Global("{q}","GLOBAL",1)\n  OpenState("{name}",{"TRUE" if is_open else "FALSE"})\n'
-                    f'THEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\n    {act}("{name}")\nEND\n')
     return out
 
 
@@ -4900,7 +4908,10 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, hkey, (-4, det))
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
-            elif letter == 'U' and host == 'area' and C.item_res(oid) is not None and a is not None:
+            elif host == 'area' and C.item_res(oid) is not None and a is not None and (
+                    letter == 'U' or C.GAME == 'ds2' and letter == 'K' and not ctx.handlers.get(('U', oid))):
+                # LOOK at an item a script lays down (DS2's tunic 1604): GemRB has no look at a ground pile, so the
+                # party looks at it from the pack, with the same button
                 # USE of an item: DS's inventory Use. The item's info window offers [Use] (itemdial.2da, written
                 # by write_item_uses), which sets IU<oid> in the area the user stands in (GUIINV.py)
                 regs = C.USE_REGIONS.get((oid, ch, off), set())
@@ -4926,8 +4937,15 @@ def translate_inits(ctx, regions, src_dir):
             if guard is None and C.GAME == 'ds1' and letter in CLICK_ORDER and (rid, oid) in C.ABSENT_CLICKS:
                 continue                       # nothing to click on in this region, in DS either
             if guard is None or (host == 'area' and a is None):
-                add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
-                                                         f'object {oid}: no GemRB event for this trigger on a {host}')))
+                why = f'object {oid}: no GemRB event for this trigger on a {host}'
+                same = presence.SAME_CREATURE.get((C.GAME, oid))
+                if any(h[:2] == (ch, off) for h in ctx.handlers.get((letter, same), ())):
+                    why = (f'trigger on object {oid}; no effect: every {oid} is a renamed {same}, which keeps its name in '
+                           f'the port and has the same handler')
+                if isinstance(rid, int) and presence.absent(ctx, rid, oid):
+                    why = (f'trigger on object {oid}; no effect: it is never on the map of region {rid:02X} (not placed '
+                           'there, and no script makes it or brings it), so nothing can set the trigger off')
+                add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind, why)))
                 continue
             var = A.own_check(letter, ch, off) if own else A.trig_check(letter, oid, i + 1)
             if letter == 'N' and host == 'actor' and a is not None and patrol.is_patrol(ctx, ch, off):
@@ -5016,6 +5034,7 @@ def translate_inits(ctx, regions, src_dir):
             for t in h.todo:
                 add(todo, rid, (where, t))
     made = None
+    drop_hosted_calls(ctx, calls_done, todo)
     # check: no handler of a creature is left hosted on the area (the redo above should leave none)
     late = sorted(hk for hk in area_hosted if hk[0][1] in creature_actors() and hk not in both_hosts)
     for (letter, oid), i in late:
@@ -5124,13 +5143,18 @@ def translate_inits(ctx, regions, src_dir):
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             searched = not renamed and searched_copies(oid, text)
+            if not renamed and toggles.tracks_click(ctx, a, oid):
+                ks, inner = box_copies(a, ctx.scale, oid), searched or (lambda j, text=text: text)
+                copied = lambda j, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j)
+            else:
+                copied = searched
             for j, (poly, (fx, fy)) in enumerate(boxes):
-                if searched:                    # copy 0 keeps the name; the others' are a series of their own
+                if copied:                      # copy 0 keeps the name; the others' are a series of their own
                     if j:
                         n = n_search.get(rid, 0); n_search[rid] = n + 1
                         name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
-                           f'handler)\n' + searched(j))
+                           f'handler)\n' + copied(j))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
@@ -5147,6 +5171,8 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas[rid]
             n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
             name = f'{a.name}{n:02X}'
+            if 'AttackedBy(' in text:
+                text = toggles.attack_blocks(ctx, a, oid) + text
             _write(bdir, name, f'// {name}: sight/attack host of object {oid} (T<kind>{oid} = handler)\n' + text)
             write_sensor_cre(os.path.join(src_dir, 'bin', 'override'), name, C.obj_script_name(oid), name,
                              attack='AttackedBy(' in text)
@@ -5167,8 +5193,9 @@ def translate_inits(ctx, regions, src_dir):
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
-        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
-                                                  + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
+        song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra)
+        _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+                                                  + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats

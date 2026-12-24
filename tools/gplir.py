@@ -43,6 +43,11 @@ class FieldRead(tuple):
     __slots__ = ()
 
 
+# Field 3 (an item's value) is a scratch field only through REQUEST 48/49: GPL 30 parks an NPC's field 33 in the sleeping
+# figure's (6081). A direct `obj.3` stays the item's price, so the request's field has a number of its own.
+REQUEST_FIELD3 = 1003
+
+
 def scratch_read(ins):
     """DS2's REQUEST(48, who, f, 0) inside an expression (GET_FIELD of the one object `who`: ovr35+0x2327, no
     register is written; DS1 has no code 48) for a scratch field -> the same ('field', who, (f,)) node a direct
@@ -50,7 +55,9 @@ def scratch_read(ins):
     if ins.name != 'REQUEST' or len(ins.args) < 3 or ins.args[0] != ('num', 48):
         return None
     who, f = ins.args[1], ins.args[2]
-    if f[0] != 'num' or f[1] not in SCRATCH_FIELDS:
+    if f == ('num', 3):
+        f = ('num', REQUEST_FIELD3)
+    elif f[0] != 'num' or f[1] not in SCRATCH_FIELDS:
         return None
     if who[0] == 'var' and who[1] == 'gname':
         return FieldRead(('field', ('special', 0x20 + who[2]), (f[1],)))
