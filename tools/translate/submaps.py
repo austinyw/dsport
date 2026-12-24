@@ -501,7 +501,7 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 #   links:  the openings (submap_rooms.write_links): the region area's exit box and the cell of the part it leads to,
 #           the part's exit box and the cell of the region it leads to. An arrival cell lies outside the exit box there,
 #           and no exit box touches a move trigger's box: GemRB clears the one trap an actor is in a tick late, so the
-#           Entered of a touching exit can come a script pass late and walk_in_guard drops it (seen in 1 of 5 walks)
+#           Entered of a touching exit can come a script pass late and walk_in_guard drops it (seen in 1 of 6 walks)
 Part = collections.namedtuple('Part', 'name rects outdoor walls ground links', defaults=((), (), ()))
 Link = collections.namedtuple('Link', 'out to_part back to_region')
 PARTS = {
