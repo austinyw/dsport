@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import metalwand, partymenu, patrol
+from translate import metalwand, movelatch, partymenu, patrol
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -617,7 +617,9 @@ class InitBuilder:
             box, (off, ch, gate) = (v[0], v[1], 1, 1), v[2:5]
         else:
             box, (off, ch, gate) = tuple(v[0:4]), v[4:7]
-        if C.simplify(path) != ('const', True):
+        if (box, off, ch, gate) in movelatch.boxes(self.ctx.g, self.ctx.game, self.rid):
+            actions.append(f'SetGlobal("{movelatch.var(self.rid, ch, off)}","GLOBAL",1)')
+        elif C.simplify(path) != ('const', True):
             self.note(key, ins, 'move trigger registered under a condition; registered always', actions)
         self.moves.append((box, off, ch, gate))
 
@@ -2013,7 +2015,11 @@ class InitBuilder:
                 break
             if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER'):
                 if self.handler:
-                    self.note(key, ins, 'move trigger registered by a handler', actions)
+                    acts, why = movelatch.sets(self.ctx.g, self.ctx.game, key[1], ins.addr, ins) if key[0] == 'GPL ' \
+                        else ([], 'move trigger registered by a handler')
+                    actions.extend(acts)
+                    if why:
+                        self.note(key, ins, why, actions)
                 else:
                     self.record_move(key, ins, env, path, actions)
                 addr = nxt; continue
@@ -4342,7 +4348,8 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True,
+                                   start_head=movelatch.clears(ctx.g, ctx.game, rid))
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
             area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
@@ -4403,7 +4410,9 @@ def translate_inits(ctx, regions, src_dir):
                 # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
                 # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
                 who = '[ANYONE]' if kind == 'travel region' else 'Player1'
-                region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
+                latch = [f'Global("{movelatch.var(rid, ch, off)}","GLOBAL",1)'] if any(
+                    m[1:3] == (off, ch) for m in movelatch.boxes(ctx.g, ctx.game, rid)) else []
+                region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'] + latch, hhead,
                                               start_head=EXIT_RELEASE if exit_head else (),
                                               arm_sets=True)
                 if kind == 'walk-in region':
@@ -4414,10 +4423,18 @@ def translate_inits(ctx, regions, src_dir):
                     todo[rid] += [(f'{name}.baf', t) for t in h.todo]
             return scripts[(ch, off, kind)]
         by_creature, walkers = [], {}                     # regions for the creatures; (chunk, off) -> script
-        for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
+        walk_ins = collections.defaultdict(list)          # (chunk, off) -> outlines of the exit's walk-in boxes
+        exit_handlers = {tuple(r['handler'][:2]) for r in a.regions if 'handler' in r}
+
+        def leaves(ch, off):
+            """Does the handler move the party to another region?"""
             t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
-            if t and t[0] != rid:
-                continue                                  # a travel region (exits.py), scripted below
+            return bool(t) and t[0] != rid
+        for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
+            if leaves(ch, off):
+                if (ch, off) not in exit_handlers:        # a GPL that the init calls registers it (GPL 200@0x0d2a)
+                    walk_ins[(ch, off)].append(box_poly(a, ctx.scale, box))
+                continue                                  # else a travel region (exits.py), scripted below
             # gate 2: a creature sets the box off too. GemRB's region fires for the party or (TRAP_NPC) for the
             # others, so the creatures the handler names get a region of their own over the same box
             ids = walker_ids(ctx, ch, off) if gate == WALKER_ANY else []
@@ -4437,7 +4454,6 @@ def translate_inits(ctx, regions, src_dir):
         # time (IF_INTRAP, cleared once it is outside that trap's outline), so stepping from one box into a
         # touching box is a new entry: the touching boxes of one exit become one polygon (merge_boxes; D1RG26's
         # hole is three boxes in a U). A party placed inside an exit box gets no prompt (walk_in_guard).
-        walk_ins = collections.defaultdict(list)
         for r in a.regions:
             if 'handler' in r:
                 ch, off = r.pop('handler')[:2]
@@ -4450,11 +4466,22 @@ def translate_inits(ctx, regions, src_dir):
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
         # For travel arrivals the script drops the initial Entered (walk_in_guard).
         arrivals = getattr(a, 'arrivals', ())
+        late = []                                         # latched boxes the init never registers itself
+        for move in movelatch.boxes(ctx.g, ctx.game, rid):
+            box, off, ch, _gate = move
+            if move not in b.moves:
+                late.append((ch, off, box_poly(a, ctx.scale, box)))
+        for ch, off, poly in late:
+            if leaves(ch, off):
+                walk_ins[(ch, off)].append(poly)
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
                       if not any(in_poly(poly, x, y) for x, y in arrivals)]
         a.regions += [{'name': f'Walk{k}', 'type': 0, 'poly': poly, 'trapped': 1,
                        'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': handler_script(ch, off, 'walk-in region')}
                       for k, (ch, off, poly) in enumerate(walk_polys)]
+        a.regions += [{'name': f'Late{k}', 'type': 0, 'poly': poly, 'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
+                       'script': handler_script(ch, off, 'proximity region')}
+                      for k, (ch, off, poly) in enumerate(late) if not leaves(ch, off)]
         a.regions += [{**r, 'script': name} for r, ch, off, ids in by_creature
                       for name in [creature_script(ch, off, ids)] if name]
         n_scripts[rid] = len(scripts)

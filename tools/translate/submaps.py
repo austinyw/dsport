@@ -533,6 +533,9 @@ REGION_BMPS = {}
 # A REQUEST 34 that names no picture of the game (MAS 62@0x036c: 21652) or the other room's (MAS 62@0x034c shows the
 # temple's while the party stands before it): the room's own picture stands in. {(region, bmp): rooms}
 PICTURE_SLIPS = {(0x3E, 1): (0,), (0x3E, 2): (1,)}
+# Borders that are no room: one screen (20 x 13 cells) round the party. Nothing holds the view there yet.
+WINDOWS = {'GPL 189@0x0369': "a one-screen view round the party's landing after the eruption",
+           'GPL 268@0x0b59': "a one-screen view computed from the party's cell"}
 # Do the region areas show and hold their main room alone? Not before ds2-main-rooms-own-crop is in: until then the
 # view and the party can leave the main room for the copy of another room's ground.
 MAIN_CUT = False
@@ -653,6 +656,8 @@ def closed_reason(region, code, a, b, site=None):
     the statement belongs to the region the party goes on to (GPL 210, 218, 4), they are the rooms the table has for
     the site itself: every constant its corners are set to anywhere, so one of them is the border."""
     key = f'{site[0].strip()} {site[1]}@0x{site[2]:04x}' if site else None
+    if key in WINDOWS:
+        return WINDOWS[key]
     chunk = key and key.split('@')[0] + '@'
     known = isinstance(a, int) and (code == 34 or isinstance(b, int))
     if code == 34 and a in REGION_BMPS.get(region, ()):
@@ -781,6 +786,7 @@ def selftest():
           (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
           (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62'),
           (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601'),
+          (closed_reason(0x39, 33, None, 20013, ('GPL ', 268, 0x0B59)) == WINDOWS['GPL 268@0x0b59'], 'a window is no room'),
           (closed_reason(0x36, 33, None, None) == 'the room is not known at build time', 'no site, no room')]
     bad = [m for good, m in ok if not good]
     for m in bad:
