@@ -426,11 +426,15 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or self.side_ret is not None or '_actor_range' in env \
                 or self.host not in ('actor', 'sensor'):
             return None
-        tests = set().union(*(C.actor_range_tests(i) for i in self.chunk(key).ins))
+        chunk, seen = self.chunk(key), vars(self.ctx).setdefault('_range_tests', {})
+        known = seen.get(key)                             # per chunk: every text of a handler asks (translator-speed)
+        if known is None or known[0] is not chunk:
+            known = seen[key] = chunk, frozenset().union(*(C.actor_range_tests(i) for i in chunk.ins))
+        tests = known[1]
         if len(tests) != 1 or not C.reads_reg_from(self.ctx, key[1], addr, 'actor_range', [(k[1], a) for k, a in stack],
                                                    hit=C.actor_range_tests):
             return None
-        op, n = test = tests.pop()
+        op, n = test = next(iter(tests))
         call = gplir.Instr(addr, 0, 'RANGE', [('var', 'gname', 6), ('var', 'gname', 7)])
         try:
             return test, C.simplify(C.range_formula(call, op, n, env, self.cid(key)))
