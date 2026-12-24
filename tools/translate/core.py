@@ -204,6 +204,22 @@ def spread_attackers(acts):
     return out
 
 
+_SHAKE = re.compile(r'^ScreenShake\(\[(\d+)\.(\d+)\],(\d+)\)$')
+
+
+def merge_shakes(acts):
+    """The ScreenShakes of one dialog action list as one, at the place of the first: the largest amplitude, all their
+    steps together. SHAKE is a blocking blit loop in DS2, so GPL 24@0x0929 fades out over four of them; ScreenShake
+    only sets the timer's counter and does not end the action pass (Scriptable::ProcessActions), so each one replaced
+    the one before and only the last, weakest one showed. No wait can part them here: a dialog freezes the scripts."""
+    found = [tuple(int(v) for v in m.groups()) for m in map(_SHAKE.match, acts) if m]
+    if len(found) < 2:
+        return acts
+    x, y, steps = max(f[0] for f in found), max(f[1] for f in found), sum(f[2] for f in found)
+    first = next(i for i, a in enumerate(acts) if _SHAKE.match(a))
+    return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
@@ -3255,6 +3271,14 @@ def _guarded_step(ins_list, i, t):
     return (c[1] if ins.name.endswith('+=') else -c[1]), op, unwrap(e[1][2])[1]
 
 
+def static_test_vars(e, env, chunk):
+    """The variables a WHILE test reads with their values, when the whole test is static; else () (the test is
+    only assumed true, so counting its passes would never end the loop)."""
+    if static(e, env, chunk) is UNKNOWN:
+        return ()
+    return tuple((v[1:], static(v, env, chunk)) for v in sorted(set(_vars_in(e))))
+
+
 def _vars_in(e):
     if not isinstance(e, tuple):
         return []
@@ -5219,6 +5243,9 @@ def formula(e, env, chunk):
                     return ('const', truth[0])
                 f = formula(('bin', items[:3]), env, chunk)
                 return f if truth[1] else ('not', f)
+        # a bare `flag + flag + ..` (GPL 186@0x0aad, Dmitri on Humbleton): true when any of them is set
+        if _flag_terms(e):
+            return simplify(('or', [formula(x, env, chunk) for x in items[::2]]))
         if items[1] == '&':     # `gnum[131] & lnum[0]` as a truth value; `gnum[99] & 64 > 0` is `(gnum[99] & 64) > 0`
             m = ('bin', tuple(items[:3]))
             if len(items) > 3:
