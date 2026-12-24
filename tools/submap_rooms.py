@@ -18,7 +18,7 @@ has rooms in submaps.OPEN_ROOMS:
 
 What it cannot write stays in `problems` and keeps the room closed: `python tools/submap_rooms.py [src]` lists every
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
-import collections, functools, glob, os, re, sys
+import collections, functools, glob, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 import paths
 from translate import submaps
@@ -44,7 +44,7 @@ STATE = re.compile(r'(!?)(InMyArea|Exists|IsActive|StateCheck)\("(\w+)"(?:,2048)
 OPEN_STATE = re.compile(r'OpenState\("(\w+)"')
 IN_AREA = re.compile(r'(!?)AreaCheckObject\("D[12]RG([0-9A-F]{2})",(.*)$')
 PILE = re.compile(r'!?Contains\("\w+","(\w+)"\)$')
-AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT')
+AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT', 'Entered')
 NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
 MAIN = None                                               # the region area itself, as a place
 
@@ -757,7 +757,8 @@ def write_links(world, key, links, region, part):
     """The openings one walks through between a region area and its part `key` (submaps.Link): both areas get, at their
     end of each, an exit region to click (type 2, taken once the party is gathered) and a proximity region that takes
     the whole party as its leader steps in, as the exits between regions have (bafbuild: Exit<n>, Walk<n>). The
-    proximity region starts with walk_in_guard, so nobody placed in it is sent back. Returns {script: text}."""
+    proximity region starts with walk_in_guard, so nobody placed in it is sent back. The scripts are <area>X<n> and
+    <area>P<n>: W<n> are the creatures' move handlers (bafbuild), which stay. Returns {script: text}."""
     from translate.bafbuild import walk_in_guard, TRAP_INVISIBLE, TRAP_RESET
     r, crop, out = key[0], world.areas[key[0]]['crop'], {}
     at = {id(region): (0, 0), id(part): world.frame(*key)[0]}
@@ -772,9 +773,10 @@ def write_links(world, key, links, region, part):
             go = ''.join(f'    ActionOverride(Player{i},LeaveAreaLUA("{there.name}","",[{x}.{y}],0))\n' for i in range(1, 7))
             for kind, who, more, item in (
                     ('X', '[ANYONE]', '', {'name': f'PartExit{n}', 'type': 2, 'cursor': 30, 'poly': poly, 'dest_area': '', 'dest_entrance': ''}),
-                    ('W', 'Player1', walk_in_guard(here.name, r),
+                    ('P', 'Player1', walk_in_guard(here.name, r),
                      {'name': f'PartWalk{n}', 'type': 0, 'poly': poly, 'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET})):
                 name = f'{here.name}{kind}{n:X}'
+                assert name not in {x.get('script') for x in here.regions}, f'{name}: another region runs a script of that name'
                 out[name] = (f'// {name}: opening {n} from {here.name} to {there.name} (submap_rooms.write_links)\n{more}'
                              f'IF\n  Entered({who})\nTHEN\n  RESPONSE #100\n{go}END\n')
                 here.regions.append(dict(item, script=name))
@@ -956,6 +958,17 @@ def selftest():
     either = '  AreaCheckObject("D11D00",Player1)\n  AreaCheckObject("D1RG1D",Player1)\n'
     assert '  OR(2)\n' + either in files['DS55'] and either.replace('  A', '  !A') in files['DS55'], files['DS55']
     assert '!Exists(Player1[3792.1728.3984.1920])' in scripts[0x1D, MAIN]['D1RG1D'], scripts[0x1D, MAIN]['D1RG1D']
+    # a creature's move box (1D's Move8C) sees only who is in its own area, and its script outlives the exits' ones
+    enter = ''.join(f'IF\n  Entered("{n}")\nTHEN\n  RESPONSE #100\n    SetGlobal("M{n}","LOCALS",1)\nEND\n' for n in ('DS55', 'DS55_6'))
+    box = {'name': 'Move8C', 'type': 0, 'script': 'D1RG1DW1', 'poly': [[1584, 2016], [1680, 2016], [1680, 2064], [1584, 2064]]}
+    w = World({0x1D: dict(area, regions=[box])}, {'D1RG1D': hunt, 'D1RG1DW1': enter}, {}, {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
+    scripts = w.run()[1]
+    assert not w.problems, dict(w.problems)
+    assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
+    here, there = (types.SimpleNamespace(name=n, regions=list(q)) for n, q in (('D1RG1D', [box]), ('D11D00', [])))
+    texts = write_links(w, (0x1D, 0), part.links, here, there)
+    used = [x['script'] for x in here.regions + there.regions]
+    assert len(texts) == 4 * len(part.links) and len(used) == len(set(used)) == len(texts) + 1, used
     for r, parts in submaps.PARTS.items():                 # nobody arrives in an exit, and each cell is ground there
         for p in parts:
             held = lambda q, cells: any(submaps._inside(c, q) for c in cells)
