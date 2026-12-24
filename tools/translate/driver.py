@@ -166,9 +166,9 @@ class Ctx:
         # Not DS1's boxes of any direction: no DS1 dialog tests a facing, the seed would only make copies
         if C.WALKER_FACING and not C.CLICK_FACING and (C.GAME == 'ds2' or len(C.WALKER_FACING) < 8):
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
-        k = C.REG_OTHER
-        if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
-            sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
+        for k in (C.REG_OTHER, 6):
+            if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
+                sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
         seed = tuple(sorted(sd.items(), key=repr))
         key = site + (seed,) if seed else site
         if host is not None and host[0] in C.REGION_HOSTS and host[2] == self.region \

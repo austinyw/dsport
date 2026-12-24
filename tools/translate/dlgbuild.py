@@ -1044,6 +1044,7 @@ class DialogBuilder:
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
         self.refine(cond_e, t_env, chunk)
         C.refine_other1(cond_e, t_env, True); C.refine_other1(cond_e, e_env, False)
+        C.learn_region(cond_e, t_env, True); C.learn_region(cond_e, e_env, False)
         out = []
         frame = [f, f, out, None]
         self.frames.append(frame)

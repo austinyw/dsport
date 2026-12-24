@@ -872,6 +872,11 @@ class InitBuilder:
                 env0['_click_gname7'] = True
         if self.handler and self.actor:
             env0['_actor'] = self.actor
+            if self.actor == 'pc' and self.host != 'region':
+                # USE, LOOK, USEWITH, PICKUP: gname[6] is the party member who did it (DSUN.EXE writes the actor before
+                # the script, dsun-exe-reference "Trigger lists"), not the object: GPL 165@0x0040 hurts the one who
+                # touched the trap. An area-hosted one had no gname[6], a creature's took the creature
+                C.set_register(env0, 6, 'Player1')
         if self.walker is not None:
             C.set_register(env0, 6, f'"{C.obj_script_name(self.walker)}"', self.walker)
         elif self.party_walker:

@@ -652,6 +652,8 @@ def dead_registers(ctx, chunk, addr, stack, env):
                 if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
             continue
         out += have
+    if (REGION_KEY in env or REGION_NOT in env) and not reads_reg_from(ctx, chunk, addr, REG_REGION, stack):
+        out += tuple(k for k in (REGION_KEY, REGION_NOT) if k in env)      # the text no longer depends on the region
     return out
 
 
@@ -3120,18 +3122,45 @@ def _pos_cmp(l, op, r, env, chunk):
 REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
 
 
+REGION_NOT = '_not_region'          # env of a dialog: regions this path knows it is not in
+REGION_KEY = ('gname', REG_REGION)  # ... and the one it is in (static reads it)
+
+
+def learn_region(e, env, truth):
+    """On the branch of a dialog where condition `e` is `truth`: what it says about the region (gname[4]), which does
+    not change while the dialog lasts."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) < 3:
+        return
+    if len(e[1]) == 3 and e[1][1] in ('==', '!='):
+        for a, b in ((unwrap(e[1][0]), unwrap(e[1][2])), (unwrap(e[1][2]), unwrap(e[1][0]))):
+            if a[:3] == ('var', 'gname', REG_REGION) and b[0] == 'num':
+                if (e[1][1] == '==') == truth:
+                    env[REGION_KEY] = b[1]
+                    env.pop(REGION_NOT, None)
+                else:
+                    env[REGION_NOT] = env.get(REGION_NOT, frozenset()) | {b[1]}
+    elif all(o == ('&&' if truth else '||') for o in e[1][1::2]):
+        for x in e[1][::2]:
+            learn_region(x, env, truth)
+
+
 def _region_cmp(l, op, r, env, chunk):
     """gname[4] (not static: a script or dialog several regions run) ==/!= a constant region -> the party's
-    area at run time, AreaCheckObject("<area>",Player1); else None. Not in dialogs: a dialog that tests
-    gname[4] (DS2 G2120001, == 61 / == 62 at its top) then forks its whole text per region, and merge_alts
-    spent over 20 minutes on it; there the test stays a TODO (gap-cond-dialog-cell-rest)."""
-    if DIALOG_CELLS is not None:
-        return None
+    area at run time, AreaCheckObject("<area>",Player1); else None. In a dialog the region's number instead, which
+    every region's init stores (bafbuild.AREA_VAR): one value, so a second test on the same path folds
+    (learn_region). Without that a dialog with several tests (DS2 G2120001, == 61 / == 62 at its top) forked its
+    whole text at each, and merge_alts spent over 20 minutes on it (gap-cond-dialog-cell-rest)."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_REGION and o in ('==', '!='):
             c = static(b, env, chunk)
             if not isinstance(c, int):
                 return None
+            if DIALOG_CELLS is not None:
+                if c in env.get(REGION_NOT, ()) or c not in REGION_AREAS:
+                    return ('const', o == '!=')
+                f = ('lit', f'Global("DS_AREA","GLOBAL",{1000 + c})')
+                return f if o == '==' else ('not', f)
             area = REGION_AREAS.get(c)
             f = ('lit', f'AreaCheckObject("{area}",Player1)') if area else ('const', False)
             return f if o == '==' else ('not', f) if area else ('const', True)
