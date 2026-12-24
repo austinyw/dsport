@@ -258,7 +258,7 @@ class Ctx:
         return oid in self.toggle_sets()[1]
 
     def toggle(self, door):
-        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
+        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); toggles.blocks works it in every area
         that has a door of that name (an object placed in two regions has one DoorRef)."""
         if not hasattr(self, 'toggles'):
             self.toggles = set()
