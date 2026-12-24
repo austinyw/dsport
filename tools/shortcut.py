@@ -251,6 +251,43 @@ def copy_shaders(binary, folder):
     return dst
 
 
+# GemRB's Windows programs need Microsoft's Visual C++ runtime, which neither GemRB's zip nor a new Windows has
+# (installer-vc-runtime-missing). The installer carries the three files (freeze_installer.copy_vc_runtime). Copied into
+# the launcher's start folder they are found: Windows looks for a program's DLLs in its own folder, System32, the
+# Windows folder, then the current folder. gemrb.exe itself imports all three, so they are loaded before any plugin,
+# and a plugin gets the loaded ones.
+VC_RUNTIME = ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+VC_RUNTIME_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'vcruntime')
+VC_RUNTIME_URL = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
+
+
+def missing_vc_runtime(*folders):
+    """The VC_RUNTIME files that are in none of folders."""
+    return [n for n in VC_RUNTIME if not any(os.path.isfile(os.path.join(d, n)) for d in folders)]
+
+
+def ensure_vc_runtime(binary, folder, shipped=VC_RUNTIME_DIR, system=None):
+    """Windows: make sure binary (gemrb.exe), started in folder (the cfg's), finds the Visual C++ runtime. When its own
+    folder and System32 lack a file, copy the shipped three into folder; GemRB's folder is never written to.
+    Returns what to tell the player, or None when there was nothing to do."""
+    own = os.path.dirname(os.path.abspath(binary))
+    system = system or os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
+    if not missing_vc_runtime(own, system):
+        return None
+    problem = ''
+    if os.path.normcase(own) != os.path.normcase(os.path.abspath(folder)) and not missing_vc_runtime(shipped):
+        try:
+            for n in VC_RUNTIME:
+                shutil.copyfile(os.path.join(shipped, n), os.path.join(folder, n))
+        except OSError as e:                              # in use by a running game: then they are there already
+            problem = f' ({e})'
+    if not missing_vc_runtime(own, system, folder):
+        return (f'Visual C++ runtime: not on this PC, so its files are in {folder}; '
+                'start the game from its shortcut, or from that folder')
+    return (f'warning: GemRB needs the Microsoft Visual C++ runtime, which this PC does not have{problem}.\n'
+            f'  The game will not start without it: install it from {VC_RUNTIME_URL}')
+
+
 def make(game, argv, dirs=None, icon=None):
     """Create or update game's launchers for argv (install.launch_argv: [binary, '-c', cfg] or a `flatpak run`
     argv ending in '-c', cfg); returns their paths. A failure only warns (the game is installed).
@@ -398,6 +435,39 @@ def check_mac_app():
         assert os.listdir(dirs[0]) == [TITLES['ds2'] + '.app'] and os.path.isfile(keep)
 
 
+def check_vc_runtime():
+    """Selftest of ensure_vc_runtime: copies only when needed, never into GemRB's folder, else says what to install."""
+    with tempfile.TemporaryDirectory() as tmp:
+        own, system, shipped, out = (os.path.join(tmp, n) for n in ('gemrb', 'system32', 'vcruntime', 'out'))
+        for d in (own, system, shipped, out):
+            os.makedirs(d)
+        binary = os.path.join(own, 'gemrb.exe')
+
+        def fill(d, names, text='x'):
+            for n in names:
+                with open(os.path.join(d, n), 'w') as f:
+                    f.write(text)
+        msg = ensure_vc_runtime(binary, out, shipped, system)       # a git checkout: nothing to copy
+        assert msg.startswith('warning: ') and VC_RUNTIME_URL in msg and not os.listdir(out), msg
+        fill(shipped, VC_RUNTIME, 'new')
+        fill(system, VC_RUNTIME[:1])                                # an old runtime without vcruntime140_1.dll
+        fill(out, VC_RUNTIME[:1], 'old')
+        msg = ensure_vc_runtime(binary, out, shipped, system)
+        assert msg.startswith('Visual C++ runtime: ') and sorted(os.listdir(out)) == sorted(VC_RUNTIME), msg
+        with open(os.path.join(out, VC_RUNTIME[0])) as f:
+            assert f.read() == 'new'
+        assert not os.listdir(own)
+        assert ensure_vc_runtime(binary, own, shipped, system).startswith('warning: ') and not os.listdir(own)
+        for d in (system, own):                                     # found there: no copy
+            for n in VC_RUNTIME:
+                if os.path.isfile(os.path.join(out, n)):
+                    os.remove(os.path.join(out, n))
+            fill(d, VC_RUNTIME)
+            assert ensure_vc_runtime(binary, out, shipped, system) is None and not os.listdir(out)
+            for n in VC_RUNTIME:
+                os.remove(os.path.join(d, n))
+
+
 def selftest():
     """Offline: the Linux/macOS launcher paths and texts (written to a temp home), the .desktop quoting."""
     assert desktop_quote('/usr/bin/gemrb') == '/usr/bin/gemrb'
@@ -418,6 +488,7 @@ def selftest():
     assert '\nIcon=/home/p/a b/darksun-ds1.png\nExec=/usr/bin/gemrb ' in e, e
     check_copy_icon()
     check_mac_app()
+    check_vc_runtime()
     # a Flatpak GemRB (installer-gemrb-flatpak-shortcut): the whole `flatpak run` argv, started in the cfg's folder
     fp = ['flatpak', 'run', '--filesystem=/home/p/Dark Sun', '--command=gemrb', 'org.gemrb.gemrb',
           '-c', '/home/p/Dark Sun/darksun-ds1.cfg']

@@ -1177,6 +1177,8 @@ def static(e, env, chunk):
                 and env.get('_click_point') is not None:
             return env['_click_point']            # a placed object's USE/LOOK: a plain number, as GPL 38@0x04e7 adds
                                                   # 6 to it (the berry bush 3519 becomes the picked one, 3525)
+        if a[0] == 'field' and a[1] == ('special', 0x27) and fpath(a) == F_ID and env and env.get('_carried_pair'):
+            return ('name', env['_usewith_item'])     # two carried items (bafbuild): the berries of GPL 38@0x0506
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
