@@ -1052,6 +1052,7 @@ class DialogBuilder:
         else:
             mark = self.marks.setdefault((key, cases), len(self.marks) + 2)      # a flag is 0 or 1
             env[f'_mark{key}'] = (mark, cases)
+        env.pop(f'_was{key}', None)
         actions.append(f'SetGlobal("{C.var_name(*key)}","GLOBAL",{mark})')
 
     def only_tested(self, chunk, v):

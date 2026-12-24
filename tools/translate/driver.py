@@ -965,6 +965,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if again:                          # the same try with the dead values
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
                         continue
+                    if collapse and auto_close and b.closes and b.marks:    # a menu that closes by itself tests every mark
+                        auto_close = False
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if isinstance(ex, CellsTooBig):
                         raise
                     if b.marks and not isinstance(ex, TooDeep):    # the same try, fewer states: live marks, then none
