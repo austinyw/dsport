@@ -30,7 +30,7 @@ OUTDOOR = {
                                  '4200 4203 4400 4401').split()},
 }
 # the borderline ones (indoor until the user says otherwise; task day-night-cycle "Open for the user")
-BORDERLINE = {'D1RG0D': 'sand islets around a stone building', 'D1RG2B': 'walled ruin maze with plants',
+BORDERLINE = {'D1RG2B': 'walled ruin maze with plants',
               'D2RG3F': 'lava field (D23F00)', 'D2RG45': 'building with a mesa corner (D24500)',
               'D2RG32': 'city: streets among roofless buildings (outdoor)'}
 DAY_NIGHT = F.AT_OUTDOOR | F.AT_DAYNIGHT

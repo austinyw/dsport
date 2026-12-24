@@ -363,8 +363,40 @@ class InitBuilder:
                     k += 1
                 self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
                 return ('const', not guard)
+            known = self.known_exit(e, env, key, ins)
+            if known is not None:
+                self.note(key, ins, f'condition: {ex}; left out of the OR that ends a loop', actions)
+                return known
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
+
+    def known_exit(self, e, env, key, ins):
+        """The IF at ins ends a loop on `a || b` and one operand can't be translated -> the formula of the others,
+        else None. Its body must only set constants, one of them a variable the enclosing WHILE tests. Skipping
+        the body made the loop endless: `(lnum[5] > 900) || (lnum[6] > 9)`, a RANGE or a pass counter, kept the
+        init of D2RG36 in GPL 244@0x0869 (task ds2-rg36-init-loop). Without the operand the loop may only run
+        longer, up to what the others allow."""
+        if ins is None or ins.name != 'IF' or e[0] != 'bin' or any(op != '||' for op in e[1][1::2]):
+            return None
+        ch = self.chunk(key); cid = self.cid(key); end = gplir.addr_of(ins.args[0])
+        body = [i for i in ch.ins if ins.addr < i.addr < end and i.name not in ('ELSE', 'ENDIF')]
+        if not body or any(i.name != 'SET' or i.args[0][0] != 'var' or i.args[1][0] != 'num' for i in body):
+            return None
+        sets = {C.var_key(i.args[0], cid) for i in body}
+        if not any(w.name == 'WHILE' and w.addr < ins.addr < gplir.addr_of(w.args[0]) and a.name == 'ACCUM'
+                   and any(C.var_key(v, cid) in sets for v in C._vars_in(a.args[0]))
+                   for a, w in zip(ch.ins, ch.ins[1:])):
+            return None
+        known = []
+        for x in e[1][::2]:
+            try:
+                known.append(C.simplify(C.formula(x, env, cid)))
+            except C.NeedsCut:
+                return None                               # as before: no exit from values this tick can't read
+            except C.Untranslatable:
+                pass
+        f = C.simplify(('or', known)) if known else ('const', False)
+        return None if f == ('const', False) else f
 
     @staticmethod
     def refine(e, env, cid, truth):
@@ -980,6 +1012,51 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
+    def sleeper(self, key, addr, env):
+        """gname[8] for a cut to (key, addr), when it holds a still object of doors.SLEEPERS that the code from there on
+        transforms: DS2 GPL 244@0x083e finds the sleeper with RANGE, then its WHILE at 0x0869 transforms it. When
+        the area's init grew past JOIN_FROM, a join cut between the two and the TRANSFORM was lost: nobody woke up in
+        D2RG36 (suite-fix-ds2-older-failures). Not one this walk has transformed: the next pass made it again."""
+        if self.held_sleeper(env) is None or self.sleeper_gone(env) or not self.transforms_other(key, addr):
+            return ()
+        return tuple((k, env[k]) for k in C.OTHER_KEYS if env.get(k) is not None)
+
+    def has_sleepers(self):
+        import doors
+        return C.GAME == 'ds2' and self.rid in doors.SLEEPERS
+
+    def held_sleeper(self, env):
+        """The object id in gname[8], when it is a still object of this region's doors.SLEEPERS; else None."""
+        import doors
+        oid = env.get(f'_regid{C.REG_OTHER}')
+        return oid if C.GAME == 'ds2' and oid in doors.SLEEPERS.get(self.rid, ()) else None
+
+    def sleeper_gone(self, env):
+        """Has this walk transformed the sleeper gname[8] names? One pass transforms every placement of it
+        (instances.py), so the loop's next RANGE is 999 in DS and the loop is over: GPL 244@0x0168-0x0209."""
+        oid = self.held_sleeper(env)
+        return oid is not None and f'"{C.obj_script_name(oid)}"' in env.get('_gone', ())
+
+    def transforms_other(self, key, addr):
+        """Can code of this chunk that runs from `addr` on reach a TRANSFORM (REQUEST 9) of gname[8]?"""
+        ch, todo, seen = self.chunk(key), [addr], set()
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
+                return True
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        return False
+
     def cell_loop(self, ch, start, wend, env, cid):
         """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
         189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
@@ -1219,8 +1296,9 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-        if why == 'loop':
+        if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
             locs += self.cell_subject(key, addr, env)
+        locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         carried = dict(locs)
         cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
@@ -1773,6 +1851,8 @@ class InitBuilder:
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
+                if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
+                    return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -3590,8 +3670,9 @@ def object_points(a, scale, oid):
 
 # Where the party stands to use an object, as a DS cell, where the walkable point nearest the object is no use:
 # (region, object, placement) -> cell. The gates of D2RG44's stone ring are used from outside the ring: the nearest
-# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut.
-USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27)}
+# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut. That of 3045 (north) too:
+# the party got near enough to use the scepter, then walked on through the gate it had just opened, into the inner room.
+USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27), (68, 3045, 0): (34, 10)}
 
 
 def placement_use_point(a, scale, rid, oid, j, poly):
