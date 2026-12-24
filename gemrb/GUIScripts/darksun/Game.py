@@ -112,14 +112,21 @@ def ToggleAlwaysRun():
 	# walk/jog toggle on the R key: override/keymap.ini binds "Toggle Always Run" to r, override/keymap.2da maps it
 	# here (GemRB's KeyMap runs it from GameControl, so only while the area view has the keyboard); the menu
 	# column's run button calls it too (task walk-jog-button). Says the new mode in the log and on the button.
-	GemRB.GameControlToggleAlwaysRun()
-	running = GemRB.GetVar("Always Run")
+	# In combat the party always walks: the press sets the mode for after the fight (task jog-off-in-combat).
+	import DSJog
+	after = DSJog.ToggleInCombat()
+	if after is None:
+		GemRB.GameControlToggleAlwaysRun()
+		running = GemRB.GetVar("Always Run")
+		text = "Jogging" if running else "Walking"
+		print("[Game] Always Run %d" % running)
+	else:
+		text = "Jogging after combat" if after else "Walking after combat"
+		print("[Game] %s" % text)
 	# GemRB.DisplayString takes a strref only, so the line goes straight into the message log (MsgSys)
 	log = GemRB.GetView("MsgSys", 0)
 	if log:
-		log.Append("\nJogging" if running else "\nWalking")   # the core's lines start with the newline too
-	print("[Game] Always Run %d" % running)
-	import DSJog
+		log.Append("\n" + text)   # the core's lines start with the newline too
 	DSJog.Tick()   # the speed follows at once, not on the next timer tick
 	import DSMenuButtons
 	DSMenuButtons.UpdateRun()

@@ -9,6 +9,11 @@
 # change removes the party's opcode-126 percent effects first and Install forgets what it applied, so a loaded
 # game never stacks it. The walk cycle is not re-strided for the faster move (follow-up jog-stride-match).
 #
+# Combat turns the mode itself off (task jog-off-in-combat, user 2026-12-24): move orders walk, the button says WALK,
+# and jog comes back after the fight if it was on before. R or the button in combat only flips what comes back. A PC
+# already on a RunToPoint keeps the jog stance, at walk speed, until that order ends: Python can neither read nor
+# change its destination.
+#
 # A PC sent to attack walks (task attack-neutral-large-creature-stalls): GemRB 0.9.5 stops a walker 6 steps before
 # an actor in its way and drops the Attack if that is short of weapon range. 6 jog steps (60 px) stop it at up to
 # 76 px from the target, melee reaches about 60, so attacks on neutrals (no combat yet) never came to a swing.
@@ -24,6 +29,7 @@ MOD_PERCENT = 2
 FX_PERM_AFTER_BONUSES = 9
 
 _installed = False
+_resume = None      # in combat: is jog turned on again after it? None: out of combat
 _has = {}           # PC slot -> the percent it carries (0: none)
 _attackers = set()  # PC slots aimed at a target (attack cursor) and not idle since
 
@@ -32,11 +38,42 @@ def InCombat():
 	return bool(GemRB.EvaluateString("CombatCounterGT(0)", True))
 
 
+def _set_mode(run):
+	"""Set jog (1) or walk (0): GameControl's flag, the var and the run button."""
+	if bool(GemRB.GetVar("Always Run")) == bool(run):
+		return
+	GemRB.GameControlToggleAlwaysRun()
+	print("[DSJog] Always Run %d (combat %s)" % (run, "over" if run else "on"))
+	import DSMenuButtons
+	DSMenuButtons.UpdateRun()
+
+
+def _combat_mode():
+	"""The party walks in combat; after it, jog comes back if it was on before (or R asked for it meanwhile)."""
+	global _resume
+	if InCombat():
+		if _resume is None:
+			_resume = bool(GemRB.GetVar("Always Run"))
+		_set_mode(0)
+	elif _resume is not None:
+		if _resume:
+			_set_mode(1)
+		_resume = None
+
+
+def ToggleInCombat():
+	"""R or the run button in combat: the party keeps walking, the press flips what comes back after the fight.
+	-> True: jog comes back, False: walk stays, None: no combat, nothing done."""
+	global _resume
+	_combat_mode()   # a press can beat the timer at either end of a fight
+	if _resume is not None:
+		_resume = not _resume
+	return _resume
+
+
 def Wanted():
-	"""The bonus the party should carry now: JOG_PERCENT while jogging out of combat, else 0."""
-	if not GemRB.GetVar("Always Run"):
-		return 0
-	return 0 if InCombat() else JOG_PERCENT
+	"""The bonus the party should carry now: JOG_PERCENT while jogging (never in combat: _combat_mode), else 0."""
+	return JOG_PERCENT if GemRB.GetVar("Always Run") else 0
 
 
 def _attacking(pc):
@@ -67,6 +104,7 @@ def Tick():
 		for pc in list(_has):
 			if pc > n:
 				del _has[pc]
+		_combat_mode()
 		want = Wanted()
 		for pc in range(1, n + 1):
 			pct = 0 if _attacking(pc) else want
@@ -77,7 +115,8 @@ def Tick():
 
 
 def Install():
-	global _installed
+	global _installed, _resume
+	_resume = None      # EnterGame has just turned jog on; a game loaded in combat walks from the next tick
 	# a saved game keeps the effect (timing 9): forget what we applied, the next tick removes and re-applies per slot
 	_has.clear()
 	_attackers.clear()
