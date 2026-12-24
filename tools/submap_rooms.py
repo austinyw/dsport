@@ -405,7 +405,7 @@ class World:
                                 f'ActionOverride("{obj}",MoveToPoint({self.local(r, only, self.cell(r, self.way(r, only).inside))}))']
                     continue
                 # orders to someone made in this list go where that copy was made
-                to = [made[o]] if m else [named[obj]] if obj in named else list(dict.fromkeys(fresh[o])) or [made.get(o)]
+                to = [made.get(o)] if m else [named[obj]] if obj in named else list(dict.fromkeys(fresh[o])) or [made.get(o)]
                 for p in to if o in made else sorted(hs, key=str):
                     if pts and pts[0] != p and over and over[2].startswith('MoveToPoint('):
                         continue                          # no way there on foot, in DS2 either
@@ -956,6 +956,10 @@ def selftest():
     got = World({0x42: area}, {'D2RG42': two}, {}, {(0x42, 2)}).run()[1]
     room, whole = got[0x42, 2]['D2RG42'], got[0x42, MAIN]['D2RG42']
     assert 'ChangeEnemyAlly("DS6",255)' in room and '"DS6_2"' not in room and 'ChangeEnemyAlly("DS6_2",255)' in whole, (room, whole)
+    # a list that renames someone it did not make (DS2's DS209: SetScriptName("DS3","DS3_GONE")) keeps the line
+    gone = 'IF\n  True()\nTHEN\n  RESPONSE #100\n    SetScriptName("DS6","DS6_GONE")\nEND\n'
+    w = World({0x42: area}, {'D2RG42': init, 'D2RG4200': gone}, {}, {(0x42, 2)})
+    assert w.actions(['SetScriptName("DS6","DS6_GONE")'], {(0x42, 2)}, 'D2RG4200') == ['SetScriptName("DS6","DS6_GONE")']
     # a DS1 part of two rects: the corner of their box that neither holds is the region's, and its pad scripts divide
     assert [submaps.room_at(0x2B, x, y, 'ds1') for x, y in ((104, 20), (121, 91), (104, 60), (16, 5))] == [0, 0, None, None]
     move = lambda n, x, y: {'name': n, 'type': 0, 'script': 'D1RG2B0E', 'poly': [[x, y], [x + 48, y], [x + 48, y + 48], [x, y + 48]]}
