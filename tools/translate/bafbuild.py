@@ -1146,7 +1146,7 @@ class InitBuilder:
             if cases:
                 actions = self.prefix(path, actions)
                 for f, e in cases:
-                    self.cut(key, addr, stack, e, C.simplify(('and', [path, f])), list(actions), why, keep)
+                    self.cut(key, addr, stack, e, C.simplify(('and', [path, f])), list(actions), why)
                 return
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
@@ -2606,11 +2606,28 @@ def death_paths(paths):
             out.append((f0 if down == ('const', False) else C.simplify(('and', [f0, up])), acts))
             if all(_RESET.match(a) or a.startswith('//') for a in acts):
                 continue
-        f = C.simplify(('and', [_with_lit(x, ('lit', C.ATTACKED_BY_PC), ('lit', C.KILLED_BY_PC))
-                                for x in (down, ('not', up))]))
+        f = C.simplify(('and', [_by_killer(x) for x in (down, ('not', up))]))
         if f != ('const', False):
-            out.append((('and', [DIES, f]), acts))
+            out.append((('and', [DIES, f]), [a.replace(C.ATTACKER, C.KILLER) for a in acts]))
     return out
+
+
+_ATTACKED_BY_ONE = re.compile(r'AttackedBy\(("[^"]+"),0\)$')
+
+
+def _by_killer(f):
+    """Formula `f` with its tests of who attacked asked of who dealt the killing blow: in the dying pass AttackedBy
+    and LastAttackerOf may be used up or another creature's (death_paths)."""
+    if f[0] in ('and', 'or'):
+        return (f[0], [_by_killer(x) for x in f[1]])
+    if f[0] == 'not':
+        return ('not', _by_killer(f[1]))
+    if f[0] != 'lit':
+        return f
+    if f[1] == C.ATTACKED_BY_PC:
+        return ('lit', C.KILLED_BY_PC)
+    m = _ATTACKED_BY_ONE.match(f[1])                      # core.actor_id_formula
+    return ('lit', f'Name({m[1]},{C.KILLER})' if m else f[1].replace(C.ATTACKER, C.KILLER))
 
 
 def _lit_set(f):
