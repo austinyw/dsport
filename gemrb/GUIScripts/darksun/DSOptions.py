@@ -13,7 +13,7 @@ import os
 import re
 
 import GemRB
-from GUIDefines import SV_WIDTH, SV_HEIGHT, SV_GAMEPATH
+from GUIDefines import SV_WIDTH, SV_HEIGHT, SV_GAMEPATH, SELECT_QUIET
 
 HEIGHTS = (720, 768, 900, 1080, 1440)   # the choices, capped at the desktop height
 MIN_W, MAX_W = 1024, 5120               # tools/resolution.py
@@ -171,6 +171,37 @@ def NextVolume(var):
 		GemRB.UpdateVolume(2)
 	print("[DSOptions] %s %d" % ("/".join(names), vol))
 	return WriteCfg({name: vol for name in names})
+
+
+# Group infravision (task options-group-infravision): GemRB's "Infravision" variable, BG2's option. Outdoors at
+# night warm-blooded actors are drawn red while the party has infravision: 0 (the port's default, set in
+# darksun.ini; GemRB's defaults.ini says 1) = every selected character has it (racefeat.2da or STATE_INFRA),
+# 1 = any living party member in the area does. Stored in the cfg like the difficulty; GemRB loads the cfg's
+# keys into its variables at every start.
+def GroupInfravision():
+	return bool(_int(GemRB.GetVar("Infravision")))
+
+
+def _RefreshInfravision():
+	"""Make GemRB work out the party's infravision again (Game::Infravision). It does so only when the
+	selection, the area or a state changes, so flip one character's selection and back. An unselected one
+	first: that keeps the order of the selected ones."""
+	pcs = range(1, GemRB.GetPartySize() + 1)
+	for pc in sorted(pcs, key=lambda i: (bool(GemRB.GameIsPCSelected(i)), -i)):
+		was = bool(GemRB.GameIsPCSelected(pc))
+		GemRB.GameSelectPC(pc, not was, SELECT_QUIET)
+		if bool(GemRB.GameIsPCSelected(pc)) != was:   # a dead one cannot be selected: try the next
+			GemRB.GameSelectPC(pc, was, SELECT_QUIET)
+			return
+
+
+def SetGroupInfravision(on):
+	"""Switch now and store it in the cfg. Returns whether it was stored."""
+	on = 1 if on else 0
+	GemRB.SetVar("Infravision", on)
+	_RefreshInfravision()
+	print("[DSOptions] group infravision %d" % on)
+	return WriteCfg({"Infravision": on})
 
 
 def DesktopSize():

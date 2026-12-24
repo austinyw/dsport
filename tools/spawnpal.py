@@ -61,6 +61,7 @@ class Palettes:
     def __init__(self, g, regions):
         self.g = g
         self.regions = {r: region.Region(g, r) for r in regions}
+        self._homes = None                             # homes(), read when an icon first needs it
 
     def homes(self):
         """{oid: {region id}}: the regions whose object table places the object."""
@@ -82,7 +83,22 @@ class Palettes:
 
     def magenta(self, oid, pal):
         """How many pixels of the object's first frame `pal` draws magenta."""
-        o = self.g.objex
-        bmp, = struct.unpack_from('<H', o.get('OJFF', oid), 12)
-        px = bytes(dsimg.decode_object(o.get('BMP ', bmp), 0).px)
+        bmp, = struct.unpack_from('<H', self.g.objex.get('OJFF', oid), 12)
+        return self.bmp_magenta(bmp, pal)
+
+    def bmp_magenta(self, bmp, pal):
+        """How many pixels of the first frame of sprite `bmp` `pal` draws magenta."""
+        px = bytes(dsimg.decode_object(self.g.objex.get('BMP ', bmp), 0).px)
         return sum(px.count(i) for i, c in enumerate(pal) if i and tuple(c) == MAGENTA)
+
+    def icon(self, oid, bmp):
+        """The palette of item `oid`'s icon, sprite `bmp` (ds2-item-icon-magenta): the UI palette PAL 1000 where it
+        draws no magenta, else the palette of a region that places the item, else (nobody places it, or that region
+        leaves a slot unfilled too) of the region that draws the fewest pixels magenta, the lowest id among equals."""
+        if not self.bmp_magenta(bmp, self.g.default_pal):
+            return self.g.default_pal
+        if self._homes is None:
+            self._homes = self.homes()
+        home = self._homes.get(oid, ())
+        rid = min(self.regions, key=lambda r: (self.bmp_magenta(bmp, self.regions[r].pal), r not in home, r))
+        return self.regions[rid].pal
