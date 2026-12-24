@@ -212,6 +212,7 @@ class Area:
             struct.pack_into('<I', rec, 0x60, r.get('flags', 0))
             struct.pack_into('<i', rec, 0x64, r.get('strref', -1))
             struct.pack_into('<H', rec, 0x6C, r.get('trapped', 0))   # proximity triggers fire only when set
+            struct.pack_into('<hh', rec, 0x70, r.get('launch_x', 0), r.get('launch_y', 0))   # "at feet" of its script
             rec[0x7C:0x84] = resref(r.get('script', ''))
             struct.pack_into('<hh', rec, 0x84, r.get('use_x', (min(xs)+max(xs))//2), r.get('use_y', (min(ys)+max(ys))//2))
             verts += pts
@@ -266,6 +267,7 @@ class Area:
             struct.pack_into('<hhI', rec, 0x20, an['x'], an['y'], 0x00FFFFFF)   # shown all 24 hours
             rec[0x28:0x30] = resref(an['bam'])
             struct.pack_into('<I', rec, 0x34, an.get('flags', ANIM_BACKGROUND))
+            struct.pack_into('<h', rec, 0x38, an.get('height', 0))
             anims += rec
         # ---- entrances
         ent = b''
@@ -461,6 +463,18 @@ def eff_v1(opcode, p1=0, p2=0, timing=1, target=1, duration=0) -> bytes:
     """EFF v1 block (0x30 bytes); timing 1 = permanent."""
     return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
                        100, 0, b'', 0, 0, 0, 0) + bytes(4)
+
+
+def add_effect(cre, effect) -> bytes:
+    """CRE bytes with one more EFF v1 block (eff_v1). The effect list moves to the end of the file, so no other
+    offset changes."""
+    b = bytearray(cre)
+    off, n = struct.unpack_from('<II', b, 0x2C4)
+    assert not n or b[0x33] == 0, 'EFF v1 effect blocks expected'
+    old = bytes(b[off:off + 0x30 * n])
+    b[0x33] = 0
+    struct.pack_into('<II', b, 0x2C4, len(b), n + 1)
+    return bytes(b + old + effect)
 
 
 def apr_code(halves):

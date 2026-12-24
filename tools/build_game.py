@@ -25,12 +25,12 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui
+import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
-from translate.core import cre_name, effect_name, item_res, missile_name
+from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
+import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, phasecache, resources
@@ -172,6 +172,78 @@ def empty_key():
 # (manual p5: "Safe places to rest are depicted by a fire ring"); DS2's areas still allow resting.
 MAY_NOT_REST = {'ds1': 'You cannot rest here. Safe places to rest are marked by a fire ring.',
                 'ds2': 'You cannot rest here.'}
+# GemRB's own message lines (strings.2da rows, read by position: HCStrings, includes/strrefs.h). Here: the rows the
+# port reaches that print a broken line without a text (': 600', 'Grub -  (2)', a blank line, or for a refused rest a
+# strref past our TLK). Rows left out print nothing when empty (deaths, level ups, criticals, ...) or are never
+# reached (reputation, LOSTXP, BACKSTAB_DAMAGE); gemrb-facts "Message window" (feedback-lines-empty-text).
+FEEDBACK = {
+    # '<text>: <number>'. Athas counts in ceramic (store-ceramic-not-gold)
+    'GOTGOLD': 'Ceramic gained',
+    'LOSTGOLD': 'Ceramic lost',
+    'GOTXP': 'Experience gained',
+    # '<name> - <text> ...': '(<damage>)', '<target>', '<spell> : <target>', '<roll>'
+    'DAMAGE_STR1': 'Damage taken',
+    'ACTION_ATTACK': 'attacks',
+    'ACTION_CAST': 'casts',
+    'SAVE_SPELL': 'Saves against spells:',
+    'SAVE_BREATH': 'Saves against breath weapons:',
+    'SAVE_DEATH': 'Saves against death:',
+    'SAVE_WANDS': 'Saves against wands:',
+    'SAVE_POLY': 'Saves against polymorph:',
+    # whole lines
+    'BACKSTAB_BAD': 'This weapon cannot be used to backstab.',
+    'BACKSTAB_FAIL': 'The backstab fails.',
+    'SPELLDISRUPTED': 'Spell disrupted.',
+    'SUMMONINGLIMIT': 'You cannot summon more creatures now.',
+    'GOTITEM': 'Item gained.',
+    'LOSTITEM': 'Item lost.',
+    'INVFULL_ITEMDROP': 'No room in the inventory: the item was dropped.',
+    'INVFULL': 'The inventory is full.',
+    'TOOFARAWAY': 'Too far away.',
+    'CURSED': 'This item is cursed and cannot be removed.',
+    'CANT_DROP_ITEM': 'This item cannot be dropped.',
+    'NEEDS_IDENTIFY': 'This item must be identified first.',
+    'HAS_NO_ABILITY': 'This item cannot be used that way.',
+    'HAS_ITEMEXCL': 'This item cannot be worn with another one that is already worn.',
+    'WRONG_ITEMTYPE': 'This item does not go there.',
+    'CANNOT_USE_ITEM': 'This character cannot use that item.',
+    'MAGICWEAPON': 'A magical weapon is in use.',
+    'OFFHAND_USED': 'The off hand is not free.',
+    'TWOHANDED_USED': 'A two-handed weapon needs both hands.',
+    'NOT_IN_OFFHAND': 'This item cannot be used in the off hand.',
+    'NO_RANGED_OFFHAND': 'A ranged weapon cannot be used with a weapon in the off hand.',
+    'DOORLOCKED': 'Locked.',
+    'CONTLOCKED': 'Locked.',
+    'TARGETBUSY': 'That one is busy.',
+    'WHOLEPARTY': 'The whole party must gather here before it can leave.',
+    'DIALOGNOAREAMOVE': 'You cannot leave during a conversation.',
+    'SCATTERED': 'The party is too scattered to rest.',
+    'CANTRESTMONS': 'You cannot rest with enemies nearby.',
+    'CANTTRESTNOCONTROL': 'You cannot rest: a party member is out of control.',
+    'CANTSAVE': 'You cannot save now.',
+    'CANTSAVEMONS': 'You cannot save with enemies nearby.',
+    'CANTSAVECOMBAT': 'You cannot save during combat.',
+    'CANTSAVEDIALOG': 'You cannot save during a conversation.',
+    'CANTSAVEDIALOG2': 'You cannot save: a conversation is about to start.',
+    'CANTSAVENOCTRL': 'You cannot save: a party member is out of control.',
+    'CANTSAVESTORE': 'You cannot save while trading.',
+    'SAVESUCCEED': 'Game saved.',
+    'QSAVESUCCEED': 'Game saved.',
+}
+# STR_BACKSTAB_DOUBLE is the first of four strrefs in a row: GemRB adds (multiplier - 2), and the port's cap is x5.
+# Without a text a x3 backstab printed strref 0, x4 strref 1, ...
+BACKSTABS = ['Backstab: double damage', 'Backstab: triple damage', 'Backstab: quadruple damage',
+             'Backstab: quintuple damage']
+
+
+def feedback_refs(strref, game):
+    """strings.2da placeholder (row name) -> strref, for the texts above."""
+    refs = {row: strref(text) for row, text in FEEDBACK.items()}
+    refs['MAYNOTREST'] = strref(MAY_NOT_REST[game])
+    stabs = [strref(text) for text in BACKSTABS]
+    assert stabs == list(range(stabs[0], stabs[0] + len(stabs))), f'backstab strrefs not in a row: {stabs}'
+    refs['STR_BACKSTAB_DOUBLE'] = stabs[0]
+    return refs
 
 
 class Tlk:
@@ -296,9 +368,13 @@ def extract(regions=None, reason=None):
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
+    subs = rgn2area.split_parts(areas)                      # separate places on one map (submaps.PARTS)
+    print(f'  {len(subs)} area parts, {submap_rooms.write_rooms(subs, areas, src, "ds1")} scripts of theirs')
+    print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     # area sources: <src>/areas/<AREA>.yaml + png
-    for r, a in areas.items():
+    for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
@@ -355,7 +431,7 @@ def unplaced_talk_dialogs(ctx, areas):
     a script creates them (CLONE/TRANSFORM -> CreateCreature D1C<oid>), so no ARE actor carries the dialog and the
     CRE's dialog field does (actors.ActorBuilder.build; GemRB keeps it, an empty ARE/creation dialog does not
     clear it). Left out: objects placed in some region (their placed copies there would get a talk DS does not
-    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); in DS1 their
+    give) and objects whose handlers name more than one dialog (task gap-talk-trigger-unplaced); their
     copies' own scripts set those (bafbuild.copy_talks)."""
     placed = {act['oid'] for a in areas.values() for act in a.actors if 'oid' in act}
     placed |= getattr(ctx, 'outside_actors', frozenset())      # a partial Stage A: placed in regions not built
@@ -375,8 +451,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
-    serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
-    partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
+    serial: no pool (a DS1 partial); small_pool: a pool capped at STAGE_B_WORKERS that still takes a Stage A slot
+    and COMMIT_RESERVE_GB (a DS2 partial takes 6-17 min, so running unslotted piled onto the 3 local Stage A slots
+    and starved commit memory under 18 concurrent workers).
     every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
     fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
     crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
@@ -431,12 +508,14 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                      sound_prefix=sound_prefix, game=game)
     if facts:
         crossregion.preload(ctx, facts, set(areas))
+        driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
+        ctx.multi_copy = frozenset(driver.C.MULTI_COPY)        # a Ctx field, so in the script cache's key (scriptcache)
     if prior and game == 'ds2' and os.environ.get('DS_DLG_CACHE') != '0':
         ctx.partial_stage = partial
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
     with LazyPool(f'{game} Stage A' + (' (partial)' if small_pool else ''),
                   lambda n: driver.open_pool(ctx, n, wargs),
-                  serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
+                  serial=serial, slot=True, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -453,8 +532,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             obj_scripts = scriptcache.translate_inits(ctx, list(areas), src, partial=replay)
             if ctx.dialog_cache:
                 print(f'  {ctx.dialog_cache.summary()}')
-            nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
-            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            nch, nw, in_cre = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            ab.dialogs = {**ab.dialogs, **in_cre}                 # objects only scripts create: no ARE actor has it
+            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written, '
+                  f'{len(in_cre)} in the CRE of a script-created object: {in_cre}')
             print(f'  inventory use: {bafbuild.write_item_uses(ctx, bino)} items get a [Use] button (itemdial.2da)')
             buildslots.phase('script-creatures')
             # creatures that scripts create (CLONE/TRANSFORM) but no region places
@@ -519,6 +600,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
                 for o, k in facts.get('instances', {}).items():
                     counts[int(o)] = max(counts.get(int(o), 0), k)
+            for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
+                if old in counts:
+                    counts[new] = counts[old]
             ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
@@ -580,7 +664,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
-    nset = nfar = 0
+    nset = nfar = nround = 0
     for oid, sname in obj_scripts.items():
         if sname.upper() not in scripts:
             continue
@@ -589,11 +673,17 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             b = bytearray(open(p, 'rb').read())
             b[0x248:0x250] = sname.upper().encode('ascii').ljust(8, b'\0')
             with open(os.path.join(src, 'baf', sname + '.baf'), encoding='utf-8') as f:
-                far = sight.visual_range(f)
+                script = f.read().splitlines()
+            far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
+            # it walks a round or a schedule, or a dialog sends it to the party (it stops touching Player1): it may push past others
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or \
+                    PARTY_POINT in getattr(ctx, 'dialog_walks', {}).get(oid, ()):
+                b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
-    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight; '
+    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight, '
+          f'{nround} walk a round, a schedule or to the party and may push past others; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     if ctx.no_pics:
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '
@@ -714,6 +804,24 @@ def merge_patches(lay):
     return n
 
 
+def clear_dir(path):
+    """rmtree(path), but a file another process holds open is emptied in place instead: Windows cannot delete it,
+    while GemRB opens its files shared for writing, so the build can still overwrite them (a game left over from a
+    killed harness.py failed the ds2-gpl245-guard-ranges gate, 2026-12-22). Returns the files kept; each must be
+    rewritten by the build, or it stays empty."""
+    kept = []
+
+    def failed(func, name, err):
+        if func is os.rmdir and any(k.startswith(os.path.join(name, '')) for k in kept):
+            return                                        # not empty: it keeps such a file
+        if not isinstance(err, PermissionError) or not os.path.isfile(name) or os.stat(name).st_nlink > 1:
+            raise err                                     # a hard link's data belongs to another folder too
+        open(name, 'wb').close()
+        kept.append(name)
+    shutil.rmtree(path, onexc=failed)
+    return kept
+
+
 @exclusive
 def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
@@ -725,10 +833,13 @@ def compile_game(lay=paths.DS1):
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     buildslots.phase('assets')
     src = lay.merged
+    held = []
     if os.path.isdir(lay.game):
         for d in ('override', 'music', 'movies', 'sounds', 'data'):
             if os.path.isdir(os.path.join(lay.game, d)):
-                shutil.rmtree(os.path.join(lay.game, d))
+                held += clear_dir(os.path.join(lay.game, d))
+    if held:
+        print(f'  note: held open by another process, rewritten in place: {", ".join(map(os.path.basename, held))}')
     os.makedirs(lay.ovr, exist_ok=True)
     # DS_CASE_CHECK=1: count every file name cased otherwise than on disk (fails on Linux only; casecheck.py)
     import casecheck                                      # here, not at the top: a Stage B module only
@@ -759,7 +870,9 @@ def compile_game(lay=paths.DS1):
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
+    # Infravision (group infravision, the options panel's row): defaults.ini says 1, the port starts with 0, so the
+    # red night view needs every selected character to have it (user, options-group-infravision).
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\nInfravision = 0\n', 1)
     # The GUIEnhancements game variable (the GUIScripts' and DialogHandler's) comes from this ini, else from
     # defaults.ini's [Program Options] 63; the cfg key of that name only sets the engine's own copy, which
     # SDL20Video reads for bit 8 (write_cfgs). 63 plus 128: dialog replies already picked are dimmed by
@@ -792,13 +905,15 @@ def compile_game(lay=paths.DS1):
     # (AddMHRSuffix) to the bare-prefix stand BAM, so a jogging figure glided. Running is no faster than walking in
     # 0.9.5 (only the ini-based games have a RunScale), so every animation we add shows its walk cycle for RUN
     # (CharAnimations::MaybeOverrideStance; task walk-animation-glides). The DS party figures have jog cycles of
-    # their own (FIGURE_STANCES; task jog-ds-figure-cadence)
+    # their own (FIGURE_STANCES; task jog-ds-figure-cadence), the rendered figures a run (sprite3d.STANCE_ROWS;
+    # task sprite3d-run-cycle)
     ours = sorted({int(r.split()[0], 16) for r in open(os.path.join(lay.ovr, 'avatars.2da')).read().split('\n')[3:]
                    if r.strip()} - {int(r.split()[0], 16) for r in demo_rows('avatars.2da')[3:] if r.strip()})
     stances = demo_rows('stances.2da')
     figures = range(rules.PC_ANIM_BASE, rules.PC_ANIM_BASE + sprites.PC_FIGURES)
+    own = {**dict.fromkeys(figures, FIGURE_STANCES), **{e['anim']: sprite3d.STANCE_ROWS for e in rendered}}
     stances += [f'0x{anim:04x}     {a:<10} {b}' for anim in ours
-                for a, b in (FIGURE_STANCES if anim in figures else ((RUN_STANCE, WALK_STANCE),))]
+                for a, b in own.get(anim, ((RUN_STANCE, WALK_STANCE),))]
     open(os.path.join(lay.ovr, 'stances.2da'), 'w').write('\n'.join(stances) + '\n')
     for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
         if os.path.isdir(os.path.join(src, 'bin', d)):
@@ -858,12 +973,9 @@ def compile_game(lay=paths.DS1):
     actions.write_xplist(lay.ovr, game)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
-    # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
-    # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
-    may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
-    # the message window's money lines (HCStrings::GotGold / LostGold; GemRB adds ': <amount>'): without a text
-    # they read ': 70'. Athas counts in ceramic (store-ceramic-not-gold)
-    got_gold, lost_gold = strref('Ceramic gained'), strref('Ceramic lost')
+    # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's
+    # strref 10309, past our TLK's end; rest-fire-rings-healing)
+    feedback = feedback_refs(strref, 'ds2' if lay.name == 'ds2' else 'ds1')
     # the [Use] button label of items with a USE handler (bafbuild.write_item_uses, Stage A's itemdial.2da)
     p = os.path.join(lay.ovr, 'itemdial.2da')
     if os.path.isfile(p):
@@ -898,8 +1010,9 @@ def compile_game(lay=paths.DS1):
     print(f'  {btnfit.apply(lay.ovr)} BTNHOR sizes fitted')
     for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
-        text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
-        text = text.replace('@GOTGOLD@', str(got_gold)).replace('@LOSTGOLD@', str(lost_gold))
+        text = open(p).read().replace('@START@', start)
+        if f == 'strings.2da':
+            text = re.sub(r'@(\w+)@', lambda m: str(feedback[m[1]]), text)
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
@@ -914,6 +1027,9 @@ def compile_game(lay=paths.DS1):
         casecheck.uninstall()
         if casecheck.report(check[1], written):
             sys.exit('build failed: a file name differs in case from the file on disk (see case:), as on Linux')
+    stale = [f for f in held if os.path.isfile(f) and not os.path.getsize(f)]
+    if stale:
+        sys.exit(f'build failed: another process holds files this build no longer writes: {", ".join(stale)}')
     buildstamp.write_b(SOURCES, lay)                     # which sources this game was built from
     buildslots.stage_done()
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)

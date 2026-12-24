@@ -23,12 +23,12 @@ import paths                                  # first: sets OPENBLAS_NUM_THREADS
 from gff import game_file
 
 from region import Game, Region
-import rgn2area
+import rgn2area, submap_rooms
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -151,35 +151,8 @@ def split_submaps(areas, table=None, resource=None):
 
 
 def room_scripts(subs, areas, src):
-    """Give each sub-area the party travels to (submaps.OPEN_ROOMS) its own copy of the region's area script and of
-    its regions' scripts, in its own coordinates (submap_rooms.rebase): D2RG4209 -> D2420209. Returns the count."""
-    import submap_rooms
-    from translate import submaps
-    n = 0
-    for s in subs:
-        r, i = int(s.name[2:4], 16), int(s.name[4:])
-        if (r, i) not in submaps.OPEN_ROOMS:
-            continue
-        at = submaps.origin(submaps.table('ds2')[r][i].rect, areas[r].crop)
-        new = {}
-        for item in [None] + s.regions:
-            old = item['script'] if item else s.script
-            path = os.path.join(src, 'baf', f'{old}.baf')
-            if not old or not os.path.exists(path):
-                continue
-            if old not in new:
-                new[old] = s.name + old[6:]
-                text = submap_rooms.rebase(open(path, encoding='utf-8').read(), at, (s.w, s.h))
-                if item:             # the walk-in guard; the area script keeps the region's name: no init here
-                    text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
-                open(os.path.join(src, 'baf', new[old] + '.baf'), 'w', encoding='utf-8', newline='\n').write(
-                    f'// {new[old]}: {old} in the coordinates of sub-area {s.name} (build_ds2.room_scripts)\n' + text)
-                n += 1
-            if item:
-                item['script'] = new[old]
-            else:
-                s.script = new[old]
-    return n
+    """The rooms of submaps.OPEN_ROOMS as areas of their own (submap_rooms.write_rooms). Returns the count of scripts."""
+    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts')
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
@@ -316,7 +289,9 @@ def extract(regions=None, reason=None):
     buildslots.phase('area-sources')
     subs = split_submaps(areas, resource=g.resource)
     print(f'  {len(subs)} sub-map areas, {room_scripts(subs, areas, src)} scripts of the open ones')
+    print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     for a in list(areas.values()) + subs:
+        a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
@@ -326,7 +301,8 @@ def extract(regions=None, reason=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     buildslots.phase('items')
-    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
+    itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'),
+                                pals=spawnpal.Palettes(g, every))
     print(f'  {len(itms)} items ({nicons} icons)')
     # the notes an item shows on the paper sheet when used (notes.py, DSNote.py; note-window-paper-frame)
     print(f'  {notes.write(bino, notes.notes(g.gpldata), itms, strref)} notes ({notes.TABLE})')

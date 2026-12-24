@@ -1066,9 +1066,28 @@ def PinRandom():
 	GemRB.SetGlobal("DSPSFORCE", "GLOBAL", int(S["sc"].get("psi_check", 1)))
 
 
+def SplitTriggers(line):
+	"""The triggers of one line, cut at each outermost closing bracket as GemRB's dialog importer does
+	(DLGImporter.cpp GetStrings). EvaluateString reads only a line's first trigger."""
+	out, level, quoted, start = [], 0, False, 0
+	for i, c in enumerate(line):
+		if c == '"':
+			quoted = not quoted
+		elif c == "(" and not quoted:
+			level += 1
+		elif c == ")" and not quoted and level:
+			level -= 1
+			if not level:
+				out.append(line[start:i + 1].strip())
+				start = i + 1
+	rest = line[start:].strip()
+	return out + [rest] if rest else out
+
+
 def Eval(lines):
-	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context. GemRB runs dialog
-	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
+	"""AND of IE triggers (one or more per line), with OR(n) groups; evaluated in the area script context. GemRB
+	runs dialog triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
+	lines = [t for ln in lines for t in SplitTriggers(ln)]
 	if S.get("speaker"):
 		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
 		# The talk sets the speaker's LastTalkedToBy to Player1 (BeginDialog swaps to the protagonist), but in
@@ -1403,7 +1422,8 @@ def Choose(ti):
 	# dialog. Flush first: a queued transition whose write already landed is matched before the reset,
 	# and one still queued writes after it (its actions run with this choice).
 	CheckEffects()
-	GemRB.SetGlobal("DT" + S["dlg"], "GLOBAL", 0)
+	for name in {S["dlg"], *S.get("alts", ())}:
+		GemRB.SetGlobal("DT" + name, "GLOBAL", 0)
 	GemRB.SetVar("DialogChoose", ti)
 	S["pending"] = (S["dlg"], S["state"], ti)
 	if t["next"] is None:
@@ -1432,9 +1452,17 @@ def CheckEffects(final=False):
 	# the newest queued transition the trace variable shows; actions run in order, so every
 	# earlier one has run too (ending a dialog flushes the last two in the same tick)
 	hit = None
+	alts = S.get("alts", ())   # a dialog step's "or": the first trace tells which of the dialogs is open
 	for j, (seq, dlg, want) in enumerate(q):
-		if GemRB.GetGameVar("DT" + dlg) == want:
+		got = next((n for n in (alts if dlg in alts else (dlg,)) if GemRB.GetGameVar("DT" + n) == want), None)
+		if got:
 			hit = j
+			if dlg in alts:
+				S["alts"] = alts = ()
+				if got != dlg:
+					Emit("note", msg="the open dialog is %s, not %s" % (got, dlg))
+					S["dlg"] = got if S["dlg"] == dlg else S["dlg"]
+					q[:] = [(s, got if d == dlg else d, w) for s, d, w in q]
 	if hit is None:
 		if final:
 			for seq, dlg, want in q:
@@ -1660,6 +1688,7 @@ def _Tick():
 				Emit("dialog_unknown", dlg=cur.get("dlg"))
 			else:
 				S["dlg"] = cur["dlg"].upper()
+				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
 				S["state"] = next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
 				ShowState()
 			return

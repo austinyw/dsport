@@ -120,12 +120,39 @@ WIZARD_SCROLL = 96
 # DSPSITEM.2DA, which GUIINV.py's Use reads (DSPsionics.StudyItem). DS2 has none.
 POWER_ITEM, POTION, POWER_TABLE = 99, 9, 'dspsitem'
 PSI_IDS = range(139, 173)
-# Healing fruit and potions (task difficulty-smarter-enemies-more-build): a one-charge item of the fruit/potion base
-# type (DS1 IT1R row 60, DS2 'ALL ' row 9) casts the spell whose id is its record's quantity, like a wizard scroll.
-# The healing ones get a Use header with that spell's effects on the user. The prices follow the spell level in both
-# games: DS1 Pears 400 / 800 (Cure Light / Serious); DS2 400 / 800 / 1200 / 1400 (Cure Light / Serious / Critical, Heal).
+# Fruit and potions (tasks difficulty-smarter-enemies-more-build, fruit-potion-other-spells): a one-charge item of the
+# fruit/potion base type (DS1 IT1R row 60, DS2 'ALL ' row 9) casts the spell whose id is its record's quantity on its
+# user, whatever the spell (spells.ITEM_SPELLS has the exe's rule; the guava's Poison poisons its eater). HEAL_SPELLS
+# are the ones the Hideous enemies use (dscombat.HEAL_ITEMS). The prices follow the spell level in both games: DS1
+# Pears 400 / 800 (Cure Light / Serious); DS2 400 / 800 / 1200 / 1400 (Cure Light / Serious / Critical, Heal).
 FRUIT_ROW = {False: 60, True: 9}                # by "is DS2"
+FRUIT_RDFF = {False: range(31017, 31041), True: range(31900, 32000)}   # the exe's own test
 HEAL_SPELLS = {False: (72, 113), True: (118, 171, 195, 211)}
+# what the description says of the other spells (their effects at spells.ITEM_LEVEL), by spell name
+USE_TEXT = {
+    'Strength': '+1 to +6 Strength for 6 hours',
+    'Bless': '+1 to hit and saves for 6 rounds',
+    'Invisibility to Undead': 'undead cannot see the user for 6 rounds',
+    'Aid': '+1 to hit and saves for 7 rounds, and 1 to 8 extra hit points',
+    'Barkskin': 'Armor Class 5 and +1 to saves for 10 rounds',
+    'Cure Blindness': 'ends blindness',
+    'Cure Disease': 'ends disease',
+    'Dispel Magic': 'ends the magic on the user',
+    'Prayer': '+1 to hit and saves for 6 rounds',
+    'Neutralize Poison': 'ends poison',
+    'Poison': 'poisons the user, who dies in 10 rounds without a save or a cure',
+    'Ironskin': 'stops the next 1 to 6 physical blows',
+    'Restore hit points': 'heals all hit points',
+    'Remove Fear': 'ends fear',
+    'Find Traps': 'finds the traps nearby for 3 turns',
+    'Magic Vestment': 'Armor Class 5 for 30 rounds',
+    'Protection from Fire': 'half damage from fire for 6 turns',
+    'Remove Paralysis': 'ends paralysis, holding and slowness',
+    'Cloak of Bravery': 'ends fear and keeps it off',
+    'Free Action': 'ends paralysis, holding and slowness and keeps them off for 6 turns',
+    'Protection from Lightning': 'half damage from electricity for 6 turns',
+    'Iron Skin': 'stops the next 21 physical blows',
+}
 # Weapon effect ids (task missile-item-effect-ids). After each hit DSUN.EXE's hit routine casts the attack item's
 # effect id - 1 (a castable: spell, psionic or innate power) at the creature hit, caster level 6, through the
 # castable router: DS1 file 0x58B63 reads instance byte +0x0F (0x598:0x89, ids < 0xC4), DS2 file 0x5D20D the word
@@ -416,12 +443,34 @@ def heal_spell(sid, ds2):
     return name, level, effects(2 * level - 1)
 
 
-def heal_header(sid, ds2, icon):
-    """The Use header of a healing fruit or potion: the spell's effects on the user, once, then the item vanishes."""
-    _, level, fx = heal_spell(sid, ds2)
+def fruit_spell(rec, ds2):
+    """The spell id a fruit or potion casts on its user, or None (not one, or its spell does nothing to the user)."""
+    if rec['item_index'] != FRUIT_ROW[ds2] or rec['charges'] != 1 or rec['rdff'] not in FRUIT_RDFF[ds2]:
+        return None
+    game, sid = 'ds2' if ds2 else 'ds1', rec['quantity']
+    if spells.item_spl(sid, game):
+        return sid
+    assert sid in spells.ITEM_NO_EFFECT[game], f'{game} fruit or potion {rec["rdff"]}: spell {sid} is not ported'
+    return None
+
+
+def fruit_header(sid, ds2, icon):
+    """The Use header of a fruit or potion: its spell on the user alone at level 6 (opcode 326 applies the SPL without
+    its projectile, so an area spell reaches nobody else, and the header for its power as the level), once, then the
+    item vanishes."""
     use = bytearray(ext_header(3, 3, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1, charges=1, depletion=1))
     use[0x0C] = 5                                            # the user
-    return bytes(use), [spells.feature(e, level) for e in fx]
+    res = spells.item_spl(sid, 'ds2' if ds2 else 'ds1')
+    return bytes(use), [spells.feature(spells.apply_if(spells.SPLPROT_ANY, 0, res), spells.ITEM_LEVEL)]
+
+
+def fruit_text(sid, ds2):
+    """The description line of a fruit or potion."""
+    game = 'ds2' if ds2 else 'ds1'
+    if sid in HEAL_SPELLS[ds2]:
+        return heal_text(sid, ds2)
+    name = (spells.ITEM_SPELLS[game].get(sid) or spells.GAMES[game][0][sid])[0]
+    return f'Use: {USE_TEXT[name]} ({name}); used up'
 
 
 def heal_text(sid, ds2):
@@ -726,9 +775,10 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
     return res
 
 
-def convert(game, records, out_dir, strref, report=None):
+def convert(game, records, out_dir, strref, report=None, pals=None):
     """Write the ITMs and icon BAMs. Returns ({rdff: resref} for the converted records, icon BAMs written).
-    report: a json path listing the items whose type has no gear model, so they keep the DS icon."""
+    report: a json path listing the items whose type has no gear model, so they keep the DS icon.
+    pals: DS2's spawnpal.Palettes, for the icons whose slots the UI palette leaves magenta."""
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
@@ -760,15 +810,15 @@ def convert(game, records, out_dir, strref, report=None):
             kept.append({'itm': itm_name(rdff), 'name': name, 'type': itype})
             if bmp is not None and bmp not in icons:
                 frame = icon_frame(o.get('BMP ', bmp))
-                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
-                                                                                     game.default_pal))
+                pal = pals.icon(rdff, bmp) if pals else game.default_pal
+                open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]], pal))
                 icons.add(bmp)
         sid = scroll_spell(game, rec)
         if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
             itype = SCROLL                                   # record 1417 is named "Wall of Fog"
         pid = power_item(game, rec)
-        heal = heal_item(rec, ds2)
-        if pid is not None or heal is not None:
+        fruit = fruit_spell(rec, ds2)
+        if pid is not None or fruit is not None:
             itype = POTION
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
@@ -830,16 +880,16 @@ def convert(game, records, out_dir, strref, report=None):
         if pid is not None:
             exts.append(power_header(pid, F.resref(icon)))
             powers[itm_name(rdff)] = f'DSPS{pid}'
-        if heal is not None:
-            exts.append(heal_header(heal, ds2, F.resref(icon)))
+        if fruit is not None:
+            exts.append(fruit_header(fruit, ds2, F.resref(icon)))
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name) + hit_fx
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid, on_hit=on_hit and on_hit[0])
         if pid is not None:
             text = (f'Psionic power: {name}\nUse: learn the power, or raise it a rank if already known\n'
                     + text)
-        if heal is not None:
-            text = heal_text(heal, ds2) + '\n' + text
+        if fruit is not None:
+            text = fruit_text(fruit, ds2) + '\n' + text
         stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
         stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
