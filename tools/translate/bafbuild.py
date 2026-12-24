@@ -46,6 +46,7 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+GETXY_STATE = tuple(f'{p}{s}' for p in ('getxy', '_reg_getxy') for s in ('', '_oid', '_near'))   # actions GETXY
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
 CELLS = '_cells'         # a resume point's entry with the values of the locals a TELEPORT ahead reads (cut)
@@ -230,10 +231,6 @@ def merge_boxes(polys):
 # covers DS sight distances (up to 30 DS cells = 90 search-map units).
 IE_VISUALRANGE = 147
 SENSOR_RANGE = 100
-
-
-# the env keys a GETXY sets (actions): the object whose cell gname[1]/[2] hold
-CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))
 
 
 # actions that move the party out of the box its handler runs for (InitBuilder.cut)
@@ -935,6 +932,7 @@ class InitBuilder:
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
+        self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
@@ -1110,10 +1108,6 @@ class InitBuilder:
             return ()
         return tuple((k, env[k]) for k in C.OTHER_KEYS if env.get(k) is not None)
 
-    def has_sleepers(self):
-        import doors
-        return C.GAME == 'ds2' and self.rid in doors.SLEEPERS
-
     def held_sleeper(self, env):
         """The object id in gname[8], when it is a still object of this region's doors.SLEEPERS; else None."""
         import doors
@@ -1241,40 +1235,41 @@ class InitBuilder:
             reads |= self.teleport_reads(k, a)
         return {k: env[k] for k in reads if type(env.get(k)) is int}
 
-    def cell_subject(self, key, addr, env):
-        """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
-        own: DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per
-        iteration. Without it the resumed test had no object, so the loop never ended (ds2-rg41-init-loop)."""
-        if not env.get('getxy') or not self.reads_cell(key, addr):
-            return ()
-        return tuple((k, env[k]) for k in CELL_ENV if env.get(k) is not None)
-
-    def reads_cell(self, key, addr):
-        """Can code of this chunk that runs from `addr` on read gname[1] or [2] before a GETXY?"""
-        ch, todo, seen = self.chunk(key), [addr], set()
-        while todo:
-            a = todo.pop()
-            i = ch.index(a)
-            if a in seen or i is None:
-                continue
-            seen.add(a)
-            ins = ch.ins[i]; n = ins.name
-            if n == 'GETXY':
-                continue
-            if any(C.uses_register(ins, r) for r in C.AXIS):
-                return True
-            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
-                todo.append(gplir.addr_of(ins.args[0]))
-            elif n == 'IFCOMPARE':
-                todo.append(gplir.addr_of(ins.args[1]))
-            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
-                todo.append(a + ins.size)
-        return False
-
     @staticmethod
     def known_other1(env):
         ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
         return {ref: env[ref], oid: env[oid]} if ref in env and oid in env else {}
+
+    def cell_object(self, key, addr, stack, env):
+        """Whose cell gname[1]/[2] hold, for a cut to (key, addr, stack): the object of the path's last GETXY, when
+        it is not the one every unit starts with (the event cell) and the code from there on reads the cell before
+        a GETXY of its own. Otherwise (): DS14's loop over copies would get a second, equal resume unit.
+        DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per pass:
+        without the object the loop never ended (ds2-rg41-init-loop).
+        A region script's LastTrigger is not carried either: its handler starts on Entered(Player1), but on a later
+        tick a member who stepped in after the leader is LastTrigger (every Entered sets it, svtriobj.ids). The
+        event cell (Player1) stays the walker's."""
+        held = tuple((k, env.get(k)) for k in GETXY_STATE)
+        if all(v == self.start_cell.get(k) for k, v in held):
+            return ()
+        if env.get('getxy') == 'LastTrigger' and self.start_cell.get('getxy') == 'Player1':
+            return ()
+        cid = lambda k: k[1] if k[0] == 'GPL ' else k
+        calls = [(cid(k), a) for k, a in stack]
+        switches = (env[k][0] for k in self.open_switches(key, addr, stack, env) if k != 'cmp_at' and not env[k][1])
+        if any(C.uses_register(expr, r) for expr in switches for r in C.AXIS) or \
+                C.reads_reg_from(self.ctx, cid(key), addr, 'getxy_cell', calls, kill=self.new_cell,
+                                 hit=lambda ins: any(C.uses_register(ins, r) for r in C.AXIS)):
+            return held
+        return ()
+
+    def new_cell(self, cid, ins):
+        """Does `ins` put another cell into gname[1]/[2]: a GETXY, unless its object never exists? Only for a cut's
+        cell_object: in core._kills_register the rule also merged dialog states (core.dead_registers)."""
+        if ins.name != 'GETXY':
+            return False
+        who = C.unwrap(ins.args[0])
+        return not (who[0] == 'name' and who[1] in getattr(self.ctx, 'no_ojff', ()))
 
     def in_switch(self, key, addr):
         """Is addr inside a COMPARE .. CMPEND (its CMPEND comes before any other switch opened from here on)?"""
@@ -1392,9 +1387,8 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += tuple((k, env[k]) for k in ('_reg6', '_regid6') if k in env)   # the attacker this path knows
-        if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
-            locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
+        locs += self.cell_object(key, addr, stack, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         if self.walk_box is not None and (env.get('_walk_box') is None or any(PARTY_MOVED.search(a) for a in actions)):
             locs += (('_walk_box', None),)                 # the walker has left the box that fired
