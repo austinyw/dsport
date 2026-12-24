@@ -659,7 +659,7 @@ class World:
                 if new != t:
                     texts[n] = files[n] = new
         regions = sorted({r for r, _ in self.opened})
-        for n, ctx in self.ctx.items():
+        for n, ctx in sorted(self.ctx.items()):            # the mail is numbered as it is met: never in a set's order
             if any(r in regions for r, _ in ctx) and (n in self.dlgs or n in self.bafs):
                 t = self.dialog(n) if n in self.dlgs else self.script(self.bafs[n], ctx, n)
                 if t != self.dlgs.get(n, self.bafs.get(n)):
@@ -673,8 +673,8 @@ class World:
                 if p is not MAIN:                          # no init in a room: its guard names the region area
                     main = ''.join(b for b in self.blocks(main) if not re.search(rf'(?m)^  AreaCheckObject\("{self.tag}RG{r:02X}",Player1\)$', b))
                 got[a['script']] = self.script(main, {(r, p)}, a['script'], init=p is MAIN)
-                for s in {x['script'] for x in a['regions'] if x.get('script') in self.bafs
-                          and p in self.homes[r].get(x.get('name'), {MAIN})}:
+                for s in sorted({x['script'] for x in a['regions'] if x.get('script') in self.bafs
+                                 and p in self.homes[r].get(x.get('name'), {MAIN})}):
                     got[s] = self.script(todo(self.bafs[s]), {(r, p)}, s)
         # who comes from another region arrives in the region area, where the init runs, and goes on to the room
         arrive = collections.defaultdict(set)
@@ -898,6 +898,15 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # the mail's numbers follow the dialogs' names, not the hash seed's order of a set (two builds must give one script)
+    names = [f'G{k:03}0001' for k in range(9)]
+    call = 'IF\n  Entered(Player1)\nTHEN\n  RESPONSE #100\n' + ''.join(
+        f'    ActionOverride(Player1,StartDialogOverride("{n}","DS8"))\n' for n in names) + 'END\n'
+    w = World({0x42: dict(area, regions=[{'name': 'Move1', 'type': 0, 'script': 'D2RG4201', 'poly': [[3864, 2760]]}])},
+              {'D2RG42': init, 'D2RG4201': call},
+              {n: talk % ('True()', f'CreateCreature("D1C00007",[{5700 + k}.2136],0)') for k, n in enumerate(names)}, {(0x42, 2)})
+    files = w.run()[0]
+    assert [re.findall(r'DSQ4202_\d+', files[n]) for n in names] == [[f'DSQ4202_{k}'] for k in range(9)], w.mail
     # a pile of the region area (its variable has its name): only the area it lies in sees it emptied
     pick = ('IF\n  !Contains("DI00005","PK5_1")\n  Global("PK5_1","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
             '    SetGlobal("PK5_1","GLOBAL",1)\nEND\n')
