@@ -1598,7 +1598,8 @@ def map_action(ins, env, chunk, ctx):
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
         if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
-        return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
+        return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
+            why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
@@ -1972,6 +1973,23 @@ def allegiance_var(oid):
     return f'AL{oid}'
 
 
+def has_copies(oid, ctx):
+    """Can scripts make copies of creature `oid`, so that SET_ALLEGIANCE must reach more than one object?"""
+    return oid in ctx.templates or oid in getattr(ctx, 'copied', ())
+
+
+def new_copy(oid, ctx):
+    """Actions before a CLONE of creature `oid`: in DS a new copy has its template's allegiance, whatever
+    SET_ALLEGIANCE gave the copies before it, but AL<oid> / FS<oid> would hand it on. DS2's road groups (GPL
+    45@0x0aa8) come again after a fight: without this the second group arrives hostile. A copy that applied the old
+    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Only for ctx.copied,
+    not for ctx.templates (tasks allegiance-computed-clones, allegiance-template-carryover)."""
+    if oid not in getattr(ctx, 'copied', ()):
+        return []
+    return [f'SetGlobal("{v}","GLOBAL",0)' for v in
+            [allegiance_var(oid)] + ([faction_var(oid)] if getattr(ctx, 'game', 'ds1') == 'ds2' else [])]
+
+
 def ds2_set_allegiance(who, oid, a, ctx):
     """DS2 SET_ALLEGIANCE / SET_FIELD allegiance `a`: the EA, and the SPECIFIC faction mark DSCOMBAT's faction
     blocks test (core.ds2_specific; 0 clears an earlier faction). Like the EA, a template's mark is also mirrored in
@@ -1980,7 +1998,7 @@ def ds2_set_allegiance(who, oid, a, ctx):
     instances.self_create_first)."""
     s = C.ds2_specific(a)
     acts = set_allegiance(who, oid, allegiance_ea(a, 'ds2'), ctx) + [f'ChangeSpecifics({who},{s})']
-    if oid is not None and abs(oid) in ctx.templates:
+    if oid is not None and has_copies(abs(oid), ctx):
         ctx.allegiances.setdefault(abs(oid), set()).add(('mark', s))
         acts.append(f'SetGlobal("{faction_var(abs(oid))}","GLOBAL",{s + 1})')
     return acts
@@ -1995,7 +2013,7 @@ def faction_var(oid):
 def set_allegiance(who, oid, ea, ctx):
     """Actions giving `who` (object `oid` when known) EA `ea`."""
     acts = [f'ChangeEnemyAlly({who},{ea})']
-    if oid is not None and abs(oid) in ctx.templates:
+    if oid is not None and has_copies(abs(oid), ctx):
         # DS sets every match; ChangeEnemyAlly reaches one object of the name. The template's CRE script, which
         # its TRANSFORM/CLONE copies share, applies AL<oid> to each of them (bafbuild.allegiance_blocks)
         ctx.allegiances.setdefault(abs(oid), set()).add(ea)
