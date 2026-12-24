@@ -27,10 +27,10 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
-from translate.core import cre_name, effect_name, item_res, missile_name
+from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
+import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, phasecache, resources
@@ -368,9 +368,11 @@ def extract(regions=None, reason=None):
     if decree and START_REGION in areas:
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
-    print(f'  {daynight.door_sight(areas.values(), src)} doors of outdoor areas block sight again')
+    subs = rgn2area.split_parts(areas)                      # separate places on one map (submaps.PARTS)
+    print(f'  {len(subs)} area parts, {submap_rooms.write_rooms(subs, areas, src, "ds1")} scripts of theirs')
+    print(f'  {daynight.door_sight(list(areas.values()) + subs, src)} doors of outdoor areas block sight again')
     # area sources: <src>/areas/<AREA>.yaml + png
-    for r, a in areas.items():
+    for a in list(areas.values()) + subs:
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
@@ -449,8 +451,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
-    serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
-    partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
+    serial: no pool (a DS1 partial); small_pool: a pool capped at STAGE_B_WORKERS that still takes a Stage A slot
+    and COMMIT_RESERVE_GB (a DS2 partial takes 6-17 min, so running unslotted piled onto the 3 local Stage A slots
+    and starved commit memory under 18 concurrent workers).
     every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
     fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
     crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
@@ -512,7 +515,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
     with LazyPool(f'{game} Stage A' + (' (partial)' if small_pool else ''),
                   lambda n: driver.open_pool(ctx, n, wargs),
-                  serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
+                  serial=serial, slot=True, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -597,6 +600,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
                 for o, k in facts.get('instances', {}).items():
                     counts[int(o)] = max(counts.get(int(o), 0), k)
+            for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
+                if old in counts:
+                    counts[new] = counts[old]
             ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
@@ -671,11 +677,13 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             far = sight.visual_range(script)
             if far:                            # its script looks further than a GemRB creature sees
                 b = sight.widen(b, far); nfar += 1
-            if walkers.walks_round(script, oid):     # it walks a round: it may push past others
+            # it walks a round or a schedule, or a dialog sends it to the party (it stops touching Player1): it may push past others
+            if walkers.walks_round(script, oid) or walkers.walks_schedule(script, oid) or \
+                    PARTY_POINT in getattr(ctx, 'dialog_walks', {}).get(oid, ()):
                 b = walkers.let_bump(b); nround += 1
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script, {nfar} of them a longer sight, '
-          f'{nround} walk a round and may push past others; '
+          f'{nround} walk a round, a schedule or to the party and may push past others; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     if ctx.no_pics:
         print(f'  {len(ctx.no_pics)} dialogs too big with portrait actions, built without them (DS shows '

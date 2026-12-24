@@ -20,7 +20,7 @@ usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (e
        buildstamp.py --deps PATH...      the games and stages each repo path reaches, one line per path
        buildstamp.py --selftest
 """
-import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tempfile
+import functools, hashlib, json, os, posixpath, re, shutil, subprocess, sys, tempfile, types
 
 import paths
 
@@ -114,6 +114,14 @@ def _parse(text):
     """ast.parse(text), once per text: the module walks of both games and stages read the same files."""
     import ast
     return ast.parse(text)
+
+
+@functools.lru_cache(maxsize=1024)
+def _import_nodes(text):
+    """Every import statement of `text`, function-local ones too, once per text: walking the whole trees was 3 s per
+    receipt key (gate-receipt-main-moves, 2026-12-23)."""
+    import ast
+    return [n for n in ast.walk(_parse(text)) if isinstance(n, (ast.Import, ast.ImportFrom))]
 
 
 def _read_tree_files(tree, cwd):
@@ -218,7 +226,6 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
     way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
     the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
-    import ast
     exists, read, not_build = _tree_reader(tree, cwd)
     todo, seen = list(entries), set()
     while todo:
@@ -230,12 +237,11 @@ def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
             continue                          # nor do its imports (diskspace's selftest imports build_ds2)
         base = posixpath.dirname(rel)
         try:
-            tree_ = _parse(read(rel))
+            nodes = _import_nodes(read(rel))
         except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
-        for node in ast.walk(tree_):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                todo.extend(_import_files(node, base, exists))
+        for node in nodes:
+            todo.extend(_import_files(node, base, exists))
     return seen
 
 
@@ -557,23 +563,36 @@ def tree_blobs(commit, prefixes=INPUTS):
     return out
 
 
+def _live_fork(seed):
+    """Current merge-base of HEAD and main (advances when merge_main_for_gate merges main into a seeded worktree,
+    so main's own Stage A edits do not falsely look like the branch's own), falling back to seed['fork']."""
+    try:
+        mb = _git('merge-base', 'HEAD', 'main').strip()
+        if mb:
+            return mb
+    except RuntimeError:
+        pass
+    return seed['fork']
+
+
 def seeded_own(a, cur, da, lay=paths.DS1):
-    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its fork point).
-    None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
+    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its current fork
+    point). None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not seed or seed.get('a') != stamp_id(a) or not seed.get('fork'):
         return None
+    fork_rev = _live_fork(seed)
     try:
-        fork = tree_blobs(seed['fork'])
+        fork = tree_blobs(fork_rev)
     except RuntimeError:                       # the fork commit is gone: judge strictly
         return None
-    return seed['fork'], [p for p in da if cur.get(p) != fork.get(p)]
+    return fork_rev, [p for p in da if cur.get(p) != fork.get(p)]
 
 
 def seed_gap(lay=paths.DS1):
     """For a worktree whose Stage A is still the one seeded from main: (the seeded stamp's commit, {scenario name:
     (commit, Stage A input)}) for each scenario that a first-parent commit of main between that Stage A and the
-    branch's fork changed together with a file that Stage A read (dependencies()). Such a scenario can
+    branch's current fork changed together with a file that Stage A read (dependencies()). Such a scenario can
     fail only because the seeded Stage A predates that change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
     still trusts the seed, since judging it against the fork would undo most seeds. None when not seeded, rebuilt
     since, or git cannot tell."""
@@ -581,11 +600,12 @@ def seed_gap(lay=paths.DS1):
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
         return None
+    fork_rev = _live_fork(seed)
     bmap = build_map()
     inputs = {p for p in a.get('files', {}) if dependencies(p, bmap).get(lay.name) == 'a'}
     try:   # merges diffed against their first parent: what the merge brought into main
         log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
-                   f'{seed["from"]}..{seed["fork"]}')
+                   f'{seed["from"]}..{fork_rev}')
     except RuntimeError:
         return None
     gap = {}
@@ -642,10 +662,22 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
+def mixed(snap, lay):
+    """The Stage A inputs that changed on disk since `snap`: a merge landed while Stage A ran. Its worker processes
+    import tools/ when they start, so the output may be made from both versions (main-build-mixed-sources)."""
+    try:
+        return changed(snap['files'], current(), lay, 'a')
+    except (RuntimeError, OSError, SyntaxError) as e:   # a merge is writing files right now: never lose the build to it
+        return [f'(sources unreadable at the end of Stage A: {type(e).__name__})']
+
+
 def write_a(snap=None, lay=paths.DS1, translation=None, partial=None):
     """translation: dialogcache.label(), whether Stage A reused stored dialogs (default: it did not).
-    partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build."""
+    partial: the region ids of a partial Stage A (partialstage.py); stale(full=True) refuses such a build.
+    The stamp's `mixed`, only there when not empty: mixed(). `files` stay those of `snap`, so such a build reads STALE."""
+    moved = mixed(snap, lay) if snap else []
     _write(lay.stamp_a, dict(snap or snapshot(), translation=translation or {'kind': 'clean', 'reused': 0},
+                             **({'mixed': moved} if moved else {}),
                              **({'partial': list(partial)} if partial is not None else {})))
 
 
@@ -670,16 +702,25 @@ def equivalence_path():
     return os.environ.get('DS_DIALOG_EQUIV') or os.path.join(paths.MAIN, 'work', 'dialog-cache', 'equivalence.json')
 
 
-def equivalent(game, code, receipts=None):
-    """True if tools/cache_equiv.py showed, for the whole game and with this dialog builder code
-    (dialogcache.code_hash, kept in an incremental stamp's label), that incremental Stage A trees are byte-identical to
-    a clean one in every case it runs (build-incremental-equivalence)."""
+def equivalent(game, code, receipts=None, strict=None):
+    """True if tools/cache_equiv.py showed, for the whole game, that incremental Stage A trees are byte-identical to
+    a clean one (build-incremental-equivalence). If `code` has its own receipt (passed or failed), that rules.
+    Otherwise, when `strict` is False (default at runtime unless DS_DIALOG_EQUIV_STRICT=1; True when an explicit
+    `receipts` dict is passed), any passed whole-game receipt for `game` suffices: translator edits already isolate
+    their cache entries via dialogcache.fingerprint(), and mainbuild stays clean as the safety net."""
     if not (game and code):
         return False
+    if strict is None:
+        strict = receipts is not None or os.environ.get('DS_DIALOG_EQUIV_STRICT') == '1'
     if receipts is None:
         receipts = _read(equivalence_path()) or {}
-    r = (receipts.get(game) or {}).get(code) or {}
-    return bool(r.get('passed') and r.get('full'))
+    game_rec = receipts.get(game) or {}
+    if code in game_rec:
+        r = game_rec[code] or {}
+        return bool(r.get('passed') and r.get('full'))
+    if strict:
+        return False
+    return any(bool((r or {}).get('passed') and (r or {}).get('full')) for r in game_rec.values())
 
 
 def incremental(a, b=None, game=None, receipts=None):
@@ -846,6 +887,10 @@ def selftest():
          [(incremental(dict(inc, translation=dict(inc['translation'], code=c)), {}, g, rec) or {}).get('stage')
           for g, c in (('ds1', 'c1'), ('ds2', 'c1'), ('ds1', 'c2'), ('ds1', 'c3'), ('ds1', 'c9'), ('ds1', None))],
          [None, 'ab', 'ab', 'ab', 'ab', 'ab'])
+    case('equivalence relaxed: other code reuses passed game receipt, explicit fail still refuses, no code refuses',
+         [equivalent('ds1', 'c9', rec, strict=False), equivalent('ds1', 'c3', rec, strict=False),
+          equivalent('ds2', 'c9', rec, strict=False), equivalent('ds1', None, rec, strict=False)],
+         [True, False, False, False])
     with tempfile.TemporaryDirectory() as tmp:
         from unittest.mock import patch
         main, wt = os.path.join(tmp, 'main'), os.path.join(tmp, 'wt')
@@ -874,6 +919,32 @@ def selftest():
                  ['.borrowed.json', 'items3d', 'ui3d'])
         with patch.multiple(paths, MAIN=main, CHECKOUT=os.path.join(tmp, 'x'), IS_WORKTREE=False):
             case('borrow_art: not outside a worktree', borrow_art(), [])
+    with tempfile.TemporaryDirectory() as tmp:
+        lay = types.SimpleNamespace(name='ds1', stamp_a=os.path.join(tmp, 'a.json'))
+        snap = {'commit': 'c', 'files': {'tools/translate/core.py': '1', 'tools/pregens.py': '1', 'tools/ds2music.py': '1'}}
+
+        def stamped(now):
+            with patch.dict(globals(), current=now):
+                write_a(snap, lay)
+            st = _read(lay.stamp_a)
+            return st['files'] == snap['files'], st.get('mixed')
+
+        def broken():
+            raise RuntimeError('x')
+        case('write_a: nothing changed during Stage A', stamped(lambda: dict(snap['files'])), (True, None))
+        case('write_a: names only the Stage A inputs of its game that changed during it',
+             stamped(lambda: dict.fromkeys(snap['files'], '2')), (True, ['tools/translate/core.py']))
+        case('write_a: unreadable sources do not lose the build', stamped(broken),
+             (True, ['(sources unreadable at the end of Stage A: RuntimeError)']))
+        # seeded_own: advancing merge-base (after merge_main_for_gate) keeps main's Stage A edits from looking like own
+        _write(os.path.join(tmp, SEED), {'a': stamp_id(snap), 'from': 'm0', 'fork': 'm0'})
+        blobs = {'m0': {'tools/translate/core.py': '1'}, 'm5': {'tools/translate/core.py': '2'}}
+        with patch.dict(globals(), _git=lambda *a: 'm5\n', tree_blobs=lambda rev: blobs[rev]):
+            case('seeded_own: main Stage A edit merged into branch does not invalidate seed',
+                 seeded_own(snap, {'tools/translate/core.py': '2'}, ['tools/translate/core.py'], lay), ('m5', []))
+            case('seeded_own: branch own Stage A edit still invalidates seed',
+                 seeded_own(snap, {'tools/translate/core.py': '3'}, ['tools/translate/core.py'], lay),
+                 ('m5', ['tools/translate/core.py']))
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 
