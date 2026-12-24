@@ -1021,9 +1021,11 @@ class InitBuilder:
             return ()
         return tuple((k, env[k]) for k in C.OTHER_KEYS if env.get(k) is not None)
 
-    def has_sleepers(self):
-        import doors
-        return C.GAME == 'ds2' and self.rid in doors.SLEEPERS
+    def keeps_cell(self):
+        """Do all cuts here carry the GETXY subject? Only in D2RG36, for GPL 244@0x0210. Other regions of doors.SLEEPERS
+        don't need it for their still objects, and there it would move other creatures' cell tests off Player1 (GPL
+        29@0x02f2, 45@0x0001; task resume-cut-getxy-object)."""
+        return C.GAME == 'ds2' and self.rid == 0x36
 
     def held_sleeper(self, env):
         """The object id in gname[8], when it is a still object of this region's doors.SLEEPERS; else None."""
@@ -1296,7 +1298,7 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-        if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
+        if why == 'loop' or self.keeps_cell():             # D2RG36: GPL 244@0x0210 tests the cell after a cut
             locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
