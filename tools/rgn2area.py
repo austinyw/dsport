@@ -195,6 +195,46 @@ def add_cell_doors(area, rid, cells, sight_cells=()):
         area.wed_spec[2].append((name, []))
 
 
+def slab_ids(game, rid):
+    """The stones of region rid that scripts take away and put back (doors.SLABS)."""
+    return D.SLABS.get(rid, {}) if game.ds2 else {}
+
+
+def add_slabs(area, game, rid, sr):
+    """The stones scripts take away and put back (doors.SLABS): per stone a hidden ARE door without tiles over its
+    3x3 cells and an area animation with its picture, both named doors.slab_name. The animation lies above the lava's
+    palette-cycle animations (not BACKGROUND, but SLAB_HEIGHT) and under every actor; a stone that is not there at the
+    start is inactive. The door of a stone that is there comes last: neighbours share a corner cell, and GemRB
+    impedes the doors' cells in order when it loads the area."""
+    P, placed = area.proj, {}
+    for x, y, z, _fl, oid in area.region.etab:
+        if abs(oid) in slab_ids(game, rid):
+            placed[abs(oid)] = (x, y - z)
+    area.slab_art = {}
+    for oid in sorted(slab_ids(game, rid), key=lambda o: (o in placed, o)):
+        name, cells = D.slab_name(oid), D.slab_cells(rid, oid)
+        ib = search_cells(cells, P, sr)
+        for sx, sy in ib:
+            sr[sy, sx] = 1                             # the closed door blocks them (as in add_cell_doors)
+        (l, t), (rr, b) = cells[0], cells[-1]
+        box = P.rect_to_poly(l * 16, t * 16, rr * 16 + 16, b * 16 + 16)
+        mid = P.to_px(l * 16 + 24, t * 16 + 24)
+        area.doors.append({'name': name, 'wed': name, 'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib,
+                           'flags': F.DOOR_HIDDEN | F.DOOR_TRANSPARENT | (F.DOOR_OPEN if oid in placed else 0),
+                           'use': [mid, mid]})
+        area.wed_spec[2].append((name, []))
+        f, (hx, hy) = area.region.object_frame(oid)
+        x, y = placed.get(oid, (l * 16 + 8, t * 16 + 8))      # CLONE puts it on its first cell
+        px = np.kron(np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w), np.ones((SCALE, SCALE), np.uint8))
+        key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
+        area.slab_art[key] = px
+        ax, ay = P.to_px(x - hx, y - hy)
+        area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
+                                'flags': SLAB_ANIM | (oid in placed), 'height': SLAB_HEIGHT})
+
+
+SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
+SLAB_HEIGHT = -9000                         # Map::DrawMap: below every actor (y >= 0), above BACKGROUND's -9999
 FOG_FACE = 8            # terrain.2da: impassable like 0 (stops walks and projectiles), but no NO_SEE
 FOG_FACE_ROWS = 14      # at most this many search rows (168 px) of a wall, up from its foot
 
@@ -450,7 +490,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # doors become WED/ARE doors: background without them, then drawn open and closed. Doors that host scripts
     # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
     door_list = D.region_doors(game, r)
-    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles))
+    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles)
+                             | set(slab_ids(game, rid)))
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -575,6 +616,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.sr = sr
     a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
+    add_slabs(a, game, rid, sr)
     # DS1 wall sprites occlude a top-down picture; an iso area's walls come with its rendered scene
     a.wed_walls = [] if P.iso else wall_polygons(r, (x0, y0, x1, y1))
     if write_are:
@@ -588,7 +630,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
 
 
 def submap_name(game_tag: str, rid: int, i: int) -> str:
-    """Sub-area of DS2 sub-map i (submaps.table order) of region rid: D2<rid hex><i>, e.g. D23605 (6 chars
+    """Sub-area of sub-map i (submaps.table order) of region rid: D2<rid hex><i>, e.g. D23605 (6 chars
     like area_name: GemRB appends SR/HT/LM to it, so 'D2RG36' + index would not fit 8)."""
     return f'{game_tag}{rid:02X}{i:02d}'
 
@@ -609,34 +651,41 @@ def anchor(kind, it):
     return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
 
 
-def split_submaps(area, rects, names, opened):
-    """Cut the sub-maps in `opened` (a set of names) out of a converted (and translated) area, one area each.
+def split_submaps(area, rects, names, opened=None):
+    """Cut the sub-maps in `opened` (a set of names; None: all) out of a converted (and translated) area, one area each.
 
-    rects (cells, x,y,w,h) and names list all sub-maps of the area, the ones that stay in it included.
+    rects and names list all sub-maps of the area, the ones that stay in it included: a rect of cells (x,y,w,h), or
+    the list of rects that together make one part (a DS1 part, submaps.PARTS), whose area is their bounding box.
 
     Each sub-area's origin is the rect's corner snapped down to ALIGN cells of the area grid, so tiles,
     search-map cells and door tile indexes move by whole units; the pixels and search cells outside the
     rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
     smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
     to every rect that holds them. What lies in the area's first cell stays: DS2 parks things there. `area`
-    keeps its objects: submap_rooms.World still needs to know where they stand, build_ds2.room_scripts takes
+    keeps its objects: submap_rooms.World still needs to know where they stand, submap_rooms.write_rooms takes
     them out after it. Returns the sub-areas."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
     cx0, cy0, cx1, cy1 = x0 // T, y0 // T, x1 // T, y1 // T
-    clip = []                                            # rects in area cells, clipped to the crop
-    for rx, ry, rw, rh in rects:
-        a, b = max(rx, cx0) - cx0, max(ry, cy0) - cy0
-        c, d = min(rx + rw, cx1) - cx0, min(ry + rh, cy1) - cy0
-        clip.append((a, b, c, d) if a < c and b < d else None)
+    parts, clip = [], []                                 # each area's rects in area cells, clipped to the crop; their box
+    for rect in rects:
+        own = []
+        for rx, ry, rw, rh in [rect] if isinstance(rect[0], int) else rect:
+            a, b = max(rx, cx0) - cx0, max(ry, cy0) - cy0
+            c, d = min(rx + rw, cx1) - cx0, min(ry + rh, cy1) - cy0
+            if a < c and b < d:
+                own.append((a, b, c, d))
+        parts.append(own)
+        clip.append((min(q[0] for q in own), min(q[1] for q in own), max(q[2] for q in own), max(q[3] for q in own))
+                    if own else None)
 
     def owner(px, py):
         cx, cy = int(px) // cell, int(py) // cell
         best = None
-        for i, r in enumerate(clip if (cx, cy) != (0, 0) else ()):
-            if r and r[0] <= cx < r[2] and r[1] <= cy < r[3]:
-                size = (r[2] - r[0]) * (r[3] - r[1])
+        for i, own in enumerate(parts if (cx, cy) != (0, 0) else ()):
+            if any(r[0] <= cx < r[2] and r[1] <= cy < r[3] for r in own):
+                size = sum((r[2] - r[0]) * (r[3] - r[1]) for r in own)
                 if best is None or size < best[0]:
                     best = (size, i)
         return best and best[1]
@@ -650,7 +699,7 @@ def split_submaps(area, rects, names, opened):
     w_old = area.wed_spec[0]
     out = []
     for i, (r, name) in enumerate(zip(clip, names)):
-        if name not in opened:
+        if opened is not None and name not in opened:
             continue
         if r is None:
             print(f'  warning: {name}: rect {rects[i]} lies outside {area.name}\'s crop')
@@ -666,21 +715,27 @@ def split_submaps(area, rects, names, opened):
         s.proj = areaproj.Proj(s.crop, SCALE)
         s.parent = area.name
         tiles = area.art['tiles'][Y0:Y0 + ph, X0:X0 + pw].copy()
+        own = [(a * cell - X0, b * cell - Y0, c * cell - X0, d * cell - Y0) for a, b, c, d in parts[i]]
         keep = np.zeros(tiles.shape, bool)
-        keep[by0:by1, bx0:bx1] = True
+        for a, b, c, d in own:
+            keep[b:d, a:c] = True
         tiles[~keep] = dark
         mini = area.art['mini'][Y0 // SCALE:(Y0 + ph) // SCALE, X0 // SCALE:(X0 + pw) // SCALE].copy()
         mkeep = np.zeros(mini.shape, bool)
-        mkeep[by0 // SCALE:by1 // SCALE, bx0 // SCALE:bx1 // SCALE] = True
+        for a, b, c, d in own:
+            mkeep[b // SCALE:d // SCALE, a // SCALE:c // SCALE] = True
         mini[~mkeep] = dark
         sw, sh, sx, sy = pw // 16, -(-ph // 12), X0 // 16, Y0 // 12
         sr = np.zeros((sh, sw), np.uint8)
         part = area.sr[sy:sy + sh, sx:sx + sw]
         sr[:part.shape[0], :part.shape[1]] = part
-        sr[:by0 // 12] = 0; sr[-(-by1 // 12):] = 0; sr[:, :bx0 // 16] = 0; sr[:, -(-bx1 // 16):] = 0
+        skeep = np.zeros(sr.shape, bool)
+        for a, b, c, d in own:
+            skeep[b // 12:-(-d // 12), a // 16:-(-c // 16)] = True
+        sr[~skeep] = 0
         s.sr = sr
         s.art = {'pal': pal, 'tiles': tiles, 'doors': area.art['doors'][Y0:Y0 + ph, X0:X0 + pw].copy(), 'mini': mini}
-        inside = lambda x, y: bx0 <= x - X0 < bx1 and by0 <= y - Y0 < by1
+        inside = lambda x, y: any(a <= x - X0 < c and b <= y - Y0 < d for a, b, c, d in own)
         for k, owners in where.items():
             for it, o in zip(getattr(area, k), owners):
                 if o != i:
@@ -736,6 +791,46 @@ def split_submaps(area, rects, names, opened):
             s.entrances.append(('Entry', int(mx), int(my), 0))
         s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
         out.append(s)
+    return out
+
+
+def cut_parts(area, rects):
+    """Take the ground of the DS1 parts (rects of cells) that are areas of their own out of their region area: dark
+    and blocked, without their walls, doors and entrances. (Who and what stands there: submap_rooms.write_rooms.)"""
+    cell, (x0, y0) = T * SCALE, area.crop[:2]
+    dark = int(np.argmin([sum(c) for c in area.art['pal']]))
+    boxes = [(max(x * cell - x0 * SCALE, 0), max(y * cell - y0 * SCALE, 0), (x + w) * cell - x0 * SCALE, (y + h) * cell - y0 * SCALE)
+             for x, y, w, h in rects]
+    gone = lambda x, y: any(a <= x < c and b <= y < d for a, b, c, d in boxes)
+    for a, b, c, d in boxes:
+        area.art['tiles'][b:d, a:c] = dark
+        area.art['doors'][b:d, a:c] = dark
+        area.art['mini'][b // SCALE:d // SCALE, a // SCALE:c // SCALE] = dark
+        area.sr[b // 12:d // 12, a // 16:c // 16] = 0
+
+    def door_gone(door):
+        pts = door['closed'] or door['open']
+        return gone(*((min(p[k] for p in pts) + max(p[k] for p in pts)) // 2 for k in (0, 1)))
+
+    out = {x['wed'] for x in area.doors if door_gone(x)}
+    area.doors = [x for x in area.doors if x['wed'] not in out]
+    w, h, wed_doors = area.wed_spec
+    area.wed_spec = (w, h, [x for x in wed_doors if x[0] not in out])
+    area.wed_walls = [(y, pts) for y, pts in area.wed_walls if not all(gone(*p) for p in pts)]
+    area.entrances = [e for e in area.entrances if e[0] == 'Entry' or not gone(e[1], e[2])]
+
+
+def split_parts(areas):
+    """One area per DS1 part (submaps.PARTS) of the converted region areas {region: area}."""
+    from translate import submaps
+    out = []
+    for r in sorted(set(submaps.PARTS) & set(areas)):
+        if areaproj.of(areas[r]).iso:                      # its rendered scene is made of the whole region
+            continue
+        parts = submaps.PARTS[r]
+        subs = split_submaps(areas[r], [p.rects for p in parts], [submap_name('D1', r, i) for i in range(len(parts))])
+        out += subs
+        print(f'  {areas[r].name}: ' + ', '.join(f'{s.name} ({p.name})' for s, p in zip(subs, parts)))
     return out
 
 

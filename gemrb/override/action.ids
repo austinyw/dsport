@@ -393,3 +393,8 @@
 417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
 418 SetDoorFlag(O:Door*,I:Flags*,I:OnOff*Boolean)
 419 JumpToObject(O:Object*)
+420 GlobalBOrGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)
+421 GlobalBAndGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)
+422 GlobalShL(S:Name*,S:Area*,I:Value*)
+423 GlobalShR(S:Name*,S:Area*,I:Value*)
+424 MoveToObjectOffset(O:Target*,P:Offset*)

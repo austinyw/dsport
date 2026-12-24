@@ -23,7 +23,7 @@ import paths                                  # first: sets OPENBLAS_NUM_THREADS
 from gff import game_file
 
 from region import Game, Region
-import rgn2area
+import rgn2area, submap_rooms
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
@@ -152,55 +152,8 @@ def split_submaps(areas, table=None, resource=None):
 
 
 def room_scripts(subs, areas, src):
-    """Make the rooms of submaps.OPEN_ROOMS areas of their own (submap_rooms.World): actions that reach across rooms
-    are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
-    region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
-    an open room. Returns the count of copies."""
-    import glob
-    import submap_rooms
-    from translate import submaps
-    rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
-    opened = submaps.OPEN_ROOMS & set(rooms)
-    if not opened:
-        return 0
-    read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
-                           for f in glob.glob(os.path.join(src, d, '*' + ext))}
-    world = submap_rooms.World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
-                               {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened})
-    files, scripts = world.run()
-    for (r, i), why in sorted(world.problems.items(), key=str):
-        for kind, lines in why.items() if (r, i) in opened else ():
-            print(f'  warning: {rooms[r, i].name} is open but {kind}: {len(lines)} ({sorted(lines)[0][:140]})')
-
-    def write(name, text, ext='baf'):
-        with open(os.path.join(src, 'dlg' if ext == 'd' else 'baf', f'{name}.{ext}'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
-    for n, text in files.items():
-        write(n, text, 'd' if n in world.dlgs else 'baf')
-    n = 0
-    for (r, i), got in scripts.items():
-        s = areas[r] if i is submap_rooms.MAIN else rooms[r, i]
-        for old, text in got.items():
-            new = old if s is areas[r] else s.name + old[6:]
-            head = '' if new == old else f'// {new}: {old} in the coordinates of sub-area {s.name} (build_ds2.room_scripts)\n'
-            if head and old != areas[r].script:            # the walk-in guard
-                text = text.replace(f'AreaCheckObject("{old[:6]}",', f'AreaCheckObject("{s.name}",')
-            write(new, head + text)
-            n += bool(head)
-        if s is not areas[r]:
-            for item in s.regions:
-                if item.get('script') in got:
-                    item['script'] = s.name + item['script'][6:]
-            s.script = s.name + s.script[6:]
-    for r in {r for r, _ in opened}:                       # each object stands in one area only
-        a = areas[r]
-        for k in ('actors', 'doors', 'containers', 'regions'):
-            setattr(a, k, [x for x in getattr(a, k) if world.place(r, *rgn2area.anchor(k, x)) is submap_rooms.MAIN])
-        left = {d['wed'] for d in a.doors}
-        a.wed_spec = (*a.wed_spec[:2], [d for d in a.wed_spec[2] if d[0] in left])
-    print(f'  cross-room references written: {sum(world.refs.values())} '
-          + ' '.join(f'D2RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
-    return n
+    """The rooms of submaps.OPEN_ROOMS as areas of their own (submap_rooms.write_rooms). Returns the count of scripts."""
+    return submap_rooms.write_rooms(subs, areas, src, by='build_ds2.room_scripts')
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
