@@ -23,3 +23,6 @@
 415 SetRegularNameStrRef(O:Object*,I:STRREF*)
 248 SetTokenObject(S:Token*,O:Object*)
 255 AddGlobals(S:Name*,S:Name2*)
+426 FixEngineRoom()
+427 GetStat(S:Name*,O:Object*,I:Stat*Stats)
+245 SaveObjectLocation(S:Area*,S:Global*,O:Object*)

@@ -22,6 +22,7 @@ import gplir
 from translate import core as C
 from translate import actions as A
 from translate import partymenu, patrol, stores
+from translate import runtime as R
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -980,6 +981,35 @@ class DialogBuilder:
                 self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
             return ('const', not guard)
 
+    def computed(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env):
+        """A condition no trigger expresses, computed at run time (translate/runtime.py): the call goes into the
+        transition's actions, and a page of its own ('...') tests the result, as after an arithmetic write
+        (`branch`). None: a trigger does it, or it can't be computed."""
+        try:
+            C.formula(cond_e, env, chunk)
+            return None
+        except C.Untranslatable:
+            pass
+        got = R.test(cond_e, env, chunk, ins.addr, self.ctx, self.chunk(chunk).ins)
+        acts = None if got is None else R.before_page(actions, got[0], got[2])
+        if acts is None:
+            return None
+        key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, '...')
+            self.depth += 1
+            try:
+                f = got[1]
+                t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
+                alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target)
+                        for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
+                        for a in self.run(chunk, at, stack, en, [])]
+                self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), acts, idx)]
+
     def exit_guard(self, chunk, then_addr):
         """True if the THEN body at then_addr runs straight into EXIT_GPL: no text, no control flow."""
         ch = self.chunk(chunk); k = ch.index(then_addr)
@@ -994,6 +1024,9 @@ class DialogBuilder:
 
     def branch(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env=None, guard=False):
         """Dynamic condition -> alternatives; None if statically decided."""
+        alts = self.computed(chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env)
+        if alts is not None:
+            return alts
         f = self.cond_of(cond_e, env, chunk, ins, guard=guard, actions=actions)
         if f[0] == 'const':
             return None
@@ -1511,6 +1544,10 @@ class DialogBuilder:
                 acts = C.search_flag_set(tgt, val, env, chunk)
             if acts is not None:                      # v = u at run time; flag = SEARCH, not forked on
                 actions.extend(acts); return
+            if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
+                acts = R.assign(tgt, val, env, chunk, self.ctx, None)
+                if acts is not None:                  # v = <engine values>: computed by Python in the game
+                    actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
