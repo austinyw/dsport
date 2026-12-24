@@ -87,6 +87,13 @@ F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 F49_SCRATCH = (7, 25, 33)
 
 
+# UNBLOCK_CELL of the cell its own creature stands on, by (chunk, address): why that cell is free already. DS1 GPL
+# 120@0x026c runs for object 8 as it becomes 1258: 8 comes from 2237, which the ETAB of region 28 puts on the free
+# cell (52, 50), and only walks from there; no script of the region blocks a cell (REQUEST 10 is in GPL 2, 71, 89, 137,
+# 149, 195 and MAS 42 only).
+OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script of region 28 blocks one'}
+
+
 def cell_offset(ctx, dx, dy):
     """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
     a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
@@ -122,6 +129,14 @@ def ds2_request(code, ins, env, chunk, ctx):
         # 29/30 keep the caller's locals across a CALL_GLOBAL (DS2 shares one local area); IE locals are per chunk
         # (core.var_name), so a callee never clobbers them
         return [], None
+    if code in (31, 32):                    # SET_CELL_FLAG / CLEAR_CELL_FLAG(who, x, y)
+        # DSUN.EXE 0x1ad47 / 0x1ad78 (REQUEST 10-13's routines too) take a cell x, y and return at once unless
+        # x < 128 and y < 98. The scripts pass x*1000+y and width*1000+height (16046, 5001), so DS2 sets nothing
+        a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        name, what = DS2_REQ[code]
+        if isinstance(a, int) and a >= 128 or isinstance(b, int) and b >= 98:
+            return [], f'{name}: {what}; no effect: the original ignores a cell outside its 128x98 map'
+        return [], f'{name}: {what}'
     if code == 27:                          # SHAKE(who, amp*10 + axis, steps): ovr35+0x1f06 -> ovr35+0x0
         a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if isinstance(a, int) and isinstance(b, int) and a > 0 and b > 0:
@@ -529,6 +544,23 @@ def _at_player(x, y, env, chunk):
         who = _getxy(env) or 'Player1'
         return who if who in ('Player1', 'LastTalkedToBy') else None
     return None
+
+
+def new_copy_cell(ins, chunk, ctx):
+    """`CLONE(obj, 1, x, y, ..); GETXY(gname[8]); <ins>` with a constant cell: gname[1]/[2] at `ins` are (x, y) (DS2
+    GPL 220@0x0cfc blocks the cell of each rock of its cave-in). Else None."""
+    if chunk >= 1000:                       # a master script (bafbuild.InitBuilder.cid)
+        return None
+    ch = ctx.chunk(chunk)
+    k = ch.index(ins.addr)
+    if k is None or k < 2:
+        return None
+    clone, getxy = ch.ins[k - 2:k]
+    if clone.name != 'CLONE' or getxy.name != 'GETXY' or \
+            C.unwrap(getxy.args[0])[:3] != ('var', 'gname', C.REG_OTHER) or C.static(clone.args[1], {}, chunk) != 1:
+        return None
+    at = tuple(C.static(a, {}, chunk) for a in clone.args[2:4])
+    return at if all(type(v) is int for v in at) else None
 
 
 def _create_at(cre, x, y, env, chunk, ctx):
@@ -1801,6 +1833,11 @@ def map_action(ins, env, chunk, ctx):
             a = C.static(ins.args[2], env, chunk)
             if door and a in (0, 1):
                 return door_actions(door, a == 0), None
+            if door and a == 4 and ctx.game == 'ds2':
+                # DSUN.EXE ovr 0x68850+0xde6: any a but 0 marks the door closed (bit 0), but only bits 0-1 of `a`
+                # shut it. With 4 a door that was closed plays its opening frames and frees its cells (+0xfc5 tests
+                # bit 0 of a), one that was open stays as it is: open either way (GPL 88@0x0060 after a = 1)
+                return door_actions(door, True), None
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
@@ -1840,6 +1877,11 @@ def map_action(ins, env, chunk, ctx):
         if code in (10, 11):                # BLOCK_CELL / UNBLOCK_CELL(who, x, y)
             door = env.get('door_toggle')
             x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+            if (ins.args[2], ins.args[3]) == CELL and (at := new_copy_cell(ins, chunk, ctx)):
+                x, y = at
+            elif code == 11 and (ins.args[2], ins.args[3]) == CELL and env.get('getxy') == 'Myself' \
+                    and (chunk, ins.addr) in OWN_CELL_FREE:
+                return [], f'{_REQ[code][0]}: {_REQ[code][1]}; no effect: {OWN_CELL_FREE[chunk, ins.addr]}'
             if door and isinstance(x, int) and isinstance(y, int) and \
                     any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for cx, cy in door.cells):
                 if env.get('door_toggled') == code:
@@ -1862,6 +1904,12 @@ def map_action(ins, env, chunk, ctx):
                 return [], None             # covered by the toggle door
             if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
                     ctx.region is not None and ctx.has_region(ctx.region):
+                import doors
+                import region
+                if ctx.game == 'ds2' and code == 13 and (x, y) in region.SEE_THROUGH.get(ctx.region, ()):
+                    return [], None         # built see-through (region.Region)
+                if ctx.game == 'ds2' and (x, y) in doors.SIGHT_ONLY.get(ctx.region, ()):
+                    return door_actions(ctx.cell_sight(ctx.region, x, y), code == 13), None
                 if ((ctx.region, x, y), code == 13) in env.get('cell_ops', ()):
                     ctx.cell_sight(ctx.region, x, y)
                     return [], None         # paired with BLOCK/UNBLOCK_CELL: opaque cell door covers both

@@ -59,6 +59,17 @@ JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-
 JOIN_BIG_MAX = 60
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
+# InitBuilder.cell_loop: the REQUESTs (doors, toggles, cells, allegiance) and the other instructions of a loop that
+# runs whole in one response
+LOOP_REQUESTS = {2, 5, 10, 11, 12, 13, 18}
+LOOP_FLOW = {'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'IFCOMPARE', 'CMPEND', 'HUNT'}
+
+
+def has_call(x):
+    """Does expression `x` hold a call (RAND, RANGE, a query)?"""
+    return isinstance(x, (tuple, list)) and (x[:1] == ('call',) or any(has_call(y) for y in x))
+
+
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
@@ -1064,24 +1075,35 @@ class InitBuilder:
         return False
 
     def cell_loop(self, ch, start, wend, env, cid):
-        """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
-        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
-        (cut carries none of a loop) and did the first cell only. Only in the stones' region (doors.SLABS): the same
-        loops elsewhere (DS1 GPL 163, DS2 GPL 8, 21, 38, ...) are task cell-loops-all-cells."""
-        import doors
-        if C.GAME != 'ds2' or self.rid not in doors.SLABS:
-            return False
-        reads = set()
+        """The loop start..wend only works cells and doors (LOOP_REQUESTS), its counters known here: DS2 GPL
+        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone, GPL 27@0x01bf a row or column its caller names, GPL
+        94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full; one pass per tick lost the
+        counters (cut carries none of a loop) and did the first cell only (cell-loops-all-cells). Every value it
+        reads must be a known number and come from no call, so each test of its WHILE is decided and it ends."""
+        reads, todo, seen = set(), [(ch.at[start], ch.at[wend] + 1)], set()
         from translate.dlgbuild import DialogBuilder
-        for i in ch.ins[ch.at[start]:ch.at[wend] + 1]:
-            if i.name == 'REQUEST':
-                if C.static(i.args[0], {}, cid) not in (10, 11, 12, 13):
+        while todo:
+            lo, hi = todo.pop()
+            for i in ch.ins[lo:hi]:
+                if i.name == 'REQUEST':
+                    if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
+                        return False
+                    DialogBuilder._reads(i.args, cid, reads)
+                elif i.name == 'CALL_LOCAL':
+                    at = ch.index(gplir.addr_of(i.args[0]))
+                    end = next((k for k in range(at, len(ch.ins)) if ch.ins[k].name == 'LOCAL_RET'), None) \
+                        if at is not None else None
+                    if end is None:
+                        return False
+                    if at not in seen:
+                        seen.add(at); todo.append((at, end))
+                elif i.name in ('ACCUM', 'SET', 'COMPARE'):
+                    if has_call(i.args[-1:]):
+                        return False
+                    DialogBuilder._reads(i.args[-1:], cid, reads)
+                elif i.name not in LOOP_FLOW and i.name not in INCDEC:
                     return False
-                DialogBuilder._reads(i.args[2:4], cid, reads)
-            elif i.name not in ('ACCUM', 'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'SET') and i.name not in INCDEC:
-                return False
-            elif i.name in ('ACCUM', 'SET'):
-                DialogBuilder._reads(i.args[-1:], cid, reads)
+        reads = {k for k in reads if k[0] != 'gname'}      # an object register (REQUEST's `who`), no counter
         return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
     def cell_choices(self, key, ins, env):
