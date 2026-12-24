@@ -94,6 +94,12 @@ F49_SCRATCH = (7, 25, 33)
 OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script of region 28 blocks one'}
 
 
+# SET_DOOR of an object that is in no region, by (chunk, object id). DS2 GPL 94@0x02f8 opens 2410, 2412 and 2414 by
+# counting: the ETAB of region 3A has the leaves 2411-2414 (cells 49-55, 24-27), no ETAB of the game has 2410, and no
+# chunk names it but this one, so nothing makes it.
+NO_SUCH_DOOR = {(94, 2410): 'object 2410 is placed in no region and nothing creates it'}
+
+
 def cell_offset(ctx, dx, dy):
     """An offset of (dx, dy) DS cells -> area px in the current region's area (areaproj.Proj.vec)."""
     a = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
@@ -121,6 +127,59 @@ def ds_facing_ie(d):
 # GPL 45's soldiers keep their patrol state in field 33: waypoint 0-9, bit 16 = walking west (translate/patrol.py)
 PATROL_CHUNK, PATROL_VAR, PATROL_WEST_BIT = 45, 'DSPATROL', 16
 PATROL_EAST, PATROL_WEST, PATROL_LEAVE = 0, 1, 2
+
+
+def view_vars(ctx, chunk):
+    """The variables `chunk` views a cell in (VIEW_CELL, DS2 REQUEST 38), and the ones it copies into them (GPL
+    21@0x032d: lnum[1] = gnum[24]). bafbuild.dialog_seed gives a dialog their values: GPL 30@0x0171 looks at lnum[9],
+    lnum[10], or where these are 0 at the cell its TELEPORT sent the party to."""
+    cache = ctx.__dict__.setdefault('_view_vars', {})
+    if chunk not in cache:
+        ins = ctx.chunk(chunk).ins
+        out = {C.var_key(C.unwrap(a), chunk) for i in ins if i.name == 'REQUEST' and C.static(i.args[0], {}, chunk) == 38
+               for a in i.args[2:4] if C.unwrap(a)[0] == 'var' and C.unwrap(a)[1] != 'gname'} if C.GAME == 'ds2' else set()
+        for i in ins:
+            if i.name == 'SET' and len(i.args) == 2 and C.unwrap(i.args[0])[0] == 'var' \
+                    and C.var_key(C.unwrap(i.args[0]), chunk) in out:
+                v = C.unwrap(i.args[1])
+                if v[0] == 'var' and v[1] != 'gname':
+                    out = out | {C.var_key(v, chunk)}
+        cache[chunk] = frozenset(out)
+    return cache[chunk]
+
+
+def view_key(key):
+    return f'_view{key}'
+
+
+def keep_view(tgt, val, env, chunk, ctx):
+    """`v = gname[1|2]` for a variable VIEW_CELL reads (GPL 74@0x038b): whose cell it is, for the rule of code 38.
+    True when that and tests of `v == 0` are all that ever read v: the number itself is then needed nowhere."""
+    key = C.var_key(tgt, chunk)
+    env.pop(view_key(key), None)
+    if val not in CELL or not _getxy(env) or key not in view_vars(ctx, chunk):
+        return False
+    env[view_key(key)] = (CELL.index(val), _getxy(env))
+    for i in ctx.chunk(chunk).ins:
+        read = i.args[1:] if i.name == 'SET' else i.args
+        if tgt in C._vars_in(tuple(read)) and not (i.name == 'REQUEST' and C.static(i.args[0], {}, chunk) == 38) \
+                and not (i.name == 'ACCUM' and C.unwrap(i.args[0]) == ('bin', (tgt, '==', ('num', 0)))):
+            return False
+    return True
+
+
+def view_region(ins, chunk, ctx):
+    """The region a VIEW_CELL looks at: where the party's TELEPORT in the same run of code just sent it (GPL
+    313@0x062e to region 52, then its view of the cell), else the script's own."""
+    if chunk < 1000:                        # no master script (bafbuild.InitBuilder.cid)
+        ch = ctx.chunk(chunk)
+        for i in reversed(ch.ins[:ch.index(ins.addr)]):
+            if i.name in ('LOCAL_RET', 'END_FUNCTION', 'EXIT_GPL', 'ELSE', 'JUMP', 'IFCOMPARE', 'ORELSE'):
+                break
+            if i.name == 'TELEPORT' and C.unwrap(i.args[0]) == ('num', 32766):
+                r = C.static(i.args[1], {}, chunk)
+                return r if type(r) is int else ctx.region
+    return ctx.region
 
 
 def ds2_request(code, ins, env, chunk, ctx):
@@ -155,9 +214,17 @@ def ds2_request(code, ins, env, chunk, ctx):
         if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
             return [f'MoveViewObject({env["getxy"]},0)'], None
         x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
-        if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
-            _, px, py = ctx.point(ctx.region, x, y)
+        region = view_region(ins, chunk, ctx)
+        if isinstance(x, int) and isinstance(y, int) and ctx.has_region(region):
+            _, px, py = ctx.point(region, x, y)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
+        kept = [env.get(view_key(C.var_key(C.unwrap(a), chunk))) if C.unwrap(a)[0] == 'var' else None
+                for a in ins.args[2:4]]
+        if kept[0] and kept[1] and (kept[0][0], kept[1][0]) == (0, 1) and kept[0][1] == kept[1][1]:
+            return [f'MoveViewObject({kept[0][1]},0)'], None        # its cell, kept in two variables (keep_view)
+        if _getxy(env) and not (isinstance(x, int) or isinstance(y, int)) and \
+                _axis_offset(ins.args[2], 0, env, chunk) == 0 and _axis_offset(ins.args[3], 1, env, chunk) == 0:
+            return [f'MoveViewObject({_getxy(env)},0)'], None
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
@@ -1838,6 +1905,8 @@ def map_action(ins, env, chunk, ctx):
                 # shut it. With 4 a door that was closed plays its opening frames and frees its cells (+0xfc5 tests
                 # bit 0 of a), one that was open stays as it is: open either way (GPL 88@0x0060 after a = 1)
                 return door_actions(door, True), None
+            if (chunk, oid) in NO_SUCH_DOOR:
+                return [], f'SET_DOOR on object {oid}; no effect: {NO_SUCH_DOOR[chunk, oid]}'
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)

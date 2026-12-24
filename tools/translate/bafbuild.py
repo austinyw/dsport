@@ -70,6 +70,40 @@ def has_call(x):
     return isinstance(x, (tuple, list)) and (x[:1] == ('call',) or any(has_call(y) for y in x))
 
 
+def cell_loop(ch, start, wend, env, cid):
+    """The loop start..wend only works cells and doors (LOOP_REQUESTS), its counters known here: DS2 GPL
+    189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone, GPL 27@0x01bf a row or column its caller names, GPL
+    94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full, in a script and in a dialog;
+    one pass per tick lost the counters (cut carries none of a loop) and did the first cell only
+    (cell-loops-all-cells). Every value it reads must be a known number and come from no call, so each test of its
+    WHILE is decided and it ends."""
+    from translate.dlgbuild import DialogBuilder
+    reads, todo, seen = set(), [(ch.at[start], ch.at[wend] + 1)], set()
+    while todo:
+        lo, hi = todo.pop()
+        for i in ch.ins[lo:hi]:
+            if i.name == 'REQUEST':
+                if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
+                    return False
+                DialogBuilder._reads(i.args, cid, reads)
+            elif i.name == 'CALL_LOCAL':
+                at = ch.index(gplir.addr_of(i.args[0]))
+                end = next((k for k in range(at, len(ch.ins)) if ch.ins[k].name == 'LOCAL_RET'), None) \
+                    if at is not None else None
+                if end is None:
+                    return False
+                if at not in seen:
+                    seen.add(at); todo.append((at, end))
+            elif i.name in ('ACCUM', 'SET', 'COMPARE'):
+                if has_call(i.args[-1:]):
+                    return False
+                DialogBuilder._reads(i.args[-1:], cid, reads)
+            elif i.name not in LOOP_FLOW and i.name not in INCDEC:
+                return False
+    reads = {k for k in reads if k[0] != 'gname'}          # an object register (REQUEST's `who`), no counter
+    return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
+
+
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
 # writes, text, calls, registrations the walk itself handles)
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
@@ -571,7 +605,7 @@ class InitBuilder:
         from translate.dlgbuild import DialogBuilder
         reads = set()
         for c in {chunk} | {k[1] for k, _ in stack}:
-            reads |= A.award_counters(self.ctx, c)
+            reads |= A.award_counters(self.ctx, c) | A.view_vars(self.ctx, c)
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
@@ -1073,38 +1107,6 @@ class InitBuilder:
             if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
                 todo.append(a + ins.size)
         return False
-
-    def cell_loop(self, ch, start, wend, env, cid):
-        """The loop start..wend only works cells and doors (LOOP_REQUESTS), its counters known here: DS2 GPL
-        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone, GPL 27@0x01bf a row or column its caller names, GPL
-        94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full; one pass per tick lost the
-        counters (cut carries none of a loop) and did the first cell only (cell-loops-all-cells). Every value it
-        reads must be a known number and come from no call, so each test of its WHILE is decided and it ends."""
-        reads, todo, seen = set(), [(ch.at[start], ch.at[wend] + 1)], set()
-        from translate.dlgbuild import DialogBuilder
-        while todo:
-            lo, hi = todo.pop()
-            for i in ch.ins[lo:hi]:
-                if i.name == 'REQUEST':
-                    if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
-                        return False
-                    DialogBuilder._reads(i.args, cid, reads)
-                elif i.name == 'CALL_LOCAL':
-                    at = ch.index(gplir.addr_of(i.args[0]))
-                    end = next((k for k in range(at, len(ch.ins)) if ch.ins[k].name == 'LOCAL_RET'), None) \
-                        if at is not None else None
-                    if end is None:
-                        return False
-                    if at not in seen:
-                        seen.add(at); todo.append((at, end))
-                elif i.name in ('ACCUM', 'SET', 'COMPARE'):
-                    if has_call(i.args[-1:]):
-                        return False
-                    DialogBuilder._reads(i.args[-1:], cid, reads)
-                elif i.name not in LOOP_FLOW and i.name not in INCDEC:
-                    return False
-        reads = {k for k in reads if k[0] != 'gname'}      # an object register (REQUEST's `who`), no counter
-        return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
@@ -1877,7 +1879,7 @@ class InitBuilder:
                     # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
                     # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
-                if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
+                if tgt <= addr and cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
                 if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
