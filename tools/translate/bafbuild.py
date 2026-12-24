@@ -818,7 +818,7 @@ class InitBuilder:
         chunks = self.called_chunks(chunk)
         for c, code in chunks.items():
             for ins in code:
-                DialogBuilder._reads(ins.args[1:] if c != chunk and ins.name == 'SET' else ins.args, c, keys)
+                DialogBuilder._reads(ins.args if c == chunk else self.read_args(ins), c, keys)
         keys = sorted((k for k in keys if self.is_local(k) and k[2] in chunks), key=lambda k: (k[2] != chunk, k[2], k))
         # a tested string starts empty (core.string_test_var)
         strs = [(n, c) for c, n in C.STRING_TESTS if c in chunks]
@@ -848,6 +848,14 @@ class InitBuilder:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
 
+    @staticmethod
+    def read_args(ins):
+        """What an instruction reads: its arguments without a SET's target, and a menu's texts and conditions."""
+        out = list(ins.args[1:] if ins.name == 'SET' else ins.args)
+        if ins.name == 'MENU' and ins.extra:
+            out += [x for text, _func, cond in ins.extra['entries'] for x in (text, cond)]
+        return out
+
     def dialog_reads(self):
         """The names of the locals that the code of this walk's dialogs reads: from each start and return address
         (dlg_code) on, the chunks it calls included."""
@@ -867,9 +875,11 @@ class InitBuilder:
                 continue
             ins, cid = ch.ins[i], self.cid(key); n = ins.name
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
-            DialogBuilder._reads(ins.args[1:] if n == 'SET' else ins.args, cid, keys)
+            DialogBuilder._reads(self.read_args(ins), cid, keys)
             if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append((key, gplir.addr_of(ins.args[0])))
+            elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
+                todo.extend((key, gplir.addr_of(f)) for _text, f, _cond in ins.extra['entries'])
             elif n == 'IFCOMPARE':
                 todo.append((key, gplir.addr_of(ins.args[1])))
             elif n == 'CALL_GLOBAL':
