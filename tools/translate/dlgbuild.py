@@ -563,14 +563,13 @@ class DialogBuilder:
             n = ins.name
             root = self.depth == 0                         # no state yet: nothing to attach actions to
             if (forks := A.path_forks(chunk, addr, env)) is not None:      # one path per value of a variable
-                out = []
+                ways = []
                 for f, t_env in forks:
                     at, end = addr, A.TEXT_LOOPS.get((chunk, addr))
                     if end and (text := self.loop_text(chunk, addr, end, t_env)) is not None:
                         at, t_env = end, {**env, 'prefix': env.get('prefix', ()) + text} if text else env
-                    out += [Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target)
-                            for a in self.run(chunk, at, stack, t_env, actions)]
-                return out
+                    ways.append((f, at, t_env, actions))
+                return self.fork(chunk, stack, ways)
             if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
                 return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
@@ -733,12 +732,8 @@ class DialogBuilder:
                     C.clobber_registers(ins.args[1], env)
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     C.forget(env, key); C.forget_copies(env, key)
-                    out = []
-                    for f, v in alts:
-                        t_env = dict(env); t_env[key] = v
-                        for a in self.run(chunk, nxt, stack, t_env, actions + [f'SetGlobal("{name}","GLOBAL",{v})']):
-                            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
-                    return out
+                    return self.fork(chunk, stack, [
+                        (f, nxt, {**env, key: v}, actions + [f'SetGlobal("{name}","GLOBAL",{v})']) for f, v in alts])
                 if (cases := C.count_copy_cases(ins, env, chunk)) is not None:
                     return self.count_copy(ins, cases, chunk, nxt, stack, env, actions)
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue
@@ -750,14 +745,12 @@ class DialogBuilder:
                     key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
                     cur = env[key]
                     C.forget(env, key); C.forget_copies(env, key)
-                    out = []
+                    ways = []
                     for f, dv in alts:
                         delta = sign * dv
-                        t_env = dict(env); t_env[key] = cur + delta
                         act = [f'SetGlobal("{name}","GLOBAL",{cur + delta})'] if delta else []
-                        for a in self.run(chunk, nxt, stack, t_env, actions + act):
-                            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
-                    return out
+                        ways.append((f, nxt, {**env, key: cur + delta}, actions + act))
+                    return self.fork(chunk, stack, ways)
             if (cs := A.cull_subtract(ins, env, chunk)) is not None:
                 # `gnum[95] -= gnum[62]` after a cull (GPL 193@0x0722, 195@0x06e4): one decrement per standing copy
                 new = A.cull_overrides(actions, *cs) if cs[1] else actions
@@ -1025,6 +1018,23 @@ class DialogBuilder:
             return self._branch_alts(frame, chunk, then_addr, else_addr, stack, t_env, e_env, actions)
         finally:
             self.frames.pop()
+
+    def fork(self, chunk, stack, ways):
+        """The alternatives of several `ways` [(condition, address, env, actions)] on from here, one after the other
+        and never merged. Each has its frame, so that doom() sees through a RAND or SEARCH that is stored first (the
+        caravan's prompts S1374413, S1370D42, S137BCF5: 60 s a try, all of them too big; translator-speed)."""
+        out = []
+        frame = [None, None, out, None]
+        self.frames.append(frame)
+        try:
+            for f, at, env, actions in ways:
+                frame[0] = frame[1] = f
+                frame[3] = frame[3] or None                # none among the ways so far: look again
+                for a in self.run(chunk, at, stack, env, actions):
+                    out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+        finally:
+            self.frames.pop()
+        return out
 
     def _branch_alts(self, frame, chunk, then_addr, else_addr, stack, t_env, e_env, actions):
         """branch(): both sides' alternatives."""
