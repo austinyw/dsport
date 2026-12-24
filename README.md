@@ -12,7 +12,7 @@ The original games run on their own SSI engine. dsport's installer reads the fil
 
 ## Install and play
 
-1. Unzip the release anywhere and keep its contents together (`install.exe` needs `_internal/`, `tools/` and `gemrb/` beside it).
+1. Unzip the release anywhere and keep its contents together (`install.exe` needs `_internal/`, `tools/`, `gemrb/` and `vcruntime/` beside it).
 2. Run `install.exe`. It looks for each game in the usual GOG and Steam folders, and for GemRB in the usual places (Program Files, Downloads, Desktop, Documents and Games). It builds every game it finds, each with its own shortcut and saves:
    - both games found: DS1 is built, then DS2 (about 4 + 6 minutes);
    - one found: only that one is built, and the installer says the other was not found;
@@ -39,3 +39,4 @@ Building from source, the tools, tests and how the port works: see [DEVELOPING.m
 - **Code:** All code in this repository is licensed under the GNU General Public License, version 2 (GPL-2.0), matching GemRB. See [COPYING](COPYING) for the full license text. Vendored third-party parsers under `tools/vendor/` retain their original license (see [tools/vendor/LICENSE.yuan-ti](tools/vendor/LICENSE.yuan-ti)).
 - **Dark Sun game assets:** Any assets ported from *Dark Sun: Shattered Lands* or *Dark Sun: Wake of the Ravager* remain the property of their respective owners. This repository does not include or redistribute any original Dark Sun game files; users must supply their own copies of the games.
 - **Bundled repository assets:** Original non-code assets bundled in this repository (such as custom UI graphics and layouts in `gemrb/override/`) are licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0). See [LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt) for the full license text.
+- **Microsoft Visual C++ runtime:** The Windows release carries Microsoft's redistributable `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll`, unchanged, in `vcruntime/`, for PCs that do not have them. They are not part of dsport and stay under Microsoft's license terms.

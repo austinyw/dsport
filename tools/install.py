@@ -168,7 +168,9 @@ def get_music_synth():
     try:
         fetch_fluidsynth.main([] if not music.find_soundfont() else ['--no-sf2'])
     except (OSError, SystemExit) as e:
-        print(f'warning: could not get FluidSynth or a GM soundfont ({e}); the music will use the OPL2 model')
+        print(f'warning: could not get FluidSynth, which makes the better music: {e}\n'
+              '  Dark Sun still installs and plays, but its music will sound like an old AdLib sound card.\n'
+              '  For the better music, check the internet connection and run the installer again.')
 
 
 def child_args(a, game, source, other_opt, other_src):
@@ -330,6 +332,11 @@ def main(argv):
         hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
         if hint:
             print(hint)
+        if os.name == 'nt':
+            import shortcut
+            note = shortcut.ensure_vc_runtime(paths.GEMRB_BIN, os.path.dirname(os.path.abspath(lay.cfg)))
+            if note:
+                print(note)
         if a.shortcut:
             import shortcut
             argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))

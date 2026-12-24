@@ -707,7 +707,7 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     if not opened:
         return 0
     read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
-                           for f in glob.glob(os.path.join(src, d, '*' + ext))}
+                           for f in sorted(glob.glob(os.path.join(src, d, '*' + ext)))}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
@@ -819,7 +819,7 @@ def walks(area_sr, table, crop):
 def load(src):
     from plain import areasrc
     read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
-                           for f in glob.glob(os.path.join(src, d, '*' + ext))}
+                           for f in sorted(glob.glob(os.path.join(src, d, '*' + ext)))}
     areas = {int(os.path.basename(f)[4:6], 16): areasrc.parse(open(f, encoding='utf-8').read(), f)
              for f in glob.glob(os.path.join(src, 'areas', 'D2RG??.yaml'))}
     bafs = {n: t for n, t in read('baf', '.baf').items() if not re.match(r'D2[0-9A-F]{4}', n)}
@@ -902,11 +902,12 @@ def selftest():
     names = [f'G{k:03}0001' for k in range(9)]
     call = 'IF\n  Entered(Player1)\nTHEN\n  RESPONSE #100\n' + ''.join(
         f'    ActionOverride(Player1,StartDialogOverride("{n}","DS8"))\n' for n in names) + 'END\n'
-    w = World({0x42: dict(area, regions=[{'name': 'Move1', 'type': 0, 'script': 'D2RG4201', 'poly': [[3864, 2760]]}])},
-              {'D2RG42': init, 'D2RG4201': call},
-              {n: talk % ('True()', f'CreateCreature("D1C00007",[{5700 + k}.2136],0)') for k, n in enumerate(names)}, {(0x42, 2)})
-    files = w.run()[0]
-    assert [re.findall(r'DSQ4202_\d+', files[n]) for n in names] == [[f'DSQ4202_{k}'] for k in range(9)], w.mail
+    talks = {n: talk % ('True()', f'CreateCreature("D1C00007",[{5700 + k}.2136],0)') for k, n in enumerate(names)}
+    for order in names, names[::-1]:                       # nor the order the disk lists the files
+        w = World({0x42: dict(area, regions=[{'name': 'Move1', 'type': 0, 'script': 'D2RG4201', 'poly': [[3864, 2760]]}])},
+                  {'D2RG42': init, 'D2RG4201': call}, {n: talks[n] for n in order}, {(0x42, 2)})
+        files = w.run()[0]
+        assert [re.findall(r'DSQ4202_\d+', files[n]) for n in names] == [[f'DSQ4202_{k}'] for k in range(9)], w.mail
     # a pile of the region area (its variable has its name): only the area it lies in sees it emptied
     pick = ('IF\n  !Contains("DI00005","PK5_1")\n  Global("PK5_1","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
             '    SetGlobal("PK5_1","GLOBAL",1)\nEND\n')
