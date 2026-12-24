@@ -44,6 +44,16 @@ def drop_name(oid):
     return f'D1I{oid:05d}'         # CRE of the helper that lays a new item `oid` on the ground (actors.write_item_drops)
 
 
+def roll_name(lo, n):
+    """CRE and script of the helper that lays one of the items lo..lo+n-1 on a searched object, each as likely
+    (actors.write_item_rolls). Not drop_name's: that one stays as a place mark where a script names its item, and the
+    invisible mark takes the click on the pile."""
+    if n == 1:
+        return f'DR{lo:05d}'
+    assert lo < 10000 and n < 100, (lo, n)
+    return f'DR{lo:04d}{n:02d}'
+
+
 def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
@@ -135,6 +145,17 @@ def numbered_copies(rid, new):
 def renamed_guard(oid):
     """Triggers that keep a renamed copy of `oid` from running oid's own handlers."""
     return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
+
+
+def away_name(oid):
+    """Script name of the copy of `oid` that a rename loop sent away (actions.away_loop)."""
+    return f'{obj_script_name(oid)}_AWAY'
+
+
+def away_guard(oid, handlers):
+    """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
+    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
+    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
 
 
 def resolve_aliases(acts):
@@ -3636,9 +3657,9 @@ _CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: 
 # offset up to, not including, the last field's (a last field 0 ends at 1, the object itself), so 16-17 is the
 # ready list (+8) alone: the equipped items, 'ready'.
 DS2_SEARCH_RANGE = {(16, 18): (77, 80), (16, 17): 'ready'}
-# DS1's field 85 = the slot an item is worn in (6466:0854; 255 = in the pack): 8 neck, 13 feet. Slot 2 (the bow, only
-# the archery target GPL 178@0x03d4) waits for that contest's arithmetic (task ds1-archery-target-contest)
-DS1_WORN_SLOTS = {('num', 8), ('num', 13)}
+# DS1's field 85 = the slot an item is worn in (6466:0854; 255 = in the pack): 8 neck, 13 feet, 2 the bow (only the
+# archery target, GPL 178@0x03d4, shot_contest below; HasItemEquiped finds it in an unselected weapon slot too, as slot 2)
+DS1_WORN_SLOTS = {('num', 2), ('num', 8), ('num', 13)}
 DS2_SEARCH_FIELD = {0: 72, 1: 82}       # item id, quantity (DS1's SEARCH fields; dsun-exe-reference SEARCH)
 
 
@@ -3943,6 +3964,7 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+AWAY = 'away'            # the same, for the copy a rename loop sends away (actions.away_loop): it answers to away_name
 OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
@@ -4705,6 +4727,58 @@ def _subst_var(e, v, new):
     return new if e == v else tuple(_subst_var(x, v, new) for x in e)
 
 
+# The archery target 1314 (DS1 GPL 178, task ds1-archery-target-contest). A second after the shot its no-orders handler
+# opens the dialog at 0x04ec: d = RANGE(active member, target); d < 5 is the bull's eye, else skill = dexterity - d/2
+# (2 when d > dexterity), margin = skill - RAND(20): a hit above 0. No trigger tests that sum, and a dialog's pages must
+# all read one roll. So the target's script measures d and the dexterity (shot_measure: instant blocks above the
+# handler, last match wins), the block that opens the dialog adds up lnum[0] and lnum[6] (SHOT_ACTIONS), and the dialog
+# only tests those two (shot_contest).
+SHOT_TARGET, SHOT_CHUNK, SHOT_DIALOG = 1314, 178, 0x04ec
+# DS's shot is over with its turn, and REQUEST 15 (0x0447) takes the pointer back to walking. A GemRB Attack order goes on
+# until the target is dead: Player1 would never be idle for the dialog, and each arrow would start the contest again.
+SHOT_STOP = 0x0447
+# The shot's distance is counted in weapon range units, not in cells of the map: items.py gives a bow its DS range
+# number (the Bow's 17 cells) as GemRB range units (16 px, a third of a cell), so an archer walks up to a third of DS's
+# distance. In map cells no shot came from farther than 7, and the prize asks for 14. SHOT_BODIES: weapon range counts
+# from edge to edge of the two circles, Range from centre to centre.
+SHOT_BODIES = 3
+SHOT_FAR = 26             # range units: beyond any dexterity (IE's maximum is 25), so all of them shoot with skill 2
+SHOT_ACTIONS = ['AddGlobals("L178N00","SHOT_RANGE")', 'AddGlobals("L178N06","SHOT_SKILL")',
+                'GlobalSubGlobal("L178N06","GLOBAL","SHOT_HALF","GLOBAL")',
+                'GlobalSubGlobal("L178N06","GLOBAL","SHOT_ROLL","GLOBAL")', 'SetGlobal("SHOT_ROLL","GLOBAL",0)']
+
+
+def shot_measure(guard):
+    """The blocks that measure a shot for SHOT_ACTIONS. SHOT_ROLL = RAND(20) + 1, so that 0 means "not rolled yet" (a
+    scenario sets it before the shot), and SHOT_SKILL is 1 more than skill + d/2 to make up for it."""
+    def block(tests, acts):
+        return '\n'.join(['IF', *('  ' + t for t in [*guard, *tests]), 'THEN', '  RESPONSE #100',
+                          *('    ' + a for a in acts), '    Continue()', 'END', ''])
+    put = lambda **kw: [f'SetGlobal("SHOT_{k.upper()}","GLOBAL",{v})' for k, v in kw.items()]
+    out = [block(['Global("SHOT_ROLL","GLOBAL",0)'], ['SetGlobalRandom("SHOT_ROLL","GLOBAL",1,21)'])]
+    out += [block([f'Range(Player1,{d + SHOT_BODIES})'] if d < SHOT_FAR else [], put(range=d, half=d // 2, skill=2 + d // 2 + 1))
+            for d in range(SHOT_FAR, -1, -1)]
+    out += [block([f'CheckStatGT(Player1,{x - 1},{ABILITY_STAT[(24,)]})', f'GlobalLT("SHOT_RANGE","GLOBAL",{x + 1})'],
+                  put(skill=x + 1)) for x in range(3, SHOT_FAR)]
+    return '// the shot at the archery target: range, dexterity, roll (core.shot_measure)\n' + '\n'.join(out)
+
+
+def shot_contest(ch):
+    """Rewrite GPL 178's contest to read what the script computed (above). The attack handler's lnum[0] (0x03ca) is a
+    distance tested once: the test measures it."""
+    at = {x.addr: i for i, x in enumerate(ch.ins)}
+    num, d = lambda n: ('num', n), ('var', 'lnum', 0)
+
+    def put(addr, name, args):
+        ch.ins[at[addr]] = _instr_like(ch.ins[at[addr]], name, args)
+    first = ch.ins[at[0x041a]]
+    put(0x041a, 'ACCUM', [_subst_var(tuple(first.args), d, ch.ins[at[0x03ca]].args[1])[0]])
+    put(0x0555, 'ACCUM', [('bin', (num(1), '==', num(1)))])          # both branches only set lnum[5]
+    put(0x0581, 'ACCUM', [('bin', (('var', 'lnum', 6), '>', num(0)))])     # lnum[4] < lnum[5]
+    for addr in (0x03ca, 0x04f4, 0x0561, 0x0569, 0x057a, 0x05c4):
+        put(addr, 'SOURCE_TRACE', [])
+
+
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
     sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
@@ -4712,6 +4786,8 @@ def flag_sums(ch):
     variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
     if ch.tag != 'GPL ':
         return ch
+    if GAME == 'ds1' and ch.num == SHOT_CHUNK:
+        shot_contest(ch)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
