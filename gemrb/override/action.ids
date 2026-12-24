@@ -398,3 +398,4 @@
 422 GlobalShL(S:Name*,S:Area*,I:Value*)
 423 GlobalShR(S:Name*,S:Area*,I:Value*)
 424 MoveToObjectOffset(O:Target*,P:Offset*)
+425 CreateItemNumGlobal(S:Name*,S:ResRef*)
