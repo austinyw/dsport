@@ -2642,6 +2642,35 @@ def death_paths(paths):
     return out
 
 
+_BLOCK = re.compile(r'^IF\n(?:(?!END\n).*\n)*?END\n', re.M)
+_EITHER = '  OR(2)\n    AttackedBy([ANYONE],0)\n    Die()\n'       # start of the resets that both starts share (shared_resets)
+DYING_HEAD = '// blocks of the pass in which the creature dies (bafbuild.dying_first)\n'
+
+
+def dying_first(text):
+    """Creature script `text` with the blocks that need Die() on top, in their order. A dead creature gets one
+    script pass (Scriptable::TickScripting), and the first matching block without Continue() ends it. While an
+    ActionOverride's attack runs, the script gets no pass at all (Scriptable::ExecuteScript), so what became due in
+    the fight, its new side (allegiance_blocks) first of all, was still waiting in the dying pass and took it: no
+    kill reward, no copy off the living count (task attack-handler-missed-kill). Die() is false in every other pass,
+    so nothing changes there. The GPL local resets that a handler's living and dying blocks share stay where they
+    are; the dying blocks get their own copy in front."""
+    dying = []
+
+    def take(m):
+        cond = m[0].split('THEN\n')[0]
+        if _EITHER in cond:
+            dying.append(m[0].replace(_EITHER, '  Die()\n', 1))
+        if '\n  Die()\n' not in cond:
+            return m[0]
+        dying.append(m[0])
+        return ''
+    rest = _BLOCK.sub(take, text)
+    if not dying:
+        return text
+    return DYING_HEAD + '\n'.join(dying) + '\n' + re.sub(r'\n{3,}', '\n\n', rest)
+
+
 def _lit_set(f):
     """The literals of formula `f`, as formulas."""
     if f[0] in ('and', 'or'):
@@ -4845,7 +4874,8 @@ def translate_inits(ctx, regions, src_dir):
                 a.actors.append(act)
         elif host == 'actor':
             name = C.obj_script_name(k)
-            _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n' + text)
+            _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n'
+                   + dying_first(text))
             out[k] = name
         else:
             area_extra[k] = text
