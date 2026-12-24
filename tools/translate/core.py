@@ -897,6 +897,22 @@ def scan_sensed(gpldata, field_types):
     return out - {None}
 
 
+def scan_allied(gpldata, field_types):
+    """Object ids a SET_ALLEGIANCE (REQUEST 18) names literally."""
+    import gplir
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'REQUEST' and len(ins.args) > 1 and tuple(ins.args[0]) == ('num', 18):
+                    out.add(_lit_oid(ins.args[1]))
+    return out - {None}
+
+
 def scan_returning(gpldata, field_types):
     """Object ids some TELEPORT moves into a real region (not 255). Region 255 is DS's storage: an object sent
     there that never comes back is simply out of play."""
@@ -960,14 +976,16 @@ def _calls_in(e):
     return [c for x in e for c in _calls_in(x)] if isinstance(e, (tuple, list)) else []
 
 
-def scan_created(gpldata, field_types):
+def scan_created(gpldata, field_types, clones=False):
     """Object ids a CLONE, TRANSFORM (REQUEST 9) or TRAP (REQUEST 7) can make, also inside an expression, and
     with computed operands (NUMTONAME(lnum[1]), lnum[4] + 6000): every value the scripts SET to the operand's
     variables anywhere (locals per chunk). Which path runs is not looked at, so it can hold ids nothing makes
     (a variable's plain numbers below CREATED_BARE are left out: scripts write small ids as name(-N)), and it
     misses an operand read from the game's state (an object's field, a REQUEST's result). It depends on the GPL
     data alone, unlike driver.Ctx.creatures, which grows as scripts are translated (driver.range_mirror, task
-    range-mirror-static-copies)."""
+    range-mirror-static-copies).
+    clones: only what a computed or nested CLONE makes, where scan_transforms does not look, and only ids written as
+    name(-N): plain numbers bring in ids nothing makes (DS1's 255, 595 SET_ALLEGIANCE sites)."""
     import gplir
     writes, steps, operands = {}, {}, []
     for tag in ('GPL ', 'MAS '):
@@ -980,9 +998,14 @@ def scan_created(gpldata, field_types):
             for ins in ins_list:
                 for c in _calls_in(ins):
                     if c.name == 'CLONE':
-                        operands.append((c.args[0], cid))
-                    elif c.name == 'REQUEST' and len(c.args) > 2 and tuple(c.args[0]) in (('num', 9), ('num', 7)):
-                        operands.append((c.args[2 if c.args[0][1] == 9 else 1], cid))
+                        made = c.args[0]
+                    elif c.name == 'REQUEST' and not clones and len(c.args) > 2 \
+                            and tuple(c.args[0]) in (('num', 9), ('num', 7)):
+                        made = c.args[2 if c.args[0][1] == 9 else 1]
+                    else:
+                        continue
+                    if not clones or c is not ins or _lit_oid(made) is None:
+                        operands.append((made, cid))
                 t = ins.args[0] if ins.args else None
                 if not (isinstance(t, tuple) and t[:1] == ('var',) and len(t) == 3):
                     continue
@@ -1023,7 +1046,7 @@ def scan_created(gpldata, field_types):
         return {(a + sign * b, m or n) for a, m in xs for b, n in ys}
 
     return {v for e, cid in operands for v, named in values(e, cid, frozenset())
-            if v >= CREATED_BARE or (named and v > 0)}
+            if v >= CREATED_BARE and not clones or named and v > 0}
 
 
 # ------------------------------------------------------------------ static evaluation
