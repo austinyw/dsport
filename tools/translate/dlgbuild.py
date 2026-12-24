@@ -2121,6 +2121,7 @@ class DialogBuilder:
         acts = '\n'.join(a for s in self.states for t in s['trans'] for a in t['actions'] if 'Global("L' in a)
         if C.GAME == 'ds2':                      # (DS1's one such local, GPL 65's, is set to 0 before each use)
             used |= {v for v in names if f'GivePartyGoldGlobal("{v}"' in acts and f'IncrementGlobal("{v}"' in acts}
+        used |= R.read_names(a for s in self.states for t in s['trans'] for a in t['actions']) & names
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
@@ -2135,6 +2136,7 @@ class DialogBuilder:
         read |= {m for x in acts for a in x if not a.startswith('SetGlobal(')
                  for m in re.findall(r'"(\w+)"', a)[1 if a.startswith('AddGlobals(') else 0:]}
         read |= self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}
+        read |= R.read_names(a for x in acts for a in x)
         for x in acts:
             i = 0
             while i + 1 < len(x):

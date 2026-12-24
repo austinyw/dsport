@@ -134,9 +134,35 @@ def _range(j, k, x0, y0, scale):
 	return _isqrt_up((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
 
+def _px(x, y, x0, y0, x1, y1, scale):
+	"""Area pixels of the middle of DS cell (x, y), as the translator's Ctx.point."""
+	ox = min(max(Eval(x) * CELL + CELL // 2, x0), x1 - 1)
+	oy = min(max(Eval(y) * CELL + CELL // 2, y0), y1 - 1)
+	return (ox - x0) * scale, (oy - y0) * scale
+
+
+def _pt(*args):
+	"""... packed as SaveObjectLocation and MoveToSavedLocation do."""
+	px, py = _px(*args)
+	return py << 16 | px
+
+
+def _tp(*args):
+	"""... packed as CreateCreatureAtLocation reads it: x in the high half."""
+	px, py = _px(*args)
+	return px << 16 | py
+
+
+def _code(v, *geometry):
+	"""The point of DS2's cell code x * 1000 + y; -1 (no action) for none."""
+	v = Eval(v)
+	return _pt(v // 1000, v % 1000, *geometry) if v > 0 else -1
+
+
 FUNCS = {
 	"g": Global,
 	"not": lambda a: int(not Eval(a)),
+	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"money": lambda: GemRB.GameGetPartyGold(),
@@ -144,9 +170,24 @@ FUNCS = {
 }
 
 
+def _orders(value, actions):
+	"""Have the area run `actions` with the point `value` for their [@]."""
+	if value == -1:
+		return
+	value &= 0xFFFFFFFF
+	at = "[%d.%d]" % (value & 0xFFFF, value >> 16)
+	GemRB.GameControlLocateActor(-1)       # else ExecuteString acts through the creature under the mouse
+	for a in reversed(actions):            # each goes in front of the queue
+		GemRB.ExecuteString(a.replace("[@]", at))
+
+
 def Run(text):
+	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives."""
 	try:
+		text, *actions = text.split("|")
 		value = Eval(Parse(text))
+		if actions:
+			_orders(value, actions)
 	except Exception as e:                 # never into the engine: the caller is an action
 		print("[DSExpr] error: %s in %s" % (e, text))
 		value = 0

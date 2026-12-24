@@ -96,6 +96,19 @@ class _Encoder:
             raise _No('iso area')
         return f'{p.crop[0]},{p.crop[1]},{p.scale}'
 
+    def corners(self, region):
+        """The area of `region` for DSExpr's points: crop box and scale (driver.Ctx.point)."""
+        area = (getattr(self.ctx, 'areas', None) or {}).get(region)
+        if area is None:
+            raise _No('no area')
+        p = areaproj.of(area, self.ctx.scale)
+        if p.iso:
+            raise _No('iso area')
+        return ','.join(str(v) for v in (*p.crop, p.scale))
+
+    def cell(self, axis, ref):
+        return f'{"cy" if axis else "cx"}({self.point(ref)},{self.geometry()})'
+
     def creature(self, e):
         """IE text of an object the engine finds as an actor; None-safe (scenery has no actor: _No)."""
         ref = C.obj_ref(C.unwrap(e), self.env, self.chunk)
@@ -119,7 +132,7 @@ class _Encoder:
                 at = self.env.get('getxy') or self.env.get('_reg_getxy')
                 if not at:
                     raise _No('no GETXY')
-                return f'{"cx" if idx == REG_X else "cy"}({self.point(at)},{self.geometry()})'
+                return self.cell(idx - REG_X, at)
             if idx == C.REG_MONEY:
                 self.reads.add('@')
                 return 'money()'
@@ -127,6 +140,10 @@ class _Encoder:
         key = C.var_key(e, self.chunk)
         v = self.env.get(key)
         name = C.var_name(kind, idx, self.chunk)
+        kept = self.env.get('_cellvar', {}).get(key)
+        if kept and v is C.OPAQUE:                      # gname[1|2] +- n, never written (actions.cell_var)
+            axis, off, ref = kept[:3]
+            return f'add({self.cell(axis, ref)},{off})'
         # OPAQUE: the global was never written with the value, so reading it would be wrong
         if name is None or v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases')):
             raise _No('unknown variable')
@@ -202,8 +219,109 @@ def store(target, e, env, chunk, ctx):
     if got is None:
         return None
     pre, text, reads = got
-    return CALL[1:] + pre + [f'SetToken("DSOP",{ctx.string_ref(text)})'] + CALL + \
+    return _call(pre, text, ctx) + \
         [f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'], reads
+
+
+_READS = {}         # action that names a call's text -> the variables the text reads (read_names)
+
+
+def _call(pre, text, ctx):
+    token = f'SetToken("DSOP",{ctx.string_ref(text)})'
+    _READS[token] = frozenset(re.findall(r'\bg\((\w+)\)', text))
+    return CALL[1:] + pre + [token] + CALL
+
+
+def read_names(actions):
+    """The variables that the calls among `actions` read. Their names are in the strings, not in the actions: what
+    drops a write nothing reads (keep_read_resets, drop_dead_copies) asks here."""
+    return {n for a in actions for n in _READS.get(a, ())}
+
+
+def keep_locals(keys, prefix):
+    """GPL locals are GLOBALs that every handler of their chunk shares, and any of them clears them as it starts. A
+    handler that waits a tick for a computed test keeps its own values in `prefix`_<local> (GPL 143: creature 88
+    walked to the cell (0, 0) that DS29's handler had left). -> (actions before the wait, actions after it)"""
+    save, load = [], []
+    for k in keys:
+        name = C.var_name(*k)
+        own = f'{prefix}_{name}'
+        save += [f'SetGlobal("{own}","GLOBAL",0)', f'AddGlobals("{own}","{name}")']
+        load += [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{own}")']
+    return save, load
+
+
+def orders(x, y, actions, env, chunk, ctx, region=None):
+    """`actions` (written as for a fixed cell, with [@] for the point) at the computed cell (x, y) of `region` (this one
+    when None) -> actions, or None. The area runs them right after this one."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region if region is None else region)})'
+    except _No:
+        return None
+    return _call(enc.pre, '|'.join([text, *actions]), ctx)
+
+
+def orders_at(var, actions, ctx):
+    """... at the point an earlier `keep_point` / `keep_code` put into the global `var`."""
+    return _call([], '|'.join([f'g({var})', *actions]), ctx)
+
+
+def keep_point(var, x, y, env, chunk, ctx):
+    """Put the point of the computed cell (x, y) into the global `var` -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+
+
+def keep_code(var, code, env, chunk, ctx):
+    """... of DS2's cell code x * 1000 + y."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'code({enc(code)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+
+
+def create(cre, x, y, env, chunk, ctx):
+    """Creature `cre` at the computed cell (x, y), in this queue: what follows may name it -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'tp({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc.pre, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
+
+
+def walker(who, env, ctx):
+    """IE text by which the area can name creature `who` of this script, or None."""
+    if who == 'Myself':
+        owner = env.get('_owner')
+        if not owner or not owner[1] or A.has_copies(owner[0], ctx):
+            return None
+        return f'"DS{owner[0]}"'
+    return who if re.fullmatch(r'"DS\w+"|Player[1-6]', who or '') else None
+
+
+def save_cells(env, ctx):
+    """The variables that hold a GETXY cell only in `env` (actions.cell_var) into their globals: a resumed unit no longer
+    knows the object. -> actions"""
+    out = []
+    for key, (axis, off, ref) in ((k, c[:3]) for k, c in sorted(env.get('_cellvar', {}).items())):
+        name = C.var_name(key[0], key[1], key[2] if len(key) > 2 else None)
+        if env.get(key) is not C.OPAQUE or name is None:
+            continue
+        enc = _Encoder(env, None, ctx)
+        try:
+            text = f'add({enc.cell(axis, ref)},{off})'
+        except _No:
+            continue
+        out += _call(enc.pre, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+    return out
 
 
 def assign(tgt, val, env, chunk, ctx, stale):

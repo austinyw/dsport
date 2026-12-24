@@ -143,7 +143,9 @@ def ds2_request(code, ins, env, chunk, ctx):
         if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
             _, px, py = ctx.point(ctx.region, x, y)
             return [f'MoveViewPoint([{px}.{py}],0)'], None
-        return [], 'VIEW_CELL at a computed cell'
+        from translate import runtime
+        acts = runtime.orders(ins.args[2], ins.args[3], ['MoveViewPoint([@],0)'], env, chunk, ctx)
+        return (acts, None) if acts else ([], 'VIEW_CELL at a computed cell')
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
         if isinstance(n, int) and 0 < n < 1000:
@@ -191,6 +193,12 @@ def ds2_request(code, ins, env, chunk, ctx):
         a = C.static(ins.args[2], env, chunk)
         ctx.missile_to = (chunk, ctx.point(ctx.region, a // 1000, a % 1000)[1:]) \
             if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region) else (chunk, None)
+        if not isinstance(a, int):          # cell a is known only in the game: into a global for the MISSILE
+            from translate import runtime
+            acts = runtime.keep_code(MISSILE_POINT, ins.args[2], env, chunk, ctx)
+            if acts:
+                ctx.missile_to = (chunk, MISSILE_POINT)
+                return acts, None
         return [], None if ctx.missile_to[1] else 'PROJECTILE_TARGET at a computed cell'
     if code == 46:
         return ds2_missile(ins, env, chunk, ctx)
@@ -236,6 +244,9 @@ def ds2_condition(code, ins, env, chunk):
 DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
 
 
+MISSILE_POINT = 'DSMISS'        # global: the point of a computed PROJECTILE_TARGET
+
+
 def ds2_missile(ins, env, chunk, ctx):
     """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
     9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
@@ -257,13 +268,23 @@ def ds2_missile(ins, env, chunk, ctx):
             if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
                 acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
+            elif not isinstance(a, int):
+                from translate import runtime
+                kept = runtime.keep_code(MISSILE_POINT + 'S', ins.args[2], env, chunk, ctx)
+                if kept is None:
+                    return [], f'MISSILE of spell {b % 1000}: from a computed cell'
+                acts += kept + runtime.orders_at(MISSILE_POINT + 'S', [f'CreateVisualEffect("{ctx.effect(cast)}",[@])'], ctx)
         else:
             who = C.obj_ref(ins.args[1], env, chunk)
             if who:
                 acts.append(f'CreateVisualEffectObject("{ctx.effect(cast)}",{who})')
     if tgt and (missile or cast):
         fx = ctx.missile(missile) if missile else ctx.effect(cast)
-        acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
+        if tgt == MISSILE_POINT:
+            from translate import runtime
+            acts += runtime.orders_at(tgt, [f'CreateVisualEffect("{fx}",[@])'], ctx)
+        else:
+            acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
     if not acts:
         return [], f'MISSILE of spell {b % 1000}: ' + ('no target cell' if not tgt else 'no effect objects')
     return acts, None
@@ -558,7 +579,9 @@ def _create_at(cre, x, y, env, chunk, ctx):
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
         return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
-    return [], 'creature placed at a computed cell'
+    from translate import runtime
+    acts = runtime.create(cre, x, y, env, chunk, ctx)
+    return (acts, None) if acts is not None else ([], 'creature placed at a computed cell')
 
 
 def changed_in_place(env, key):
@@ -1725,6 +1748,17 @@ def map_action(ins, env, chunk, ctx):
         if w == 'Player1' and r == ctx.region and None not in off and max(map(abs, off)) <= 2 \
                 and re.fullmatch(r'"DS\d+"', env.get('getxy') or ''):
             return [f'ActionOverride(Player{i},JumpToObject({env["getxy"]}))' for i in range(1, 7)], None
+        to = ctx.region if C.unwrap(ins.args[1]) == ('var', 'gname', C.REG_REGION) else r
+        if isinstance(to, int) and w and ctx.has_region(to):
+            from translate import runtime
+            area, name = ctx.region_area(to), runtime.walker(w, env, ctx)
+            if w == 'Player1':
+                moves = [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[@],0))' for i in range(1, 7)]
+            else:
+                moves = [f'MoveGlobal("{area}",{name},[@])']
+            acts = name and runtime.orders(x, y, moves, env, chunk, ctx, to)
+            if acts:
+                return ([f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []) + acts, None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -1935,7 +1969,9 @@ def map_action(ins, env, chunk, ctx):
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
                 return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
-            return [], 'PLACE_OBJECT at a computed cell'
+            from translate import runtime
+            acts = runtime.orders(ins.args[2], ins.args[3], [f'CreateVisualEffect("{eff}",[@])'], env, chunk, ctx)
+            return (acts, None) if acts else ([], 'PLACE_OBJECT at a computed cell')
         if code == 7:                       # TRAP(-who, x, y): avoided by find traps or set off (tools/traps.py)
             oid = _object_id(ins.args[1])
             if not isinstance(oid, int) or oid <= 0:
@@ -2011,6 +2047,8 @@ def map_action(ins, env, chunk, ctx):
                                     env.get('getxy_oid') == _order_oid(ins.args[2], env, chunk, ctx))
             move = [] if same else _who_actions(who, f'MoveToObject({tgt})')
             return _order(ins.args[2], 'GOXY', env, chunk, ctx) + move, None
+        if who and (acts := _goxy_computed(ins, who, env, chunk, ctx)) is not None:
+            return _order(ins.args[2], 'GOXY', env, chunk, ctx) + acts, None
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
@@ -2117,6 +2155,19 @@ def _acts_on_arrival(ins, oid, env, chunk, ctx):
     after = code.ins[k + 1] if k is not None and k + 1 < len(code.ins) else None
     return after is not None and after.name == 'CREATE_NOORDERS_TRIGGER' and \
         _order_oid(after.args[2], env, chunk, ctx) == oid
+
+
+def _goxy_computed(ins, who, env, chunk, ctx):
+    """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
+    from translate import runtime
+    oid = _order_oid(ins.args[2], env, chunk, ctx)
+    if getattr(ctx, 'in_dialog', False):
+        if not isinstance(oid, int) or oid <= 0:
+            return None
+        acts = runtime.keep_point(C.walk_point(oid), ins.args[0], ins.args[1], env, chunk, ctx)
+        return acts and acts + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.COMPUTED_POINT)})']
+    name = runtime.walker(who, env, ctx)
+    return name and runtime.orders(ins.args[0], ins.args[1], [f'ActionOverride({name},MoveToPoint([@]))'], env, chunk, ctx)
 
 
 def _order_oid(e, env, chunk, ctx):

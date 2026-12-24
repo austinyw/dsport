@@ -830,7 +830,7 @@ class InitBuilder:
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
-        self.draws = {}
+        self.draws, self.kept = {}, {}                # kept: resume point -> its first actions (runtime.keep_locals)
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
@@ -901,7 +901,7 @@ class InitBuilder:
                 env['_actor'] = 'attacked'                 # AttackedBy no longer holds (core.actor_formula)
             if not uid and self.sight_range is not None:
                 env['_sight_range'] = self.sight_range     # the party is within it now (dispatch_guard)
-            self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
+            self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else list(self.kept.get(uid, ())))
             self.resolve_prefixes()
             self.units.append((uid, self.paths))
             if len(self.units) > MAX_UNITS:
@@ -952,6 +952,7 @@ class InitBuilder:
             live = self.dialog_reads() | {n for r in resets if (n := r.split(chr(34))[1]).startswith(own)}
         text = repr([f for f, _ in paths]) + repr([[a for a in acts if a not in resets] for _, acts in paths])
         names = {r: r.split(chr(34))[1] for r in resets}
+        live = live | R.read_names(a for _, acts in paths for a in acts)
         keep = [r for r in resets if f'"{names[r]}"' in text or names[r] in live]
         drop = set(resets) - set(keep)
         if drop:
@@ -1301,6 +1302,7 @@ class InitBuilder:
             # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
             return
         self.flush(env, actions)
+        actions.extend(R.save_cells(env, self.ctx))
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
         # cuts come from the branch budget, not a loop, and its end uses them (the caravan's TELEPORT(32766,
@@ -1351,6 +1353,13 @@ class InitBuilder:
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
+        if env.get('_rt'):
+            carried = dict(locs)
+            keys = sorted({k for p in ((key, addr), *stack) for k in self.code_after(*p)[0]
+                           if self.is_local(k) and k[0] != 'lflag' and k not in carried})
+            own = self.pc if self.scope == 'GLOBAL' else f'{self.pc}{self.owner}'
+            save, self.kept[self.resume_ids[rk]] = R.keep_locals(keys, own)
+            actions.extend(save)
         actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
@@ -4018,6 +4027,12 @@ def walk_blocks(ctx, oid):
             out += (f'\n// GO in a dialog: object {oid} walks to the party after the talk ({v} = {k})\n'
                     f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
                     f'    SmallWait(5)\n    MoveToObject(Player1)\nEND\n')
+            continue
+        if (px, py) == C.COMPUTED_POINT:
+            walk = '\n    '.join(R.orders_at(C.walk_point(oid), [f'ActionOverride("DS{oid}",MoveToPoint([@]))'], ctx))
+            out += (f'\n// GOXY in a dialog: object {oid} walks to a computed cell after the talk ({v} = {k})\n'
+                    f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                    f'    {walk}\nEND\n')
             continue
         out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
                 f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'

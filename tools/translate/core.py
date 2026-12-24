@@ -5482,6 +5482,11 @@ def order_var(oid):
     return f'OR{oid}'
 
 
+def walk_point(oid):
+    """Global with the computed point (y << 16 | x) object `oid` walks to after a dialog (COMPUTED_POINT)."""
+    return f'WP{oid}'
+
+
 def walk_var(oid):
     """Global a dialog sets to k (1-based index into Ctx.dialog_walks[oid]) to have object `oid` walk to that
     point once the dialog ends (bafbuild.walk_blocks); its script resets it to 0."""
@@ -5491,6 +5496,7 @@ def walk_var(oid):
 # as dialog walks (Ctx.dialog_walks), no points: the creature that spoke flees from / goes to Player1, or
 # (TRANSFORM_X, oid) becomes object `oid`
 FLEE_POINT, GO_POINT, TRANSFORM_X = (-1, -1), (-2, -2), -3
+COMPUTED_POINT = (-5, -5)      # GOXY to a computed cell: the point is in walk_point(oid)
 PARTY_POINT = (-4, -4)         # GO(gname[5], object) in a dialog an item use opens: the object walks to Player1
 SPOKE = 'DSSPOKE'              # LOCALS: 1 on the copy whose script started the dialog (bafbuild.start_dialog)
 
