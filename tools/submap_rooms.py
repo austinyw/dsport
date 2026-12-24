@@ -17,7 +17,7 @@ has rooms in submaps.OPEN_ROOMS:
    area script takes the party to the place where the creature is. (In a dialog the jump stays: the one there is, the
    genie's S0824A53, is followed by the party's travel at once.)
  - walk-out: a creature of a DS1 house whose own script walks it to a point on the street (Linara of Gedron) walks to
-   its doorway and goes on outside.
+   its doorway, and the house's area script sends it on outside (DSW<rr>_<name>).
  - coordinates: points and boxes of a script or dialog that only one room uses move to its origin; a box test in one
    that several places use is written per place (`not this area, or in this box`).
 
@@ -102,6 +102,7 @@ class World:
         self.mail = collections.defaultdict(dict)         # (r, place) -> {tuple(actions): number}
         self.recall = collections.defaultdict(set)        # region -> names
         self.pull = collections.defaultdict(set)          # region -> names the party is jumped to from another place
+        self.leaves = collections.defaultdict(set)        # (r, house) -> names that walk out to the street
         self.log, self.whole = [], 1
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
@@ -397,9 +398,11 @@ class World:
                     elif pts[0] == only:
                         out.append(self.local(r, only, ln))
                     elif pts[0] is MAIN and self.way(r, only):
-                        way = self.way(r, only)
-                        out += [f'ActionOverride("{obj}",MoveToPoint({self.local(r, only, self.cell(r, way.inside))}))',
-                                f'ActionOverride("{obj}",MoveGlobal("{self.name(r, MAIN)}","{obj}",{self.cell(r, way.outside)}))']
+                        # one action in its queue: a creature killed with another one waiting never finishes dying
+                        # (Actor::CheckOnDeath: no death variable)
+                        self.leaves[r, only].add(obj)
+                        out += [f'SetGlobal("DSW{r:02X}_{obj}","GLOBAL",1)',
+                                f'ActionOverride("{obj}",MoveToPoint({self.local(r, only, self.cell(r, self.way(r, only).inside))}))']
                     continue
                 # orders to someone made in this list go where that copy was made
                 to = [made[o]] if m else [named[obj]] if obj in named else list(dict.fromkeys(fresh[o])) or [made.get(o)]
@@ -635,6 +638,11 @@ class World:
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
             block([f'Global("{q}","GLOBAL",1)'] + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
                   [f'SetGlobal("{q}","GLOBAL",0)', *acts])
+        for n in sorted(self.leaves[r, p]):
+            way, q = self.way(r, p), f'DSW{r:02X}_{n}'
+            x, y = (int(v) for v in self.local(r, p, self.cell(r, way.inside))[1:-1].split('.'))
+            block([f'Global("{q}","GLOBAL",1)', f'Exists("{n}"[{x - 72}.{y - 72}.{x + 72}.{y + 72}])', f'!StateCheck("{n}",2048)'],
+                  [f'SetGlobal("{q}","GLOBAL",0)', f'MoveGlobal("{self.name(r, MAIN)}","{n}",{self.cell(r, way.outside)})'])
         for n in sorted(self.pull[r]):
             q = f'DSJ{r:02X}_{n}'
             block([f'Global("{q}","GLOBAL",1)', f'InMyArea("{n}")'], [f'SetGlobal("{q}","GLOBAL",0)'])     # jumped already
@@ -792,8 +800,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
             import rgn2area
             parts = {i: submaps.PARTS[r][i] for q, i in sorted(opened) if q == r}
             rgn2area.cut_parts(a, [q for p in parts.values() if not p.rooms for q in p.rects])
-            for i, p in parts.items():
-                for name, text in rgn2area.add_ways(a, rooms[r, i], p, sum(len(q.ways) for q in submaps.PARTS[r][:i])).items():
+            for i, p in parts.items():                        # a part without rooms (the tombs of 2B) has no doorways
+                for name, text in (rgn2area.add_ways(a, rooms[r, i], p, sum(len(q.ways) for q in submaps.PARTS[r][:i])) if p.rooms else {}).items():
                     write(name, text)
                     n += 1
     print(f'  cross-room references written: {sum(world.refs.values())} '
@@ -963,6 +971,13 @@ def selftest():
     assert 'LeaveAreaLUA("D12B00","",[1032.4248],0)' in whole['D1RG2B0E'], whole['D1RG2B0E']
     assert 'D12B00' not in room['D1RG2B0E'] and 'LeaveAreaLUA("D1RG2B","",[792.264],0)' in room['D1RG2B0E'], room['D1RG2B0E']
     assert 'DR1359' in room['D1RG2B'] and 'DR1359' not in whole['D1RG2B'], whole['D1RG2B']
+    # someone whose own script walks out of a house of a street map leaves by its doorway
+    walk = 'IF\n  ActionListEmpty()\nTHEN\n  RESPONSE #100\n    ActionOverride("DS118",MoveToPoint([3144.3384]))\nEND\n'
+    area = {'crop': (80, 0, 2048, 1568), 'script': 'D1RG03', 'containers': [], 'regions': [], 'doors': [], 'actors': [actor(118, 4440, 1617, '')]}
+    w = World({3: area}, {'D1RG03': '', 'DS118': walk}, {}, {(3, 2)}, game='ds1')
+    files, scripts = w.run()
+    assert not w.problems and 'MoveToPoint([408.696])' in files['DS118'] and 'MoveToPoint([3144.3384])' in files['DS118'], files
+    assert 'MoveGlobal("D1RG03","DS118",[4488.2376])' in scripts[3, 2]['D1RG03'], scripts[3, 2]
     print('submap_rooms selftest ok')
 
 
