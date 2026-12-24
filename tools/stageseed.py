@@ -18,6 +18,30 @@ def build_cmd(lay):
     return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
 
 
+def _copy_seed_tree(src, dst):
+    """Copy Stage A `src` into `dst`, hardlinking read-only files (falls back to copy2 on OSError such as
+    cross-device or NTFS link limits). Only `bin/override/*`, `bin/dialog.tlk` and `game.yaml` are copied so
+    in-place rewrites (`refresh_rules`) never touch main's Stage A."""
+    norm_src = os.path.normcase(os.path.abspath(src))
+    mutable_prefix = os.path.normcase(os.path.join(norm_src, 'bin', 'override')) + os.sep
+    mutable_files = {
+        os.path.normcase(os.path.join(norm_src, 'bin', 'dialog.tlk')),
+        os.path.normcase(os.path.join(norm_src, 'game.yaml')),
+    }
+
+    def copy_fn(s, d):
+        ns = os.path.normcase(os.path.abspath(s))
+        if ns in mutable_files or ns.startswith(mutable_prefix):
+            return shutil.copy2(s, d)
+        try:
+            os.link(s, d)
+            return d
+        except OSError:
+            return shutil.copy2(s, d)
+
+    return shutil.copytree(src, dst, copy_function=copy_fn)
+
+
 def seed_work(wt, lay=paths.DS1, wait=120, main_work=None, dst=None):
     """Copy main's last good Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt, so
     its first build is Stage B alone (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1, ~26 min
@@ -57,7 +81,7 @@ def seed_work(wt, lay=paths.DS1, wait=120, main_work=None, dst=None):
             # copied beside and renamed in last, so a stale() check in another process never sees half a src
             tmp, final = os.path.join(dst, f'src.seed-{os.getpid()}'), os.path.join(dst, 'src')
             try:
-                shutil.copytree(src, tmp)
+                _copy_seed_tree(src, tmp)
                 shutil.copy2(stamp_a, os.path.join(dst, os.path.basename(stamp_a)))
                 buildstamp._write(os.path.join(dst, buildstamp.SEED),
                                   {'a': buildstamp.stamp_id(stamp), 'from': stamp['commit'], 'fork': fork})
@@ -149,6 +173,9 @@ def selftest():
             check('seeds on first need', note.startswith('SEEDED work/ds1/src') and
                   os.path.isfile(os.path.join(lay.src, 'areas', 'a.yaml')) and os.path.isfile(lay.stamp_a) and
                   json.load(open(seedf))['a'] == buildstamp.stamp_id(stamp), note)
+            check('read-only files are hardlinked, game.yaml is copied',
+                  os.path.samefile(os.path.join(msrc, 'areas', 'a.yaml'), os.path.join(lay.src, 'areas', 'a.yaml')) and
+                  not os.path.samefile(os.path.join(msrc, 'game.yaml'), os.path.join(lay.src, 'game.yaml')))
             check('no temp folder left', leftovers() == ['buildstamp-a.json', 'seed.json', 'src'], leftovers())
             open(os.path.join(lay.src, 'game.yaml'), 'w').write('own\n')
             check('seeded once: never overwritten', ensure_seeded(lay) == '' and
@@ -157,7 +184,7 @@ def selftest():
             with patch.object(paths, 'WORK', os.path.join(main, 'work')):
                 check("WORK is main's: nothing", ensure_seeded(lay) == '' and not leftovers(), leftovers())
 
-            def broken(s, d):
+            def broken(s, d, **_kw):
                 os.makedirs(d)
                 raise OSError('disk full')
             with patch.object(shutil, 'copytree', broken):

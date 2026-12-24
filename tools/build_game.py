@@ -27,7 +27,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
-from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name
+from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
@@ -451,8 +451,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
     journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
-    serial: no pool (a DS1 partial); small_pool: a pool of at most STAGE_B_WORKERS that takes no slot (a DS2
-    partial: one region's dialogs can take minutes each, e.g. 3E's G2090001, G2070469, S200BF9D ~320 s apiece).
+    serial: no pool (a DS1 partial); small_pool: a pool capped at STAGE_B_WORKERS that still takes a Stage A slot
+    and COMMIT_RESERVE_GB (a DS2 partial takes 6-17 min, so running unslotted piled onto the 3 local Stage A slots
+    and starved commit memory under 18 concurrent workers).
     every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
     fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
     crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
@@ -514,7 +515,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     wargs = None if serial else driver._worker_args(ctx)   # the workers' start state, as when the pool opened here
     with LazyPool(f'{game} Stage A' + (' (partial)' if small_pool else ''),
                   lambda n: driver.open_pool(ctx, n, wargs),
-                  serial=serial, slot=not small_pool, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
+                  serial=serial, slot=True, max_workers=STAGE_B_WORKERS if small_pool else None) as pool:
         ctx._pool = pool
         try:
             assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
@@ -599,6 +600,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
                 for o, k in facts.get('instances', {}).items():
                     counts[int(o)] = max(counts.get(int(o), 0), k)
+            for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
+                if old in counts:
+                    counts[new] = counts[old]
             ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
