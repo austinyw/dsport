@@ -46,7 +46,7 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
-DYING = '_dying'        # in a resume point's locals: the area script runs it for a dead owner (dying_cut)
+DEAD_OWNER = '_dying'        # in a resume point's locals: the area script runs it for a dead owner (dying_cut)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 MAX_OBJECT_VARIANTS = 8 # ... in the objects a GPL picked before the cut (object_locals)
 CELLS = '_cells'         # a resume point's entry with the values of the locals a TELEPORT ahead reads (cut)
@@ -315,10 +315,6 @@ class InitBuilder:
         if k is not None and ch.ins[k].name == 'ELSE':
             return addr + ch.ins[k].size
         return addr
-
-    def dead_lit(self):
-        """The attack handler's owner is down, as its own script tests it."""
-        return ('lit', 'HPLT(Myself,1)')
 
     def know_dead(self, f):
         """Formula `f` in a unit that runs for a dead owner: it is down (status_formula)."""
@@ -801,7 +797,7 @@ class InitBuilder:
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
             self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
-            self.dying = (DYING, True) in locs
+            self.dying = (DEAD_OWNER, True) in locs
             if self.dying:                                 # hosted on the area: the owner is no longer Myself
                 self.dying_units.add(uid)
                 C.GNAME_OBJECT[6] = C.GNAME_OBJECT[7] = f'"{C.obj_script_name(self.owner)}"'
@@ -1096,7 +1092,7 @@ class InitBuilder:
             return
         self.flush(env, actions)
         for dying, path, actions in self.dying_cut(path, actions):
-            self.cut_to(key, addr, stack, env, path, actions, why, keep, dying)
+            self.cut_to(key, addr, stack, env, path, actions, why, dying)
 
     def dying_cut(self, path, actions):
         """The cuts one cut makes -> [(dying, path, actions)]. A creature that dies gets one script pass, so in its
@@ -1108,8 +1104,8 @@ class InitBuilder:
             return [(True, path, actions)]
         if self.actor != 'attacker' or self.host != 'actor' or self.rid not in self.ctx.areas:
             return [(False, path, actions)]
-        dead = C.simplify(('and', [path, self.dead_lit()]))
-        live = C.simplify(('and', [path, C.negate(self.dead_lit())]))
+        dead = C.simplify(('and', [path, DEAD]))
+        live = C.simplify(('and', [path, C.negate(DEAD)]))
         if live == ('const', False):
             return [(True, path, actions)]
         if dead == ('const', False) or self.unit:
@@ -1121,7 +1117,7 @@ class InitBuilder:
         """The resume variable of the units the area script runs for a dead owner."""
         return f'{self.pc}D'
 
-    def cut_to(self, key, addr, stack, env, path, actions, why, keep, dying):
+    def cut_to(self, key, addr, stack, env, path, actions, why, dying):
         """cut() to a resume point of the living owner, or of a dying one (dying_cut)."""
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165. A reply tail carries lnum too: its
@@ -1132,8 +1128,8 @@ class InitBuilder:
             (k, v) for k, v in env.items() if self.is_local(k) and type(v) is int
             and (k[0] in kinds or k in A.award_counters(self.ctx, k[2]))))
         # the points here so far, without the TELEPORT cells they carry: those have a bound of their own (below)
-        here = [r for r in self.resume_ids if r[:3] == (key, addr, stack) and ((DYING, True) in r[3]) == dying]
-        known = {tuple(x for x in r[3] if x[0] not in (CELLS, DYING)) for r in here}
+        here = [r for r in self.resume_ids if r[:3] == (key, addr, stack) and ((DEAD_OWNER, True) in r[3]) == dying]
+        known = {tuple(x for x in r[3] if x[0] not in (CELLS, DEAD_OWNER)) for r in here}
         variants = len(known)
         objs = self.object_locals(key, addr, env)
         with_objs = tuple(sorted({**dict(locs), **objs}.items(), key=repr))
@@ -1168,7 +1164,7 @@ class InitBuilder:
             if cells in seen or len(seen) < MAX_LOCAL_VARIANTS:
                 locs += ((CELLS, cells),)
         if dying:
-            locs += ((DYING, True),)
+            locs += ((DEAD_OWNER, True),)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -2594,19 +2590,21 @@ def copy_order_first(acts):
     return acts
 
 
-def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None, busy=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
-    at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait)."""
+    at once; actions.arena_bout). 'attack': it waits for another attack handler's dialog instead (dialog_wait).
+    busy: a line of `guard` that the paths of the dying pass do not wait for (units_baf)."""
     if ATTACKED in guard:           # the paths of the dying pass have a guard of their own (death_paths)
         dying = [(f[1][1], acts) for f, acts in paths if f[0] == 'and' and f[1][0] == DIES]
         if dying:
             i = guard.index(ATTACKED)
             # first: AttackedBy may hold in the dying pass too, and a death spell leaves hit points (!HPLT)
-            return blocks_baf(dying, guard[:i] + DYING + guard[i + 1:], tail, header, dlg_guard, head, arms) + \
+            return blocks_baf(dying, [g for g in guard[:i] + DYING + guard[i + 1:] if g != busy], tail, header,
+                              dlg_guard, head, arms) + \
                 blocks_baf([(f, acts) for f, acts in paths if not (f[0] == 'and' and f[1][0] == DIES)], guard, tail,
                            '', dlg_guard, head, arms)
     out = [f'// {line}' for line in header.splitlines()]
@@ -2746,15 +2744,16 @@ def lead_blocks(oid, copies, guard):
 
 
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False, arm_out=None, dying=False):
+              arm_sets=False, arm_out=None):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
     unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top).
-    `dying`: an attack handler of a creature: a killing blow starts unit 0 also while PC is not 0, as an earlier hit's
-    units run on for some ticks (or another copy's do: PC is one global) and the dying creature has this one pass."""
+    The killing blow (death_paths) starts unit 0 also while PC is not 0: an earlier hit's units run on for some ticks
+    (or another copy's do: PC is one global), and the dying creature has this one pass."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     idle = f'Global("{pc}","GLOBAL",0)'
-    guard_start = list(start_guard) + (['OR(2)', idle, 'HPLT(Myself,1)'] if dying and len(units) > 1 else [idle])
+    guard_start = list(start_guard) + [idle]
+    busy = idle if len(units) > 1 else None
 
     def held(paths):
         """An attack unit with both side blocks and a dialog waits as a whole: its Continue() blocks would run
@@ -2771,7 +2770,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         attack = ATTACKED in guard0
         split = death_paths if attack else list
         if not resets or attack and C.ATTACKED_BY_PC in [x.strip() for x in cond]:
-            return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms)
+            return blocks_baf(split(paths), guard0, start_tail, header, dlg_guard, start_head, arms, busy)
         drop = set(resets)
         paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
                  for f, acts in paths
@@ -2780,11 +2779,15 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         if attack and any(DEAD in _lit_set(C.simplify(f)) for f, _acts in last):
             i = g.index(ATTACKED)
             g[i:i + 1] = ['OR(2)', '  ' + ATTACKED, '  Die()']
+            if busy:
+                i = g.index(busy)
+                g[i:i + 1] = ['OR(2)', '  ' + busy, '  Die()']
         entry = [f'// {line}' for line in header.splitlines()]
         entry += ['', '// GPL local resets shared by the blocks below (bafbuild shared_resets)', 'IF']
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
         entry += ['    Continue()', 'END', '']
-        return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms)
+        return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head,
+                                              arms, busy)
     out = [start(paths)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard) + held(paths), (),
@@ -4469,7 +4472,6 @@ def translate_inits(ctx, regions, src_dir):
                                             + units_baf(gone, h.dying_pc, [], dlg_guard='attack')))
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dying=letter == 'A' and eff_host == 'actor',
                              dlg_guard='attack' if letter == 'A' or before_fight else letter in 'NLW' or talker_click,
                              arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             if own:                               # the other copies run this script too: its resume point is this one's
