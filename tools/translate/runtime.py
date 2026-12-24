@@ -28,15 +28,14 @@ from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
 
-OPERANDS = 16                   # DSX0..DSX15
+OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
-STAT_STATE = 206                # IE_STATE_ID
-ABSENT = 999                    # RANGE to an object that is not there
+PEEL = 8                        # copies that may share one name (objects a script makes) a query looks at
 
 
 class _No(Exception):
@@ -48,6 +47,7 @@ class _Encoder:
         self.env, self.chunk, self.ctx = env, chunk, ctx
         self.reads = set()          # globals; '@' for the state of a creature
         self.pre, self.slots = [], {}
+        self.post = []              # after the call
 
     def slot(self, key, acts):
         """The operand slot of `key`, captured by `acts(name)` the first time."""
@@ -60,31 +60,90 @@ class _Encoder:
             self.pre += acts(f'DSX{k}')
         return self.slots[key]
 
+    def now(self, ref):
+        """The name `ref` goes by while its copies are renamed (copies): the newest, as a lookup of `ref` finds."""
+        new = ref[:-1] + '_P1"'
+        return new if ('at', new) in self.slots else ref
+
     def point(self, ref):
+        ref = self.now(ref)
         return self.slot(('at', ref), lambda n: [f'SetGlobal("{n}","GLOBAL",-1)',
                                                  f'SaveObjectLocation("GLOBAL{n}","",{ref})'])
 
     def stat(self, ref, stat):
+        ref = self.now(ref)
         k = self.slot(('stat', ref, stat), lambda n: [f'GetStat("GLOBAL{n}",{ref},{stat})'])
         return f'g(DSX{k})'
 
-    def near(self, ref):
-        """Slot of a RANGE side, with a second one that tells a corpse (DS removes the dead: RANGE is 999, as
-        core.here_formula). Of an object with copies DS takes the nearest, a name in GemRB only one: _No."""
-        m = re.fullmatch(r'"DS(\d+)(?:_\d+)?"', ref)
-        if m:
-            oid = int(m[1])
-            if A.has_copies(oid, self.ctx) or self.placements(oid) > 1:
-                raise _No('several copies')
-            if ref in C.STORED_NAMES:
-                raise _No('hidden in storage')
-            return self.point(ref), self.stat(ref, STAT_STATE)
-        return self.point(ref), None
+    def objects(self, e, source=False):
+        """DSExpr's of(...) for one side of a query (RANGE, NEXTTO, GET_LOS): what DS would look at. A name matches
+        every living copy: those an area places have names of their own (actors.instance_name), the ones scripts make
+        share DS<oid>, which finds the newest only (copies). An index register holds one object. source: only the
+        first match counts, so the oldest copy goes first."""
+        e = C.unwrap(e)
+        ref = C.obj_ref(e, self.env, self.chunk)
+        if ref is None:
+            raise _No('object')
+        owner = self.env.get('_owner')
+        one = e[0] != 'name'                  # a register: one object, not all of its kind
+        if ref == 'Myself' and owner and not owner[1]:
+            return self.scenery(owner[0], one)
+        m = re.fullmatch(r'"DS(\d+)((?:_\d+)?)"', ref)
+        if not m:
+            return f'of({self.point(ref)})'                   # the party, or the script's own creature
+        oid = int(m[1])
+        if oid in C.ITEMS:
+            raise _No('item')                 # in a pack or on the ground, no creature of that name
+        if not self.ctx.placed_actor(oid) and not self.ctx.is_made(oid):
+            return self.scenery(oid, one)
+        if m[2]:
+            return f'of(o({self.point(ref)},{ref[1:-1]}))'
+        placed, made = self.ctx.copies(oid)
+        if one:                               # the copy every order to this register goes to
+            if placed > 1:
+                raise _No('which copy')
+            return f'of(o({self.point(ref)},DS{oid}))'
+        return self.copies(oid, placed, PEEL if made else 1, source)
 
-    def placements(self, oid):
-        """How many of creature `oid` the current region places."""
-        area = (getattr(self.ctx, 'areas', None) or {}).get(getattr(self.ctx, 'region', None))
-        return sum(1 for a in getattr(area, 'actors', ()) if a['oid'] == oid)
+    def scenery(self, oid, one):
+        """An object no actor stands for: where the region has it (tools/cellmap.py)."""
+        if one and self.ctx.times_placed(self.ctx.region, oid) != 1:
+            raise _No('which of the scenery')
+        if oid in getattr(self.ctx, 'transformed', ()) or f'"{C.obj_script_name(oid)}"' in C.STORED_NAMES:
+            raise _No('scenery that comes and goes')
+        self.reads.add('@')
+        return f'of(e({oid}))'
+
+    def copies(self, oid, placed, shared, source):
+        """`shared` copies may bear the name DS<oid> itself: each gives it up once its place is read, so the next one
+        answers to it (as instances._peel), and gets it back after the call (self.post)."""
+        me, out = f'DS{oid}', []
+        for k in range(1, shared + 1) if shared > 1 else ():
+            name = f'{me}_P{k}'
+            out.append((self.slot(('at', f'"{name}"'), lambda n: [
+                f'SetGlobal("{n}","GLOBAL",-1)', f'SaveObjectLocation("GLOBAL{n}","","{me}")',
+                f'SetScriptName("{me}","{name}")']), name))
+            back = f'SetScriptName("{name}","{me}")'
+            if back not in self.post:
+                self.post.append(back)
+        if shared == 1:
+            out.append((self.point(f'"{me}"'), me))
+        out = out[::-1] + [(self.point(f'"{me}_{k}"'), f'{me}_{k}') for k in range(2, placed + 1)]
+        return 'of(' + ','.join(f'o({k},{n})' for k, n in out) + ')'
+
+    def query(self, ins):
+        """RANGE(a, b) and NEXTTO(a, b), the same below 2, and GET_LOS(a, b, r)."""
+        a, b = (C.unwrap(x) for x in ins.args[:2])
+        refs = [C.obj_ref(x, self.env, self.chunk) for x in (a, b)]
+        owner = self.env.get('_owner')
+        me = f'"DS{owner[0]}"' if owner and owner[1] else None
+        same = refs[0] == refs[1] or 'Myself' in refs and me in refs
+        if same and (b[0] != 'name' or a[0] == 'name'):
+            raise _No('an object and itself')                 # two registers, or a copy no register knows
+        args = f'{self.objects(a, True)},{self.objects(b)},{int(same)},{self.geometry()}'
+        if ins.name == 'GET_LOS':
+            return f'los({self(ins.args[2])},{args})'
+        return f'near({args})' if ins.name == 'RANGE' else f'lt(near({args}),2)'
 
     def geometry(self):
         """x0,y0,scale of the current region's area: area pixels -> DS cells (DSExpr._cell)."""
@@ -165,18 +224,8 @@ class _Encoder:
             if C.static(ins.args[0], self.env, self.chunk) == 0:
                 return '0'
             return f'rand({self(ins.args[0])})'
-        if ins.name == 'RANGE':
-            a, b = (self.creature(x) for x in ins.args[:2])
-            owner = self.env.get('_owner')
-            me = f'"DS{owner[0]}"' if owner and owner[1] else 'Myself'
-            if (me if a == 'Myself' else a) == (me if b == 'Myself' else b):
-                raise _No('an object and itself, or another copy of it')
-            (ka, da), (kb, db) = self.near(a), self.near(b)
-            dead = [f'and({d},{C.STATE_DEAD})' for d in (da, db) if d]
-            out = f'range({ka},{kb},{self.geometry()})'
-            for d in dead:                  # a corpse is no object any more
-                out = f'if({d},{ABSENT},{out})'
-            return out
+        if ins.name in C.REG_SETTING_CALLS:
+            return self.query(ins)
         raise _No(ins.name)
 
     def __call__(self, e):
@@ -203,14 +252,22 @@ class _Encoder:
         raise _No(t)
 
 
+def _why(why, e, env, chunk, ctx):      # DEBUG
+    import os
+    if os.environ.get('DS_WHY'):
+        with open(os.environ['DS_WHY'], 'a', encoding='utf-8') as f:
+            f.write(f'{ctx.game}\t{getattr(ctx, "region", None)}\t{chunk}\t{why}\t{env.get("_owner")}\t{C.gpl_text(e)}\n')
+
+
 def encode(e, env, chunk, ctx):
-    """-> (actions that take the operands, expression text, what it reads), or None."""
+    """-> (the encoder, with the actions that take the operands; expression text; what it reads), or None."""
     enc = _Encoder(env, chunk, ctx)
     try:
         text = enc(e)
-    except _No:
+    except _No as why:
+        _why(why, e, env, chunk, ctx)   # DEBUG
         return None
-    return enc.pre, text, frozenset(enc.reads)
+    return enc, text, frozenset(enc.reads)
 
 
 def store(target, e, env, chunk, ctx):
@@ -218,18 +275,22 @@ def store(target, e, env, chunk, ctx):
     got = encode(e, env, chunk, ctx)
     if got is None:
         return None
-    pre, text, reads = got
-    return _call(pre, text, ctx) + \
+    enc, text, reads = got
+    return _call(enc, text, ctx) + \
         [f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'], reads
 
 
+_ACTS = set()       # actions that name a call's text with orders in it (orders, orders_at)
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
-def _call(pre, text, ctx):
+def _call(enc, text, ctx):
+    pre, post = (enc.pre, enc.post) if isinstance(enc, _Encoder) else (enc, [])
     token = f'SetToken("DSOP",{ctx.string_ref(text)})'
+    if '|' in text:
+        _ACTS.add(token)
     _READS[token] = frozenset(re.findall(r'\bg\((\w+)\)', text))
-    return CALL[1:] + pre + [token] + CALL
+    return CALL[1:] + pre + [token] + CALL + post
 
 
 def read_names(actions):
@@ -259,7 +320,7 @@ def orders(x, y, actions, env, chunk, ctx, region=None):
         text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region if region is None else region)})'
     except _No:
         return None
-    return _call(enc.pre, '|'.join([text, *actions]), ctx)
+    return _call(enc, '|'.join([text, *actions]), ctx)
 
 
 def orders_at(var, actions, ctx):
@@ -274,7 +335,7 @@ def keep_point(var, x, y, env, chunk, ctx):
         text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+    return _call(enc, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
 
 
 def keep_code(var, code, env, chunk, ctx):
@@ -284,7 +345,7 @@ def keep_code(var, code, env, chunk, ctx):
         text = f'code({enc(code)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+    return _call(enc, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
 
 
 def create(cre, x, y, env, chunk, ctx):
@@ -294,7 +355,7 @@ def create(cre, x, y, env, chunk, ctx):
         text = f'tp({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
+    return _call(enc, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
 
 
 def walker(who, env, ctx):
@@ -320,7 +381,7 @@ def save_cells(env, ctx):
             text = f'add({enc.cell(axis, ref)},{off})'
         except _No:
             continue
-        out += _call(enc.pre, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+        out += _call(enc, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
     return out
 
 
@@ -375,9 +436,15 @@ def test(e, env, chunk, addr, ctx, ins):
     return None if got is None else (got[0], ('not', ('lit', f'Global("{name}","GLOBAL",0)')), got[1])
 
 
+# what a creature does on its own: a call that reads nothing of it may run ahead of it. So may one ahead of a walk
+_OWN = re.compile(r'ActionOverride\("(DS\d+)(?:_\d+)?",(?:DestroySelf\(\)|JumpToPoint\(\[\d+\.\d+\]\))\)')
+_WALK = re.compile(r'ActionOverride\("DS\w+",(?:MoveToObjectFollow\(Player1\)|MoveToPoint\(\[\d+\.\d+\]\))\)|'
+                   r'ActionOverride\("DS\w+",Attack\(Player1\)\)|ChangeEnemyAlly\("DS\w+",\d+\)')
+_CREATES = re.compile(r'CreateCreature\("D\dC0*(\d+)",\[\d+\.\d+\],\d+\)')
 # actions that leave every creature where and as it is: a call may run ahead of them
 _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Global\w+|SetGlobalTimer|SetToken\w*|'
-                       r'AddJournalEntry|PlaySound\w*|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef)\(')
+                       r'AddJournalEntry|PlaySound\w*|PlaySong|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef|'
+                       r'AddXPObject|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
 
 
 def before_page(actions, call, reads):
@@ -390,6 +457,14 @@ def before_page(actions, call, reads):
     if BREAK in actions:
         head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
     for a in rest:
+        if a in _ACTS:                                    # it moves things about (orders)
+            return None
+        own, new = _OWN.fullmatch(a), _CREATES.fullmatch(a)
+        if new and not any(f'"DS{new[1]}"' in c for c in call):
+            continue
+        if _WALK.fullmatch(a) or own and not any(re.search(rf'"{own[1]}(?:_\w+)?"', c) for c in call):
+            continue
         if '@' in reads and not _HARMLESS.match(a) or reads & set(re.findall(r'"(\w+)"', a)):
+            _why(_No('page: ' + a), ('num', 0), {}, 0, type('c', (), {'game': 'dlg'}))   # DEBUG
             return None
     return head + call + [BREAK] + rest if immediate(head + call) else None

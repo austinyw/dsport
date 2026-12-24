@@ -8,10 +8,14 @@
 # FixEngineRoom is the one stock action that calls Python (Maze.CustomizeArea), at once. The value goes into the
 # global DSOV; the script copies it from there. A failed expression gives 0 and one [DSExpr] line in the log.
 #
+# Copies that share a name are taken one by one: each is renamed once its place is read, and gets the name back after
+# the call (runtime._Encoder.copies).
+#
 # Text form: name(arg,...), integers and bare words. No '<' (a token in TLK text).
 import random
 
 import GemRB
+from GUIDefines import GTV_STR
 
 RESULT = "DSOV"
 ABSENT = 999          # DS's RANGE to an object that is not in the region
@@ -71,11 +75,71 @@ def _point(k):
 	return None if v == 0xFFFFFFFF else (v & 0xFFFF, v >> 16)
 
 
+_table = {}           # of the current area: s_<area>.2da (tools/cellmap.py)
+
+
+def _row(name):
+	"""Row `name` of the current area's cell table, "" when it has none."""
+	area = GemRB.GetCurrentArea().lower()
+	if _table.get("area") != area:
+		_table.clear()
+		_table["area"] = area
+		t = GemRB.LoadTable("s_" + area, True, True)
+		if t:
+			for r in range(t.GetRowCount()):
+				_table[t.GetRowName(r).upper()] = t.GetValue(r, 0, GTV_STR)
+	return _table.get(name, "")
+
+
+def _cells(row):
+	return [tuple(int(v) for v in c.split(".")) for c in _row(row).split(",") if c]
+
+
+def _in_cells(p, x0, y0, scale):
+	"""Area pixels -> DS cell. The table goes first: the expression has the area it was translated for, while a dialog
+	can run in others and a sub-area has its own corner."""
+	at = _row("AT")
+	if at:
+		x0, y0, scale = (int(v) for v in at.split("."))
+	return (p[0] // scale + x0) // CELL, (p[1] // scale + y0) // CELL
+
+
 def _cell(k, x0, y0, scale):
 	p = _point(k)
-	if p is None:
-		return None
-	return (p[0] // scale + x0) // CELL, (p[1] // scale + y0) // CELL
+	return None if p is None else _in_cells(p, x0, y0, scale)
+
+
+def _there(name):
+	"""The actor `name` is in the area: not dead, and not hidden in storage (a TELEPORT to region 255)."""
+	return GemRB.EvaluateString('InMyArea("%s")' % name, True) \
+		and not GemRB.EvaluateString('StateCheck("%s",2048)' % name, True) \
+		and GemRB.EvaluateString('IsActive("%s")' % name, True)
+
+
+def _objects(e, *geometry):
+	"""[(cell, area pixels)] of the objects in of(...): <slot> (a creature that is there), o(<slot>,<name>) (one that may
+	be dead, hidden or away), e(<oid>) (scenery: every place the region has it)."""
+	out = []
+	for x in e[1]:
+		if isinstance(x, tuple) and x[0] == "e":
+			out += [(c, None) for c in _cells("O%d" % x[1][0])]
+			continue
+		k, name = x[1] if isinstance(x, tuple) else (x, None)
+		p = _point(k)
+		if p is not None and (name is None or _there(name)):
+			out.append((_in_cells(p, *geometry), p))
+	return out
+
+
+def _pairs(a, b, same, *geometry):
+	"""The source (the first match of `a`) and `b`'s matches other than it, as DSUN.EXE's queries take them (1A0A).
+	same: `a` may be one of the objects in `b`, under another name: the one at its very place is it."""
+	a, b = _objects(a, *geometry), _objects(b, *geometry)
+	if not a:
+		return None, []
+	if same and a[0] in b:
+		b.remove(a[0])
+	return a[0][0], [c for c, _p in b]
 
 
 def _isqrt_up(n):
@@ -134,10 +198,65 @@ def _range(j, k, x0, y0, scale):
 	return _isqrt_up((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
 
+def _distance(a, b):
+	return _isqrt_up((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
+
+
+def _near(*args):
+	"""RANGE(a, b): the distance to the nearest match of b, 999 without one."""
+	a, bs = _pairs(*args)
+	return min((_distance(a, b) for b in bs), default=ABSENT)
+
+
+def _blocked():
+	"""The cells that block sight now: GMAP 0x80, and the shut doors."""
+	out = set()
+	for y in range(98):
+		bits = int(_row("R%02d" % y) or "0", 16)
+		out.update((x, y) for x in range(128) if bits >> (127 - x) & 1)
+	for name in _table:
+		if name[:2] == "DR" or name[:1] == "C" and name != "CROP":
+			if not GemRB.EvaluateString('OpenState("%s",TRUE)' % name, True):
+				out.update(_cells(name))
+	return out
+
+
+def _clear(a, b, blocked):
+	"""No blocked cell on the line between two cells, the ends left out (0898:0142, as Bresenham's)."""
+	(x, y), (x1, y1) = a, b
+	dx, dy = abs(x1 - x), -abs(y1 - y)
+	sx, sy = (1 if x < x1 else -1), (1 if y < y1 else -1)
+	err = dx + dy
+	while (x, y) != b:
+		e2 = 2 * err
+		if e2 >= dy:
+			err += dy
+			x += sx
+		if e2 <= dx:
+			err += dx
+			y += sy
+		if (x, y) != b and (x, y) in blocked:
+			return False
+	return True
+
+
+def _los(r, *args):
+	"""GET_LOS(a, b, r): a match of b in clear sight within r cells."""
+	a, bs = _pairs(*args)
+	r = Eval(r)
+	bs = [b for b in bs if _distance(a, b) <= r]
+	if not bs:
+		return 0
+	blocked = _blocked()
+	return int(any(_clear(a, b, blocked) for b in bs))
+
+
 def _px(x, y, x0, y0, x1, y1, scale):
 	"""Area pixels of the middle of DS cell (x, y), as the translator's Ctx.point."""
 	ox = min(max(Eval(x) * CELL + CELL // 2, x0), x1 - 1)
 	oy = min(max(Eval(y) * CELL + CELL // 2, y0), y1 - 1)
+	if _row("CROP") == "%d.%d.%d.%d" % (x0, y0, x1, y1):          # this region: a sub-area has its own corner
+		x0, y0, scale = (int(v) for v in _row("AT").split("."))
 	return (ox - x0) * scale, (oy - y0) * scale
 
 
@@ -166,7 +285,7 @@ FUNCS = {
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "range": _range,
+	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
 }
 
 

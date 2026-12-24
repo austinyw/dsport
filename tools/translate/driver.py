@@ -350,17 +350,7 @@ class Ctx:
         found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
-            self._placed = collections.Counter()
-            for a in self.areas.values():
-                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
-                for o, k in per.items():
-                    self._placed[o] = max(self._placed[o], k)
-            # a partial Stage A: the regions it leaves out (crossregion.preload)
-            for o in getattr(self, 'outside_actors', ()):
-                self._placed[o] = max(self._placed[o], 1)
-            for o, k in getattr(self, 'outside_instances', {}).items():
-                self._placed[o] = max(self._placed[o], k)
-            self._made = self.templates | C.scan_created(self.g, self.ft)
+        self.count_placed()
         if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
@@ -375,6 +365,41 @@ class Ctx:
         if other is not None:
             parts += C.here_formula(to)[1]
         return ('and', parts)
+
+    def count_placed(self):
+        """_placed: object -> the most of it any area has as actors; _made: what scripts create."""
+        if hasattr(self, '_made'):
+            return self._placed
+        if not hasattr(self, '_placed'):               # (a dialog worker is given the build's)
+            self._placed = collections.Counter()
+            for a in self.areas.values():
+                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
+                for o, k in per.items():
+                    self._placed[o] = max(self._placed[o], k)
+            # a partial Stage A: the regions it leaves out (crossregion.preload)
+            for o in getattr(self, 'outside_actors', ()):
+                self._placed[o] = max(self._placed[o], 1)
+            for o, k in getattr(self, 'outside_instances', {}).items():
+                self._placed[o] = max(self._placed[o], k)
+        self._made = self.templates | C.scan_created(self.g, self.ft)
+        return self._placed
+
+    def copies(self, oid):
+        """(how many of creature `oid` an area places, at most: each has a name of its own; can scripts make more of
+        it, which all bear the name DS<oid>) for runtime.py's distances."""
+        placed = self.count_placed()
+        return max(placed[oid], placed[C.renamed_copies().get(oid)]), oid in self._made or oid in C.renamed_ids()
+
+    def times_placed(self, region, oid):
+        """How often `region` places object `oid`, scenery or creature."""
+        area = self.areas.get(region)
+        return 0 if area is None else placed_counts(area).get(oid, 0)
+
+    def is_made(self, oid):
+        """Can scripts bring creature `oid` in (CLONE, TRANSFORM, a rename)? A scan (_made) may name ids that never
+        come, so those count with a monster record only."""
+        self.count_placed()
+        return oid in self.templates or oid in C.renamed_ids() or oid in self._made and oid in C.MINDS
 
     def other_copies(self, oid, counted=1):
         """In a script of creature `oid`: another living copy of it is in the area (core.other_copies_formula).
@@ -633,14 +658,22 @@ _TRA_PLACEHOLDER_RE = re.compile(r'@(900\d{6})\b')
 _WCTX = None
 
 
+def placed_counts(a):
+    """{object: how many times area `a`'s region places it} (ETAB)."""
+    if isinstance(a, _AreaLite):
+        return a.placed_counts
+    return dict(sorted(collections.Counter(abs(e[4]) for e in a.region.etab).items()))
+
+
 class _AreaLite:
-    """Minimal Area stub (name + crop) passed to dialog worker processes."""
-    def __init__(self, name, crop):
-        self.name = name
-        self.crop = crop
+    """Minimal Area stub (name, crop, how often each object is placed) passed to dialog worker processes."""
+    def __init__(self, a):
+        self.name = a.name
+        self.crop = a.crop
+        self.placed_counts = placed_counts(a)
 
 
-def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game,
+def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, placed, scale, audio, sound_prefix, game,
                  multi_copy=(), toggle_sets=None):
     """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
     global _WCTX
@@ -651,6 +684,7 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
             sound_prefix=sound_prefix, game=game)
     C.MULTI_COPY = set(multi_copy)                         # areas_lite has no placements
     w._doors = doors_map
+    w._placed = collections.Counter(placed)
     if toggle_sets is not None:
         w._toggle_sets = toggle_sets
     w._reg_chunk_info = {}
@@ -743,6 +777,15 @@ class _RecordCtx:
 
     def placed_actor(self, oid):
         return self._lookup('placed_actor', oid)
+
+    def copies(self, oid):
+        return self._lookup('copies', oid)
+
+    def times_placed(self, region, oid):
+        return self._lookup('times_placed', region, oid)
+
+    def is_made(self, oid):
+        return self._lookup('is_made', oid)
 
     def __getattr__(self, name):
         if name in _BASE_READS:
@@ -1109,10 +1152,10 @@ def _worker_job(args, base=None):
 def _worker_args(ctx):
     """_init_worker's arguments: all a worker's Ctx is made of."""
     ctx.door(-1)                                           # populate ctx._doors once before spawning
-    areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
+    areas_lite = {r: _AreaLite(a) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
     return (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-            ctx.scale, audio, ctx.sound_prefix, ctx.game, frozenset(C.MULTI_COPY), ctx.toggle_sets())
+            dict(ctx.count_placed()), ctx.scale, audio, ctx.sound_prefix, ctx.game, frozenset(C.MULTI_COPY), ctx.toggle_sets())
 
 
 def open_pool(ctx, workers, args=None):
@@ -1139,11 +1182,11 @@ def open_cache(ctx):
     if isinstance(item_types, str):
         files.append(item_types)
         item_types = None
-    values = (item_types, {r: (a.name, a.crop) for r, a in areas.items()}, rest)
+    values = (item_types, {r: (a.name, a.crop, a.placed_counts) for r, a in areas.items()}, rest)
     if partial is not None:
         # The areas and door map vary by partial. Validate individual queries on replay.
         # Actor placements also vary. _can_commit rechecks every toggle_actor result.
-        values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
+        values = (item_types, 'partial-stage', rest[2:-1], rest[-1][0])
     if ctx.game == 'ds2':                                 # REQUEST 6: a movie, or stills when the FLI is missing
         values += (('flis', fli2mve.installed(paths.DS2_DATA)),)
     try:

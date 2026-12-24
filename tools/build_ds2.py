@@ -23,7 +23,7 @@ import paths                                  # first: sets OPENBLAS_NUM_THREADS
 from gff import game_file
 
 from region import Game, Region
-import rgn2area, submap_rooms
+import rgn2area, submap_rooms, cellmap
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
@@ -293,6 +293,7 @@ def extract(regions=None, reason=None):
     for a in list(areas.values()) + subs:
         a.sr = rgn2area.fog_faces(a)                        # last: scripts, cell doors and sub-maps read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
+    print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
     open(os.path.join(src, AVATAR_ROWS), 'w', newline='\n').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
