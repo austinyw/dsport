@@ -476,10 +476,11 @@ REGION_BMPS = {0x3D: (1,)}
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
-# what tools/submap_rooms.py found fit on the full build of 2026-12-23. A region's main room is the region area; the
+# what tools/submap_rooms.py found fit on the full build of 2026-12-24. A region's main room is the region area; the
 # other rooms are walked there too (the tool names what keeps each one closed).
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
-    0x01: (0, 1, 2, 3, 4, 7, 10),
+    0x01: (0, 1, 2, 3, 4, 5, 7, 10),
+    0x33: (0,),
     0x34: (1,),
     0x36: (4, 5, 6),
     0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),

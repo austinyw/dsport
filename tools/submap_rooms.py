@@ -11,8 +11,10 @@ has rooms in submaps.OPEN_ROOMS:
    runs the action, in its own coordinates, as soon as the party is there. The region area gets mail too.
  - recall: DestroySelf of a creature elsewhere counts DSK<rr>_<name> up; every place the creature can stand in
    destroys its copy before it reads the mail, so a new copy sent there afterwards stays.
- - presence: InMyArea / Exists / StateCheck(.., dead) on a creature elsewhere reads DSAT<rr>_<name>, which its
-   place's area script keeps (gone: 2, there and alive: 1).
+ - presence: InMyArea / Exists / StateCheck on a creature elsewhere reads DSAT<rr><nn>_<name>, which its place's area
+   script keeps (gone: 2, there and alive: 1); any other state than dead has a flag of its own (DSS<state>..., 1: on).
+ - meetings: who is told to walk to someone does so where both stand: rooms open only when no ground joins them, so
+   in DS2 there was no way between them either. The view goes to a creature the block's tests find beside the party.
  - coordinates: points and boxes of a script or dialog that only one room uses move to its origin; a box test in one
    that several places use is written per place (`not this area, or in this box`).
 
@@ -40,11 +42,13 @@ VERB = re.compile(r'(\w+)\("(\w+)"[,)]')
 TALK = re.compile(r'"([GS]\d{3}[0-9A-F]{4})"')
 SET_TALK = re.compile(r'ActionOverride\("(\w+)",SetDialog\("(\w+)"')
 AREA_OF = re.compile(r'"D[12]RG([0-9A-F]{2})"')
-STATE = re.compile(r'(!?)(InMyArea|Exists|IsActive|StateCheck)\("(\w+)"(?:,2048)?\)$')
+STATE = re.compile(r'(!?)(InMyArea|Exists|IsActive|StateCheck)\("(\w+)"(?:,(\d+))?\)$')
 OPEN_STATE = re.compile(r'OpenState\("(\w+)"')
 PILE = re.compile(r'!?Contains\("\w+","(\w+)"\)$')
 AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT')
 NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
+WALK_TO = re.compile(r'MoveToObject\w*\((?:"(\w+)"|\w+)[,)]')
+BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)\w*",\d+\))$')   # a test only one near the party passes
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -94,8 +98,8 @@ class World:
         self.problems = collections.defaultdict(lambda: collections.defaultdict(set))
         self.mail = collections.defaultdict(dict)         # (r, place) -> {tuple(actions): number}
         self.recall = collections.defaultdict(set)        # region -> names
-        self.log, self.whole = [], 1
-        self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | box) read elsewhere
+        self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
+        self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
         self._homes()
         self._contexts()
@@ -263,6 +267,12 @@ class World:
         names = [f'AreaCheckObject("{self.name(*c)}",{who})' for c in ps or ()]
         return ([f'OR({len(names)})'] if len(names) > 1 else []) + names
 
+    @staticmethod
+    def near(tests):
+        """The creatures that stand near the party when these tests pass (alone, not in an OR)."""
+        got = [BESIDE.match(c[0]) for c in clauses(tests) if len(c) == 1]
+        return {m[2] or 'DS' + m[1] for m in got if m}
+
     def number(self, r, p, acts):
         box = self.mail[r, p]
         return box.setdefault(tuple(acts), len(box))
@@ -350,7 +360,23 @@ class World:
                             out += [f'SetGlobal("{self.flag(r, p, obj, "AT")}","GLOBAL",2)' for p in sorted(hs, key=str)]
                     continue
                 stands = {p for p in hs if o in self.placed[r, p]} or hs
-                if o not in made and only not in stands and NEEDS_BOTH.match(over[2] if over else ln):
+                away = o not in made and only not in stands and NEEDS_BOTH.match(over[2] if over else ln)
+                walk = WALK_TO.match(over[2]) if over and away else None
+                if walk:                                  # on foot: only where both can be
+                    to = base(walk[1]) if walk[1] else None
+                    both = hs & here if to is None else hs & homes[to] if homes.get(to) and to not in self.mobile else hs
+                    if to and only == 'many':
+                        self.bad(r, MAIN, 'meets', who, ln)                  # place by place, then
+                    if both & here:
+                        out.append(ln)
+                    # an area script's other copies give the order in their own place
+                    for p in sorted(both - here, key=str) if to and who != self.areas[r]['script'] else ():
+                        send(p, ln)
+                    continue
+                if away and (o in self.beside or only in hs and who == self.areas[r]['script']):
+                    out.append(ln)                        # beside the party, or not found
+                    continue
+                if away:
                     # the party would watch or meet it there; the area script's copies just don't find it
                     for p in stands | here if len(ctx) == self.whole and who != self.areas[r]['script'] else ():
                         self.bad(r, p, 'meets', who, ln)
@@ -418,15 +444,16 @@ class World:
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
-        box = '' if what in ('AT', 'AC') else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and len(x[1]) > 2).index(what)}'
+        box = '' if what[0] != '[' else f'_{sorted(x[1] for x in self.watch[r] if x[0] == name and x[1][0] == "[").index(what)}'
         return f'DS{what if not box else "IN"}{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{name}{box}'
 
     def state(self, r, p, name, what, yes):
-        """Is `name` there (AT: alive in the area, AC: active, else in that box)? Before the first visit: as placed."""
+        """Is `name` there (AT: alive in the area, AC: active, S<n>: in state n, else in that box)? Before the first
+        visit: as placed, in no state."""
         self.watch[r].add((name, what))
         self.refs[r] += 1
-        now = base(name) in self.placed[r, p]
-        if now and len(what) > 2:
+        now = what[0] != 'S' and base(name) in self.placed[r, p]
+        if now and what[0] == '[':
             v, (x, y) = [int(k) for k in BOX.search(what).groups()], self.spot[r, base(name)]
             now = v[0] <= x < v[2] and v[1] <= y < v[3]
         return ('' if yes != now else '!') + f'Global("{self.flag(r, p, name, what)}","GLOBAL",{2 if now else 1})'
@@ -458,8 +485,9 @@ class World:
                                 if p is not MAIN:
                                     self.bad(r, p, 'state', who, t)
                             continue
-                        yes = (n[2] == 'StateCheck') == bool(n[1])
-                        what = box[0] if box else 'AC' if n[2] == 'IsActive' else 'AT'
+                        bit = m[4] if m and n[2] == 'StateCheck' and m[4] != '2048' else None   # 2048: dead
+                        yes = (n[2] == 'StateCheck' and not bit) == bool(n[1])
+                        what = box[0] if box else 'S' + bit if bit else 'AC' if n[2] == 'IsActive' else 'AT'
                         got = [self.state(r, p, n[3], what, yes) for p in sorted(hs, key=str)]
                         more = [got] if yes else [[g] for g in got]
                 ways = [w + g for w in ways for g in more]
@@ -533,7 +561,9 @@ class World:
                 continue                                   # its door's own place has the block
 
             def work(ps):
-                trig = self.triggers([x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')], ps, who)
+                tests = [x.strip() for x in m[1].split('\n') if x.strip() and not x.strip().startswith('//')]
+                self.beside = self.near(tests)
+                trig = self.triggers(tests, ps, who)
                 acts = []
                 for part in re.split(r'(?m)^(  RESPONSE #\d+\n)', m[2] + '\n'):
                     if part.startswith('  RESPONSE') or not part.strip():
@@ -565,6 +595,7 @@ class World:
 
         def option(m):
             old = split(m[1]), split(m[3] or '')
+            self.beside = self.near(old[0])
             out = []
             for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
                 if 'False()' in unclause([c for c in clauses(trig) if len(c) == 1]):
@@ -592,21 +623,23 @@ class World:
                   [f'SetGlobal("{q}","GLOBAL",0)', *acts])
         for n, what in sorted(x for x in self.watch[r] if mine(x[0])):
             v = self.flag(r, p, n, what)
-            if len(what) > 2:
+            if what[0] == '[':
                 there = self.local(r, p, f'Exists("{n}"{what})')
                 block([there, f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
                 block(['!' + there, f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
                 continue
-            if what == 'AC':
-                block([f'IsActive("{n}")', f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
-                block([f'!IsActive("{n}")', f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
+            if what != 'AT':
+                on = f'IsActive("{n}")' if what == 'AC' else f'StateCheck("{n}",{what[1:]})'
+                block([on, f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
+                block(['!' + on, f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
                 continue
             block([f'InMyArea("{n}")', f'!StateCheck("{n}",2048)', f'!Global("{v}","GLOBAL",1)'], [f'SetGlobal("{v}","GLOBAL",1)'])
             block(['OR(2)', f'!InMyArea("{n}")', f'StateCheck("{n}",2048)', f'!Global("{v}","GLOBAL",2)'], [f'SetGlobal("{v}","GLOBAL",2)'])
         return ''.join(out)
 
     def go_on(self, r, script, cells):
-        """Blocks that end region r's area script: a party that stands in an open room there (come from another region
+        """Blocks that start region r's area script, after its mail (a block of its own that is true on every pass
+        would keep them from running at its end: D2RG01's object 3508 without orders): a party that stands in an open room there (come from another region
         at one of `cells`, out of an older save, by a computed teleport) goes on to the room's own area."""
         def block(tests, q, to):
             return (f'\n\n// the party is in room {self.name(r, q)}: on to it\nIF\n  Global("DS_AREA","GLOBAL",{1000 + r})\n'
@@ -678,9 +711,8 @@ class World:
         self.arrivals = arrive
         for (r, p), got in scripts.items():
             s = self.areas[r]['script']
-            got[s] = self.post_office(r, p) + got[s]
-            if p is MAIN:
-                got[s] = got[s].rstrip('\n') + self.go_on(r, s, sorted(arrive[r]))
+            on = self.go_on(r, s, sorted(arrive[r])).lstrip('\n') + '\n' if p is MAIN else ''
+            got[s] = self.post_office(r, p) + on + got[s]
         return files, scripts
 
 
@@ -856,6 +888,23 @@ def selftest():
     room, whole = scripts[0x42, 2]['D2RG42'], scripts[0x42, MAIN]['D2RG42']
     assert room.count('CreateCreature("D1C00006",[936.216],0)') == 1 and 'DS_AREA' not in room, room
     assert 'CreateCreature' not in whole and 'ActionOverride("DS8",Attack(Player1))' in whole, whole
+    # a state of someone elsewhere is a flag of its place; who walks to whom does so where both can be; the view
+    # goes only to one the tests find beside the party
+    order = lambda *acts: '\n      '.join(acts)
+    asks = talk % ('StateCheck("DS9",8)', order('ActionOverride("DS9",MoveToObject("DS7"))', 'ActionOverride("DS9",MoveToObject(Player1))'))
+    sees = lambda test: talk % (test, order('MoveViewObject("DS9",0)'))
+    crowd = dict(area, actors=area['actors'] + [actor(7, 5736, 2136, '')])
+    w = World({0x42: crowd}, {'D2RG42': init}, {'G0010001': asks}, {(0x42, 2)})
+    files, scripts = w.run()
+    assert not w.problems, dict(w.problems)
+    far, room = files['G0010001'], scripts[0x42, 2]['D2RG42']
+    assert 'Global("DSS84202_DS9","GLOBAL",1)' in far and 'MoveToObject' not in far and 'DSQ4202_' in far, far
+    assert 'StateCheck("DS9",8)\n  !Global("DSS84202_DS9","GLOBAL",1)' in room, room
+    assert 'ActionOverride("DS9",MoveToObject("DS7"))' in room and 'MoveToObject(Player1)' not in room, room
+    for test, shut in (('True()', True), ('GlobalGT("DSRG9_147","MYAREA",0)', False), ('!Range("DS9",27)', True)):
+        w = World({0x42: area}, {'D2RG42': init}, {'G0010001': sees(test)}, {(0x42, 2)})
+        w.run()
+        assert ('meets' in w.problems.get((0x42, 2), {})) == shut, (test, dict(w.problems))
     # a pile of the region area (its variable has its name): only the area it lies in sees it emptied
     pick = ('IF\n  !Contains("DI00005","PK5_1")\n  Global("PK5_1","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
             '    SetGlobal("PK5_1","GLOBAL",1)\nEND\n')
