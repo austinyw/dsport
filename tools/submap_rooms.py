@@ -142,6 +142,11 @@ class World:
                     p = poly(x)
                     if x.get('name'):
                         self.homes[r][x['name']].add(self.place(r, mid([q[0] for q in p]), mid([q[1] for q in p])))
+            for s in sorted({x.get('script') for x in a['regions']} & set(self.bafs)):   # who walks out through an opening
+                for m in filter(None, (OVER.match(ln.strip()) for ln in self.bafs[s].split('\n'))):
+                    to = re.fullmatch(r'MoveToPoint\(\[(\d+)\.(\d+)\]\)', m[2])
+                    if to and self.opening(r, s, self.place(r, to[1], to[2])):
+                        self.homes[r][base(m[1])].add(self.place(r, to[1], to[2]))
 
     def _regions_of(self, text):
         return {int(x, 16) for x in AREA_OF.findall(text)}
@@ -337,6 +342,17 @@ class World:
                     send(p, ln)
                 continue
             o = base(obj) if obj else None
+            walk = re.fullmatch(r'MoveToPoint\((\[\d+\.\d+\])\)', over[2]) if over and only is MAIN else None
+            if walk and self.opening(r, who, pts[0]):
+                # he stands in the opening and walks out. GemRB holds him among the global characters until the party is
+                # there too, then sets him down: at the end of his walk, not at the opening, where the party that
+                # arrives on the same cell boxed him in (5 of 8 runs)
+                q, n = pts[0], f'DSAL{o[2:]}'
+                out.append(f'MoveGlobal("{self.name(r, q)}","{obj}",{self.local(r, q, walk[1])})')
+                if f'"{n}","MYAREA"' in self.bafs.get(o, ''):                 # each area counts its living copies
+                    out.append(f'IncrementGlobal("{n}","MYAREA",-1)')
+                    send(q, f'IncrementGlobal("{n}","MYAREA",1)')
+                continue
             if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
                 hs = homes[o]
@@ -418,6 +434,20 @@ class World:
                 note = [ln for ln in out[go:] if re.match(r'(Set|Increment)Global\(', ln)]
                 out[go:] = note + [ln for ln in out[go:] if ln not in note]
         return out
+
+    def opening(self, r, script, i):
+        """Does the move box that runs `script` lie in an opening from the region area to part i (submaps.Link: it holds
+        the cell the way back leads to)?"""
+        if self.game != 'ds1' or i is MAIN:
+            return False
+        crop = self.areas[r]['crop']
+        for link in submaps.PARTS[r][i].links:
+            x, y = ((v - crop[k] // 16) * CELL + CELL // 2 for k, v in enumerate(link.to_region))
+            for box in self.areas[r]['regions']:
+                xs, ys = zip(*box['poly'])
+                if box.get('script') == script and min(xs) <= x < max(xs) and min(ys) <= y < max(ys):
+                    return True
+        return False
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
@@ -965,6 +995,19 @@ def selftest():
     scripts = w.run()[1]
     assert not w.problems, dict(w.problems)
     assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
+    # a creature on the box in an opening (Move11C) that is ordered on to the terrace leaves the castle for it; one
+    # that gets the order elsewhere in the castle stays
+    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\nEND\n'
+    count = 'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
+    door = {'name': 'Move11C', 'type': 0, 'script': 'D1RG1DW2', 'poly': [[3312, 3600], [3360, 3600], [3360, 3792], [3312, 3792]]}
+    w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step, 'DS55': count}, {},
+              {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
+    scripts = w.run()[1]
+    assert not w.problems, dict(w.problems)
+    out = scripts[0x1D, MAIN]['D1RG1DW2']
+    assert 'MoveGlobal("D11D00","DS55",[1752.3576])' in out and 'IncrementGlobal("DSAL55","MYAREA",-1)' in out, out
+    assert ('IncrementGlobal("DSAL55","MYAREA",1)',) in w.mail[0x1D, 0], dict(w.mail)
+    assert 'MoveGlobal(' not in scripts[0x1D, MAIN]['D1RG1DW1'], scripts[0x1D, MAIN]['D1RG1DW1']
     here, there = (types.SimpleNamespace(name=n, regions=list(q)) for n, q in (('D1RG1D', [box]), ('D11D00', [])))
     texts = write_links(w, (0x1D, 0), part.links, here, there)
     used = [x['script'] for x in here.regions + there.regions]
