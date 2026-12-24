@@ -714,6 +714,7 @@ class _RecordCtx:
         self.call_names = set(snap['call_names'])
         self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
+        self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
@@ -1166,6 +1167,7 @@ def _snapshot(ctx):
         'call_names': set(ctx.call_names),
         'dialog_hosts': {k: set(v) for k, v in ctx.dialog_hosts.items()},
         'speakers': {k: set(v) for k, v in ctx.speakers.items()},
+        'shop_talkers': {k: set(v) for k, v in getattr(ctx, 'shop_talkers', {}).items()},
         'stores': dict(getattr(ctx, 'stores', {})),
         'creatures': set(ctx.creatures),
         'requested': set(ctx.requested),
