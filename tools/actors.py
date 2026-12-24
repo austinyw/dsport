@@ -526,7 +526,9 @@ class ActorBuilder:
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
-        if self.g.ds2:                        # DS1's only such creatures (0B's 110, 113, 220) are actors already
+        if self.g.ds2:
+            ids |= doors.SLEEPERS.get(region.id, set())
+            # DS1's only such creatures (0B's 110, 113, 220) are actors already
             ids |= called_talk_ids(self.g.gpldata, region.id, region.etab)
         o = self.g.objex
         for x, y, z, fl, oid in region.etab:

@@ -195,6 +195,46 @@ def add_cell_doors(area, rid, cells, sight_cells=()):
         area.wed_spec[2].append((name, []))
 
 
+def slab_ids(game, rid):
+    """The stones of region rid that scripts take away and put back (doors.SLABS)."""
+    return D.SLABS.get(rid, {}) if game.ds2 else {}
+
+
+def add_slabs(area, game, rid, sr):
+    """The stones scripts take away and put back (doors.SLABS): per stone a hidden ARE door without tiles over its
+    3x3 cells and an area animation with its picture, both named doors.slab_name. The animation lies above the lava's
+    palette-cycle animations (not BACKGROUND, but SLAB_HEIGHT) and under every actor; a stone that is not there at the
+    start is inactive. The door of a stone that is there comes last: neighbours share a corner cell, and GemRB
+    impedes the doors' cells in order when it loads the area."""
+    P, placed = area.proj, {}
+    for x, y, z, _fl, oid in area.region.etab:
+        if abs(oid) in slab_ids(game, rid):
+            placed[abs(oid)] = (x, y - z)
+    area.slab_art = {}
+    for oid in sorted(slab_ids(game, rid), key=lambda o: (o in placed, o)):
+        name, cells = D.slab_name(oid), D.slab_cells(rid, oid)
+        ib = search_cells(cells, P, sr)
+        for sx, sy in ib:
+            sr[sy, sx] = 1                             # the closed door blocks them (as in add_cell_doors)
+        (l, t), (rr, b) = cells[0], cells[-1]
+        box = P.rect_to_poly(l * 16, t * 16, rr * 16 + 16, b * 16 + 16)
+        mid = P.to_px(l * 16 + 24, t * 16 + 24)
+        area.doors.append({'name': name, 'wed': name, 'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib,
+                           'flags': F.DOOR_HIDDEN | F.DOOR_TRANSPARENT | (F.DOOR_OPEN if oid in placed else 0),
+                           'use': [mid, mid]})
+        area.wed_spec[2].append((name, []))
+        f, (hx, hy) = area.region.object_frame(oid)
+        x, y = placed.get(oid, (l * 16 + 8, t * 16 + 8))      # CLONE puts it on its first cell
+        px = np.kron(np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w), np.ones((SCALE, SCALE), np.uint8))
+        key = next((k for k, v in area.slab_art.items() if np.array_equal(v, px)), f'_slab{len(area.slab_art)}.png')
+        area.slab_art[key] = px
+        ax, ay = P.to_px(x - hx, y - hy)
+        area.animations.append({'name': name, 'x': int(ax), 'y': int(ay), 'art': area.name + key,
+                                'flags': SLAB_ANIM | (oid in placed), 'height': SLAB_HEIGHT})
+
+
+SLAB_ANIM = F.ANIM_BACKGROUND & ~0x101      # without ACTIVE and BACKGROUND (AreaAnimation::GetHeight)
+SLAB_HEIGHT = -9000                         # Map::DrawMap: below every actor (y >= 0), above BACKGROUND's -9999
 FOG_FACE = 8            # terrain.2da: impassable like 0 (stops walks and projectiles), but no NO_SEE
 FOG_FACE_ROWS = 14      # at most this many search rows (168 px) of a wall, up from its foot
 
@@ -450,7 +490,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     # doors become WED/ARE doors: background without them, then drawn open and closed. Doors that host scripts
     # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
     door_list = D.region_doors(game, r)
-    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles))
+    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles)
+                             | set(slab_ids(game, rid)))
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -575,6 +616,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.sr = sr
     a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
+    add_slabs(a, game, rid, sr)
     # DS1 wall sprites occlude a top-down picture; an iso area's walls come with its rendered scene
     a.wed_walls = [] if P.iso else wall_polygons(r, (x0, y0, x1, y1))
     if write_are:
