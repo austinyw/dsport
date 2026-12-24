@@ -53,8 +53,11 @@ TRACE = os.environ.get('DS_TRACE', '1') != '0'
 # (GemRB decompresses it into CachePath on first access). DS_BIFC=0 leaves it loose in override/.
 BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # Per-build worker cap: several builds can run at once (workers.py), so cap at min(8, cpu_count // 4).
-# Set DS_JOBS=1 for a serial build.
+# Set DS_JOBS=1 for a serial build. PLAYER: a player's install (install.py outside a checkout), the only build on its
+# PC, sizes each pool with resources.player_workers instead (installer-player-workers).
+PLAYER = os.environ.get('DS_PLAYER') == '1' and 'DS_JOBS' not in os.environ
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
+                 else resources.player_workers(os.cpu_count(), None) if PLAYER
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
 SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer takes no pool slot: DS1 translates serial,
                           # DS2 on a pool of at most STAGE_B_WORKERS (translate_game small_pool; ds2-partial-scripts-phase)
@@ -70,6 +73,18 @@ def pool_workers(free_gb, reserve_gb=None):
     return max(1, min(BUILD_WORKERS, int((free_gb - reserve_gb) // resources.WORKER_PEAK_GB)))
 
 
+def player_pool(what, cap):
+    """Workers for a pool of a player's install (at most cap), printed with the free memory they were sized by."""
+    free, threads = resources.player_free_gb(), os.cpu_count()
+    n = min(cap, resources.player_workers(threads, free))
+    print(f'build pool ({what}): {n} workers ({threads} CPU threads, '
+          + ('free memory unknown' if free is None else f'{free:.1f} GB memory free') + ')', flush=True)
+    if n < min(cap, 4):
+        print('  memory is short, so this will be slow: closing other programs before an install speeds it up',
+              flush=True)
+    return n
+
+
 # Stage B's pool (stage-b-no-pool-slot, 2026-12-18): a small fixed pool that takes no buildslots slot, so it never
 # queues behind Stage A pools (it waited a median 209 s of DS1's 253 s for a slot). Uncontended DS_JOBS timings of
 # the whole Stage B: DS1 1 worker 67-89 s, 2 47 s, 4 38 s, 8 34 s; DS2 1 100 s, 2 43 s, 4 30 s, 8 25 s.
@@ -83,6 +98,7 @@ def build_pool(what, make, slot=True, max_workers=None, serial=False):
     (resources.reserve_pool, which sizes the pool) while the pool is open; a serial run (one worker after the
     commit cap, or no slot in time) holds neither. slot=False (Stage B) takes no slot and does not wait for memory
     held by other pools: it books what is free now, capped at max_workers, or runs serial. DS_JOBS skips both.
+    PLAYER: neither slot nor reservation (no other build runs there), only the free memory limits the pool.
     serial: run serial at once, taking no slot (a partial Stage A of a few regions: waiting for a slot and starting
     the pool cost more than it saves)."""
     if serial:
@@ -91,7 +107,7 @@ def build_pool(what, make, slot=True, max_workers=None, serial=False):
         buildslots.pool_opened(1, 0.0)
         yield None
         return
-    gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1
+    gated = 'DS_JOBS' not in os.environ and BUILD_WORKERS > 1 and not PLAYER
     cap = min(BUILD_WORKERS, max_workers or BUILD_WORKERS)
     t0 = time.perf_counter()
     hs, i = buildslots.take(what) if gated and slot else ([], -1)
@@ -99,7 +115,7 @@ def build_pool(what, make, slot=True, max_workers=None, serial=False):
         workers = (1 if i is None else
                    resources.reserve_pool(what, lambda gb: min(cap, pool_workers(
                        gb, None if slot else resources.STAGE_B_RESERVE_GB)), None if slot else 0)
-                   if gated else BUILD_WORKERS)
+                   if gated else player_pool(what, cap) if PLAYER else BUILD_WORKERS)
         if gated and i is not None and workers < cap:
             print(f'build pool ({what}): {workers} workers, not {cap}: commit memory is short '
                   '(tools/resources.py)', flush=True)
