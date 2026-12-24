@@ -668,6 +668,9 @@ class DialogBuilder:
                     if written is not None:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
+                        acts = condstore.call_if(self, chunk, k, tgt, env, actions, written, reads)
+                        if acts is not None:                # ... or only its body, the test done here
+                            actions.extend(acts); addr = tgt; continue
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
                 if n == 'IF' and f[0] != 'const':

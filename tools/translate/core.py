@@ -816,7 +816,7 @@ GLOBAL_CONST = {}                 # var_key -> value for globals only ever assig
 LOCAL_STR_CONST = {}
 # (chunk, n) -> the literals GPL chunk `chunk` compares lstr[n] with, when it only ever copies literals into it
 # (scan_constants). Such a string has a number at runtime (string_test_var): GPL 96's passage letters.
-# Two literals or more: DS1 GPL 91 only asks for "Drakath", which its dialogs know (they copy it themselves).
+# DS1 GPL 91 only asks for "Drakath", which its dialog forgets when it grows (DialogBuilder.widen).
 STRING_TESTS = {}
 
 
@@ -903,7 +903,7 @@ def scan_constants(gpldata, field_types):
     LOCAL_STR_CONST.update({(k[1], k[2]): v for k, v in one.items() if k[0] == 'GPL '})
     STRING_TESTS.clear()
     STRING_TESTS.update({(c, n): tuple(sorted(lits)) for (c, n), lits in sorted(tests.items())
-                         if len(lits) > 1 and all(isinstance(v, str) for v in seen.get(('GPL ', c, n), {None}))})
+                         if all(isinstance(v, str) for v in seen.get(('GPL ', c, n), {None}))})
     return dict(GLOBAL_CONST)
 
 
@@ -3901,6 +3901,21 @@ def stat_roll_formula(ins, env, chunk):
     return party_stat_ge(STAT_ROLL_STAT[abil], 11 - STAT_ROLL_MOD[diff])
 
 
+def _snoop_mask_var(a, m, env, chunk):
+    """BITSNOOP(v, m) with m a variable that only ever holds a few constants, still in its global: one case per value,
+    0 included (never SET; no bit asked, true). DS1 GPL 187@0x0336 `BITSNOOP(gnum[118], lnum[1])`, one bit a sister."""
+    vals = VAR_VALUES.get(var_key(m, chunk)) if m[0] == 'var' and m[1] in _SCAN_KINDS else None
+    if not vals or len(vals) > MAX_VAR_VALUES or var_key(m, chunk) in env or min(vals) < 0:
+        return None
+    out = []
+    for k in sorted({0, *vals}):
+        f = _bit_test(('bin', (a, '&', ('num', k))), '==', k, env, chunk) if k else ('const', True)
+        if f is None:
+            return None
+        out.append(('and', [_cmp(m, '==', k, chunk), f]))
+    return simplify(('or', out))
+
+
 def bitsnoop_formula(ins, env, chunk):
     """BITSNOOP(obj_special(0x25|0x26).71.17, mask) -> party class check; other BITSNOOPs stay Untranslatable."""
     if len(ins.args) >= 2:
@@ -3915,6 +3930,14 @@ def bitsnoop_formula(ins, env, chunk):
             f = _bit_test(('bin', (ins.args[0], '&', ins.args[1])), '==', b, env, chunk)
             if f is not None:
                 return f
+        if b is None and (f := _snoop_mask_var(ins.args[0], unwrap(ins.args[1]), env, chunk)) is not None:
+            return f
+        if isinstance(b, int) and a[0] == 'field' and a[1] in PC_SPECIAL and GAME == 'ds1':
+            path = fpath(a)
+            if path == (F_CLASS_BITS[-1],):
+                return party_class_formula(b)      # GPL 210@0x05fd: the class bits, read off the combat record by mistake
+            if path[:1] == (71,) and path[-1] in (35, 36, 37) and len(path) == 2 and b > 255:
+                return ('const', False)            # 0x060c..0x0638: a byte (GPLX 1: class code 1-17) has no bit 512
         # Constant first, `BITSNOOP(4, gnum[72])` (GPL 189@0x0ba4): `(4 & v) == v`, v has no bit outside 4,
         # so v is 0 or 4 (DS variables are never negative here)
         k = static(ins.args[0], env, chunk)
@@ -5433,6 +5456,9 @@ def formula(e, env, chunk):
             f = _bit_test(m, '!=', 0, env, chunk) or _mask_var_test(m, '!=', ('num', 0), env, chunk)
             if f is not None:
                 return f
+        at = next((i for i in range(3, len(items), 2) if items[i] in _FLIP), None)
+        if at and all(op in ('+', '-', '*', '/') for op in items[1:at:2]):     # `a + b < 6`: (a + b) < 6
+            return formula(('bin', (('bin', tuple(items[:at])), *items[at:])), env, chunk)
         # left-to-right chain of && / || (GPL has no precedence)
         f = formula(items[0], env, chunk)
         for i in range(1, len(items), 2):
@@ -5450,6 +5476,8 @@ def formula(e, env, chunk):
     if t == 'call':
         if e[1].name in BOOL_CALLS:
             return BOOL_CALLS[e[1].name](e[1], env, chunk)
+        if e[1].name == 'RAND' and (f := _rand_of_test(e[1], env, chunk)) is not None:
+            return f
         rnd = _rand(e) if RAND_CMP else None
         if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
             return rand_test(rnd, '>', 0)
@@ -5459,6 +5487,17 @@ def formula(e, env, chunk):
             return ('const', True)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
+
+
+def _rand_of_test(ins, env, chunk):
+    """`IF RAND((5 < 2))`: the engine reads a whole expression as the argument (ref/opends gpl-vm.md section 3: it goes
+    on while an operator follows), so it rolls 0..0 or 0..1 -> formula: never true, or one time in two when the
+    comparison holds. DS1 GPL 84@0x19a9, 164@0x0266, 215@0x04ae, 138@0x056b, 5@0x0705; None for a plain RAND(n)."""
+    a = unwrap(ins.args[0]) if ins.args else ('num', 0)
+    if a[0] != 'bin' or len(a[1]) != 3 or a[1][1] not in _CMP:
+        return None
+    f = simplify(formula(a, env, chunk))
+    return f if f == ('const', False) else simplify(('and', [f, ('lit', 'RandomNum(2,2)')]))
 
 
 def _truth_cmp(f, op, r, env, chunk):
@@ -5569,6 +5608,13 @@ def orders_formula(ins, op, c, env, chunk):
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set
 # together at startup), 2 CD audio only, 0 none. The port ships the SPCH lines (build_ds2.speech_lines): 1.
 DS2_CD_SPEECH = 1
+SPEAKER_NAME = '<name>'            # the value of a string variable that holds the active member's name (is_speaker_name)
+
+
+def is_speaker_name(e):
+    return e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,)
+
+
 def string_compare_formula(ins, env, chunk):
     """STRING_COMPARE(a, b): 1 when the strings are equal (opends gpl-vm.md, opcode 0x5A). Folded when both are
     known strings: DS2 GPL 96 copies a literal into lstr[0] (STRING_COPY(lstr[0], "x")) before CALL_LOCAL and the
@@ -5576,7 +5622,10 @@ def string_compare_formula(ins, env, chunk):
     untranslatable (the exe's case rule is not traced). A dialog that does not know the string tests the global
     its script set beside the token (string_test_var; GPL 96@0x09bf, ds2-rg3a-passage-destinations)."""
     a, b = (static(x, env, chunk) for x in ins.args[:2])
-    if isinstance(a, str) and isinstance(b, str):
+    if a == SPEAKER_NAME and isinstance(b, str) and b != SPEAKER_NAME:
+        # The active member's name (DS2 GPL 184@0x005f "Rajak", 91@0x1477 "Ixeichiackka", who can join): anyone here
+        return ('or', [('lit', f'CharName("{b}",Player{p})') for p in PARTY_SLOTS])
+    if isinstance(a, str) and isinstance(b, str) and SPEAKER_NAME not in (a, b):
         if a == b:
             return ('const', True)
         if a.lower() != b.lower():

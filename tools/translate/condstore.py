@@ -153,6 +153,9 @@ class _Region:
         self.then = dict(env)           # ... and to the triggers of this transition (with the markers)
         self.acts, self.steps, self.temps, self.writes = [], 0, 0, writes
         self.marks = {}                 # key -> [(formula, value)], None: no test of this transition can tell
+        self.old = {}                   # key -> value or global before the region's first assignment
+        self.world = False              # call_if: a script runs the body too, what is no assignment is left to it
+        self.lost, self.early, self.definite = set(), set(), set()
 
     # ------------------------------------------------------------ conditions
     def temp(self):
@@ -228,7 +231,7 @@ class _Region:
             elif not isinstance(old, int) and (key in self.then or name in self.pending):
                 cases = None                                   # its global has a write waiting already
             self.marks[key] = cases
-            self.old = {**getattr(self, 'old', {}), key: old if isinstance(old, int) else name}
+            self.old = {**self.old, key: old if isinstance(old, int) else name}
         if cases is not None:
             cases = None if val is None or path[1] is None or len(cases) >= MAX_CASES else [(path[1], val), *cases]
         self.marks[key] = cases
@@ -277,6 +280,8 @@ class _Region:
         self.changed(name, key, old, path, None)
 
     def step(self, tgt, d, path):
+        if self.world:
+            raise _No('counted twice')                         # the script counts it
         name, key, old = self.target(tgt)
         if isinstance(old, int) and not path[0]:
             self.acts.append(_set(name, old + d))
@@ -300,7 +305,7 @@ class _Region:
             k = C.static(u[1][2], self.now, self.chunk)
             if isinstance(k, int) and k >= 0:
                 return self.bits(tgt, u[1][1], int(k), path)
-        src = truth_source(u)
+        src = None if self.world else truth_source(u)
         if src is None or tgt[0] != 'var' or tgt[1] not in ('lflag', 'gflag'):
             raise _No('value')
         yes = self.test(src, path)                             # a flag, or 1 minus one: 1 where it is not 0
@@ -309,6 +314,56 @@ class _Region:
         no = self.other(path, yes)
         self.store(tgt, 1, yes)
         return self.store(tgt, 0, no)
+
+    # ------------------------------------------------------------ a body that does more than assign (call_if)
+    def lose(self, keys):
+        """Only the script writes these: unknown to the rest of the dialog."""
+        for key in keys:
+            self.lost.add(key); self.marks.pop(key, None)
+            for env in (self.now, self.then):
+                C.forget(env, key)
+                env[key] = C.OPAQUE
+
+    def reads(self, x):
+        """What the script reads in the body after the dialog wrote it: only what was written before may change."""
+        if self.world:
+            out = set()
+            self.dlg._reads(x, self.chunk, out)
+            self.early |= out - self.definite
+
+    def attempt(self, chunk, addr, end, run):
+        """run() one statement that ends at `end`; in a world body its writes are lost when it can't be computed."""
+        if not self.world:
+            return run()
+        keep = [dict(x) for x in (self.now, self.then, self.marks, self.old)]
+        sets = [set(x) for x in (self.writes, self.early, self.definite)]
+        n, chunk0 = len(self.acts), self.chunk
+        try:
+            return run()
+        except _No:
+            self.now, self.then, self.marks, self.old = keep
+            self.writes, self.early, self.definite = sets
+            self.chunk = chunk0
+            del self.acts[n:]
+            written, _, reads = self.dlg.silent_body(chunk, addr, end, end)
+            if written is None:
+                raise
+            self.early |= reads - self.definite
+            self.lose(written)
+
+    def fork(self, chunk, acc, nxt, raw, other, end, path, depth):
+        self.reads(acc)
+        yes = self.test(acc, path)
+        if yes is True:
+            self.block(chunk, nxt, raw, path, depth + 1)
+        elif yes is False:
+            if other is not None:
+                self.block(chunk, other, end, path, depth + 1)
+        else:
+            no = self.other(path, yes) if other is not None else None
+            self.block(chunk, nxt, raw, yes, depth + 1)
+            if no:
+                self.block(chunk, other, end, no, depth + 1)
 
     # ------------------------------------------------------------ control flow
     def block(self, chunk, addr, stop, path, depth=0):
@@ -328,6 +383,8 @@ class _Region:
                 addr = nxt; continue
             if n == 'ACCUM':
                 acc = ins.args[0]; addr = nxt; continue
+            if self.world and n in ('WHILE', 'COMPARE'):
+                raise _No(n)                                   # the script rolls its own dice
             if n == 'WHILE':
                 go = self.test(acc, path)
                 if not isinstance(go, bool):
@@ -341,17 +398,7 @@ class _Region:
                 end, other = raw, None
                 if j is not None and ch.ins[j].name == 'ELSE':
                     end, other = gplir.addr_of(ch.ins[j].args[0]), raw + ch.ins[j].size
-                yes = self.test(acc, path)
-                if yes is True:
-                    self.block(chunk, nxt, raw, path, depth + 1)
-                elif yes is False:
-                    if other is not None:
-                        self.block(chunk, other, end, path, depth + 1)
-                else:
-                    no = self.other(path, yes) if other is not None else None
-                    self.block(chunk, nxt, raw, yes, depth + 1)
-                    if no:
-                        self.block(chunk, other, end, no, depth + 1)
+                self.attempt(chunk, addr, end, lambda: self.fork(chunk, acc, nxt, raw, other, end, path, depth))
                 addr = end; continue
             if n == 'COMPARE':
                 cmp.append(self.compare(ins.args[0], path)); addr = nxt; continue
@@ -377,11 +424,21 @@ class _Region:
                 self.block(chunk, gplir.addr_of(ins.args[0]), None, path, depth + 1); addr = nxt; continue
             if n in ('LOCAL_RET', 'END_FUNCTION') and stop is None:
                 return
-            if n == 'SET':
-                self.assign(*ins.args, path); addr = nxt; continue
-            if n in INCS:
-                self.step(ins.args[0], INCS[n], path); addr = nxt; continue
+            if n in ('SET', *INCS):
+                self.reads(ins.args[1:])
+                self.attempt(chunk, addr, nxt, lambda: self.assign(*ins.args, path) if n == 'SET' else
+                             self.step(ins.args[0], INCS[n], path))
+                if self.world and path == self.root and ins.args[0][0] == 'var':
+                    self.definite.add(C.var_key(ins.args[0], self.chunk))
+                addr = nxt; continue
+            if self.world and n not in ('IFCOMPARE', 'ORELSE', 'CMPEND'):
+                self.attempt(chunk, addr, nxt, lambda: self.leave(n)); addr = nxt; continue
             raise _No(n)
+
+    root = None                     # call_if: the path of its test
+
+    def leave(self, n):
+        raise _No(n)                                           # the script's: `attempt` looks what it writes
 
     def compare(self, e, path):
         """COMPARE(e): (expression, or the global its roll went to; path of the cases left; one taken for sure)."""
@@ -436,6 +493,38 @@ def region(dlg, chunk, start, stop, env, actions):
     if not r.acts and not r.marks:
         return []
     return _finish(r, env, actions)
+
+
+def call_if(dlg, chunk, k, tgt, env, actions, written, reads):
+    """The IF at instruction k, up to `tgt` (no ELSE), whose text-free body assigns variables and also does something in
+    the world (creatures removed, DS2 GPL 137@0x0ee5; money): the dialog computes the test and what the body assigns, and
+    a script runs the body when the test held (DialogBuilder.call_script, which leaves the test to the script too and
+    knows nothing of the variables afterwards). -> actions, or None.
+
+    The script runs the assignments again, later: only constants and set or cleared bits are computed here, and nothing
+    the body tests before it writes it."""
+    ch = dlg.chunk(chunk)
+    nxt = ch.ins[k].addr + ch.ins[k].size
+    pending = {m for a in actions for m in _NAME.findall(a) if m != 'GLOBAL'} if actions else set()
+    r = _Region(dlg, chunk, tgt, env, pending, set())
+    try:
+        yes = r.test(env.get('accum', ('num', 0)), (None, None))
+        if isinstance(yes, bool):
+            return None
+        r.world, r.root = True, yes
+        r.then['accum'] = ('num', 0)
+        r.block(chunk, nxt, tgt, yes, 1)
+    except _No:
+        return None
+    if r.early & (r.writes - r.lost):
+        return None
+    if r.lost & r.writes:                                      # computed first, lost later: the script has the last word
+        r.writes -= r.lost
+    call, scratch = [], dict(env)
+    dlg.call_script(chunk, ch.index(nxt), tgt, scratch, call, written, reads)
+    m = re.fullmatch(r'SetGlobal\("(\w+)","(\w+)",1\)', call[-1])
+    acts = _finish(r, env, actions)
+    return acts + call[:-1] + [f'GlobalBOrGlobal("{m[1]}","{m[2]}","{yes[0]}","GLOBAL")']
 
 
 def flag_assign(dlg, tgt, val, env, chunk, actions):

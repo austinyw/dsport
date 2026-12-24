@@ -1630,6 +1630,9 @@ def map_action(ins, env, chunk, ctx):
         v = C.static(src, env, chunk)
         if dst[0] == 'var' and dst[1] in ('gstr', 'lstr'):
             env[C.var_key(dst, chunk)] = v if isinstance(v, str) else None
+            if C.is_speaker_name(src):                # DS1 GPL 166@0x0cc0, printed later: the name <CHARNAME> shows
+                env[C.var_key(dst, chunk)] = C.SPEAKER_NAME
+                return [f'SetTokenObject("{C.token_name(dst[1], dst[2], chunk)}",Player1)'], None
             if isinstance(v, str):
                 acts = [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})']
                 if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
