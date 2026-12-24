@@ -162,7 +162,10 @@ REPLY_TAIL_TRIAL = frozenset(
 
 def _split_pic(actions):
     """(actions without portrait_action, last portrait id or None)."""
-    pic, out = None, []
+    pic, out = None, [a for a in actions if 'DSPIC' not in a]
+    if len(out) == len(actions):                           # nearly always; merge_alts asks for every alternative
+        return out, None
+    out = []
     for a in actions:
         p = portrait_of(a)
         if p is not None:

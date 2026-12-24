@@ -303,12 +303,42 @@ def refine_other1(e, env, truth):
 
 def uses_register(x, k):
     """Does instruction or expression `x` read gname[k] or obj_special(0x20+k)?"""
-    if hasattr(x, 'args'):
-        return any(uses_register(a, k) for a in x.args)
+    return k in _registers_read(x)
+
+
+# The registers an instruction or expression reads, by identity: dead_registers asks about the same instructions tens
+# of millions of times (DS1 G2010001; translator-speed). An entry pins its object, so the id cannot be reused;
+# decoded instructions and expressions are never changed.
+_REGS_READ = {}
+REGS_READ_MAX = 100000
+_NO_REGS = frozenset()
+
+
+def _registers_read(x):
+    """Every k for which uses_register(x, k) holds."""
     if isinstance(x, (list, tuple)):
-        return (tuple(x[:3]) == ('var', 'gname', k) or tuple(x[:2]) == ('special', 0x20 + k)
-                or any(uses_register(y, k) for y in x))
-    return False
+        parts = x
+    elif hasattr(x, 'args'):
+        parts = x.args
+    else:
+        return _NO_REGS
+    hit = _REGS_READ.get(id(x))
+    if hit is not None and hit[0] is x:
+        return hit[1]
+    regs = set()
+    if parts is x and len(x) > 1:
+        if x[0] == 'var' and x[1] == 'gname' and len(x) > 2:
+            regs.add(x[2])
+        elif x[0] == 'special' and isinstance(x[1], int):
+            regs.add(x[1] - 0x20)
+    for y in parts:
+        regs |= _registers_read(y)
+    regs = frozenset(regs) if regs else _NO_REGS
+    if type(x) is not list:                                # a list may still grow
+        if len(_REGS_READ) >= REGS_READ_MAX:
+            _REGS_READ.clear()
+        _REGS_READ[id(x)] = (x, regs)
+    return regs
 
 
 def has_call(x, pred):
@@ -413,6 +443,22 @@ def _graph_reads_reg(ctx, cid, k):
 
 
 def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
+    """_reads_reg_from, whose answers for a register are kept in ctx._reg_live: walk() keeps no result that met a
+    call cycle, so a menu loop was walked again for every environment (DS1 G2010001: 70 of its 87 s;
+    translator-speed)."""
+    if hit is not None:
+        return _reads_reg_from(ctx, chunk, addr, k, stack, hit, kill)
+    cache = getattr(ctx, '_reg_live', None)
+    if cache is None:
+        cache = ctx._reg_live = {}
+    key = (chunk, addr, k, tuple(stack))                   # walk()'s own keys have three parts
+    ans = cache.get(key)
+    if ans is None:
+        ans = cache[key] = _reads_reg_from(ctx, chunk, addr, k, stack)
+    return ans
+
+
+def _reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
     """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
     obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`.
     With `hit` (an instruction predicate) instead: can it reach an instruction `hit` accepts? `k` is then
@@ -6251,24 +6297,66 @@ class CnfBudget(Exception):
 CNF_WORK = [0, None]              # [work, limit or None]: set around one cnf_ok() by merge_alts
 
 
-_CNF_CACHE = {}
+# cnf() works on numbered literals: a literal's id is even and its negation's the next odd one, a clause is
+# (length, ids in order, their bit mask, the mask of their negations). Subsets and `x | !x` are then integer tests,
+# where tuples of formulas had to be hashed and compared (DS2 G2090001: 41 of 65 s; translator-speed).
+_CNF_CACHE = {}                   # formula text -> (clauses, None | the Untranslatable's args, its work)
+_LIT_IDS = {}                     # literal formula -> id
+_LITS = []                        # id -> literal formula
+_LIT_VALUES = []                  # id -> (variable in upper case, value) of a `Global(..)` literal, else None
+
+
+def _lit_id(f):
+    i = _LIT_IDS.get(f)
+    if i is None:
+        base = f[1] if f[0] == 'not' else f
+        i = len(_LITS)
+        for x in (base, ('not', base)):
+            m = x[0] == 'lit' and _GLOBAL_EQ.match(x[1])
+            _LIT_IDS[x] = len(_LITS)
+            _LITS.append(x)
+            _LIT_VALUES.append((m[1].upper(), int(m[2])) if m else None)
+        i = _LIT_IDS[f]
+    return i
+
+
+LITS_MAX = 4096
+
+
+def _limit_lits():
+    """Outside formula_scope (scripts) the numbers grow with the whole build: start again before the masks get long.
+    Only between conversions: a running one holds numbers."""
+    if len(_LITS) > LITS_MAX:
+        for x in (_CNF_CACHE, _LIT_IDS, _LITS, _LIT_VALUES):
+            x.clear()
 
 
 def cnf(f):
     """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
-    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big.
-    The result is shared (cached): callers must not mutate it.
+    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
+    _limit_lits()
+    return [[_LITS[i] for i in c[1]] for c in _clauses(f)]
+
+
+def _clauses(f):
+    """cnf(f) in numbered literals. The result is shared (cached): callers must not mutate it.
     And/or nodes are cached by formula text with the CNF_WORK they cost (merge_alts on DS2 G2090001 converts
     the same sub-formulas millions of times; ds2-huge-dialog-build-time). A hit adds that work again, so a
     budget is exceeded exactly where the uncached conversion would have exceeded it."""
-    if f[0] not in ('and', 'or'):
-        return _cnf(f)
+    k = f[0]
+    if k not in ('and', 'or'):
+        if k == 'const':
+            if f[1]:
+                return []
+            raise Untranslatable('condition is statically false')
+        i = _lit_id(f)
+        return [(1, (i,), 1 << i, 1 << (i ^ 1))]
     key = formula_text(f)
     hit = _CNF_CACHE.get(key)
     if hit is None:
         start = CNF_WORK[0]
         try:
-            hit = (_cnf(f), None)
+            hit = (_cnf_and(f[1]) if k == 'and' else _cnf_or(f[1]), None)
         except Untranslatable as ex:
             hit = (None, ex.args)
         hit += (CNF_WORK[0] - start,)                      # CnfBudget is not cached: it propagates
@@ -6276,54 +6364,68 @@ def cnf(f):
             _CNF_CACHE.clear()
         _CNF_CACHE[key] = hit
     else:
-        CNF_WORK[0] += hit[2]
-        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
-            raise CnfBudget()
+        _cnf_work(hit[2])
     if hit[1] is not None:
         raise Untranslatable(*hit[1])
     return hit[0]
 
 
-def _cnf(f):
-    def norm(cs):
-        CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1   # x | !x below is quadratic in the clause length
-        if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
-            raise CnfBudget()
-        # Each clause's literal set is built once (DS2 G2090001 spent 300 s here re-scanning lists and
-        # rebuilding sets per comparison; ds2-huge-dialog-build-time). Same clauses, same order as before.
-        out = []
-        for c in cs:
-            s = dict.fromkeys(c)
-            if any((x[1] if x[0] == 'not' else ('not', x)) in s for x in s):
-                continue                                   # x | !x
-            out.append((list(s), frozenset(s)))
-        out.sort(key=lambda e: len(e[0]))
-        kept, kept_sets = [], []
-        for c, s in out:                                   # drop clauses that contain a kept one
-            if not any(k <= s for k in kept_sets):
-                kept.append(c); kept_sets.append(s)
-        if len(kept) > MAX_CLAUSES:
-            raise Untranslatable('condition too big for CNF')
-        return kept
+def _cnf_work(n):
+    CNF_WORK[0] += n
+    if CNF_WORK[1] is not None and CNF_WORK[0] > CNF_WORK[1]:
+        raise CnfBudget()
 
-    k = f[0]
-    if k == 'and':
-        return norm([c for p in f[1] for c in cnf(p)])
-    if k == 'or':
-        acc = [[]]
-        for p in f[1]:
-            pc = cnf(p)
-            if not pc:
-                return []                                  # one disjunct always true
-            acc = norm([a + c for a in acc for c in pc])
-            if len(acc) * max(1, len(pc)) > MAX_CLAUSES * 4:
-                raise Untranslatable('condition too big for CNF')
-        return acc
-    if k == 'const':
-        if f[1]:
-            return []
-        raise Untranslatable('condition is statically false')
-    return [[f]]
+
+def _clause_len(c):
+    return c[0]
+
+
+def _norm(clauses):
+    """`clauses` (none with x | !x), shortest first, without those that contain another one."""
+    kept, masks = [], []
+    for c in sorted(clauses, key=_clause_len):
+        s = c[2]
+        for m in masks:
+            if m & s == m:
+                break
+        else:
+            kept.append(c)
+            masks.append(s)
+    if len(kept) > MAX_CLAUSES:
+        raise Untranslatable('condition too big for CNF')
+    return kept
+
+
+def _cnf_and(parts):
+    clauses = [c for p in parts for c in _clauses(p)]
+    _cnf_work(sum([c[0] * c[0] for c in clauses]) + 1)
+    return _norm(clauses)
+
+
+def _cnf_or(parts):
+    acc = [(0, (), 0, 0)]
+    for p in parts:
+        pc = _clauses(p)
+        if not pc:
+            return []                                      # one disjunct always true
+        la, lc = [a[0] for a in acc], [c[0] for c in pc]
+        # the clause lengths squared over all pairs
+        _cnf_work(len(pc) * sum([n * n for n in la]) + 2 * sum(la) * sum(lc) + len(acc) * sum([n * n for n in lc]) + 1)
+        out = []
+        for a in acc:
+            _, ids, mask, neg = a
+            for c in pc:
+                if mask & c[3]:
+                    continue                               # x | !x
+                if mask & c[2]:
+                    new = ids + tuple([i for i in c[1] if not mask >> i & 1])
+                else:
+                    new = ids + c[1]
+                out.append((len(new), new, mask | c[2], neg | c[3]))
+        acc = _norm(out)
+        if len(acc) * max(1, len(pc)) > MAX_CLAUSES * 4:
+            raise Untranslatable('condition too big for CNF')
+    return acc
 
 
 def unsat(f, txt=None):
@@ -6366,7 +6468,7 @@ def formula_text(f):
     e = _TEXT_CACHE.get(id(f))
     if e is not None and e[0] is f:
         return e[1]
-    if type(f) is tuple and len(f) == 2 and f[0] in ('and', 'or') and type(f[1]) is list:
+    if len(f) == 2 and f[0] in ('and', 'or') and type(f[1]) is list:
         # a fresh and/or of known parts (cond_of, merge_alts): the same text as repr, from the parts' texts
         t = f"('{f[0]}', [{', '.join([formula_text(x) for x in f[1]])}])"
     else:
@@ -6384,45 +6486,57 @@ class formula_scope:
     also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
-        self.saved = COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES
+        self.saved = (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
+                      _LIT_VALUES)
         COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
+        _LIT_IDS, _LITS, _LIT_VALUES = {}, [], []          # numbered per job: short bit masks
         return self
 
     def __exit__(self, *exc):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = self.saved
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES
+        (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
+         _LIT_VALUES) = self.saved
         return False
 
 
 def _unsat(f):
+    _limit_lits()
     try:
-        clauses = cnf(simplify(f))
+        clauses = _clauses(simplify(f))
     except Untranslatable as e:
         return str(e) == 'condition is statically false'
-    neg = lambda x: x[1] if x[0] == 'not' else ('not', x)
-    units = [c[0] for c in clauses if len(c) == 1]
-    false = {neg(u) for u in units}
-    value = {}                                             # (var, scope) -> value forced by a unit
-    for u in units:
-        m = u[0] == 'lit' and _GLOBAL_EQ.match(u[1])
-        if m:
-            value.setdefault(m[1].upper(), set()).add(int(m[2]))
-
-    def is_false(x):
-        if x in false:
+    false = 0                                              # the literals a unit contradicts
+    value = {}                                             # (var, scope) -> values forced by a unit
+    for c in clauses:
+        if c[0] == 1:
+            false |= c[3]
+            v = _LIT_VALUES[c[1][0]]
+            if v:
+                value.setdefault(v[0], set()).add(v[1])
+    for c in clauses:
+        left = c[2] & ~false
+        if not left:
             return True
-        m = x[0] == 'lit' and _GLOBAL_EQ.match(x[1])
-        return bool(m) and any(v != int(m[2]) for v in value.get(m[1].upper(), ()))
-    return any(all(is_false(x) for x in c) for c in clauses)
+        if value:
+            for i in c[1]:
+                if left >> i & 1:
+                    v = _LIT_VALUES[i]
+                    if not v or value.get(v[0], _NO_VALUES) <= {v[1]}:
+                        break
+            else:
+                return True
+    return False
 
 
+_NO_VALUES = frozenset()
 _GLOBAL_EQ = re.compile(r'Global\(("[^"]*","[^"]*"),(-?\d+)\)$')
 
 
 def _cnf_ok(f):
+    _limit_lits()
     try:
-        cnf(f)
+        _clauses(f)
     except Untranslatable:
         return False
     return True
