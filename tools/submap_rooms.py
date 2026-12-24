@@ -424,6 +424,12 @@ class World:
             go = next((k for k, ln in enumerate(out) if ln.startswith('ActionOverride(Player1,LeaveAreaLUA(')), None)
             if go is not None:
                 note = [ln for ln in out[go:] if re.match(r'(Set|Increment)Global\(', ln)]
+                # and a creature that goes back to its still object does so while the party is there, which waits for it:
+                # later nobody of that name is near, and its queue would run only on the next visit, after the mail
+                back = [(ln, m[1]) for ln, m in ((ln, TRANSFORM.match(ln)) for ln in out) if m and f'DS{m[2]}' in self.still]
+                ends = {f'ActionOverride("{n}",DestroySelf())' for _, n in back}
+                note += [ln for ln in out[go:] if ln in {b for b, _ in back}] + [ln for ln in out[go:] if ln in ends]
+                note += ['SmallWait(3)'] if back else []
                 out[go:] = note + [ln for ln in out[go:] if ln not in note]
         return out
 
@@ -879,16 +885,18 @@ def selftest():
     # a creature kept as a still object (doors.SLEEPERS): woken from another room by mail, its end in the same mail;
     # put back where the script runs, and noted as there
     area3a = dict(area, script='D2RG3A', actors=[actor(6540, 1263, 267, ''), actor(8, 2600, 200, 'G0010001')])
+    trip = [f'ActionOverride(Player{n},LeaveAreaLUA("D2RG3A","",[2600.900],0))' for n in (1, 2)]
     wake = '\n      '.join(['ActionOverride("DS540",CreateCreatureObjectOffset("D1C06540",Myself,[0.0]))',
                             'ActionOverride("DS6540",CreateCreatureObjectOffset("D1C00540",Myself,[0.0]))',
-                            'ActionOverride("DS540",DestroySelf())', 'ActionOverride("DS6540",DestroySelf())'])
+                            *trip, 'ActionOverride("DS540",DestroySelf())', 'ActionOverride("DS6540",DestroySelf())'])
     w = World({0x3A: area3a}, {'D2RG3A': init.replace('D2RG42', 'D2RG3A').replace('1066', '1058')},
               {'G0010001': talk % ('InMyArea("DS6540")', wake)}, {(0x3A, 0)})
     files, scripts = w.run()
     assert not w.problems, dict(w.problems)
     far, room = files['G0010001'], scripts[0x3A, 0]['D2RG3A']
     assert '!Global("DSAT3A00_DS6540","GLOBAL",2)' in far and 'SetGlobal("DSAT3A00_DS6540","GLOBAL",1)' in far, far
-    assert '"DS6540"' not in far and 'DSK3A' not in far and 'ActionOverride("DS540",DestroySelf())' in far, far
+    assert '"DS6540"' not in far and 'DSK3A' not in far and \
+        far.index('D1C06540') < far.index('ActionOverride("DS540",DestroySelf())') < far.index('LeaveAreaLUA'), far
     assert room.index('ActionOverride("DS6540",CreateCreature') < room.index('ActionOverride("DS6540",DestroySelf())'), room
     # two rooms side by side: ground between them joins them, a wall does not, nor its fog face (value 8)
     import numpy as np
