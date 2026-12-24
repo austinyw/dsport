@@ -19,7 +19,7 @@ import gff, gplir
 REQUEST_MONSTER = 8
 SLOTS = 10
 ANY_REGION = 255                # the record REQUEST(8) with b != 0 reads
-COUNTS = frozenset(range(0, 7))  # 0: the region has no record
+COUNTS = frozenset(range(1, 7))  # REQUEST(8, who, 1, b): 87B3:0D6B keeps it within 1..6
 MAX_VALUES = 24                 # as core.MAX_VAR_VALUES
 MAX_MONSTERS = 2 * SLOTS + 1    # ... of a variable REQUEST(8) sets: the creatures of ROLLS_IN's regions, and 0
 # the regions whose scripts run the chunks with a REQUEST(8, ..). GPL 99@0x0492: the handler of 1356 (99@0x0489, called
@@ -104,7 +104,7 @@ def scan(gpldata, field_types, monr):
         d.clear()
     if C.GAME == 'ds1' and monr:
         MONSTERS.update(monsters(monr))
-    sets, bad = {}, set()
+    sets, bad, steps = {}, set(), []
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -125,7 +125,7 @@ def scan(gpldata, field_types, monr):
                         ROLLED.add(k)
                     sets.setdefault(k, []).append((None, ins.args[1], cid))
                 elif ins.name[-2:] in ('+=', '-=') and not any(a <= ins.addr < b for a, b in loops):
-                    sets.setdefault(k, []).append((ins.name[-2], ins.args[1], cid)); LOOSE.add(k)
+                    sets.setdefault(k, []).append((ins.name[-2], ins.args[1], cid)); steps.append((tag, num, cid, ins.addr, k))
                 elif ins.name.endswith(('=', '_INC', '_DEC')):
                     bad.add(k)
     held = {k: set() for k in sets}
@@ -147,7 +147,29 @@ def scan(gpldata, field_types, monr):
             elif not vals <= held[k]:
                 held[k] |= vals; changed = True
     VALUES.update({k: frozenset(v) for k, v in held.items() if k not in bad and v})
-    LOOSE.intersection_update(VALUES)
+    for tag, num, cid, addr, k in steps:
+        if k in VALUES and not _just_set(gplir.Chunk(gpldata, tag, num, field_types), cid, addr, k):
+            LOOSE.add(k)
+
+
+def _just_set(ch, chunk, addr, key):
+    """Does every way to the step at `addr` come past a plain SET of the local `key` and no other step after it? Then the
+    step runs once per SET, and VALUES has every number it makes (GPL 99@0x058d, after the SET at 0x0577)."""
+    if key[0][0] != 'l' or maybe_unset(ch, chunk, addr, key):
+        return False
+    from translate import core as C
+    todo, seen = [addr], set()
+    while todo:
+        a = todo.pop()
+        for p in _preds(ch, chunk).get(a, ()):
+            i = ch.ins[ch.index(p)]
+            t = C.unwrap(i.args[0]) if i.args else None
+            writes = isinstance(t, tuple) and t[:1] == ('var',) and t[1] in KINDS and C.var_key(t, chunk) == key
+            if i.name in ('CALL_LOCAL', 'CALL_GLOBAL') or writes and i.name != 'SET':
+                return False                               # another step, or code that may hold one
+            if not writes and p not in seen:
+                seen.add(p); todo.append(p)
+    return True
 
 
 def _named(x):
@@ -178,9 +200,11 @@ def operands(ins, chunk):
     return _OPERANDS[at]
 
 
-def _targets(ins):
+def _targets(ins, ch):
     n = ins.name
-    if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+    if n in ('IF', 'WHILE'):
+        return [ch.false_target(ins)]                      # an IF that lands on an ELSE goes into its body
+    if n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
         return [gplir.addr_of(ins.args[0])]
     if n == 'MENU' and ins.extra:                          # a reply goes to its address
         return [a[1] for _, a, _ in ins.extra['entries'] if a[0] == 'num']
@@ -209,7 +233,7 @@ def _preds(ch, chunk):
     if chunk not in _PREDS:
         preds = {}
         for i in ch.ins:
-            for t in _targets(i):
+            for t in _targets(i, ch):
                 preds.setdefault(t, []).append(i.addr)
             if i.name not in STOPS:
                 preds.setdefault(i.addr + i.size, []).append(i.addr)
@@ -236,7 +260,7 @@ def _reached(ch, addr):
         seen.add(k)
         i = ch.ins[k]
         out.append(i)
-        todo += _targets(i)
+        todo += _targets(i, ch)
         if i.name not in STOPS:
             todo.append(i.addr + i.size)
     return out

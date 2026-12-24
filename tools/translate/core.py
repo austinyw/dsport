@@ -4943,6 +4943,17 @@ def object_operands(x):
     return []
 
 
+def numtoname_cmp(l, op, r):
+    """NUMTONAME(v) == name(-n), an object's id in a variable (GPL 99@0x054d) -> the test v == n, else None."""
+    l, r = unwrap(l), unwrap(r)
+    if l[0] == 'name':
+        l, r = r, l
+    if op in ('==', '!=') and r[0] == 'name' and isinstance(r[1], int) and r[1] > 0 \
+            and l[0] == 'call' and l[1].name == 'NUMTONAME' and unwrap(l[1].args[0])[0] == 'var':
+        return ('bin', (unwrap(l[1].args[0]), op, ('num', r[1])))
+    return None
+
+
 def known_objects(val, env, chunk):
     """val = RANGE(a, NUMTONAME(v)) with v known on this path -> the RANGE of the object v holds now (a later
     write to v can't change it), else val. The GPL 74@0x05ff/0x0634 door routines (gnum[59]), the wheels of
@@ -5365,6 +5376,9 @@ def formula(e, env, chunk):
             return box
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
+            named = numtoname_cmp(l, op, r)
+            if named is not None:
+                return formula(named, env, chunk)
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
