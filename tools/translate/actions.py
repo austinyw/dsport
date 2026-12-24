@@ -620,6 +620,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if not isinstance(C.static(amt, env, chunk), int):
             env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
+        rolled = C.copy_plus_roll(env, vk, amt, chunk) if sign == 1 else None
+        was = env.get(f'_copyu{vk}')
         changed_in_place(env, vk)
         by = C.static(amt, env, chunk)
         roll = C.shifted_roll(env, vk, sign * by if isinstance(by, int) else None)
@@ -649,6 +651,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if rl and name and rl[1] >= 0:
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
+            if rolled:
+                env[f'_callv{vk}'], env[f'_copyu{vk}'] = rolled, was
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     u = C.unwrap(amt)
     if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and sign == -1 and \

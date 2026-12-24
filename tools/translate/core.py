@@ -1186,23 +1186,11 @@ def rand_linear(val, env, chunk):
         return n, 0
     if e[0] == 'bin' and len(e[1]) == 3:
         l, op, r = e[1]
-        if op == '+':
-            nl = _rand(unwrap(l))
-            if nl:
-                c = static(r, env, chunk)
-                if isinstance(c, int):
-                    return nl, c
-            nr = _rand(unwrap(r))
-            if nr:
-                c = static(l, env, chunk)
-                if isinstance(c, int):
-                    return nr, c
-        elif op == '-':
-            nl = _rand(unwrap(l))
-            if nl:
-                c = static(r, env, chunk)
-                if isinstance(c, int):
-                    return nl, -c
+        for a, b in ((l, r), (r, l)) if op == '+' else ((l, r),) if op == '-' else ():
+            rl = rand_linear(a, env, chunk)       # nested: DS2 GPL 94@0x0bba RAND(2) + 2 + gnum[20]
+            c = static(b, env, chunk) if rl else None
+            if isinstance(c, int):
+                return rl[0], rl[1] + (c if op == '+' else -c)
     return None
 
 
@@ -4291,7 +4279,11 @@ def scan_clock(gpldata, field_types):
 def scan_times(gpldata, field_types):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
-    from or to one. Times live in timers, so copy_set must not copy the global."""
+    from or to one. Times live in timers, so copy_set must not copy the global.
+    In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
+    variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
+    whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
+    COPY_AUDITED, task ds2-copy-guard-clock-scan."""
     import gplir
     times, copies = set(), []
 
@@ -4720,19 +4712,116 @@ COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a 
 _COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
 
 
+ID_LOCALS = set()    # (chunk, key) of every local scan_sum_guards finds; the driver fills it
+CLAMPS = set()       # (chunk, {key, key}): variables one test compares with each other
+
+
+def scan_sum_guards(gpldata, field_types):
+    """Sums copy_set must leave alone.
+    CLAMPS: `IF v > u: v = u - 1` (DS2 GPL 127@0x25c7). Two variables cannot be compared, so the test is assumed true
+    and the clamp would run every time: the ranger's question count jumped to its limit.
+    ID_LOCALS: locals set from the id of an object only the engine knows (NAMETONUM of anything but a name),
+    and those computed from them. That SET stays a TODO, so a sum of such a local would be a confident wrong number:
+    DS2 GPL 79 `lnum[0] = NAMETONUM(obj_special(0x27).0)`, the fan used, would be 0 for every fan."""
+    import gplir
+
+    def compared(x, cid):
+        if isinstance(x, (list, tuple)):
+            if len(x) == 2 and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+                a, b = unwrap(x[1][0]), unwrap(x[1][2])
+                if a[0] == b[0] == 'var':
+                    CLAMPS.add((cid, frozenset((tuple(a[1:]), tuple(b[1:])))))
+            for y in x:
+                compared(y, cid)
+
+    def mentions(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return False
+        if len(x) == 2 and x[0] == 'call':
+            args = x[1].args
+            return x[1].name == 'NAMETONUM' and bool(args) and unwrap(args[0])[0] != 'name' or mentions(args, cid)
+        if len(x) == 3 and x[0] == 'var':
+            return (cid, tuple(x[1:])) in ID_LOCALS
+        return any(mentions(y, cid) for y in x)
+    ID_LOCALS.clear()
+    CLAMPS.clear()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for i in ins_list:
+                compared(i.args, cid)
+            sets = [(unwrap(i.args[0]), unwrap(i.args[1])) for i in ins_list if i.name == 'SET']
+            sets = [(t, v) for t, v in sets if t[0] == 'var' and t[1] in ('lnum', 'lbignum')]
+            size = -1
+            while size != len(ID_LOCALS):
+                size = len(ID_LOCALS)
+                ID_LOCALS.update((cid, tuple(t[1:])) for t, v in sets if mentions(v, cid))
+
+
+def offset_sum(val, env, chunk):
+    """`u`, `u + k`, `u - k`, `RAND(m) + k + u`, ...: one variable, constants known here and at most one RAND
+    -> (u, k, n), the value being u + k + 0..n-1 (n = 1 without a RAND), else None."""
+    e = unwrap(val)
+    if e[0] == 'var':
+        return (e, 0, 1) if e[1] in _COPY_NUMS else None
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('+', '-'):
+        return None
+    l, op, r = e[1]
+    for a, b in ((l, r), (r, l)) if op == '+' else ((l, r),):
+        s = offset_sum(a, env, chunk)
+        if s is None:
+            continue
+        u, k, n = s
+        c = static(b, env, chunk)
+        if isinstance(c, int) and not isinstance(c, bool):
+            return u, k + (c if op == '+' else -c), n
+        rl = rand_linear(b, env, chunk) if n == 1 else None
+        if rl:                                    # - (base + 0..m-1) is -(base + m - 1) + 0..m-1
+            return u, k + (rl[1] if op == '+' else -(rl[1] + rl[0] - 1)), rl[0]
+    return None
+
+
+@functools.lru_cache(None)
+def _roll(m):
+    """The expression RAND(m), one object per m: an environment holding it must compare equal on every pass."""
+    import gplir
+    return ('call', gplir.Instr(0, 0, 'RAND', [('num', m)]))
+
+
+def offset_expr(u, k, n):
+    """The expression offset_sum takes apart: what copy_set's `_callv` holds for `v = u + k`."""
+    e = ('bin', (u, '+', ('num', k))) if k or n > 1 else u
+    return ('bin', (e, '+', _roll(n - 1))) if n > 1 else e
+
+
+# (chunk, source) scan_times takes for a time only through that None: GPL 94, the rounds of the arena in region 3A
+# played so far, which also picks the announcer's line.
+COPY_AUDITED = {(94, 'GN020')}
+
+
 def copy_set(tgt, val, env, chunk, unknown, clocks):
-    """SET v = u, both variables, u not known here -> `SetGlobal(v,0)`, `AddGlobals(v,u)`, or None. (IE scripts
-    have no variable-to-variable copy; both actions are instant.) The copy runs with the block's other actions,
+    """SET v = u [+ k] [+ RAND(m)] (offset_sum), u a variable not known here -> `SetGlobal(v,k)`, `AddGlobals(v,u)`
+    [and a roll added], or None. (IE scripts have no variable-to-variable copy; in dialogs all of them are instant.)
+    The copy runs with the block's other actions,
     so a test of v before that reads u instead (`_callv`, call_var_formula) until u changes (forget_copies).
     `unknown`: what v is to later tests that can't: STALE in scripts (cut to a new block), OPAQUE in dialogs.
     None when u's global may not hold its value: OPAQUE (its own SET was not translated), known bits only, or a
     time (`clocks`, scan_times: those live in timers)."""
-    u = unwrap(val)
-    if tgt[0] != 'var' or u[0] != 'var' or u[1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS) \
-            or tgt[1] not in _COPY_NUMS:
+    s = offset_sum(val, env, chunk) if tgt[0] == 'var' and tgt[1] in _COPY_NUMS else None
+    if s is None or s[0][1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS):
+        return None
+    u, k, n = s
+    if (k or n > 1) and (tgt[1] in COPY_KINDS                       # a sum cut to a bit
+                         or (chunk, tuple(u[1:])) in ID_LOCALS
+                         or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
-    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
+    if not name or not src or name == src or name in (clocks or ()) \
+            or src in (clocks or ()) and not (GAME == 'ds2' and (chunk, src) in COPY_AUDITED):
         return None
     key, uk = var_key(tgt, chunk), var_key(u, chunk)
     if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
@@ -4744,17 +4833,38 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
         env[key] = unknown
         if w is None and (tgt[1].startswith('l') or u[1].startswith('g')):      # a local means one chunk's
             env[key] = OPAQUE
-            env[f'_callv{key}'], env[f'_copyu{key}'] = u, unknown
+            env[f'_callv{key}'], env[f'_copyu{key}'] = offset_expr(u, k, n), unknown
     else:
         return None
-    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+    return ([f'SetGlobal("{name}","GLOBAL",{k})', f'AddGlobals("{name}","{src}")']
+            + ([f'SetGlobalRandom("DSRND","GLOBAL",0,{n - 1})', f'AddGlobals("{name}","DSRND")'] if n > 1 else []))
+
+
+def copy_plus_roll(env, key, amt, chunk):
+    """`v += RAND(m) [+ c]` right after `v = u + k` (GPL 2@0x1919): the marker of the new sum, for tests of v, or
+    None. One RAND at most and no constants, so a loop stepping v makes no new environment per pass."""
+    if f'_copyu{key}' not in env or f'_callv{key}' not in env or env.get(key) is not OPAQUE:
+        return None
+    s, rl = offset_sum(env[f'_callv{key}'], env, chunk), rand_linear(amt, env, chunk)
+    return offset_expr(s[0], s[1] + rl[1], rl[0]) if s and s[2] == 1 and rl else None
+
+
+def offset_formula(u, k, n, op, c, env, chunk):
+    """`u + k + 0..n-1 op c` -> a test of u, else None. The roll runs with the actions, too late for a trigger: a
+    test it can decide (u within n-1 of the limit) counts as met. For a cap (GPL 2@0x1923, `v > 20` -> v = 20) v is
+    then at most n-1 off, and paths whose own limits on u exclude that stay exact and unsplit."""
+    if n > 1 and op in ('==', '!='):
+        return None
+    r = n - 1 if op in ('>', '>=') else 0
+    return formula(('bin', (u, op, ('num', c - k - r))), env, chunk)
 
 
 def forget_copies(env, key):
     """The variable `key` changes: tests of its copies (copy_set) can't read it any more."""
     for k in [k for k in env if isinstance(k, tuple) and k[0] in _COPY_NUMS and f'_copyu{k}' in env]:
         u = env.get(f'_callv{k}')
-        if u is not None and var_key(u, k[2] if len(k) > 2 else None) == key:
+        s = u is not None and offset_sum(u, {}, k[2] if len(k) > 2 else None)
+        if s and var_key(s[0], k[2] if len(k) > 2 else None) == key:
             env.pop(f'_callv{k}')
             if env[k] is OPAQUE:
                 env[k] = env[f'_copyu{k}']
@@ -4827,6 +4937,9 @@ def call_var_formula(e, env, chunk):
     call = env.get(f'_callv{key}')
     if call is None or env.get(key) is not OPAQUE:
         return None
+    s = offset_sum(call, env, chunk) if f'_copyu{key}' in env else None
+    if s and (s[1] or s[2] > 1):
+        return offset_formula(*s, op, c, env, chunk)
     return formula(('bin', (call, op, ('num', c))), env, chunk)
 
 
