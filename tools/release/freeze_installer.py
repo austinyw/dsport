@@ -6,6 +6,7 @@ Output (default <OUT>/release/dsport-installer-<platform>, OUT from paths.py):
   install.exe        PyInstaller one-folder bootloader (tools/release/frozen_main.py): runs tools/install.py
   _internal/         Python 3.13 runtime, the standard-library modules the tools import, numpy, Pillow
   tools/ gemrb/ patches/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
+  vcruntime/         Windows: Microsoft's Visual C++ runtime for GemRB (shortcut.ensure_vc_runtime)
   art/...                                              approved untracked art from disk (tools/release/shipped_art.py)
 One-folder, not one-file: it starts without unpacking to %TEMP% and trips fewer antivirus heuristics.
 
@@ -24,7 +25,7 @@ carry any licence (https://pyinstaller.org/en/stable/license.html). numpy is BSD
 their licence files ship inside _internal (*.dist-info).
 Linux and macOS: run this script on that OS (PyInstaller does not cross-compile): see multi-platform-builds.
 """
-import argparse, ast, os, shutil, subprocess, sys, sysconfig
+import argparse, ast, glob, os, re, shutil, subprocess, sys, sysconfig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
@@ -32,6 +33,7 @@ sys.path.insert(0, TOOLS)
 sys.path.insert(0, HERE)
 import paths
 import shipped_art
+import shortcut
 
 PINS = ('pyinstaller==6.22.3', 'numpy==2.5.5', 'pillow==13.0.0')
 EXTRA = ('numpy', 'PIL', 'PIL.Image')                      # third-party roots the tools use
@@ -154,6 +156,33 @@ def copy_sources(dest, art_root=None, art_files=None):
         shutil.copy2(src, out)
 
 
+def vc_runtime_source():
+    """The folder to take shortcut.VC_RUNTIME from: the newest redistributable x64 set of a Visual Studio on this PC,
+    else System32 (where Microsoft's redistributable installer puts the same files)."""
+    found = []
+    for root in (os.environ.get('ProgramFiles', ''), os.environ.get('ProgramFiles(x86)', '')):
+        for d in glob.glob(os.path.join(glob.escape(root), 'Microsoft Visual Studio', '*', '*', 'VC', 'Redist', 'MSVC',
+                                        '*', 'x64', 'Microsoft.VC*.CRT')) if root else ():
+            version = os.path.basename(os.path.dirname(os.path.dirname(d)))
+            if re.fullmatch(r'[0-9.]+', version) and not shortcut.missing_vc_runtime(d):
+                found.append(([int(n) for n in version.split('.') if n], d))
+    if found:
+        return max(found)[1]
+    system = os.path.join(os.environ['SystemRoot'], 'System32')
+    if shortcut.missing_vc_runtime(system):
+        sys.exit(f'no {", ".join(shortcut.VC_RUNTIME)} to ship: install {shortcut.VC_RUNTIME_URL} and freeze again')
+    return system
+
+
+def copy_vc_runtime(dest):
+    """Windows: put GemRB's Visual C++ runtime into dest/vcruntime (a new Windows has none; never into GemRB)."""
+    src, out = vc_runtime_source(), os.path.join(dest, os.path.basename(shortcut.VC_RUNTIME_DIR))
+    os.makedirs(out)
+    for n in shortcut.VC_RUNTIME:
+        shutil.copy2(os.path.join(src, n), os.path.join(out, n))
+    print(f'Visual C++ runtime from {src}')
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', help='release folder to write (replaced)')
@@ -177,6 +206,8 @@ def main(argv):
     subprocess.run(cmd + [os.path.join(HERE, 'frozen_main.py')], check=True)
     os.replace(os.path.join(os.path.dirname(dest), 'install'), dest)
     copy_sources(dest, a.art_root, art_files=art_files)
+    if os.name == 'nt':
+        copy_vc_runtime(dest)
     print(f'frozen installer: {dest} ({len(art_files)} art files)')
 
 
