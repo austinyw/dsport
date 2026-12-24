@@ -16,9 +16,12 @@ import re
 import readahead
 from ie import formats as F
 from plain import dsrc
+from translate.instances import ID_VAR
 
 FX_PORTRAIT = 107               # fx_portrait_change; param2 0 = the small portrait, the one DialogHandler draws
-_NAME = re.compile(r'(!?)Name\("DS(\d+)",Myself\)')
+# a speaker's identity test: by name, or by the mark of an object placed more than once (instances.mark_speakers,
+# which runs before this pass)
+_NAME = re.compile(rf'(!?)(?:Name\("DS(\d+)",Myself\)|Global\("{ID_VAR}","LOCALS",(\d+)\))')
 
 
 def default_pic(pics, roots):
@@ -29,7 +32,7 @@ def default_pic(pics, roots):
 
 
 def root_owners(trigger):
-    """Which speakers a first page with these trigger lines is for, from its Name("DS<oid>",Myself) lines (several
+    """Which speakers a first page with these trigger lines is for, from its identity tests (_NAME; several
     speakers share a dialog, each with a face of its own): (the only one or None, those it is not for)."""
     only, others, in_or = None, set(), 0
     for line in trigger:
@@ -38,10 +41,13 @@ def root_owners(trigger):
         if line.startswith('OR('):
             in_or = int(line[3:line.index(')')]); continue
         m = _NAME.fullmatch(line)
-        if m and m.group(1):
-            others.add(int(m.group(2)))
-        elif m:
-            only = int(m.group(2))
+        if not m:
+            continue
+        oid = int(m.group(2) or m.group(3))
+        if m.group(1):
+            others.add(oid)
+        else:
+            only = oid
     return only, frozenset(others)
 
 
