@@ -13,8 +13,8 @@ converts the files of your own copy of the games on your PC.
 - Nothing else on Windows: no Python is needed, and FluidSynth for the General MIDI music is downloaded for you.
 
 ## Install and play
-1. Unzip this folder anywhere and keep its contents together (`install.exe` needs `_internal/`, `tools/` and
-   `gemrb/` beside it).
+1. Unzip this folder anywhere and keep its contents together (`install.exe` needs `_internal/`, `tools/`,
+   `gemrb/` and `vcruntime/` beside it).
 2. Run `install.exe`. It looks for each game in the usual GOG and Steam folders and builds every one it finds,
    each as its own game with its own shortcut and saves:
    - both games found: DS1 is built, then DS2 (about 4 + 6 minutes);
