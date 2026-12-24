@@ -346,12 +346,6 @@ class InitBuilder:
         if actions is not None:
             actions.append(f'// TODO {where} {text}  -- {why}')
 
-    def false_target(self, key, addr):
-        ch = self.chunk(key); k = ch.index(addr)
-        if k is not None and ch.ins[k].name == 'ELSE':
-            return addr + ch.ins[k].size
-        return addr
-
     def cond(self, e, env, key, ins, actions):
         try:
             return C.simplify(C.formula(e, env, self.cid(key)))
@@ -369,8 +363,40 @@ class InitBuilder:
                     k += 1
                 self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
                 return ('const', not guard)
+            known = self.known_exit(e, env, key, ins)
+            if known is not None:
+                self.note(key, ins, f'condition: {ex}; left out of the OR that ends a loop', actions)
+                return known
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
+
+    def known_exit(self, e, env, key, ins):
+        """The IF at ins ends a loop on `a || b` and one operand can't be translated -> the formula of the others,
+        else None. Its body must only set constants, one of them a variable the enclosing WHILE tests. Skipping
+        the body made the loop endless: `(lnum[5] > 900) || (lnum[6] > 9)`, a RANGE or a pass counter, kept the
+        init of D2RG36 in GPL 244@0x0869 (task ds2-rg36-init-loop). Without the operand the loop may only run
+        longer, up to what the others allow."""
+        if ins is None or ins.name != 'IF' or e[0] != 'bin' or any(op != '||' for op in e[1][1::2]):
+            return None
+        ch = self.chunk(key); cid = self.cid(key); end = gplir.addr_of(ins.args[0])
+        body = [i for i in ch.ins if ins.addr < i.addr < end and i.name not in ('ELSE', 'ENDIF')]
+        if not body or any(i.name != 'SET' or i.args[0][0] != 'var' or i.args[1][0] != 'num' for i in body):
+            return None
+        sets = {C.var_key(i.args[0], cid) for i in body}
+        if not any(w.name == 'WHILE' and w.addr < ins.addr < gplir.addr_of(w.args[0]) and a.name == 'ACCUM'
+                   and any(C.var_key(v, cid) in sets for v in C._vars_in(a.args[0]))
+                   for a, w in zip(ch.ins, ch.ins[1:])):
+            return None
+        known = []
+        for x in e[1][::2]:
+            try:
+                known.append(C.simplify(C.formula(x, env, cid)))
+            except C.NeedsCut:
+                return None                               # as before: no exit from values this tick can't read
+            except C.Untranslatable:
+                pass
+        f = C.simplify(('or', known)) if known else ('const', False)
+        return None if f == ('const', False) else f
 
     @staticmethod
     def refine(e, env, cid, truth):
@@ -752,7 +778,7 @@ class InitBuilder:
             for ins in self.chunk(key).ins:
                 n, nxt = ins.name, ins.addr + ins.size
                 if n in ('IF', 'WHILE'):
-                    pts.add(self.false_target(key, gplir.addr_of(ins.args[0])))
+                    pts.add(self.chunk(key).false_target(ins))
                 elif n in ('ELSE', 'JUMP', 'ORELSE', 'IFCOMPARE'):
                     t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
                     if t > ins.addr:
@@ -923,8 +949,7 @@ class InitBuilder:
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
             DialogBuilder._reads(self.read_args(ins), cid, keys)
             if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
-                t = gplir.addr_of(ins.args[0]); e = ch.index(t)
-                todo.append((key, t + ch.ins[e].size if e is not None and ch.ins[e].name == 'ELSE' else t))
+                todo.append((key, ch.false_target(ins)))
             elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append((key, gplir.addr_of(ins.args[0])))
             elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
@@ -1410,7 +1435,7 @@ class InitBuilder:
             return None
         at, ins = ch.ins[k].addr, ch.ins[k + 1]
         tgt = gplir.addr_of(ins.args[0])
-        if self.false_target(key, tgt) != tgt or tgt <= ins.addr:
+        if ch.false_target(ins) != tgt or tgt <= ins.addr:
             return None
         j = k + 2
         while j < len(ch.ins) and ch.ins[j].addr < tgt:
@@ -1565,7 +1590,7 @@ class InitBuilder:
                 return False
             live = live - writes
             if n in ('IF', 'WHILE'):
-                succ = [(k, nx, stk), (k, self.false_target(k, gplir.addr_of(ins.args[0])), stk)]
+                succ = [(k, nx, stk), (k, ch.false_target(ins), stk)]
             elif n in ('ELSE', 'WEND', 'JUMP'):
                 succ = [(k, gplir.addr_of(ins.args[0]), stk)]
             elif n == 'IFCOMPARE':
@@ -1682,7 +1707,7 @@ class InitBuilder:
                     self.note(key, ins, why, actions)
                 env['accum'] = e; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
             if n in ('IF', 'WHILE'):
-                tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
+                tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
                 if n == 'IF' and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
@@ -2115,7 +2140,7 @@ class InitBuilder:
         try:
             if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
                 return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
-            return C.set_alternatives(val, env, cid, fork=fork)
+            return C.toggle_alternatives(tgt, val, env, cid) or C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
 
@@ -2828,9 +2853,7 @@ def walker_ids(ctx, ch, off):
                 found.append(C.unwrap(ins.args[0])[1])
             todo.append((c, gplir.addr_of(ins.args[1]), cmps))
         elif n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE'):
-            t = gplir.addr_of(ins.args[0])
-            j = code.index(t) if n == 'IF' else None    # a false IF goes on inside its ELSE
-            todo.append((c, t + code.ins[j].size if j is not None and code.ins[j].name == 'ELSE' else t, cmps))
+            todo.append((c, code.false_target(ins), cmps))   # a false IF goes on inside its ELSE
         elif n == 'CALL_LOCAL':
             todo.append((c, gplir.addr_of(ins.args[0]), ()))
         elif n == 'CALL_GLOBAL':

@@ -427,7 +427,7 @@ def table(game='ds2'):
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
     site (GPL 38 grows the room as its doors open), are variants of the largest."""
     if game != 'ds2':
-        return {r: [SubMap(_bounds(p.rects), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
+        return {r: [SubMap(_bounds(p.rects + p.walls + p.ground), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
     sites, entries = _scan(game)
     keep, _ = _assigned(sites, entries)
     per = collections.defaultdict(list)
@@ -496,8 +496,27 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 # survey, rects and crossings: .okf/reference/ds1-area-parts.md). No DS1 script tells them apart (REQUEST 33 is
 # DS2's), so the table is written by hand: {region: (Part, ...)}, rects in cells x, y, w, h. The area of part n of
 # region rr is D1<rr><nn> (D12B00). Unlike DS2's rooms the part leaves the region area altogether, ground included.
-Part = collections.namedtuple('Part', 'name rects outdoor')
+# A part one walks into (ds1-split-1d-terrace) also has
+#   walls:  rects whose picture both areas show (the walls between them); only the owner's ground is walked on
+#   ground: rects both areas show and walk on: the openings, which hold the exits
+#   links:  the openings (submap_rooms.write_links): the region area's exit box and the cell of the part it leads to,
+#           the part's exit box and the cell of the region it leads to. An arrival cell lies outside the exit box there,
+#           and no exit box touches a move trigger's box: GemRB clears the one trap an actor is in a tick late, so the
+#           Entered of a touching exit can come a script pass late and walk_in_guard drops it (seen in 1 of 6 walks)
+Part = collections.namedtuple('Part', 'name rects outdoor walls ground links', defaults=((), (), ()))
+Link = collections.namedtuple('Link', 'out to_part back to_region')
 PARTS = {
+    # The castle keeps DS1's move triggers in the three openings (GPL 17@0x0916 cells 79..82,38; 11@0x0001 67,62..65;
+    # 17@0x0964 69,76..79): DS fires them on every crossing, so the party coming in arrives on them. The fourth link is
+    # the secret passage from the terrace's south end up into the hidden rooms, open once the wall 1354/1355 is gone.
+    0x1D: (Part('terrace', ((69, 39, 59, 37), (70, 76, 58, 4), (103, 1, 25, 38), (111, 80, 17, 19), (101, 88, 10, 11)), True,
+                walls=((65, 35, 38, 4), (100, 1, 3, 34), (66, 39, 3, 41), (65, 79, 45, 1), (108, 80, 3, 8), (100, 87, 11, 4),
+                       (98, 87, 3, 12)),
+                ground=((79, 37, 4, 4), (67, 62, 3, 5), (67, 77, 4, 3), (69, 76, 3, 4), (102, 88, 3, 1)),
+                links=(Link((79, 40, 4, 1), (81, 42), (79, 37, 4, 2), (81, 38)),
+                       Link((69, 62, 1, 5), (71, 64), (67, 62, 2, 5), (67, 64)),
+                       Link((71, 76, 1, 4), (73, 78), (67, 77, 2, 3), (69, 78)),
+                       Link((102, 88, 3, 1), (103, 91), (102, 88, 3, 2), (103, 86)))),),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
 }
 
