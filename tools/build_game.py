@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
+import acf2mve, actors, btnfit, cinematics, daynight, defcode, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, objid, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
@@ -567,6 +567,11 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             dsdeath.write(bino)                                    # DSKOW/DSKOH<n>.SPL: hits on an unconscious PC
             rearattack.write(bino)                                 # DSREAR/DSREAR0.SPL: rear-attack stand-in (DSDIFF)
             print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
+            print(f'  ids that scripts give to creatures (DSI<id>.SPL): '
+                  f'{objid.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
+            if game == 'ds2':
+                print(f'  special-defense codes that scripts give: '
+                      f'{defcode.write(bino, *(os.path.join(src, d) for d in ("baf", "dlg")))}')
             made_items = sorted(o for o in ctx.creatures if item_res(o) and o not in ctx.no_ojff)
             pals = None
             if game == 'ds2':                      # DS2's world palette has magenta slots (spawnpal)

@@ -23,7 +23,7 @@ an empty queue runs by itself, before the queue does (scrinst.ids), so the call 
 """
 import re
 
-import areaproj, gplir
+import areaproj, gplir, objid
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
@@ -31,11 +31,16 @@ from translate import actions as A
 OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
+TRUTH = {'==', '!=', '>', '<', '>=', '<=', '&&', '||'}      # the operators that give 0 or 1
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
 PEEL = 8                        # copies that may share one name (objects a script makes) a query looks at
+
+
+# object texts that never name a party member (ident)
+ID_REFS = re.compile(r'"DS\w+"')
 
 
 class _No(Exception):
@@ -49,6 +54,7 @@ class _Encoder:
         self.pre, self.slots = [], {}
         self.post = []              # after the call
         self.several = False        # does a query measure to an object that can have copies?
+        self.marks = False          # an operand is an object that may be a party member (translate/fields.py)
 
     def slot(self, key, acts):
         """The operand slot of `key`, captured by `acts(name)` the first time."""
@@ -65,6 +71,11 @@ class _Encoder:
         """The name `ref` goes by while its copies are renamed (copies): the newest, as a lookup of `ref` finds."""
         new = ref[:-1] + '_P1"'
         return new if ('at', new) in self.slots else ref
+
+    def operands(self):
+        """The actions that take the operands."""
+        mark = [f'SetToken("DSOP",{self.ctx.string_ref("pcs()")})', *CALL] if self.marks else []
+        return mark + self.pre
 
     def point(self, ref):
         ref = self.now(ref)
@@ -105,6 +116,24 @@ class _Encoder:
                 raise _No('which copy')
             return f'of(o({self.point(ref)},DS{oid}))'
         return self.copies(oid, placed, PEEL if made else 1, source)
+
+
+    def ident(self, ref):
+        """The DS id of the object that the IE text `ref` names, as a number: the constant of a name, else the stat that
+        every converted creature carries it in (tools/objid.py). _No for what may hold an object without that stat: a
+        party member (made in character generation), and Myself when no creature runs the actions. An object that is
+        not there fails the expression in the game (DSExpr._id): value 0 and a line in the log."""
+        m = re.fullmatch(r'"DS(\d+)(?:_\d+)?"', ref)
+        if m:
+            return m[1]
+        if ref == 'Myself':
+            owner = self.env.get('_owner')
+            if not (owner[1] if owner else C.DIALOG_SPEAKERS):
+                raise _No('no creature')
+        elif not ID_REFS.fullmatch(ref):
+            raise _No('may be a party member')
+        k = self.slot(('stat', ref, objid.STAT), lambda n: [f'GetStat("GLOBAL{n}",{ref},{objid.STAT})'])
+        return f'id({k})'
 
     def scenery(self, oid, one):
         """An object no actor stands for: where the region has it (tools/cellmap.py)."""
@@ -214,6 +243,10 @@ class _Encoder:
         return f'g({name})'
 
     def field(self, e):
+        from translate import fields
+        text = fields.read(self, e)
+        if text is not None:
+            return text
         o, path = C.field_obj(e[1], self.env), C.fpath(e)
         if path not in C.ABILITY_STAT:
             raise _No('field')
@@ -228,7 +261,18 @@ class _Encoder:
             return f'rand({self(ins.args[0])})'
         if ins.name in C.REG_SETTING_CALLS:
             return self.query(ins)
-        raise _No(ins.name)
+        from translate import fields
+        if ins.name in ('NAMETONUM', 'NUMTONAME'):
+            return fields.object_number(self, ('call', ins))
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 48):      # GET_FIELD
+            base, f = fields.base_of(ins.args[1]), C.static(ins.args[2], self.env, self.chunk)
+            if base is None or not isinstance(f, int):
+                raise _No('field of a computed object')
+            return self.field(('field', base, (f,)))
+        text = fields.item_call(self, ins)
+        if text is None:
+            raise _No(ins.name)
+        return text
 
     def __call__(self, e):
         e = C.unwrap(e)
@@ -236,6 +280,11 @@ class _Encoder:
         if isinstance(v, int):
             return str(int(v))
         t = e[0]
+        if t in ('var', 'bin'):
+            from translate import fields
+            held = fields.held_count(self, e)
+            if held is not None:
+                return held
         if t == 'var':
             return self.var(e)
         if t == 'field':
@@ -245,8 +294,13 @@ class _Encoder:
         if t == 'toggle':
             return f'not({self(e[1])})'
         if t == 'bin':                      # left to right: GPL has no precedence
-            out = self(e[1][0])
-            for op, x in zip(e[1][1::2], e[1][2::2]):
+            items, start = e[1], 0
+            for i in range(3, len(items), 2):   # `a && b < 2`: a truth value, 0 or 1, is below 2 whatever a and b are
+                k = C.static(items[i + 1], self.env, self.chunk)
+                if items[i] == '<' and items[i - 2] in TRUTH and isinstance(k, int) and k > 1:
+                    start = i + 1
+            out = '1' if start else self(items[0])
+            for op, x in zip(items[start + 1::2], items[start + 2::2]):
                 if op not in BIN:
                     raise _No(op)
                 out = f'{BIN[op]}({out},{self(x)})'
@@ -274,14 +328,15 @@ def store(target, e, env, chunk, ctx):
         [f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'], reads
 
 
-_ACTS = set()       # actions that name a call's text with orders in it (orders, orders_at)
+_ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
+_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
 def _call(enc, text, ctx):
-    pre, post = (enc.pre, enc.post) if isinstance(enc, _Encoder) else (enc, [])
+    pre, post = (enc.operands(), enc.post) if isinstance(enc, _Encoder) else (enc, [])
     token = f'SetToken("DSOP",{ctx.string_ref(text)})'
-    if '|' in text:
+    if '|' in text or _ACTING.search(text):
         _ACTS.add(token)
     _READS[token] = frozenset(re.findall(r'\bg\((\w+)\)', text))
     return CALL[1:] + pre + [token] + CALL + post
@@ -480,7 +535,7 @@ def before_page(actions, call, reads):
     if BREAK in actions:
         head, rest = actions[:actions.index(BREAK)], actions[actions.index(BREAK) + 1:]
     for a in rest:
-        if a in _ACTS:                                    # it moves things about (orders)
+        if a in _ACTS:                                    # it moves or changes things (orders, items, fields)
             return None
         own, new = _OWN.fullmatch(a), _CREATES.fullmatch(a)
         if new and not any(f'"DS{new[1]}"' in c for c in call):

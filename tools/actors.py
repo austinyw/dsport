@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, readahead, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -647,7 +647,8 @@ class ActorBuilder:
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
-                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses,
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses
+                         + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
                          resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,

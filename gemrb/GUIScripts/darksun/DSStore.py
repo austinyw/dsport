@@ -246,6 +246,8 @@ def CloseStoreWindow():
 			GemRB.SetGlobal(var, "GLOBAL", 0)
 	if S["paused"]:
 		GemRB.GamePause(0, 3)
+	import DSExpr
+	DSExpr.StoreClosed()
 	print("[DSStore] closed")
 
 
