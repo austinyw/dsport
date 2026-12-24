@@ -22,6 +22,7 @@ ds2-temple-creature-script-size):
 """
 import collections, glob, os, re, zlib
 
+import doors
 from translate import core
 
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
@@ -565,8 +566,11 @@ def _ordered_after(acts, oid):
 def renamed_oids(text, tested=frozenset()):
     """Objects whose created copies BAF `text` renames: created more than once in one action list, and ordered
     after the creates in that list (D2RG43's elementals) or, if no trigger tests the object (`tested`), in any
-    list of the script (D2RG33's camp slavers 205, created in one block and ordered to attack in others)."""
-    anywhere, out = ordered_oids(text) - tested, set()
+    list of the script (D2RG33's camp slavers 205, created in one block and ordered to attack in others). DS2's still
+    objects (doors.SLEEPERS) always: a dialog's TRANSFORM wakes them all (region 32's two statues 6540, GPL
+    139@0x0354; task ds2-sleeping-objects-other-regions)."""
+    still = set().union(*doors.SLEEPERS.values()) if core.GAME == 'ds2' else set()
+    anywhere, out = (ordered_oids(text) - tested) | still, set()
     for acts in _baf_lists(text):
         n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
         out |= {oid for oid, c in n.items() if c > 1 and (oid in anywhere or _ordered_after(acts, oid))}

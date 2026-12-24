@@ -237,7 +237,10 @@ def slab_cells(region_id: int, oid: int):
 # it transforms each into its creature (`REQUEST(9, gname[8], lnum[4] - 6000)`, and GPL 244@0x0157 for 6550), on the
 # way out back. They are actors for that (actors.candidates): a TRANSFORM of the picture baked into the map does nothing, so the mind
 # flayers, Halla and the two halflings never appeared (task ds2-range-object-vars).
-SLEEPERS = {0x36: {6095, 6097, 6098, 6454, 6550}}
+# The other regions' (task ds2-sleeping-objects-other-regions): Dariya and the zombies of 01 (GPL 30), the golems,
+# earth drakes and slaves of 3A (GPL 93, 96, 139), the golems of 45 (GPL 326). Not here: 43's drake 6541 has a LOOK
+# handler, so it is an actor already; no script names 3C's psurlon 6441, so it stays a picture.
+SLEEPERS = {0x01: {6081, 6479, 6480}, 0x36: {6095, 6097, 6098, 6454, 6550}, 0x3A: {6260, 6540, 6541}, 0x45: {6540}}
 
 
 def region_doors(game: Game, region: Region):
