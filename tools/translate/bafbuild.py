@@ -785,7 +785,10 @@ class InitBuilder:
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
+        env0['_other_copies'] = self.ctx.other_copies                           # core.other_copies_formula
         env0.update(self.seed)
+        if self.handler and self.host == 'actor':
+            env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
         if self.pc == 'PD2RG33':
             env0['_camp_init'] = True
         fresh, resets = {}, []
@@ -894,6 +897,27 @@ class InitBuilder:
         if all(type(v) is int for v in held.values()):
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
+
+    def cell_loop(self, ch, start, wend, env, cid):
+        """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
+        189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
+        (cut carries none of a loop) and did the first cell only. Only in the stones' region (doors.SLABS): the same
+        loops elsewhere (DS1 GPL 163, DS2 GPL 8, 21, 38, ...) are task cell-loops-all-cells."""
+        import doors
+        if C.GAME != 'ds2' or self.rid not in doors.SLABS:
+            return False
+        reads = set()
+        from translate.dlgbuild import DialogBuilder
+        for i in ch.ins[ch.at[start]:ch.at[wend] + 1]:
+            if i.name == 'REQUEST':
+                if C.static(i.args[0], {}, cid) not in (10, 11, 12, 13):
+                    return False
+                DialogBuilder._reads(i.args[2:4], cid, reads)
+            elif i.name not in ('ACCUM', 'WHILE', 'WEND', 'IF', 'ELSE', 'ENDIF', 'SET') and i.name not in INCDEC:
+                return False
+            elif i.name in ('ACCUM', 'SET'):
+                DialogBuilder._reads(i.args[-1:], cid, reads)
+        return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
     def cell_choices(self, key, ins, env):
         """The party's TELEPORT to a cell in locals that this path lost: the values the chunk gives them, as
@@ -1105,7 +1129,7 @@ class InitBuilder:
             # own (63 units). The others are tested when the unit runs, and are gone then.
             gone = env['_gone']
             held = {f'"{C.obj_script_name(C.name_value(v))}"' for k, v in locs if C.name_value(v) is not None}
-            if held and C.range_objects():
+            if held:
                 gone &= held
             if gone:
                 locs += (('_gone', gone),)
@@ -1515,6 +1539,13 @@ class InitBuilder:
                     for v in E.RESOLVED:
                         env[C.var_key(v, cid)] = 0
                     addr = E.TAIL_RESOLVED; continue
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.ATTACKED) and addr == patrol.HEIR \
+                    and patrol.group_of(self.owner):          # a dead leader's escorts walk on without it
+                actions.extend(patrol.promote(self.owner)); addr = patrol.HEIR_END; continue
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK) and addr == patrol.SPAWN:
+                actions.extend(patrol.fresh_group(env))       # and on to its CLONE
+            if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
+                actions.extend(patrol.count_new(addr, env))
             sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
             if sched is not None:
                 self.flush(env, actions)
@@ -1653,6 +1684,8 @@ class InitBuilder:
                     # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
                     # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
+                if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
+                    addr = tgt; continue                  # a few cells to block or free: all in this response
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -2019,10 +2052,19 @@ class InitBuilder:
             addr += ins.size
         return False
 
+    def counted(self, ch, val, cid):
+        """val = RANGE(a, NUMTONAME(v)) with v a counter this chunk steps: DS2 GPL 183@0x0273 walks the guards 164..175
+        in gnum[34], GPL 27@0x000c and 174@0x0134 likewise. Only the start value is known here, so the test would
+        hold for the first object of the range alone: it stays untranslated as before (DS1 has no such loop left)."""
+        steps = {C.var_key(C.unwrap(i.args[0]), cid) for i in ch.ins if i.name in INCDEC and i.args
+                 and C.unwrap(i.args[0])[0] == 'var'} if C.GAME == 'ds2' else ()
+        return any(v[0] == 'var' and C.var_key(v, cid) in steps for v in C.range_object_vars(val))
+
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         cid = self.cid(key)
-        val = C.known_objects(val, env, cid)
+        if not self.counted(self.chunk(key), val, cid):
+            val = C.known_objects(val, env, cid)
         C.call_var_set(tgt, val, env, cid)
         sc = A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -2111,6 +2153,8 @@ class InitBuilder:
             actions.extend(r[0])
             if r[1]:
                 self.note(key, ins, r[1], actions)
+            return
+        if patrol.gone_set(tgt, cid):             # read by the presence test alone (patrol.gone_formula)
             return
         if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
             self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
@@ -3610,15 +3654,22 @@ def follow_blocks(ctx, oid):
     the walk (C.follow_walk) would go to an exit after it."""
     out = ''
     fw = C.follow_walk_var(oid)
+    mates = ctx.game == 'ds2' and patrol.group_of(oid)      # up to 4 copies run this script: one flag each
+    scope = 'LOCALS' if mates else 'GLOBAL'
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        if mates:
+            out += patrol.escort_steps_off(oid, tgt, f'  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
+                                                     f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n')
         out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
                 f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
                 f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  InMyArea({tgt})\n  !Range({tgt},{FOLLOW_RANGE})\n'
-                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","GLOBAL",1)\n'
-                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    {C.follow_walk(tgt)}\nEND\n')
+                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","{scope}",1)\nTHEN\n')
+        start = f'    SetGlobal("{fw}","{scope}",1)\n'
+        out += patrol.escort_walk(tgt, start) if mates else f'  RESPONSE #100\n{start}    {C.follow_walk(tgt)}\n'
+        out += 'END\n'
     if out:
         out += (f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
-                f'IF\n  Global("{fw}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",0)\n'
+                f'IF\n  Global("{fw}","{scope}",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","{scope}",0)\n'
                 f'    Continue()\nEND\n')
     return out
 
@@ -4510,6 +4561,9 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter in 'WU' or talker_click else DISPATCH_ORDER.index(letter)   # U: inventory use
+                if letter == 'A' and host == 'actor' and ctx.game == 'ds2' and patrol.group_of(oid):
+                    # AttackedBy holds for one pass, and the escorts' FOLLOW walk (-0.5) matches in most of them
+                    order = -0.7
                 if h.opens_doors and host == 'actor':
                     # before the FOLLOW walk (open_doors_only), but never during it: an actor whose walk is cut may
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
@@ -4595,6 +4649,11 @@ def translate_inits(ctx, regions, src_dir):
             keys = sorted(getattr(ctx, 'range_mirrors', {}).get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0))
             blocks.setdefault(('actor', oid), []).append(
                 (-5.9, S.leave_blocks(ctx, oid, [C.mirror_key_var(oid, k) for k in keys])))
+    if ctx.game == 'ds2':
+        for host, bl in blocks.items():
+            if host[0] == 'actor' and patrol.group_of(host[1]):
+                blocks[host] = [(o, patrol.leave_counted(host[1], t)) for o, t in bl]
+                blocks[host].append((-5.8, patrol.passage_blocks(host[1])))
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
                              + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):
