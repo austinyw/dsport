@@ -600,7 +600,11 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
         changed_in_place(env, vk)
+        by = C.static(amt, env, chunk)
+        roll = C.shifted_roll(env, vk, sign * by if isinstance(by, int) else None)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        if roll is not None:
+            env[f'_randx{vk}'] = roll  # ... but a saving throw's keeps its bonus
         if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
             env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
     a = C.static(amt, env, chunk)
@@ -1609,6 +1613,11 @@ def map_action(ins, env, chunk, ctx):
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
+                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
+                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
+                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
+                return [], 'TRANSFORM of an info point'
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':

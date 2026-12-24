@@ -1200,6 +1200,61 @@ def rand_global_set(name, val, env, chunk, key):
     return f'SetGlobalRandom("{name}","GLOBAL",{base},{base + n - 1})'
 
 
+# A saving throw: `lnum[2] = drinker.71.62; lnum[3] = RAND(19) + 1; if (lnum[3] > 3) lnum[3] -= 3;
+# if (lnum[2] > lnum[3]) poisoned` (DS1 GPL 29@0x0761, Tobrian's wine, the only one). The five saves are fields
+# 71.62-66 (character record), in GemRB's order; a throw below the save fails, as in GemRB.
+SAVE_STAT = {(71, 62 + i): 9 + i for i in range(5)}      # -> IE_SAVEVSDEATH ..
+
+
+def save_set(tgt, val, env, chunk):
+    """SET v = the active member's saving throw -> True: v is unknown (OPAQUE), `_save<key>` names the stat for
+    save_cmp_formula. The global is not written: nothing copies a stat into one."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or tgt[1] == 'gname' or e[0] != 'field' or e[1] != ('special', 0x25) or fpath(e) not in SAVE_STAT:
+        return False
+    key = var_key(tgt, chunk)
+    env[key] = OPAQUE
+    env[f'_save{key}'] = SAVE_STAT[fpath(e)]
+    return True
+
+
+def shifted_roll(env, key, by):
+    """The roll `_randx<key>` after `v += by` as RAND(m) +/- constant, None if there is none. Only where a saving
+    throw waits for it (`_save*`): other tests of a changed roll stay untranslatable."""
+    e = env.get(f'_randx{key}')
+    if e is None or not isinstance(by, int) or not any(isinstance(k, str) and k.startswith('_save') for k in env):
+        return None
+    rl = rand_linear(e, env, None)
+    return ('bin', (e if _rand(e) else next(x for x in e[1][::2] if _rand(unwrap(x))), '+', ('num', rl[1] + by)))
+
+
+def save_cmp_formula(l, op, r, env, chunk):
+    """`save > roll` (either side; roll = RAND(m) +/- c) -> formula, else None. No trigger compares a stat with a
+    roll, so it is AND_t(save > t | roll < t), and its negation AND_t(save <= t | roll > t): both hold a clause per
+    roll and no more (exclusive_cases). RandomNumLT/GT of one script pass read one roll, so the replies agree."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        a = unwrap(a)
+        stat = env.get(f'_save{var_key(a, chunk)}') if a[0] == 'var' and a[1] != 'gname' else None
+        if stat is None or o not in ('>', '<='):
+            continue
+        b = unwrap(b)
+        rl = rand_linear(env.get(f'_randx{var_key(b, chunk)}', b) if b[0] == 'var' else b, env, chunk)
+        if rl is None:
+            return None
+        n, base = rl
+        who = GNAME_OBJECT[5]
+        pos, neg = [], []
+        for t in range(max(base, 0), base + n):            # a save is 1 or more: it beats every roll below 1
+            over = ('lit', f'CheckStatGT({who},{t},{stat})') if t else ('const', True)
+            pos.append(('or', [over, rand_test(n, '<', t - base)]))
+            neg.append(('or', [('not', over), rand_test(n, '>', t - base)]))
+        if not pos:
+            return ('const', o == '>')
+        f = exclusive_cases(('and', pos), ('and', neg))
+        return f if o == '>' else simplify(('not', f))
+    return None
+
+
 def rand_range(val):
     """RAND(m) with a constant m -> m (values 0..m), else None."""
     n = _rand(unwrap(val))
@@ -2740,6 +2795,9 @@ _CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: 
 # offset up to, not including, the last field's (a last field 0 ends at 1, the object itself), so 16-17 is the
 # ready list (+8) alone: the equipped items, 'ready'.
 DS2_SEARCH_RANGE = {(16, 18): (77, 80), (16, 17): 'ready'}
+# DS1's field 85 = the slot an item is worn in (6466:0854; 255 = in the pack): 8 neck, 13 feet. Slot 2 (the bow, only
+# the archery target GPL 178@0x03d4) waits for that contest's arithmetic (task ds1-archery-target-contest)
+DS1_WORN_SLOTS = {('num', 8), ('num', 13)}
 DS2_SEARCH_FIELD = {0: 72, 1: 82}       # item id, quantity (DS1's SEARCH fields; dsun-exe-reference SEARCH)
 
 
@@ -3144,6 +3202,8 @@ def status_formula(obj, op, c, talking=False):
 
 
 ATTACKED_BY_PC = 'AttackedBy([PC],0)'
+KILLER = 'LastHitter(Myself)'            # who hurt the running creature last, by a weapon or a spell
+KILLED_BY_PC = f'InParty({KILLER})'      # ATTACKED_BY_PC for the killing blow (bafbuild.death_paths)
 ATTACKER = 'LastAttackerOf(Myself)'      # GemRB records no attack by a PC there: right only for the other attackers
 
 
@@ -3944,6 +4004,7 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_callv{key}', None)
     env.pop(f'_copyu{key}', None)
     env.pop(f'_randx{key}', None)
+    env.pop(f'_save{key}', None)
     env.pop(f'_count{key}', None)
     env.pop(f'_counted{key}', None)
     forget_copies(env, key)
@@ -4157,6 +4218,8 @@ def formula(e, env, chunk):
     if f is not None:
         return f
     f = count_var_formula(e, env, chunk)
+    if f is None and t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        f = save_cmp_formula(*e[1], env, chunk)
     if f is not None:
         return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
@@ -4440,10 +4503,14 @@ def search_formula(ins, env, chunk):
     """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
     -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself and everything
     linked to it (0826:040B): has the item, or for an id that is no item, is in the party;
-    DS2's range 16-17 = the ready list: has it equipped."""
+    DS2's range 16-17 = the ready list: has it equipped, as a second criterion on DS1's field 85 says."""
     who, lo_hi, crit = _search_parts(ins)
     if crit == [(72, 3, None)]:                    # GPL 153@0x03d8: does the merchant need restocking?
         raise Untranslatable('SEARCH counting every item someone carries: no trigger counts an inventory')
+    if lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[1][:2] == (85, 4) \
+            and unwrap(crit[1][2]) in DS1_WORN_SLOTS:
+        # "wears the Serpent Boots" (GPL 17@0x0137). An item fits one kind of slot, so its number adds nothing
+        lo_hi, crit = 'ready', crit[:1]
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
     if GAME == 'ds2' and chunk == 24 and who == ('var', 'gname', REG_OTHER):
