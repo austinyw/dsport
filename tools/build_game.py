@@ -57,7 +57,7 @@ BIFC = os.environ.get('DS_BIFC', '1') != '0'
 # PC, sizes each pool with resources.player_workers instead (installer-player-workers).
 PLAYER = os.environ.get('DS_PLAYER') == '1' and 'DS_JOBS' not in os.environ
 BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
-                 else resources.player_workers(os.cpu_count(), None) if PLAYER
+                 else resources.player_workers(os.cpu_count(), None, None) if PLAYER
                  else max(1, min(8, (os.cpu_count() or 4) // 4)))
 SERIAL_REGIONS = 4        # a partial Stage A of this many regions or fewer takes no pool slot: DS1 translates serial,
                           # DS2 on a pool of at most STAGE_B_WORKERS (translate_game small_pool; ds2-partial-scripts-phase)
@@ -75,10 +75,11 @@ def pool_workers(free_gb, reserve_gb=None):
 
 def player_pool(what, cap):
     """Workers for a pool of a player's install (at most cap), printed with the free memory they were sized by."""
-    free, threads = resources.player_free_gb(), os.cpu_count()
-    n = min(cap, resources.player_workers(threads, free))
+    (ram, commit), threads = resources.player_free_gb(), os.cpu_count()
+    n = min(cap, resources.player_workers(threads, ram, commit))
     print(f'build pool ({what}): {n} workers ({threads} CPU threads, '
-          + ('free memory unknown' if free is None else f'{free:.1f} GB memory free') + ')', flush=True)
+          + ('free memory unknown' if ram is None else f'{ram:.1f} GB memory free')
+          + ('' if commit is None else f', {commit:.1f} GB with the page file') + ')', flush=True)
     if n < min(cap, 4):
         print('  memory is short, so this will be slow: closing other programs before an install speeds it up',
               flush=True)
