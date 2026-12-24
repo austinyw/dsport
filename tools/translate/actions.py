@@ -82,9 +82,9 @@ DS2_EMPTY_REQ = (14, 16)            # empty arms in DS2: DS1's ARENA_BOUT and MU
 # byte +0x18), 33 (+0x20). Other object kinds take other fields (3, 7).
 F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 # Non-combat objects (kind 1, 0x17-byte records at [0x19C1]) take fields 0, 1 (+2), 3 (+6), 7 (+0xE), 8 (+0x10),
-# 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Field 7 is the scratch word the
-# scripts read back (core.F_DS2_FIELD7: a GLOBAL F7_<oid>).
-F49_FIELD7 = 7
+# 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Fields 7, 25 and 33 are the scratch
+# bits the scripts read back (core.F_DS2_SCRATCH: GLOBALs F7_<oid>, F25_<oid>, F33_<oid>).
+F49_SCRATCH = (7, 25, 33)
 
 
 def cell_offset(ctx, dx, dy):
@@ -101,6 +101,8 @@ def _field_base(e):
         return ('special', 0x20 + e[2])
     if e[0] == 'name':
         return ('obj', e[1])
+    if e[0] == 'field' and C.fpath(e) == C.F_ID:          # obj_special(0x28).0: that object
+        return e[1]
     return e
 
 
@@ -151,7 +153,7 @@ def ds2_request(code, ins, env, chunk, ctx):
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
-        if not who and not (f == F49_FIELD7 and item):   # an item has no IE object
+        if not who and not (f == 7 and item):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -166,14 +168,17 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
-        if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
-            ref = ('field', _field_base(ins.args[1]), (7,))
-            acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
+        if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
+            ref = ('field', _field_base(ins.args[1]), (f,))
+            named = C.scratch_var(ref, env) is not None
+            unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
+            acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is None and item:
-                acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
+                acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is not None:
                 return acts, None
-            return [], 'SET_FIELD 7 of an object the translator cannot name'
+            return [], (f'SET_FIELD {f} to a computed value' if named else
+                        f'SET_FIELD {f} of an object the translator cannot name')
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
@@ -565,8 +570,10 @@ def _inc(ins, env, chunk, delta):
         name = C.var_name(v[1], v[2], chunk)
         if name:
             key = C.var_key(v, chunk)
+            C.forget(env, key)
             if isinstance(env.get(key), int):
                 env[key] += delta
+            C.forget_bits(env, key)      # a carry may change any of the bits known (core.bit_set_actions)
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
     f86 = C.field86_var(v, env)
     if f86 is not None:
@@ -597,10 +604,28 @@ def _cell_shift(env, v, chunk, d):
 
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    m = C.unwrap(amt)
+    if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
+        # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
+        acts = C.scratch_set_actions(v, ('bin', (v, '&~', m[1][2])), env, chunk,
+                                     C.STALE if '_door' in env else C.OPAQUE)
+        if acts is not None:
+            return acts, None
+    if v[0] == 'var' and sign == 1:                   # `lnum[3] += (32 * gflag[96]) + ..` (GPL 102@0x092f)
+        acts = C.flag_sum_actions(v, amt, env, chunk, C.STALE if '_door' in env else C.OPAQUE, add=True)
+        if acts is not None:
+            return acts, None
     if v[0] == 'var':
+        C.forget_bits(env, C.var_key(v, chunk))
+        if not isinstance(C.static(amt, env, chunk), int):
+            env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
         changed_in_place(env, vk)
-        env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        by = C.static(amt, env, chunk)
+        roll = C.shifted_roll(env, vk, sign * by if isinstance(by, int) else None)
+        C.forget(env, vk)              # nor the RAND roll (core.rand_global_set) or a masked copy (note_mask)
+        if roll is not None:
+            env[f'_randx{vk}'] = roll  # ... but a saving throw's keeps its bonus
         if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
             env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
     a = C.static(amt, env, chunk)
@@ -615,6 +640,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             key = C.var_key(v, chunk)
             if isinstance(env.get(key), int):
                 env[key] += sign * a
+            elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
+                env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
             return [f'IncrementGlobal("{name}","GLOBAL",{sign * a})'], None
     if v[0] == 'var' and sign == 1:
         rl = C.rand_linear(amt, env, chunk)
@@ -689,7 +716,8 @@ def runtime_copy(ins, env, chunk):
         if bit == '1':
             acts.append(f'AddGlobals("{name}","{src}")')
     key = C.var_key(v, chunk)
-    for x in (key, f'_cases{key}', f'_callv{key}', f'_copyu{key}', f'_randx{key}'):
+    C.forget(env, key)
+    for x in (key, f'_cases{key}', f'_copyu{key}'):
         env.pop(x, None)                             # later tests read the global
     if (chunk, ins.addr) in RUNTIME_ALIASES:
         env[key], env[f'_callv{key}'] = C.OPAQUE, u  # ... or, here, its source
@@ -1333,6 +1361,11 @@ def set_call(val, env, chunk, ctx):
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
+    if C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
+            and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH:
+        # GPL 68@0x0a81 `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store, v = the objects it found
+        acts, why = map_action(e[1], env, chunk, ctx)
+        return (None if why else 1), acts, why
     if e[0] != 'call' or e[1].name not in ('CLONE', 'GIVE'):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
@@ -1432,7 +1465,8 @@ def map_action(ins, env, chunk, ctx):
              or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
-        acts = C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+        acts = (C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+                or C.scratch_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE if '_door' in env else C.OPAQUE))
         if acts is not None:
             return acts, None
     if n == 'SHOP':
@@ -1588,7 +1622,8 @@ def map_action(ins, env, chunk, ctx):
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
         if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
-        return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
+        return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
+            why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         oid = owner_id(ins.args[0], ctx, env)
@@ -1609,6 +1644,11 @@ def map_action(ins, env, chunk, ctx):
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
             who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
+            if env.get('_usewith_point') is not None and _unwrap(ins.args[1])[:3] == ('var', 'gname', C.REG_OTHER) \
+                    and C.obj_id(ins.args[1], env, chunk) == env['_usewith_point'] \
+                    and not env.get(f'_reg{C.REG_OTHER}_near') and env.get('_click_point') is None:
+                # the bust an item is used on (GPL 101@0x05f5): an info point, which no ActionOverride reaches
+                return [], 'TRANSFORM of an info point'
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -1852,7 +1892,7 @@ def map_action(ins, env, chunk, ctx):
         # follow_blocks); OF<oid> picks the target (index into ctx.followers[oid], 0 = Player1)
         k = ctx.follow(oid, tgt)
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
-                _who_actions(who, f'MoveToObject({tgt})')), None
+                _who_actions(who, C.follow_walk(tgt))), None
     if n in ('DAMAGE', 'PHYS_DAMAGE'):
         return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
@@ -1957,6 +1997,23 @@ def allegiance_var(oid):
     return f'AL{oid}'
 
 
+def has_copies(oid, ctx):
+    """Can scripts make copies of creature `oid`, so that SET_ALLEGIANCE must reach more than one object?"""
+    return oid in ctx.templates or oid in getattr(ctx, 'copied', ())
+
+
+def new_copy(oid, ctx):
+    """Actions before a CLONE of creature `oid`: in DS a new copy has its template's allegiance, whatever
+    SET_ALLEGIANCE gave the copies before it, but AL<oid> / FS<oid> would hand it on. DS2's road groups (GPL
+    45@0x0aa8) come again after a fight: without this the second group arrives hostile. A copy that applied the old
+    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Only for ctx.copied,
+    not for ctx.templates (tasks allegiance-computed-clones, allegiance-template-carryover)."""
+    if oid not in getattr(ctx, 'copied', ()):
+        return []
+    return [f'SetGlobal("{v}","GLOBAL",0)' for v in
+            [allegiance_var(oid)] + ([faction_var(oid)] if getattr(ctx, 'game', 'ds1') == 'ds2' else [])]
+
+
 def ds2_set_allegiance(who, oid, a, ctx):
     """DS2 SET_ALLEGIANCE / SET_FIELD allegiance `a`: the EA, and the SPECIFIC faction mark DSCOMBAT's faction
     blocks test (core.ds2_specific; 0 clears an earlier faction). Like the EA, a template's mark is also mirrored in
@@ -1965,7 +2022,7 @@ def ds2_set_allegiance(who, oid, a, ctx):
     instances.self_create_first)."""
     s = C.ds2_specific(a)
     acts = set_allegiance(who, oid, allegiance_ea(a, 'ds2'), ctx) + [f'ChangeSpecifics({who},{s})']
-    if oid is not None and abs(oid) in ctx.templates:
+    if oid is not None and has_copies(abs(oid), ctx):
         ctx.allegiances.setdefault(abs(oid), set()).add(('mark', s))
         acts.append(f'SetGlobal("{faction_var(abs(oid))}","GLOBAL",{s + 1})')
     return acts
@@ -1980,7 +2037,7 @@ def faction_var(oid):
 def set_allegiance(who, oid, ea, ctx):
     """Actions giving `who` (object `oid` when known) EA `ea`."""
     acts = [f'ChangeEnemyAlly({who},{ea})']
-    if oid is not None and abs(oid) in ctx.templates:
+    if oid is not None and has_copies(abs(oid), ctx):
         # DS sets every match; ChangeEnemyAlly reaches one object of the name. The template's CRE script, which
         # its TRANSFORM/CLONE copies share, applies AL<oid> to each of them (bafbuild.allegiance_blocks)
         ctx.allegiances.setdefault(abs(oid), set()).add(ea)

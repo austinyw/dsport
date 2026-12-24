@@ -32,7 +32,7 @@ KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()
 # ChangeSpecifics and MoveViewObject): a BitCheck helper block on the next tick interrupts nothing.
 ONE_TICK = {
     'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-    'AddGlobals', 'GlobalSubGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+    'AddGlobals', 'GlobalSubGlobal', 'GlobalBOrGlobal', 'GlobalBAndGlobal', 'GlobalShL', 'GlobalShR', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
     'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal',
     'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
     'SetScriptName',
@@ -103,7 +103,7 @@ def repeated_allegiance(s, last):
     return False
 
 
-READ_VAR = re.compile(r'\b(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+READ_VAR = re.compile(r'(?:\b\w*Global\w*\(|\bBitCheck\w*\(|(?<="GLOBAL",))"([^"]+)"')   # both of GlobalBAndGlobal
 READ_OBJ = re.compile(r'\b(Allegiance|Specifics)\(("?)(\w+)\2,')
 WRITE_KIND = {'SetGlobal': 'var', 'ChangeEnemyAlly': 'Allegiance', 'ChangeSpecifics': 'Specifics'}
 
@@ -217,7 +217,8 @@ def _factor_baf(text, counts, stem):
         # (e.g. written twice with different values, or modified by IncrementGlobal).
         var_counts = collections.Counter()
         for a in real:
-            if a.startswith(('SetGlobal(', 'IncrementGlobal(', 'AddGlobals(', 'GlobalSubGlobal(')):
+            if a.startswith(('SetGlobal(', 'IncrementGlobal(', 'AddGlobals(', 'GlobalSubGlobal(', 'BitGlobal(',
+                             'GlobalBOrGlobal(', 'GlobalBAndGlobal(', 'GlobalShL(', 'GlobalShR(')):
                 m = VAR_NAME.search(a)
                 if m:
                     var_counts[m.group(1)] += 1
