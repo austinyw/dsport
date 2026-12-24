@@ -586,6 +586,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 ab.build(spells.DS2_DUST_DEVIL)
             n, marks = actors.write_item_drops(ab, bino, os.path.join(src, 'baf'), made_items)
             print(f'  {n} helpers that lay a script-created item on the ground; kept as place marks: {marks}')
+            print(f'  helpers that lay a random item on the ground: {actors.write_item_rolls(ab, bino, os.path.join(src, "baf"))}')
             print(f'  {len(ctx.creatures) - n} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             # actors that GPL REQUEST 5 toggles: their toggled picture (actions.py ChangeStat)
             tog = sorted(getattr(ctx, 'toggle_actors', ()))
