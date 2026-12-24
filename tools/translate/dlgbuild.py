@@ -243,6 +243,25 @@ def push(stack, frame):
     return stack + (frame,)
 
 
+def called_chunks(get, chunk):
+    """{number: instructions} of GPL chunk `chunk` and every chunk it reaches by CALL_GLOBAL (`get`: number -> chunk)."""
+    out, work = {}, [chunk]
+    while work:
+        c = work.pop()
+        if c in out:
+            continue
+        try:
+            out[c] = get(c).ins
+        except Exception:                                  # a call into a chunk the game lacks
+            continue
+        for ins in out[c]:
+            if ins.name == 'CALL_GLOBAL':
+                tc = C.static(ins.args[1], {}, c)
+                if isinstance(tc, int):
+                    work.append(tc)
+    return out
+
+
 class DialogBuilder:
     def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
@@ -2013,19 +2032,10 @@ class DialogBuilder:
         The chunks the handler calls (CALL_GLOBAL, transitively) start a new GPL call too, so their locals
         start at 0 as well (task ds2-talk-locals-persist: Alhena's G0560001 runs GPL 54's menu, whose exit
         flag L054F10 = 1 from the first Goodbye ended every later talk at s0)."""
-        keys, chunks, work = set(), {chunk}, [chunk]
-        while work:
-            c = work.pop()
-            try:
-                ins_list = self.chunk(c).ins
-            except Exception:                              # a call into a chunk the game lacks
-                continue
+        keys, chunks = set(), called_chunks(self.chunk, chunk)
+        for c, ins_list in chunks.items():
             for ins in ins_list:
                 self._reads(ins.args, c, keys)
-                if ins.name == 'CALL_GLOBAL':
-                    tc = C.static(ins.args[1], {}, c)
-                    if isinstance(tc, int) and tc not in chunks:
-                        chunks.add(tc); work.append(tc)
         keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] in chunks)
         return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
 

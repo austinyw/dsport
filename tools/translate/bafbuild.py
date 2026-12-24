@@ -297,6 +297,7 @@ class InitBuilder:
         self.seed = {}           # build_call: static values every unit starts from
         self.tail = False        # build_call of a reply tail (dlgbuild.reply_tail_call): cuts carry lnum too
         self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
+        self.dlg_code = set()    # (chunk key, address) the dialogs of this walk start at and return to (start_dialog)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         self.actor = 'pc' if host == 'region' else None   # who gname[6] is (core.actor_formula; ACTOR_KIND)
         if gname is not None:
@@ -494,6 +495,7 @@ class InitBuilder:
                 **C.string_test_seed(env, {key[1]} | {k[1] for k, _ in stack}),
                 **self.matched_switches(key, addr, stack, env)}
         actions.extend(partymenu.token_actions(seed))
+        self.dlg_code |= {(key, addr), *stack}
         name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid), seed=seed)
         # Refresh any runtime PRINT_NUMBER tokens used in the dialog's opening page before StartDialogNoSet. The
@@ -821,7 +823,7 @@ class InitBuilder:
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
             fresh, resets = self.fresh_locals(key[1])
-        self.resets = set(resets)
+        self.resets, self.dlg_code = set(resets), set()
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
             self.unit, self.paths, self.max_depth = uid, [], MAX_DEPTH
@@ -842,7 +844,7 @@ class InitBuilder:
                 self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
                 break
         if resets:
-            self.keep_read_resets(resets)
+            self.keep_read_resets(key[1], resets)
         return self.units
 
     @staticmethod
@@ -853,29 +855,89 @@ class InitBuilder:
         """GPL locals (lflag/lnum/lbignum) are per-call stack state that start at 0 (GPL semantics), but they
         are GLOBALs here (core.var_name): an earlier run of the handler leaves its values. A handler's entry
         (unit 0, never a resume) starts with its chunk's locals at 0, statically and at runtime (resets).
-        GPL 47@0x02fb: the random switch sets lflag[1] or [2]; the stale other flag made impossible paths."""
+        GPL 47@0x02fb: the random switch sets lflag[1] or [2]; the stale other flag made impossible paths.
+        So do the locals of the chunks it calls (CALL_GLOBAL, transitively), as in DialogBuilder.fresh_locals (task
+        script-dialog-called-chunk-locals: Acar's GPL 128 runs GPL 129's menu, whose exit flag L129F04 = 1 from
+        the first talk closed his questions for good); of those only the ones some code reads."""
         from translate.dlgbuild import DialogBuilder
         keys = set()
-        for ins in self.chunk(('GPL ', chunk)).ins:
-            DialogBuilder._reads(ins.args, chunk, keys)
-        keys = sorted(k for k in keys if self.is_local(k) and k[2] == chunk)
-        strs = [n for c, n in C.STRING_TESTS if c == chunk]      # a tested string starts empty (core.string_test_var)
-        return ({**{k: 0 for k in keys}, **{('lstr', n, chunk): '' for n in strs}},
+        chunks = self.called_chunks(chunk)
+        for c, code in chunks.items():
+            for ins in code:
+                DialogBuilder._reads(ins.args if c == chunk else self.read_args(ins), c, keys)
+        keys = sorted((k for k in keys if self.is_local(k) and k[2] in chunks), key=lambda k: (k[2] != chunk, k[2], k))
+        # a tested string starts empty (core.string_test_var)
+        strs = [(n, c) for c, n in C.STRING_TESTS if c in chunks]
+        return ({**{k: 0 for k in keys}, **{('lstr', n, c): '' for n, c in strs}},
                 [f'SetGlobal("{v}","GLOBAL",0)' for v in
-                 [C.var_name(*k) for k in keys] + [C.string_test_var(n, chunk) for n in strs]])
+                 [C.var_name(*k) for k in keys] + [C.string_test_var(n, c) for n, c in strs]])
 
-    def keep_read_resets(self, resets):
+    def called_chunks(self, chunk):
+        from translate.dlgbuild import called_chunks
+        return called_chunks(lambda c: self.chunk(('GPL ', c)), chunk)
+
+    def keep_read_resets(self, chunk, resets):
         """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
-        dialog the handler starts reads its chunk's locals at runtime: then all resets stay."""
+        dialog the handler starts reads locals at runtime: then all resets of the handler's own chunk stay, and
+        those of the called chunks' locals that the code from the dialog's start on reads. No others: other
+        handlers share these GLOBALs (the region 29 handlers that call GPL 137 cleared the flag its water jug
+        dialog S1379593 was about to test)."""
         paths = [p for _, ps in self.units for p in ps]
+        live, own = set(), f'L{chunk:03d}'
         if any(a.startswith(DIALOG_START[:40]) for _, acts in paths for a in acts):
-            return
+            live = self.dialog_reads() | {n for r in resets if (n := r.split(chr(34))[1]).startswith(own)}
         text = repr([f for f, _ in paths]) + repr([[a for a in acts if a not in resets] for _, acts in paths])
-        keep = [r for r in resets if f'"{r.split(chr(34))[1]}"' in text]
+        names = {r: r.split(chr(34))[1] for r in resets}
+        keep = [r for r in resets if f'"{names[r]}"' in text or names[r] in live]
         drop = set(resets) - set(keep)
         if drop:
             self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
                           for uid, ps in self.units]
+
+    @staticmethod
+    def read_args(ins):
+        """What an instruction reads: its arguments without a SET's target, and a menu's texts and conditions."""
+        out = list(ins.args[1:] if ins.name == 'SET' else ins.args)
+        if ins.name == 'MENU' and ins.extra:
+            out += [x for text, _func, cond in ins.extra['entries'] for x in (text, cond)]
+        return out
+
+    def dialog_reads(self):
+        """The names of the locals that the code of this walk's dialogs reads: from each start and return address
+        (dlg_code) on, the chunks it calls included."""
+        from translate.dlgbuild import DialogBuilder
+        todo, seen, keys, names = list(self.dlg_code), set(), set(), set()
+        while todo:
+            key, a = todo.pop()
+            if (key, a) in seen:
+                continue
+            seen.add((key, a))
+            try:
+                ch = self.chunk(key)
+            except Exception:                              # a call into a chunk the game lacks
+                continue
+            i = ch.index(a)
+            if i is None:
+                continue
+            ins, cid = ch.ins[i], self.cid(key); n = ins.name
+            names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
+            DialogBuilder._reads(self.read_args(ins), cid, keys)
+            if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
+                t = gplir.addr_of(ins.args[0]); e = ch.index(t)
+                todo.append((key, t + ch.ins[e].size if e is not None and ch.ins[e].name == 'ELSE' else t))
+            elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append((key, gplir.addr_of(ins.args[0])))
+            elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
+                todo.extend((key, gplir.addr_of(f)) for _text, f, _cond in ins.extra['entries'])
+            elif n == 'IFCOMPARE':
+                todo.append((key, gplir.addr_of(ins.args[1])))
+            elif n == 'CALL_GLOBAL':
+                t = C.static(ins.args[1], {}, cid)
+                if isinstance(t, int):
+                    todo.append((('GPL ', t), C.call_entry(t, gplir.addr_of(ins.args[0]))))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append((key, a + ins.size))
+        return names | {C.var_name(*k) for k in keys if self.is_local(k)}
 
     def code_after(self, key, addr):
         """(variable keys read, variable keys written, whether gname[12] is read) by the code of this chunk that
