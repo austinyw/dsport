@@ -197,7 +197,8 @@ def ds2_request(code, ins, env, chunk, ctx):
     if code in (23, 40):
         return ds2_condition(code, ins, env, chunk)
     if code in (33, 34):                    # the sub-area is the border, its minimap the picture
-        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]))
+        site = ('GPL', chunk, ins.addr) if chunk < 1000 else ('MAS', chunk - 1000, ins.addr)     # bafbuild.cid
+        why = submaps.closed_reason(ctx.region, code, *(C.static(e, env, chunk) for e in ins.args[2:4]), site)
         return [], why and f'{DS2_REQ[code][0]}: {why}'
     if code == 22:                          # LEAVE_TURN_ORDER: GemRB's fights have no turn order
         return [], None
