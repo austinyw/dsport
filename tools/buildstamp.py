@@ -563,23 +563,36 @@ def tree_blobs(commit, prefixes=INPUTS):
     return out
 
 
+def _live_fork(seed):
+    """Current merge-base of HEAD and main (advances when merge_main_for_gate merges main into a seeded worktree,
+    so main's own Stage A edits do not falsely look like the branch's own), falling back to seed['fork']."""
+    try:
+        mb = _git('merge-base', 'HEAD', 'main').strip()
+        if mb:
+            return mb
+    except RuntimeError:
+        pass
+    return seed['fork']
+
+
 def seeded_own(a, cur, da, lay=paths.DS1):
-    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its fork point).
-    None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
+    """For a worktree seeded from main: (fork, the paths of da the branch itself changed since its current fork
+    point). None when Stage A was not seeded, or was rebuilt since (the stamp is no longer the seeded one)."""
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not seed or seed.get('a') != stamp_id(a) or not seed.get('fork'):
         return None
+    fork_rev = _live_fork(seed)
     try:
-        fork = tree_blobs(seed['fork'])
+        fork = tree_blobs(fork_rev)
     except RuntimeError:                       # the fork commit is gone: judge strictly
         return None
-    return seed['fork'], [p for p in da if cur.get(p) != fork.get(p)]
+    return fork_rev, [p for p in da if cur.get(p) != fork.get(p)]
 
 
 def seed_gap(lay=paths.DS1):
     """For a worktree whose Stage A is still the one seeded from main: (the seeded stamp's commit, {scenario name:
     (commit, Stage A input)}) for each scenario that a first-parent commit of main between that Stage A and the
-    branch's fork changed together with a file that Stage A read (dependencies()). Such a scenario can
+    branch's current fork changed together with a file that Stage A read (dependencies()). Such a scenario can
     fail only because the seeded Stage A predates that change (stage-a-seed-gap-fail-hint, 2026-12-12); stale()
     still trusts the seed, since judging it against the fork would undo most seeds. None when not seeded, rebuilt
     since, or git cannot tell."""
@@ -587,11 +600,12 @@ def seed_gap(lay=paths.DS1):
     seed = _read(os.path.join(os.path.dirname(lay.stamp_a), SEED))
     if not a or not seed or seed.get('a') != stamp_id(a) or not seed.get('from') or not seed.get('fork'):
         return None
+    fork_rev = _live_fork(seed)
     bmap = build_map()
     inputs = {p for p in a.get('files', {}) if dependencies(p, bmap).get(lay.name) == 'a'}
     try:   # merges diffed against their first parent: what the merge brought into main
         log = _git('log', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x00%h',
-                   f'{seed["from"]}..{seed["fork"]}')
+                   f'{seed["from"]}..{fork_rev}')
     except RuntimeError:
         return None
     gap = {}
@@ -909,6 +923,15 @@ def selftest():
              stamped(lambda: dict.fromkeys(snap['files'], '2')), (True, ['tools/translate/core.py']))
         case('write_a: unreadable sources do not lose the build', stamped(broken),
              (True, ['(sources unreadable at the end of Stage A: RuntimeError)']))
+        # seeded_own: advancing merge-base (after merge_main_for_gate) keeps main's Stage A edits from looking like own
+        _write(os.path.join(tmp, SEED), {'a': stamp_id(snap), 'from': 'm0', 'fork': 'm0'})
+        blobs = {'m0': {'tools/translate/core.py': '1'}, 'm5': {'tools/translate/core.py': '2'}}
+        with patch.dict(globals(), _git=lambda *a: 'm5\n', tree_blobs=lambda rev: blobs[rev]):
+            case('seeded_own: main Stage A edit merged into branch does not invalidate seed',
+                 seeded_own(snap, {'tools/translate/core.py': '2'}, ['tools/translate/core.py'], lay), ('m5', []))
+            case('seeded_own: branch own Stage A edit still invalidates seed',
+                 seeded_own(snap, {'tools/translate/core.py': '3'}, ['tools/translate/core.py'], lay),
+                 ('m5', ['tools/translate/core.py']))
     print('buildstamp selftest: ' + (f'{len(fails)} FAILED' if fails else 'OK'))
     return 1 if fails else 0
 
