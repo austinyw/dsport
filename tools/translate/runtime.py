@@ -48,6 +48,7 @@ class _Encoder:
         self.reads = set()          # globals; '@' for the state of a creature
         self.pre, self.slots = [], {}
         self.post = []              # after the call
+        self.several = False        # does a query measure to an object that can have copies?
 
     def slot(self, key, acts):
         """The operand slot of `key`, captured by `acts(name)` the first time."""
@@ -118,6 +119,7 @@ class _Encoder:
         """`shared` copies may bear the name DS<oid> itself: each gives it up once its place is read, so the next one
         answers to it (as instances._peel), and gets it back after the call (self.post)."""
         me, out = f'DS{oid}', []
+        self.several |= placed > 1 or shared > 1
         for k in range(1, shared + 1) if shared > 1 else ():
             name = f'{me}_P{k}'
             out.append((self.slot(('at', f'"{name}"'), lambda n: [
@@ -414,6 +416,11 @@ def renaming(ins, addr):
     return False
 
 
+def looping(ins, addr):
+    """Is the test at `addr` a WHILE's own, or inside a WHILE?"""
+    return any(i.name == 'WHILE' and i.addr <= addr < gplir.addr_of(i.args[0]) for i in ins)
+
+
 def test_name(chunk, addr):
     """The global that holds the truth of the condition at (chunk, addr)."""
     return f'DSJ{chunk}_{addr:X}'
@@ -423,6 +430,12 @@ def test(e, env, chunk, addr, ctx, ins):
     """(actions, formula to test once they ran, what it reads) for a condition no trigger can express, or None."""
     if renaming(ins, addr):
         return None
+    if looping(ins, addr):
+        # `WHILE RANGE(gname[5], name(-2206)) < 20 { .. gname[8] .. }` (DS2 GPL 188@0x0c23): each pass takes another copy
+        # out of the test, but the orders in the body reach the one its name finds here, and the loop need not end
+        enc = encode(e, env, chunk, ctx)
+        if enc is not None and enc[0].several:
+            return None
     name = test_name(chunk, addr)
     got = store(name, ('bin', (e, '!=', ('num', 0))), env, chunk, ctx)
     return None if got is None else (got[0], ('not', ('lit', f'Global("{name}","GLOBAL",0)')), got[1])
