@@ -1590,7 +1590,12 @@ def _damage_amount(e, env, chunk):
 
 
 def _damage_actions(ins, env, chunk, ctx):
-    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
+    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0). gname[6] of a door's
+    USE handler is the member at the door (GPL 138@0x0249 'You hurt your shoulder', as in _award), not the door."""
+    if tuple(ins.args[0][:3]) == ('var', 'gname', 6) and C.MINDS:
+        oid = C.obj_id(ins.args[0], env, chunk)
+        if oid is not None and abs(oid) not in C.MINDS:
+            ins = gplir.Instr(ins.addr, ins.op, ins.name, [('var', 'gname', 5), *ins.args[1:]], ins.extra)
     amt = _damage_amount(ins.args[1], env, chunk)
     if amt is None:
         from translate import fields

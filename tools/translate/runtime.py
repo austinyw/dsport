@@ -31,6 +31,7 @@ from translate import actions as A
 OPERANDS = 16                   # DSX0..DSX15
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
+TRUTH = {'==', '!=', '>', '<', '>=', '<=', '&&', '||'}      # the operators that give 0 or 1
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
@@ -241,8 +242,13 @@ class _Encoder:
         if t == 'toggle':
             return f'not({self(e[1])})'
         if t == 'bin':                      # left to right: GPL has no precedence
-            out = self(e[1][0])
-            for op, x in zip(e[1][1::2], e[1][2::2]):
+            items, start = e[1], 0
+            for i in range(3, len(items), 2):   # `a && b < 2`: a truth value, 0 or 1, is below 2 whatever a and b are
+                k = C.static(items[i + 1], self.env, self.chunk)
+                if items[i] == '<' and items[i - 2] in TRUTH and isinstance(k, int) and k > 1:
+                    start = i + 1
+            out = '1' if start else self(items[0])
+            for op, x in zip(items[start + 1::2], items[start + 2::2]):
                 if op not in BIN:
                     raise _No(op)
                 out = f'{BIN[op]}({out},{self(x)})'

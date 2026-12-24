@@ -245,7 +245,11 @@ def search(enc, ins):
     enc.reads.add('@')
     if len(crit) == 1 and crit[0] in (S_COUNT, S_AMOUNT) and words in PACK:
         oid = C.obj_id(who, enc.env, enc.chunk) if who[0] != 'num' else None
-        if oid is not None and oid in getattr(enc.ctx, 'stores', {}):       # a merchant's things are in the store
+        stores = getattr(enc.ctx, 'stores', {})             # a merchant's things are in the store
+        if oid is None and tuple(who[:3]) in (('var', 'gname', 6), ('var', 'gname', 7)):
+            sold = [s for s in C.DIALOG_SPEAKERS or () if s in stores]
+            oid = sold[0] if len(sold) == 1 else None
+        if oid is not None and oid in stores:
             return f'stock({oid})'
         return f'items({owner_of_pack(enc, who)},{int(crit[0] == S_AMOUNT)})'
     if not crit or crit[0][:2] != (72, 4) or crit[0][2] is None:
