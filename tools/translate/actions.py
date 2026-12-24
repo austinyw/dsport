@@ -1053,6 +1053,31 @@ def _is_party(e, env, chunk):
     return C.static(e, env, chunk) == PARTY or e == ('var', 'gname', 5)
 
 
+def _on_clicked(res, n):
+    """n new items from helper CRE `res`, laid on the object whose USE/LOOK script runs. Placed scenery has no
+    inventory (its info point is no actor or container, so GiveItemCreate("..","DS<oid>") gives nothing): the items lie
+    on it as a ground pile. [-1.-1] = the info point's trap launch point, on the object (bafbuild.loot_point)."""
+    return [f'CreateCreatureImpassableAllowOverlap("{res}",[-1.-1],0)'] * n
+
+
+def _is_clicked_scenery(to, env, chunk, ctx):
+    """Is `to` the placed object whose own info-point script this is? ('_geom': a script, not a dialog.)"""
+    own = env.get('_click_owner')
+    return own is not None and '_geom' in env and _obj_ref(to, env, chunk, ctx) == f'"{C.obj_script_name(own)}"'
+
+
+def _rolled_items(item, env, chunk):
+    """NUMTONAME(v), v a roll core.rand_global_set left in a variable (DS2 GPL 27@0x0295: 603 + RAND(12)) ->
+    (first object id, number of ids), else None."""
+    e = _unwrap(item)
+    if e[0] == 'call' and e[1].name == 'NUMTONAME':
+        e = _unwrap(e[1].args[0])
+    if e[0] != 'var' or f'_randx{C.var_key(e, chunk)}' not in env:
+        return None
+    rl = C.rand_linear(env[f'_randx{C.var_key(e, chunk)}'], env, chunk)
+    return (rl[1], rl[0]) if rl and rl[1] > 0 else None
+
+
 def _give(ins, env, chunk, ctx):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
@@ -1068,6 +1093,11 @@ def _give(ins, env, chunk, ctx):
         alt_oid, alt_res = _item(to, env, chunk)
         if alt_res is not None and _obj_ref(item, env, chunk, ctx) is not None:
             oid, res, to = alt_oid, alt_res, item
+    new_here = C.static(frm, env, chunk) == NEW and _is_clicked_scenery(to, env, chunk, ctx)
+    if new_here and oid is None and isinstance(c, int):
+        rolled = _rolled_items(item, env, chunk)
+        if rolled:
+            return _on_clicked(C.roll_name(*rolled), max(1, c)), None
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
@@ -1087,6 +1117,8 @@ def _give(ins, env, chunk, ctx):
         # actor's items once, before its death variable counts, and runs no actions on it after: an item given
         # later stays out of reach. Player1 gets it instead (at their feet when full).
         tgt = 'Player1'
+    if new_here:
+        return _on_clicked(C.roll_name(oid, 1), max(1, c)), None
     f = C.static(frm, env, chunk)
     if f == NEW:                                       # new items; GemRB drops them at the feet when full
         return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None

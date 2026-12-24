@@ -3528,6 +3528,31 @@ def number_block(oid, k):
             f'  RESPONSE #100\n    SetGlobal("{C.field7_name(oid)}","GLOBAL",{k})\n    Continue()\nEND\n\n')
 
 
+def searched_copies(oid, text):
+    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j), the script of its copy
+    number j, else None. In DS every ETAB entry is an object with an item record of its own (DSUN.EXE 1DF3:1157,
+    7155:0732), so field 86 / 7, the `searched` mark, belongs to one body: F86_<oid>_<j> in the area's variables, not
+    one F86_<oid> for the bodies of all regions. The resume variable too, or every copy would go on with the search
+    and lay items on itself. Not when a dialog of the handler reads the mark by its global name."""
+    if not re.search(r'"DR\d+",\[-1\.-1\]', text) or 'StartDialog' in text:
+        return None
+    own = re.compile(rf'"((?:F86|F7)_{oid}|P[A-Z]+{oid}_\w+)","GLOBAL"')
+    left = re.search(rf'"(?:F86|F7)_{oid}"|"P[A-Z]+{oid}_\w+"', own.sub('', text))
+    if left:
+        print(f'  object {oid}: {left[0]} is used without its scope, so all copies share one search')
+        return None
+    return lambda j: own.sub(rf'"\g<1>_{j}","MYAREA"', text)
+
+
+def loot_point(poly, use_x):
+    """Where a searched body's items lie: on the body, near its end away from the searcher, who stands at the use point
+    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    l, r = min(xs), max(xs)
+    inset = (r - l) // 6
+    return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
+
+
 def object_boxes(a, scale, oid, feet=False):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop).
     feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]."""
@@ -4206,6 +4231,7 @@ def translate_inits(ctx, regions, src_dir):
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
+    n_search = {}                              # rid -> scripts of searched copies named so far (searched_copies)
     # the creatures known as each region's scripts are translated (crossregion: a partial Stage A preloads the
     # full build's final set, and takes back those a later dialog's CLONE made, so its regions read the same)
     late, pre = getattr(ctx, 'late_creatures', None), getattr(ctx, 'preloaded_creatures', frozenset())
@@ -4885,7 +4911,14 @@ def translate_inits(ctx, regions, src_dir):
                 raise SystemExit(f'region {rid:02X}: a numbered copy of object {oid} is outside the area')
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
+            searched = not renamed and searched_copies(oid, text)
             for j, (poly, (fx, fy)) in enumerate(boxes):
+                if searched:                    # copy 0 keeps the name; the others' are a series of their own
+                    if j:
+                        n = n_search.get(rid, 0); n_search[rid] = n + 1
+                        name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
+                    _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
+                           f'handler)\n' + searched(j))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
@@ -4893,6 +4926,8 @@ def translate_inits(ctx, regions, src_dir):
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
+                if searched:
+                    fx, fy = loot_point(poly, ux)
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
