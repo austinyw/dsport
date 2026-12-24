@@ -162,8 +162,9 @@ REPLY_TAIL_TRIAL = frozenset(
 
 # GPL calls that a script runs with everything after them, when no text follows (DialogBuilder.reply_tail_call), whatever
 # DS_REPLY_TAIL says: (game, chunk, address). DS2 GPL 218@0x077c takes the party through the volcano temple's door, out or
-# in by the side it stands on (@0x07ba `gname[1] > 44`). Its dialogs (the door's question, the guards of GPL 207, 209 and
-# 216) are too big to test a cell as well and assumed "out", so nobody got in from the caves (gpl-sites-ds2-rooms).
+# in by the side it stands on (@0x07ba `gname[1] > 44`). The door's question is too big a dialog to test a cell as well and
+# assumed "out", so nobody got in by it (gpl-sites-ds2-rooms). Dialogs a script starts only: a talk dialog's rest runs in
+# its speaker's script, which has no region for the dialogs that rest may start (the guards of GPL 207, 209, 216).
 TAIL_CALLS = frozenset({('ds2', 218, 0x077C)})
 
 
@@ -726,7 +727,7 @@ class DialogBuilder:
                     addr = nxt; continue
                 if C.known_routine(tchunk, gplir.addr_of(ins.args[0]), env):
                     addr = nxt; continue
-                if (C.GAME, tchunk, gplir.addr_of(ins.args[0])) in TAIL_CALLS and not root:
+                if (C.GAME, tchunk, gplir.addr_of(ins.args[0])) in TAIL_CALLS and not root and self.name in self.ctx.dialog_hosts:
                     alts = self.reply_tail_call(chunk, addr, stack, env, actions, False)
                     if alts is not None:
                         return alts
