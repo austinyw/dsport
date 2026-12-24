@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes
+import areaproj, buildslots, gpl, gplir, exits, notes, readahead
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -468,11 +468,15 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or self.side_ret is not None or '_actor_range' in env \
                 or self.host not in ('actor', 'sensor'):
             return None
-        tests = set().union(*(C.actor_range_tests(i) for i in self.chunk(key).ins))
+        chunk, seen = self.chunk(key), vars(self.ctx).setdefault('_range_tests', {})
+        known = seen.get(key)                             # per chunk: every text of a handler asks (translator-speed)
+        if known is None or known[0] is not chunk:
+            known = seen[key] = chunk, frozenset().union(*(C.actor_range_tests(i) for i in chunk.ins))
+        tests = known[1]
         if len(tests) != 1 or not C.reads_reg_from(self.ctx, key[1], addr, 'actor_range', [(k[1], a) for k, a in stack],
                                                    hit=C.actor_range_tests):
             return None
-        op, n = test = tests.pop()
+        op, n = test = next(iter(tests))
         call = gplir.Instr(addr, 0, 'RANGE', [('var', 'gname', 6), ('var', 'gname', 7)])
         try:
             return test, C.simplify(C.range_formula(call, op, n, env, self.cid(key)))
@@ -557,6 +561,8 @@ class InitBuilder:
             elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
                 break
             a += i2.size
+        if C.GAME == 'ds1' and (key[1], addr) == (C.SHOT_CHUNK, C.SHOT_DIALOG):
+            actions += C.SHOT_ACTIONS
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -4925,6 +4931,8 @@ def translate_inits(ctx, regions, src_dir):
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
+                if C.GAME == 'ds1' and (letter, oid, ch) == ('N', C.SHOT_TARGET, C.SHOT_CHUNK):
+                    add(blocks, hkey, (order - 0.05, C.shot_measure([var] + guard)))
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):
@@ -5180,13 +5188,13 @@ def narrator_dialogs(ctx, src_dir, have):
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
     wrapped = 0
-    for d in chosen:
-        p = os.path.join(src_dir, 'dlg', d + '.d')
-        if os.path.exists(p):
-            t = open(p, encoding='utf-8', newline='').read()
-            t2, n = _wrap_owner_actions(t)
-            if n:
-                open(p, 'w', encoding='utf-8', newline='').write(t2); wrapped += n
+    paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
+    for p, t in readahead.texts([p for p in paths if os.path.exists(p)]):
+        t2, n = _wrap_owner_actions(t)
+        if n:
+            with open(p, 'w', encoding='utf-8', newline='') as f:
+                f.write(t2)
+            wrapped += n
     by_id = collections.defaultdict(list)
     for d, pid in sorted(chosen.items()):
         by_id[pid].append(d)

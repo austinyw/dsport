@@ -14,6 +14,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import readahead
+
 NAME = re.compile(r'\bS\d{3}[0-9A-F]{4}\b')          # driver.Ctx.script_dialog names
 BEGIN = re.compile(r'^BEGIN ', re.M)
 
@@ -26,18 +29,12 @@ def body_key(name, text):
     return hashlib.blake2b(body.encode('utf-8'), digest_size=20).digest()
 
 
-def _read(p):
-    with open(p, encoding='utf-8', newline='') as f:
-        return f.read()
-
-
 def groups(src_dir, names):
     """{kept name: [other names]} of the script dialogs `names` whose .d bodies are identical."""
     by_key = collections.defaultdict(list)
-    for n in sorted(names):
-        p = os.path.join(src_dir, 'dlg', n + '.d')
-        if os.path.exists(p):
-            by_key[body_key(n, _read(p))].append(n)
+    paths = {os.path.join(src_dir, 'dlg', n + '.d'): n for n in sorted(names)}
+    for p, text in readahead.texts([p for p in paths if os.path.exists(p)]):
+        by_key[body_key(paths[p], text)].append(paths[p])
     return {g[0]: g[1:] for g in by_key.values() if len(g) > 1}
 
 
@@ -45,15 +42,13 @@ def _rewrite(src_dir, rename):
     """Point every reference to a renamed dialog in <src>/baf/*.baf and <src>/dlg/*.d at its kept name.
     -> {file: references moved}"""
     moved = {}
+    if not rename:
+        return moved
     for sub, ext in (('baf', '.baf'), ('dlg', '.d')):
         d = os.path.join(src_dir, sub)
         if not os.path.isdir(d):
             continue
-        for f in sorted(os.listdir(d)):
-            if not f.lower().endswith(ext):
-                continue
-            p = os.path.join(d, f)
-            t = _read(p)
+        for p, t in readahead.texts([os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith(ext)]):
             n = 0
 
             def repl(m):
@@ -67,7 +62,7 @@ def _rewrite(src_dir, rename):
             if n:
                 with open(p, 'w', encoding='utf-8', newline='') as fh:
                     fh.write(t2)
-                moved[os.path.join(sub, f)] = n
+                moved[os.path.join(sub, os.path.basename(p))] = n
     return moved
 
 

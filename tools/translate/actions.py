@@ -1152,6 +1152,8 @@ ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
 
 
 def _reads_reg(x, k):
+    if not C.uses_register(x, k):                          # kept by expression; it also counts obj_special(0x20+k)
+        return False
     if isinstance(x, gplir.Instr):
         return any(_reads_reg(a, k) for a in x.args)
     if isinstance(x, (list, tuple)):
@@ -1801,6 +1803,8 @@ def map_action(ins, env, chunk, ctx):
                 return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
+            if C.GAME == 'ds1' and (chunk, ins.addr) == (C.SHOT_CHUNK, C.SHOT_STOP):
+                return [f'ClearActions(Player{p})' for p in C.PARTY_SLOTS], None     # one shot a turn, see SHOT_STOP
             return [], None
         if code == 16:                      # MUSIC_LEVEL(who, level, ?): XMIDI intensity section
             lvl = C.static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
