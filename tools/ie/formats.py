@@ -212,6 +212,7 @@ class Area:
             struct.pack_into('<I', rec, 0x60, r.get('flags', 0))
             struct.pack_into('<i', rec, 0x64, r.get('strref', -1))
             struct.pack_into('<H', rec, 0x6C, r.get('trapped', 0))   # proximity triggers fire only when set
+            struct.pack_into('<hh', rec, 0x70, r.get('launch_x', 0), r.get('launch_y', 0))   # "at feet" of its script
             rec[0x7C:0x84] = resref(r.get('script', ''))
             struct.pack_into('<hh', rec, 0x84, r.get('use_x', (min(xs)+max(xs))//2), r.get('use_y', (min(ys)+max(ys))//2))
             verts += pts

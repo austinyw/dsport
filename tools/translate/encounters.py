@@ -123,6 +123,13 @@ def counts(i, chance):
     return sorted(Counter(b + e for b in base for e in (1, 2)).elements())
 
 
+# Where the copies of a group stand around its cell, nearest first: two search-map cells (16x12 px) apart. On one
+# point GemRB leaves some 6 px apart, and those block each other's path searches for good (D1RG05, 3-7 copies:
+# 43 of 72 groups on one point had copies that never left, 0 of 65 on these spots).
+SPOTS = sorted(((32 * x, 24 * y) for x in range(-2, 3) for y in range(-2, 3)),
+               key=lambda c: (c[0] ** 2 + c[1] ** 2, -c[0], -c[1]))
+
+
 def start_actions(env, chunk, ctx, region=None):
     """At GPL 98's tail (the walk's entry for CALL_GLOBAL(@0001, 98)): leave the chance gnum[77] and gflag[394]
     for the area blocks. `region`: the region when the caller knows it (a MAS init runs in its own region).
@@ -295,13 +302,18 @@ def area_blocks(ctx, rid, handlers):
     for grp, base in ((0, 0), (1, 4)):
         out += _block([g(P, -4), g(GRP, grp)], [(1, [s(CELL, base + c), s(P, -5)]) for c in range(4)],
                       f'cell of group {"AB"[grp]}')
-    out += '\n// one copy per pass'
+
+    def spot(c, k):
+        _, px, py = ctx.point(rid, *cells[c])
+        return f'[{max(px + SPOTS[k][0], 0)}.{max(py + SPOTS[k][1], 0)}]'
+
+    out += '\n// one copy per pass, each on its own spot (SPOTS)'
     for i, oid in enumerate(mons):
-        for c, (x, y) in enumerate(cells):
-            _, px, py = ctx.point(rid, x, y)
-            out += _block([g(P, -5), g(M, i), g(CELL, c), f'GlobalGT("{K}","GLOBAL",0)'],
-                          [(100, [f'CreateCreature("{ctx.creature(oid)}",[{px}.{py}],0)',
-                                  f'IncrementGlobal("{K}","GLOBAL",-1)'])])
+        for c in range(len(cells)):
+            for k in range(max(counts(i, True)), 0, -1):
+                out += _block([g(P, -5), g(M, i), g(CELL, c), g(K, k)],
+                              [(100, [f'CreateCreature("{ctx.creature(oid)}",{spot(c, k - 1)},0)',
+                                      f'IncrementGlobal("{K}","GLOBAL",-1)'])])
     out += '\n// the group is out: hostile (REQUEST 18 reaches every copy), sight handler GPL 74@0x16, 296 escort'
     for i, oid in enumerate(mons):
         who = f'"{C.obj_script_name(oid)}"'
@@ -312,10 +324,11 @@ def area_blocks(ctx, rid, handlers):
             continue
         esc = f'"{C.obj_script_name(ESCORT)}"'
         esc_acts = A.set_allegiance(esc, ESCORT, A.allegiance_ea(2), ctx) + [s(A.trig_var('L', ESCORT), handlers[ESCORT])]
-        for c, (x, y) in enumerate(cells):
-            _, px, py = ctx.point(rid, x, y)
+        n = max(counts(i, True))
+        for c in range(len(cells)):
             out += _block([g(P, -5), g(M, i), g(CELL, c), g(K, 0)],
-                          [(100, [f'CreateCreature("{ctx.creature(ESCORT)}",[{px}.{py}],0)'] * 2 + esc_acts + acts)])
+                          [(100, [f'CreateCreature("{ctx.creature(ESCORT)}",{spot(c, k)},0)' for k in (n, n + 1)]
+                            + esc_acts + acts)])
     out += _block([g(P, -6), g(GRP, 0), g(TWO, 2), g(VAR_F, 1)], [(100, [s(GRP, 1), s(P, -2)])],
                   'group B: a fresh monster roll (gflag[394] at the call)')
     out += _block([g(P, -6), g(GRP, 0), g(TWO, 2)], [(100, [s(GRP, 1), s(P, -3)])],
