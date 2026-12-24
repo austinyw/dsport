@@ -4327,6 +4327,7 @@ def translate_inits(ctx, regions, src_dir):
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
+        buildslots.progress(f'region {rid}, {len(area_text)} of {len(regions)} regions done')
         if late is not None:
             ctx.creatures.update(pre)
             ctx.creatures.difference_update(late.get(rid, ()))
@@ -4638,6 +4639,7 @@ def translate_inits(ctx, regions, src_dir):
             if redo:
                 continue
         for (letter, oid), i, host, rid in hosts_of(pending):
+            buildslots.progress(f'{letter} handler {i + 1} of object {oid} (region {rid}), {len(done)} handlers done')
             ch, off, rng, kind, first = ctx.handlers[(letter, oid)][i]
             hk = ((letter, oid), i) if rid == first else ((letter, oid), i, rid)
             both = host == 'area' and hk in both_hosts    # DS<oid> has this handler too

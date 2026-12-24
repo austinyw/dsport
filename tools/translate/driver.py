@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, fli2mve, gff, gpl, gplir, items
+import areaproj, buildslots, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
@@ -1480,6 +1480,8 @@ def _drain(ctx, src_dir, stats, reasons):
             if _follow(ctx, item) == 'wait':
                 waiting[ctx.dialog_followers[item[4]]].append(i)
         for i, (item, reg) in enumerate(batch):
+            buildslots.progress(f'{C.dlg_name(*item) if len(item) == 2 else item[4]} (region {reg}), '
+                                f'{len(batch) - i + len(ctx.queue)} dialogs queued')
             ctx.region = reg
             if i:                                          # the one before is committed: build its followers?
                 prev = batch[i - 1][0]

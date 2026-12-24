@@ -16,6 +16,9 @@ Stage timings (build-stage-timing-breakdown): stage_start / phase / stage_done t
 and append one JSON line per completed stage to TIMES (main's work/build-times.jsonl, also shared by all worktrees);
 tools/build_times.py reports them per game.
 
+progress() and the repeated lines of a slot wait keep a build that works from being silent: workers.gate_work kills a gate
+that printed nothing for GATE_SILENT_MIN (gate-limit-serial-builds, 2026-12-24).
+
 Remote slots (remote-build-slots, 2026-12-19): remote_stage_a() runs a full or large Stage A on a LAN host
 (tools/remote_build.py) instead of here. A host of tools/remote_hosts.json takes part by its `pool` key: "first"
 (tried before the local slots: faster than this PC), "last" (only while every local slot is held) or "off" (the
@@ -40,6 +43,7 @@ import paths
 # would get 1 in 18 of 26 samples, so 4 would only add serial builds.
 SLOTS = max(0, int(os.environ.get('DS_POOL_SLOTS', '3')))
 WAIT_MIN = 30
+PROGRESS_S = 300          # a slot wait and the long translation loops print a line this often
 LOG = os.path.join(paths.MAIN, 'work', 'build-pool.log')
 TIMES = os.path.join(paths.MAIN, 'work', 'build-times.jsonl')
 _WAIT_TIMEOUT, _ABANDONED = 0x102, 0x80
@@ -118,6 +122,18 @@ def phase(name):
         _timer.phase(name)
 
 
+_progress_at = 0.0       # when progress() last printed
+
+
+def progress(what):
+    """Print where the running stage is, at most every PROGRESS_S: called per item of the loops that can run for an hour
+    without output (serial dialogs and scripts). Per item done, never from a timer: a hung loop must stay silent."""
+    global _progress_at
+    if _timer and time.time() - _progress_at >= PROGRESS_S:
+        _progress_at = time.time()
+        print(f'  {time.strftime("%H:%M")} {_timer.name}: {what}', flush=True)
+
+
 def pool_opened(workers, waited):
     """build_game.build_pool: the pool's worker count (1 = serial) and the seconds it waited for a slot."""
     if _timer:
@@ -190,7 +206,7 @@ def take(what):
         print(f'build pool ({what}): no slot mutex (error {ctypes.get_last_error()}), not gated', flush=True)
         return [], -1
     arr = (wintypes.HANDLE * len(hs))(*hs)
-    t0, said = time.time(), False
+    t0, said, told = time.time(), False, time.time()
     while True:            # 1 s waits so Ctrl+C still stops a waiting build
         r = k32.WaitForMultipleObjects(len(hs), arr, False, 1000)
         if r < len(hs) or _ABANDONED <= r < _ABANDONED + len(hs):     # WAIT_OBJECT_0 + i, WAIT_ABANDONED_0 + i
@@ -209,6 +225,9 @@ def take(what):
                   f'{WAIT_MIN} min', flush=True)
             log(what, 'wait')
             said = True
+        elif time.time() - told >= PROGRESS_S:
+            told = time.time()
+            print(f'build pool ({what}): still waiting for a slot, {(told - t0) / 60:.0f} min', flush=True)
         if _remote_retry:
             t1 = time.time()
             if _remote_retry():
@@ -591,6 +610,23 @@ def _stage_a_checks():
     return bad
 
 
+def _progress_checks():
+    """progress(): nothing outside a build, then one line per PROGRESS_S, however many items are done."""
+    import io
+    from unittest.mock import patch
+    out, now = io.StringIO(), [1000.0]
+    with patch.dict(globals(), _timer=None, _progress_at=0.0), patch('time.time', lambda: now[0]), \
+            contextlib.redirect_stdout(out):
+        progress('outside a build')
+        globals()['_timer'] = StageTimer('ds2', 'A')
+        _timer.phase('scripts')
+        for n in range(4):                                  # 0, 200, 400 and 600 s
+            progress(f'item {n}')
+            now[0] += 200
+    got = [l.split(' ', 3)[-1] for l in out.getvalue().splitlines()]
+    return [] if got == ['scripts: item 0', 'scripts: item 2'] else [f'progress lines {got}']
+
+
 def selftest():
     """Offline checks of the remote slot logic: fake hosts, runs and host checks, REMOTE_DIR/LOG/TIMES in a temp dir."""
     import subprocess, sys, tempfile
@@ -705,6 +741,7 @@ def selftest():
             finally:
                 holder.kill(); holder.wait()
             bad += _stage_a_checks()
+            bad += _progress_checks()
             events = [l.split('\t')[3] for l in open(LOG).read().splitlines()]
             for e in ('remote-take', 'remote-release', 'remote-busy', 'remote-down'):
                 if e not in events:
