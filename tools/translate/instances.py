@@ -156,6 +156,16 @@ def _is_deferrable(s, multi_vars, has_dialog=False, reads=()):
     return False
 
 
+_DYING_GUARD = re.compile(r'OR\(2\)\nGlobal\("PA\w+","\w+",0\)\nHPLT\(Myself,1\)\n')
+
+
+def _dying_block(trig):
+    """Does this block run for a creature that is dying (bafbuild.dying_cut)? It has only this pass, so an atom, which
+    runs in a later one, never would. Not by the start guard that every block of its attack handler has (units_baf)."""
+    lines = _DYING_GUARD.sub('', '\n'.join(t.strip() for t in trig) + '\n').split('\n')
+    return 'HPLT(Myself,1)' in lines and '!HPLT(Myself,1)' not in lines
+
+
 def _factor_baf(text, counts, stem):
     """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
     expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
@@ -210,7 +220,7 @@ def _factor_baf(text, counts, stem):
             if not repeated_allegiance(s, last):
                 deduped.append(line)
         real = [l.strip() for l in deduped if l.strip() and not l.strip().startswith('//')]
-        has_die = any('Die()' in t for t in btrig)
+        has_die = any('Die()' in t for t in btrig) or _dying_block(btrig)
         has_dialog = any('StartDialog' in a or 'Dialogue(' in a for a in real)
         safe = not has_die and all(a.split('(')[0] in ONE_TICK for a in real)
         # Skip factoring any variable referenced more than once in this block's actions
