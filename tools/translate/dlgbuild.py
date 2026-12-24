@@ -248,6 +248,9 @@ class DialogBuilder:
         self.auto_close = True      # False: an IF that only closes a menu loop is skipped (close_size)
         self.closes = False         # one was kept
         self.ahead = {}             # reads_ahead's results
+        self.marks, self.tested = {}, {}    # flag_mark's, only_tested's
+        self.unmarked = set()       # local flags that get no mark; None: none gets one (driver)
+        self.script_tests = set()   # static keys that code run as scripts tests
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
         self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
@@ -346,6 +349,7 @@ class DialogBuilder:
                 return env
             read |= ahead
         dead = {k for k in have if k not in read}
+        dead |= {k for k in env if isinstance(k, str) and k.startswith('_mark') and k[5:] not in map(str, read)}
         return {x: v for x, v in env.items() if x not in dead} if dead else env
 
     LOCALS = ('lflag', 'lnum', 'lbignum', 'lstr')
@@ -404,7 +408,7 @@ class DialogBuilder:
         Only known values are kept for it: a test of an unknown one is assumed true (G1030001 offered every topic,
         Notaku, G1500001, asked about the giant skeleton each time)."""
         loc = (kind, chunk, addr, stack)
-        env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, env))
+        env = C.drop_moved_counts(self.live_registers(chunk, addr, stack, self.drop_changed_marks(env, pending)))
         env = C.widen_counts(self.ctx, chunk, addr, stack, env)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
@@ -414,7 +418,8 @@ class DialogBuilder:
             #                                  slot; without its slot it began again and never ended (GPL 52@0x120f)
         written = {m for a in pending for m in _sets(a)}
         unknown = {C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) for k, v in env.items()
-                   if isinstance(k, tuple) and k[0] != 'cmp' and not isinstance(v, (int, str))} if carry else ()
+                   if isinstance(k, tuple) and k[0] != 'cmp' and not isinstance(v, (int, str))
+                   and f'_mark{k}' not in env} if carry else ()
         stale = written.difference(unknown) if carry else stale_writes(pending)
 
         def keep(names):
@@ -427,10 +432,10 @@ class DialogBuilder:
             # and an item's total (core.count_var_set) whose variable has no mark to read back
             # and the starting handler's owner (gname[6]/[7], bafbuild.start_dialog): fixed for the dialog
             # and the literals a tested string is known not to be (core.string_test_seed)
-            # and the search a flag's global may stand for (core.search_flag_set)
+            # and the search a flag's global may stand for (core.search_flag_set), or the test of an IF (flag_cases)
             out = {k: v for k, v in env.items() if (isinstance(k, str) and
                                                     k.startswith(('_reg', 'prefix', '_click', '_cases',
-                                                                  '_owner', '_actor', '_srch', '_strt'))) or
+                                                                  '_owner', '_actor', '_srch', '_strt', '_mark'))) or
                     (isinstance(k, str) and k in C._COUNT_KEYS and
                      (not C.mark_count(k) or C.var_name(*C._COUNT_KEYS[k][:2], (*C._COUNT_KEYS[k], chunk)[2]) in names)) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or partymenu.is_marker(v) or isinstance(k, tuple) and
@@ -637,7 +642,10 @@ class DialogBuilder:
                     if written is not None and not written & flags:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
+                        cases = self.flag_cases(chunk, nxt, tgt, f, env, actions)
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
+                        for key, x in cases.items():
+                            self.flag_mark(key, x, env, actions)
                         addr = tgt; continue
                 if n == 'IF' and f[0] != 'const':
                     sw = self.string_switch(chunk, k, stack, env)
@@ -808,6 +816,13 @@ class DialogBuilder:
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
+        part = [i for i in ch.ins if entry <= i.addr < stop]
+        calls = any(i.name in ('CALL_LOCAL', 'CALL_GLOBAL') for i in part)
+        tested = set()
+        for i in part:
+            if i.name == 'ACCUM':
+                self._reads(i.args, chunk, tested)
+        self.script_tests |= {v for v in reads if calls or v not in written or v in tested}
         seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))
                 and f'_srch{v}' not in env}
         party = f'_reg{C.REG_OTHER}_party'
@@ -818,6 +833,76 @@ class DialogBuilder:
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
             env[v] = C.OPAQUE
+            env.pop(f'_mark{v}', None)
+
+    def flag_cases(self, chunk, start, end, f, env, actions):
+        """{key: ((value, formula), ..)} for the local flags that the text-free THEN body start..end of an IF on `f`
+        sets to a constant. A script runs that IF (collapse), and scripts stand still while the dialog is open, so the
+        flag's global would not tell till the talk is over. `actions` put a mark there instead (flag_mark): while it
+        is there, a test of the flag is a test of `f` (core.marked_flag_formula), and a later SET just replaces it.
+        `IF gflag[625] == 1 lflag[3] = 1` (GPL 278@0x00d6) offers the reply about the murders. Only for an `f` on
+        variables that `actions`, on the way to the next state, leave alone (widen checks the later ones)."""
+        names = C.formula_globals(f)
+        if self.unmarked is None or names is None or any(names & _names(a) for a in actions):
+            return {}
+        ch = self.chunk(chunk); vals = {}; now = C.frozen(f)
+        for ins in ch.ins[ch.index(start):]:
+            if ins.addr >= end:
+                break
+            if ins.name in ('IF', 'WHILE', 'IFCOMPARE', 'ELSE', 'JUMP', 'ORELSE', 'CALL_LOCAL', 'CALL_GLOBAL'):
+                return {}
+            if ins.name == 'SET' and ins.args[0][:2] == ('var', 'lflag') and self.only_tested(chunk, ins.args[0]) \
+                    and (key := C.var_key(ins.args[0], chunk)) not in self.unmarked:
+                vals[key] = C.static(ins.args[1], {}, chunk)
+        out = {}
+        for key, v in vals.items():
+            old = env.get(key)
+            if type(old) is int:
+                was = ((old, C.frozen(('const', True))),)
+            elif old is C.OPAQUE and f'_mark{key}' in env:
+                was = env[f'_mark{key}'][1]
+            elif old is None and f'_mark{key}' in env and all(g == now for x, g in env[f'_mark{key}'][1] if x) \
+                    and not any(ins.name == 'SET' and ins.args[0] == ('var', *key[:2]) and not start <= ins.addr < end
+                                and C.static(ins.args[1], {}, chunk) for ins in ch.ins):
+                # the same IF again, in a menu loop (GPL 286@0x007e): before it the flag was still marked, or 0
+                was = ((0, C.frozen(('const', True))),)
+            else:
+                continue
+            out[key] = ((v, now), *((x, C.frozen(C.simplify(('and', [('not', f), C.thawed(g)])))) for x, g in was))
+        return out
+
+    def marks_read(self):
+        """The marked flags that a script this dialog calls tests: it would take the mark for a set flag."""
+        return {k for k, _ in self.marks} & self.script_tests
+
+    def flag_mark(self, key, cases, env, actions):
+        if len({v for v, _ in cases}) == 1:                                  # it had that value already
+            mark = env[key] = cases[0][0]
+        else:
+            mark = self.marks.setdefault((key, cases), len(self.marks) + 2)      # a flag is 0 or 1
+            env[f'_mark{key}'] = (mark, cases)
+        actions.append(f'SetGlobal("{C.var_name(*key)}","GLOBAL",{mark})')
+
+    def only_tested(self, chunk, v):
+        """The code of `chunk` only tests its local flag `v` (IF, WHILE, menu entries) and sets it to constants."""
+        if (chunk, v) not in self.tested:
+            self.tested[chunk, v] = all(
+                ins.name == 'ACCUM' or repr(v) not in repr(ins.args) or
+                ins.name == 'SET' and ins.args[0] == v and type(C.static(ins.args[1], {}, chunk)) is int
+                for ins in self.chunk(chunk).ins)
+        return self.tested[chunk, v]
+
+    @staticmethod
+    def drop_changed_marks(env, pending):
+        """env without the flag_cases whose test the `pending` actions change: such a flag is no longer what the test
+        says now. While its mark is there it counts as set (assumed true). One set to a constant since has none."""
+        known = {f'_mark{k}' for k, v in env.items() if type(v) is int}
+        marks = [k for k in env if isinstance(k, str) and k.startswith('_mark') and k not in known]
+        if not marks:
+            return env
+        names = {n for a in pending for n in _names(a)}
+        gone = {k for k in marks if any(C.formula_globals(C.thawed(f)) & names for _, f in env[k][1])}
+        return {k: v for k, v in env.items() if k not in gone} if gone else env
 
     @staticmethod
     def search_seed(env, reads):

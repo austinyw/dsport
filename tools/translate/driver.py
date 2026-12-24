@@ -886,6 +886,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     met = set()                  # the kinds of cell tests met so far
     drop = True                  # the very first build only (see build_tries)
     auto_close = True            # see MAX_CLOSE_SIZE
+    unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
         low = top                # the poorest cell tests queued
@@ -899,7 +900,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 C.RAND_CMP = rand_cmp
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
-                b.drop_dead, b.auto_close = drop, auto_close
+                b.drop_dead, b.auto_close, b.unmarked = drop, auto_close, unmarked
                 b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
@@ -907,6 +908,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = 'ok'
                 try:
                     built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if b.marks_read():
+                        unmarked, outcome = unmarked | b.marks_read(), 'ok, but built again: a script tests a marked flag'
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                        continue
                     if collapse and auto_close and b.close_size() > MAX_CLOSE_SIZE:
                         auto_close, outcome = False, 'ok, but built again with the menus staying open'
                         queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
@@ -928,6 +933,10 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if b.marks and not isinstance(ex, TooDeep):    # the same try without marks: fewer states
+                        unmarked = None
+                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                        continue
                     if name in DLG_TIME:               # which limit: the function that raised it
                         tb = ex.__traceback__
                         while tb.tb_next:
