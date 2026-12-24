@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import ds2req, metalwand, partymenu, patrol, presence
+from translate import ds2req, metalwand, partymenu, patrol, presence, toggles
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -3641,9 +3641,14 @@ def loot_point(poly, use_x):
     return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
 
 
-def object_boxes(a, scale, oid, feet=False):
+def box_copies(a, scale, oid):
+    """The copy number (ETAB order) of each box of object_boxes, which leaves out a copy outside the crop."""
+    return [k for k, b in enumerate(object_boxes(a, scale, oid, every=True)) if b]
+
+
+def object_boxes(a, scale, oid, feet=False, every=False):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop).
-    feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]."""
+    feet: [(polygon, (x, y) the object stands at, where an actor of it is placed)]. every: None for one outside."""
     P = areaproj.of(a, scale)
     W, H = P.size()
     out = []
@@ -3667,6 +3672,8 @@ def object_boxes(a, scale, oid, feet=False):
             poly = [(l, t), (r, t), (r, b), (l, b)]
             fx, fy = P.to_px(x, y)
             out.append((poly, (max(0, fx), max(0, fy - z * scale))) if feet else poly)
+        elif every:
+            out.append(None)
     return out
 
 
@@ -4227,21 +4234,6 @@ def cell_blocks(ctx, rid, names):
         outside = '\n  '.join(f'!Exists({b})' for b in boxes)
         for v, cond in ((1, inside), (0, outside)):
             out += f'IF\n  !Global("{var}","{scope}",{v})\n  {cond}\n{keep(v)}'
-    return out
-
-
-def toggle_blocks(ctx, area):
-    """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
-    close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
-    from translate.actions import toggle_var
-    names = sorted({d['name'] for d in area.doors} & getattr(ctx, 'toggles', set()))
-    out = ''
-    for name in names:
-        q = toggle_var(C.DoorRef(name, None, [], True, False))
-        out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'
-        for is_open, act in ((True, 'CloseDoor'), (False, 'OpenDoor')):
-            out += (f'IF\n  Global("{q}","GLOBAL",1)\n  OpenState("{name}",{"TRUE" if is_open else "FALSE"})\n'
-                    f'THEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\n    {act}("{name}")\nEND\n')
     return out
 
 
@@ -5029,13 +5021,18 @@ def translate_inits(ctx, regions, src_dir):
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             searched = not renamed and searched_copies(oid, text)
+            if not renamed and toggles.tracks_click(ctx, a, oid):
+                ks, inner = box_copies(a, ctx.scale, oid), searched or (lambda j, text=text: text)
+                copied = lambda j, oid=oid, ks=ks, inner=inner: toggles.click_block(oid, ks[j]) + inner(j)
+            else:
+                copied = searched
             for j, (poly, (fx, fy)) in enumerate(boxes):
-                if searched:                    # copy 0 keeps the name; the others' are a series of their own
+                if copied:                      # copy 0 keeps the name; the others' are a series of their own
                     if j:
                         n = n_search.get(rid, 0); n_search[rid] = n + 1
                         name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
-                           f'handler)\n' + searched(j))
+                           f'handler)\n' + copied(j))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
@@ -5052,6 +5049,8 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas[rid]
             n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
             name = f'{a.name}{n:02X}'
+            if 'AttackedBy(' in text:
+                text = toggles.attack_blocks(ctx, a, oid) + text
             _write(bdir, name, f'// {name}: sight/attack host of object {oid} (T<kind>{oid} = handler)\n' + text)
             write_sensor_cre(os.path.join(src_dir, 'bin', 'override'), name, C.obj_script_name(oid), name,
                              attack='AttackedBy(' in text)
@@ -5074,7 +5073,7 @@ def translate_inits(ctx, regions, src_dir):
         # end without Continue() and would hold them off while they match); the dialog cell globals above all
         song = ds2req.area_blocks(ctx.areas[rid]) + ds2req.shake_blocks(text + extra)
         _write(bdir, ctx.areas[rid].name, song + cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + enc_text.get(rid, '') + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
-                                                  + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
+                                                  + extra if extra else '') + toggles.blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats

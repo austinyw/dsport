@@ -136,11 +136,13 @@ def toggled_ids(game: Game):
                             _toggled.add(int(m.group(1)))
         if game.ds2:
             _toggled |= _computed_toggles(game)
+        from translate import toggles
+        _toggled |= toggles.ids('ds2' if game.ds2 else 'ds1') | (set() if game.ds2 else DS1_SOCKETS)
     return _toggled
 
 
-# DS2 objects a script toggles by a counted number: GPL 94@0x02eb `lnum[3]` from 5069 to 5071
-COUNTED_TOGGLES = {5069, 5070, 5071}
+# DS1 GPL 83@0x006f / 0x015f: REQUEST 5 of NUMTONAME(lnum[0]), the socket (one per region) the gem goes into or leaves
+DS1_SOCKETS = set(range(1341, 1347))
 
 
 def _computed_toggles(game: Game):
@@ -161,7 +163,7 @@ def _computed_toggles(game: Game):
                 if ins['op'].startswith('CREATE_') and ids:
                     for n in re.findall(r'(?<![\w(\[-])(\d+)(?![\w\]])', a):
                         hosted.setdefault(int(n), set()).update(ids)
-    out = set(COUNTED_TOGGLES)
+    out = set()
     for c in chunks:
         out |= names.get(c, set()) | hosted.get(c, set())
     return out
@@ -241,17 +243,21 @@ def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> boo
     if game.ds2 and _is_creature(game, oid):
         return False
     n = 1 if region is None else sum(1 for e in region.etab if abs(e[4]) == oid)
-    return n > 0 if game.ds2 else n == 1
+    return n > 0 if game.ds2 or oid in DS1_COPIES.get(region and region.id, ()) else n == 1
+
+
+# DS1 region -> scenery placed several times there that a script toggles: GPL 104@0x0443 name(-1358), GPL 206@0x0576
+DS1_COPIES = {0x2B: {1358}, 0x03: {1233}}
 
 
 def copy_oid(oid: int, k: int) -> int:
     """The door id of copy `k` (0 = first, in ETAB order) of a toggled object: real ids end at 32767."""
-    return oid if k == 0 else oid + k * 100000
+    return oid + k * 32768
 
 
 def copies_of(oid: int, door_oids):
     """The door ids of all copies of object `oid` among `door_oids`, in order."""
-    return sorted(d for d in door_oids if d % 100000 == oid % 100000)
+    return sorted(d for d in door_oids if d % 32768 == oid % 32768)
 
 
 def _cells(x, y, size):

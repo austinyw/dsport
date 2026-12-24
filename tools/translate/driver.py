@@ -249,6 +249,7 @@ class Ctx:
                     ref = C.DoorRef(f'DR{grp[0].oid}', r, [c for d in grp for c in d.cells],
                                     any(d.toggle for d in grp), bool(grp[0].state & 0x0E))
                     for d in grp:
+                        # a copy only one region has (toggled scenery) must not name that region for the others
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 

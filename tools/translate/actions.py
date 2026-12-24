@@ -6,7 +6,7 @@ import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 from translate import submaps
-from translate import ds2req
+from translate import ds2req, toggles
 import fli2mve
 import areaproj
 import gplir
@@ -1812,9 +1812,19 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None and door is None:
                 return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
+            if (done := toggles.found(ins, chunk, ctx)) is not None:
+                return done, None
             oid = _static_object_id(ins.args[1], env, chunk)
             if oid is None:                 # gname[8] of an object-trigger handler or after RANGE, ...
                 oid = C.obj_id(ins.args[1], env, chunk)
+            if oid is None:
+                oid = toggles.object_at(ins, chunk)
+            if oid is None:
+                oid = owner_id(ins.args[1], ctx, env)
+            if oid is None:
+                done = toggles.request(ins, chunk, ctx)
+                if done:
+                    return done
             door = ctx.door(oid) if oid is not None else None
             who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
             if who and oid == owner_id(('var', 'gname', 6), ctx, env):
@@ -1836,8 +1846,8 @@ def map_action(ins, env, chunk, ctx):
                 return [], None
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
-                # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
-                return scenery_toggle(ins.args[1], oid, door, env, chunk, ctx), None
+                # area script, which opens or closes it by OpenState (toggles.blocks)
+                return toggles.of_door(ins.args[1], oid, door, ctx), None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
@@ -2108,26 +2118,6 @@ def _order(e, kind, env, chunk, ctx):
     """order_set for the object in `e` when its id is known (READORDERS tests then see the order), else []."""
     oid = _order_oid(e, env, chunk, ctx)
     return [C.order_set(oid, kind)] if isinstance(oid, int) and oid > 0 else []
-
-
-CLICKED_COPY = 2             # value of a toggle var: the copy whose info point was clicked last (bafbuild.clicked_copy_blocks)
-
-
-def scenery_toggle(ref, oid, door, env, chunk, ctx):
-    """REQUEST 5 on toggled scenery `door` -> actions. A name means every copy of the object in the region (the request
-    runs for each match); a register means one of them, the one the party clicked."""
-    import doors
-    ctx.door(oid)                               # fills ctx._doors
-    copies = doors.copies_of(oid, ctx._doors)
-    refs = [ctx.door(o) for o in copies] if len(copies) > 1 else [door]
-    for d in refs:
-        ctx.toggle(d)
-    if len(refs) > 1 and _unwrap(ref)[0] == 'var':
-        if not hasattr(ctx, 'clicked_copies'):
-            ctx.clicked_copies = set()
-        ctx.clicked_copies.add(oid)
-        return [f'SetGlobal("{toggle_var(door)}","GLOBAL",{CLICKED_COPY})']
-    return [f'SetGlobal("{toggle_var(d)}","GLOBAL",1)' for d in refs]
 
 
 def toggle_var(door):
