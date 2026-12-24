@@ -893,6 +893,11 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
 
 
+# More triggers than this (DialogBuilder.close_size) in a collapsed dialog: built again with the menus that close by
+# themselves once no reply is left staying open instead (auto_close; the player still has Goodbye)
+MAX_CLOSE_SIZE = 60000
+
+
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
@@ -938,6 +943,9 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     drop = True                  # the very first build only (see build_tries)
+    auto_close = True            # see MAX_CLOSE_SIZE
+    unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
+    live_marks = False           # marks whose test changes stay (DialogBuilder.drop_changed_marks)
     keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
@@ -954,7 +962,8 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 C.SCRATCH_BITS, C.READ_KEEPS_OTHER = scratch, keeps
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
-                b.var_copies, b.drop_dead = copies, drop
+                b.var_copies, b.drop_dead, b.auto_close, b.unmarked = copies, drop, auto_close, unmarked
+                b.live_marks = live_marks
                 b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
@@ -962,6 +971,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     outcome = 'ok'
                 try:
                     built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if b.marks_read():
+                        unmarked, outcome = unmarked | b.marks_read(), 'ok, but built again: a script tests a marked flag'
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
+                    if collapse and auto_close and b.close_size() > MAX_CLOSE_SIZE:
+                        auto_close, outcome = False, 'ok, but built again with the menus staying open'
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if probe is None:
                         return built
                     queue, probe = probe, None
@@ -977,8 +994,16 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if again:                          # the same try with the dead values
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
                         continue
+                    if collapse and auto_close and b.closes and b.marks:    # a menu that closes by itself tests every mark
+                        auto_close = False
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if b.marks and not isinstance(ex, TooDeep):    # the same try, fewer states: live marks, then none
+                        live_marks, unmarked = True, None if live_marks else unmarked
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))

@@ -4707,6 +4707,57 @@ def flag_sum_formula(flags, op, c, env, chunk):
         ('and', [ge[k], ('not', ge[next(x for x in range(k, n + 2) if x not in hits)])]) for k in runs]))
 
 
+def frozen(f):
+    """A formula as a hashable value for an environment (thawed: back)."""
+    return tuple(map(frozen, f)) if isinstance(f, (tuple, list)) else f
+
+
+def thawed(f):
+    if f[0] in ('and', 'or'):
+        return (f[0], [thawed(x) for x in f[1]])
+    return ('not', thawed(f[1])) if f[0] == 'not' else f
+
+
+_GLOBAL_LIT = re.compile(r'(?:Global|GlobalGT|GlobalLT|BitCheck)\("(\w+)","GLOBAL",\d+\)$')
+
+
+def formula_globals(f):
+    """The variables a formula tests, None when it tests anything but them and the party's items."""
+    if f[0] == 'const':
+        return set()
+    if f[0] == 'lit':
+        m = _GLOBAL_LIT.match(f[1])
+        return {m[1]} if m else set() if re.fullmatch(r'PartyHasItem\("\w+"\)', f[1]) else None
+    out = set()
+    for x in f[1] if f[0] in ('and', 'or') else (f[1],):
+        names = formula_globals(x)
+        if names is None:
+            return None
+        out |= names
+    return out
+
+
+def marked_flag_formula(e, env, chunk):
+    """`flag`, `flag == c`, `flag != c` on a flag that a collapsed IF of a dialog sets (dlgbuild.flag_cases) -> the test
+    of that IF while the flag's global holds its mark, else the flag itself; None for other tests."""
+    e = unwrap(e)
+    v, op, c = (e, '!=', 0) if e[0] == 'var' else (unwrap(e[1][0]), *e[1][1:]) if e[0] == 'bin' and len(e[1]) == 3 \
+        else (None, None, None)
+    if not v or v[0] != 'var' or v[1] != 'lflag' or f'_mark{var_key(v, chunk)}' not in env:
+        return None
+    key = var_key(v, chunk)
+    now, c = env.get(key), c if e is v else static(c, env, chunk)
+    if op not in ('==', '!=') or c not in (0, 1) or now not in (None, OPAQUE):
+        return None
+    mark, cases = env[f'_mark{key}']
+    hits = [thawed(f) for val, f in cases if val]
+    f = simplify(('or', hits)) if hits else ('const', False)
+    if now is None:
+        g = lambda n: ('lit', f'Global("{var_name(*key)}","GLOBAL",{n})')
+        f = simplify(('or', [g(1), ('and', [g(mark), f])]))
+    return f if (op == '!=') == (c == 0) else simplify(('not', f))
+
+
 def cases_formula(e, env, chunk):
     """`v op c` or bare `v` (c static) on a variable with value cases (known_routine) -> formula, else None."""
     e = unwrap(e)
@@ -5307,7 +5358,7 @@ def formula(e, env, chunk):
         f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
         if f is not None:
             return f
-    f = partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
+    f = marked_flag_formula(e, env, chunk) or partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
     if f is not None:
         return f
     f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
