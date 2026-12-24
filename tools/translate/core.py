@@ -5682,6 +5682,9 @@ COUNT_AMOUNTS = [
     (SKULL, 1000, 0), (EGGS, 1200, 0),                        # GPL 150
     (TEETH, 200, 0), (TEETH, 200, -2000), (TEETH, 200, 20000),
     (('DI03019',), 1000, 0), (('DI03335',), 1000, 0)]
+# No more than this: `if gnum[3] > 32000: gnum[3] = 32000` (GPL 150@0x160b, the experience for the feyr teeth). DSCounts
+# caps the number, so the test is never true; left to run time it doubled the pages behind it (G1500001 too big).
+AMOUNT_CAPS = {(TEETH, 200, 20000): 32000}
 PRINTED_VARS = set()  # var_key of each variable a PRINT_NUMBER shows
 
 
@@ -5695,8 +5698,9 @@ def amount_name(form):
 
 def write_counts(ovr):
     """dscount.2da, read by GUIScripts/darksun/DSCounts.py: a row per amount of COUNT_AMOUNTS."""
-    rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       ITEMS']
-    rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{",".join(f[0])}' for f in COUNT_AMOUNTS]
+    rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       MAX       ITEMS']
+    rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{AMOUNT_CAPS.get(f, "-"):<10}{",".join(f[0])}'
+             for f in COUNT_AMOUNTS]
     with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
         out.write('\n'.join(rows) + '\n')
 
@@ -5797,6 +5801,8 @@ def amount_formula(l, op, r, env, chunk):
     c, name = static(r, env, chunk), amount_var(l, env, chunk)
     if type(c) is not int or not name:
         return None
+    if op == '>' and c >= AMOUNT_CAPS.get(env[f'_lin{var_key(l, chunk)}'], c + 1):
+        return 'const', False
     if op in ('>=', '<='):
         op, c = ('>', c - 1) if op == '>=' else ('<', c + 1)
     t = ('lit', f'Global{ {">": "GT", "<": "LT"}.get(op, "")}("{name}","GLOBAL",{c})')
