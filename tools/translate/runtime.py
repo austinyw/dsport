@@ -252,20 +252,12 @@ class _Encoder:
         raise _No(t)
 
 
-def _why(why, e, env, chunk, ctx):      # DEBUG
-    import os
-    if os.environ.get('DS_WHY'):
-        with open(os.environ['DS_WHY'], 'a', encoding='utf-8') as f:
-            f.write(f'{ctx.game}\t{getattr(ctx, "region", None)}\t{chunk}\t{why}\t{env.get("_owner")}\t{C.gpl_text(e)}\n')
-
-
 def encode(e, env, chunk, ctx):
     """-> (the encoder, with the actions that take the operands; expression text; what it reads), or None."""
     enc = _Encoder(env, chunk, ctx)
     try:
         text = enc(e)
-    except _No as why:
-        _why(why, e, env, chunk, ctx)   # DEBUG
+    except _No:
         return None
     return enc, text, frozenset(enc.reads)
 
@@ -465,6 +457,5 @@ def before_page(actions, call, reads):
         if _WALK.fullmatch(a) or own and not any(re.search(rf'"{own[1]}(?:_\w+)?"', c) for c in call):
             continue
         if '@' in reads and not _HARMLESS.match(a) or reads & set(re.findall(r'"(\w+)"', a)):
-            _why(_No('page: ' + a), ('num', 0), {}, 0, type('c', (), {'game': 'dlg'}))   # DEBUG
             return None
     return head + call + [BREAK] + rest if immediate(head + call) else None
