@@ -320,7 +320,15 @@ def item_actions(ins, env, chunk, ctx):
         n, what, a = ins.args[:3]
         if C.static(n, env, chunk) != 1:
             return None
-        return _run(ctx, env, chunk, lambda enc: f'drop({item(enc, what)},{carrier(enc, a)})')
+
+        def drop(enc):
+            who = carrier(enc, a)
+            if who == 'party' or who.startswith('Player') or who.startswith('id('):
+                # always right after a GIVE that found room (GPL 137@0x1ea1, 8@0x11b3, DS2 267@0x0951): as written the
+                # filled pot would lie on the ground at once. DSUN.EXE's DROP is not read yet, so it stays a TODO
+                raise _no('DROP by the party')
+            return f'drop({item(enc, what)},{who})'
+        return _run(ctx, env, chunk, drop)
     return _run(ctx, env, chunk, lambda enc: item_call(enc, ins))
 
 
