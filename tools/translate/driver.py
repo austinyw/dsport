@@ -916,6 +916,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     drop = True                  # the very first build only (see build_tries)
     auto_close = True            # see MAX_CLOSE_SIZE
     unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
+    live_marks = False           # marks whose test changes stay (DialogBuilder.drop_changed_marks)
     keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
@@ -933,6 +934,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
                 b.var_copies, b.drop_dead, b.auto_close, b.unmarked = copies, drop, auto_close, unmarked
+                b.live_marks = live_marks
                 b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
@@ -965,8 +967,8 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
-                    if b.marks and not isinstance(ex, TooDeep):    # the same try without marks: fewer states
-                        unmarked = None
+                    if b.marks and not isinstance(ex, TooDeep):    # the same try, fewer states: live marks, then none
+                        live_marks, unmarked = True, None if live_marks else unmarked
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
                         continue
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page

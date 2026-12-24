@@ -4462,12 +4462,12 @@ _GLOBAL_LIT = re.compile(r'(?:Global|GlobalGT|GlobalLT|BitCheck)\("(\w+)","GLOBA
 
 
 def formula_globals(f):
-    """The variables a formula tests, None when it tests anything else."""
+    """The variables a formula tests, None when it tests anything but them and the party's items."""
     if f[0] == 'const':
         return set()
     if f[0] == 'lit':
         m = _GLOBAL_LIT.match(f[1])
-        return {m[1]} if m else None
+        return {m[1]} if m else set() if re.fullmatch(r'PartyHasItem\("\w+"\)', f[1]) else None
     out = set()
     for x in f[1] if f[0] in ('and', 'or') else (f[1],):
         names = formula_globals(x)
