@@ -9,9 +9,9 @@ install FluidSynth with the system's package manager (it is then found on PATH).
 
 --zip / --sf2 take an already downloaded copy instead of the network (it must match the pinned hash).
 """
-import argparse, hashlib, os, shutil, sys, tempfile, urllib.request, zipfile
+import argparse, os, shutil, sys, tempfile, zipfile
 
-import paths
+import download, paths
 
 FS_URL = 'https://github.com/FluidSynth/fluidsynth/releases/download/v2.6.3/fluidsynth-v2.6.3-win10-x64-cpp11.zip'
 FS_SHA256 = '5522023a247de0e7d27c7678733d5abe7a591ef3b5fa400a520b8b50e0ae3791'
@@ -20,28 +20,11 @@ SF2_SHA256 = '9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe'
 SF2_NAME = 'GeneralUser-GS.sf2'
 
 
-def _sha256(p):
-    h = hashlib.sha256()
-    with open(p, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''):
-            h.update(b)
-    return h.hexdigest()
-
-
 def _get(url, local, want, dest):
     """Copy `local` or download `url` to dest, checking its SHA-256."""
-    tmp = dest + '.part'
-    if local:
-        shutil.copyfile(local, tmp)
-    else:
-        print(f'  downloading {url}')
-        with urllib.request.urlopen(url) as r, open(tmp, 'wb') as f:
-            shutil.copyfileobj(r, f)
-    got = _sha256(tmp)
-    if got != want:
-        os.remove(tmp)
-        raise SystemExit(f'{os.path.basename(dest)}: SHA-256 {got} is not the pinned {want}')
-    os.replace(tmp, dest)
+    if not local:
+        print(f'  downloading {url}', flush=True)
+    download.get(url, dest, want, local=local)
 
 
 def install_command():
@@ -94,4 +77,7 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except download.DownloadError as err:
+        sys.exit(str(err))

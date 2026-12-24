@@ -168,7 +168,9 @@ def get_music_synth():
     try:
         fetch_fluidsynth.main([] if not music.find_soundfont() else ['--no-sf2'])
     except (OSError, SystemExit) as e:
-        print(f'warning: could not get FluidSynth or a GM soundfont ({e}); the music will use the OPL2 model')
+        print(f'warning: could not get FluidSynth, which makes the better music: {e}\n'
+              '  Dark Sun still installs and plays, but its music will sound like an old AdLib sound card.\n'
+              '  For the better music, check the internet connection and run the installer again.')
 
 
 def child_args(a, game, source, other_opt, other_src):
