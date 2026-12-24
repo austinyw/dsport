@@ -9,6 +9,8 @@ every Steam library), GemRB is found (or fetched, once a release is new enough),
 folder (paths.user_data_dir()) and a desktop / Start-menu shortcut is made (shortcut.py). Running it again updates
 the game in place; the saves (<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
 defaults and no shortcut is made unless --shortcut.
+A player's install translates on every CPU thread but one, fewer when free memory is short (resources.player_workers);
+$DS_JOBS sets the number of worker processes by hand.
 
 (no --game) every game of GAMES that is found (gamedirs.detect, or given as --ds1 / --ds2) is built in turn, each
            into its own game folder with its own cfg, saves and shortcut; a game not found is skipped with a note,
@@ -256,6 +258,7 @@ def main(argv):
     if player:                     # a release: the game and its sources go to the per-user folder, not the release's
         a.out = a.out or paths.user_data_dir()
         a.work = a.work or os.path.join(paths.user_data_dir(), 'work')
+        os.environ['DS_PLAYER'] = '1'      # the only build on this PC: nearly all CPU threads (build_game.PLAYER)
     if a.game is None:
         sys.exit(install_all(a, ap, player))
     if a.skip:

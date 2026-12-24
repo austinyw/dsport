@@ -234,7 +234,8 @@ def main(argv):
     ap.add_argument('--test-gemrb', metavar='DIR',
                     help='make a test bundle: its README tells the tester to install with --gemrb DIR')
     ap.add_argument('--art-root', metavar='DIR',
-                    help='folder holding untracked art/ (default: this checkout, or main in a worktree)')
+                    help='the only folder to take art/ from (default: this checkout, and main for each entry '
+                         'this checkout lacks)')
     a = ap.parse_args(argv)
     if a.test_gemrb:
         a.test_gemrb = os.path.abspath(a.test_gemrb)

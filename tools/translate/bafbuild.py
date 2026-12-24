@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes
+import areaproj, buildslots, gpl, gplir, exits, notes, readahead
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -355,12 +355,6 @@ class InitBuilder:
         if actions is not None:
             actions.append(f'// TODO {where} {text}  -- {why}')
 
-    def false_target(self, key, addr):
-        ch = self.chunk(key); k = ch.index(addr)
-        if k is not None and ch.ins[k].name == 'ELSE':
-            return addr + ch.ins[k].size
-        return addr
-
     def cond(self, e, env, key, ins, actions):
         try:
             return C.simplify(C.formula(e, env, self.cid(key)))
@@ -378,8 +372,40 @@ class InitBuilder:
                     k += 1
                 self.note(key, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}', actions)
                 return ('const', not guard)
+            known = self.known_exit(e, env, key, ins)
+            if known is not None:
+                self.note(key, ins, f'condition: {ex}; left out of the OR that ends a loop', actions)
+                return known
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
+
+    def known_exit(self, e, env, key, ins):
+        """The IF at ins ends a loop on `a || b` and one operand can't be translated -> the formula of the others,
+        else None. Its body must only set constants, one of them a variable the enclosing WHILE tests. Skipping
+        the body made the loop endless: `(lnum[5] > 900) || (lnum[6] > 9)`, a RANGE or a pass counter, kept the
+        init of D2RG36 in GPL 244@0x0869 (task ds2-rg36-init-loop). Without the operand the loop may only run
+        longer, up to what the others allow."""
+        if ins is None or ins.name != 'IF' or e[0] != 'bin' or any(op != '||' for op in e[1][1::2]):
+            return None
+        ch = self.chunk(key); cid = self.cid(key); end = gplir.addr_of(ins.args[0])
+        body = [i for i in ch.ins if ins.addr < i.addr < end and i.name not in ('ELSE', 'ENDIF')]
+        if not body or any(i.name != 'SET' or i.args[0][0] != 'var' or i.args[1][0] != 'num' for i in body):
+            return None
+        sets = {C.var_key(i.args[0], cid) for i in body}
+        if not any(w.name == 'WHILE' and w.addr < ins.addr < gplir.addr_of(w.args[0]) and a.name == 'ACCUM'
+                   and any(C.var_key(v, cid) in sets for v in C._vars_in(a.args[0]))
+                   for a, w in zip(ch.ins, ch.ins[1:])):
+            return None
+        known = []
+        for x in e[1][::2]:
+            try:
+                known.append(C.simplify(C.formula(x, env, cid)))
+            except C.NeedsCut:
+                return None                               # as before: no exit from values this tick can't read
+            except C.Untranslatable:
+                pass
+        f = C.simplify(('or', known)) if known else ('const', False)
+        return None if f == ('const', False) else f
 
     @staticmethod
     def refine(e, env, cid, truth):
@@ -435,11 +461,15 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or self.side_ret is not None or '_actor_range' in env \
                 or self.host not in ('actor', 'sensor'):
             return None
-        tests = set().union(*(C.actor_range_tests(i) for i in self.chunk(key).ins))
+        chunk, seen = self.chunk(key), vars(self.ctx).setdefault('_range_tests', {})
+        known = seen.get(key)                             # per chunk: every text of a handler asks (translator-speed)
+        if known is None or known[0] is not chunk:
+            known = seen[key] = chunk, frozenset().union(*(C.actor_range_tests(i) for i in chunk.ins))
+        tests = known[1]
         if len(tests) != 1 or not C.reads_reg_from(self.ctx, key[1], addr, 'actor_range', [(k[1], a) for k, a in stack],
                                                    hit=C.actor_range_tests):
             return None
-        op, n = test = tests.pop()
+        op, n = test = next(iter(tests))
         call = gplir.Instr(addr, 0, 'RANGE', [('var', 'gname', 6), ('var', 'gname', 7)])
         try:
             return test, C.simplify(C.range_formula(call, op, n, env, self.cid(key)))
@@ -524,6 +554,8 @@ class InitBuilder:
             elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
                 break
             a += i2.size
+        if C.GAME == 'ds1' and (key[1], addr) == (C.SHOT_CHUNK, C.SHOT_DIALOG):
+            actions += C.SHOT_ACTIONS
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -761,7 +793,7 @@ class InitBuilder:
             for ins in self.chunk(key).ins:
                 n, nxt = ins.name, ins.addr + ins.size
                 if n in ('IF', 'WHILE'):
-                    pts.add(self.false_target(key, gplir.addr_of(ins.args[0])))
+                    pts.add(self.chunk(key).false_target(ins))
                 elif n in ('ELSE', 'JUMP', 'ORELSE', 'IFCOMPARE'):
                     t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
                     if t > ins.addr:
@@ -930,8 +962,7 @@ class InitBuilder:
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
             DialogBuilder._reads(self.read_args(ins), cid, keys)
             if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
-                t = gplir.addr_of(ins.args[0]); e = ch.index(t)
-                todo.append((key, t + ch.ins[e].size if e is not None and ch.ins[e].name == 'ELSE' else t))
+                todo.append((key, ch.false_target(ins)))
             elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append((key, gplir.addr_of(ins.args[0])))
             elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
@@ -993,6 +1024,51 @@ class InitBuilder:
         if all(type(v) is int for v in held.values()):
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
+
+    def sleeper(self, key, addr, env):
+        """gname[8] for a cut to (key, addr), when it holds a still object of doors.SLEEPERS that the code from there on
+        transforms: DS2 GPL 244@0x083e finds the sleeper with RANGE, then its WHILE at 0x0869 transforms it. When
+        the area's init grew past JOIN_FROM, a join cut between the two and the TRANSFORM was lost: nobody woke up in
+        D2RG36 (suite-fix-ds2-older-failures). Not one this walk has transformed: the next pass made it again."""
+        if self.held_sleeper(env) is None or self.sleeper_gone(env) or not self.transforms_other(key, addr):
+            return ()
+        return tuple((k, env[k]) for k in C.OTHER_KEYS if env.get(k) is not None)
+
+    def has_sleepers(self):
+        import doors
+        return C.GAME == 'ds2' and self.rid in doors.SLEEPERS
+
+    def held_sleeper(self, env):
+        """The object id in gname[8], when it is a still object of this region's doors.SLEEPERS; else None."""
+        import doors
+        oid = env.get(f'_regid{C.REG_OTHER}')
+        return oid if C.GAME == 'ds2' and oid in doors.SLEEPERS.get(self.rid, ()) else None
+
+    def sleeper_gone(self, env):
+        """Has this walk transformed the sleeper gname[8] names? One pass transforms every placement of it
+        (instances.py), so the loop's next RANGE is 999 in DS and the loop is over: GPL 244@0x0168-0x0209."""
+        oid = self.held_sleeper(env)
+        return oid is not None and f'"{C.obj_script_name(oid)}"' in env.get('_gone', ())
+
+    def transforms_other(self, key, addr):
+        """Can code of this chunk that runs from `addr` on reach a TRANSFORM (REQUEST 9) of gname[8]?"""
+        ch, todo, seen = self.chunk(key), [addr], set()
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
+                return True
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        return False
 
     def cell_loop(self, ch, start, wend, env, cid):
         """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
@@ -1284,9 +1360,10 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-        if why == 'loop':
+        if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
             locs += self.cell_subject(key, addr, env)
         locs += self.loop_counter(key, addr, env, dict(locs))
+        locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         carried = dict(locs)
         cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
@@ -1469,7 +1546,7 @@ class InitBuilder:
             return None
         at, ins = ch.ins[k].addr, ch.ins[k + 1]
         tgt = gplir.addr_of(ins.args[0])
-        if self.false_target(key, tgt) != tgt or tgt <= ins.addr:
+        if ch.false_target(ins) != tgt or tgt <= ins.addr:
             return None
         j = k + 2
         while j < len(ch.ins) and ch.ins[j].addr < tgt:
@@ -1624,7 +1701,7 @@ class InitBuilder:
                 return False
             live = live - writes
             if n in ('IF', 'WHILE'):
-                succ = [(k, nx, stk), (k, self.false_target(k, gplir.addr_of(ins.args[0])), stk)]
+                succ = [(k, nx, stk), (k, ch.false_target(ins), stk)]
             elif n in ('ELSE', 'WEND', 'JUMP'):
                 succ = [(k, gplir.addr_of(ins.args[0]), stk)]
             elif n == 'IFCOMPARE':
@@ -1744,7 +1821,7 @@ class InitBuilder:
                     self.note(key, ins, why, actions)
                 env['accum'] = e; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
             if n in ('IF', 'WHILE'):
-                tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
+                tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
                 if n == 'IF' and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
@@ -1842,6 +1919,8 @@ class InitBuilder:
                     return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr and self.cell_loop(ch, tgt, addr, env, cid):
                     addr = tgt; continue                  # a few cells to block or free: all in this response
+                if tgt <= addr and self.sleeper_gone(env):    # every sleeper of that id is awake: no next pass
+                    return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -2170,7 +2249,7 @@ class InitBuilder:
         try:
             if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
                 return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
-            return C.set_alternatives(val, env, cid, fork=fork)
+            return C.toggle_alternatives(tgt, val, env, cid) or C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
 
@@ -2886,9 +2965,7 @@ def walker_ids(ctx, ch, off):
                 found.append(C.unwrap(ins.args[0])[1])
             todo.append((c, gplir.addr_of(ins.args[1]), cmps))
         elif n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE'):
-            t = gplir.addr_of(ins.args[0])
-            j = code.index(t) if n == 'IF' else None    # a false IF goes on inside its ELSE
-            todo.append((c, t + code.ins[j].size if j is not None and code.ins[j].name == 'ELSE' else t, cmps))
+            todo.append((c, code.false_target(ins), cmps))   # a false IF goes on inside its ELSE
         elif n == 'CALL_LOCAL':
             todo.append((c, gplir.addr_of(ins.args[0]), ()))
         elif n == 'CALL_GLOBAL':
@@ -3658,8 +3735,9 @@ def object_points(a, scale, oid):
 
 # Where the party stands to use an object, as a DS cell, where the walkable point nearest the object is no use:
 # (region, object, placement) -> cell. The gates of D2RG44's stone ring are used from outside the ring: the nearest
-# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut.
-USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27)}
+# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut. That of 3045 (north) too:
+# the party got near enough to use the scepter, then walked on through the gate it had just opened, into the inner room.
+USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27), (68, 3045, 0): (34, 10)}
 
 
 def placement_use_point(a, scale, rid, oid, j, poly):
@@ -4822,6 +4900,8 @@ def translate_inits(ctx, regions, src_dir):
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
+                if C.GAME == 'ds1' and (letter, oid, ch) == ('N', C.SHOT_TARGET, C.SHOT_CHUNK):
+                    add(blocks, hkey, (order - 0.05, C.shot_measure([var] + guard)))
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):
@@ -5071,13 +5151,13 @@ def narrator_dialogs(ctx, src_dir, have):
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
     wrapped = 0
-    for d in chosen:
-        p = os.path.join(src_dir, 'dlg', d + '.d')
-        if os.path.exists(p):
-            t = open(p, encoding='utf-8', newline='').read()
-            t2, n = _wrap_owner_actions(t)
-            if n:
-                open(p, 'w', encoding='utf-8', newline='').write(t2); wrapped += n
+    paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
+    for p, t in readahead.texts([p for p in paths if os.path.exists(p)]):
+        t2, n = _wrap_owner_actions(t)
+        if n:
+            with open(p, 'w', encoding='utf-8', newline='') as f:
+                f.write(t2)
+            wrapped += n
     by_id = collections.defaultdict(list)
     for d, pid in sorted(chosen.items()):
         by_id[pid].append(d)
