@@ -2500,6 +2500,36 @@ _RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d,
               '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
 
 
+REGION_REACH = 162      # DS cells: more than the diagonal of a region (128 x 98), so RANGE > n for n >= 161 means absent
+
+
+def other_copies_formula(ins, op, n, env, oid):
+    """RANGE(gname[7], name(-X)) op n in a handler of creature X itself (`oid`): DS measures to X's matches other
+    than gname[7] (yuan-ti dsun-exe-reference "Queries"), so with n beyond any distance in a region (`> 200`,
+    `== 999`) it asks "is another living X here?" (GPL 96@0x05b8: the last of ten 119 falls, task
+    gap-range-other-copies). The copies may share one script name, which finds the newest one or a corpse, so
+    X's own script counts the living ones (env['_other_copies'], driver.Ctx.other_copies). DS1 only.
+    None: not such a test (a real distance to the nearest other copy stays untranslated)."""
+    sides = [unwrap(x) for x in ins.args[:2]]
+    if ins.name != 'RANGE' or '_other_copies' not in env or op not in _CMP or env.get('_sensor'):
+        return None
+    owner_reg = [tuple(s[:3]) == ('var', 'gname', 7) or (tuple(s[:3]) == ('var', 'gname', 6) and
+                 env.get('_actor') == 'owner') for s in sides]        # gname[6] of an attack is the attacker
+    if not any(r and tuple(o[:2]) == ('name', oid) for r, o in zip(owner_reg, reversed(sides))):
+        return None
+    at = {_CMP[op](d, n) for d in range(REGION_REACH)}
+    absent = _CMP[op](999, n)
+    if len(at) > 1:
+        return None                       # depends on the distance
+    here = at.pop()
+    if here == absent:
+        return ('const', here)
+    # A resumed ATTACK handler ('attacked'): the DS1 sites asking there (GPL 41 and 173) test the creature's status > 2
+    # first. It is dead, has left the count by now, and a survivor may run the rest: any living copy is another one.
+    others = env['_other_copies'](oid, 0 if env.get('_actor') == 'attacked' else 1)
+    return others if here else ('not', others)
+
+
 def others_formula(ins, a, b, env):
     """RANGE(gname[7], name(-X)) as a presence test ("is a (nother) X still here", DS2 GPL 245@0x06c2: the
     yuan-ti are beaten when no 433, 434, 467, 432 and 6 is left) in the handler of creature gname[7], or in a
@@ -2651,6 +2681,10 @@ def range_formula(ins, op, n, env, chunk):
         pres = presence_formula(a, b, env)
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
+    if script and owner and owner[1] and a == b == 'Myself':
+        others = other_copies_formula(ins, op, n, env, owner[0])
+        if others is not None:
+            return others
     if n < RANGE_ABSENT and op in ('<', '<=', '>', '>=') and _is_copy_walk(ins, env, chunk):
         # RANGE(other, name(-X)) with other a copy of X: the nearest other copy (DS skips the source) becomes
         # "other"; the loop around it walks copy to copy (task range-copy-loop, copy_walk). Taken as true: the

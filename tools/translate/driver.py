@@ -376,6 +376,13 @@ class Ctx:
             parts += C.here_formula(to)[1]
         return ('and', parts)
 
+    def other_copies(self, oid, counted=1):
+        """In a script of creature `oid`: another living copy of it is in the area (core.other_copies_formula).
+        The count holds the owner too, also in the pass it dies in: alive_blocks' IncrementGlobal is queued, so it
+        runs after the pass (`counted` 1; 0 when the owner died in an earlier pass). Also for an object placed
+        once: a script translated later may create more."""
+        return ('lit', f'GlobalGT("{self.alive_mirror(oid)}","MYAREA",{counted})')
+
     def alive_mirror(self, oid):
         """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
         and return the variable name (bafbuild.alive_blocks)."""
