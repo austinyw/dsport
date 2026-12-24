@@ -1754,11 +1754,22 @@ def map_action(ins, env, chunk, ctx):
             area, name = ctx.region_area(to), runtime.walker(w, env, ctx)
             if w == 'Player1':
                 moves = [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[@],0))' for i in range(1, 7)]
+                acts = name and runtime.orders(x, y, moves, env, chunk, ctx, to)
             else:
-                moves = [f'MoveGlobal("{area}",{name},[@])']
-            acts = name and runtime.orders(x, y, moves, env, chunk, ctx, to)
+                # The creature moves itself to the point in its variable. Not an order from Python (runtime.orders):
+                # while the party arrives, that one goes to the area it leaves (GPL 11's creature 114). Not named in
+                # the action either: GemRB moves the sender when the creature is not there.
+                oid = owner_id(who, ctx, env)
+                kept = f'DSTO{oid}'
+                acts = name and oid is not None and to == ctx.region \
+                    and runtime.keep_point(kept, x, y, env, chunk, ctx)
+                if acts:
+                    acts = acts + [f'ActionOverride({name},MoveToSavedLocation("{kept}","GLOBAL"))']
+                    if oid in ctx.returning:          # shown again and on this map first: storage hides it anywhere
+                        px, py = ctx.point(to, 0, 0)[1:]
+                        acts = [f'Activate({w})', f'MoveGlobal("{area}",{w},[{px}.{py}])'] + acts
             if acts:
-                return ([f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []) + acts, None
+                return acts, None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
