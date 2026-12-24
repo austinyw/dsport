@@ -234,6 +234,24 @@ def merge_shakes(acts):
     return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
 
 
+_COPY_EA = re.compile(r'^SetGlobal\("((?:AL|FS)\d+)","GLOBAL",(\d+)\)$')
+
+
+def _clear_once(acts):
+    """Each CLONE clears its template's AL/FS<oid> (actions.new_copy): in a row of CLONEs once is enough."""
+    out, clear = [], set()
+    for a in acts:
+        m = _COPY_EA.match(a)
+        if m and m.group(2) == '0':
+            if m.group(1) in clear:
+                continue
+            clear.add(m.group(1))
+        elif m:
+            clear.discard(m.group(1))
+        out.append(a)
+    return out
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
@@ -241,7 +259,7 @@ def order_actions(acts):
     114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs). So does a TELEPORT away of another object that
     a CLONE brings back (GPL 47@0x0d12: Goburnix 235 goes into the flames and comes out on the pressure plate):
     GemRB's name lookup takes the newest actor (Map::GetActor)."""
-    acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
+    acts = spread_attackers(_clone_before_transform(resolve_aliases(_clear_once(acts))))
     first, last = [], []
     for i, a in enumerate(acts):
         m = _LEAVES.match(a)

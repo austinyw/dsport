@@ -2050,9 +2050,11 @@ def new_copy(oid, ctx):
     """Actions before a CLONE of creature `oid`: in DS a new copy has its template's allegiance, whatever
     SET_ALLEGIANCE gave the copies before it, but AL<oid> / FS<oid> would hand it on. DS2's road groups (GPL
     45@0x0aa8) come again after a fight: without this the second group arrives hostile. A copy that applied the old
-    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Only for ctx.copied,
-    not for ctx.templates (tasks allegiance-computed-clones, allegiance-template-carryover)."""
-    if oid not in getattr(ctx, 'copied', ()):
+    value keeps it (its LOCALS), and a SET_ALLEGIANCE after the CLONE reaches the new copies. Not for
+    ctx.hostile_records: DS1's CREs are all built neutral, so the old value is nearer to those creatures' own side.
+    A TRANSFORM does not clear: its scripts give the new object's allegiance before it is made
+    (ds2_set_allegiance). Tasks allegiance-computed-clones, allegiance-template-carryover."""
+    if not has_copies(oid, ctx) or oid in getattr(ctx, 'hostile_records', ()):
         return []
     return [f'SetGlobal("{v}","GLOBAL",0)' for v in
             [allegiance_var(oid)] + ([faction_var(oid)] if getattr(ctx, 'game', 'ds1') == 'ds2' else [])]
