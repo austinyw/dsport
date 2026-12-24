@@ -27,9 +27,10 @@
 // attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
 // No fight without the party: the pick, the attack and the faction blocks also need the party in a fight
 // (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE). A foe that has
-// seen a PC goes after the party without that (pursue_blocks).
+// seen a PC goes after the party without that (pursue_blocks). None of it while the area's init runs (DSINIT).
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   See([PC])
   Allegiance(Myself,ENEMY)
   Global("DSFOUGHT","LOCALS",0)
@@ -1225,6 +1226,7 @@ END
 
 IF
   DifficultyGT(3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1253,6 +1255,7 @@ END
 
 IF
   DifficultyGT(3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1437,6 +1440,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1455,6 +1459,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1473,6 +1478,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1489,6 +1495,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1507,6 +1514,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1525,6 +1533,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1543,6 +1552,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1561,6 +1571,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1579,6 +1590,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1597,6 +1609,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1613,6 +1626,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1632,6 +1646,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1651,6 +1666,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1666,6 +1682,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1684,6 +1701,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1702,6 +1720,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1717,6 +1736,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -1733,6 +1753,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -14935,6 +14956,7 @@ END
 
 IF
   DifficultyGT(3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -14961,6 +14983,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -14978,6 +15001,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -14995,6 +15019,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15012,6 +15037,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15029,6 +15055,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15046,6 +15073,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15062,6 +15090,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15076,6 +15105,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15091,6 +15121,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15106,6 +15137,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15121,6 +15153,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15136,6 +15169,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15150,6 +15184,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15164,6 +15199,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15179,6 +15215,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15194,6 +15231,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15209,6 +15247,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15224,6 +15263,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15239,6 +15279,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15254,6 +15295,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15269,6 +15311,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15284,6 +15327,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15298,6 +15342,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15313,6 +15358,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15328,6 +15374,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15343,6 +15390,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15358,6 +15406,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15376,6 +15425,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15395,6 +15445,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15414,6 +15465,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15433,6 +15485,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15453,6 +15506,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15472,6 +15526,7 @@ END
 
 IF
   Difficulty(5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15490,6 +15545,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15502,6 +15558,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15514,6 +15571,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15526,6 +15584,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15538,6 +15597,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15550,6 +15610,7 @@ THEN
 END
 
 IF
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15562,6 +15623,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15573,6 +15635,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15584,6 +15647,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15595,6 +15659,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15606,6 +15671,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15617,6 +15683,7 @@ END
 
 IF
   Specifics(Myself,2)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15628,6 +15695,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15639,6 +15707,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15650,6 +15719,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15661,6 +15731,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15672,6 +15743,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15683,6 +15755,7 @@ END
 
 IF
   Specifics(Myself,3)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15694,6 +15767,7 @@ END
 
 IF
   Specifics(Myself,4)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15705,6 +15779,7 @@ END
 
 IF
   Specifics(Myself,5)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15716,6 +15791,7 @@ END
 
 IF
   Specifics(Myself,6)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15727,6 +15803,7 @@ END
 
 IF
   Specifics(Myself,6)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15738,6 +15815,7 @@ END
 
 IF
   Specifics(Myself,7)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15749,6 +15827,7 @@ END
 
 IF
   Specifics(Myself,7)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15760,6 +15839,7 @@ END
 
 IF
   Specifics(Myself,7)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15771,6 +15851,7 @@ END
 
 IF
   Specifics(Myself,8)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15782,6 +15863,7 @@ END
 
 IF
   Specifics(Myself,8)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15793,6 +15875,7 @@ END
 
 IF
   Specifics(Myself,8)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15804,6 +15887,7 @@ END
 
 IF
   Specifics(Myself,8)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15815,6 +15899,7 @@ END
 
 IF
   Specifics(Myself,9)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15826,6 +15911,7 @@ END
 
 IF
   Specifics(Myself,9)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15837,6 +15923,7 @@ END
 
 IF
   Specifics(Myself,9)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15848,6 +15935,7 @@ END
 
 IF
   Specifics(Myself,10)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15859,6 +15947,7 @@ END
 
 IF
   Specifics(Myself,10)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15870,6 +15959,7 @@ END
 
 IF
   Specifics(Myself,10)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15881,6 +15971,7 @@ END
 
 IF
   Specifics(Myself,10)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15892,6 +15983,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15903,6 +15995,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15914,6 +16007,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15925,6 +16019,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15936,6 +16031,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
@@ -15947,6 +16043,7 @@ END
 
 IF
   Specifics(Myself,11)
+  !GlobalTimerNotExpired("DSINIT","GLOBAL")
   OR(2)
     CombatCounterGT(0)
     See([PC])
