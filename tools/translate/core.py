@@ -237,17 +237,23 @@ def merge_shakes(acts):
 _COPY_EA = re.compile(r'^SetGlobal\("((?:AL|FS)\d+)","GLOBAL",(\d+)\)$')
 
 
+def is_copy_clear(a):
+    """`a` clears a template's allegiance before a CLONE (actions.new_copy, patrol.fresh_group)."""
+    m = _COPY_EA.match(a)
+    return bool(m) and m.group(2) == '0'
+
+
 def _clear_once(acts):
-    """Each CLONE clears its template's AL/FS<oid> (actions.new_copy): in a row of CLONEs once is enough."""
-    out, clear = [], set()
+    """Each CLONE clears its template's AL/FS<oid> (actions.new_copy): in a row of CLONEs once is enough, and not
+    after a SET_ALLEGIANCE in the same list: it is meant for the copies made next. DS2 GPL 183@0x02d1 makes Dmitri
+    82 neutral, then MAS 51@0x01b1 CLONEs him (his record's side is 4)."""
+    out, done = [], set()
     for a in acts:
         m = _COPY_EA.match(a)
-        if m and m.group(2) == '0':
-            if m.group(1) in clear:
-                continue
-            clear.add(m.group(1))
+        if m and (m.group(1) not in done or m.group(2) != '0'):
+            done.add(m.group(1))
         elif m:
-            clear.discard(m.group(1))
+            continue
         out.append(a)
     return out
 
