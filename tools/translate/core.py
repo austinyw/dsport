@@ -92,6 +92,11 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
 # (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
+# DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
+# (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
+# lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
+# (DS369_3 becomes DS363_3: instances.expand_line), so the loop's own test sees that no 369 is left.
+RENAMED_COPIES = {363: 369}
 # (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
 # but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
@@ -105,7 +110,12 @@ SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
-    return RENAMED_IDS if GAME == 'ds1' else frozenset()
+    return RENAMED_IDS if GAME == 'ds1' else frozenset(RENAMED_COPIES)
+
+
+def renamed_copies():
+    """{new id: old id} of the ids that all copies of another one take (RENAMED_COPIES) in this game."""
+    return RENAMED_COPIES if GAME == 'ds2' else {}
 
 
 def renamed_guard(oid):
@@ -155,6 +165,7 @@ def _clone_before_transform(acts):
 # the cull reach every copy of the object, also CLONEs that share its script name.
 CULLED = '@cull'
 _CULL_OF = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)' + CULLED + '$')
+_LEAVES = re.compile(r'^ActionOverride\("DS(\d+)",DestroySelf\(\)\)(?:' + CULLED + ')?$')
 
 
 _CREATE_AT = re.compile(r'^CreateCreature\("D1C(\d{5})",\[(\d+)\.(\d+)\],(\d+)\)$')
@@ -197,11 +208,13 @@ def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
     a CLONE of the culled object stays in place: moved behind it, its name would reach the new copy (GPL
-    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs)."""
+    114@0x0272 replaces the worshippers 63: cull, then 11 CLONEs). So does a TELEPORT away of another object that
+    a CLONE brings back (GPL 47@0x0d12: Goburnix 235 goes into the flames and comes out on the pressure plate):
+    GemRB's name lookup takes the newest actor (Map::GetActor)."""
     acts = spread_attackers(_clone_before_transform(resolve_aliases(acts)))
     first, last = [], []
     for i, a in enumerate(acts):
-        m = _CULL_OF.match(a)
+        m = _LEAVES.match(a)
         stays = 'DestroySelf()' not in a or \
             m and any(b.startswith('CreateCreature') and f'"D1C{int(m.group(1)):05d}"' in b for b in acts[i + 1:])
         (first if stays else last).append(a)
@@ -1176,23 +1189,11 @@ def rand_linear(val, env, chunk):
         return n, 0
     if e[0] == 'bin' and len(e[1]) == 3:
         l, op, r = e[1]
-        if op == '+':
-            nl = _rand(unwrap(l))
-            if nl:
-                c = static(r, env, chunk)
-                if isinstance(c, int):
-                    return nl, c
-            nr = _rand(unwrap(r))
-            if nr:
-                c = static(l, env, chunk)
-                if isinstance(c, int):
-                    return nr, c
-        elif op == '-':
-            nl = _rand(unwrap(l))
-            if nl:
-                c = static(r, env, chunk)
-                if isinstance(c, int):
-                    return nl, -c
+        for a, b in ((l, r), (r, l)) if op == '+' else ((l, r),) if op == '-' else ():
+            rl = rand_linear(a, env, chunk)       # nested: DS2 GPL 94@0x0bba RAND(2) + 2 + gnum[20]
+            c = static(b, env, chunk) if rl else None
+            if isinstance(c, int):
+                return rl[0], rl[1] + (c if op == '+' else -c)
     return None
 
 
@@ -2261,6 +2262,7 @@ def field86_read_actions(tgt, val, env, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+FAR = 128                  # DS cells: a region's width
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
@@ -2607,6 +2609,9 @@ def range_formula(ins, op, n, env, chunk):
                 return ('const', at.pop())
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
+    if not script and n > FAR and env.get('_regid6') is not None and a == env.get('_reg6') and b != a:
+        a = 'Player1'                    # farther than any region is wide: is b here at all? Whoever asks (GPL
+        #                                  217@0x02da, the creature in a move box: bafbuild.set_walker)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
         a, b = b, a
     if script and n >= RANGE_ABSENT:
@@ -4033,6 +4038,8 @@ def field_formula(l, op, r, env, chunk):
         rid = env.get(f'_regid{l[1][1] - 0x20}') if l[1][0] == 'special' else None
         if r[0] == 'name' and o[0] == 'ref' and rid is not None:
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
+        elif r[0] == 'name' and l[1] == ('special', 0x26) and env.get('_party_walker'):
+            f = ('const', False)                      # a party member in a move box: bafbuild runs the creatures apart
         elif r[0] == 'name':
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
@@ -4281,7 +4288,11 @@ def scan_clock(gpldata, field_types):
 def scan_times(gpldata, field_types):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
-    from or to one. Times live in timers, so copy_set must not copy the global."""
+    from or to one. Times live in timers, so copy_set must not copy the global.
+    In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
+    variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
+    whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
+    COPY_AUDITED, task ds2-copy-guard-clock-scan."""
     import gplir
     times, copies = set(), []
 
@@ -4711,19 +4722,116 @@ COPY_KINDS = {'lflag': ('lflag', 'gflag'), 'gflag': ('lflag', 'gflag')}     # a 
 _COPY_NUMS = ('lnum', 'gnum', 'lbignum', 'gbignum', 'lflag', 'gflag')
 
 
+ID_LOCALS = set()    # (chunk, key) of every local scan_sum_guards finds; the driver fills it
+CLAMPS = set()       # (chunk, {key, key}): variables one test compares with each other
+
+
+def scan_sum_guards(gpldata, field_types):
+    """Sums copy_set must leave alone.
+    CLAMPS: `IF v > u: v = u - 1` (DS2 GPL 127@0x25c7). Two variables cannot be compared, so the test is assumed true
+    and the clamp would run every time: the ranger's question count jumped to its limit.
+    ID_LOCALS: locals set from the id of an object only the engine knows (NAMETONUM of anything but a name),
+    and those computed from them. That SET stays a TODO, so a sum of such a local would be a confident wrong number:
+    DS2 GPL 79 `lnum[0] = NAMETONUM(obj_special(0x27).0)`, the fan used, would be 0 for every fan."""
+    import gplir
+
+    def compared(x, cid):
+        if isinstance(x, (list, tuple)):
+            if len(x) == 2 and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+                a, b = unwrap(x[1][0]), unwrap(x[1][2])
+                if a[0] == b[0] == 'var':
+                    CLAMPS.add((cid, frozenset((tuple(a[1:]), tuple(b[1:])))))
+            for y in x:
+                compared(y, cid)
+
+    def mentions(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return False
+        if len(x) == 2 and x[0] == 'call':
+            args = x[1].args
+            return x[1].name == 'NAMETONUM' and bool(args) and unwrap(args[0])[0] != 'name' or mentions(args, cid)
+        if len(x) == 3 and x[0] == 'var':
+            return (cid, tuple(x[1:])) in ID_LOCALS
+        return any(mentions(y, cid) for y in x)
+    ID_LOCALS.clear()
+    CLAMPS.clear()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for i in ins_list:
+                compared(i.args, cid)
+            sets = [(unwrap(i.args[0]), unwrap(i.args[1])) for i in ins_list if i.name == 'SET']
+            sets = [(t, v) for t, v in sets if t[0] == 'var' and t[1] in ('lnum', 'lbignum')]
+            size = -1
+            while size != len(ID_LOCALS):
+                size = len(ID_LOCALS)
+                ID_LOCALS.update((cid, tuple(t[1:])) for t, v in sets if mentions(v, cid))
+
+
+def offset_sum(val, env, chunk):
+    """`u`, `u + k`, `u - k`, `RAND(m) + k + u`, ...: one variable, constants known here and at most one RAND
+    -> (u, k, n), the value being u + k + 0..n-1 (n = 1 without a RAND), else None."""
+    e = unwrap(val)
+    if e[0] == 'var':
+        return (e, 0, 1) if e[1] in _COPY_NUMS else None
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('+', '-'):
+        return None
+    l, op, r = e[1]
+    for a, b in ((l, r), (r, l)) if op == '+' else ((l, r),):
+        s = offset_sum(a, env, chunk)
+        if s is None:
+            continue
+        u, k, n = s
+        c = static(b, env, chunk)
+        if isinstance(c, int) and not isinstance(c, bool):
+            return u, k + (c if op == '+' else -c), n
+        rl = rand_linear(b, env, chunk) if n == 1 else None
+        if rl:                                    # - (base + 0..m-1) is -(base + m - 1) + 0..m-1
+            return u, k + (rl[1] if op == '+' else -(rl[1] + rl[0] - 1)), rl[0]
+    return None
+
+
+@functools.lru_cache(None)
+def _roll(m):
+    """The expression RAND(m), one object per m: an environment holding it must compare equal on every pass."""
+    import gplir
+    return ('call', gplir.Instr(0, 0, 'RAND', [('num', m)]))
+
+
+def offset_expr(u, k, n):
+    """The expression offset_sum takes apart: what copy_set's `_callv` holds for `v = u + k`."""
+    e = ('bin', (u, '+', ('num', k))) if k or n > 1 else u
+    return ('bin', (e, '+', _roll(n - 1))) if n > 1 else e
+
+
+# (chunk, source) scan_times takes for a time only through that None: GPL 94, the rounds of the arena in region 3A
+# played so far, which also picks the announcer's line.
+COPY_AUDITED = {(94, 'GN020')}
+
+
 def copy_set(tgt, val, env, chunk, unknown, clocks):
-    """SET v = u, both variables, u not known here -> `SetGlobal(v,0)`, `AddGlobals(v,u)`, or None. (IE scripts
-    have no variable-to-variable copy; both actions are instant.) The copy runs with the block's other actions,
+    """SET v = u [+ k] [+ RAND(m)] (offset_sum), u a variable not known here -> `SetGlobal(v,k)`, `AddGlobals(v,u)`
+    [and a roll added], or None. (IE scripts have no variable-to-variable copy; in dialogs all of them are instant.)
+    The copy runs with the block's other actions,
     so a test of v before that reads u instead (`_callv`, call_var_formula) until u changes (forget_copies).
     `unknown`: what v is to later tests that can't: STALE in scripts (cut to a new block), OPAQUE in dialogs.
     None when u's global may not hold its value: OPAQUE (its own SET was not translated), known bits only, or a
     time (`clocks`, scan_times: those live in timers)."""
-    u = unwrap(val)
-    if tgt[0] != 'var' or u[0] != 'var' or u[1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS) \
-            or tgt[1] not in _COPY_NUMS:
+    s = offset_sum(val, env, chunk) if tgt[0] == 'var' and tgt[1] in _COPY_NUMS else None
+    if s is None or s[0][1] not in COPY_KINDS.get(tgt[1], _COPY_NUMS):
+        return None
+    u, k, n = s
+    if (k or n > 1) and (tgt[1] in COPY_KINDS                       # a sum cut to a bit
+                         or (chunk, tuple(u[1:])) in ID_LOCALS
+                         or (chunk, frozenset((tuple(tgt[1:]), tuple(u[1:])))) in CLAMPS):
         return None
     name, src = var_name(tgt[1], tgt[2], chunk), var_name(u[1], u[2], chunk)
-    if not name or not src or name == src or name in (clocks or ()) or src in (clocks or ()):
+    if not name or not src or name == src or name in (clocks or ()) \
+            or src in (clocks or ()) and not (GAME == 'ds2' and (chunk, src) in COPY_AUDITED):
         return None
     key, uk = var_key(tgt, chunk), var_key(u, chunk)
     if f'_clock{key}' in env or f'_clock{uk}' in env or f'_srch{uk}' in env:
@@ -4735,17 +4843,38 @@ def copy_set(tgt, val, env, chunk, unknown, clocks):
         env[key] = unknown
         if w is None and (tgt[1].startswith('l') or u[1].startswith('g')):      # a local means one chunk's
             env[key] = OPAQUE
-            env[f'_callv{key}'], env[f'_copyu{key}'] = u, unknown
+            env[f'_callv{key}'], env[f'_copyu{key}'] = offset_expr(u, k, n), unknown
     else:
         return None
-    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{src}")']
+    return ([f'SetGlobal("{name}","GLOBAL",{k})', f'AddGlobals("{name}","{src}")']
+            + ([f'SetGlobalRandom("DSRND","GLOBAL",0,{n - 1})', f'AddGlobals("{name}","DSRND")'] if n > 1 else []))
+
+
+def copy_plus_roll(env, key, amt, chunk):
+    """`v += RAND(m) [+ c]` right after `v = u + k` (GPL 2@0x1919): the marker of the new sum, for tests of v, or
+    None. One RAND at most and no constants, so a loop stepping v makes no new environment per pass."""
+    if f'_copyu{key}' not in env or f'_callv{key}' not in env or env.get(key) is not OPAQUE:
+        return None
+    s, rl = offset_sum(env[f'_callv{key}'], env, chunk), rand_linear(amt, env, chunk)
+    return offset_expr(s[0], s[1] + rl[1], rl[0]) if s and s[2] == 1 and rl else None
+
+
+def offset_formula(u, k, n, op, c, env, chunk):
+    """`u + k + 0..n-1 op c` -> a test of u, else None. The roll runs with the actions, too late for a trigger: a
+    test it can decide (u within n-1 of the limit) counts as met. For a cap (GPL 2@0x1923, `v > 20` -> v = 20) v is
+    then at most n-1 off, and paths whose own limits on u exclude that stay exact and unsplit."""
+    if n > 1 and op in ('==', '!='):
+        return None
+    r = n - 1 if op in ('>', '>=') else 0
+    return formula(('bin', (u, op, ('num', c - k - r))), env, chunk)
 
 
 def forget_copies(env, key):
     """The variable `key` changes: tests of its copies (copy_set) can't read it any more."""
     for k in [k for k in env if isinstance(k, tuple) and k[0] in _COPY_NUMS and f'_copyu{k}' in env]:
         u = env.get(f'_callv{k}')
-        if u is not None and var_key(u, k[2] if len(k) > 2 else None) == key:
+        s = u is not None and offset_sum(u, {}, k[2] if len(k) > 2 else None)
+        if s and var_key(s[0], k[2] if len(k) > 2 else None) == key:
             env.pop(f'_callv{k}')
             if env[k] is OPAQUE:
                 env[k] = env[f'_copyu{k}']
@@ -4818,6 +4947,9 @@ def call_var_formula(e, env, chunk):
     call = env.get(f'_callv{key}')
     if call is None or env.get(key) is not OPAQUE:
         return None
+    s = offset_sum(call, env, chunk) if f'_copyu{key}' in env else None
+    if s and (s[1] or s[2] > 1):
+        return offset_formula(*s, op, c, env, chunk)
     return formula(('bin', (call, op, ('num', c))), env, chunk)
 
 

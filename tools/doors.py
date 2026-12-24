@@ -244,6 +244,14 @@ def region_doors(game: Game, region: Region):
     for d in out:
         o = other_leaf_number(d.oid)
         d.other = o if o in placed and not d.scenery else None
+    # The cell before a one-cell leaf can be its other leaf's: closed or as its hinge it is blocked, so the leaf
+    # itself gets no hinge, or the open door would stay shut (region 2C's healing chamber, 2137 and 2138)
+    by_oid = {d.oid: d for d in out if not d.scenery}
+    for d in out:
+        o = by_oid.get(d.other)
+        if o is not None and d.hinge and len(d.cells) == 1 and o.hinge == (
+                (d.hinge[0], d.hinge[1] - 1) if d.size >= 10 else (d.hinge[0] - 1, d.hinge[1])):
+            d.hinge = None
     return out
 
 
