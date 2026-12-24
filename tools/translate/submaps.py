@@ -495,8 +495,27 @@ OPEN_ROOMS = frozenset((r, i) for r, rooms in {
 # survey, rects and crossings: .okf/reference/ds1-area-parts.md). No DS1 script tells them apart (REQUEST 33 is
 # DS2's), so the table is written by hand: {region: (Part, ...)}, rects in cells x, y, w, h. The area of part n of
 # region rr is D1<rr><nn> (D12B00). Unlike DS2's rooms the part leaves the region area altogether, ground included.
-Part = collections.namedtuple('Part', 'name rects outdoor')
+# A house drawn without a roof on a street map (ds1-split-03-houses) also names its `rooms` (rects: the floor inside
+# the ring of wall tops) and its doorways (`ways`): the street keeps the walls and the doorway, its rooms are dimmed and
+# shut, and rgn2area.add_ways puts an exit into each doorway on both sides.
+# Way: box = the doorway's cells x, y, w, h; outside, inside = the cells where the party arrives on either side.
+Way = collections.namedtuple('Way', 'box outside inside')
+Part = collections.namedtuple('Part', 'name rects outdoor rooms ways', defaults=((), ()))
 PARTS = {
+    0x03: (                                               # Gedron
+        Part('north-west house', ((22, 21, 13, 16), (33, 26, 6, 11)), False, ((24, 22, 9, 12), (33, 27, 4, 7)),
+             (Way((28, 34, 3, 3), (29, 39), (29, 31)),)),
+        Part("the mayor's house", ((43, 35, 41, 18), (56, 50, 24, 13)), False, ((45, 36, 38, 14), (58, 50, 20, 10)),
+             (Way((66, 60, 4, 3), (67, 65), (67, 57)),)),
+        Part("Linara's house", ((89, 28, 15, 19), (96, 38, 12, 9)), False, ((91, 29, 12, 15), (103, 39, 4, 5)),
+             (Way((97, 44, 3, 3), (98, 49), (97, 42)),)),
+        Part('west house', ((30, 57, 20, 15),), False, ((32, 58, 16, 11),), (Way((47, 63, 3, 2), (52, 64), (44, 64)),)),
+        Part('east house', ((86, 58, 13, 15), (82, 64, 7, 9)), False, ((88, 59, 9, 11), (84, 65, 4, 5)),
+             (Way((90, 70, 3, 3), (91, 75), (91, 67)),)),
+        Part('south-west house', ((30, 74, 17, 12), (34, 83, 13, 9)), False, ((32, 75, 13, 8), (36, 83, 9, 6)),
+             (Way((44, 85, 3, 2), (49, 86), (42, 86)),)),
+        Part('house by the gate', ((86, 80, 20, 13),), False, ((88, 81, 16, 9),), (Way((86, 86, 3, 2), (83, 87), (91, 87)),)),
+    ),
     0x2B: (Part('tombs', ((100, 3, 28, 45), (108, 48, 20, 50)), False),),
 }
 
@@ -509,6 +528,12 @@ def _bounds(rects):
 def outdoor_parts():
     """Area names of the DS1 parts under the open sky."""
     return {f'D1{r:02X}{i:02d}' for r, parts in PARTS.items() for i, p in enumerate(parts) if p.outdoor}
+
+
+def floor(region, i, game):
+    """The rects of part i that only its own area shows: a house's rooms (its walls and doorway stay on the street too),
+    else all it holds."""
+    return game == 'ds1' and PARTS[region][i].rooms or own(table(game)[region][i])
 
 
 def own(sub):

@@ -819,6 +819,75 @@ def cut_parts(area, rects):
     area.entrances = [e for e in area.entrances if e[0] == 'Entry' or not gone(e[1], e[2])]
 
 
+def _cells(shape, rects, crop, cw, ch):
+    """Mask over a grid (cw, ch units per DS cell) of the area cropped at `crop`: the cells the rects hold."""
+    out = np.zeros(shape, bool)
+    for x, y, w, h in rects:
+        x, y = x - crop[0] // T, y - crop[1] // T
+        out[max(y * ch, 0):max((y + h) * ch, 0), max(x * cw, 0):max((x + w) * cw, 0)] = True
+    return out
+
+
+def _dimmed(area):
+    """{palette index: the nearest colour at DIM of its light}, no cycling colours (they would flicker)."""
+    pal = np.array(area.art['pal'], float)
+    cyc = {i for f, n, *_ in area.cycles or () for i in range(f, f + n)}
+    ok = np.array([i for i in range(1, 256) if i not in cyc])
+    return np.array([ok[np.argmin(((pal[ok] - c * DIM) ** 2).sum(1))] for c in pal], np.uint8)
+
+
+DIM = 0.4               # light left in a house's rooms seen from the street (user, 2026-12-23: 'dark', no roof)
+WAY_CURSOR = 30         # the exits' cursor
+
+
+def way_script(name, here, there, x, y):
+    """Both regions of a doorway run this: the party goes through together, as DS1's leader takes it. The exit region
+    fires for whoever clicked it, the trap for Player1 walking in (gemrb-facts: walking into an exit never travels)."""
+    block = lambda who: (f'IF\n  Entered({who})\n  AreaCheckObject("{here}",Player1)\nTHEN\n  RESPONSE #100\n'
+                         + ''.join(f'    ActionOverride(Player{k},LeaveAreaLUA("{there}","",[{x}.{y}],0))\n' for k in range(1, 7)) + 'END\n')
+    return f'// {name}: the doorway between {here} and {there} (rgn2area.add_ways, submaps.PARTS)\n\n' + block(
+        '[ANYONE]' if name[6] == 'X' else 'Player1')
+
+
+def add_ways(street, house, part, first):
+    """A house of a street map (submaps.PARTS with rooms and ways): the street shows its rooms dimmed and shuts them to
+    walkers (not to sight), the house keeps only the ground of its rooms and doorways, and each doorway gets an exit and
+    a walk-in region on both sides. first: how many doorways the region's earlier houses have.
+    Returns the regions' scripts {name: text}."""
+    box = [w.box for w in part.ways]
+    dim, shape = _dimmed(street), street.art['tiles'].shape
+    for key, unit in (('tiles', T * SCALE), ('doors', T * SCALE), ('mini', T)):
+        art = street.art[key]
+        inside = _cells(art.shape, part.rooms, street.crop, unit, unit)
+        art[inside] = dim[art[inside]]
+    walk = _cells(street.sr.shape, part.rooms, street.crop, 3, 4) & ~_cells(street.sr.shape, box, street.crop, 3, 4)
+    street.sr[walk & (street.sr == 1)] = 2
+    gone = lambda x, y: any(a <= x // (T * SCALE) + street.crop[0] // T < a + w and b <= y // (T * SCALE) + street.crop[1] // T < b + h
+                            for a, b, w, h in part.rooms)
+    mid = lambda pts: tuple((min(p[k] for p in pts) + max(p[k] for p in pts)) // 2 for k in (0, 1))
+    out = {d['wed'] for d in street.doors if gone(*mid(d['closed'] or d['open']))}
+    street.doors = [d for d in street.doors if d['wed'] not in out]
+    w, h, wed = street.wed_spec
+    street.wed_spec = (w, h, [d for d in wed if d[0] not in out])
+    if part.ways:                                         # an entrance in a room moves out in front of its doorway
+        px = [(v - street.crop[j] // T) * T * SCALE + T * SCALE // 2 for j, v in enumerate(part.ways[0].outside)]
+        street.entrances = [(e[0], *px, e[3]) if gone(e[1], e[2]) else e for e in street.entrances]
+    house.sr[~_cells(house.sr.shape, (*part.rooms, *box), house.crop, 3, 4) & (house.sr != 0)] = 0
+    scripts = {}
+    for k, way in enumerate(part.ways):
+        for here, there, to in ((street, house, way.inside), (house, street, way.outside)):
+            at = lambda a, c: [(c[j] - a.crop[j] // T) * T * SCALE for j in (0, 1)]
+            x, y = (v + T * SCALE // 2 for v in at(there, to))
+            (x0, y0), (x1, y1) = at(here, way.box), at(here, (way.box[0] + way.box[2], way.box[1] + way.box[3]))
+            poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            for kind, more in (('X', {'type': 2, 'cursor': WAY_CURSOR, 'dest_area': '', 'dest_entrance': ''}),
+                               ('W', {'type': 0, 'trapped': 1, 'flags': 3})):
+                name = f'{here.name}{kind}{np.base_repr(k + (first if here is street else 0), 36)}'     # 8 characters
+                here.regions.append({'name': f'Way{name[6:]}', 'poly': [list(p) for p in poly], 'script': name, **more})
+                scripts[name] = way_script(name, here.name, there.name, x, y)
+    return scripts
+
+
 def split_parts(areas):
     """One area per DS1 part (submaps.PARTS) of the converted region areas {region: area}."""
     from translate import submaps

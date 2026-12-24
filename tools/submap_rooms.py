@@ -292,7 +292,7 @@ class World:
             return lines
         here = {c[1] for c in ctx if c[0] == r}
         only = next(iter(here)) if len(here) == 1 else 'many'
-        homes, made = self.homes[r], {}
+        homes, made, named, fresh = self.homes[r], {}, {}, collections.defaultdict(list)   # fresh: made, not renamed yet
         out, post, first, went = [], collections.defaultdict(list), {}, only
 
         def send(p, ln):
@@ -328,12 +328,16 @@ class World:
                 m = CREATED.match(ln)
                 if m:
                     made[f'DS{int(m[1])}'] = p
+                    fresh[f'DS{int(m[1])}'].append(p)
                 if p == only:
                     out.append(self.local(r, p, ln))
                 else:
                     send(p, ln)
                 continue
             o = base(obj) if obj else None
+            m = re.match(r'SetScriptName\("(DS\d+)","(\w+)"\)', ln)
+            if m and fresh[m[1]]:                          # the copy made last gets a name of its own
+                named[m[2]] = fresh[m[1]].pop()
             if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
                 hs = homes[o]
@@ -358,7 +362,9 @@ class World:
                         self.bad(r, MAIN, 'meets', who, ln)                  # place by place, then
                     continue
                 jump = re.fullmatch(r'JumpToPoint\((\[\d+\.\d+\])\)', over[2]) if over else None
-                for p in [made[o]] if o in made else sorted(hs, key=str):
+                # orders to someone made in this list go where that copy was made
+                to = [made[o]] if m else [named[obj]] if obj in named else list(dict.fromkeys(fresh[o])) or [made.get(o)]
+                for p in to if o in made else sorted(hs, key=str):
                     if pts and pts[0] != p and over and over[2].startswith('MoveToPoint('):
                         continue                          # no way there on foot, in DS2 either
                     if pts and pts[0] != p and jump:
@@ -627,7 +633,7 @@ class World:
         size = lambda i: (sum(q[2] * q[3] for q in own(i)), i)
         rooms = [i for i in range(len(self.table[r])) if self.table[r][i].rect not in submaps.DROP.get(r, ())]
         for i in sorted((i for q, i in self.opened if q == r and (r, i) in self.entry), key=size):
-            for mine in own(i):
+            for mine in submaps.floor(r, i, self.game):
                 inner = [q for k in rooms if (r, k) not in self.opened and size(k) < size(i) for q in own(k) if submaps._overlap(q, mine)]
                 out += block([box(mine)] + ['!' + box(q) for q in inner], i, '"",[%d.%d]' % tuple(self.entry[r, i]))
         return out + '\n'
@@ -733,7 +739,12 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
         a.regions = [x for x in a.regions if keep(mid([p[0] for p in x['poly']]), mid([p[1] for p in x['poly']]))]
         if game == 'ds1':
             import rgn2area
-            rgn2area.cut_parts(a, [q for k in sorted(opened) if k[0] == r for q in submaps.own(world.table[r][k[1]])])
+            parts = {i: submaps.PARTS[r][i] for q, i in sorted(opened) if q == r}
+            rgn2area.cut_parts(a, [q for p in parts.values() if not p.rooms for q in p.rects])
+            for i, p in parts.items():
+                for name, text in rgn2area.add_ways(a, rooms[r, i], p, sum(len(q.ways) for q in submaps.PARTS[r][:i])).items():
+                    write(name, text)
+                    n += 1
     print(f'  cross-room references written: {sum(world.refs.values())} '
           + ' '.join(f'{tag}RG{r:02X}:{k}' for r, k in sorted(world.refs.items())))
     return n
