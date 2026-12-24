@@ -13,6 +13,7 @@ owner's own name comes back with its own face (task dialog-second-speaker-name).
 import os
 import re
 
+import readahead
 from ie import formats as F
 from plain import dsrc
 
@@ -144,11 +145,9 @@ def apply(src_dir, tra, pics, owners, talk, have, names=None, faces=None):
     has no name); names: {speaker: CRE name}; faces: face_names (switch).
     -> ({dialog: changes}, {dialog: ends not set back (switch)}, PORT ids the changes use)."""
     out, lost, used = {}, {}, set()
-    for name in sorted(pics):
-        p = os.path.join(src_dir, 'dlg', name + '.d')
-        if not os.path.exists(p):
-            continue
-        text = open(p, encoding='utf-8').read()
+    paths = {os.path.join(src_dir, 'dlg', name + '.d'): name for name in sorted(pics)}
+    for p, text in readahead.texts([p for p in paths if os.path.exists(p)], newline=None):
+        name = paths[p]
         if 'DSPIC' not in text:
             continue
         head = text[:text.index('BEGIN ~')]
