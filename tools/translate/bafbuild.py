@@ -4621,8 +4621,9 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas.get(rid)
             before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
-            own = rng == C.OWN                 # registered on one copy (actions._own_copy)
-            if own and any(h[2] != C.OWN for h in ctx.handlers[(letter, oid)]):
+            own = rng in (C.OWN, C.AWAY)       # registered on one copy (actions._own_copy, away_loop)
+            away = [] if own else C.away_guard(oid, ctx.handlers)
+            if rng == C.OWN and any(h[2] != C.OWN for h in ctx.handlers[(letter, oid)]):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                         f'object {oid}: one copy and all copies have a handler; both run')))
             if own and not ch:
@@ -4834,7 +4835,7 @@ def translate_inits(ctx, regions, src_dir):
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
                     order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
             if host == 'actor':
-                guard = guard + C.renamed_guard(oid)
+                guard = guard + C.renamed_guard(oid) + away
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
@@ -4852,7 +4853,7 @@ def translate_inits(ctx, regions, src_dir):
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
-                             resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
+                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              dlg_guard='attack' if letter == 'A' or before_fight
                              else (letter in 'NLW' and not pair) or talker_click,
