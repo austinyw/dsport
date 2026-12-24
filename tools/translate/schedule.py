@@ -30,6 +30,13 @@ HOUR = ('var', 'gnum', 110)
 OLD_HALF = ('var', 'gflag', 442)    # region 61: which half the party is in
 REGIONS = (61, 62)
 HOURS = range(3, 25, 3)
+# The clock's rate (task ds2-schedule-clock-rate). DS2 runs the tick handler once per pass of its unlimited main loop:
+# 530-620 times a second at GOG's speed, about 7 seconds an hour. Here a run that ends a minute takes about that long,
+# so every run is a minute's end. MINUTES of them are an hour, not 1: a walk that takes an NPC 3-4 seconds in DS2 takes
+# 45-80 here, and the minutes bring the (up to eight) NPCs in one by one. In a shorter step (3 hours) they would be
+# sent on before they reach their places. {address in GPL 197: (counter gnum, limit in DS, limit here)}
+MINUTES = 5
+CLOCK = {0x0004: (111, 60, 1), 0x0035: (109, 60, MINUTES)}
 NPCS = {73: 102, 61: 104, 65: 105, 64: 106, 63: 103, 71: 107, 72: 108, 66: 100}    # object -> its place gnum
 OFF = 1000                          # off the schedule
 PLACES = range(1, 6)
@@ -181,6 +188,18 @@ def active(ctx):
     return getattr(ctx, 'game', 'ds1') == 'ds2'
 
 
+def clock(ch):
+    """GPL 197 (a decoded chunk) with the port's limits in the tick handler's two counters; other chunks as they are."""
+    if (ch.tag, ch.num) == ('GPL ', TICK) and C.GAME == 'ds2':
+        for addr, (n, limit, here) in CLOCK.items():
+            k = ch.index(addr)
+            test = lambda lim: ('bin', (('var', 'gnum', n), '<', ('num', lim)))
+            if k is None or ch.ins[k].name != 'ACCUM' or list(ch.ins[k].args) != [test(limit)]:
+                raise ValueError(f'schedule: GPL {TICK}@{addr:#06x} is not the test of gnum[{n}]')
+            ch.ins[k] = C._instr_like(ch.ins[k], 'ACCUM', [test(here)])
+    return ch
+
+
 def _written(env, chunk, *more):
     """The area blocks write these on the next pass: a read in this walk waits for them."""
     for g in (*NPCS.values(), *more):
@@ -283,6 +302,14 @@ def area_blocks(ctx, rid, env0):
         r = gplir.Instr(0, None, 'RANGE', [('var', 'gname', 5), ('name', oid)])
         return C.formula(('bin', (('call', r), '<=', ('num', 300))), dict(env), STEP[0])
 
+    def present(oid):
+        """Counts an NPC that comes in as here at once: its own mirror block waits behind the walk, and until then
+        every minute of the clock would bring in one more of it. leave_blocks sets the count back to 0."""
+        var = re.search(r'"(DSRG\w+)","MYAREA"', C.to_triggers(here(oid)))
+        if not var:
+            raise ValueError(f'schedule: object {oid} has no RANGE mirror')
+        return f'SetGlobal("{var.group(1)}","MYAREA",1)'
+
     out = f'\n// GPL 196/197: the NPCs\' day schedule in region {rid} (tools/translate/schedule.py)\n'
     gn, first = C.var_name(HOUR[1], HOUR[2], None), f'Global("{VAR_HOUR}","GLOBAL",{NEXT_HOUR})'
     wait = f'Global("{C.var_name("gnum", WAITED, None)}","GLOBAL",0)'
@@ -335,7 +362,7 @@ def area_blocks(ctx, rid, env0):
             for v, rolls in enumerate(sides if sides[0] != sides[1] else sides[:1]):
                 cond = [] if sides[0] == sides[1] else [('!' if v else '') + f'Global("{half}","GLOBAL",0)']
                 for stored in (0, 1):
-                    acts = [orders(r, False) + [done] for r in rolls]
+                    acts = [[present(oid)] + orders(r, False) + [done] for r in rolls]
                     out += _block([f'Global("{VAR_ENTER}","GLOBAL",{oid})',
                                    f'Global("{place_var(oid)}","GLOBAL",{900 + n})',
                                    f'Global("{stored_var(oid)}","GLOBAL",{stored})'] + cond,

@@ -422,15 +422,19 @@ def selftest():
                 with open(path, 'w', encoding='utf-8') as f:
                     json.dump({'ds2': {code_hash(): {'passed': True, 'full': True}}}, f)
                 assert driver.open_cache(ctx).find(item, 1, lambda r: True) == 'shared'
-    # auto: on only for the game and code a passed whole-game receipt names
+    # auto: on for a game with a passed whole-game receipt (explicit fail still refuses; strict mode requires exact code)
     with tempfile.TemporaryDirectory() as root:
         path = os.path.join(root, 'equivalence.json')
         with patch.dict(os.environ, DS_DIALOG_EQUIV=path, DS_DIALOG_CACHE='auto'):
             assert mode('ds1') == 'off'                    # no receipts file
-            for code, passed, want in ((code_hash(), True, 'on'), (code_hash(), False, 'off'), ('other', True, 'off')):
+            for code, passed, want in ((code_hash(), True, 'on'), (code_hash(), False, 'off'), ('other', True, 'on')):
                 with open(path, 'w', encoding='utf-8') as f:
                     json.dump({'ds1': {code: {'passed': passed, 'full': True}}}, f)
                 assert (mode('ds1'), mode('ds2')) == (want, 'off'), (code, passed)
+            with patch.dict(os.environ, DS_DIALOG_EQUIV_STRICT='1'):
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump({'ds1': {'other': {'passed': True, 'full': True}}}, f)
+                assert mode('ds1') == 'off'
     ctx.new_field = 1
     try:
         rc.new_field; raise AssertionError('an undeclared Ctx field was read')

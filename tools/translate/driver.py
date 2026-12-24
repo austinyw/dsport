@@ -7,7 +7,7 @@ import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -57,6 +57,7 @@ class Ctx:
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
+        C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
         self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
         self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
@@ -70,6 +71,9 @@ class Ctx:
         else:                                                   # GPL 45's road groups: CLONE(NUMTONAME(lnum[15|16]))
             from translate import patrol
             self.templates |= {oid for g in patrol.GROUPS.items() for oid in g}
+        # creatures only a computed or nested CLONE makes and a SET_ALLEGIANCE names: it reaches all their copies
+        # too, and a new copy starts with its own allegiance (actions.new_copy)
+        self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
@@ -89,6 +93,7 @@ class Ctx:
         self.creatures = set()        # object ids whose CRE scripts create (CLONE/TRANSFORM); the build makes them
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
+        self.handler_regions = {}     # (letter, oid, chunk, off, range, kind) -> [every region that registers it]
         self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
         self.dialog_jobs = {}         # that key without a stack the dialog can't read -> (job name, {site names})
         self.dialog_leaders = {}      # (region, a job key without its host) -> the first job with it
@@ -118,6 +123,9 @@ class Ctx:
     def entity_handler(self, letter, oid, chunk, off, rng, kind):
         """Register an object trigger handler -> its number (value of the T<letter><oid> variable)."""
         hs = self.handlers.setdefault((letter, oid), [])
+        regions = self.handler_regions.setdefault((letter, oid, chunk, off, rng, kind), [])
+        if self.region not in regions:
+            regions.append(self.region)
         for i, h in enumerate(hs):
             if h[:4] == (chunk, off, rng, kind):
                 return i + 1
@@ -224,17 +232,6 @@ class Ctx:
         x0, y0, x1, y1 = a.crop
         px, py = areaproj.of(a, self.scale).to_px(min(max(tx * 16 + 8, x0), x1 - 1), min(max(ty * 16 + 8, y0), y1 - 1))
         return a.name, px, py
-
-    def place(self, r, tx, ty, here):
-        """point() for something that goes to cell (tx, ty) of region r from region `here`: in a room that is
-        travelled to as a sub-area (submaps.OPEN_ROOMS), that sub-area and its coordinates. A party coming from
-        another region gets the region area, where the region's init runs."""
-        name, px, py = self.point(r, tx, ty)
-        i = submaps.room_at(r, tx, ty) if self.game == 'ds2' and r == here else None
-        if (r, i) not in submaps.OPEN_ROOMS:
-            return name, px, py
-        dx, dy = submaps.origin(submaps.table('ds2')[r][i].rect, self.areas[r].crop)
-        return f'D2{r:02X}{i:02d}', px - dx, py - dy
 
     def request_dialog(self, chunk, off):
         name = C.dlg_name(chunk, off)
@@ -348,7 +345,9 @@ class Ctx:
         `other`: the distance is to creature `other`, not the party (task range-creature-pair), which must be
         present and alive too (DS: 999).
         `los`: the test is a GET_LOS (task get-los-visual-range), which takes such a template only when it has a
-        monster record (C.MINDS): scenery and items are no viewers or targets."""
+        monster record (C.MINDS): scenery and items are no viewers or targets.
+        An id that only a rename makes (C.renamed_ids) is a creature too: SetScriptName gives it the name, so it is
+        found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
@@ -362,12 +361,12 @@ class Ctx:
             for o, k in getattr(self, 'outside_instances', {}).items():
                 self._placed[o] = max(self._placed[o], k)
             self._made = self.templates | C.scan_created(self.g, self.ft)
-        if any(o is not None and not self._placed[o] and o not in self.creatures
+        if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
         if {(C.GAME, oid), (C.GAME, other)} & C.SCENERY_ONLY:
             return None
-        if self._placed[oid] > 1 or oid in self._made:
+        if self._placed[oid] > 1 or oid in self._made or oid in C.renamed_copies():
             self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
             return ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
         x = f'"{C.obj_script_name(oid)}"'
@@ -663,7 +662,8 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'transformed',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'copied',
+    'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
@@ -711,9 +711,6 @@ class _RecordCtx:
 
     def point(self, r, tx, ty):
         return self._lookup('point', r, tx, ty)
-
-    def place(self, r, tx, ty, here):
-        return self._lookup('place', r, tx, ty, here)
 
     def door(self, oid):
         return self._lookup('door', oid)
@@ -880,34 +877,59 @@ def _fewer_cells(cells, met):
     return 'party' if cells in (True, 'near') and 'speaker' in met else False
 
 
+def _poorer(level, met):
+    """The next poorer (cells, scratch bits) after `level`, or None. The scratch bits of DS2's fields 25 and 33 go
+    first and come back with fewer cell tests, so no dialog has fewer cell tests than without scratch bits."""
+    cells, bits = level
+    if bits and 'scratch' in met:
+        return cells, False
+    cells = _fewer_cells(cells, met)
+    return (cells, True) if cells else None
+
+
 # DS1 GPL 120's temple dialog: with its unread values left out it fits the first try, which gains nothing (the same
 # texts, replies and actions) and takes 200 MB; the second takes 98, and is the one it needs with them (160 MB).
 START_WIDEN_1 = {('ds1', 'G1200001')}
 
 
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
-    # each step once more without variable copies (core.copy_set) before the next, less exact one
-    fine = tuple((*t, copies) for rand_cmp in (True, False) for copies in (True, False)
-                 for t in ((WIDEN, False, True, rand_cmp), (1, False, True, rand_cmp), (0, False, True, rand_cmp)))
-    collapsed = tuple((*t, copies) for t in ((0, True, True, True), (0, True, False, True)) for copies in (True, False))
+    # A try: (widen, collapse, forks, tests, copies, scratch, pics, cells), tests = (core.RAND_CMP,
+    # core.PENDING_BITS), scratch = core.SCRATCH_BITS.
+    # Each step once more without variable copies (core.copy_set) before the next, less exact one
+    fine = tuple((widen, False, True, (rand_cmp, True), copies) for rand_cmp in (True, False)
+                 for copies in (True, False) for widen in (WIDEN, 1, 0))
     if (C.GAME, name) in START_WIDEN_1:
         fine = fine[1:]
+    # The tries without core.PENDING_BITS, only where such a test was met (PENDING_HIT): the caravan's five event
+    # tests (GPL 137@0x0eda-0x0f60) fork 3,425 replies x 32. Collapsed, script calls of the city would do the rest
+    # while the reply takes the party out of it
+    unpend = ((WIDEN, False, True, (True, False), True), (WIDEN, False, True, (True, False), False),
+              (0, False, True, (False, False), False))
+    both = (True, True)
+    collapsed = tuple((0, True, forks, both, copies) for forks in (True, False) for copies in (True, False))
+    C.PENDING_HIT = False
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
-    met = set()                  # the kinds of cell tests met so far
+    met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
+    loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     drop = True                  # the very first build only (see build_tries)
+    keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
+    may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
-        low = top                # the poorest cell tests queued
-        probe = None             # the queue to go on with if this first try with fewer cell tests fits
-        tried, copied = set(), set()   # (collapse, forks, rand_cmp, pics, cells) of the too-big tries that might
-        queue = [(*t, True, top) for t in fine + collapsed]           # copy a variable, and of those that did
+        level = (top, True)      # the poorest (cell tests, scratch bits) queued
+        probe = None             # the queue to go on with if this first try with poorer tests fits
+        # (collapse, forks, tests, scratch, pics, cells) of the too-big tries that might copy a variable, and of
+        tried, copied = set(), set()                                                             # those that did
+        queue = [(*t, True, True, top) for t in fine + unpend + collapsed]
         try:
             while queue:
-                widen, collapse, forks, rand_cmp, copies, pics, cells = queue.pop(0)
-                C.CELL_TESTS.clear()
-                C.RAND_CMP = rand_cmp
+                widen, collapse, forks, tests, copies, scratch, pics, cells = queue.pop(0)
+                C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
+                C.RAND_CMP, C.PENDING_BITS = tests
+                C.SCRATCH_BITS, C.READ_KEEPS_OTHER = scratch, keeps
                 b = DialogBuilder(ctx, name, widen, collapse)
-                b.fork_sets, b.cells, b.pic_actions, b.var_copies = forks, cells, pics, copies
-                b.drop_dead = drop
+                b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
+                b.var_copies, b.drop_dead = copies, drop
+                b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
                 holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -917,14 +939,28 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if probe is None:
                         return built
                     queue, probe = probe, None
+                except NotDoomed:
+                    outcome, may_doom = 'NotDoomed', False
+                    queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                    continue
                 except (CellsTooBig, TooBig) as ex:
                     outcome = type(ex).__name__
-                    again, drop = drop and b.dropped, False
+                    # Doomed with one state: the dead values would only split its runs (no other state to widen),
+                    # so the same paths end too big again
+                    again, drop = drop and b.dropped and not (b.doomed and len(b.states) == 1), False
                     if again:                          # the same try with the dead values
-                        queue.insert(0, (widen, collapse, forks, rand_cmp, copies, pics, cells))
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if loads and b.saw_loads:              # eight flags: 256 copies of every page
+                        loads = False
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
+                    if keeps and C.KEPT_OTHER:
+                        keeps = False
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if name in DLG_TIME:               # which limit: the function that raised it
                         tb = ex.__traceback__
                         while tb.tb_next:
@@ -933,33 +969,42 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         outcome += f' ({tb.tb_frame.f_code.co_name}, {len(b.states)} states, at {at})'
                     if isinstance(ex, TooDeep):
                         raise
-                    met |= C.CELL_TESTS
+                    met |= C.CELL_TESTS | ({'scratch'} if C.SCRATCH_TESTS else set())
                     if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
-                        queue = [t for t in queue if t[1:] != (collapse, forks, rand_cmp, copies, pics, cells)]
+                        queue = [t for t in queue if t[1:] != (collapse, forks, tests, copies, scratch, pics, cells)]
+                    # so would one whose limit no location went past (0: twice the runs, DialogBuilder._run)
+                    most = max(b.variants.values(), default=0)
+                    queue = [t for t in queue if t[1:] != (collapse, forks, tests, copies, scratch, pics, cells)
+                             or not max(most, 1) <= t[0] < widen]
                     if copies:
-                        tried.add((collapse, forks, rand_cmp, pics, cells))
+                        tried.add((collapse, forks, tests, scratch, pics, cells))
                     if b.vars_copied:
-                        copied.add((collapse, forks, rand_cmp, pics, cells))
-                    # so would no copies where the tries with them made none
-                    while queue and not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied:
+                        copied.add((collapse, forks, tests, scratch, pics, cells))
+                    # so would no copies where the tries with them made none, and no pending tests where none was met
+                    while queue and (not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied
+                                     or not queue[0][3][1] and not C.PENDING_HIT):
                         queue.pop(0)
-                    # Collapsing splits sentences over windows and loses actions, so before it: fewer cell tests
-                    # (S163EA68 lost the tapestry's TELEPORT to the tests of a third creature's cell in GPL 163).
-                    # The least path-sensitive try goes first: if that one is too big, so are the others (six
-                    # tries each doubled the DS2 build)
-                    if pics and not collapse and low and (probe is not None or not queue or queue[0][1]):
-                        low, probe = _fewer_cells(low, met), None
-                        if low:
-                            probe = [(*t, True, low) for t in fine] + queue
-                            queue.insert(0, (*fine[-1], True, low))
+                    # Collapsing splits sentences over windows and loses actions, so before it: DS2's fields 25 and
+                    # 33 as TODOs, then fewer cell tests (S163EA68 lost the tapestry's TELEPORT to the tests of a
+                    # third creature's cell in GPL 163). The least path-sensitive try goes first: if that one is
+                    # too big, so are the others (six tries each doubled the DS2 build)
+                    if pics and not collapse and level and (probe is not None or not queue or queue[0][1]):
+                        level, probe = _poorer(level, met), None
+                        if level:
+                            low, bits = level
+                            probe = [(*t, bits, True, low) for t in fine + unpend] + queue
+                            queue.insert(0, (*(unpend if C.PENDING_HIT else fine)[-1], bits, True, low))
                     if not queue:
                         if not (pics and b.pics):
                             raise
-                        queue = [(*t, False, top) for t in fine + collapsed]
+                        bits = (True, False) if 'scratch' in met else (True,)
+                        queue = [(*t, x, False, top) for x in bits for t in fine + unpend]
+                        queue += [(*t, True, False, top) for t in collapsed]
                 finally:
+                    C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
                     if name in DLG_TIME:
-                        print(f'try {name} {widen=} {collapse=} {forks=} {rand_cmp=} {copies=} {cells=} pics={pics} '
-                              f'drop={b.drop_dead} {outcome} {time.perf_counter() - started:.2f}s '
+                        print(f'try {name} {widen=} {collapse=} {forks=} {tests=} {copies=} {scratch=} {cells=} pics={pics} '
+                              f'drop={b.drop_dead} {keeps=} {outcome} {time.perf_counter() - started:.2f}s '
                               f'states={len(b.states)}', flush=True)
             return None
         except CellsTooBig:
@@ -991,7 +1036,8 @@ def _worker_job(args, base=None):
         regions = C.REGION_AREAS
         C.REGION_AREAS = dialogcache.RegionNames(regions, rctx._reads)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-        C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
+        C.DIALOG_SPEAKERS = (tuple(sorted(rctx.speakers.get(name, ()))) or C.renamed_speakers(rctx.talkers, ch, off)) \
+            if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = rctx.dialog_hosts.get(name)
@@ -1020,7 +1066,7 @@ def _worker_job(args, base=None):
             status = 'recursion'
             msg = f'{name}: recursion limit'
         finally:
-            C.RAND_CMP = True
+            C.RAND_CMP = C.PENDING_BITS = True
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.REGION_AREAS = regions
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
@@ -1252,7 +1298,8 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         return
     seed, facing = _seed_facing(seed)
     saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-    C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+    C.DIALOG_SPEAKERS = (tuple(sorted(ctx.speakers.get(name, ()))) or C.renamed_speakers(ctx.talkers, ch, off)) \
+        if len(item) == 2 else ()
     if gname is not None:
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
     hosts = ctx.dialog_hosts.get(name)
@@ -1274,7 +1321,7 @@ def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
-        C.RAND_CMP = True
+        C.RAND_CMP = C.PENDING_BITS = True
         C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
