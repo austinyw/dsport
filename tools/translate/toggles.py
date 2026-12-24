@@ -6,14 +6,15 @@ A response cannot test a door's state, so it sets a GLOBAL and the area script d
   TQ<door> = 3          put it in its toggled state (a loop that passes the statement once per object, see LOOPS)
   DSTGCLK = 1           toggle the copy the party clicked last: DSCLK = its door number, set by the first block of
                         every toggled object's info point (and of the hidden actor that hosts its ATTACK)
-  DSTGNEAR = <row + 1>  toggle the copy nearest to a creature (NEAR)
+  DSTN<who>_<object> = 1  toggle the copy nearest to creature <who> (P: Player1), what RANGE makes gname[8] (near)
+Scenery whose trigger an actor hosts (a coffer that can be attacked) is an actor, toggled by its animation (actions).
 """
 import re
 
 import doors
 from translate import core as C
 
-CLICK, CLICKED, NEAREST = 'DSTGCLK', 'DSCLK', 'DSTGNEAR'
+CLICK, CLICKED = 'DSTGCLK', 'DSCLK'
 MARK = 'CLICK'                          # in ctx.toggles: some script asks for the clicked copy
 
 # (game, chunk, address) -> the objects whose click handlers reach the statement, where it means gname[7] (or gname[12]
@@ -28,8 +29,8 @@ CLICK_SITES = {
     ('ds2', 87, 0x0dbe): (5083, 5084), ('ds2', 79, 0x030d): tuple(range(1305, 1315)),
     **{('ds2', 313, a): (5866, 5867, 5868, 5869, 5870, 5871) for a in (0x09dc, 0x14a1, 0x14bb, 0x175c)}}
 
-# (game, chunk, address) -> row of NEAR: gname[8] is what the RANGE or GET_LOS before the statement found
-# row: (creature, objects, DS cells it is looked for in; None: the nearest at any distance)
+# (game, chunk, address) -> row of NEAR: gname[8] is what the RANGE or GET_LOS before the statement found, where the
+# translator does not know the object by itself. Row: (creature, objects, DS cells it is looked for in; None: the nearest at any distance)
 NEAR = [(277, (5829,), None),                       # GPL 287@0x010c RANGE(gname[6], name(-5829)): the ore cart worker
         (277, (5829,), 3),                          # GPL 295@0x00cf the same, only when RANGE < 3
         # GPL 206@0x01ac / 0x02c0: GET_LOS(gname[6], .., 6) of these: the curious creature opens and shuts a chest
@@ -37,6 +38,9 @@ NEAR = [(277, (5829,), None),                       # GPL 287@0x010c RANGE(gname
         (116, (1233,), 6)]
 NEAR_SITES = {('ds2', 287, 0x0112): 0, ('ds2', 295, 0x00df): 1,
               ('ds1', 206, 0x04b9): 2, ('ds1', 206, 0x04e7): 2, ('ds1', 206, 0x0576): 3}
+
+# RANGE(gname[6], ..) in a creature's handler: near its owner, not near the party. GPL 265@0x00fd
+NEAR_OWNER = {('ds2', 265, 0x011c)}
 
 # GPL 94@0x02d3: lnum[3] runs from 5069 to 5071, always all three, and nothing else toggles them. The loop is one
 # block per pass here, so each pass asks for the end state of all three.
@@ -86,10 +90,15 @@ def found(ins, chunk, ctx):
             ctx.toggle(door_of(o))
         return [f'SetGlobal("{var(door_of(o))}","GLOBAL",3)' for o in LOOPS[key]]
     if key in NEAR_SITES:
-        row = NEAR_SITES[key]
-        ctx.toggle(_ref(f'NEAR{row}'))
-        return [f'SetGlobal("{NEAREST}","GLOBAL",{row + 1})']
+        return near(ctx, *NEAR[NEAR_SITES[key]])
     return None
+
+
+def near(ctx, who, objects, reach):
+    """Toggle the copy of one of `objects` nearest to `who`, at most `reach` DS cells away (None: anywhere)."""
+    name = f'DSTN{who}_{objects[0]}'
+    ctx.toggle(_ref(':'.join([name, str(who), str(reach or 0), *map(str, objects)])))     # blocks() reads it back
+    return [f'SetGlobal("{name}","GLOBAL",1)']
 
 
 def request(ins, chunk, ctx):
@@ -98,9 +107,14 @@ def request(ins, chunk, ctx):
     if key in NOTHING:
         return [], f'TOGGLE_STATE of a computed object; no effect: {NOTHING[key]}'
     if key in CLICK_SITES:
-        pics = ctx.toggle_sets()[0]
-        if not any(o in pics for o in CLICK_SITES[key]):
+        pics = [o for o in CLICK_SITES[key] if o in ctx.toggle_sets()[0]]
+        if not pics:
             return [], None                 # no second resting picture, see TOGGLE_STATE in actions.py
+        if C.obj_ref(ins.args[1], {}, chunk) == 'Myself' and not any(ctx.door(o) for o in pics):
+            for o in pics:                  # the speaker is one of them, an actor
+                ctx.toggle_actor(o)
+            from translate.actions import ANIMATION_ID_STAT, TOGGLE_ANIM_ADD
+            return [f'ChangeStat(Myself,{ANIMATION_ID_STAT},{TOGGLE_ANIM_ADD},1)'], None
         return clicked(ctx), None
     return None
 
@@ -110,14 +124,20 @@ def clicked(ctx):
     return [f'SetGlobal("{CLICK}","GLOBAL",1)']
 
 
-def of_door(ref, oid, door, ctx):
-    """REQUEST 5 of object `oid`, toggled scenery with door `door`: every copy, or for a register the clicked one."""
+def of_door(ins, chunk, oid, door, ctx, env):
+    """REQUEST 5 of object `oid`, toggled scenery with door `door`: every copy, or for a register one of them. gname[8]
+    is the copy a RANGE before it found, unless it is the clicked object itself."""
+    from translate.actions import owner_id
     copies = doors.copies_of(oid, ctx._doors)
     if len(copies) < 2:
         ctx.toggle(door)
         return [f'SetGlobal("{var(door)}","GLOBAL",1)']
-    if C.unwrap(ref)[0] == 'var':
-        return clicked(ctx)
+    ref = C.unwrap(ins.args[1])
+    if ref[0] == 'var':
+        me = owner_id(('var', 'gname', 6), ctx, env)
+        if ref[2] != 8 or oid in (me, env.get('_click_owner')):
+            return clicked(ctx)
+        return near(ctx, me if (C.GAME, chunk, ins.addr) in NEAR_OWNER and me else 'P', (oid,), None)
     refs = [ctx.door(o) for o in copies]
     for d in refs:
         ctx.toggle(d)
@@ -184,16 +204,17 @@ def blocks(ctx, area):
                 out += ask(o, k, f'  Global("{CLICK}","GLOBAL",1)\n'
                                  f'  Global("{CLICKED}","GLOBAL",{doors.copy_oid(o, k)})\n').format(CLICK)
         out += f'IF\n  Global("{CLICK}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{CLICK}","GLOBAL",0)\nEND\n'
-    for row, (who, objects, reach) in enumerate(NEAR):
-        if f'NEAR{row}' not in asked or not any(o in here for o in objects):
+    for q, who, reach, *objects in sorted(n.split(':') for n in asked if n.startswith('DSTN')):
+        objects = [int(o) for o in objects if int(o) in here]
+        if not objects:
             continue
-        out += f'\n// REQUEST 5 (TOGGLE_STATE) of the scenery next to creature {who} (toggles.py)\n'
-        q = f'  Global("{NEAREST}","GLOBAL",{row + 1})\n'
-        for cells in (1, 2, 3) if reach == 3 else (1, 2, 3, 6) if reach else (1, 2, 3, 6, 12, 128):
+        out += f'\n// REQUEST 5 (TOGGLE_STATE) of the scenery next to {who} (toggles.py)\n'
+        whom = 'Player1' if who == 'P' else f'"{C.obj_script_name(int(who))}"'
+        for cells in (n for n in (1, 2, 3, 6, 12, 24, 128) if int(reach) == 0 or n <= int(reach)):
             for o in objects:
-                for k, r in enumerate(_boxes(ctx, area, o, cells) if o in here else ()):
-                    out += ask(o, k, f'{q}  Exists("{C.obj_script_name(who)}"[{r}])\n').format(NEAREST)
-        out += f'IF\n{q}THEN\n  RESPONSE #100\n    SetGlobal("{NEAREST}","GLOBAL",0)\nEND\n'
+                for k, r in enumerate(_boxes(ctx, area, o, cells)):
+                    out += ask(o, k, f'  Global("{q}","GLOBAL",1)\n  Exists({whom}[{r}])\n').format(q)
+        out += f'IF\n  Global("{q}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\nEND\n'
     for name in sorted({d['name'] for d in area.doors} & (asked | names)):
         q = var(_ref(name))
         out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'

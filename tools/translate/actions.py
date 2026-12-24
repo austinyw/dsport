@@ -1851,7 +1851,7 @@ def map_action(ins, env, chunk, ctx):
             if door and door.toggle and not door.cells:
                 # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
                 # area script, which opens or closes it by OpenState (toggles.blocks)
-                return toggles.of_door(ins.args[1], oid, door, ctx), None
+                return toggles.of_door(ins, chunk, oid, door, ctx, env), None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing

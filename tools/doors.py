@@ -242,6 +242,10 @@ def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> boo
         return False
     if game.ds2 and _is_creature(game, oid):
         return False
+    if game.ds2 and region is not None:
+        import actors                       # hosted by an actor there: that one is toggled (actions, toggle_actor)
+        if oid in actors.trigger_ids(game.gpldata, region.id):
+            return False
     n = 1 if region is None else sum(1 for e in region.etab if abs(e[4]) == oid)
     return n > 0 if game.ds2 or oid in DS1_COPIES.get(region and region.id, ()) else n == 1
 
