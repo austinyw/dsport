@@ -27,7 +27,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
-from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name
+from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
@@ -967,6 +967,8 @@ def compile_game(lay=paths.DS1):
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
     actions.write_xplist(lay.ovr, game)
+    if game == 'ds2':
+        write_counts(lay.ovr)
     if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
         print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
     # GemRB's message lines, and the Rest button's refusal (MAYNOTREST: without a row value GemRB falls back to BG's

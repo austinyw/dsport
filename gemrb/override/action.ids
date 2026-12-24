@@ -393,3 +393,4 @@
 417 SetItemFlags(O:Object*,S:Item*,I:Flags*,I:Set*Boolean)
 418 SetDoorFlag(O:Door*,I:Flags*,I:OnOff*Boolean)
 419 JumpToObject(O:Object*)
+420 CreateItemNumGlobal(S:Name*,S:ResRef*)

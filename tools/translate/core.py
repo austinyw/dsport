@@ -3948,6 +3948,7 @@ def call_var_set(tgt, val, env, chunk):
     env.pop(f'_randx{key}', None)
     env.pop(f'_count{key}', None)
     env.pop(f'_counted{key}', None)
+    env.pop(f'_lin{key}', None)
     forget_copies(env, key)
     if f'_srch{key}' in env and not isinstance(static(val, env, chunk), int):
         env.pop(f'_srch{key}')                   # a constant keeps it: other paths' global still means it
@@ -4608,7 +4609,7 @@ def count_copy_cases(ins, env, chunk):
 def scan_count_vars(gpldata, field_types):
     """COUNT_VARS: the local variables whose every write is 0 or the same item total (plus a `+=` of a second
     total right after it: GPL 150@0x01c3 both kinds of snake egg). COUNT_GLOBALS: GPL 157's."""
-    COUNT_VARS.clear(); COUNT_GLOBALS.clear()
+    COUNT_VARS.clear(); COUNT_GLOBALS.clear(); PRINTED_VARS.clear()
     if GAME == 'ds1':
         for ins in gplir.decode(gpl.chunk(gpldata, 'GPL ', 157), field_types):
             if ins.name == 'SET' and ins.args[0][:2] == ('var', 'gnum') and is_count_search(unwrap(ins.args[1])):
@@ -4621,6 +4622,8 @@ def scan_count_vars(gpldata, field_types):
         found, bad, added = {}, set(), set()
         for i, ins in enumerate(code):
             v = ins.args[0] if ins.args else None
+            if ins.name == 'PRINT_NUMBER' and unwrap(ins.args[-1])[0] == 'var':
+                PRINTED_VARS.add(var_key(unwrap(ins.args[-1]), num))
             if not (isinstance(v, tuple) and v[:1] == ('var',) and v[1] in ('lnum', 'lbignum')) or \
                     not (ins.name.endswith('=') or ins.name.endswith(('_INC', '_DEC')) or ins.name == 'SET'):
                 continue
@@ -4663,12 +4666,12 @@ def widen_counts(ctx, chunk, addr, stack, env):
     return {k: x for k, x in env.items() if k not in gone} if gone else env
 
 
-_COUNT_KEYS = {}      # '_count<key>' -> key
+_COUNT_KEYS = {}      # '_count<key>' or '_lin<key>' -> key
 
 
 def mark_count(k):
     """Is env key `k` a stored total that its variable's global marks too (COUNT_VARS, COUNT_GLOBALS)?"""
-    return _COUNT_KEYS.get(k) in COUNT_VARS or _COUNT_KEYS.get(k) in COUNT_GLOBALS
+    return not k.startswith('_lin') and (_COUNT_KEYS.get(k) in COUNT_VARS or _COUNT_KEYS.get(k) in COUNT_GLOBALS)
 
 
 def count_var_set(tgt, val, env, chunk):
@@ -4747,6 +4750,9 @@ def count_var_formula(e, env, chunk):
     """`v op c`, bare `v`, or `(v + w + ...) op c` with c static and each term a stored item total or a static
     number (GPL 150@0x06be: nothing to sell) -> formula, else None."""
     e = unwrap(e)
+    if GAME == 'ds2' and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP and \
+            (f := amount_formula(*e[1], env, chunk)) is not None:
+        return f
     if e[0] == 'bin' and len(e[1]) == 5 and e[1][1] == '+' and e[1][3] in _FLIP \
             and GAME == 'ds1' and chunk in COUNT_GLOBAL_CHUNKS:        # 159@0x00e1 `(a + b) + (c + d) == 0`
         e = ('bin', [('bin', e[1][:3]), *e[1][3:]])
@@ -4774,8 +4780,153 @@ def count_moved(env, acts):
 def drop_moved_counts(env):
     """env at the start of a page, without the totals count_moved marked: their variables stay OPAQUE."""
     gone = [k[8:] for k in env if isinstance(k, str) and k.startswith('_counted')]
-    return {k: v for k, v in env.items()
-            if k not in {p + g for g in gone for p in ('_count', '_counted')}} if gone else env
+    out = {k: v for k, v in env.items()
+           if k not in {p + g for g in gone for p in ('_count', '_counted')}} if gone else env
+    if GAME != 'ds2':
+        return out
+    dead = [k for k in out if isinstance(k, str) and k.startswith('_lin') and _COUNT_KEYS[k] not in PRINTED_VARS]
+    out = {k: v for k, v in out.items() if k not in dead} if dead else out
+    for g in gone:                               # the page still names what was sold (GPL 130@0x0770)
+        key = _COUNT_KEYS.get(f'_count{g}')
+        f = _total_form(env[f'_count{g}'], 0) if key in PRINTED_VARS and f'_count{g}' in env else None
+        if f and amount_name(f):
+            keep_amount(out, key, f)
+    return out
+
+
+# Totals used as amounts (DS2: `lbignum[0] = 1200 * lnum[5]`, the price of what the party hands over). No IE action
+# counts items, so the counting is done in Python: as a dialog opens, DSCounts.py reads dscount.2da (write_counts) and
+# sets one global per row here to mult * (the party's total of the items) + add. The dialog prints and pays these
+# globals. They hold the amount as the dialog opened, as the GPL variable keeps its number after the TAKE.
+# env['_lin<key>'] = (items, mult, add): the variable holds this amount. An amount without a row stays a TODO.
+ORE, VOUCHER, SKULL, TEETH, EGGS = ('DI02962',), ('DI02960',), ('DI03016',), ('DI03017',), ('DI03013', 'DI03018')
+COUNT_AMOUNTS = [
+    *((ORE, k, 0) for k in (1, 2, 10, 20)),                   # GPL 76: Melody weighs it, 10 vouchers each (20)
+    (ORE, 10, -1), (ORE, 20, -1),                             # the vouchers after the first, which the CLONE makes
+    *((ORE, k, 0) for k in (250, 400, 500, 700)),             # GPL 130
+    *((VOUCHER, k, 0) for k in (1, 100, 60, 40, 50, 70, 30)),  # GPL 143, 144 (the city's share, the rest), 145 (40)
+    (SKULL, 1000, 0), (EGGS, 1200, 0),                        # GPL 150
+    (TEETH, 200, 0), (TEETH, 200, -2000), (TEETH, 200, 20000),
+    (('DI03019',), 1000, 0), (('DI03335',), 1000, 0)]
+PRINTED_VARS = set()  # var_key of each variable a PRINT_NUMBER shows
+
+
+def amount_name(form):
+    """The global that holds the amount (items, mult, add), or None: it has no row in COUNT_AMOUNTS."""
+    items, k, c = form
+    if form not in COUNT_AMOUNTS:
+        return None
+    return 'DSN' + '_'.join(i[3:] for i in items) + f'X{k}' + (f'P{c}' if c > 0 else f'M{-c}' if c else '')
+
+
+def write_counts(ovr):
+    """dscount.2da, read by GUIScripts/darksun/DSCounts.py: a row per amount of COUNT_AMOUNTS."""
+    rows = ['2DA V1.0', '0', ' ' * 24 + 'MULT      ADD       ITEMS']
+    rows += [f'{amount_name(f):<24}{f[1]:<10}{f[2]:<10}{",".join(f[0])}' for f in COUNT_AMOUNTS]
+    with open(os.path.join(ovr, 'dscount.2da'), 'w', newline='\n') as out:
+        out.write('\n'.join(rows) + '\n')
+
+
+def keep_amount(env, key, form):
+    env[f'_lin{key}'], env[key] = form, OPAQUE
+    _COUNT_KEYS[f'_lin{key}'] = key
+
+
+def _total_form(terms, add):
+    """Item totals `terms` + add -> (items, 1, add), or None: not the party's."""
+    if not terms or any(who is not None for who, _, _ in terms):
+        return None
+    return tuple(sorted({res for _, res, _ in terms})), 1, add
+
+
+def amount_form(e, env, chunk):
+    """DS2: an expression whose value is mult * (the party's total of some items) + add -> (items, mult, add), items ()
+    for a plain number; else None."""
+    if GAME != 'ds2':
+        return None
+    e = unwrap(e)
+    v = static(e, env, chunk)
+    if type(v) is int:
+        return (), 0, v
+    if e[0] == 'var' and e[1] != 'gname':
+        if f'_lin{var_key(e, chunk)}' in env:
+            return env[f'_lin{var_key(e, chunk)}']
+        held = _held_counts(e, env, chunk)
+        return _total_form(*held) if held else None
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('+', '-', '*', '/'):
+        return None
+    a, b = amount_form(e[1][0], env, chunk), amount_form(e[1][2], env, chunk)
+    if a is None or b is None:
+        return None
+    op, (ia, ka, ca), (ib, kb, cb) = e[1][1], a, b
+    if op in '+-' and (not ia or not ib or ia == ib):
+        s = 1 if op == '+' else -1
+        return ia or ib, ka + s * kb, ca + s * cb
+    if op == '*' and not (ia and ib):
+        (ia, ka, ca), m = (a, cb) if ia else (b, ca)
+        return ia, ka * m, ca * m
+    if op == '/' and not ib and cb and ka % cb == 0 and ca % cb == 0:
+        return ia, ka // cb, ca // cb
+    return None
+
+
+def amount_var(e, env, chunk):
+    """The global holding the amount `e` (COUNT_AMOUNTS), or None."""
+    f = amount_form(e, env, chunk)
+    return amount_name(f) if f and f[0] else None
+
+
+def amount_set(tgt, form, env, chunk):
+    """SET tgt = an amount (amount_form) -> actions, or None: no row for it. A local that a page prints lives in env
+    only; any other variable is copied to its own global, which later pages and scripts read."""
+    if not form or not form[0] or tgt[0] != 'var' or tgt[1] == 'gname':
+        return None
+    key, name = var_key(tgt, chunk), var_name(tgt[1], tgt[2], chunk)
+    row = amount_name(form)
+    if key in PRINTED_VARS and len(key) == 3:
+        keep_amount(env, key, form)          # an amount on the way to another (GPL 143@0x0c5c) needs no row
+        return []
+    if not row or not name:
+        return None
+    keep_amount(env, key, form)
+    env.pop(key)
+    return [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","{row}")']
+
+
+def amount_step(ins, env, chunk):
+    """`v *= k`, `v += k`, `v -= k` of a variable that holds an amount: True if env says all (its global is never
+    written), else False: the caller writes the global too."""
+    sign = {'+=': '+', '-=': '-', '*=': '*'}.get(ins.name[-2:])
+    key = var_key(ins.args[0], chunk)
+    if GAME != 'ds2' or not sign or not (f'_lin{key}' in env or key in PRINTED_VARS and f'_count{key}' in env):
+        return False
+    form = amount_form(('bin', [ins.args[0], sign, ins.args[1]]), env, chunk)
+    env.pop(f'_lin{key}', None)
+    if not form or not form[0]:
+        return False
+    if key in PRINTED_VARS and len(key) == 3:
+        env.pop(f'_count{key}', None); env.pop(f'_counted{key}', None)
+        keep_amount(env, key, form)
+        return True
+    if sign != '*':
+        env[f'_lin{key}'] = form
+    return False
+
+
+def amount_formula(l, op, r, env, chunk):
+    """`v op c`, v holding an amount with a row -> a test of its global, else None."""
+    l, r = unwrap(l), unwrap(r)
+    if l[0] != 'var':
+        l, op, r = r, _FLIP[op], l
+    if l[0] != 'var' or l[1] == 'gname' or f'_lin{var_key(l, chunk)}' not in env:
+        return None
+    c, name = static(r, env, chunk), amount_var(l, env, chunk)
+    if type(c) is not int or not name:
+        return None
+    if op in ('>=', '<='):
+        op, c = ('>', c - 1) if op == '>=' else ('<', c + 1)
+    t = ('lit', f'Global{ {">": "GT", "<": "LT"}.get(op, "")}("{name}","GLOBAL",{c})')
+    return ('not', t) if op == '!=' else t
 
 
 COUNT_FORK = 4       # a script's SET v = item total splits into at most this many exact values, then "more"

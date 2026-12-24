@@ -345,6 +345,9 @@ def uses_ammo(bt):
     return bt.placement == 12 and bool(bt.equip & 0x08)
 
 
+VOUCHER, VOUCHER_STACK = 'DI02960', 9999   # DS2 ore vouchers: Melody pays 10 or 20 a pound (GPL 76), one item there too
+
+
 def quantity_counts(bt):
     """False for the missile weapons that do not stack: row flag 0x02 marks the ones that do (darts, thrown daggers;
     arrows too). On the others the record's quantity is an effect id, not a count: DS2 Javelin lightning 33 (the
@@ -893,6 +896,8 @@ def convert(game, records, out_dir, strref, report=None, pals=None):
         stacks = itype in (ARROW, BOLT, BULLET) or bt.placement == 12 and quantity_counts(bt)
         stack = max(1, rec['quantity']) if stacks else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
+        if ds2 and itm_name(rdff) == VOUCHER:
+            stack = VOUCHER_STACK
         unid, lore = None, 0
         if rec['bonus'] > 0:                                 # found unidentified: the base item's name and text
             base = dict(rec, bonus=0)
