@@ -335,13 +335,6 @@ class DialogBuilder:
     def note(self, chunk, ins, why):
         self.todo.append((chunk, ins.addr if ins else -1, C.instr_text(ins) if ins else '', why))
 
-    def false_target(self, chunk, addr):
-        """IF/WHILE jump on false to `addr`; landing on an ELSE means 'enter the else body' (skip it)."""
-        ch = self.chunk(chunk); k = ch.index(addr)
-        if k is not None and ch.ins[k].name == 'ELSE':
-            return addr + ch.ins[k].size
-        return addr
-
     def flag_loads(self, chunk, ch, k, tgt, env):
         """The IF at ch.ins[k] only loads story flags from a bit of a DS2 scratch field (core.flag_load) ->
         its actions, for a dialog too big when every such IF forks it (driver.build_tries; `saw_loads`: this one
@@ -600,7 +593,7 @@ class DialogBuilder:
                 env['accum'] = e; env.pop('accumv', None)
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
-                tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                tgt = ch.false_target(ins)
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
                 if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
@@ -913,8 +906,8 @@ class DialogBuilder:
             if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
                 written.add(C.var_key(ins.args[0], c))
             if n in ('IF', 'WHILE', 'IFCOMPARE'):
-                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
-                work += [(c, nxt, depth), (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth)]
+                t = ch.false_target(ins) if n != 'IFCOMPARE' else gplir.addr_of(ins.args[1])
+                work += [(c, nxt, depth), (c, t, depth)]
                 continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 work.append((c, gplir.addr_of(ins.args[0]), depth)); continue
@@ -1236,7 +1229,7 @@ class DialogBuilder:
             if n == 'CMPEND':
                 env.pop(('cmp', level), None); addr = nxt; continue
             if n == 'IF':
-                test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, ch.false_target(ins)
                 t_env, f_env = dict(env), dict(env)
             else:                                          # IFCOMPARE
                 cexpr, matched = env.get(('cmp', level), (('num', 0), False))
@@ -1387,7 +1380,8 @@ class DialogBuilder:
         line = nx is not None and nx.name == 'REQUEST' and len(nx.args) > 3 and \
             C.unwrap(nx.args[0]) == ('num', 39) and C.unwrap(nx.args[3]) == tgt
         try:
-            return C.set_alternatives(val, env, chunk, last_true=True, fork=C.RAND_SWITCH_FORK if line else C.RAND_FORK)
+            return C.toggle_alternatives(tgt, val, env, chunk) or C.set_alternatives(
+                val, env, chunk, last_true=True, fork=C.RAND_SWITCH_FORK if line else C.RAND_FORK)
         except C.Untranslatable:
             return None
 
@@ -1675,8 +1669,7 @@ class DialogBuilder:
                 if not isinstance(v, int):
                     return None
                 if not v:
-                    to = gplir.addr_of(ins.args[-1])
-                    addr = to if n == 'IFCOMPARE' else self.false_target(chunk, to)
+                    addr = gplir.addr_of(ins.args[-1]) if n == 'IFCOMPARE' else ch.false_target(ins)
             elif n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0])
             elif n not in ('ENDIF', 'CMPEND'):
@@ -1907,7 +1900,7 @@ class DialogBuilder:
         ins = ch.ins[k]
         if ins.name != 'IF':
             return None
-        ats = [ch.index(a) for a in (ins.addr + ins.size, self.false_target(chunk, gplir.addr_of(ins.args[0])))]
+        ats = [ch.index(a) for a in (ins.addr + ins.size, ch.false_target(ins))]
         if not all(j is not None and j + 1 < len(ch.ins) and ch.ins[j].name == 'ACCUM' and
                    has_yes_no(ch.ins[j].args[0]) and ch.ins[j + 1].name == 'IF' for j in ats):
             return None
@@ -1961,7 +1954,7 @@ class DialogBuilder:
             f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ch.ins[k], quiet=True)
             if f[0] != 'const':
                 return None
-            at = at + ch.ins[k].size if f[1] else self.false_target(chunk, gplir.addr_of(ch.ins[k].args[0]))
+            at = at + ch.ins[k].size if f[1] else ch.false_target(ch.ins[k])
         written, forks, reads = self.tail_body(chunk, at, stack)
         if written is None or not forks:
             return None
@@ -2011,9 +2004,8 @@ class DialogBuilder:
             if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
                 written.add(C.var_key(ins.args[0], c))
             if n in ('IF', 'WHILE', 'IFCOMPARE'):
-                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
-                work += [(c, nxt, depth, left, True),
-                         (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth, left, True)]
+                t = ch.false_target(ins) if n != 'IFCOMPARE' else gplir.addr_of(ins.args[1])
+                work += [(c, nxt, depth, left, True), (c, t, depth, left, True)]
                 continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 work.append((c, gplir.addr_of(ins.args[0]), depth, left, br)); continue

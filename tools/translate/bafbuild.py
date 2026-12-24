@@ -346,12 +346,6 @@ class InitBuilder:
         if actions is not None:
             actions.append(f'// TODO {where} {text}  -- {why}')
 
-    def false_target(self, key, addr):
-        ch = self.chunk(key); k = ch.index(addr)
-        if k is not None and ch.ins[k].name == 'ELSE':
-            return addr + ch.ins[k].size
-        return addr
-
     def cond(self, e, env, key, ins, actions):
         try:
             return C.simplify(C.formula(e, env, self.cid(key)))
@@ -756,7 +750,7 @@ class InitBuilder:
             for ins in self.chunk(key).ins:
                 n, nxt = ins.name, ins.addr + ins.size
                 if n in ('IF', 'WHILE'):
-                    pts.add(self.false_target(key, gplir.addr_of(ins.args[0])))
+                    pts.add(self.chunk(key).false_target(ins))
                 elif n in ('ELSE', 'JUMP', 'ORELSE', 'IFCOMPARE'):
                     t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
                     if t > ins.addr:
@@ -927,8 +921,7 @@ class InitBuilder:
             names |= {C.string_test_var(k, c) for c, k in C.STRING_TESTS if c == cid}
             DialogBuilder._reads(self.read_args(ins), cid, keys)
             if n in ('IF', 'WHILE'):                       # a false IF jumps to its ELSE and runs what is behind that
-                t = gplir.addr_of(ins.args[0]); e = ch.index(t)
-                todo.append((key, t + ch.ins[e].size if e is not None and ch.ins[e].name == 'ELSE' else t))
+                todo.append((key, ch.false_target(ins)))
             elif n in ('ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
                 todo.append((key, gplir.addr_of(ins.args[0])))
             elif n == 'MENU' and ins.extra:                # a reply calls its function and comes back
@@ -1414,7 +1407,7 @@ class InitBuilder:
             return None
         at, ins = ch.ins[k].addr, ch.ins[k + 1]
         tgt = gplir.addr_of(ins.args[0])
-        if self.false_target(key, tgt) != tgt or tgt <= ins.addr:
+        if ch.false_target(ins) != tgt or tgt <= ins.addr:
             return None
         j = k + 2
         while j < len(ch.ins) and ch.ins[j].addr < tgt:
@@ -1569,7 +1562,7 @@ class InitBuilder:
                 return False
             live = live - writes
             if n in ('IF', 'WHILE'):
-                succ = [(k, nx, stk), (k, self.false_target(k, gplir.addr_of(ins.args[0])), stk)]
+                succ = [(k, nx, stk), (k, ch.false_target(ins), stk)]
             elif n in ('ELSE', 'WEND', 'JUMP'):
                 succ = [(k, gplir.addr_of(ins.args[0]), stk)]
             elif n == 'IFCOMPARE':
@@ -1686,7 +1679,7 @@ class InitBuilder:
                     self.note(key, ins, why, actions)
                 env['accum'] = e; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
             if n in ('IF', 'WHILE'):
-                tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
+                tgt = ch.false_target(ins)
                 e = env.get('accum', ('num', 0))
                 if n == 'IF' and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
@@ -1702,6 +1695,11 @@ class InitBuilder:
                 if n == 'WHILE' and self.rename_loop(ch, nxt):
                     self.note(key, ins, 'loop that renames each copy it finds (names are fixed here, so it would '
                               'never end); left out', actions)
+                    addr = tgt; continue
+                if n == 'WHILE' and (count := self.numbering_loop(ch, k)) is not None:
+                    for var, v in ((ch.ins[k + 7].args[0], 1), (ch.ins[k + 4].args[0], count)):   # what the loop leaves
+                        env[C.var_key(var, cid)] = v
+                        actions.append(f'SetGlobal("{C.var_name(var[1], var[2], cid)}","GLOBAL",{v})')
                     addr = tgt; continue
                 if n == 'IF':
                     e, nxt = C.others_chain(e, ch, k, tgt, env)
@@ -2002,6 +2000,17 @@ class InitBuilder:
             k, seen = k + 1, True
         return seen
 
+    def numbering_loop(self, ch, k):
+        """The WHILE at ch.ins[k] numbers and renames the copies of a placed object (core.NUMBERED_COPIES) -> how many
+        there are, else None. Their info points know their numbers (number_block), so nothing is left to do."""
+        names = ['ACCUM', 'IF', 'REQUEST', 'WORD_INC', 'SET', 'ELSE', 'SET', 'ENDIF', 'WEND']
+        body = ch.ins[k + 1:k + 1 + len(names)]
+        if [x.name for x in body] != names or body[4].args[0][0] != 'field' or C.fpath(body[4].args[0]) != C.F_ID:
+            return None
+        new = A._object_id(body[4].args[1])
+        got = C.numbered_copies(self.rid, abs(new)) if new is not None else None
+        return len(placed_cells(self.ctx.areas.get(self.rid), got[0])) if got else None
+
     def party_scan(self, key, addr, end, cid):
         """WHILE at addr (loop exit at end) -> ((flag var, value, DNF of bounds), iterator var, (done var, value))
         or None if the loop is not exactly that idiom."""
@@ -2103,7 +2112,7 @@ class InitBuilder:
         try:
             if C.is_count_search(C.unwrap(val)):      # v = an item's total: one case per number the code tells apart
                 return C.count_alternatives(val, env, cid, C.count_uses(self.chunk(key), ins)) if key else None
-            return C.set_alternatives(val, env, cid, fork=fork)
+            return C.toggle_alternatives(tgt, val, env, cid) or C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
 
@@ -2646,6 +2655,35 @@ def death_paths(paths):
     return out
 
 
+_BLOCK = re.compile(r'^IF\n(?:(?!END\n).*\n)*?END\n', re.M)
+_EITHER = '  OR(2)\n    AttackedBy([ANYONE],0)\n    Die()\n'       # start of the resets that both starts share (shared_resets)
+DYING_HEAD = '// blocks of the pass in which the creature dies (bafbuild.dying_first)\n'
+
+
+def dying_first(text):
+    """Creature script `text` with the blocks that need Die() on top, in their order. A dead creature gets one
+    script pass (Scriptable::TickScripting), and the first matching block without Continue() ends it. While an
+    ActionOverride's attack runs, the script gets no pass at all (Scriptable::ExecuteScript), so what became due in
+    the fight, its new side (allegiance_blocks) first of all, was still waiting in the dying pass and took it: no
+    kill reward, no copy off the living count (task attack-handler-missed-kill). Die() is false in every other pass,
+    so nothing changes there. The GPL local resets that a handler's living and dying blocks share stay where they
+    are; the dying blocks get their own copy in front."""
+    dying = []
+
+    def take(m):
+        cond = m[0].split('THEN\n')[0]
+        if _EITHER in cond:
+            dying.append(m[0].replace(_EITHER, '  Die()\n', 1))
+        if '\n  Die()\n' not in cond:
+            return m[0]
+        dying.append(m[0])
+        return ''
+    rest = _BLOCK.sub(take, text)
+    if not dying:
+        return text
+    return DYING_HEAD + '\n'.join(dying) + '\n' + re.sub(r'\n{3,}', '\n\n', rest)
+
+
 def _lit_set(f):
     """The literals of formula `f`, as formulas."""
     if f[0] in ('and', 'or'):
@@ -2787,9 +2825,7 @@ def walker_ids(ctx, ch, off):
                 found.append(C.unwrap(ins.args[0])[1])
             todo.append((c, gplir.addr_of(ins.args[1]), cmps))
         elif n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE'):
-            t = gplir.addr_of(ins.args[0])
-            j = code.index(t) if n == 'IF' else None    # a false IF goes on inside its ELSE
-            todo.append((c, t + code.ins[j].size if j is not None and code.ins[j].name == 'ELSE' else t, cmps))
+            todo.append((c, code.false_target(ins), cmps))   # a false IF goes on inside its ELSE
         elif n == 'CALL_LOCAL':
             todo.append((c, gplir.addr_of(ins.args[0]), ()))
         elif n == 'CALL_GLOBAL':
@@ -3476,6 +3512,24 @@ def placed_cells(a, oid):
     if a is None or not hasattr(a, 'region'):
         return []
     return [(x // C.CELL_PX, y // C.CELL_PX) for x, y, _z, _fl, o in a.region.etab if abs(o) == oid]
+
+
+def copy_numbers(a, rid, oid):
+    """The field 7 that region `rid`'s init gives each placement of object `oid` (core.NUMBERED_COPIES), in ETAB order:
+    0, 1, .. from the nearest to the arrival cell outwards. DSUN.EXE measures a straight line in whole cells (0898:000C),
+    so signs 4 and 5 of the mine are equally far (62) there; the exact distance puts them as the mine's directions do
+    (GPL 289's scrolls and GPL 287's ore cars: 4 is Rattlenook, 5 the Luckout Tunnels), as it does the other twelve."""
+    x0, y0 = C.NUMBERED_COPIES[(rid, oid)][1]
+    cells = placed_cells(a, oid)
+    far = [math.hypot(x - x0, y - y0) for x, y in cells]
+    order = sorted(range(len(cells)), key=lambda j: far[j])
+    return [order.index(j) for j in range(len(cells))]
+
+
+def number_block(oid, k):
+    """Top block of the info point of copy number `k`: the handler below and its dialog read F7_<oid>."""
+    return (f'// copy {k} of the renamed object {oid} (core.NUMBERED_COPIES)\nIF\n  WalkedToTrigger([ANYONE])\nTHEN\n'
+            f'  RESPONSE #100\n    SetGlobal("{C.field7_name(oid)}","GLOBAL",{k})\n    Continue()\nEND\n\n')
 
 
 def object_boxes(a, scale, oid, feet=False):
@@ -4553,7 +4607,8 @@ def translate_inits(ctx, regions, src_dir):
                 continue
             # an object a TRANSFORM made from an info-point object clicks through that object's info point
             chost = getattr(ctx, 'click_host', {}).get(oid) if not both and rid == first else None
-            coid = chost if chost is not None else oid
+            numbered = C.numbered_copies(rid, oid) if host == 'area' else None    # the placed copies keep the old id
+            coid = chost if chost is not None else numbered[0] if numbered else oid
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, coid)
             if chost is not None:
@@ -4815,7 +4870,8 @@ def translate_inits(ctx, regions, src_dir):
             text = ''.join(arm_blocks.get((host, k), ())) + text    # arm blocks above all its handlers' blocks
             rid, oid = k
             a = ctx.areas[rid]
-            n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
+            renamed = C.NUMBERED_COPIES.get(k) if C.GAME == 'ds2' else None
+            n = n_scripts.get(rid, 0); n_scripts[rid] = n + (not renamed)
             name = f'{a.name}{n:02X}'
             if k in leaf_doors:                 # a leaf of a clickable ARE door: GemRB gives the door the click
                 door, host_oid = leaf_doors[k]
@@ -4827,8 +4883,17 @@ def translate_inits(ctx, regions, src_dir):
                     _write(bdir, name, f'// {name}: USE/LOOK of door leaf {oid}: unused, its ARE door '
                            f'{door["name"]} runs leaf {host_oid}\'s handler (one script per door)\n' + text)
                 continue
-            _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
-            for j, (poly, (fx, fy)) in enumerate(object_boxes(a, ctx.scale, oid, feet=True)):
+            boxes = object_boxes(a, ctx.scale, oid, feet=True)
+            numbers = copy_numbers(a, rid, oid) if renamed else None
+            if renamed and len(numbers) != len(boxes):
+                raise SystemExit(f'region {rid:02X}: a numbered copy of object {oid} is outside the area')
+            if not renamed:
+                _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
+            for j, (poly, (fx, fy)) in enumerate(boxes):
+                if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
+                    name = f'{a.name}S{numbers[j]:X}'
+                    _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
+                           f'T<kind>{renamed[0]} = handler)\n' + number_block(renamed[0], numbers[j]) + text)
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
@@ -4849,7 +4914,8 @@ def translate_inits(ctx, regions, src_dir):
                 a.actors.append(act)
         elif host == 'actor':
             name = C.obj_script_name(k)
-            _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n' + text)
+            _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n'
+                   + dying_first(text))
             out[k] = name
         else:
             area_extra[k] = text

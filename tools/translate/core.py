@@ -97,6 +97,13 @@ RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
 # lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
 # (DS369_3 becomes DS363_3: instances.expand_line), so the loop's own test sees that no 369 is left.
 RENAMED_COPIES = {363: 369}
+# DS2 {(region, placed scenery): (new id, DS cell the party arrives at)}: a region's init numbers the copies of an object
+# in field 7 and renames each (MAS 57@0x04ba, the 14 signs of the mine: `WHILE lflag[0] == 0 { if RANGE(gname[5],
+# name(-5803)) != 999 { REQUEST(49, gname[8], 7, lnum[0]); lnum[0]++; other.id = name(-5804) } else lflag[0] = 1 }`).
+# RANGE takes the copy nearest the party, so the numbers follow from where it arrives on its first visit (GPL 79@0x11ac,
+# the elevator): bafbuild.copy_numbers. Scenery has no name to change, so the new id's click handlers sit on the old
+# id's placements, each of which writes its own number to F7_<new id> (task ds2-rg39-first-visit-loop).
+NUMBERED_COPIES = {(57, 5803): (5804, (8, 3))}
 # (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
 # but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
@@ -116,6 +123,13 @@ def renamed_ids():
 def renamed_copies():
     """{new id: old id} of the ids that all copies of another one take (RENAMED_COPIES) in this game."""
     return RENAMED_COPIES if GAME == 'ds2' else {}
+
+
+def numbered_copies(rid, new):
+    """(old id, arrival cell) when region `rid` numbers its copies of an object and renames them `new`, else None."""
+    if GAME != 'ds2':
+        return None
+    return next(((old, cell) for (r, old), (n, cell) in NUMBERED_COPIES.items() if (r, n) == (rid, new)), None)
 
 
 def renamed_guard(oid):
@@ -517,10 +531,7 @@ def _reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
                 todo.append(gplir.addr_of(ins.args[0]))
                 continue
             if n in ('IF', 'WHILE'):
-                t = gplir.addr_of(ins.args[0])
-                ti = ch.index(t)
-                ft = t + ch.ins[ti].size if ti is not None and ch.ins[ti].name == 'ELSE' else t
-                todo.append(nxt); todo.append(ft)
+                todo.append(nxt); todo.append(ch.false_target(ins))
                 continue
             if n == 'IFCOMPARE':
                 todo.append(nxt); todo.append(gplir.addr_of(ins.args[1]))
@@ -1308,6 +1319,16 @@ def rand_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
             alts[-1] = (('const', True), base + n - 1)
         return alts
     return None
+
+
+def toggle_alternatives(tgt, val, env, chunk):
+    """SET flag = 1 - flag, the flag's value unknown -> [(it is set, 0), (it is not, 1)], else None. GPL 241's two
+    passages in DS2 region 36: which cells open and shut follows from the new value (while-exit-on-else)."""
+    if tgt[1] not in ('gflag', 'lflag') or unwrap(val) != ('bin', (('num', 1), '-', tgt)) \
+            or static(tgt, env, chunk) is not UNKNOWN:
+        return None
+    f = formula(('bin', (tgt, '==', ('num', 1))), env, chunk)
+    return [(f, 0), (('not', f), 1)]
 
 
 def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):

@@ -25,8 +25,9 @@ _POINT = re.compile(r'MoveToPoint\((\[\d+\.\d+\])\)')      # the creature's own 
 
 
 def round_points(lines, oid):
-    """The points the no-orders handlers of object `oid` (blocks on TN<oid>, resume points PN<oid>_n) walk it to."""
-    handler = re.compile(rf'Global\("(TN{oid}|PN{oid}_\d+)","GLOBAL",[1-9]\d*\)')
+    """The points the no-orders handlers of object `oid` walk it to: blocks on TN<oid>, or on TNOWN in the LOCALS of the
+    one copy a talk registered (slave 129, task gap-trigger-one-copy), and their resume points PN<oid>_n."""
+    handler = re.compile(rf'Global\("(TN{oid}|PN{oid}_\d+)","(GLOBAL|LOCALS)",[1-9]\d*\)|Global\("TNOWN","LOCALS",[1-9]\d*\)')
     points, mine, conditions = set(), False, False
     for line in lines:
         s = line.strip()
