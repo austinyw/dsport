@@ -23,7 +23,7 @@ an empty queue runs by itself, before the queue does (scrinst.ids), so the call 
 """
 import re
 
-import areaproj, gplir
+import areaproj, gplir, objid
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
@@ -37,6 +37,10 @@ CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 STAT_STATE = 206                # IE_STATE_ID
 ABSENT = 999                    # RANGE to an object that is not there
+
+
+# object texts that never name a party member (ident)
+ID_REFS = re.compile(r'"DS\w+"')
 
 
 class _No(Exception):
@@ -67,6 +71,23 @@ class _Encoder:
     def stat(self, ref, stat):
         k = self.slot(('stat', ref, stat), lambda n: [f'GetStat("GLOBAL{n}",{ref},{stat})'])
         return f'g(DSX{k})'
+
+    def ident(self, ref):
+        """The DS id of the object that the IE text `ref` names, as a number: the constant of a name, else the stat that
+        every converted creature carries it in (tools/objid.py). _No for what may hold an object without that stat: a
+        party member (made in character generation), and Myself when no creature runs the actions. An object that is
+        not there fails the expression in the game (DSExpr._id): value 0 and a line in the log."""
+        m = re.fullmatch(r'"DS(\d+)(?:_\d+)?"', ref)
+        if m:
+            return m[1]
+        if ref == 'Myself':
+            owner = self.env.get('_owner')
+            if not (owner[1] if owner else C.DIALOG_SPEAKERS):
+                raise _No('no creature')
+        elif not ID_REFS.fullmatch(ref):
+            raise _No('may be a party member')
+        k = self.slot(('stat', ref, objid.STAT), lambda n: [f'GetStat("GLOBAL{n}",{ref},{objid.STAT})'])
+        return f'id({k})'
 
     def near(self, ref):
         """Slot of a RANGE side, with a second one that tells a corpse (DS removes the dead: RANGE is 999, as

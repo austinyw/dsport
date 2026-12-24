@@ -134,6 +134,14 @@ def _range(j, k, x0, y0, scale):
 	return _isqrt_up((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
 
+def _id(k):
+	"""The DS object id that GetStat(<object>,179) put into DSX<k> (tools/objid.py); 0 is no converted creature."""
+	v = GemRB.GetGameVar("DSX%d" % k)
+	if not v:
+		raise ExprError("no object, or one without an id")
+	return v
+
+
 def _px(x, y, x0, y0, x1, y1, scale):
 	"""Area pixels of the middle of DS cell (x, y), as the translator's Ctx.point."""
 	ox = min(max(Eval(x) * CELL + CELL // 2, x0), x1 - 1)
@@ -161,6 +169,7 @@ def _code(v, *geometry):
 
 FUNCS = {
 	"g": Global,
+	"id": _id,
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),

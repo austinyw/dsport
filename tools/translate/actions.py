@@ -9,6 +9,7 @@ from translate import submaps
 import fli2mve
 import areaproj
 import gplir
+import objid
 import paths
 import rules
 import spells
@@ -173,7 +174,7 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is None:
                 n = C.name_value(v)
             if n is not None:
-                return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+                return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}', _stamp(abs(n), who)], None
             return [], 'SET_FIELD 0 (id) to a computed id'
         if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
             ref = ('field', _field_base(ins.args[1]), (f,))
@@ -2290,6 +2291,11 @@ def _field_object(base, env):
     return fo[1]
 
 
+def _stamp(oid, who):
+    """`who` takes the id `oid`: so does the stat that scripts read it from (tools/objid.py)."""
+    return f'ApplySpellRES("{objid.stamp(oid)}",{who})'
+
+
 def rename_actions(ref, value, env, chunk):
     """obj.72 = name(-N) (SET or SETRECORD) -> (actions, why); None if `ref` is not field 72.
     Field 72 is the id in the object's combat record (+6, dsun-exe-reference "Fields"): the write renames the
@@ -2323,8 +2329,8 @@ def rename_actions(ref, value, env, chunk):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
         # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
         slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
-        return [f'ForceAIScript("{name}",{who},{slot})', f'SetScriptName({who},"{name}")'], None
-    return [f'{C.ALIAS} "{name}" {who}'], None
+        return [f'ForceAIScript("{name}",{who},{slot})', _stamp(abs(n), who), f'SetScriptName({who},"{name}")'], None
+    return [f'{C.ALIAS} "{name}" {who}', _stamp(abs(n), who)], None
 
 
 def mind_actions(ref, value, env, chunk):
