@@ -140,6 +140,13 @@ def store(tgt, val, env, chunk, ctx, unknown):
     clocks = getattr(ctx, 'times', None) or ()
     if name is None or name in clocks or any(C.var_name(v[1], v[2], chunk) in clocks for v in C._vars_in(val)):
         return None
+    v = C.static(val, env, chunk)
+    if _const(v):                                  # `lbignum[0] *= -1` of a known 50
+        C._written(env, key)
+        for p in ('_sum', '_save', '_lin'):
+            env.pop(f'{p}{key}', None)
+        env[key] = int(v)
+        return [_set(name, int(v))]
     try:
         first = C.unwrap(val)
         while first[0] == 'bin':

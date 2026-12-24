@@ -3926,6 +3926,8 @@ def bitsnoop_formula(ins, env, chunk):
         # the villages allied) -> BitCheck, an AND of BitChecks for several bits (task gap-cond-bitsnoop);
         # BITSNOOP(door.0, 1) is a door's state (door_closed): GPL 17@0x03cd opens a lever's door when closed,
         # else closes it
+        if isinstance(b, int) and b == 0:
+            return ('const', True)                 # no bit asked: (v & 0) == 0
         if isinstance(b, int) and not isinstance(b, bool) and b > 0:
             f = _bit_test(('bin', (ins.args[0], '&', ins.args[1])), '==', b, env, chunk)
             if f is not None:
@@ -5489,6 +5491,10 @@ def formula(e, env, chunk):
     raise Untranslatable(f'condition {gpl_text(e)}')
 
 
+# Variables that only ever hold an ability score (DS1 GPL 138@0x0563, its one write, reads field 23, Str): 30 < v never
+RAND_ABILITIES = {('ds1', 138): {('var', 'lnum', 3)}}
+
+
 def _rand_of_test(ins, env, chunk):
     """`IF RAND((5 < 2))`: the engine reads a whole expression as the argument (ref/opends gpl-vm.md section 3: it goes
     on while an operator follows), so it rolls 0..0 or 0..1 -> formula: never true, or one time in two when the
@@ -5496,6 +5502,8 @@ def _rand_of_test(ins, env, chunk):
     a = unwrap(ins.args[0]) if ins.args else ('num', 0)
     if a[0] != 'bin' or len(a[1]) != 3 or a[1][1] not in _CMP:
         return None
+    if a[1][0] == ('num', 30) and unwrap(a[1][2]) in RAND_ABILITIES.get((GAME, chunk), ()):
+        return ('const', False)
     f = simplify(formula(a, env, chunk))
     return f if f == ('const', False) else simplify(('and', [f, ('lit', 'RandomNum(2,2)')]))
 
@@ -6206,6 +6214,11 @@ def count_uses(ch, ins):
 
 
 COUNT_AMOUNT = "an item's total used as a number: no action reads a count into a variable"
+
+
+def self_set_reason(tgt, val):
+    """`obj.43 = obj.43` (DS1 GPL 66@0x0d32, the wish that heals the allies: it copies the most hit points onto itself)."""
+    return 'assignment; no effect: a field set to its own value' if tgt[0] == 'field' and unwrap(val) == tgt else None
 
 
 def search_set_reason(val, env, chunk):

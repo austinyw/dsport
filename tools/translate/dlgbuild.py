@@ -663,7 +663,8 @@ class DialogBuilder:
                             actions.extend(acts); addr = end; continue
                     else:
                         self.saw_conds = True
-                if self.collapse and n == 'IF' and f[0] != 'const':
+                called = n == 'IF' and addr in condstore.CALLED_IFS.get((C.GAME, chunk), ())
+                if (self.collapse or called) and n == 'IF' and f[0] != 'const':
                     written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
                     if written is not None:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
@@ -671,8 +672,9 @@ class DialogBuilder:
                         acts = condstore.call_if(self, chunk, k, tgt, env, actions, written, reads)
                         if acts is not None:                # ... or only its body, the test done here
                             actions.extend(acts); addr = tgt; continue
-                        self.call_script(chunk, k, tgt, env, actions, written, reads)
-                        addr = tgt; continue
+                        if self.collapse:
+                            self.call_script(chunk, k, tgt, env, actions, written, reads)
+                            addr = tgt; continue
                 if n == 'IF' and f[0] != 'const':
                     sw = self.string_switch(chunk, k, stack, env)
                     if sw:                                 # menu reply texts picked by a switch: no fork
@@ -1561,7 +1563,8 @@ class DialogBuilder:
         if patrol.gone_set(tgt, chunk):               # read by the presence test alone (patrol.gone_formula)
             return
         if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
-            self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
+            self.note(chunk, ins, C.self_set_reason(tgt, val) or C.search_set_reason(val, env, chunk)
+                      or 'assignment not expressible')
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
