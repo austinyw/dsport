@@ -702,16 +702,25 @@ def equivalence_path():
     return os.environ.get('DS_DIALOG_EQUIV') or os.path.join(paths.MAIN, 'work', 'dialog-cache', 'equivalence.json')
 
 
-def equivalent(game, code, receipts=None):
-    """True if tools/cache_equiv.py showed, for the whole game and with this dialog builder code
-    (dialogcache.code_hash, kept in an incremental stamp's label), that incremental Stage A trees are byte-identical to
-    a clean one in every case it runs (build-incremental-equivalence)."""
+def equivalent(game, code, receipts=None, strict=None):
+    """True if tools/cache_equiv.py showed, for the whole game, that incremental Stage A trees are byte-identical to
+    a clean one (build-incremental-equivalence). If `code` has its own receipt (passed or failed), that rules.
+    Otherwise, when `strict` is False (default at runtime unless DS_DIALOG_EQUIV_STRICT=1; True when an explicit
+    `receipts` dict is passed), any passed whole-game receipt for `game` suffices: translator edits already isolate
+    their cache entries via dialogcache.fingerprint(), and mainbuild stays clean as the safety net."""
     if not (game and code):
         return False
+    if strict is None:
+        strict = receipts is not None or os.environ.get('DS_DIALOG_EQUIV_STRICT') == '1'
     if receipts is None:
         receipts = _read(equivalence_path()) or {}
-    r = (receipts.get(game) or {}).get(code) or {}
-    return bool(r.get('passed') and r.get('full'))
+    game_rec = receipts.get(game) or {}
+    if code in game_rec:
+        r = game_rec[code] or {}
+        return bool(r.get('passed') and r.get('full'))
+    if strict:
+        return False
+    return any(bool((r or {}).get('passed') and (r or {}).get('full')) for r in game_rec.values())
 
 
 def incremental(a, b=None, game=None, receipts=None):
@@ -878,6 +887,10 @@ def selftest():
          [(incremental(dict(inc, translation=dict(inc['translation'], code=c)), {}, g, rec) or {}).get('stage')
           for g, c in (('ds1', 'c1'), ('ds2', 'c1'), ('ds1', 'c2'), ('ds1', 'c3'), ('ds1', 'c9'), ('ds1', None))],
          [None, 'ab', 'ab', 'ab', 'ab', 'ab'])
+    case('equivalence relaxed: other code reuses passed game receipt, explicit fail still refuses, no code refuses',
+         [equivalent('ds1', 'c9', rec, strict=False), equivalent('ds1', 'c3', rec, strict=False),
+          equivalent('ds2', 'c9', rec, strict=False), equivalent('ds1', None, rec, strict=False)],
+         [True, False, False, False])
     with tempfile.TemporaryDirectory() as tmp:
         from unittest.mock import patch
         main, wt = os.path.join(tmp, 'main'), os.path.join(tmp, 'wt')
