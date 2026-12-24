@@ -4466,12 +4466,10 @@ def translate_inits(ctx, regions, src_dir):
         # gate's exit box) opened the exit handler at once and held the party (baseline-regression-2026-12-19-1).
         # For travel arrivals the script drops the initial Entered (walk_in_guard).
         arrivals = getattr(a, 'arrivals', ())
-        late = []                                         # latched boxes the init never registers itself
-        for move in movelatch.boxes(ctx.g, ctx.game, rid):
-            box, off, ch, _gate = move
-            if move not in b.moves:
-                late.append((ch, off, box_poly(a, ctx.scale, box)))
-        for ch, off, poly in late:
+        # latched boxes the init never registers itself
+        latched = [(ch, off, box_poly(a, ctx.scale, box)) for box, off, ch, gate in movelatch.boxes(ctx.g, ctx.game, rid)
+                   if (box, off, ch, gate) not in b.moves]
+        for ch, off, poly in latched:
             if leaves(ch, off):
                 walk_ins[(ch, off)].append(poly)
         walk_polys = [(ch, off, poly) for (ch, off), polys in walk_ins.items() for poly in merge_boxes(polys)
@@ -4481,7 +4479,7 @@ def translate_inits(ctx, regions, src_dir):
                       for k, (ch, off, poly) in enumerate(walk_polys)]
         a.regions += [{'name': f'Late{k}', 'type': 0, 'poly': poly, 'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
                        'script': handler_script(ch, off, 'proximity region')}
-                      for k, (ch, off, poly) in enumerate(late) if not leaves(ch, off)]
+                      for k, (ch, off, poly) in enumerate(latched) if not leaves(ch, off)]
         a.regions += [{**r, 'script': name} for r, ch, off, ids in by_creature
                       for name in [creature_script(ch, off, ids)] if name]
         n_scripts[rid] = len(scripts)

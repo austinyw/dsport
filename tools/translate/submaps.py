@@ -530,9 +530,10 @@ CLAIMS = {
 }
 # region areas whose picture no sub-map gives; D2RG32's (21350) comes from its one whole-region border
 REGION_BMPS = {}
-# A REQUEST 34 that names no picture of the game (MAS 62@0x036c: 21652) or the other room's (MAS 62@0x034c shows the
-# temple's while the party stands before it): the room's own picture stands in. {(region, bmp): rooms}
-PICTURE_SLIPS = {(0x3E, 1): (0,), (0x3E, 2): (1,)}
+# A REQUEST 34 that names no picture of the game (MAS 62@0x036c: 21652; GPL 100@0x080b with gnum[26] = 6: 21606) or the
+# other room's (MAS 62@0x034c shows the temple's while the party stands before it): the room's own picture stands in.
+# {(region, bmp): rooms}
+PICTURE_SLIPS = {(0x3C, 6): (4,), (0x3E, 1): (0,), (0x3E, 2): (1,)}
 # Borders that are no room: one screen (20 x 13 cells) round the party. Nothing holds the view there yet.
 WINDOWS = {'GPL 189@0x0369': "a one-screen view round the party's landing after the eruption",
            'GPL 268@0x0b59': "a one-screen view computed from the party's cell"}
@@ -542,26 +543,21 @@ MAIN_CUT = False
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
-# what tools/submap_rooms.py found fit. A region's main room (main_room) is the region area. Ground that goes on past a
-# room's border does not join it to the next one (gpl-sites-ds2-rooms): DS2's border keeps the view, and so every click
-# to walk, inside the room, and each of these rooms is entered by a TELEPORT that comes with its border.
+# what tools/submap_rooms.py found fit on the full build of 2026-12-24 and scenarios played. A region's main room
+# (main_room) is the region area; the other rooms are walked there too. The tool finds 30 more fit when ground that goes
+# on past a border does not count (DS2's border keeps the view, and so every click to walk, inside the room), but 32 of
+# 55 scenarios failed with them open: .okf/tasks/gpl-sites-ds2-rooms.md lists them.
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
-    0x01: (0, 1, 2, 3, 4, 5, 7, 9, 10),
-    0x33: (0, 1),
+    0x01: (0, 1, 2, 3, 4, 5, 7, 10),
+    0x33: (0,),
     0x34: (1,),
-    0x36: (1, 2, 4, 5, 6, 7),
+    0x36: (4, 5, 6),
     0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),
-    0x39: (1, 3, 4, 5, 6, 7, 8, 9, 10, 11),
+    0x39: (3, 4, 5, 6, 7, 8, 9, 10, 11),
     0x3A: (0, 1, 2, 3, 4, 6, 7, 8, 10, 12),
-    0x3B: (0, 1, 2, 3, 4, 5, 6),
-    0x3C: (0, 1, 2, 5),
-    0x3D: (0,),
-    0x3E: (0,),
-    0x41: (0, 3, 4, 5, 6, 7, 8, 9),
+    0x3B: (0, 2, 3),
     0x42: (1, 2, 3, 4),
     0x43: (0, 2, 3, 4, 5, 6, 7, 8),
-    0x44: (1,),
-    0x45: (1,),
 }.items() for i in rooms)
 
 
@@ -663,6 +659,8 @@ def closed_reason(region, code, a, b, site=None):
     if code == 34 and a in REGION_BMPS.get(region, ()):
         return None                                    # the region area's own map
     rect = _rect(a, b) if known and code == 33 else None
+    if rect == (0, 0, W, H):
+        return None                                    # the whole region: the region area (GPL 119 with no room)
 
     def fits(r, i, s, own):
         if code == 34:
@@ -784,8 +782,9 @@ def selftest():
           (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
           (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
-          (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62'),
-          (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601'),
+          ('D23E00' in closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)), 'GPL 218 leads into region 62'),
+          ('D23601' in closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)), 'GPL 38: every case is D23601'),
+          (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
           (closed_reason(0x39, 33, None, 20013, ('GPL ', 268, 0x0B59)) == WINDOWS['GPL 268@0x0b59'], 'a window is no room'),
           (closed_reason(0x36, 33, None, None) == 'the room is not known at build time', 'no site, no room')]
     bad = [m for good, m in ok if not good]
