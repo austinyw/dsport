@@ -3074,7 +3074,7 @@ def lead_blocks(oid, copies, guard):
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
               arm_sets=False, arm_out=None, counting=()):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
-    unit n while PC = n (+ `resume_guard`, but not for the units `counting`: InitBuilder.counting).
+    unit n while PC = n (+ `resume_guard`; the units `counting` don't wait for ActionListEmpty: InitBuilder.counting).
     `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top)."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
@@ -3111,7 +3111,7 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
         return '\n'.join(entry) + blocks_baf(split(paths), guard0, start_tail, '', dlg_guard, start_head, arms)
     out = [start(paths)
            if uid == 0 else
-           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + ([] if uid in counting else list(resume_guard)) + held(paths), (),
+           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + [g for g in resume_guard if uid not in counting or g != 'ActionListEmpty()'] + held(paths), (),
                       f'resume point {uid} of {pc}{C.OBJECT_PASS if uid in counting else ""}', dlg_guard, arms=arms)
            for uid, paths in units]
     if not arms:
@@ -3671,6 +3671,31 @@ def number_block(oid, k):
     """Top block of the info point of copy number `k`: the handler below and its dialog read F7_<oid>."""
     return (f'// copy {k} of the renamed object {oid} (core.NUMBERED_COPIES)\nIF\n  WalkedToTrigger([ANYONE])\nTHEN\n'
             f'  RESPONSE #100\n    SetGlobal("{C.field7_name(oid)}","GLOBAL",{k})\n    Continue()\nEND\n\n')
+
+
+def searched_copies(oid, text):
+    """The click script `text` of object `oid` lays items on it (actions._on_clicked) -> f(j), the script of its copy
+    number j, else None. In DS every ETAB entry is an object with an item record of its own (DSUN.EXE 1DF3:1157,
+    7155:0732), so field 86 / 7, the `searched` mark, belongs to one body: F86_<oid>_<j> in the area's variables, not
+    one F86_<oid> for the bodies of all regions. The resume variable too, or every copy would go on with the search
+    and lay items on itself. Not when a dialog of the handler reads the mark by its global name."""
+    if not re.search(r'"DR\d+",\[-1\.-1\]', text) or 'StartDialog' in text:
+        return None
+    own = re.compile(rf'"((?:F86|F7)_{oid}|P[A-Z]+{oid}_\w+)","GLOBAL"')
+    left = re.search(rf'"(?:F86|F7)_{oid}"|"P[A-Z]+{oid}_\w+"', own.sub('', text))
+    if left:
+        print(f'  object {oid}: {left[0]} is used without its scope, so all copies share one search')
+        return None
+    return lambda j: own.sub(rf'"\g<1>_{j}","MYAREA"', text)
+
+
+def loot_point(poly, use_x):
+    """Where a searched body's items lie: on the body, near its end away from the searcher, who stands at the use point
+    beside it. Under his figure a click takes him instead of the pile, whose click box is one search cell."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    l, r = min(xs), max(xs)
+    inset = (r - l) // 6
+    return (r - inset if use_x < (l + r) / 2 else l + inset), (min(ys) + max(ys)) // 2
 
 
 def object_boxes(a, scale, oid, feet=False):
@@ -4354,6 +4379,7 @@ def translate_inits(ctx, regions, src_dir):
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
+    n_search = {}                              # rid -> scripts of searched copies named so far (searched_copies)
     # the creatures known as each region's scripts are translated (crossregion: a partial Stage A preloads the
     # full build's final set, and takes back those a later dialog's CLONE made, so its regions read the same)
     late, pre = getattr(ctx, 'late_creatures', None), getattr(ctx, 'preloaded_creatures', frozenset())
@@ -4683,8 +4709,9 @@ def translate_inits(ctx, regions, src_dir):
             a = ctx.areas.get(rid)
             before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
-            own = rng == C.OWN                 # registered on one copy (actions._own_copy)
-            if own and any(h[2] != C.OWN for h in ctx.handlers[(letter, oid)]):
+            own = rng in (C.OWN, C.AWAY)       # registered on one copy (actions._own_copy, away_loop)
+            away = [] if own else C.away_guard(oid, ctx.handlers)
+            if rng == C.OWN and any(h[2] != C.OWN for h in ctx.handlers[(letter, oid)]):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                         f'object {oid}: one copy and all copies have a handler; both run')))
             if own and not ch:
@@ -4896,7 +4923,7 @@ def translate_inits(ctx, regions, src_dir):
                     # find no path from where it stopped (Mow stayed at 1992,4332 for good)
                     order, guard = min(order, -0.6), guard + ['ActionListEmpty()']
             if host == 'actor':
-                guard = guard + C.renamed_guard(oid)
+                guard = guard + C.renamed_guard(oid) + away
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
@@ -4914,7 +4941,7 @@ def translate_inits(ctx, regions, src_dir):
                 # DS moves the active member on to a living PC; here DSCOMBAT then attacks a standing enemy.
                 guard = guard + ['!StateCheck(Player1,2080)']
             text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
-                             resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
+                             resume_guard=['ActionListEmpty()'] + away if eff_host in ('actor', 'sensor') else [],
                              counting=h.counting(),
                              # two carried items: like an inventory USE, it does not wait for the user's action to end
                              dlg_guard='attack' if letter == 'A' or before_fight
@@ -5037,7 +5064,14 @@ def translate_inits(ctx, regions, src_dir):
                 raise SystemExit(f'region {rid:02X}: a numbered copy of object {oid} is outside the area')
             if not renamed:
                 _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
+            searched = not renamed and searched_copies(oid, text)
             for j, (poly, (fx, fy)) in enumerate(boxes):
+                if searched:                    # copy 0 keeps the name; the others' are a series of their own
+                    if j:
+                        n = n_search.get(rid, 0); n_search[rid] = n + 1
+                        name = f'{a.name}{"TUVXYZ"[n // 36]}{"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 36]}'
+                    _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, copy {j} (info point; T<kind>{oid} = '
+                           f'handler)\n' + searched(j))
                 if renamed:                     # one script per copy, a series of its own: the other scripts keep their names
                     name = f'{a.name}S{numbers[j]:X}'
                     _write(bdir, name, f'// {name}: USE/LOOK of object {oid}, renamed {renamed[0]} (info point; '
@@ -5045,6 +5079,8 @@ def translate_inits(ctx, regions, src_dir):
                 ux, uy = placement_use_point(a, ctx.scale, rid, oid, j, poly)
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
                                   'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
+                if searched:
+                    fx, fy = loot_point(poly, ux)
                 if '[-1.-1]' in text:           # GemRB: an info point's own spot is its trap launch position
                     a.regions[-1].update(launch_x=int(fx), launch_y=int(fy))
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region

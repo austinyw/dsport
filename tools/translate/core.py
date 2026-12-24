@@ -44,6 +44,16 @@ def drop_name(oid):
     return f'D1I{oid:05d}'         # CRE of the helper that lays a new item `oid` on the ground (actors.write_item_drops)
 
 
+def roll_name(lo, n):
+    """CRE and script of the helper that lays one of the items lo..lo+n-1 on a searched object, each as likely
+    (actors.write_item_rolls). Not drop_name's: that one stays as a place mark where a script names its item, and the
+    invisible mark takes the click on the pile."""
+    if n == 1:
+        return f'DR{lo:05d}'
+    assert lo < 10000 and n < 100, (lo, n)
+    return f'DR{lo:04d}{n:02d}'
+
+
 def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
@@ -135,6 +145,17 @@ def numbered_copies(rid, new):
 def renamed_guard(oid):
     """Triggers that keep a renamed copy of `oid` from running oid's own handlers."""
     return [f'!Name("{obj_script_name(n)}",Myself)' for n in RENAMED_FROM.get(oid, ())] if GAME == 'ds1' else []
+
+
+def away_name(oid):
+    """Script name of the copy of `oid` that a rename loop sent away (actions.away_loop)."""
+    return f'{obj_script_name(oid)}_AWAY'
+
+
+def away_guard(oid, handlers):
+    """Triggers that keep that copy from running the other handlers of `oid` (handlers: Ctx.handlers)."""
+    gone = any(h[2] == AWAY for h in handlers.get(('N', oid), ()))
+    return [f'!Name("{away_name(oid)}",Myself)'] if gone else []
 
 
 def resolve_aliases(acts):
@@ -3943,6 +3964,7 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
+AWAY = 'away'            # the same, for the copy a rename loop sends away (actions.away_loop): it answers to away_name
 OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's
 
 
