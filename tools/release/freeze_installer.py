@@ -7,7 +7,8 @@ Output (default <OUT>/release/dsport-installer-<platform>, OUT from paths.py):
   _internal/         Python 3.13 runtime, the standard-library modules the tools import, numpy, Pillow
   tools/ gemrb/ patches/ COPYING LICENSES/ README.md   copied from this checkout (sources the converter reads)
   vcruntime/         Windows: Microsoft's Visual C++ runtime for GemRB (shortcut.ensure_vc_runtime)
-  art/...                                              approved untracked art from disk (tools/release/shipped_art.py)
+  art/...                                              approved art from disk (tools/release/shipped_art.py); in a worktree
+                                                       each entry the worktree lacks comes from main
 One-folder, not one-file: it starts without unpacking to %TEMP% and trips fewer antivirus heuristics.
 
 Why the tools stay .py beside the exe instead of frozen into it: the build reads its own sources
@@ -42,9 +43,12 @@ SKIP_ART_FILES = ('.ds_store', 'thumbs.db', 'desktop.ini')
 SKIP_DIRS = ('__pycache__', 'blender', 'hooks', 'tracy')   # dev-only parts of tools/ (Blender scripts, Claude hooks)
 
 
-def default_art_root():
-    """Checkout holding untracked art/: this checkout if it has art/, else main (for worktrees)."""
-    return paths.CHECKOUT if os.path.isdir(os.path.join(paths.CHECKOUT, 'art')) else paths.MAIN
+def art_roots(art_root=None):
+    """Folders to look for each shipped art entry in, first hit wins: only art_root if given, else this checkout,
+    then main (a worktree has the tracked art folders but not the untracked ones)."""
+    if art_root:
+        return [os.path.abspath(art_root)]
+    return list(dict.fromkeys(os.path.abspath(p) for p in (paths.CHECKOUT, paths.MAIN)))
 
 
 def shipped_art_entries(entries=None):
@@ -66,14 +70,19 @@ def shipped_art_entries(entries=None):
 
 def shipped_art_files(art_root=None, entries=None):
     """(rel_path, abs_path) pairs for every approved art file from disk (never git).
+    Each entry comes whole from the first of art_roots() that has it, never mixed from two.
     Exits if any listed folder or file is missing or if a listed folder holds no files."""
-    root = os.path.abspath(art_root) if art_root else default_art_root()
+    roots = art_roots(art_root)
     seen, problems = {}, []
     for entry in shipped_art_entries(entries):
+        root = next((r for r in roots if os.path.exists(os.path.join(r, *entry.split('/')))), None)
+        if root is None:
+            problems.append(f'{entry}: missing under {" and ".join(roots)}')
+            continue
         src = os.path.join(root, *entry.split('/'))
         if os.path.isfile(src):
             seen[entry] = src
-        elif os.path.isdir(src):
+        else:
             found = []
             for dp, dn, fn in os.walk(src):
                 dn[:] = sorted(d for d in dn if d != '__pycache__')
@@ -86,8 +95,7 @@ def shipped_art_files(art_root=None, entries=None):
                 problems.append(f'{entry}: folder is empty under {root}')
             for rel, full in found:
                 seen[rel] = full
-        else:
-            problems.append(f'{entry}: missing under {root}')
+        print(f'shipped art: {entry} from {root}')
     if problems:
         sys.exit('shipped art missing or empty (from tools/release/shipped_art.py):\n  ' + '\n  '.join(problems))
     return sorted(seen.items())
@@ -187,7 +195,8 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', help='release folder to write (replaced)')
     ap.add_argument('--art-root', metavar='DIR',
-                    help='folder holding untracked art/ (default: this checkout, or main in a worktree)')
+                    help='the only folder to take art/ from (default: this checkout, and main for each entry '
+                         'this checkout lacks)')
     a = ap.parse_args(argv)
     art_files = shipped_art_files(a.art_root)
     name = f'dsport-installer-{platform_tag()}'

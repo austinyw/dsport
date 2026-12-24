@@ -315,13 +315,6 @@ class DialogBuilder:
     def note(self, chunk, ins, why):
         self.todo.append((chunk, ins.addr if ins else -1, C.instr_text(ins) if ins else '', why))
 
-    def false_target(self, chunk, addr):
-        """IF/WHILE jump on false to `addr`; landing on an ELSE means 'enter the else body' (skip it)."""
-        ch = self.chunk(chunk); k = ch.index(addr)
-        if k is not None and ch.ins[k].name == 'ELSE':
-            return addr + ch.ins[k].size
-        return addr
-
     def flag_loads(self, chunk, ch, k, tgt, env):
         """The IF at ch.ins[k] only loads story flags from a bit of a DS2 scratch field (core.flag_load) ->
         its actions, for a dialog too big when every such IF forks it (driver.build_tries; `saw_loads`: this one
@@ -363,6 +356,9 @@ class DialogBuilder:
         Algernon's four menus (G2110001) multiplied each other's."""
         gone = [x for x in env if isinstance(x, str) and x.startswith('_srch')
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
+        # the same for the amounts of core.COUNT_AMOUNTS: the ore Acar bought (GPL 130) tripled the rest of his talk
+        gone += [x for x in env if isinstance(x, str) and x.startswith('_lin') and len(key := C._COUNT_KEYS[x]) == 3
+                 and key[2] not in {chunk, *(f[0] for f in stack)}]
         if gone:
             env = {x: v for x, v in env.items() if x not in gone}
         dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
@@ -581,7 +577,7 @@ class DialogBuilder:
                 env['accum'] = e; env.pop('accumv', None)
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
-                tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                tgt = ch.false_target(ins)
                 if n == 'IF' and (new := self.cull_gate(chunk, ch, k, tgt, env, actions)) is not None:
                     actions = new; addr = tgt; continue
                 if n == 'WHILE' and (got := A.near_cull(env.get('accum', ('num', 0)), ch.ins[k + 1:k + 3], env, chunk,
@@ -900,8 +896,8 @@ class DialogBuilder:
             if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
                 written.add(C.var_key(ins.args[0], c))
             if n in ('IF', 'WHILE', 'IFCOMPARE'):
-                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
-                work += [(c, nxt, depth), (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth)]
+                t = ch.false_target(ins) if n != 'IFCOMPARE' else gplir.addr_of(ins.args[1])
+                work += [(c, nxt, depth), (c, t, depth)]
                 continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 work.append((c, gplir.addr_of(ins.args[0]), depth)); continue
@@ -1208,7 +1204,7 @@ class DialogBuilder:
             if n == 'CMPEND':
                 env.pop(('cmp', level), None); addr = nxt; continue
             if n == 'IF':
-                test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, ch.false_target(ins)
                 t_env, f_env = dict(env), dict(env)
             else:                                          # IFCOMPARE
                 cexpr, matched = env.get(('cmp', level), (('num', 0), False))
@@ -1359,7 +1355,8 @@ class DialogBuilder:
         line = nx is not None and nx.name == 'REQUEST' and len(nx.args) > 3 and \
             C.unwrap(nx.args[0]) == ('num', 39) and C.unwrap(nx.args[3]) == tgt
         try:
-            return C.set_alternatives(val, env, chunk, last_true=True, fork=C.RAND_SWITCH_FORK if line else C.RAND_FORK)
+            return C.toggle_alternatives(tgt, val, env, chunk) or C.set_alternatives(
+                val, env, chunk, last_true=True, fork=C.RAND_SWITCH_FORK if line else C.RAND_FORK)
         except C.Untranslatable:
             return None
 
@@ -1379,6 +1376,7 @@ class DialogBuilder:
         if partymenu.copy(tgt, val, env, chunk):
             return
         val = C.known_objects(val, env, chunk)
+        amount = C.amount_form(val, env, chunk) if tgt[0] == 'var' else None
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1432,6 +1430,9 @@ class DialogBuilder:
             except C.Untranslatable as e:
                 env[key] = C.OPAQUE
                 self.note(chunk, ins, str(e)); return
+            acts = C.amount_set(tgt, amount, env, chunk)
+            if acts is not None:                      # v = price * an item's total (core.COUNT_AMOUNTS)
+                actions.extend(acts); return
             acts = A.mask_step(ins, env, chunk)
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
@@ -1546,7 +1547,9 @@ class DialogBuilder:
     def number_of(self, ins, env, chunk):
         """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
         e = C.unwrap(ins.args[1] if len(ins.args) > 1 else ins.args[0])
-        if e[0] == 'var' and e[1] != 'gname' and f'_count{C.var_key(e, chunk)}' in env:
+        if e[0] == 'var' and (row := C.amount_var(e, env, chunk)):
+            return f'<{row}>', row
+        if e[0] == 'var' and e[1] != 'gname' and any(f'{p}{C.var_key(e, chunk)}' in env for p in ('_count', '_lin')):
             self.note(chunk, ins, C.COUNT_AMOUNT)          # the token shows the unwritten global
         return C.print_number(e, env, chunk)
 
@@ -1647,8 +1650,7 @@ class DialogBuilder:
                 if not isinstance(v, int):
                     return None
                 if not v:
-                    to = gplir.addr_of(ins.args[-1])
-                    addr = to if n == 'IFCOMPARE' else self.false_target(chunk, to)
+                    addr = gplir.addr_of(ins.args[-1]) if n == 'IFCOMPARE' else ch.false_target(ins)
             elif n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0])
             elif n not in ('ENDIF', 'CMPEND'):
@@ -1879,7 +1881,7 @@ class DialogBuilder:
         ins = ch.ins[k]
         if ins.name != 'IF':
             return None
-        ats = [ch.index(a) for a in (ins.addr + ins.size, self.false_target(chunk, gplir.addr_of(ins.args[0])))]
+        ats = [ch.index(a) for a in (ins.addr + ins.size, ch.false_target(ins))]
         if not all(j is not None and j + 1 < len(ch.ins) and ch.ins[j].name == 'ACCUM' and
                    has_yes_no(ch.ins[j].args[0]) and ch.ins[j + 1].name == 'IF' for j in ats):
             return None
@@ -1933,7 +1935,7 @@ class DialogBuilder:
             f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ch.ins[k], quiet=True)
             if f[0] != 'const':
                 return None
-            at = at + ch.ins[k].size if f[1] else self.false_target(chunk, gplir.addr_of(ch.ins[k].args[0]))
+            at = at + ch.ins[k].size if f[1] else ch.false_target(ch.ins[k])
         written, forks, reads = self.tail_body(chunk, at, stack)
         if written is None or not forks:
             return None
@@ -1983,9 +1985,8 @@ class DialogBuilder:
             if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
                 written.add(C.var_key(ins.args[0], c))
             if n in ('IF', 'WHILE', 'IFCOMPARE'):
-                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
-                work += [(c, nxt, depth, left, True),
-                         (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth, left, True)]
+                t = ch.false_target(ins) if n != 'IFCOMPARE' else gplir.addr_of(ins.args[1])
+                work += [(c, nxt, depth, left, True), (c, t, depth, left, True)]
                 continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 work.append((c, gplir.addr_of(ins.args[0]), depth, left, br)); continue
@@ -2049,6 +2050,10 @@ class DialogBuilder:
                  for m in re.findall(r'"(\w+)"', a)[1:]} & names          # AddGlobals(v, local)
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         used |= {v for s in self.states for t in s['trans'] for a in t['actions'] for v in _COPIED.findall(a)} & names
+        # a sum the dialog adds to and pays: one skull paid the last talk's sale too (GPL 150@0x18a2, `lbignum[0] += 1000`)
+        acts = '\n'.join(a for s in self.states for t in s['trans'] for a in t['actions'] if 'Global("L' in a)
+        if C.GAME == 'ds2':                      # (DS1's one such local, GPL 65's, is set to 0 before each use)
+            used |= {v for v in names if f'GivePartyGoldGlobal("{v}"' in acts and f'IncrementGlobal("{v}"' in acts}
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
