@@ -485,10 +485,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None, kill=None):
                 todo.append(gplir.addr_of(ins.args[0]))
                 continue
             if n in ('IF', 'WHILE'):
-                t = gplir.addr_of(ins.args[0])
-                ti = ch.index(t)
-                ft = t + ch.ins[ti].size if ti is not None and ch.ins[ti].name == 'ELSE' else t
-                todo.append(nxt); todo.append(ft)
+                todo.append(nxt); todo.append(ch.false_target(ins))
                 continue
             if n == 'IFCOMPARE':
                 todo.append(nxt); todo.append(gplir.addr_of(ins.args[1]))
@@ -1253,6 +1250,16 @@ def rand_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
             alts[-1] = (('const', True), base + n - 1)
         return alts
     return None
+
+
+def toggle_alternatives(tgt, val, env, chunk):
+    """SET flag = 1 - flag, the flag's value unknown -> [(it is set, 0), (it is not, 1)], else None. GPL 241's two
+    passages in DS2 region 36: which cells open and shut follows from the new value (while-exit-on-else)."""
+    if tgt[1] not in ('gflag', 'lflag') or unwrap(val) != ('bin', (('num', 1), '-', tgt)) \
+            or static(tgt, env, chunk) is not UNKNOWN:
+        return None
+    f = formula(('bin', (tgt, '==', ('num', 1))), env, chunk)
+    return [(f, 0), (('not', f), 1)]
 
 
 def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
