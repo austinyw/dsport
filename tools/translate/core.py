@@ -5218,6 +5218,9 @@ def formula(e, env, chunk):
                     return ('const', truth[0])
                 f = formula(('bin', items[:3]), env, chunk)
                 return f if truth[1] else ('not', f)
+        # a bare `flag + flag + ..` (GPL 186@0x0aad, Dmitri on Humbleton): true when any of them is set
+        if _flag_terms(e):
+            return simplify(('or', [formula(x, env, chunk) for x in items[::2]]))
         if items[1] == '&':     # `gnum[131] & lnum[0]` as a truth value; `gnum[99] & 64 > 0` is `(gnum[99] & 64) > 0`
             m = ('bin', tuple(items[:3]))
             if len(items) > 3:
