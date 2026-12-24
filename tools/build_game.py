@@ -27,7 +27,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import acf2mve, actors, btnfit, cinematics, daynight, dialogui, difficulty, dsdeath, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, sight, spells, sprites, startui, storeui, traps, ui_art, uimixui, walkers
 from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgportraits, instances, journal, scriptcache, stores
-from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name
+from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
@@ -600,6 +600,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             if facts:                   # a partial Stage A: the name-wide count spans the regions it leaves out
                 for o, k in facts.get('instances', {}).items():
                     counts[int(o)] = max(counts.get(int(o), 0), k)
+            for new, old in renamed_copies().items():     # the copies of `old` answer to `new` later on
+                if old in counts:
+                    counts[new] = counts[old]
             ctx.instance_counts = counts
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')

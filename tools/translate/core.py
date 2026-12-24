@@ -92,6 +92,11 @@ RENAMED_FROM = {51: (144, 254), 64: (142,), 150: (276,)}
 # (trigger letter, object, GPL chunk) of handlers that open a dialog which renames gname[6], the copy whose handler
 # ran. The dialog knows only the name DS<oid>, so that copy takes the name first (bafbuild.lead_blocks).
 RENAMED_IN_DIALOG = frozenset({('L', 51, 204)})
+# DS2 {new id: old id}: a region's init renames every copy of the old id in a loop that ends when none is left
+# (MAS 52@0x0095: `WHILE lflag[0] == 0 { if RANGE(gname[5], name(-369)) != 999 { other.id = name(-363) .. } else
+# lflag[0] = 1 }`, the five defilers of region 34). A real rename as RENAMED_IDS, of all copies in one pass
+# (DS369_3 becomes DS363_3: instances.expand_line), so the loop's own test sees that no 369 is left.
+RENAMED_COPIES = {363: 369}
 # (region, object) of DS1 LOOK/USE registrations that can never fire: the region's MAS repeats another region's list,
 # but the object is not in this region's ETAB and no script creates it (1211, 1222, 1223, 1337 have no OBJEX record
 # at all; 2297 stands in 1E and 27, 1212 in 0B, 1219 in 1C).
@@ -105,7 +110,12 @@ SCENERY_ONLY = frozenset({('ds2', 2972)})
 
 
 def renamed_ids():
-    return RENAMED_IDS if GAME == 'ds1' else frozenset()
+    return RENAMED_IDS if GAME == 'ds1' else frozenset(RENAMED_COPIES)
+
+
+def renamed_copies():
+    """{new id: old id} of the ids that all copies of another one take (RENAMED_COPIES) in this game."""
+    return RENAMED_COPIES if GAME == 'ds2' else {}
 
 
 def renamed_guard(oid):

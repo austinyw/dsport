@@ -48,9 +48,18 @@ MAX_ATOM_VARS = 4
 CULLED = '@cull'                # = core.CULLED: the destroy of a cull, expanded by reach_culled_copies
 
 
+# the two lines of a rename that every copy takes (actions.rename_actions, core.RENAMED_COPIES)
+RENAME_COPIES = [(new, re.compile(rf'^(\s*(?:SetScriptName\(|ForceAIScript\("DS{new}",)"DS{old})("(?:,"DS{new})?)(.*)$'))
+                 for new, old in core.RENAMED_COPIES.items()]
+
+
 def expand_line(line, counts):
     if line.endswith(CULLED):
         return [line]
+    for new, pat in RENAME_COPIES:
+        if m := pat.match(line):        # copy k of the old id becomes copy k of the new one
+            a, b, c = m.groups()
+            return [line] + [f'{a}_{k}{b}{f"_{k}" if "," in b else ""}{c}' for k in range(2, counts.get(new, 1) + 1)]
     m = FIRST_ARG.match(line)
     if not m or int(m.group(2)) not in counts or m.group(1).strip() == 'SetScriptName(':
         return [line]
@@ -1028,7 +1037,8 @@ def expand_sources(src, counts, pool=None, areas=None):
     return added + add_sweeps(src, areas, facts, counts, culls, set().union(*(s for _, _, s in done)))
 
 
-RENAMED = re.compile(r'SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)')
+# a created copy's instance name (DS428 -> DS428_2), or a placed copy's new id (DS369_2 -> DS363_2: expand_line)
+RENAMED = re.compile(r'SetScriptName\("DS\d+(?:_\d+)?","(DS(\d+)_\d+)"\)')
 
 
 def death_forward_blocks(names):
@@ -1052,7 +1062,7 @@ def forward_copy_deaths(src, areas):
         area = stem if stem in areas else stem[:-2] if stem[:-2] in areas else None
         if area:
             with open(p, encoding='utf-8') as f:
-                per_area[area] |= {(int(o), n) for o, n in RENAMED.findall(f.read())}
+                per_area[area] |= {(int(o), n) for n, o in RENAMED.findall(f.read())}
     added = 0
     for area, names in per_area.items():
         p = os.path.join(src, 'baf', f'{area}.baf')
