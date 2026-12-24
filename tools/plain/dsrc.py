@@ -25,7 +25,8 @@ _INSTANT = re.compile(
     r'SetGlobalRandom\("[^"]+","\w+",-?\d+,-?\d+(?:,-?\d+)?\)|BitGlobal\("[^"]+","\w+",-?\d+,\d+\)|'
     r'Global(?:Sub|BOr|BAnd)Global\("[^"]+","\w+","[^"]+","\w+"\)|GlobalSh[LR]\("[^"]+","\w+",\d+\)|'
     r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)|'
-    r'SaveObjectLocation\("GLOBAL\w+","",[^()]+\)|GetStat\("GLOBAL\w+",[^()]+,\d+\)|FixEngineRoom\(\))'
+    r'SaveObjectLocation\("GLOBAL\w+","",[^()]+\)|GetStat\("GLOBAL\w+",[^()]+,\d+\)|FixEngineRoom\(\)|'
+    r'SetScriptName\("DS\d+(?:_P\d+)?","DS\d+(?:_P\d+)?"\))'
 )
 _PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
 _NAMED = re.compile(r'SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)')

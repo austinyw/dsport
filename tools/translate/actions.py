@@ -2284,6 +2284,15 @@ def map_action(ins, env, chunk, ctx):
         if f'_callv{key}' in env or f'_copyu{key}' in env or env.get(key) is C.STALE:
             changed_in_place(env, key)
             env[key] = C.OPAQUE
+    if n in C.REG_SETTING_CALLS:
+        # RANGE(gname[5], name(-5806)) as a statement: only "other" (gname[8]) comes of it, the match nearest to the
+        # source, as the same call in a condition. What reads it handles several placements of scenery (_reg8_near)
+        C.clobber_registers(('call', ins), env)
+        oid = env.get(f'_regid{C.REG_OTHER}')
+        if env.get(f'_reg{C.REG_OTHER}') and isinstance(oid, int) and (
+                not ctx.placed_actor(oid) and not ctx.is_made(oid) or ctx.copies(oid) == (1, False)):
+            return [], None
+        return [], f'{n} picks the nearest of several'
     return [], f'no mapping for {n}'
 
 

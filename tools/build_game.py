@@ -30,7 +30,7 @@ from translate import actions, dialogcache, driver, bafbuild, dlgdedupe, dlgport
 from translate.core import PARTY_POINT, cre_name, effect_name, item_res, missile_name, renamed_copies, write_counts
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
+import rgn2area, submap_rooms, cellmap, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock, buildslots, diskspace, phasecache, resources
@@ -393,6 +393,7 @@ def extract(regions=None, reason=None):
         rgn2area.placeholder_regions(a)                     # iso areas: regions on the placeholder art
         a.sr = rgn2area.fog_faces(a)                        # last: scripts and cell doors read the plain map
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
+    print(f'  {cellmap.write(areas, subs, bino)} cell tables (s_<area>.2da)')
     buildslots.phase('items')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, bino, strref, report=os.path.join(src, 'todo', 'item_icons.json'))
