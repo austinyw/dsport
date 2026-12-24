@@ -478,6 +478,11 @@ class InitBuilder:
     @staticmethod
     def refine(e, env, cid, truth):
         e = C.solve_linear(e, env, cid)
+        if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '&&' and \
+                all(C.kept_cell_formula(x, env, cid) for x in e[1][::2]):
+            for x in e[1][::2]:                       # (v == 53) && (w == 69) of a cell: both known (GPL 149@0x02ea)
+                InitBuilder.refine(x, env, cid, True)
+            return
         if truth and e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '==':
             l, _, r = e[1]
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
@@ -896,8 +901,10 @@ class InitBuilder:
             if getattr(self, 'carried_pair', False):
                 env0['_carried_pair'] = True           # NAMETONUM(gname[7]) is its id (core.static)
             if self.owner is not None:
-                # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
-                C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+                # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8])). Of several
+                # copies it is this one (the sand piles GPL 149@0x0366 digs away one at a time)
+                C.set_register(env0, C.REG_OTHER, 'Myself' if self.host == 'actor' else
+                               f'"{C.obj_script_name(self.owner)}"', self.owner)
         elif getattr(self, 'other_is_owner', False) and self.owner is not None:
             # object triggers (USE/LOOK/ATTACK/PICKUP) and USEWITH: before the handler, DSUN.EXE puts the target in
             # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])

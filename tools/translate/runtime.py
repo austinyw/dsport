@@ -32,6 +32,7 @@ OPERANDS = 16                   # DSX0..DSX15
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
+RESULT = 'DSOV'
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
@@ -204,6 +205,36 @@ def store(target, e, env, chunk, ctx):
     pre, text, reads = got
     return CALL[1:] + pre + [f'SetToken("DSOP",{ctx.string_ref(text)})'] + CALL + \
         [f'SetGlobal("{target}","GLOBAL",0)', f'AddGlobals("{target}","DSOV")'], reads
+
+
+def _coord(enc, e):
+    """A cell coordinate as expression text. A variable a RAND was rolled into (core.rand_global_set) has the roll in
+    its global: tests roll again (RandomNum), a place must not."""
+    u = C.unwrap(e)
+    if u[0] == 'var' and u[1] != 'gname':
+        key = C.var_key(u, enc.chunk)
+        if enc.env.get(key) is C.OPAQUE and f'_randx{key}' in enc.env:
+            name = C.var_name(u[1], u[2], enc.chunk)
+            enc.reads.add(name)
+            return f'g({name})'
+    return enc(e)
+
+
+def at_cell(op, x, y, env, chunk, ctx):
+    """[actions] that run `op` (DSExpr.FUNCS: 'pt', 'fx,<effect>') on the area pixels of the cell (x, y), whose
+    coordinates only the running game knows; None when Python can't read them either."""
+    enc = _Encoder(env, chunk, ctx)
+    head, _, arg = op.partition(',')
+    try:
+        text = f'{head}({arg + "," if arg else ""}{_coord(enc, x)},{_coord(enc, y)},{enc.geometry()})'
+    except _No:
+        return None
+    return CALL[1:] + enc.pre + [f'SetToken("DSOP",{ctx.string_ref(text)})'] + CALL
+
+
+def view_other1(ctx):
+    """[actions] that move the view to gname[12], an object an earlier handler left there (core.OTHER1_GLOBAL)."""
+    return CALL[1:] + [f'SetToken("DSOP",{ctx.string_ref(f"view(g({C.OTHER1_GLOBAL}))")})'] + CALL
 
 
 def assign(tgt, val, env, chunk, ctx, stale):

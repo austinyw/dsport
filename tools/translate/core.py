@@ -759,6 +759,10 @@ def _clobber_walk(x, env):
             _clobber_walk(a, env)
         if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
             b = unwrap(args[REG_SETTING_CALLS[n]])
+            used = env.get('_usewith_item')
+            if n == 'RANGE' and b[:3] == ('var', 'gname', 7) and used is not None \
+                    and used != (env.get('_owner') or (None,))[0]:
+                return      # the item used, in the pack: RANGE is 999 (range_formula) and OTHER stays the target
             oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
             if b[0] == 'call' and b[1].name == 'NUMTONAME' and b[1].args:
                 # RANGE(gname[5], NUMTONAME(gnum[59])) (GPL 74@0x05ff): a global set from NAMETONUM(name(-n))
@@ -3199,9 +3203,9 @@ def scan_other1_ids(gpldata, field_types):
 
 
 def drop_dead_other1(acts):
-    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger reads it, and none is evaluated
-    before the list ends unless an action between starts a dialog or a script (S1943EE6 SET_OTHERs 7 objects
-    in each of its 900 transitions)."""
+    """Keep only the last OTHER1_GLOBAL write of an action list: only a trigger or Python (runtime.view_other1) reads
+    it, and neither before the list ends unless an action between starts a dialog, a script or Python (S1943EE6
+    SET_OTHERs 7 objects in each of its 900 transitions)."""
     if not isinstance(acts, list):
         return acts
     pre = f'SetGlobal("{OTHER1_GLOBAL}",'
@@ -3211,7 +3215,7 @@ def drop_dead_other1(acts):
             if later:
                 continue
             later = True
-        elif 'Dialog' in a or 'Script' in a or 'Execute' in a:
+        elif 'Dialog' in a or 'Script' in a or 'Execute' in a or a == 'FixEngineRoom()':
             later = False
         out.append(a)
     out.reverse()
@@ -5238,6 +5242,29 @@ def placed_cell_formula(e, env, chunk):
     return None
 
 
+def kept_cell_formula(e, env, chunk):
+    """`v op n` in a script, v a coordinate of a cell GETXY read and a variable keeps (actions.cell_var): of the running
+    creature -> it stands on that side, of a placed object -> known. Else None. GPL 149@0x02ea asks which of four dig
+    spots the sand pile it removes is on, `(lnum[0] == 53) && (lnum[1] == 69)`."""
+    e = unwrap(e)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in _FLIP or not env.get('_geom'):
+        return None
+    v, op, n = unwrap(e[1][0]), e[1][1], static(e[1][2], env, chunk)
+    if v[0] != 'var' or v[1] == 'gname' or type(n) is not int or env.get(var_key(v, chunk)) is not OPAQUE:
+        return None
+    kept, owner = env.get('_cellvar', {}).get(var_key(v, chunk)), env.get('_owner')
+    if not kept or not owner:
+        return None
+    k, off, who = kept
+    if owner[1] and who in ('Myself', f'"{obj_script_name(owner[0])}"'):
+        return in_boxes('Myself', axis_bounds(k, op, n - off), env['_geom'])
+    if not owner[1] and '_placed' in env and who == f'"{obj_script_name(owner[0])}"':
+        at = {c[k] for c in env['_placed'](owner[0])}
+        if len(at) == 1:
+            return ('const', _CMP[op](at.pop() + off, n))
+    return None
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     f = mask_var_formula(e, env, chunk)
@@ -5262,7 +5289,7 @@ def formula(e, env, chunk):
     f = partymenu.formula(e, env, chunk) or cases_formula(e, env, chunk)
     if f is not None:
         return f
-    f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk)
+    f = call_var_formula(e, env, chunk) or placed_cell_formula(e, env, chunk) or kept_cell_formula(e, env, chunk)
     if f is None:
         f = search_flag_formula(e, env, chunk)
     if f is not None:

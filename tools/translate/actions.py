@@ -90,8 +90,11 @@ F49_SCRATCH = (7, 25, 33)
 # UNBLOCK_CELL of the cell its own creature stands on, by (chunk, address): why that cell is free already. DS1 GPL
 # 120@0x026c runs for object 8 as it becomes 1258: 8 comes from 2237, which the ETAB of region 28 puts on the free
 # cell (52, 50), and only walks from there; no script of the region blocks a cell (REQUEST 10 is in GPL 2, 71, 89, 137,
-# 149, 195 and MAS 42 only).
-OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script of region 28 blocks one'}
+# 149, 195 and MAS 42 only). GPL 149@0x0371 gets here with the sand pile 1262 on none of the four cells its IFs just
+# asked for, the only ones where that chunk makes a pile and blocks the cell: it is the pile the ETAB of region 23
+# places on (59, 74), a cell its GMAP leaves free.
+OWN_CELL_FREE = {(120, 0x026c): 'the creature stands on a free cell, no script of region 28 blocks one',
+                 (149, 0x0371): 'the pile region 23 places stands on a free cell, no script blocks it'}
 
 
 # SET_DOOR of an object that is in no region, by (chunk, object id). DS2 GPL 94@0x02f8 opens 2410, 2412 and 2414 by
@@ -168,6 +171,18 @@ def keep_view(tgt, val, env, chunk, ctx):
     return True
 
 
+def other1_cell(chunk, addr, ctx):
+    """Is the instruction at `addr` a VIEW_CELL of gname[1], gname[2] right after GETXY(gname[12]) (GPL 8@0x0043, 145@0x00de,
+    246@0x0e59)?"""
+    if chunk >= 1000 or ctx.game != 'ds2':
+        return False
+    ch = ctx.chunk(chunk)
+    k = ch.index(addr)
+    if not k or ch.ins[k].name != 'REQUEST' or C.static(ch.ins[k].args[0], {}, chunk) != 38:
+        return False
+    return ch.ins[k - 1].name == 'GETXY' and C.unwrap(ch.ins[k - 1].args[0])[:3] == ('var', 'gname', C.REG_OTHER1)
+
+
 def view_region(ins, chunk, ctx):
     """The region a VIEW_CELL looks at: where the party's TELEPORT in the same run of code just sent it (GPL
     313@0x062e to region 52, then its view of the cell), else the script's own."""
@@ -225,6 +240,9 @@ def ds2_request(code, ins, env, chunk, ctx):
         if _getxy(env) and not (isinstance(x, int) or isinstance(y, int)) and \
                 _axis_offset(ins.args[2], 0, env, chunk) == 0 and _axis_offset(ins.args[3], 1, env, chunk) == 0:
             return [f'MoveViewObject({_getxy(env)},0)'], None
+        if (ins.args[2], ins.args[3]) == CELL and other1_cell(chunk, ins.addr, ctx):
+            from translate import runtime
+            return runtime.view_other1(ctx), None       # who it is, the game knows (core.OTHER1_GLOBAL)
         return [], 'VIEW_CELL at a computed cell'
     if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
         n = C.static(ins.args[2], env, chunk)
@@ -646,6 +664,15 @@ def _create_at(cre, x, y, env, chunk, ctx):
         ox, oy = cell_offset(ctx, dx, dy)
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
+    if not (isinstance(tx, int) and isinstance(ty, int)) and (
+            {_unwrap(x)[0], _unwrap(y)[0]} == {'var'} or not all(
+                isinstance(t, int) or C.rand_bounds(e, env, chunk) for t, e in ((tx, x), (ty, y)))):
+        # a cell only the running game knows: the middle between two creatures (DS1 GPL 58@0x030c), where one stood
+        # before it left (72@0x1d90), a random one another action uses too (DS2 GPL 94@0x0e49)
+        from translate import runtime
+        acts = runtime.at_cell('pt', x, y, env, chunk, ctx)
+        if acts is not None:
+            return acts + [f'CreateCreatureAtLocation("GLOBAL{runtime.RESULT}","","{cre}")'], None
     if not isinstance(tx, int):
         rb = C.rand_bounds(x, env, chunk)
         if rb:
@@ -1714,6 +1741,8 @@ def map_action(ins, env, chunk, ctx):
         src = C.unwrap(ins.args[0])           # which copy of a placed object: C.scenery_cell_formula
         env['getxy_near'] = env['_reg_getxy_near'] = \
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
+        if not env['getxy'] and other1_cell(chunk, ins.addr + ins.size, ctx):
+            return [], None                   # read by the VIEW_CELL behind it; any other reader has its own TODO
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
@@ -1977,8 +2006,9 @@ def map_action(ins, env, chunk, ctx):
             x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
             if (ins.args[2], ins.args[3]) == CELL and (at := new_copy_cell(ins, chunk, ctx)):
                 x, y = at
-            elif code == 11 and (ins.args[2], ins.args[3]) == CELL and env.get('getxy') == 'Myself' \
-                    and (chunk, ins.addr) in OWN_CELL_FREE:
+            elif code == 11 and not (isinstance(x, int) or isinstance(y, int)) and (chunk, ins.addr) in OWN_CELL_FREE \
+                    and _axis_offset(ins.args[2], 0, env, chunk) == 0 == _axis_offset(ins.args[3], 1, env, chunk) \
+                    and env.get('getxy') in ('Myself', f'"{C.obj_script_name((env.get("_owner") or (0,))[0])}"'):
                 return [], f'{_REQ[code][0]}: {_REQ[code][1]}; no effect: {OWN_CELL_FREE[chunk, ins.addr]}'
             if door and isinstance(x, int) and isinstance(y, int) and \
                     any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for cx, cy in door.cells):
@@ -2052,7 +2082,9 @@ def map_action(ins, env, chunk, ctx):
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
                 return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
-            return [], 'PLACE_OBJECT at a computed cell'
+            from translate import runtime
+            acts = runtime.at_cell(f'fx,{eff}', ins.args[2], ins.args[3], env, chunk, ctx)
+            return (acts, None) if acts is not None else ([], 'PLACE_OBJECT at a computed cell')
         if code == 7:                       # TRAP(-who, x, y): avoided by find traps or set off (tools/traps.py)
             oid = _object_id(ins.args[1])
             if not isinstance(oid, int) or oid <= 0:
