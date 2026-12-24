@@ -3565,6 +3565,10 @@ PARTY_SLOTS = (1, 2, 3, 4)                                # DS1 MaxPartySize = 4
 # opends known-bugs 3.6.1, yuan-ti fix `fix.ds1.halfling-race`); the port reads the race the script means.
 # DS race code (DSUN.EXE race index) -> GemRB race.ids, both from tools/rules.py RACES.
 F_RACE = ((20,), (71, 20))
+# Field 7 is an item's charges (ref/ds2-field-map); creatures have none. DS2 GPL 289@0x0017 picks the page of the
+# scroll 30028 by it, off the register of who used the scroll. DS2 numbers its carried quest items from 30000
+F_CHARGES = 7
+DS2_ITEM_OIDS = 30000
 RACE_IDS = {r[4]: r[2] for r in rules.RACES}
 CLASS_BIT_IDS = ((0x00F, 3), (0x010, 11), (0x020, 2), (0x040, 2), (0x080, 1), (0x100, 22), (0x200, 12), (0x400, 4))
 # DS1 REQUEST(3, who, skill, situation) -> GemRB stat. Dark Sun uses BG2-style rules (no IWD2 skillsta.2da,
@@ -3624,17 +3628,17 @@ def party_class_formula(mask):
     return ('or', [('lit', f'LevelInClassGT(Player{p},0,{cid})') for p in PARTY_SLOTS for cid in cids])
 
 
-def party_race_formula(op, c):
+def party_race_formula(op, c, slots=PARTY_SLOTS):
     """Formula: the party passes `race op c` (DS1 sites: gpl031 `== 6` halfling, gpl080 `== 8` thri-kreen,
     gpl203 `< 8` not a kreen). The smaller side is tested: when the races passing `op` are fewer than those
-    failing it, some member is one of them (OR of `Race(PlayerK, id)`); else no member is one of the failing
-    races. So each op is the exact complement of its negation (`!= 6` = not `== 6`, `< 8` = not `>= 8`), as
+    failing it, some member of `slots` is one of them (OR of `Race(PlayerK, id)`); else none is one of the
+    failing races. So each op is the exact complement of its negation (`!= 6` = not `== 6`, `< 8` = not `>= 8`), as
     the ability tests are, and a trigger holds at most half the races."""
     test = {'==': c.__eq__, '!=': c.__ne__, '<': c.__gt__, '<=': c.__ge__, '>': c.__lt__, '>=': c.__le__}[op]
     codes = sorted(RACE_IDS)
     yes = [RACE_IDS[k] for k in codes if test(k)]
     no = [RACE_IDS[k] for k in codes if not test(k)]
-    any_of = lambda ids: ('or', [('lit', f'Race(Player{p},{rid})') for p in PARTY_SLOTS for rid in ids]) \
+    any_of = lambda ids: ('or', [('lit', f'Race(Player{p},{rid})') for p in slots for rid in ids]) \
         if ids else ('const', False)
     # a tie tests the side without the first code, so an op and its negation still pick the same side
     if len(yes) < len(no) or (len(yes) == len(no) and not test(codes[0])):
@@ -4178,6 +4182,10 @@ def field_formula(l, op, r, env, chunk):
         l, op, r = r, _FLIP[op], l
     if l[0] != 'field':
         return None
+    own = env.get('_owner')
+    if (l[1] == ('special', 0x26) and tuple(l[2]) == (F_CHARGES,) and env.get('_reg6') == 'Player1'
+            and own and own[0] >= DS2_ITEM_OIDS and env.get('_usewith_item') is None):
+        l = (l[0], ('special', 0x27)) + tuple(l[2:])      # a carried item's own counter, not its user's
     text = gpl_text(('bin', [l, op, r]))
     if actor_test(('bin', [l, op, r])):
         return actor_formula(op, env, text)
@@ -4209,7 +4217,9 @@ def field_formula(l, op, r, env, chunk):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
             if path in F_RACE:
-                return party_race_formula(op, c)
+                # the party member who set the handler off is known: his race, not anybody's in the party
+                acts = l[1] == ('special', 0x26) and env.get('_reg6') == 'Player1'
+                return party_race_formula(op, c, (1,) if acts else PARTY_SLOTS)
             if path in ABILITY_STAT:
                 return party_ability_formula(ABILITY_STAT[path], op, c)
             if op in ('==', '!=') and c > 0:
