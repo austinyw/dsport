@@ -6119,9 +6119,16 @@ def simplify(f):
     return _simplify(f)
 
 
-# What _join needs to know of a simplified condition, by identity (the entry pins it): the texts of its conjuncts and
-# of their negations, the variables one-literal conjuncts fix, those and the ones OR members test, any cell test.
+# What _join needs to know of a simplified condition, by identity (the entry pins it): (it, bit masks of its conjuncts,
+# of their negations, of the variables its one-literal conjuncts fix, of those and the ones OR members test, any cell
+# test). _BITS numbers the conjuncts' texts and the variables.
 _CONJUNCTS = {}
+_BITS = {}
+BITS_MAX = 4096
+
+
+def _bit(x):
+    return 1 << _BITS.setdefault(x, len(_BITS))
 
 
 def _conjuncts(f):
@@ -6131,26 +6138,23 @@ def _conjuncts(f):
     k = f[0]
     if k == 'const' or k != 'lit' and type(f) is not _Simple:
         return None
-    keys, negs, facts, tested, cell = set(), set(), set(), set(), False
+    keys = negs = facts = tested = 0
+    cell = False
     for p in f[1] if k == 'and' else (f,):
-        keys.add(formula_text(p))
-        negs.add(formula_text(p[1]) if p[0] == 'not' else f"('not', {formula_text(p)})")
+        keys |= _bit(formula_text(p))
+        negs |= _bit(formula_text(p[1]) if p[0] == 'not' else f"('not', {formula_text(p)})")
         if p[0] == 'or':
-            tested.update([r[0] for r in map(_range_fact, p[1]) if r])
+            for r in map(_range_fact, p[1]):
+                if r:
+                    tested |= _bit((r[0],))
             continue
         r = _range_fact(p)
         if r:
-            facts.add(r[0])
+            facts |= _bit((r[0],))
         lit = p[1] if p[0] == 'not' else p
         cell = cell or lit[0] == 'lit' and lit[1].startswith('Global("DSC')
-    return _keep_conjuncts(f, frozenset(keys), frozenset(negs), frozenset(facts), frozenset(tested | facts), cell)
-
-
-def _keep_conjuncts(*info):
-    if len(_CONJUNCTS) >= FORMULA_CACHE_MAX:
-        _CONJUNCTS.clear()
-    _CONJUNCTS[id(info[0])] = info
-    return info
+    hit = _CONJUNCTS[id(f)] = f, keys, negs, facts, tested | facts, cell
+    return hit
 
 
 def _join(a, b):
@@ -6158,20 +6162,22 @@ def _join(a, b):
     none negated in the other, no variable that one fixes and the other tests, no cell test in both. _simplify then
     folds nothing, for neither had anything left to fold. None: they may meet (or one is a constant). Path conditions
     grow by one such test at a time, and simplifying them whole took over half of DS2 GPL 137's build."""
+    if len(_CONJUNCTS) >= FORMULA_CACHE_MAX or len(_BITS) >= BITS_MAX:       # keeps the masks short
+        _CONJUNCTS.clear()
+        _BITS.clear()
     x, y = _conjuncts(a), _conjuncts(b)
     if x is None or y is None:
         return None
     _, keys, negs, facts, tested, cell = x
     _, keys2, negs2, facts2, tested2, cell2 = y
-    if cell and cell2 or not (facts.isdisjoint(tested2) and facts2.isdisjoint(tested) and keys.isdisjoint(keys2)
-                              and negs.isdisjoint(keys2)):
+    if cell and cell2 or facts & tested2 or facts2 & tested or keys & keys2 or negs & keys2:
         return None
     f = _Simple(('and', (a[1] if a[0] == 'and' else [a]) + (b[1] if b[0] == 'and' else [b])))
     ta, tb = formula_text(a), formula_text(b)
     if len(_TEXT_CACHE) >= FORMULA_CACHE_MAX:
         _TEXT_CACHE.clear()
     _TEXT_CACHE[id(f)] = (f, f"('and', [{ta[9:-2] if a[0] == 'and' else ta}, {tb[9:-2] if b[0] == 'and' else tb}])")
-    _keep_conjuncts(f, keys | keys2, negs | negs2, facts | facts2, tested | tested2, cell or cell2)
+    _CONJUNCTS[id(f)] = f, keys | keys2, negs | negs2, facts | facts2, tested | tested2, cell or cell2
     return f
 
 
@@ -6608,19 +6614,19 @@ class formula_scope:
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
         global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES, \
-            _PAIR_CACHE, _CONJUNCTS
+            _PAIR_CACHE, _CONJUNCTS, _BITS
         self.saved = (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
-                      _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS)
+                      _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS, _BITS)
         COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
         _LIT_IDS, _LITS, _LIT_VALUES = {}, [], []          # numbered per job: short bit masks
-        _PAIR_CACHE, _CONJUNCTS = {}, {}
+        _PAIR_CACHE, _CONJUNCTS, _BITS = {}, {}, {}
         return self
 
     def __exit__(self, *exc):
         global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES, \
-            _PAIR_CACHE, _CONJUNCTS
+            _PAIR_CACHE, _CONJUNCTS, _BITS
         (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
-         _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS) = self.saved
+         _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS, _BITS) = self.saved
         return False
 
 
