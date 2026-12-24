@@ -683,6 +683,7 @@ class _RecordCtx:
     """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
     def __init__(self, base, snap, region):
         self._base = base
+        self.chunk = base.chunk       # asked for at every step: not through __getattr__
         self.region = region
         self._reads = reads = dialogcache.Reads()      # checked before the result is used (_holds)
         self._owner = snap['owner']

@@ -167,12 +167,15 @@ def _split_pic(actions):
         return out, None
     out = []
     for a in actions:
-        p = portrait_of(a)
+        p = _portrait_of(a)
         if p is not None:
             pic = p
         else:
             out.append(a)
     return out, pic
+
+
+_portrait_of = functools.lru_cache(maxsize=1 << 12)(portrait_of)
 
 
 def _is_yes_no(e):
@@ -234,6 +237,20 @@ class NotDoomed(Exception):
 
 class _NoChoice(Exception):
     """string_switch: the region does more than pick constant reply texts."""
+
+
+@functools.lru_cache(maxsize=1 << 15)
+def _action_facts(actions):
+    """What of the pending actions a run() depends on (_memo_run)."""
+    return (written(actions), arithmetic_writes(actions), frozenset(pending_steps(actions).items()),
+            not stale_writes(actions))
+
+
+@functools.lru_cache(maxsize=1 << 15)
+def _pic_facts(actions):
+    """_split_pic of a tuple of actions, None when no portrait is among them."""
+    out, pic = _split_pic(actions)
+    return None if pic is None else (tuple(out), pic)
 
 
 def push(stack, frame):
@@ -356,7 +373,9 @@ class DialogBuilder:
 
     @staticmethod
     def fz(env):
-        return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
+        env = dict(env)
+        env.pop('accum', None); env.pop('accumv', None)
+        return frozenset(env.items())
 
     def live_registers(self, chunk, addr, stack, env):
         """env without core.dead_registers: dead values would split states that differ in nothing the dialog
@@ -364,7 +383,7 @@ class DialogBuilder:
         goes: every driver.build_tries build after the first.
         Nor the searches of flags (core.search_flag_set) whose chunk's call has returned: locals are per call, and
         Algernon's four menus (G2110001) multiplied each other's."""
-        gone = [x for x in env if isinstance(x, str) and x.startswith('_srch')
+        gone = [x for x in env if type(x) is str and x.startswith('_srch')
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
         if gone:
             env = {x: v for x, v in env.items() if x not in gone}
@@ -498,9 +517,7 @@ class DialogBuilder:
             return self._run(chunk, addr, stack, env, actions)
         env = self.live_registers(chunk, addr, stack, env)
         try:
-            key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), arithmetic_writes(actions), frozenset(pending_steps(actions).items()),
-                   not stale_writes(actions), self.in_reply())
+            key = (chunk, addr, stack, frozenset(env.items()), _action_facts(tuple(actions)), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -1070,14 +1087,12 @@ class DialogBuilder:
         for a, t in zip(alts, texts):
             if self.budgeted(t, lambda: C.unsat(a.cond, t)):
                 continue
-            non_pic, pic = _split_pic(a.actions)
-            if a.target == END:
-                acts = non_pic
-            elif pic is not None:
-                acts = non_pic + [portrait_action(pic)]
-            else:
-                acts = a.actions
-            key = (tuple(acts), a.target)
+            acts, whole = a.actions, tuple(a.actions)
+            pics = _pic_facts(whole)
+            if pics is not None:
+                whole = pics[0] if a.target == END else (*pics[0], portrait_action(pics[1]))
+                acts = list(whole)
+            key = (whole, a.target)
             i = at.get(key)
             if i is not None:
                 f = C.simplify(('or', [out[i].cond, a.cond]))

@@ -614,11 +614,12 @@ def dead_registers(ctx, chunk, addr, stack, env):
         have = tuple(k for k in keys if k in env)
         if not have or (keys is GETXY_KEYS and env.get('_cellvar')):       # a variable that holds GETXY's cell
             continue
-        if any(uses_register(v, r) for key, v in env.items()
-               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp') for r in regs):
+        if any([reads_reg_from(ctx, chunk, addr, r, stack) for r in regs]):
             continue
-        if not any(reads_reg_from(ctx, chunk, addr, r, stack) for r in regs):
-            out += have
+        if any([uses_register(v, r) for key, v in env.items()
+                if key == 'accum' or (type(key) is tuple and key[0] == 'cmp') for r in regs]):
+            continue
+        out += have
     return out
 
 
@@ -686,11 +687,33 @@ def clobber_registers(e, env):
     _clobber_walk(e, env)
 
 
+_CLOBBERS = {}           # as _REGS_READ
+
+
+def _clobbers(x):
+    """Is there anything in expression `x` that _clobber_walk acts on: an engine call or a field read?"""
+    if type(x) is gplir.FieldRead or len(x) > 1 and x[0] == 'call':
+        return True
+    hit = _CLOBBERS.get(id(x))
+    if hit is not None and hit[0] is x:
+        return hit[1]
+    r = False
+    for y in x:
+        if isinstance(y, (list, tuple)) and _clobbers(y):
+            r = True
+            break
+    if type(x) is not list:
+        if len(_CLOBBERS) >= REGS_READ_MAX:
+            _CLOBBERS.clear()
+        _CLOBBERS[id(x)] = (x, r)
+    return r
+
+
 # A recursive local function is a reference cycle (function <-> its closure cell) that only the cyclic GC
 # frees: called ~100,000 times per big dialog build, they made GC passes ~18% of DS2 region 01's time
 # (ds2-region01-dialog-cost). Recursive helpers on the dialog hot path are module-level or `del`ed after use.
 def _clobber_walk(x, env):
-    if not isinstance(x, (list, tuple)):
+    if not isinstance(x, (list, tuple)) or not _clobbers(x):
         return
     if type(x) is gplir.FieldRead:
         if x[1] != ('special', 0x20 + REG_OTHER) and env.get(f'_reg{REG_OTHER}') is not None:
@@ -1503,6 +1526,11 @@ def hashable(f):
 def flag_formula(e, env, chunk, truth=bool):
     """`truth(value of e)` for an expression whose only runtime parts are flag_load variables -> formula (an OR over
     their values), or None: no such variable in it, more than 4, or another runtime part."""
+    for v in env.values():
+        if type(v) is tuple and v and v[0] == 'flag':
+            break
+    else:
+        return None
     e = _subst_sums(e, env, chunk)
     fs = _flag_vars(e, env, chunk, {})
     if not fs or len(fs) > 4:
@@ -6015,22 +6043,28 @@ def _fold_ranges(parts):
     literals on the same variable decide; None when they contradict. Returns `parts` itself if nothing changes
     (range-condition-folding)."""
     facts = {}                                # var key -> [(index, op, c)] of the single-literal parts
+    ors = False
     for i, p in enumerate(parts):
         r = _range_fact(p)
         if r:
             facts.setdefault(r[0], []).append((i, r[1], r[2]))
-    if not facts:
+        elif p[0] == 'or':
+            ors = True
+    if not facts or not ors and len(facts) == len(parts):     # one fact per variable: nothing decides another
         return parts
     drop = set()
     doms = {}
     for key, fs in facts.items():
-        if _range_dom([(op, c) for _, op, c in fs]) is None:
+        if len(fs) == 1 and not ors:
+            continue
+        dom = _range_dom([(op, c) for _, op, c in fs])
+        if dom is None:
             return None
         for i, op, c in fs:                   # greedy: each drop keeps the conjunction equivalent
             rest = [(o, v) for j, o, v in fs if j != i and j not in drop]
             if rest and _range_holds(_range_dom(rest), op, c):
                 drop.add(i)
-        doms[key] = _range_dom([(op, c) for _, op, c in fs])
+        doms[key] = dom
     out = []
     for i, p in enumerate(parts):
         if i in drop:
@@ -6064,9 +6098,81 @@ def simplify(f):
     if type(f) is _Simple:
         return f
     if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
-        t = formula_text(f)
-        return _cached(('simplify', t), lambda: _simplify_kept(f, t))
+        parts = f[1]
+        if len(parts) != 2:
+            t = formula_text(f)
+            return _cached(('simplify', t), lambda: _simplify_kept(f, t))
+        a, b = parts                                       # mostly `path and test`: see _PAIR_CACHE
+        key = (f[0], id(a), id(b))
+        hit = _PAIR_CACHE.get(key)
+        if hit is not None:
+            return hit[2]
+        r = _join(a, b) if f[0] == 'and' and not FACING_FOLD else None
+        if r is None:
+            t = formula_text(f)
+            r = _cached(('simplify', t), lambda: _simplify_kept(f, t))
+        elif len(_PAIR_CACHE) >= 2 * FORMULA_CACHE_MAX:
+            _FORMULA_CACHE.clear()
+            _PAIR_CACHE.clear()
+        _PAIR_CACHE[key] = (a, b, r)
+        return r
     return _simplify(f)
+
+
+# What _join needs to know of a simplified condition, by identity (the entry pins it): the texts of its conjuncts and
+# of their negations, the variables one-literal conjuncts fix, those and the ones OR members test, any cell test.
+_CONJUNCTS = {}
+
+
+def _conjuncts(f):
+    hit = _CONJUNCTS.get(id(f))
+    if hit is not None and hit[0] is f:
+        return hit
+    k = f[0]
+    if k == 'const' or k != 'lit' and type(f) is not _Simple:
+        return None
+    keys, negs, facts, tested, cell = set(), set(), set(), set(), False
+    for p in f[1] if k == 'and' else (f,):
+        keys.add(formula_text(p))
+        negs.add(formula_text(p[1]) if p[0] == 'not' else f"('not', {formula_text(p)})")
+        if p[0] == 'or':
+            tested.update([r[0] for r in map(_range_fact, p[1]) if r])
+            continue
+        r = _range_fact(p)
+        if r:
+            facts.add(r[0])
+        lit = p[1] if p[0] == 'not' else p
+        cell = cell or lit[0] == 'lit' and lit[1].startswith('Global("DSC')
+    return _keep_conjuncts(f, frozenset(keys), frozenset(negs), frozenset(facts), frozenset(tested | facts), cell)
+
+
+def _keep_conjuncts(*info):
+    if len(_CONJUNCTS) >= FORMULA_CACHE_MAX:
+        _CONJUNCTS.clear()
+    _CONJUNCTS[id(info[0])] = info
+    return info
+
+
+def _join(a, b):
+    """simplify(('and', [a, b])) of two simplified conditions that say nothing about each other: no conjunct in both,
+    none negated in the other, no variable that one fixes and the other tests, no cell test in both. _simplify then
+    folds nothing, for neither had anything left to fold. None: they may meet (or one is a constant). Path conditions
+    grow by one such test at a time, and simplifying them whole took over half of DS2 GPL 137's build."""
+    x, y = _conjuncts(a), _conjuncts(b)
+    if x is None or y is None:
+        return None
+    _, keys, negs, facts, tested, cell = x
+    _, keys2, negs2, facts2, tested2, cell2 = y
+    if cell and cell2 or not (facts.isdisjoint(tested2) and facts2.isdisjoint(tested) and keys.isdisjoint(keys2)
+                              and negs.isdisjoint(keys2)):
+        return None
+    f = _Simple(('and', (a[1] if a[0] == 'and' else [a]) + (b[1] if b[0] == 'and' else [b])))
+    ta, tb = formula_text(a), formula_text(b)
+    if len(_TEXT_CACHE) >= FORMULA_CACHE_MAX:
+        _TEXT_CACHE.clear()
+    _TEXT_CACHE[id(f)] = (f, f"('and', [{ta[9:-2] if a[0] == 'and' else ta}, {tb[9:-2] if b[0] == 'and' else tb}])")
+    _keep_conjuncts(f, keys | keys2, negs | negs2, facts | facts2, tested | tested2, cell or cell2)
+    return f
 
 
 # simplify results by formula text that survive _FORMULA_CACHE's clears: a big dialog has a few hundred thousand
@@ -6382,9 +6488,15 @@ def _clause_len(c):
 
 def _norm(clauses):
     """`clauses` (none with x | !x), shortest first, without those that contain another one."""
-    kept, masks = [], []
+    kept, masks, units = [], [], 0                         # units: all the one-literal clauses' masks in one
     for c in sorted(clauses, key=_clause_len):
         s = c[2]
+        if s & units:
+            continue
+        if c[0] == 1:
+            units |= s
+            kept.append(c)
+            continue
         for m in masks:
             if m & s == m:
                 break
@@ -6447,13 +6559,18 @@ def cnf_ok(f):
 # ds2-region01-dialog-cost). simplify depends on COMPLEMENT too, so each dialog job gets its own (formula_scope).
 _FORMULA_CACHE = {}
 FORMULA_CACHE_MAX = 200000
+# simplify(('and'|'or', [a, b])) by the identity of a and b: the entry pins both, so their ids cannot be reused.
+# It spares building the text (98 of 100 calls in DS2 G0460001). Cleared with _FORMULA_CACHE, so a hit is a result
+# that cache still holds: with COMPLEMENT a later one could differ.
+_PAIR_CACHE = {}
 
 
 def _cached(key, compute):
     r = _FORMULA_CACHE.get(key)
     if r is None:
-        if len(_FORMULA_CACHE) >= FORMULA_CACHE_MAX:
+        if len(_FORMULA_CACHE) >= FORMULA_CACHE_MAX or len(_PAIR_CACHE) >= 2 * FORMULA_CACHE_MAX:
             _FORMULA_CACHE.clear()
+            _PAIR_CACHE.clear()
         r = _FORMULA_CACHE[key] = compute()
     return r
 
@@ -6470,7 +6587,11 @@ def formula_text(f):
         return e[1]
     if len(f) == 2 and f[0] in ('and', 'or') and type(f[1]) is list:
         # a fresh and/or of known parts (cond_of, merge_alts): the same text as repr, from the parts' texts
-        t = f"('{f[0]}', [{', '.join([formula_text(x) for x in f[1]])}])"
+        texts, get = [], _TEXT_CACHE.get
+        for x in f[1]:
+            e = get(id(x))
+            texts.append(e[1] if e is not None and e[0] is x else formula_text(x))
+        t = f"('{f[0]}', [{', '.join(texts)}])"
     else:
         t = repr(f)
     if len(_TEXT_CACHE) >= FORMULA_CACHE_MAX:
@@ -6486,17 +6607,20 @@ class formula_scope:
     also skips dlgbuild's MAX_CELL_CNF budget. Shared, they carried facts from one dialog into the next ones
     in that process, so a pool worker and the serial build saw different ones (dialog-job-recording-gaps)."""
     def __enter__(self):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES, \
+            _PAIR_CACHE, _CONJUNCTS
         self.saved = (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
-                      _LIT_VALUES)
+                      _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS)
         COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
         _LIT_IDS, _LITS, _LIT_VALUES = {}, [], []          # numbered per job: short bit masks
+        _PAIR_CACHE, _CONJUNCTS = {}, {}
         return self
 
     def __exit__(self, *exc):
-        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES
+        global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES, \
+            _PAIR_CACHE, _CONJUNCTS
         (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
-         _LIT_VALUES) = self.saved
+         _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS) = self.saved
         return False
 
 
@@ -6507,14 +6631,18 @@ def _unsat(f):
     except Untranslatable as e:
         return str(e) == 'condition is statically false'
     false = 0                                              # the literals a unit contradicts
-    value = {}                                             # (var, scope) -> values forced by a unit
+    value = {}                                             # (var, scope) -> value forced by a unit
     for c in clauses:
         if c[0] == 1:
+            if c[2] & false:
+                return True
             false |= c[3]
             v = _LIT_VALUES[c[1][0]]
-            if v:
-                value.setdefault(v[0], set()).add(v[1])
+            if v and value.setdefault(v[0], v[1]) != v[1]:
+                return True                                # two units want different values
     for c in clauses:
+        if c[0] == 1:
+            continue
         left = c[2] & ~false
         if not left:
             return True
@@ -6522,14 +6650,12 @@ def _unsat(f):
             for i in c[1]:
                 if left >> i & 1:
                     v = _LIT_VALUES[i]
-                    if not v or value.get(v[0], _NO_VALUES) <= {v[1]}:
+                    if not v or value.get(v[0], v[1]) == v[1]:
                         break
             else:
                 return True
     return False
 
-
-_NO_VALUES = frozenset()
 _GLOBAL_EQ = re.compile(r'Global\(("[^"]*","[^"]*"),(-?\d+)\)$')
 
 

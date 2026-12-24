@@ -1140,6 +1140,8 @@ ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
 
 
 def _reads_reg(x, k):
+    if not C.uses_register(x, k):                          # kept by expression; it also counts obj_special(0x20+k)
+        return False
     if isinstance(x, gplir.Instr):
         return any(_reads_reg(a, k) for a in x.args)
     if isinstance(x, (list, tuple)):
