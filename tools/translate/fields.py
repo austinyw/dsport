@@ -435,7 +435,8 @@ def _set_stat(tgt, stat, val, env, chunk, ctx):
     """obj.13 = v: the hit points (DS1 67); an ability of the character sheet; a level."""
     v = C.static(val, env, chunk)
     ref = ref_of_base(tgt[1], env, chunk)
-    if ref is None or no_effect(tgt, env):
+    oid = C._field_oid(tgt[1], env)
+    if ref is None or oid is not None and C.MINDS and abs(oid) not in C.MINDS:      # an item (the Grate, GPL 137@0x0acc)
         return None
     if isinstance(v, int) and not isinstance(v, bool):
         return [f'ChangeStat({ref},{stat},{v},FALSE)']
@@ -453,16 +454,13 @@ def _door_state(tgt, val, env, chunk, ctx):
 
 
 def no_effect(tgt, env):
-    """Why a write to field `tgt` changes nothing, else None: the field is not in the record of that kind of object
-    (offset -1 in the field table: DS1 GPLX 1, DS2 OBJEX FNFO 1; .okf/reference/ds2-field-map.md)."""
+    """Why a write to field `tgt` changes nothing, else None. DS2 field 8 is a byte of the item record; a creature's
+    combat record has no such field (offset -1 in OBJEX FNFO 1; .okf/reference/ds2-field-map.md)."""
     path, oid = C.fpath(tgt), C._field_oid(tgt[1], env) if tgt[0] == 'field' else None
     if oid is None or not C.MINDS:
         return None
-    creature = abs(oid) in C.MINDS
-    if creature and path == C.F_FLAGS:
+    if C.GAME == 'ds2' and abs(oid) in C.MINDS and path == C.F_FLAGS:
         return f'object {abs(oid)} is a creature, whose record has no field {tgt[2][0]} (an item field)'
-    if not creature and path in (C.F_HP, F_HP2):
-        return f'object {abs(oid)} is an item, whose record has no field {tgt[2][0]} (a creature field)'
     return None
 
 
