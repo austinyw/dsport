@@ -82,9 +82,9 @@ DS2_EMPTY_REQ = (14, 16)            # empty arms in DS2: DS1's ARENA_BOUT and MU
 # byte +0x18), 33 (+0x20). Other object kinds take other fields (3, 7).
 F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
 # Non-combat objects (kind 1, 0x17-byte records at [0x19C1]) take fields 0, 1 (+2), 3 (+6), 7 (+0xE), 8 (+0x10),
-# 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Field 7 is the scratch word the
-# scripts read back (core.F_DS2_FIELD7: a GLOBAL F7_<oid>).
-F49_FIELD7 = 7
+# 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Fields 7, 25 and 33 are the scratch
+# bits the scripts read back (core.F_DS2_SCRATCH: GLOBALs F7_<oid>, F25_<oid>, F33_<oid>).
+F49_SCRATCH = (7, 25, 33)
 
 
 def cell_offset(ctx, dx, dy):
@@ -101,6 +101,8 @@ def _field_base(e):
         return ('special', 0x20 + e[2])
     if e[0] == 'name':
         return ('obj', e[1])
+    if e[0] == 'field' and C.fpath(e) == C.F_ID:          # obj_special(0x28).0: that object
+        return e[1]
     return e
 
 
@@ -151,7 +153,7 @@ def ds2_request(code, ins, env, chunk, ctx):
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
-        if not who and not (f == F49_FIELD7 and item):   # an item has no IE object
+        if not who and not (f == 7 and item):   # an item has no IE object
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -166,14 +168,17 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
-        if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
-            ref = ('field', _field_base(ins.args[1]), (7,))
-            acts = C.field7_set_actions(ref, ins.args[3], env, chunk, C.OPAQUE)
+        if f in F49_SCRATCH:                # the bits scripts read back as obj.7, .25, .33 (core.F_DS2_SCRATCH)
+            ref = ('field', _field_base(ins.args[1]), (f,))
+            named = C.scratch_var(ref, env) is not None
+            unknown = C.STALE if '_door' in env else C.OPAQUE       # a script (bafbuild) or a dialog
+            acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is None and item:
-                acts = C.field7_copy_actions(ref, ins.args[3], env, chunk, C.STALE)
+                acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is not None:
                 return acts, None
-            return [], 'SET_FIELD 7 of an object the translator cannot name'
+            return [], (f'SET_FIELD {f} to a computed value' if named else
+                        f'SET_FIELD {f} of an object the translator cannot name')
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
@@ -568,8 +573,7 @@ def _inc(ins, env, chunk, delta):
             C.forget(env, key)
             if isinstance(env.get(key), int):
                 env[key] += delta
-            elif isinstance(env.get(key), tuple) and env[key][:1] == ('bits',):
-                env[key] = C.OPAQUE           # a carry may change any of the bits known (core.bit_set_actions)
+            C.forget_bits(env, key)      # a carry may change any of the bits known (core.bit_set_actions)
             return [f'IncrementGlobal("{name}","GLOBAL",{delta})'], None
     f86 = C.field86_var(v, env)
     if f86 is not None:
@@ -600,7 +604,21 @@ def _cell_shift(env, v, chunk, d):
 
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    m = C.unwrap(amt)
+    if v[0] == 'field' and sign == -1 and m[0] == 'bin' and len(m[1]) == 3 and m[1][1] == '&' and m[1][0] == v:
+        # `obj.25 -= (obj.25 & 3)` (DS2 GPL 37@0x0d37): bits 0 and 1 off
+        acts = C.scratch_set_actions(v, ('bin', (v, '&~', m[1][2])), env, chunk,
+                                     C.STALE if '_door' in env else C.OPAQUE)
+        if acts is not None:
+            return acts, None
+    if v[0] == 'var' and sign == 1:                   # `lnum[3] += (32 * gflag[96]) + ..` (GPL 102@0x092f)
+        acts = C.flag_sum_actions(v, amt, env, chunk, C.STALE if '_door' in env else C.OPAQUE, add=True)
+        if acts is not None:
+            return acts, None
     if v[0] == 'var':
+        C.forget_bits(env, C.var_key(v, chunk))
+        if not isinstance(C.static(amt, env, chunk), int):
+            env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
         changed_in_place(env, vk)
         by = C.static(amt, env, chunk)
@@ -1343,6 +1361,11 @@ def set_call(val, env, chunk, ctx):
     e = C.unwrap(val)
     if is_count_creatures(e):
         return COUNT_CREATURES, [], None
+    if C.GAME == 'ds2' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 3 \
+            and e[1].args[0] == ('num', 49) and C.static(e[1].args[2], env, chunk) in F49_SCRATCH:
+        # GPL 68@0x0a81 `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store, v = the objects it found
+        acts, why = map_action(e[1], env, chunk, ctx)
+        return (None if why else 1), acts, why
     if e[0] != 'call' or e[1].name not in ('CLONE', 'GIVE'):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
@@ -1442,7 +1465,8 @@ def map_action(ins, env, chunk, ctx):
              or allegiance_field_actions(ins.args[0], ins.args[1], env, chunk, ctx))
         if r is not None:
             return r
-        acts = C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+        acts = (C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
+                or C.scratch_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE if '_door' in env else C.OPAQUE))
         if acts is not None:
             return acts, None
     if n == 'SHOP':

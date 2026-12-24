@@ -244,7 +244,7 @@ def _owner_read(x):
         return False
     if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
                                                                                          ('special', 0x27)):
-        return C.fpath(x) in (C.F_ID, C.F_DS1_CHARGES)
+        return C.fpath(x) in (C.F_ID, C.F_DS1_CHARGES) or C.fpath(x) in C.F_DS2_SCRATCH
     return any(_owner_read(y) for y in x)
 
 
@@ -2049,15 +2049,18 @@ class InitBuilder:
             acts = A.mask_step(ins, env, cid)
             if acts is None:
                 acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is None:                          # v = obj.25 [& k], v = <a copy of it> & k (DS2 scratch bits)
+                acts = C.scratch_read_actions(tgt, val, env, cid, C.STALE)
             if acts is None:                          # v = w & k, v = v | w: computed in the globals
                 acts = C.masked_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
                 actions.extend(acts); return
-            acts = C.field7_read_actions(tgt, val, env, cid)
-            if acts is not None:                      # v = the used item's counter (DS2 GET_FIELD 7)
-                actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
+            acts = (C.flag_sum_set(tgt, val, env, cid) or C.flag_sum_actions(tgt, val, env, cid, C.STALE)
+                    or C.flag_sum_store(tgt, val, env, cid))
+            if acts is not None:                      # v = a count of flags (GPL 119@0x0982), flags packed for a scratch field
                 actions.extend(acts); return
             acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.times)
             if acts is not None:                      # v = u at run time
@@ -2068,15 +2071,10 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
-            acts = C.flag_sum_set(tgt, val, env, cid)
-            if acts is None:
-                acts = C.flag_sum_store(tgt, val, env, cid)
-            if acts is not None:                    # v = flag + flag + ...: a count (GPL 119@0x0982)
-                actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
-        acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
+        acts = C.scratch_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
         acts = C.charged_copy_actions(tgt, val, env, cid, C.STALE)
