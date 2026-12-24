@@ -1781,6 +1781,10 @@ def map_action(ins, env, chunk, ctx):
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
         oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
+        named = _unwrap(ins.args[0])
+        if oid is None and named[0] == 'call' and named[1].name == 'NUMTONAME' \
+                and C.static(named[1].args[0], env, chunk) == 0:
+            return [], None                 # a variable never set (idvars.pick): no game has an OJFF 0, nothing made
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,

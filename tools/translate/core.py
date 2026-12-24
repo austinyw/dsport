@@ -4949,8 +4949,15 @@ def known_objects(val, env, chunk):
     GPL 124@0x0fef (lnum[6]) and GPL 119@0x1007 (lnum[0]) get their object in a variable set just before the
     call. Task gap-cond-lnum-range-global-obj."""
     if not range_object_vars(val):
+        u = unwrap(val)
+        if u[0] == 'call' and u[1].name == 'READORDERS' and unwrap(u[1].args[0])[:2] == ('var', 'gname') \
+                and (oid := obj_id(u[1].args[0], env, chunk)) is not None:
+            # READORDERS(gname[8]) after RANGE(gname[5], name(-4)): of that object, also once the register has moved on
+            # (GPL 100@0x02d5)
+            new = gplir.Instr(u[1].addr, u[1].op, u[1].name, [('name', oid)], u[1].extra)
+            new.size = u[1].size
+            return ('call', new)
         return val
-    import gplir
     ins, args = unwrap(val)[1], []
     for a in ins.args:
         x = unwrap(a)
@@ -5591,14 +5598,27 @@ def order_set(oid, kind):
     return f'SetGlobal("{order_var(oid)}","GLOBAL",{ORDER_KIND[kind]})'
 
 
+MAX_SPEAKER_CASES = 8           # speakers of one dialog a test takes one by one
+
+
 def orders_formula(ins, op, c, env, chunk):
     """READORDERS(obj) op c -> a test of obj's order variable (order_var)."""
     oid = obj_id(ins.args[0], env, chunk)
+
+    def test(oid):
+        g = lambda trig, v: ('lit', f'{trig}("{order_var(oid)}","GLOBAL",{v})')
+        return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
+                '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    if oid is None and obj_ref(ins.args[0], env, chunk) == 'Myself' and len(DIALOG_SPEAKERS) == 1:
+        oid = DIALOG_SPEAKERS[0]
+    if oid is None and obj_ref(ins.args[0], env, chunk) == 'Myself' and 1 < len(DIALOG_SPEAKERS) <= MAX_SPEAKER_CASES:
+        # a talk dialog of several creatures (GPL 117@0x0590): whoever speaks, his own
+        who = lambda s: ('lit', f'Name("{obj_script_name(s)}",Myself)')
+        return exclusive_cases(('and', [('or', [('not', who(s)), test(s)]) for s in DIALOG_SPEAKERS]),
+                               ('and', [('or', [('not', who(s)), ('not', test(s))]) for s in DIALOG_SPEAKERS]))
     if oid is None:
         raise Untranslatable(f'READORDERS of a computed object: {instr_text(ins)}')
-    g = lambda trig, v: ('lit', f'{trig}("{order_var(oid)}","GLOBAL",{v})')
-    return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
-            '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
+    return test(oid)
 
 
 # DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set

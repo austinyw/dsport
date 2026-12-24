@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import gamelevel, metalwand, partymenu, patrol
+from translate import gamelevel, idvars, metalwand, partymenu, patrol
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -1419,6 +1419,7 @@ class InitBuilder:
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         if env.get('_rt'):
             locs += (('_rt', env['_rt']),)                 # its condition is computed (computed)
+        locs += tuple(sorted((k, v) for k, v in env.items() if isinstance(k, str) and k.startswith('_tried')))   # idvars.pick
         carried = dict(locs)
         cells = self.teleport_locals(key, addr, stack, env)
         if why == 'loop':                                  # what no pass of the loop changes: DS2 GPL 183's count
@@ -1835,6 +1836,21 @@ class InitBuilder:
                 actions.extend(patrol.fresh_group(env))       # and on to its CLONE
             if self.ctx.game == 'ds2' and key == ('GPL ', patrol.CHUNK):
                 actions.extend(patrol.count_new(addr, env))
+            way = idvars.pick(ins, env, cid, ch)
+            if way is not None:                               # an object id in a variable: one path per value
+                if way[0] == ('num', 1):                      # only one object it can be
+                    env = idvars.split(env, way[1]); continue
+                if self.side_ret is not None:
+                    raise _SideAbort
+                f = self.cond(way[0], env, key, None, actions)
+                if f is None:
+                    return self.cut(key, addr, stack, env, path, actions, 'fresh values')
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                actions = self.prefix(path, actions)
+                self.run(key, addr, stack, idvars.split(env, way[1]), C.simplify(('and', [path, f])), actions, depth + 1)
+                env = idvars.split(env, way[2])
+                path = C.simplify(('and', [path, C.negate(f)])); continue
             sched = S.call(key, ins, env, cid, self.ctx)      # DS2's NPC day schedule: the region's area blocks run it
             if sched is not None:
                 self.flush(env, actions)

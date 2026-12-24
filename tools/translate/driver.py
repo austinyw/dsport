@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
+from translate import dialogcache, dlgportraits, hostilesight, idvars, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -36,6 +36,7 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
+        idvars.scan(gpldata, self.ft, gff.game_file(os.path.dirname(gpldata.path), 'RESOURCE.GFF'))   # ids, counts
         C.scan_count_vars(gpldata, self.ft)                 # locals that only ever hold one item total
         C.scan_other1_ids(gpldata, self.ft)                # objects each chunk's SET_OTHER names
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255

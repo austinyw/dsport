@@ -27,6 +27,7 @@ import areaproj, gplir
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
+from translate import idvars
 
 OPERANDS = 16                   # DSX0..DSX15
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
@@ -177,7 +178,31 @@ class _Encoder:
             for d in dead:                  # a corpse is no object any more
                 out = f'if({d},{ABSENT},{out})'
             return out
+        if ins.name == 'READORDERS':
+            oid = C.obj_id(ins.args[0], self.env, self.chunk)
+            if oid is not None:
+                self.reads.add(C.order_var(oid))
+                return f'g({C.order_var(oid)})'
+            if C.unwrap(ins.args[0])[:3] == ('var', 'gname', C.REG_OTHER1):      # SET_OTHER leaves the id in a global
+                self.reads |= {C.OTHER1_GLOBAL, '@'}
+                return f'order(g({C.OTHER1_GLOBAL}))'
+            raise _No('orders of an unknown object')
+        if idvars.is_monster(ins):
+            return self.monster(ins)
         raise _No(ins.name)
+
+    def monster(self, ins):
+        """DS1 REQUEST(8, who, a, b) (idvars): the region's ten {creature, strength} and the strength after them."""
+        a, b = (C.static(x, self.env, self.chunk) for x in ins.args[2:4])
+        region = C.static(('var', 'gname', C.REG_REGION), self.env, self.chunk)
+        region = region if isinstance(region, int) else getattr(self.ctx, 'region', None)
+        if not isinstance(a, int) or not isinstance(b, int):
+            raise _No('request')
+        row = idvars.MONSTERS.get(idvars.ANY_REGION if b else region)
+        if row is None:
+            return '0'
+        self.reads.add('@')
+        return f'{"monsters" if a else "monster"}({",".join(f"{o or 0},{s}" for o, s in row)})'
 
     def __call__(self, e):
         e = C.unwrap(e)

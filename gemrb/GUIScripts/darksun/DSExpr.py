@@ -159,8 +159,50 @@ def _code(v, *geometry):
 	return _pt(v // 1000, v % 1000, *geometry) if v > 0 else -1
 
 
+PICKED = "DSMONR"      # the creature DS1's REQUEST(8) picked last (DSUN.EXE 4FAA:00B0)
+
+
+def _party_strength():
+	"""DSUN.EXE 87B3:0E96: per member the highest class level, plus one for each class past the first."""
+	total = 0
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		levels = [v for v in (GemRB.GetPlayerStat(pc, s) for s in (34, 68, 69)) if v > 0]    # IE_LEVEL, 2, 3
+		if levels:
+			total += max(levels) + len(levels) - 1
+	return total
+
+
+def _monster(*row):
+	"""DS1 REQUEST(8, who, 0, b), 87B3:0CB4: of three random filled slots {creature, strength} the one whose strength is
+	nearest the party's."""
+	slots = [(o, s) for o, s in list(zip(row[::2], row[1::2]))[:-1] if o]
+	if not slots:
+		return 0
+	party, pick, nearest = _party_strength(), 0, 999
+	for _ in range(3):
+		oid, strength = random.choice(slots)
+		if abs(strength - party) < nearest:
+			pick, nearest = oid, abs(strength - party)
+	GemRB.SetGlobal(PICKED, "GLOBAL", pick)
+	return pick
+
+
+def _monsters(*row):
+	"""... REQUEST(8, who, 1, b): how many of it, 2 * party / strength, 1 to 6. The EXE takes the strength of the slot
+	after the creature's (its search has gone one on, 87B3:0D3F); where that is 0 it would divide by zero, and the
+	creature's own is used."""
+	slots = list(zip(row[::2], row[1::2]))
+	oid = Global(PICKED)
+	for i, (o, strength) in enumerate(slots[:-1]):
+		if o and o == oid:
+			strength = slots[i + 1][1] or strength
+			return min(max(2 * _party_strength() // strength, 1), 6) if strength > 0 else 1
+	return 0
+
+
 FUNCS = {
-	"g": Global,
+	"g": Global, "monster": _monster, "monsters": _monsters,
+	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
