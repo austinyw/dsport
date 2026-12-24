@@ -44,6 +44,16 @@ def drop_name(oid):
     return f'D1I{oid:05d}'         # CRE of the helper that lays a new item `oid` on the ground (actors.write_item_drops)
 
 
+def roll_name(lo, n):
+    """CRE and script of the helper that lays one of the items lo..lo+n-1 on a searched object, each as likely
+    (actors.write_item_rolls). Not drop_name's: that one stays as a place mark where a script names its item, and the
+    invisible mark takes the click on the pile."""
+    if n == 1:
+        return f'DR{lo:05d}'
+    assert lo < 10000 and n < 100, (lo, n)
+    return f'DR{lo:04d}{n:02d}'
+
+
 def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
