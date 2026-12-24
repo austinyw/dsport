@@ -987,6 +987,37 @@ class InitBuilder:
             return {}
         return {**held, **(self.known_other1(env) if other1 else {})}
 
+    def sleeper(self, key, addr, env):
+        """gname[8] for a cut to (key, addr), when it holds a still object of doors.SLEEPERS that the code from there on
+        transforms: DS2 GPL 244@0x083e finds the sleeper with RANGE, then its WHILE at 0x0869 transforms it. When
+        the area's init grew past JOIN_FROM, a join cut between the two and the TRANSFORM was lost: nobody woke up in
+        D2RG36 (suite-fix-ds2-older-failures)."""
+        import doors
+        oid = env.get(f'_regid{C.REG_OTHER}')
+        if C.GAME != 'ds2' or oid not in doors.SLEEPERS.get(self.rid, ()) or not self.transforms_other(key, addr):
+            return ()
+        return tuple((k, env[k]) for k in C.OTHER_KEYS if env.get(k) is not None)
+
+    def transforms_other(self, key, addr):
+        """Can code of this chunk that runs from `addr` on reach a TRANSFORM (REQUEST 9) of gname[8]?"""
+        ch, todo, seen = self.chunk(key), [addr], set()
+        while todo:
+            a = todo.pop()
+            i = ch.index(a)
+            if a in seen or i is None:
+                continue
+            seen.add(a)
+            ins = ch.ins[i]; n = ins.name
+            if n == 'REQUEST' and C.unwrap(ins.args[0]) == ('num', 9) and C.uses_register(ins.args[1], C.REG_OTHER):
+                return True
+            if n in ('IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'ORELSE', 'CALL_LOCAL'):
+                todo.append(gplir.addr_of(ins.args[0]))
+            elif n == 'IFCOMPARE':
+                todo.append(gplir.addr_of(ins.args[1]))
+            if n not in ('ELSE', 'WEND', 'JUMP', 'EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION'):
+                todo.append(a + ins.size)
+        return False
+
     def cell_loop(self, ch, start, wend, env, cid):
         """The loop start..wend only blocks or frees GMAP cells (REQUEST 10-13), its counters known here: DS2 GPL
         189@0x0185 and 188@0x07b6 do the 3x3 cells of a stone. Walked in full; one pass per tick lost the counters
@@ -1228,6 +1259,7 @@ class InitBuilder:
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
+        locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         carried = dict(locs)
         cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
@@ -3536,8 +3568,9 @@ def object_points(a, scale, oid):
 
 # Where the party stands to use an object, as a DS cell, where the walkable point nearest the object is no use:
 # (region, object, placement) -> cell. The gates of D2RG44's stone ring are used from outside the ring: the nearest
-# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut.
-USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27)}
+# point of 3040 (south) and 3041 (west) is inside it, out of reach while the gate is shut. That of 3045 (north) too:
+# the party got near enough to use the scepter, then walked on through the gate it had just opened, into the inner room.
+USE_CELLS_DS2 = {(68, 3040, 0): (34, 48), (68, 3041, 0): (14, 27), (68, 3045, 0): (34, 10)}
 
 
 def placement_use_point(a, scale, rid, oid, j, poly):
