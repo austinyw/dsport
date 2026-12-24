@@ -620,6 +620,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if not isinstance(C.static(amt, env, chunk), int):
             env.pop(f'_sum{C.var_key(v, chunk)}', None)
         vk = C.var_key(v, chunk)
+        rolled = C.copy_plus_roll(env, vk, amt, chunk) if sign == 1 else None
+        was = env.get(f'_copyu{vk}')
         changed_in_place(env, vk)
         by = C.static(amt, env, chunk)
         roll = C.shifted_roll(env, vk, sign * by if isinstance(by, int) else None)
@@ -649,6 +651,8 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         if rl and name and rl[1] >= 0:
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
+            if rolled:
+                env[f'_callv{vk}'], env[f'_copyu{vk}'] = rolled, was
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     u = C.unwrap(amt)
     if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and sign == -1 and \
@@ -2050,6 +2054,7 @@ def set_allegiance(who, oid, ea, ctx):
 # -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
 MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
 SCR_DEFAULT = 7
+SCR_OVERRIDE = 0        # the CRE's object-trigger script DS<oid>
 SCR_SPECIFICS = 2       # no converted CRE uses it; a renamed creature's DS<N> script (rename_actions)
 
 
@@ -2101,7 +2106,9 @@ def rename_actions(ref, value, env, chunk):
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):
             C.set_register(env, ref[1][1] - 0x20, f'"{name}"', abs(n))
-        return [f'ForceAIScript("{name}",{who},{SCR_SPECIFICS})', f'SetScriptName({who},"{name}")'], None
+        # all copies renamed by an area script (core.RENAMED_COPIES): the new id's script replaces the old one's
+        slot = SCR_OVERRIDE if abs(n) in C.renamed_copies() else SCR_SPECIFICS
+        return [f'ForceAIScript("{name}",{who},{slot})', f'SetScriptName({who},"{name}")'], None
     return [f'{C.ALIAS} "{name}" {who}'], None
 
 

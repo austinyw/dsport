@@ -2055,8 +2055,11 @@ class DialogBuilder:
             i = 0
             while i + 1 < len(x):
                 m = re.match(r'AddGlobals\("(L\w+)"', x[i + 1])
-                if m and m[1] not in read and x[i] == f'SetGlobal("{m[1]}","GLOBAL",0)':
+                if m and m[1] not in read and re.match(rf'SetGlobal\("{m[1]}","GLOBAL",-?\d+\)$', x[i]):
                     del x[i:i + 2]
+                    if x[i:i + 2] == [y for y in x[i:i + 2] if '"DSRND"' in y and
+                                      y.startswith(('SetGlobalRandom(', f'AddGlobals("{m[1]}",'))]:
+                        del x[i:i + 2]            # `v = u + RAND(m)`: its roll
                 else:
                     i += 1
 
