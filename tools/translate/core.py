@@ -3906,13 +3906,36 @@ def range_objects():
     return GAME == 'ds1'
 
 
+# DS2's loops over the slaver camp's creatures (GPL 27@0x0006, 162@0x0065/0x0683/0x06fe, 183@0x026d): `gnum[34]` runs
+# from one object id to `gnum[35]`, RANGE(gname[5], NUMTONAME(gnum[34])) asks for that object. Every caller sets both
+# to constants just before the loop, so a cut carries them (bafbuild.loop_counter): each pass is a resume point that
+# knows its object, and loops of two scripts that run at once don't move each other's counter. Task
+# ds2-gn034-loops-in-handlers.
+OBJECT_COUNTER, OBJECT_LAST = ('var', 'gnum', 34), ('var', 'gnum', 35)
+OBJECT_PASS = ', a pass of an object loop'   # marks its resume points in the BAF: instances.pass_copies
+
+
+def object_number(var, v):
+    """`v` (NAMETONUM(name(-164)): ('name', 164)) put into OBJECT_COUNTER or OBJECT_LAST: its number, to count from."""
+    return name_value(v) if GAME == 'ds2' and var in (OBJECT_COUNTER, OBJECT_LAST) and name_value(v) is not None else v
+
+
+def object_counter(env):
+    """{variable key: value} of OBJECT_COUNTER and OBJECT_LAST where this path knows both, else {}."""
+    if GAME != 'ds2':
+        return {}
+    held = {k: object_number(v, env.get(k)) for v in (OBJECT_COUNTER, OBJECT_LAST) for k in (var_key(v, None),)}
+    return held if all(type(v) is int for v in held.values()) else {}
+
+
 def range_object_vars(val):
-    """The v of every NUMTONAME(v) argument of val = RANGE(..), else []."""
+    """The v of every NUMTONAME(v) argument of val = RANGE(..), else [] (DS2: only OBJECT_COUNTER)."""
     u = unwrap(val)
-    if not range_objects() or u[0] != 'call' or u[1].name != 'RANGE':
+    if u[0] != 'call' or u[1].name != 'RANGE':
         return []
     xs = [unwrap(a) for a in u[1].args]
-    return [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
+    out = [unwrap(x[1].args[0]) for x in xs if x[0] == 'call' and x[1].name == 'NUMTONAME' and x[1].args]
+    return out if range_objects() else [v for v in out if GAME == 'ds2' and v == OBJECT_COUNTER]
 
 
 def known_objects(val, env, chunk):
@@ -4265,13 +4288,6 @@ def formula(e, env, chunk):
             rl = rand_linear(l, env, chunk) if not rnd and isinstance(rv, int) and op == '==' else None
             if rl:                          # `RAND(m) + k == c` (GPL 20@0x0182 `(RAND(18) + 1) == 1`)
                 return rand_test(rl[0], '==', rv - rl[1])
-            # DS2 GPL183 resets both counters to 164/175 before calling GPL27, and before its own loop
-            # @0x026d (every visit with gnum[85] bits 8192 and 16384 clear, ds2-rg33-gpl183-loop).
-            # Only the loop's increment reaches this test between resets. Other scripts
-            # can have missing TODO writers, so don't generalize to arbitrary pairs.
-            if (GAME == 'ds2' and env.get('_camp_init') and chunk in (27, 183) and op == '>'
-                    and unwrap(l) == ('var', 'gnum', 34) and unwrap(r) == ('var', 'gnum', 35)):
-                return ('lit', 'GlobalsGT("GN034","GN035")')
             raise Untranslatable(f'comparison {gpl_text(e)}')
         if len(items) > 3 and items[1] in _FLIP:
             # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
