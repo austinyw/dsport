@@ -335,6 +335,11 @@ def main(argv):
         hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
         if hint:
             print(hint)
+        if os.name == 'nt':
+            import shortcut
+            note = shortcut.ensure_vc_runtime(paths.GEMRB_BIN, os.path.dirname(os.path.abspath(lay.cfg)))
+            if note:
+                print(note)
         if a.shortcut:
             import shortcut
             argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))
