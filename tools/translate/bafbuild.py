@@ -541,6 +541,8 @@ class InitBuilder:
             elif n2 not in ('PRINT_NEWLINE', 'ENDIF', 'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG'):
                 break
             a += i2.size
+        if C.GAME == 'ds1' and (key[1], addr) == (C.SHOT_CHUNK, C.SHOT_DIALOG):
+            actions += C.SHOT_ACTIONS
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -4783,6 +4785,8 @@ def translate_inits(ctx, regions, src_dir):
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
+                if C.GAME == 'ds1' and (letter, oid, ch) == ('N', C.SHOT_TARGET, C.SHOT_CHUNK):
+                    add(blocks, hkey, (order - 0.05, C.shot_measure([var] + guard)))
             # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
             # actor (or sensor) would Stop() its queue, so those keep their arms inline
             if letter == 'N' and host == 'actor' and any('Attack(Player1)' in str(u) for u in hu):
