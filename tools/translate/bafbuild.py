@@ -77,12 +77,21 @@ def cell_loop(ch, start, wend, env, cid):
     94@0x02e2 three doors with the guards behind them (its CALL_LOCAL). Walked in full, in a script and in a dialog;
     one pass per tick lost the counters (cut carries none of a loop) and did the first cell only
     (cell-loops-all-cells). Every value it reads must be a known number and come from no call, so each test of its
-    WHILE is decided and it ends."""
+    WHILE is decided and it ends. A variable the body sets before anything else (GPL 74@0x11b8, each row's column) need
+    not be known yet."""
     from translate.dlgbuild import DialogBuilder
-    reads, todo, seen = set(), [(ch.at[start], ch.at[wend] + 1)], set()
+    reads, todo, seen, own, first = set(), [(ch.at[start], ch.at[wend] + 1)], set(), set(), True
     while todo:
         lo, hi = todo.pop()
         for i in ch.ins[lo:hi]:
+            if first and i.name == 'SET' and i.args[0][0] == 'var' and C.var_key(i.args[0], cid) not in reads \
+                    and not has_call(i.args[-1:]):
+                now = set()
+                DialogBuilder._reads(i.args[-1:], cid, now)
+                if C.var_key(i.args[0], cid) not in now:
+                    own.add(C.var_key(i.args[0], cid))
+            elif i.addr > start and i.name != 'WHILE':     # behind the loop's own ACCUM and WHILE
+                first = False
             if i.name == 'REQUEST':
                 if C.static(i.args[0], env, cid) not in LOOP_REQUESTS:
                     return False
@@ -101,7 +110,7 @@ def cell_loop(ch, start, wend, env, cid):
                 DialogBuilder._reads(i.args[-1:], cid, reads)
             elif i.name not in LOOP_FLOW and i.name not in INCDEC:
                 return False
-    reads = {k for k in reads if k[0] != 'gname'}          # an object register (REQUEST's `who`), no counter
+    reads = {k for k in reads - own if k[0] != 'gname'}    # an object register (REQUEST's `who`), no counter
     return bool(reads) and all(isinstance(env.get(k), int) for k in reads)
 
 

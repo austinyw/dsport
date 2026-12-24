@@ -134,32 +134,17 @@ def _range(j, k, x0, y0, scale):
 	return _isqrt_up((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
 
-def _pixels(x, y, x0, y0, scale):
-	"""The middle of DS cell (x, y) in area pixels, as driver.Ctx.point."""
-	return tuple(max(0, Eval(c) * CELL + CELL // 2 - c0) * scale for c, c0 in ((x, x0), (y, y0)))
-
-
-def _point_value(x, y, x0, y0, scale):
-	"""A cell as CreateCreatureAtLocation reads it: x in the high word (SaveObjectLocation writes it in the low one)."""
-	px, py = _pixels(x, y, x0, y0, scale)
-	return px << 16 | py
-
-
-def _effect(name, x, y, x0, y0, scale):
-	GemRB.ExecuteString('CreateVisualEffect("%s",[%d.%d])' % ((name,) + _pixels(x, y, x0, y0, scale)), 0)
-	return 1
-
-
 def _view(oid):
 	"""Move the view to creature or object `oid` (DS VIEW_CELL at the cell of OTHER1); 0: none, the view stays."""
 	oid = Eval(oid)
 	if oid > 0:
+		GemRB.GameControlLocateActor(-1)       # else it acts through the creature under the mouse
 		GemRB.ExecuteString('MoveViewObject("DS%d",0)' % oid, 0)
 	return oid
 
 
 FUNCS = {
-	"pt": _point_value, "fx": _effect, "view": _view,
+	"view": _view,
 	"g": Global,
 	"not": lambda a: int(not Eval(a)),
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),

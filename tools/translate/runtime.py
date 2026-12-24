@@ -32,7 +32,6 @@ OPERANDS = 16                   # DSX0..DSX15
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
-RESULT = 'DSOV'
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
@@ -218,18 +217,6 @@ def _coord(enc, e):
             enc.reads.add(name)
             return f'g({name})'
     return enc(e)
-
-
-def at_cell(op, x, y, env, chunk, ctx):
-    """[actions] that run `op` (DSExpr.FUNCS: 'pt', 'fx,<effect>') on the area pixels of the cell (x, y), whose
-    coordinates only the running game knows; None when Python can't read them either."""
-    enc = _Encoder(env, chunk, ctx)
-    head, _, arg = op.partition(',')
-    try:
-        text = f'{head}({arg + "," if arg else ""}{_coord(enc, x)},{_coord(enc, y)},{enc.geometry()})'
-    except _No:
-        return None
-    return CALL[1:] + enc.pre + [f'SetToken("DSOP",{ctx.string_ref(text)})'] + CALL
 
 
 def view_other1(ctx):

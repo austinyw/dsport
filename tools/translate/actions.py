@@ -664,15 +664,6 @@ def _create_at(cre, x, y, env, chunk, ctx):
         ox, oy = cell_offset(ctx, dx, dy)
         return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
-    if not (isinstance(tx, int) and isinstance(ty, int)) and (
-            {_unwrap(x)[0], _unwrap(y)[0]} == {'var'} or not all(
-                isinstance(t, int) or C.rand_bounds(e, env, chunk) for t, e in ((tx, x), (ty, y)))):
-        # a cell only the running game knows: the middle between two creatures (DS1 GPL 58@0x030c), where one stood
-        # before it left (72@0x1d90), a random one another action uses too (DS2 GPL 94@0x0e49)
-        from translate import runtime
-        acts = runtime.at_cell('pt', x, y, env, chunk, ctx)
-        if acts is not None:
-            return acts + [f'CreateCreatureAtLocation("GLOBAL{runtime.RESULT}","","{cre}")'], None
     if not isinstance(tx, int):
         rb = C.rand_bounds(x, env, chunk)
         if rb:
@@ -2082,9 +2073,7 @@ def map_action(ins, env, chunk, ctx):
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
                 return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
-            from translate import runtime
-            acts = runtime.at_cell(f'fx,{eff}', ins.args[2], ins.args[3], env, chunk, ctx)
-            return (acts, None) if acts is not None else ([], 'PLACE_OBJECT at a computed cell')
+            return [], 'PLACE_OBJECT at a computed cell'
         if code == 7:                       # TRAP(-who, x, y): avoided by find traps or set off (tools/traps.py)
             oid = _object_id(ins.args[1])
             if not isinstance(oid, int) or oid <= 0:
