@@ -126,6 +126,27 @@ def walk_in_guard(area, rid):
             'THEN\n  RESPONSE #100\n    SetGlobalTimer("DS_OUTSIDE","LOCALS",2)\n    Continue()\nEND\n\n')
 
 
+INIT_HOLD, INIT_HOLD_SECS = 'DSINIT', 10
+
+
+def init_hold(area, rid, pc, text):
+    """Leading blocks of a DS2 area script whose init `text` turns creatures neutral or friendly: a timer, INIT_HOLD,
+    runs from the arrival until the init is over, and DSCOMBAT starts no fight meanwhile (dscombat.py PARTY_GATE).
+    DS runs the whole init before any creature acts; here it takes a script pass (16 ticks) per resume point, and a
+    creature whose CRE is hostile (Jerrid, DS478 in D2RG3B) saw the party first and attacked it, also after the init
+    had made him neutral (ds2-jerrid-attacks-on-arrival). An area just loaded runs its script before its creatures'.
+    The timer ends the hold of an init that never finishes. Both blocks name the region area, so a room's copy of
+    the script leaves them out (submap_rooms). '' for an init that makes nobody neutral."""
+    if not re.search(r'ChangeEnemyAlly\([^\n]*,(?!255\))\d+\)', text):
+        return ''
+    here = f'  AreaCheckObject("{area}",Player1)\n'
+    return (f'IF\n  !Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n{here}  Global("{INIT_HOLD}","GLOBAL",0)\n'
+            f'THEN\n  RESPONSE #100\n    SetGlobalTimer("{INIT_HOLD}","GLOBAL",{INIT_HOLD_SECS})\n    Continue()\nEND\n\n'
+            f'IF\n  Global("{AREA_VAR}","GLOBAL",{area_value(rid)})\n{here}  Global("{pc}","GLOBAL",0)\n'
+            f'  !Global("{INIT_HOLD}","GLOBAL",0)\n'
+            f'THEN\n  RESPONSE #100\n    SetGlobal("{INIT_HOLD}","GLOBAL",0)\n    Continue()\nEND\n\n')
+
+
 def in_poly(poly, x, y):
     """Point (x, y) inside polygon `poly` (even-odd rule; a point on the top or left edge counts)."""
     inside = False
@@ -3854,6 +3875,8 @@ def translate_inits(ctx, regions, src_dir):
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
                                    head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
+        if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
+            area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
