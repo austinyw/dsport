@@ -1,5 +1,6 @@
 """One table per area with what a Dark Sun cell is there (task gpl-sites-distances): S_<AREA>.2da, read by
-GUIScripts/darksun/DSExpr.py for GPL expressions computed in the game (translate/runtime.py).
+GUIScripts/darksun/DSExpr.py for GPL expressions computed in the game (translate/runtime.py). S_AREAS.2da lists the
+areas that have one.
 
 A dialog can be used in several areas, and a sub-area (submaps.PARTS, OPEN_ROOMS) has an origin of its own, so the
 translator can't write an area's geometry into the expression.
@@ -53,4 +54,6 @@ def write(areas, subs, bino):
     for a, region in todo:
         with open(os.path.join(bino, f's_{a.name}.2da'.lower()), 'w', encoding='ascii', newline='\n') as f:
             f.write(table(a, a.proj.crop[:2], region.proj.crop, region.region.gmap, region.region.etab, region.actors))
+    with open(os.path.join(bino, 's_areas.2da'), 'w', encoding='ascii', newline='\n') as f:
+        f.write('2DA V1.0\n0\n     VALUE\n' + ''.join(f'{a.name} 1\n' for a, _region in todo))
     return len(todo)

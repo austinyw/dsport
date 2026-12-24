@@ -75,12 +75,30 @@ def _point(k):
 	return None if v == 0xFFFFFFFF else (v & 0xFFFF, v >> 16)
 
 
-_table = {}           # of the current area: s_<area>.2da (tools/cellmap.py)
+_table = {}           # of the party's area: s_<area>.2da (tools/cellmap.py)
+_place = []           # [_where()] of the expression now being evaluated
+
+
+def _where():
+	"""(the party's area, is it the engine's current one). While the party arrives somewhere, the new area's script runs
+	with the area it left still the current one: that one's cells would be wrong (ds1_teleport_computed_cell)."""
+	if not _place:
+		area = GemRB.GetCurrentArea()
+		here = GemRB.EvaluateString('AreaCheckObject("%s",Player1)' % area, True)
+		if not here:
+			t = GemRB.LoadTable("s_areas", True, True)
+			for r in range(t.GetRowCount() if t else 0):
+				name = t.GetRowName(r)
+				if GemRB.EvaluateString('AreaCheckObject("%s",Player1)' % name, True):
+					area = name
+					break
+		_place.append((area.lower(), bool(here)))
+	return _place[0]
 
 
 def _row(name):
-	"""Row `name` of the current area's cell table, "" when it has none."""
-	area = GemRB.GetCurrentArea().lower()
+	"""Row `name` of the cell table of the party's area, "" when it has none."""
+	area = _where()[0]
 	if _table.get("area") != area:
 		_table.clear()
 		_table["area"] = area
@@ -110,7 +128,10 @@ def _cell(k, x0, y0, scale):
 
 
 def _there(name):
-	"""The actor `name` is in the area: not dead, and not hidden in storage (a TELEPORT to region 255)."""
+	"""The actor `name` is in the area: not dead, and not hidden in storage (a TELEPORT to region 255). While the party
+	arrives, a name can't be looked up from here (it would be sought in the area left): its captured place stands."""
+	if not _where()[1]:
+		return True
 	return GemRB.EvaluateString('InMyArea("%s")' % name, True) \
 		and not GemRB.EvaluateString('StateCheck("%s",2048)' % name, True) \
 		and GemRB.EvaluateString('IsActive("%s")' % name, True)
@@ -605,7 +626,7 @@ def _execute(actions):
 
 def Run(text):
 	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives."""
-	del _queue[:]
+	del _queue[:], _place[:]
 	try:
 		text, *actions = text.split("|")
 		value = Eval(Parse(text))

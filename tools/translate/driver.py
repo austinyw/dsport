@@ -221,8 +221,10 @@ class Ctx:
         return self.script_dialogs[key]
 
     def chunk(self, num):
+        """GPL chunk `num`; from 1000 on the master script num - 1000 (bafbuild.InitBuilder.cid, the locals' chunk)."""
         if num not in self._chunks:
-            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, 'GPL ', num, self.ft))
+            tag, n = ('GPL ', num) if num < 1000 else ('MAS ', num - 1000)
+            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, tag, n, self.ft))
         return self._chunks[num]
 
     def has_region(self, r):
