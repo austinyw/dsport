@@ -4287,6 +4287,9 @@ def formula(e, env, chunk):
                     return ('const', truth[0])
                 f = formula(('bin', items[:3]), env, chunk)
                 return f if truth[1] else ('not', f)
+        # a bare `flag + flag + ..` (GPL 186@0x0aad, Dmitri on Humbleton): true when any of them is set
+        if _flag_terms(e):
+            return simplify(('or', [formula(x, env, chunk) for x in items[::2]]))
         # left-to-right chain of && / || (GPL has no precedence)
         f = formula(items[0], env, chunk)
         for i in range(1, len(items), 2):
