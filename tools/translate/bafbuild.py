@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, itertools, math, os, re, sys
+import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, buildslots, gpl, gplir, exits, notes
 from translate import core as C
@@ -68,7 +68,7 @@ SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL',
 # blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
 _INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
 _INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
-_TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+_TESTED_VAR = re.compile(r'(?:\w*Global\w*\(|BitCheck\w*\(|(?<="GLOBAL",))"([^"]+)"')   # both of GlobalBAndGlobal
 _TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
 
 
@@ -265,7 +265,7 @@ def _owner_read(x):
         return False
     if len(x) == 3 and x[0] == 'field' and isinstance(x[1], tuple) and tuple(x[1][:2]) in (('special', 0x26),
                                                                                          ('special', 0x27)):
-        return C.fpath(x) in (C.F_ID, C.F_DS1_CHARGES)
+        return C.fpath(x) in (C.F_ID, C.F_DS1_CHARGES) or C.fpath(x) in C.F_DS2_SCRATCH
     return any(_owner_read(y) for y in x)
 
 
@@ -689,7 +689,8 @@ class InitBuilder:
             # registrations included: undoing them here only would number the later handlers differently there
             hs = None
         elif isinstance(handlers, dict):
-            hs = {k: list(v) for k, v in handlers.items()}
+            hs = ({k: list(v) for k, v in handlers.items()},
+                  {k: list(v) for k, v in getattr(c, 'handler_regions', {}).items()})
         if not hasattr(c, 'script_dialogs'):
             return (None, hs)
         return ((dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
@@ -700,7 +701,10 @@ class InitBuilder:
     def ctx_restore(self, snap):
         snap, hs = snap
         c = self.ctx
-        if isinstance(hs, dict):                  # in place: the handler lists are the ctx's own
+        if isinstance(hs, tuple):                 # in place: the handler lists are the ctx's own
+            hs, regions = hs
+            if hasattr(c, 'handler_regions'):
+                c.handler_regions = {k: list(v) for k, v in regions.items()}
             for k in [k for k in c.handlers if k not in hs]:
                 del c.handlers[k]
             for k, v in hs.items():
@@ -744,6 +748,7 @@ class InitBuilder:
         self.trail, self.visits, self.below = [], collections.Counter(), collections.Counter()
         st0 = getattr(self, 'call_stack', ())
         self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, st0, ())]
+        self.draws = {}
         if first:
             self.resume_ids[(key, addr, st0, ())] = first
         ar = self.ctx.areas.get(self.rid)
@@ -1004,7 +1009,71 @@ class InitBuilder:
         ref, oid = f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}'
         return {ref: env[ref], oid: env[oid]} if ref in env and oid in env else {}
 
-    def cut(self, key, addr, stack, env, path, actions, why, keep=()):
+    def in_switch(self, key, addr):
+        """Is addr inside a COMPARE .. CMPEND (its CMPEND comes before any other switch opened from here on)?"""
+        ch, depth = self.chunk(key), 0
+        k = ch.index(addr)
+        for ins in ch.ins[k:] if k is not None else ():
+            if ins.name == 'COMPARE':
+                depth += 1
+            elif ins.name == 'CMPEND':
+                if not depth:
+                    return True
+                depth -= 1
+        return False
+
+    def open_switches(self, key, addr, stack, env):
+        """The env keys of the switches (COMPARE) a resume at addr goes on in, in this routine and its callers.
+        Without them each later IFCOMPARE compares 0 and is dropped, with no TODO: GPL 21's cases 4-11 were gone
+        after a join in case 3 (DS2 region 43, ds2-packed-global-bits)."""
+        at = [*stack, (key, addr)]                 # call depth -> where that routine goes on
+        keys = tuple(('cmp', n) for n, p in enumerate(at) if ('cmp', n) in env and self.in_switch(*p))
+        return keys + (('cmp_at',) if ('cmp', len(stack)) in keys else ())
+
+    def switch_state(self, key, addr, stack, env):
+        """((env key, value), ...) of the open switches for a resume at addr: one still looking for its case goes on
+        with its expression (left_draw), one that found it only keeps its ORELSE skipped (matched_switches)."""
+        here, out = ('cmp', len(stack)), []
+        done = self.matched_switches(key, addr, stack, env)
+        for k in self.open_switches(key, addr, stack, env):
+            if k == 'cmp_at':
+                if not env[here][1] and k in env:
+                    out.append((k, env[k]))
+            elif env[k][1]:
+                if k in done:
+                    out.append((k, done[k] + (False,)))
+            else:
+                out.append((k, self.left_draw(key, addr, env, *env[k]) if k == here else env[k]))
+        return tuple(out)
+
+    def left_draw(self, key, addr, env, expr, matched, skipped):
+        """The state of a switch on RAND at a resume point: the next pass rolls again, so the draw narrows to the
+        values no case before addr took (they were tested and failed). With the full range again the first cases'
+        values drew nobody, or all of them fell to the last case, which has no test of its own (DS1's arena,
+        GPL 2@0x1934 `COMPARE(RAND(29))`: foe 293 came ten times too often)."""
+        rl = None if matched else C.rand_linear(expr, env, self.cid(key))
+        if not rl:
+            return expr, matched, skipped
+        n, base = rl
+        ch, seen, depth = self.chunk(key), set(), 0
+        for ins in ch.ins[ch.index(env['cmp_at']) + 1:ch.index(addr)]:
+            depth += (ins.name == 'COMPARE') - (ins.name == 'CMPEND')
+            if ins.name == 'IFCOMPARE' and not depth and ins.args[0][0] == 'num':
+                seen.add(ins.args[0][1])
+        k = 0
+        while base + k in seen:
+            k += 1
+        if not 0 < k < n:
+            return expr, matched, skipped
+        rk = (key, env['cmp_at'], n - k, base + k)     # one object per draw: resume points compare by it
+        if rk not in self.draws:
+            e = C.unwrap(expr)
+            ins = copy.copy(next(x for x in map(C.unwrap, (e,) if e[0] == 'call' else (e[1][0], e[1][2])) if C._rand(x))[1])
+            ins.args = [('num', n - k - 1)]
+            self.draws[rk] = ('bin', (('call', ins), '+', ('num', base + k)))
+        return self.draws[rk], matched, skipped
+
+    def cut(self, key, addr, stack, env, path, actions, why):
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
@@ -1051,8 +1120,7 @@ class InitBuilder:
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
         if why == 'loop':
             locs += self.cell_subject(key, addr, env)
-        locs += tuple((k, env[k]) for k in keep if k in env)   # walk state the resume point needs (a switch's)
-        locs += tuple((k, v + (False,)) for k, v in self.matched_switches(key, addr, stack, env).items())
+        locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         carried = dict(locs)
         cells = {} if why == 'loop' else self.teleport_locals(key, addr, stack, env)
         cells = tuple(sorted((k, v) for k, v in cells.items() if k not in carried))
@@ -1321,8 +1389,9 @@ class InitBuilder:
                     x, y = merged.get(k, none), e.get(k, none)
                     if x is not y and (type(x) is not type(y) or x != y):
                         differ.add(k)
+            scratch = self.SIDE_SCRATCH | {k for k in differ if isinstance(k, str) and k.startswith('_mask')}
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
-            ok = differ - vars_ <= self.SIDE_SCRATCH and \
+            ok = differ - vars_ <= scratch and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
         # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
         # write there to what the path or a callee condition tests would change which of them match (instant_hits)
@@ -1332,7 +1401,7 @@ class InitBuilder:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
         for k in differ:
-            if k in self.SIDE_SCRATCH:
+            if k in scratch:
                 merged.pop(k, None)
             else:
                 merged[k] = C.STALE
@@ -1659,11 +1728,11 @@ class InitBuilder:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
-                    # resume at this case, with the switch's state: re-run from COMPARE, the first cases took
-                    # the whole budget again and the unit resumed at itself (S096's GN070 switch: unit 13 -> 13
-                    # forever, so cases 2..10 and their removals never ran; the same in handlers: DS2 D2RG3D,
-                    # DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
-                    return self.cut(key, addr, stack, env, path, actions, 'branch budget', keep=(ck, 'cmp_at'))
+                    # resume at this case, with the switch's state (open_switches): re-run from COMPARE, the first
+                    # cases took the whole budget again and the unit resumed at itself (S096's GN070 switch: unit
+                    # 13 -> 13 forever, so cases 2..10 and their removals never ran; the same in handlers: DS2
+                    # D2RG3D, DS1 D1RG2A, task bafbuild-switch-cut-self-loop)
+                    return self.cut(key, addr, stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True, skipped); self.refine(test, t_env, cid, True)
                 actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
@@ -1691,7 +1760,7 @@ class InitBuilder:
                         self.max_paths, self.max_depth = MAX_SWITCH_PATHS, MAX_DEPTH + 3
                     C.clobber_registers(ins.args[1], env)
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
-                    C.forget_copies(env, vk)
+                    C.forget(env, vk); C.forget_copies(env, vk)
                     actions = self.prefix(path, actions)
                     for f, v in alts[:-1]:
                         t_env = dict(env); t_env[vk] = v
@@ -2001,13 +2070,18 @@ class InitBuilder:
             acts = A.mask_step(ins, env, cid)
             if acts is None:
                 acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is None:                          # v = obj.25 [& k], v = <a copy of it> & k (DS2 scratch bits)
+                acts = C.scratch_read_actions(tgt, val, env, cid, C.STALE)
+            if acts is None:                          # v = w & k, v = v | w: computed in the globals
+                acts = C.masked_set_actions(tgt, val, env, cid, C.STALE)
             if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
-                actions.extend(acts); return
-            acts = C.field7_read_actions(tgt, val, env, cid)
-            if acts is not None:                      # v = the used item's counter (DS2 GET_FIELD 7)
                 actions.extend(acts); return
             acts = C.field86_read_actions(tgt, val, env, cid)
             if acts is not None:                      # v = obj.86: copy charges global
+                actions.extend(acts); return
+            acts = (C.flag_sum_set(tgt, val, env, cid) or C.flag_sum_actions(tgt, val, env, cid, C.STALE)
+                    or C.flag_sum_store(tgt, val, env, cid))
+            if acts is not None:                      # v = a count of flags (GPL 119@0x0982), flags packed for a scratch field
                 actions.extend(acts); return
             acts = C.copy_set(tgt, val, env, cid, C.STALE, self.ctx.times)
             if acts is not None:                      # v = u at run time
@@ -2018,15 +2092,10 @@ class InitBuilder:
                 # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
                 d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
                 actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
-            acts = C.flag_sum_set(tgt, val, env, cid)
-            if acts is None:
-                acts = C.flag_sum_store(tgt, val, env, cid)
-            if acts is not None:                    # v = flag + flag + ...: a count (GPL 119@0x0982)
-                actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
-        acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
+        acts = C.scratch_set_actions(tgt, val, env, cid, C.STALE)
         if acts is not None:
             actions.extend(acts); return
         acts = C.charged_copy_actions(tgt, val, env, cid, C.STALE)
@@ -2141,7 +2210,8 @@ def _arm_var(a):
 MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-            'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'GlobalBOrGlobal', 'GlobalBAndGlobal', 'GlobalShL', 'GlobalShR',
+            'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
             'PlaySound', 'PlaySong', 'SetToken', 'SetTokenGlobal', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
@@ -4044,19 +4114,48 @@ def translate_inits(ctx, regions, src_dir):
     here_done = set()                          # (rid, oid) whose here_clear block is written
     both_hosts = set()                         # ((letter, oid), i) built for the creature and the placed scenery
 
+    # A click handler that other regions register too (Ctx.handler_regions) gets an info point in each of them that
+    # places its object (DS1's bodies 2266 in regions 05, 1C, 1E, 27, 28; task click-second-region-registration)
+    second_hosted = {}                         # ((letter, oid), i, region) -> what it added, as area_hosted
+
+    def second_clicks():
+        """[((letter, oid), i, region)] of the click handlers' other regions that have no info point yet."""
+        out = []
+        for (letter, oid), hs in list(ctx.handlers.items()):
+            if letter not in CLICK_ORDER + 'W' or C.item_res(oid) is not None:
+                continue
+            for i, h in enumerate(hs):
+                for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
+                    a = ctx.areas.get(r)
+                    if r != h[4] and ((letter, oid), i, r) not in second_hosted and r in area_text \
+                            and oid not in placed_in.get(r, ()) and hasattr(a, 'region') \
+                            and object_boxes(a, ctx.scale, oid):
+                        out.append(((letter, oid), i, r))
+        return out
+
+    def take_back(entries):
+        for d, k, entry in entries:
+            d[k].remove(entry)
+
     def hosts_of(pending):
-        """(handler, host) of each pending handler. Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
-        for (letter, oid), i in pending:
+        """(handler, host, region) of each pending handler, whose entry has a region only from second_clicks.
+        Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
+        for (letter, oid), i, *second in pending:
+            if second:
+                if oid in actors or oid in creature_actors():
+                    both_hosts.add(((letter, oid), i, second[0]))
+                yield (letter, oid), i, 'area', second[0]
+                continue
             done.add(((letter, oid), i))
             rid = ctx.handlers[(letter, oid)][i][4]
             if not (oid in actors or oid in creature_actors()) or (
                     oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)):
-                yield (letter, oid), i, 'area'
+                yield (letter, oid), i, 'area', rid
                 continue
-            yield (letter, oid), i, 'actor'
+            yield (letter, oid), i, 'actor', rid
             if scenery_click(letter, oid, rid):
                 both_hosts.add(((letter, oid), i))
-                yield (letter, oid), i, 'area'
+                yield (letter, oid), i, 'area', rid
 
     def add(d, k, entry):
         d.setdefault(k, []).append(entry)
@@ -4078,11 +4177,15 @@ def translate_inits(ctx, regions, src_dir):
                     and not scenery_sight(hk[0][0], hk[0][1], ctx.handlers[hk[0]][hk[1]][4])
                     or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host))]
             if not redo:
-                break
+                # last, so the scripts of the handlers' first regions keep their names (<AREA><nn>)
+                pending = second_clicks()
+                if not pending:
+                    break
             for hk in redo:                    # take the area version back; the next pass hosts it on the actor
-                for d, k, entry in area_hosted.pop(hk):
-                    d[k].remove(entry)
+                take_back(area_hosted.pop(hk))
                 (letter, oid), i = hk
+                for sk in [sk for sk in second_hosted if sk[:2] == hk]:     # hosted again after it
+                    take_back(second_hosted.pop(sk))
                 uw = ctx.usewith_handlers.get(oid, [])
                 uw[:] = [u for u in uw if u[0] != i + 1]
                 click_uw_fallback.difference_update([k for k in click_uw_fallback if k[1] == oid])  # block taken back
@@ -4094,12 +4197,14 @@ def translate_inits(ctx, regions, src_dir):
                         if any(c['var'] for c in ctx.dialog_calls.values() if dlg in c['dialogs']
                                and (c['var'], ckey) in calls_done):
                             print(f'[bafbuild] redo of {letter}{oid}: {h[0]} call blocks of {dlg} already written')
-            continue
-        for (letter, oid), i, host in hosts_of(pending):
-            ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
-            both = host == 'area' and ((letter, oid), i) in both_hosts    # DS<oid> has this handler too
+            if redo:
+                continue
+        for (letter, oid), i, host, rid in hosts_of(pending):
+            ch, off, rng, kind, first = ctx.handlers[(letter, oid)][i]
+            hk = ((letter, oid), i) if rid == first else ((letter, oid), i, rid)
+            both = host == 'area' and hk in both_hosts    # DS<oid> has this handler too
             uid = placed_id(oid) if both else oid
-            made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
+            made = (area_hosted if rid == first else second_hosted).setdefault(hk, []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
             before_fight = kind == 'CREATE_INLOS_TRIGGER' and (oid, ch, off) in ctx.hostile_sight
@@ -4172,7 +4277,7 @@ def translate_inits(ctx, regions, src_dir):
                         add(todo, rid, (where, t))
                 continue
             # an object a TRANSFORM made from an info-point object clicks through that object's info point
-            chost = getattr(ctx, 'click_host', {}).get(oid) if not both else None
+            chost = getattr(ctx, 'click_host', {}).get(oid) if not both and rid == first else None
             coid = chost if chost is not None else oid
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, coid)
@@ -4194,7 +4299,10 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 guard = [f'Global("{uw_var(uid)}","GLOBAL",{i + 1})'] + here(oid, uid)
                 tail = [f'SetGlobal("{uw_var(uid)}","GLOBAL",0)'] + here_set(oid, uid, 0)
-                ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
+                uws = ctx.usewith_handlers.setdefault(oid, [])
+                if rid != first:                   # one reply in the item dialog all its regions' points open
+                    uws[:] = [u for u in uws if not (u[0] == i + 1 and u[2] == host)]
+                uws.append((i + 1, rng, host, rid, bool(click)))
                 if click:
                     add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng, uid)))
                     if both and (rid, oid) not in here_done:
@@ -4251,7 +4359,8 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                            host=eff_host, owner=oid, pc=f'P{letter}{uid}_{i + 1}',
+                            host=eff_host, owner=oid,
+                            pc=f'P{letter}{uid}_{i + 1}' + (f'_{rid:02X}' if rid != first else ''),
                             click_owner=oid if click else None)
             h.click_point = both                      # a TRANSFORM of the clicked object (actions.map_action)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
@@ -4385,9 +4494,10 @@ def translate_inits(ctx, regions, src_dir):
                     continue
                 bl = blocks.setdefault(('click', (rid, oid)), [])
                 hosted = {hk for hk in area_hosted if hk[0][1] == oid and ctx.handlers[hk[0]][hk[1]][4] == rid}
-                if not any(letter in CLICK_ORDER for (letter, _o), _i in hosted):   # after its USEWITH blocks
+                hosted |= {sk for sk in second_hosted if sk[0][1] == oid and sk[2] == rid}
+                if not any(hk[0][0] in CLICK_ORDER for hk in hosted):   # after its USEWITH blocks
                     uid = placed_id(oid) if hosted & both_hosts else oid
-                    items = any(letter == 'W' for (letter, _o), _i in hosted)      # its item dialog asks for [Rest]
+                    items = any(hk[0][0] == 'W' for hk in hosted)      # its item dialog asks for [Rest]
                     bl.append((0, rest_ring_block(ctx, oid, uid if items else None)))
     out = {}
     written = set(ctx.dialogs)
