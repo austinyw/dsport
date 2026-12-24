@@ -167,9 +167,246 @@ def _code(v, *geometry):
 	return _pt(v // 1000, v % 1000, *geometry) if v > 0 else -1
 
 
+# ---------------------------------------------------------------- objects, their fields and items (translate/fields.py)
+# An object is a number (its DS id; PC + n for party member n), or, to act on, a bare word: Player1, DS67_3, party.
+
+ID_STAT = 179         # tools/objid.py
+PC = 100000
+ALL = 32767           # GPL's count for "every one"
+SPLIT25 = {172: (2, 4, 8)}         # DS2 creatures whose field 25 is one global per bit (core.FIELD25_CHUNKS)
+_queue = []           # actions of the expression now being evaluated
+
+
+def _pcs():
+	"""Mark the party members, so that GetStat(<object>,179) tells which one an object is. A companion made from a DS
+	creature keeps its own id."""
+	for n in range(1, GemRB.GetPartySize() + 1):
+		if not 0 < GemRB.GetPlayerStat(n, ID_STAT) < PC:
+			GemRB.SetPlayerStat(n, ID_STAT, PC + n)
+	return 0
+
+
+def _names(who):
+	"""The IE texts of an object argument."""
+	if who == "party":
+		return ["Player%d" % n for n in range(1, GemRB.GetPartySize() + 1)]
+	if isinstance(who, str):
+		return [who if who.startswith("Player") else '"%s"' % who]
+	v = Eval(who)
+	return ["Player%d" % (v - PC) if v > PC else '"DS%d"' % v]
+
+
+def _is(trigger):
+	return bool(GemRB.EvaluateString(trigger, True))
+
+
+def _field_name(f, oid):
+	return "F%d_%d" % (f, oid)
+
+
+def _field(f, oid):
+	"""Scratch field f of object oid (core.scratch_var)."""
+	oid = Eval(oid)
+	v = Global(_field_name(f, oid))
+	if f == 25:
+		for b in SPLIT25.get(oid, ()):
+			v |= b if Global("F25_%d_%d" % (oid, b)) else 0
+	return v
+
+
+def _put(f, oid, v):
+	oid, v = Eval(oid), Eval(v)
+	if f in (25, 33):
+		v &= 255                       # these are bytes
+	GemRB.SetGlobal(_field_name(f, oid), "GLOBAL", v + 1 if f == 3 else v)     # 3: see _worth
+	if f == 25:
+		for b in SPLIT25.get(oid, ()):
+			GemRB.SetGlobal("F25_%d_%d" % (oid, b), "GLOBAL", int(bool(v & b)))
+	return v
+
+
+def _face(who):
+	"""DS facing (0-7 clockwise from north) of an object, as core.ds2_facing_of."""
+	name = _names(who)[0]
+	for o in range(16):
+		if _is("IsRotation(%s,%d)" % (name, o)):
+			d = (o - 8) % 16
+			lo, hi = d // 2, (d // 2 + 1) % 8
+			return lo if d % 2 == 0 or lo % 2 == 0 else hi
+	raise ExprError("no one to read the facing of: " + name)
+
+
+def _turn(who, d):
+	d = Eval(d)
+	for name in _names(who):
+		_queue.append("ActionOverride(%s,Face(%d))" % (name, (8 + 2 * (d & 7)) % 16))
+	return d
+
+
+def _pick(v, *pairs):
+	"""pick(value, key, result, ..., otherwise)"""
+	v = Eval(v)
+	for i in range(0, len(pairs) - 1, 2):
+		if pairs[i] == v:
+			return pairs[i + 1]
+	return pairs[-1]
+
+
+def _item(oid):
+	res = "DI%05d" % Eval(oid)
+	if not GemRB.HasResource(res, RES_ITM):
+		raise ExprError("no item " + res)
+	return res
+
+
+RES_ITM = 0x3ed
+
+
+def _count(res, name):
+	n = 0
+	while n < 250 and _is('NumItemsGT("%s",%s,%d)' % (res, name, n)):
+		n += 1
+	return n
+
+
+def _has(item, who):
+	"""How many of an item the object(s) carry."""
+	res = _item(item)
+	return sum(_count(res, name) for name in _names(who))
+
+
+def _give(n, item, who):
+	"""New items for an object; what does not fit falls at its feet. -> how many"""
+	n, res, names = Eval(n), _item(item), _names(who)
+	_queue.extend(['GiveItemCreate("%s",%s,0,0,0)' % (res, names[0])] * n)
+	return n
+
+
+def _take(n, item, who):
+	"""Items an object (or the party) loses for good. -> how many it had of them, at most n"""
+	left, res = Eval(n), _item(item)
+	first = left
+	for name in _names(who):
+		k = min(left, _count(res, name))
+		_queue.extend(['ActionOverride(%s,DestroyItem("%s"))' % (name, res)] * k)
+		left -= k
+	return first - left
+
+
+def _worn(item, who):
+	res = _item(item)
+	return int(any(_is('HasItemEquiped("%s",%s)' % (res, name)) for name in _names(who)))
+
+
+def _items(who, amount):
+	"""How many things the party member(s) carry; `amount`: a stack counts each of its pieces."""
+	n = 0
+	for name in _names(who):
+		if not name.startswith("Player"):
+			raise ExprError("everything that %s carries" % name)
+		pc = int(name[6:])
+		for slot in GemRB.GetSlots(pc, 0, 1):
+			it = GemRB.GetSlotItem(pc, slot)
+			if it and it["ItemResRef"].upper().startswith("DI"):
+				stack = amount and GemRB.GetItem(it["ItemResRef"])["MaxStackAmount"] > 1
+				n += max(1, it["Usages0"]) if stack else 1
+	return n
+
+
+def _stock(oid):
+	"""How many things are left in the store of merchant oid (tools/translate/stores.py)."""
+	GemRB.LoadRighthandStore("ST%06d" % Eval(oid))
+	n = GemRB.GetStore(1)["StoreItemCount"]
+	GemRB.CloseRighthandStore()
+	return n
+
+
+def _strip(who, to):
+	"""Everything an object carries: gone, or with `to`."""
+	for name in _names(who):
+		if to == "none":
+			_queue.append("ActionOverride(%s,DestroyAllEquipment())" % name)
+		else:
+			_queue.append("ActionOverride(%s,TakeCreatureItems(%s,0))" % (_names(to)[0], name))
+	return 1
+
+
+def _let(name, v):
+	v = Eval(v)
+	GemRB.SetGlobal(name, "GLOBAL", v)
+	return v
+
+
+def _drop(item, who):
+	"""One item laid at the feet of whoever of `who` has it. -> 1, or 0 when nobody has"""
+	res = _item(item)
+	for name in _names(who):
+		if _is('HasItem("%s",%s)' % (res, name)):
+			_queue.append('ActionOverride(%s,DropItem("%s",[-1.-1]))' % (name, res))
+			return 1
+	return 0
+
+
+def _damage(who, n):
+	n = Eval(n)
+	if n > 0:
+		for name in _names(who):
+			_queue.append("Kill(%s)" % name if n >= 1000 else "ApplyDamage(%s,%d,0)" % (name, n))
+	return n
+
+
+def _stat(who, stat, v):
+	v = Eval(v)
+	for name in _names(who):
+		_queue.append("ChangeStat(%s,%d,%d,FALSE)" % (name, stat, v))
+	return v
+
+
+def _pc(who):
+	name = _names(who)[0]
+	if not name.startswith("Player"):
+		raise ExprError("psionic points of " + name)
+	return int(name[6:])
+
+
+def _maxpsp(who):
+	import DSPsionics
+	return DSPsionics.MaxPSP(_pc(who))
+
+
+def _psps(who):
+	import DSPsionics
+	return DSPsionics.GetPSP(_pc(who))[0]
+
+
+def _psp(who, v):
+	import DSPsionics
+	v = Eval(v)
+	DSPsionics.SetPSP(_pc(who), v)
+	return v
+
+
+def _worth(oid, base):
+	"""An item's value: the record's until a script writes the field (put(3,...))."""
+	v = Global(_field_name(3, oid))
+	return v - 1 if v else base
+
+
+def _some(v):
+	"""An object id that must name one."""
+	v = Eval(v)
+	if not v:
+		raise ExprError("no object")
+	return v
+
+
 FUNCS = {
 	"g": Global,
 	"id": _id,
+	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
+	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
+	"give": _give, "take": _take, "drop": _drop, "dmg": _damage,
+	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
@@ -185,16 +422,23 @@ def _orders(value, actions):
 		return
 	value &= 0xFFFFFFFF
 	at = "[%d.%d]" % (value & 0xFFFF, value >> 16)
+	_execute([a.replace("[@]", at) for a in actions])
+
+
+def _execute(actions):
 	GemRB.GameControlLocateActor(-1)       # else ExecuteString acts through the creature under the mouse
 	for a in reversed(actions):            # each goes in front of the queue
-		GemRB.ExecuteString(a.replace("[@]", at))
+		GemRB.ExecuteString(a)
 
 
 def Run(text):
 	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives."""
+	del _queue[:]
 	try:
 		text, *actions = text.split("|")
 		value = Eval(Parse(text))
+		if _queue:
+			_execute(_queue)
 		if actions:
 			_orders(value, actions)
 	except Exception as e:                 # never into the engine: the caller is an action
@@ -202,6 +446,14 @@ def Run(text):
 		value = 0
 	GemRB.SetGlobal(RESULT, "GLOBAL", Signed(int(value)))
 	return value
+
+
+def StoreClosed():
+	"""DSStore, when a store closes: what the merchant's script does then (translate/fields.py after_shop)."""
+	text = GemRB.GetToken("DSCLOSE")
+	if text:
+		GemRB.SetToken("DSCLOSE", "")
+		Run(text)
 
 
 def Call():

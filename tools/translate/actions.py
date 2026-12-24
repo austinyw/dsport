@@ -160,8 +160,15 @@ def ds2_request(code, ins, env, chunk, ctx):
             return _who_actions(to, f'CreateItemNumGlobal("GLOBAL{row}","{C.VOUCHER[0]}")'), None
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        from translate import fields
+        base = fields.base_of(ins.args[1]) if isinstance(f, int) else None
+        computed = lambda: base and fields.write(('field', base, (f,)), ins.args[3], env, chunk, ctx,
+                                                 C.STALE if '_door' in env else C.OPAQUE)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
         if not who and not (f == 7 and item):   # an item has no IE object
+            acts = computed()
+            if acts:
+                return acts, None
             return [], f'SET_FIELD {f} of a computed object'
         if f == 33 and chunk == PATROL_CHUNK and isinstance(v, int):
             return [f'SetGlobal("{PATROL_VAR}","GLOBAL",{PATROL_WEST if v & PATROL_WEST_BIT else PATROL_EAST})'], None
@@ -183,10 +190,15 @@ def ds2_request(code, ins, env, chunk, ctx):
             acts = C.scratch_set_actions(ref, ins.args[3], env, chunk, unknown)
             if acts is None and item:
                 acts = C.scratch_copy_actions(ref, ins.args[3], env, chunk, unknown)
+            if acts is None:
+                acts = computed()
             if acts is not None:
                 return acts, None
             return [], (f'SET_FIELD {f} to a computed value' if named else
                         f'SET_FIELD {f} of an object the translator cannot name')
+        acts = computed()
+        if acts:
+            return acts, None
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
@@ -596,7 +608,7 @@ def changed_in_place(env, key):
         env[key] = C.OPAQUE
 
 
-def _inc(ins, env, chunk, delta):
+def _inc(ins, env, chunk, delta, ctx=None):
     v = ins.args[0]
     _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
@@ -618,6 +630,12 @@ def _inc(ins, env, chunk, delta):
             env[key] = C.STALE
         step = -delta if init_c > 0 else delta
         return [f'IncrementGlobal("{name}","GLOBAL",{step})'], None
+    if v[0] == 'field':
+        from translate import fields
+        acts = fields.write(v, ('bin', (v, '+', ('num', delta))), env, chunk, ctx,
+                            C.STALE if '_door' in env else C.OPAQUE)
+        if acts is not None:
+            return acts, None
     return [], 'increment target not a variable'
 
 
@@ -958,7 +976,10 @@ XP_PARTY, XP_ONE = 'DSXP', 'DSXP1'   # xp still to pay to each member / to the P
 XP_MARK = 239                        # GemRB IE_USERSTAT (includes/ie_stats.h), used by nothing in GemRB or the port
 
 
-def _award(ins, env, chunk):
+XP_TMP = 'DSXPV'                 # scratch global: a computed AWARD
+
+
+def _award(ins, env, chunk, ctx=None):
     """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
     only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
     gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
@@ -979,11 +1000,16 @@ def _award(ins, env, chunk):
         return [f'AddXP2DA("XP{v}")'], None
     x = _unwrap(ins.args[1])
     name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+    pre = []
     if not name:
-        return [], 'xp award not static'
+        from translate import runtime
+        got = runtime.store(XP_TMP, x, env, chunk, ctx)
+        if got is None:
+            return [], 'xp award not static'
+        pre, name = got[0], XP_TMP
     if party:
-        return [f'AddGlobals("{XP_PARTY}","{name}")'], None
-    return [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
+        return pre + [f'AddGlobals("{XP_PARTY}","{name}")'], None
+    return pre + [f'AddGlobals("{XP_ONE}","{name}")', f'ChangeStat({who},{XP_MARK},1,FALSE)'], None
 
 
 def award_blocks():
@@ -1193,7 +1219,8 @@ def _take(ins, env, chunk, ctx):
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:
-        return [], f'TAKE of object {oid}, which is no converted item'
+        return [], f'TAKE of object {oid}, which is no converted item' + (
+            f'; no effect: no item record has the id {oid}, so nobody ever carries one' if C._no_such_item(oid) else '')
     t = C.static(to, env, chunk)
     if _is_party(frm, env, chunk):
         if t == NEW:
@@ -1274,6 +1301,12 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'call' and x[1].name == 'GIVE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[0], env, chunk)
+            if not why and not isinstance(c, int):
+                from translate import fields
+                a = fields.item_actions(x[1], env, chunk, ctx)
+                if a is not None:
+                    acts.extend(a)
+                    return x[1].args[0]
             if why or not isinstance(c, int):
                 whys.append(why or 'GIVE of a computed count')
                 return x
@@ -1514,6 +1547,8 @@ def set_call(val, env, chunk, ctx):
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
     if e[1].name == 'GIVE':
+        if not isinstance(C.static(e[1].args[0], env, chunk), int):
+            return None                       # the count is known only in the game: runtime.assign
         return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
     return (None if why else 1), acts, why
 
@@ -1558,7 +1593,9 @@ def _damage_actions(ins, env, chunk, ctx):
     """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
     amt = _damage_amount(ins.args[1], env, chunk)
     if amt is None:
-        return [], f'{ins.name} of a computed amount'
+        from translate import fields
+        acts = fields.damage_actions(ins, env, chunk, ctx)
+        return (acts, None) if acts else ([], f'{ins.name} of a computed amount')
     if amt <= 0:
         return [], None
     act = (lambda w: f'Kill({w})') if amt >= 1000 else (lambda w: f'ApplyDamage({w},{amt},0)')
@@ -1566,7 +1603,9 @@ def _damage_actions(ins, env, chunk, ctx):
         return [act(f'Player{i}') for i in range(1, 7)], None
     who = _obj_ref(ins.args[0], env, chunk, ctx)
     if not who:
-        return [], f'{ins.name} of a computed object'
+        from translate import fields
+        acts = fields.damage_actions(ins, env, chunk, ctx)
+        return (acts, None) if acts else ([], f'{ins.name} of a computed object')
     return [act(who)], None
 
 
@@ -1613,6 +1652,9 @@ def map_action(ins, env, chunk, ctx):
             return r
         acts = (C.field86_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE)
                 or C.scratch_set_actions(ins.args[0], ins.args[1], env, chunk, C.STALE if '_door' in env else C.OPAQUE))
+        if acts is None:
+            from translate import fields
+            acts = fields.write(ins.args[0], ins.args[1], env, chunk, ctx, C.STALE if '_door' in env else C.OPAQUE)
         if acts is not None:
             return acts, None
     if n == 'SHOP':
@@ -1620,6 +1662,11 @@ def map_action(ins, env, chunk, ctx):
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
         acts, why = ITEM_OPS[n](ins, env, chunk, ctx)
+        if why:
+            from translate import fields
+            computed = fields.item_actions(ins, env, chunk, ctx)
+            if computed is not None:
+                return computed, None
         C.count_moved(env, acts)
         return acts, why
     if n in ENTITY:
@@ -1647,9 +1694,9 @@ def map_action(ins, env, chunk, ctx):
         env.pop('accumv', None)
         return [], None
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
-        return _inc(ins, env, chunk, 1)
+        return _inc(ins, env, chunk, 1, ctx)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
-        return _inc(ins, env, chunk, -1)
+        return _inc(ins, env, chunk, -1, ctx)
     if n in ('BYTE+=', 'WORD+=', 'LONG+='):
         return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
@@ -1683,6 +1730,16 @@ def map_action(ins, env, chunk, ctx):
                     env.pop(f'_strt{chunk}_{dst[2]}', None)
                     acts.append(f'SetGlobal("{var}","GLOBAL",{C.string_test_value(dst[2], chunk, v)})')
                 return acts, None
+            u = _unwrap(src)
+            if u[0] == 'field' and C.fpath(u) == (C.PLAYER_NAME_FIELD,):     # the name of an object
+                from translate import fields
+                who = fields.ref_of_base(u[1], env, chunk)
+                if who:
+                    acts = [f'SetTokenObject("{C.token_name(dst[1], dst[2], chunk)}",{who})']
+                    if dst[1] == 'lstr' and (var := C.string_test_var(dst[2], chunk)):
+                        env.pop(f'_strt{chunk}_{dst[2]}', None)
+                        acts.append(f'SetGlobal("{var}","GLOBAL",0)')
+                    return acts, None
             return [], 'string copy from a computed source'
         return [], 'string copy into a non-string target'
     if n == 'CHANGE_MONEY':
@@ -1693,9 +1750,13 @@ def map_action(ins, env, chunk, ctx):
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
         row = C.amount_var(ins.args[0], env, chunk)
         acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
+        if not acts:
+            from translate import runtime
+            got = runtime.store(MONEY_TMP, ins.args[0], env, chunk, ctx)
+            acts = got and got[0] + _money_global(MONEY_TMP)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
-        return _award(ins, env, chunk)
+        return _award(ins, env, chunk, ctx)
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)
         if who:

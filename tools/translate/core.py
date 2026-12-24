@@ -3471,6 +3471,7 @@ GAME = 'ds1'
 DS2_FIELD_DS1 = {(0,): (72,),                                        # id (combat +6, item +0, mini +0)
                  **{(26 + i,): (23 + i,) for i in range(6)},         # Str..Cha (combat +0x19..0x1E)
                  (34,): (19,),                                       # name (combat +0x21)
+                 (8,): (0,),                                         # a door's state (item +0x10: 5 = closed | stuck)
                  (15, 42): (71, 21), (42,): (71, 21),                # sex (charrec +0x13; 15 = charrec pointer)
                  # Checked on DS2's shipped roster (CHARSAVE.GFF CHAR 34-43, ds2-field-codes): race codes are DS1's
                  # (1 human, 3 elf, 5 half-giant, 6 halfling, 7 mul, 8 thri-kreen; 9+ monsters, 16 mindflayer) and
@@ -3501,6 +3502,7 @@ FIELD25_CHUNKS = {170: {('special', 0x27): 172}}         # chunk -> the objects 
 # When initial charges > 0, `F86_<oid>` stores `init - value` so game start (0) equals `init` without seeding.
 F_DS1_CHARGES = (86,)
 ITEM_CHARGES = {}
+ITEM_VALUES = {}         # object id -> its record's value (field 3)
 
 
 def scratch_name(key):
@@ -3961,6 +3963,7 @@ F_MIND = ((75,), (72, 75))
 # non-creature (item/info-point) object (ref/opends gplx-field-map.md; DS2 25 = combat flags byte).
 CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F_MIND, *ABILITY_STAT,
                         *F_DS2_ALLEGIANCE, ('ds2', 25)}
+DEFENSE_CODES = {}       # oid -> special-defense code of its DS2 record (tools/defcode.py; driver.Ctx fills it)
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
 OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)

@@ -52,6 +52,7 @@ class _Encoder:
         self.env, self.chunk, self.ctx = env, chunk, ctx
         self.reads = set()          # globals; '@' for the state of a creature
         self.pre, self.slots = [], {}
+        self.marks = False          # an operand is an object that may be a party member (translate/fields.py)
 
     def slot(self, key, acts):
         """The operand slot of `key`, captured by `acts(name)` the first time."""
@@ -63,6 +64,11 @@ class _Encoder:
             self.reads.add('@')
             self.pre += acts(f'DSX{k}')
         return self.slots[key]
+
+    def operands(self):
+        """The actions that take the operands."""
+        mark = [f'SetToken("DSOP",{self.ctx.string_ref("pcs()")})', *CALL] if self.marks else []
+        return mark + self.pre
 
     def point(self, ref):
         return self.slot(('at', ref), lambda n: [f'SetGlobal("{n}","GLOBAL",-1)',
@@ -174,6 +180,10 @@ class _Encoder:
         return f'g({name})'
 
     def field(self, e):
+        from translate import fields
+        text = fields.read(self, e)
+        if text is not None:
+            return text
         o, path = C.field_obj(e[1], self.env), C.fpath(e)
         if path not in C.ABILITY_STAT:
             raise _No('field')
@@ -198,7 +208,18 @@ class _Encoder:
             for d in dead:                  # a corpse is no object any more
                 out = f'if({d},{ABSENT},{out})'
             return out
-        raise _No(ins.name)
+        from translate import fields
+        if ins.name in ('NAMETONUM', 'NUMTONAME'):
+            return fields.object_number(self, ('call', ins))
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 48):      # GET_FIELD
+            base, f = fields.base_of(ins.args[1]), C.static(ins.args[2], self.env, self.chunk)
+            if base is None or not isinstance(f, int):
+                raise _No('field of a computed object')
+            return self.field(('field', base, (f,)))
+        text = fields.item_call(self, ins)
+        if text is None:
+            raise _No(ins.name)
+        return text
 
     def __call__(self, e):
         e = C.unwrap(e)
@@ -206,6 +227,11 @@ class _Encoder:
         if isinstance(v, int):
             return str(int(v))
         t = e[0]
+        if t in ('var', 'bin'):
+            from translate import fields
+            held = fields.held_count(self, e)
+            if held is not None:
+                return held
         if t == 'var':
             return self.var(e)
         if t == 'field':
@@ -231,7 +257,7 @@ def encode(e, env, chunk, ctx):
         text = enc(e)
     except _No:
         return None
-    return enc.pre, text, frozenset(enc.reads)
+    return enc.operands(), text, frozenset(enc.reads)
 
 
 def store(target, e, env, chunk, ctx):
@@ -280,7 +306,7 @@ def orders(x, y, actions, env, chunk, ctx, region=None):
         text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region if region is None else region)})'
     except _No:
         return None
-    return _call(enc.pre, '|'.join([text, *actions]), ctx)
+    return _call(enc.operands(), '|'.join([text, *actions]), ctx)
 
 
 def orders_at(var, actions, ctx):
@@ -295,7 +321,7 @@ def keep_point(var, x, y, env, chunk, ctx):
         text = f'pt({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+    return _call(enc.operands(), text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
 
 
 def keep_code(var, code, env, chunk, ctx):
@@ -305,7 +331,7 @@ def keep_code(var, code, env, chunk, ctx):
         text = f'code({enc(code)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
+    return _call(enc.operands(), text, ctx) + [f'SetGlobal("{var}","GLOBAL",0)', f'AddGlobals("{var}","DSOV")']
 
 
 def create(cre, x, y, env, chunk, ctx):
@@ -315,7 +341,7 @@ def create(cre, x, y, env, chunk, ctx):
         text = f'tp({enc(x)},{enc(y)},{enc.corners(ctx.region)})'
     except _No:
         return None
-    return _call(enc.pre, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
+    return _call(enc.operands(), text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
 
 
 def walker(who, env, ctx):
@@ -341,7 +367,7 @@ def save_cells(env, ctx):
             text = f'add({enc.cell(axis, ref)},{off})'
         except _No:
             continue
-        out += _call(enc.pre, text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
+        out += _call(enc.operands(), text, ctx) + [f'SetGlobal("{name}","GLOBAL",0)', f'AddGlobals("{name}","DSOV")']
     return out
 
 

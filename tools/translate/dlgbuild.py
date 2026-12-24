@@ -319,6 +319,7 @@ class DialogBuilder:
         self.var_copies = True      # copies between variables run (the driver drops them for a too-big dialog)
         self.vars_copied = False    # one was made
         self.num_vars = set()       # runtime GLOBAL names referenced by PRINT_NUMBER (<VARNAME> tokens)
+        self.num_calls = {}         # the ones the game computes as their page opens -> (actions, reads, chunk, ins)
         self.may_doom = False       # stop the formula work once the try must end TooBig (doom; the driver sets it)
         self.doomed = False
         self.frames = []            # branch() calls in progress in this reply: [condition, side's condition, Alts so far,
@@ -690,7 +691,8 @@ class DialogBuilder:
                 acts, why = stores.shop_action(ins, self.ctx, self.name)
                 if why:
                     self.note(chunk, ins, why); addr = nxt; continue
-                return [Alt(('const', True), actions + acts, END)]
+                from translate import fields
+                return [Alt(('const', True), actions + fields.after_shop(ins, chunk, self.ctx) + acts, END)]
             if n == 'COMPARE':
                 sw = self.string_switch(chunk, k, stack, env)
                 if sw:                                     # menu reply texts picked by a switch: no fork
@@ -1564,10 +1566,14 @@ class DialogBuilder:
             if r[1]:
                 self.note(chunk, ins, r[1])
             return
+        from translate import fields
+        acts = fields.write(tgt, val, env, chunk, self.ctx, C.OPAQUE)
+        if acts is not None:                          # a field of an object, or a value, only the game knows
+            actions.extend(acts); return
         if patrol.gone_set(tgt, chunk):               # read by the presence test alone (patrol.gone_formula)
             return
         if not C.call_var_only_tested(tgt, env, chunk, self.chunk(chunk).ins):
-            self.note(chunk, ins, C.search_set_reason(val, env, chunk) or 'assignment not expressible')
+            self.note(chunk, ins, C.search_set_reason(val, env, chunk) or fields.why_not(tgt, val, env, chunk))
 
     # ---------------------------------------------------------------- states
     def both_sides(self):
@@ -1616,9 +1622,42 @@ class DialogBuilder:
         e = C.unwrap(ins.args[1] if len(ins.args) > 1 else ins.args[0])
         if e[0] == 'var' and (row := C.amount_var(e, env, chunk)):
             return f'<{row}>', row
+        money = e[:3] == ('var', 'gname', C.REG_MONEY)
+        if money or e[0] == 'var' and e[1] != 'gname' and f'_count{C.var_key(e, chunk)}' in env:
+            name = 'DSPNMONEY' if money else f'DSPN{C.var_name(e[1], e[2], chunk)}'
+            if self.page_call(name, e, env, chunk, ins):
+                return f'<{name}>', name
         if e[0] == 'var' and e[1] != 'gname' and any(f'{p}{C.var_key(e, chunk)}' in env for p in ('_count', '_lin')):
             self.note(chunk, ins, C.COUNT_AMOUNT)          # the token shows the unwritten global
         return C.print_number(e, env, chunk)
+
+    def page_call(self, name, e, env, chunk, ins):
+        """The global `name` = the value of `e` as the page that prints it opens (build()) -> can the game compute it?"""
+        got = R.store(name, e, env, chunk, self.ctx)
+        if got is None or self.num_calls.get(name, got)[:2] != got:
+            return False
+        self.num_calls[name] = (*got, chunk, ins)
+        return True
+
+    def page_number_set(self, ins, env, chunk, post):
+        """`v = <what the game computes>` inside a page's text that goes on to print v (GPL 71@0x0755, 123@0x040d): done on
+        the way in, as page_value_set. True: recorded."""
+        tgt, val = ins.args
+        if post or tgt[0] != 'var' or tgt[1] not in ('gnum', 'gbignum', 'lnum', 'lbignum') \
+                or C.static(val, env, chunk) is not None:
+            return False
+        ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
+        while k is not None and k < len(ch.ins) and ch.ins[k].name in ('PRINT_STRING', 'PRINT_NEWLINE'):
+            k += 1
+        nx = ch.ins[k] if k is not None and k < len(ch.ins) else None
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        if nx is None or nx.name != 'PRINT_NUMBER' or C.unwrap(nx.args[-1]) != tgt or not name \
+                or not self.page_call(name, val, env, chunk, ins):
+            return False
+        key = C.var_key(tgt, chunk)
+        for k in (key, f'_cases{key}', f'_count{key}', f'_lin{key}'):
+            env.pop(k, None)
+        return True
 
     # ---------------------------------------------------------------- a sentence cut by a switch
     # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the
@@ -1804,6 +1843,8 @@ class DialogBuilder:
                     break                                  # splits the transitions: run() takes it from here
                 if lines and self.page_value_set(ins, env, chunk):
                     addr = nxt; continue                   # build() sets it on the way in
+                if lines and self.page_number_set(ins, env, chunk, post):
+                    addr = nxt; continue
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') and self.addsub_forks(ins, env, chunk):
                 break                                      # splits the transitions: run() takes it from here
@@ -2258,6 +2299,13 @@ class DialogBuilder:
                     dst = t['next']
                     if isinstance(dst, int) and need[dst]:
                         for v in need[dst]:
+                            if v in self.num_calls:
+                                call, reads, *site = self.num_calls[v]
+                                acts = R.before_page(t['actions'], call, reads)
+                                if acts is None:
+                                    self.note(*site, 'number the game computes after an action that waits')
+                                else:
+                                    t['actions'] = acts
                             act = f'SetTokenGlobal("{v}","GLOBAL","{v}")'
                             if act not in t['actions']:
                                 t['actions'].append(act)
@@ -2270,6 +2318,8 @@ class DialogBuilder:
                             trans.extend(copies); continue
                     trans.append(t)
                 s['trans'] = trans
+            for v in sorted({v for _, dst in self.roots for v in need[dst] if v in self.num_calls}):
+                self.note(*self.num_calls[v][2:], 'number the game computes, on the first page')
         self.party_name_tokens()
         if resets:
             self.drop_dead_copies()

@@ -2389,10 +2389,14 @@ class InitBuilder:
             if r[1]:
                 self.note(key, ins, r[1], actions)
             return
+        from translate import fields
+        acts = fields.write(tgt, val, env, cid, self.ctx, C.STALE)
+        if acts is not None:                          # a field of an object, or a value, only the game knows
+            actions.extend(acts); return
         if patrol.gone_set(tgt, cid):             # read by the presence test alone (patrol.gone_formula)
             return
         if not C.call_var_only_tested(tgt, env, cid, self.chunk(key).ins):
-            self.note(key, ins, C.search_set_reason(val, env, cid) or 'assignment not expressible', actions)
+            self.note(key, ins, C.search_set_reason(val, env, cid) or fields.why_not(tgt, val, env, cid), actions)
 
 
 def bcs_estimate(paths):
