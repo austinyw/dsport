@@ -600,7 +600,11 @@ def _addsub(ins, env, chunk, sign, ctx=None):
     if v[0] == 'var':
         vk = C.var_key(v, chunk)
         changed_in_place(env, vk)
+        by = C.static(amt, env, chunk)
+        roll = C.shifted_roll(env, vk, sign * by if isinstance(by, int) else None)
         env.pop(f'_randx{vk}', None)   # nor the RAND roll (core.rand_global_set)
+        if roll is not None:
+            env[f'_randx{vk}'] = roll  # ... but a saving throw's keeps its bonus
         if (env.get(f'_cases{vk}') or ())[:1] == ('flagsum',):
             env.pop(f'_cases{vk}')     # nor the sum of flags (core.flag_sum_set)
     a = C.static(amt, env, chunk)
