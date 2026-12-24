@@ -378,6 +378,9 @@ class DialogBuilder:
         Algernon's four menus (G2110001) multiplied each other's."""
         gone = [x for x in env if type(x) is str and x.startswith('_srch')
                 and int(x.rstrip(')').rsplit(',', 1)[1]) not in {chunk, *(f[0] for f in stack)}]
+        # the same for the amounts of core.COUNT_AMOUNTS: the ore Acar bought (GPL 130) tripled the rest of his talk
+        gone += [x for x in env if isinstance(x, str) and x.startswith('_lin') and len(key := C._COUNT_KEYS[x]) == 3
+                 and key[2] not in {chunk, *(f[0] for f in stack)}]
         if gone:
             env = {x: v for x, v in env.items() if x not in gone}
         dead = C.dead_registers(self.ctx, chunk, addr, stack, env)
@@ -1401,6 +1404,7 @@ class DialogBuilder:
         if partymenu.copy(tgt, val, env, chunk):
             return
         val = C.known_objects(val, env, chunk)
+        amount = C.amount_form(val, env, chunk) if tgt[0] == 'var' else None
         C.call_var_set(tgt, val, env, chunk)
         sc = A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
@@ -1454,6 +1458,9 @@ class DialogBuilder:
             except C.Untranslatable as e:
                 env[key] = C.OPAQUE
                 self.note(chunk, ins, str(e)); return
+            acts = C.amount_set(tgt, amount, env, chunk)
+            if acts is not None:                      # v = price * an item's total (core.COUNT_AMOUNTS)
+                actions.extend(acts); return
             acts = A.mask_step(ins, env, chunk)
             if acts is not None:                      # GPL 170's relic masks
                 actions.extend(acts); return
@@ -1568,7 +1575,9 @@ class DialogBuilder:
     def number_of(self, ins, env, chunk):
         """One PRINT_NUMBER piece -> (text, token_var_or_None), or (None, None) when untranslatable."""
         e = C.unwrap(ins.args[1] if len(ins.args) > 1 else ins.args[0])
-        if e[0] == 'var' and e[1] != 'gname' and f'_count{C.var_key(e, chunk)}' in env:
+        if e[0] == 'var' and (row := C.amount_var(e, env, chunk)):
+            return f'<{row}>', row
+        if e[0] == 'var' and e[1] != 'gname' and any(f'{p}{C.var_key(e, chunk)}' in env for p in ('_count', '_lin')):
             self.note(chunk, ins, C.COUNT_AMOUNT)          # the token shows the unwritten global
         return C.print_number(e, env, chunk)
 
@@ -2069,6 +2078,10 @@ class DialogBuilder:
                  for m in re.findall(r'"(\w+)"', a)[1:]} & names          # AddGlobals(v, local)
         used |= (self.num_vars | {C.var_name(*k) for k in self.script_reads if len(k) == 3}) & names
         used |= {v for s in self.states for t in s['trans'] for a in t['actions'] for v in _COPIED.findall(a)} & names
+        # a sum the dialog adds to and pays: one skull paid the last talk's sale too (GPL 150@0x18a2, `lbignum[0] += 1000`)
+        acts = '\n'.join(a for s in self.states for t in s['trans'] for a in t['actions'] if 'Global("L' in a)
+        if C.GAME == 'ds2':                      # (DS1's one such local, GPL 65's, is set to 0 before each use)
+            used |= {v for v in names if f'GivePartyGoldGlobal("{v}"' in acts and f'IncrementGlobal("{v}"' in acts}
         keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
         for s in self.states:
             for t in s['trans']:
