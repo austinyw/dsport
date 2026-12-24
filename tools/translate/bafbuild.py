@@ -215,6 +215,31 @@ CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'g
 PARTY_MOVED = re.compile(r'(?:LeaveAreaLUA|JumpToPoint|JumpToObject|MoveToPoint|MoveToObject|MoveBetweenAreas)\w*\(')
 
 
+def carriers(area, ctx, rid, handlers):
+    """Regions that only run a script, for the handlers whose box groups (translate_inits, box_scripts) stand in several
+    rooms that are areas of their own (submaps.open_rooms). handlers: the names of each handler's scripts. A handler
+    that moves the party to another room goes on there from its resume point (DS2 GPL 15@0x0446: level 6 of D2RG43
+    is filled in D24305). One script for all boxes stood in both rooms; a group's stands only where its boxes are. So
+    each room with a box of the handler gets the other groups' scripts too, on an info region (type 1: GemRB runs its
+    script each round but never sees anyone step in) of two pixels in that box."""
+    if len(area.crop) != 4 or not any(len(names) > 1 for names in handlers):
+        return []
+    from translate import submaps
+    rooms, cell = submaps.open_rooms(ctx.game), 16 * ctx.scale
+    out = []
+    for names in handlers:
+        at = {}                                           # room (None = the region area) -> (a box's middle, its scripts)
+        for r in area.regions if len(names) > 1 else ():
+            if r.get('script') in names:
+                x, y = ((min(v) + max(v)) // 2 for v in zip(*r['poly']))
+                i = submaps.room_at(rid, x // cell + area.crop[0] // 16, y // cell + area.crop[1] // 16, ctx.game)
+                at.setdefault(i if (rid, i) in rooms else None, ((x, y), set()))[1].add(r['script'])
+        for (x, y), here in at.values():
+            out += [{'name': f'Go{name[6:]}_{x}_{y}', 'type': 1, 'poly': [[x, y], [x + 2, y], [x, y + 2]], 'trapped': 1,
+                     'flags': TRAP_INVISIBLE | TRAP_RESET, 'script': name} for name in sorted(names - here)]
+    return out
+
+
 def cell_box(area, box):
     """Tile box (x, y, w, h) -> its cells inside the area's crop [xmin, xmax, ymin, ymax] (inclusive; a box outside
     the crop as it is: the region is a sliver at the edge, box_poly)."""
@@ -4237,6 +4262,7 @@ def translate_inits(ctx, regions, src_dir):
                       for k, (ch, off, poly, box) in enumerate(walk_polys)]
         a.regions += [{**r, 'script': name} for r, ch, off, ids in by_creature
                       for name in [creature_script(ch, off, ids)] if name]
+        a.regions += carriers(a, ctx, rid, [{n for _grp, n in made} for made in scripts.values()])
         n_scripts[rid] = len(scripts)
     ctx.creatures.update(pre)
     # DS1 GPL 98 random encounters: the templates' sight handler, their AL<oid> hostility and the area blocks,
