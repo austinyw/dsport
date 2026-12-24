@@ -150,6 +150,11 @@ def ds2_request(code, ins, env, chunk, ctx):
             return [f'PlaySoundNotRanged("SPCH{n}")'], None
         return [], 'SPEECH with a computed line'
     if code == 49:                          # SET_FIELD(who, field, value) on every match
+        to = env.pop('_voucher_to', None)
+        form = C.amount_form(ins.args[3], env, chunk) if to and C.static(ins.args[2], env, chunk) == 1 else None
+        if form and (row := C.amount_name((form[0], form[1], form[2] - 1))):
+            # the quantity of the item just made (GPL 76, vouchers for the ore): one is there, here are the others
+            return _who_actions(to, f'CreateItemNumGlobal("GLOBAL{row}","{C.VOUCHER[0]}")'), None
         who = C.obj_ref(ins.args[1], env, chunk)
         f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         item = env.get('_usewith_item') is not None or C.charged_oid(ins.args[1], env) is not None
@@ -846,7 +851,10 @@ PATH_FORKS = {(230, 0x0188): (('var', 'lnum', 5), (2, 3, 4, 5, 8, 9)),
 (98, 0x06cd): (('var', 'gnum', 19), tuple(range(7))),
               (98, 0x165f): (('var', 'gnum', 19), tuple(range(1, 8))),
               (98, 0x132e): (('var', 'gnum', 73), tuple(range(8))),
-              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64))}
+              (98, 0x0fb2): (('var', 'lnum', 2), (1, 2, 4, 8, 16, 32, 64)),
+              # GPL 130, the price agreed for a pound of ore; GPL 150@0x13e5, which drake hide Notaku takes
+              (130, 0x0722): (('var', 'gnum', 80), (250, 400, 500, 700)),
+              (150, 0x13e5): (('var', 'lnum', 10), (3019, 3335))}
 # GPL 159, Notaku buys components: the price per piece, 50, 100 or 300 (0x0119, 0x016a, 0x01c1, 0x020f), before he
 # raises it (0x056d) and as he pays (0x0655, half as much again after a haggled deal); 0x06b5 which item he takes.
 PATH_FORKS_DS1 = {(159, 0x056d): (('var', 'lbignum', 0), (50, 100, 300)),
@@ -1018,7 +1026,11 @@ def _money_computed(e, chunk):
         acts = [f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")',
                 f'BitGlobal("{MONEY_TMP}","GLOBAL",-1,{BIT_XOR})', f'IncrementGlobal("{MONEY_TMP}","GLOBAL",1)']
         name = MONEY_TMP
-    return acts + [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
+    return acts + _money_global(name)
+
+
+def _money_global(name):
+    return [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
 
 
 # ------------------------------------------------------------------ items (dsun-exe-reference GIVE/TAKE/DROP)
@@ -1041,6 +1053,31 @@ def _is_party(e, env, chunk):
     return C.static(e, env, chunk) == PARTY or e == ('var', 'gname', 5)
 
 
+def _on_clicked(res, n):
+    """n new items from helper CRE `res`, laid on the object whose USE/LOOK script runs. Placed scenery has no
+    inventory (its info point is no actor or container, so GiveItemCreate("..","DS<oid>") gives nothing): the items lie
+    on it as a ground pile. [-1.-1] = the info point's trap launch point, on the object (bafbuild.loot_point)."""
+    return [f'CreateCreatureImpassableAllowOverlap("{res}",[-1.-1],0)'] * n
+
+
+def _is_clicked_scenery(to, env, chunk, ctx):
+    """Is `to` the placed object whose own info-point script this is? ('_geom': a script, not a dialog.)"""
+    own = env.get('_click_owner')
+    return own is not None and '_geom' in env and _obj_ref(to, env, chunk, ctx) == f'"{C.obj_script_name(own)}"'
+
+
+def _rolled_items(item, env, chunk):
+    """NUMTONAME(v), v a roll core.rand_global_set left in a variable (DS2 GPL 27@0x0295: 603 + RAND(12)) ->
+    (first object id, number of ids), else None."""
+    e = _unwrap(item)
+    if e[0] == 'call' and e[1].name == 'NUMTONAME':
+        e = _unwrap(e[1].args[0])
+    if e[0] != 'var' or f'_randx{C.var_key(e, chunk)}' not in env:
+        return None
+    rl = C.rand_linear(env[f'_randx{C.var_key(e, chunk)}'], env, chunk)
+    return (rl[1], rl[0]) if rl and rl[1] > 0 else None
+
+
 def _give(ins, env, chunk, ctx):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
@@ -1056,6 +1093,11 @@ def _give(ins, env, chunk, ctx):
         alt_oid, alt_res = _item(to, env, chunk)
         if alt_res is not None and _obj_ref(item, env, chunk, ctx) is not None:
             oid, res, to = alt_oid, alt_res, item
+    new_here = C.static(frm, env, chunk) == NEW and _is_clicked_scenery(to, env, chunk, ctx)
+    if new_here and oid is None and isinstance(c, int):
+        rolled = _rolled_items(item, env, chunk)
+        if rolled:
+            return _on_clicked(C.roll_name(*rolled), max(1, c)), None
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
@@ -1075,6 +1117,8 @@ def _give(ins, env, chunk, ctx):
         # actor's items once, before its death variable counts, and runs no actions on it after: an item given
         # later stays out of reach. Player1 gets it instead (at their feet when full).
         tgt = 'Player1'
+    if new_here:
+        return _on_clicked(C.roll_name(oid, 1), max(1, c)), None
     f = C.static(frm, env, chunk)
     if f == NEW:                                       # new items; GemRB drops them at the feet when full
         return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None
@@ -1140,6 +1184,8 @@ ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
 
 
 def _reads_reg(x, k):
+    if not C.uses_register(x, k):                          # kept by expression; it also counts obj_special(0x20+k)
+        return False
     if isinstance(x, gplir.Instr):
         return any(_reads_reg(a, k) for a in x.args)
     if isinstance(x, (list, tuple)):
@@ -1271,6 +1317,48 @@ def near_cull(e, body, env, chunk, ctx):
         return None
     C.set_register(env, C.REG_OTHER, None)                 # the last search found none
     return [f'SetGlobalTimer("DSNC{abs(x[1])}_{3 * (n - (e[1][1] == "<"))}_{near[1]}","GLOBAL",{NEAR_CULL_SECS})']
+
+
+def away_loop(ch, k, env, chunk, ctx):
+    """The WHILE at ch.ins[k] sends every copy of an object away under another id, until RANGE finds none (DS1 GPL
+    119@0x0de3: `WHILE lflag[11] { if RANGE(gname[5], name(-242)) != 999 { other.id = name(-63); FLEE(other);
+    CREATE_NOORDERS(107, 74, other) } else lflag[11] = 0 }`: Mikquetzl's last messenger makes room for the next, which
+    the same dialog creates after the loop). A script would run the loop only after the dialog, and find the new one.
+    So the dialog gives the orders itself: no more than one copy is ever there, and with none the actions find no
+    target and do nothing. The new id can have creatures of its own (the worshippers 63), so the copy takes a name
+    that nothing else has (core.away_name). -> actions, None: another loop."""
+    names = ['ACCUM', 'IF', 'SET', 'FLEE', 'CREATE_NOORDERS_TRIGGER', 'ELSE', 'SET', 'ENDIF', 'WEND']
+    body = ch.ins[k + 1:k + 1 + len(names)]
+    if C.GAME != 'ds1' or [x.name for x in body] != names:
+        return None
+    test, _, rename, flee, noorders, _, done = body[:7]
+    e, other = C.unwrap(test.args[0]), ('var', 'gname', C.REG_OTHER)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '!=' or C.static(e[1][2], env, chunk) != 999:
+        return None
+    r, off, to = C.unwrap(e[1][0]), C.static(noorders.args[0], env, chunk), C.static(noorders.args[1], env, chunk)
+    if r[0] != 'call' or r[1].name != 'RANGE' or rename.args[0][0] != 'field' or C.fpath(rename.args[0]) != C.F_ID \
+            or any(tuple(C.unwrap(x)[:3]) != other for x in (flee.args[0], noorders.args[2])) \
+            or done.args[0][:2] != ('var', 'lflag') or C.static(done.args[1], env, chunk) != 0 \
+            or not isinstance(off, int) or not isinstance(to, int):
+        return None
+    x = C.unwrap(r[1].args[1])
+    if x[0] != 'name':
+        return None
+    oid = abs(x[1])
+    who = f'"{C.away_name(oid)}"'
+    for i in ch.ins[k + len(names) + 1:]:                  # the handler of the next copy keeps its number (TN242 = 1)
+        if i.name == noorders.name and _unwrap(i.args[2]) == ('name', oid):
+            at, file = C.static(i.args[0], env, chunk), C.static(i.args[1], env, chunk)
+            if isinstance(at, int) and file in ctx.g.types.get('GPL ', {}):
+                ctx.entity_handler('N', oid, file, at, None, i.name)
+                break
+    ctx.entity_handler('N', oid, to, off, C.AWAY, noorders.name)
+    env[C.var_key(done.args[0], chunk)] = 0
+    C.set_register(env, C.REG_OTHER, None)                 # the last search found none
+    return [f'SetGlobal("{C.var_name(*done.args[0][1:3], chunk)}","GLOBAL",0)',
+            f'SetScriptName("{C.obj_script_name(oid)}",{who})',
+            f'ActionOverride({who},SetGlobal("{own_var("N")}","LOCALS",{own_key(to, off)}))',
+            f'ActionOverride({who},RunAwayFrom(Player1,{FLEE_TIME}))']
 
 
 NEAR_CULL_SECS = 3     # game time an order of near_cull stands: every copy runs its script within it
@@ -1445,6 +1533,8 @@ def map_action(ins, env, chunk, ctx):
     C.clobber_registers(ins.args, env)
     if ins.args and ins.args[0][0] == 'var' and (n.endswith('=') or n.endswith(('_INC', '_DEC'))):
         k = C.var_key(ins.args[0], chunk)       # the variable no longer is the item total it was set to
+        if C.amount_step(ins, env, chunk):      # DS2: v = an amount per item handed over (core.COUNT_AMOUNTS)
+            return [], None
         env.pop(f'_counted{k}', None)
         first = env.get(k) == 0 or C.GAME == 'ds1' and (chunk, ins.addr) == (157, 0x0c05)   # lnum[0]'s only sum
         held = env.pop(f'_count{k}', () if first else None)     # (): 0 so far
@@ -1548,7 +1638,8 @@ def map_action(ins, env, chunk, ctx):
             # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
             # NPC) gives at most that actor's own gold, and our CREs carry none.
             return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
-        acts = _money_computed(ins.args[0], chunk)
+        row = C.amount_var(ins.args[0], env, chunk)
+        acts = _money_global(row) if row else _money_computed(ins.args[0], chunk)
         return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         return _award(ins, env, chunk)
@@ -1630,6 +1721,8 @@ def map_action(ins, env, chunk, ctx):
                 if oid in C.FIELD7_CHARGED:         # the copy is "other": GPL 165@0x055e sets its counter
                     C.set_register(env, C.REG_OTHER, None)
                     env[f'_regid{C.REG_OTHER}'] = oid
+                if C.GAME == 'ds2' and (C.item_res(oid),) == C.VOUCHER:
+                    env['_voucher_to'] = who        # GPL 76@0x1d98 sets the quantity of this copy next
                 return [f'GiveItemCreate("{C.item_res(oid)}",{who},0,0,0)'] * max(1, count), None
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
@@ -1784,6 +1877,8 @@ def map_action(ins, env, chunk, ctx):
                 return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
+            if C.GAME == 'ds1' and (chunk, ins.addr) == (C.SHOT_CHUNK, C.SHOT_STOP):
+                return [f'ClearActions(Player{p})' for p in C.PARTY_SLOTS], None     # one shot a turn, see SHOT_STOP
             return [], None
         if code == 16:                      # MUSIC_LEVEL(who, level, ?): XMIDI intensity section
             lvl = C.static(ins.args[2], env, chunk) if len(ins.args) > 2 else None

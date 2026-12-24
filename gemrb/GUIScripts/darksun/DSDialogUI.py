@@ -11,6 +11,7 @@
 # off screen. The core calls GUIWORLD.OpenContinueMessageWindow / OpenEndMessageWindow /
 # DialogStarted / DialogEnded by name each time, so wrapping them lets us re-anchor every time.
 import GemRB
+import DSCounts
 import GUIWORLD
 from GUIDefines import *
 
@@ -153,7 +154,7 @@ def Install():
 	hooks = {
 		"OpenContinueMessageWindow": (_place, None),
 		"OpenEndMessageWindow": (_place, _front),
-		"DialogStarted": (None, _dialog_started),
+		"DialogStarted": (DSCounts.Refresh, _dialog_started),
 		"DialogEnded": (None, lambda: _layout(False)),
 	}
 	for name, (before, after) in hooks.items():

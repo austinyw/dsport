@@ -273,3 +273,11 @@ class Chunk:
 
     def index(self, addr):
         return self.at.get(addr)
+
+    def false_target(self, ins):
+        """Where the IF or WHILE `ins` goes on when its test is false. An IF landing on an ELSE enters the else body
+        (skip the ELSE). A WHILE landing on one stood at the end of the IF branch, which ran, so the ELSE jumps past
+        its body: its own address is the target, and the walkers follow the jump (task while-exit-on-else)."""
+        addr = addr_of(ins.args[0])
+        k = self.index(addr) if ins.name == 'IF' else None
+        return addr + self.ins[k].size if k is not None and self.ins[k].name == 'ELSE' else addr

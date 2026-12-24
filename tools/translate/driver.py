@@ -679,6 +679,25 @@ _BASE_READS = frozenset({
 })
 
 
+class _Log(list):
+    """A dialog job's side effects [(kind, args, result)], each once: every kind of them does nothing the second time
+    (it adds to a set, or finds the entry it added), and paths through the same code repeat them. DS2 S0097BA5 logged
+    440,116 for 73 different ones, which the worker pickled and the build replayed twice, serially (translator-speed)."""
+    def __init__(self):
+        super().__init__()
+        self._seen = set()
+
+    def append(self, entry):
+        kind, args, ret = entry
+        if kind == 'dialog_call':
+            key = (kind, args[:4], tuple(sorted(args[4].items(), key=repr)), ret)
+        else:
+            key = entry
+        if key not in self._seen:
+            self._seen.add(key)
+            super().append(entry)
+
+
 class _RecordCtx:
     """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
     def __init__(self, base, snap, region):
@@ -703,7 +722,7 @@ class _RecordCtx:
         self.opened_stores = set()
         self.click_host = {}          # actions._transform_clicked
         self.missile_to = (None, None)   # REQUEST 47 -> 46 inside this dialog only (_build_one_serial)
-        self._log = []
+        self._log = _Log()
         self._tra_list = []
         self._tra_seen = {}
 
@@ -1080,7 +1099,7 @@ def _worker_job(args, base=None):
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
         deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
-        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas,
+        return (status, name, what, ch, msg, states, pics, todo, nstates, list(rctx._log), rctx._tra_list, deltas,
                 rctx._reads.seen, rctx._reads.opaque)
     finally:
         if enabled:

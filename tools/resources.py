@@ -14,6 +14,8 @@ the same memory again:
              pool to end (a serial DS2 Stage A takes about 48 min, one with 8 workers about 8), then runs serial;
              a Stage B pool (at most 4 workers) leaves only STAGE_B_RESERVE_GB and does not wait: with room for one
              worker it runs serial at once (about 1.5 min)
+             a player's install (install.py sets DS_PLAYER=1) is the only build on its PC: no slot, no reservation,
+             player_workers() instead of the two reserves above
   a GemRB    waits up to GEMRB_WAIT_S while under GEMRB_FLOOR_GB (commit exhaustion kills it with 0xC0000409)
   a worker   starts no new task while under SESSION_FLOOR_GB, up to SESSION_WAIT_MIN
 Every memory wait has an end: a wrong reading slows work down but never stops it.
@@ -21,7 +23,7 @@ Every memory wait has an end: a wrong reading slows work down but never stops it
 Usage: tools/resources.py            what is in use now
        tools/resources.py --selftest
 """
-import ctypes, glob, json, os, sys, time
+import ctypes, glob, json, os, re, subprocess, sys, time
 from ctypes import wintypes
 
 import buildlock, paths
@@ -34,13 +36,18 @@ STAGE_B_RESERVE_GB = 8      # a Stage B pool (at most 4 workers, ~1 min) leaves 
                             # under 25.7 GB, so 16 kept 2/3 of Stage B builds serial (stage-b-times-after-a-day)
 GEMRB_FLOOR_GB, GEMRB_WAIT_S = 4, 300
 SESSION_FLOOR_GB, SESSION_WAIT_MIN = 8, 30
+# A player's install (player_workers), measured 2026-12-24 on DS2 regions 42 3D 38 3C 41: 2 workers peaked at 2.4 GB of
+# commit each, 7 at 14.5 GB together (one alone up to 2.9); DS1's at 1.6 each.
+PLAYER_WORKER_COMMIT_GB = 2.5   # booked at the full peak: running out of commit ends the install
+PLAYER_WORKER_RAM_GB = 1.6      # booked lower: past the RAM a few idle pages are swapped out
+PLAYER_RESERVE_GB = 1       # ... and leaves this much for the desktop and its own main process
 POOL_WAIT_MIN = 20
 POLL_S = 5
 DIR = os.path.join(paths.MAIN, 'work', 'resources')      # pool-<pid>.json: one open pool's reservation
 
 
-def free_commit_gb():
-    """Free commit memory (GlobalMemoryStatusEx ullAvailPageFile) in GB, or None off Windows."""
+def _memory_status():
+    """GlobalMemoryStatusEx's MEMORYSTATUSEX, or None off Windows."""
     if os.name != 'nt':
         return None
 
@@ -50,9 +57,53 @@ def free_commit_gb():
                                               'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
                                               'ullAvailExtendedVirtual')]
     st = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-        return None
-    return st.ullAvailPageFile / 2**30
+    return st if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)) else None
+
+
+def free_commit_gb():
+    """Free commit memory (ullAvailPageFile) in GB, or None off Windows."""
+    st = _memory_status()
+    return st and st.ullAvailPageFile / 2**30
+
+
+def player_free_gb():
+    """(free RAM, free commit) in GB on a player's PC, None for what is unknown. Commit is RAM plus page file or swap:
+    past the first an install swaps, past the second it dies. macOS grows its swap files as needed: no limit read."""
+    try:
+        if os.name == 'nt':
+            st = _memory_status()
+            return (st.ullAvailPhys / 2**30, st.ullAvailPageFile / 2**30) if st else (None, None)
+        if sys.platform == 'darwin':
+            out = subprocess.run(['/usr/bin/vm_stat'], capture_output=True, text=True, check=True).stdout
+            return vm_stat_gb(out), None
+        with open('/proc/meminfo') as f:
+            return meminfo_gb(f.read())
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError, KeyError):
+        return None, None
+
+
+def meminfo_gb(text):
+    """(MemAvailable, MemAvailable + SwapFree) of Linux's /proc/meminfo in GB."""
+    kb = {k: int(v) for k, v in re.findall(r'^(\w+):\s+(\d+) kB', text, re.M)}
+    return kb['MemAvailable'] / 2**20, (kb['MemAvailable'] + kb.get('SwapFree', 0)) / 2**20
+
+
+def vm_stat_gb(text):
+    """macOS vm_stat's free, inactive, speculative and purgeable pages in GB."""
+    size = int(re.search(r'page size of (\d+) bytes', text)[1])
+    pages = re.findall(r'^Pages (?:free|inactive|speculative|purgeable):\s+(\d+)', text, re.M)
+    return sum(map(int, pages)) * size / 2**30
+
+
+def player_workers(threads, ram_gb, commit_gb):
+    """Pool workers for a player's install, the only build on its PC (installer-player-workers): every CPU thread but
+    one, lowered to what the free RAM and the free commit (player_free_gb; None: unknown) hold after
+    PLAYER_RESERVE_GB. At most 61: Windows allows no more processes in one ProcessPoolExecutor."""
+    n = min(61, (threads or 4) - 1)
+    for free, each in ((ram_gb, PLAYER_WORKER_RAM_GB), (commit_gb, PLAYER_WORKER_COMMIT_GB)):
+        if free is not None:
+            n = min(n, int((free - PLAYER_RESERVE_GB) // each))
+    return max(1, n)
 
 
 class _Entry(ctypes.Structure):          # PROCESSENTRY32W
@@ -216,8 +267,23 @@ def usage():
 
 def selftest():
     """Reservations, waits and slots on a throwaway folder; no build, GemRB or agent is started."""
-    import subprocess, tempfile, threading
+    import tempfile, threading
     from unittest.mock import patch
+    # a player PC: threads, free RAM, free commit -> workers. Assumed: an idle desktop uses 3.5 GB of RAM, and the
+    # page file adds 2 GB of commit; so 4.5 / 6.5 GB on an 8 GB PC, 12.5 / 14.5 GB on a 16 GB one
+    for threads, ram, commit, want in (
+            (4, 4.5, 6.5, 2), (8, 4.5, 6.5, 2), (16, 4.5, 6.5, 2), (8, 4.5, 4.5, 1),       # 8 GB; the last: no page file
+            (4, 12.5, 14.5, 3), (8, 12.5, 14.5, 5), (16, 12.5, 14.5, 5),                   # 16 GB
+            (8, 28, 32, 7), (16, 28, 32, 12), (16, 60, 64, 15), (1, 28, 32, 1), (8, 0.5, 0.5, 1),
+            (8, None, None, 7), (8, 4.5, None, 2), (None, 28, 32, 3), (128, 500, 500, 61)):
+        got = player_workers(threads, ram, commit)
+        assert got == want, (threads, ram, commit, got, want)
+        assert got == 1 or commit is None or got * PLAYER_WORKER_COMMIT_GB + PLAYER_RESERVE_GB <= commit
+    ram, commit = player_free_gb()
+    assert (ram is None or 0 < ram < 4096) and (commit is None or 0 < commit < 8192), (ram, commit)
+    assert meminfo_gb('MemTotal: 9 kB\nMemAvailable:  4194304 kB\nSwapFree: 1048576 kB\n') == (4, 5)
+    assert vm_stat_gb('Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   65536.\n'
+                      'Pages active: 9.\nPages inactive: 131072.\n') == 3
     size = lambda gb: max(1, min(8, int((gb - COMMIT_RESERVE_GB) // WORKER_PEAK_GB)))
     me = sys.modules[__name__]
     with tempfile.TemporaryDirectory() as tmp, patch.multiple(me, DIR=tmp, POLL_S=0.05, WORKER_PEAK_GB=2.0):

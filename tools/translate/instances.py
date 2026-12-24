@@ -20,7 +20,7 @@ ds2-temple-creature-script-size):
    atom blocks at the top of the script (as bafbuild.ArmSets), so each multi-instance expansion is
    emitted once instead of inlined across thousands of unrolled branch blocks.
 """
-import collections, glob, os, re, zlib
+import collections, glob, math, os, re, zlib
 
 from translate import core
 
@@ -451,6 +451,9 @@ def replace_loops(text):
     return dict(out)
 
 
+AWAY_GUARD = re.compile(r'!Name\("DS\d+_AWAY",Myself\)')     # core.away_guard
+
+
 def visit_copies(text, loops, names):
     """BAF `text` of a creature with replace_loops `loops`, made to take every copy of the object, one per pass, as
     DS does. The translated loop leaves after one pass (the walk knows the object as gone, env['_gone']), and it
@@ -462,6 +465,7 @@ def visit_copies(text, loops, names):
       the next living DS<oid>_<k> (placed, or renamed by name_created_copies; k up to names(oid)) takes it.
     These blocks go to the top, before the resume points' own."""
     out = []
+    away = sorted(set(AWAY_GUARD.findall(text)))         # not for the copy sent away under another name
 
     def block(cond, acts):
         out.extend(['IF', *(f'  {c}' for c in cond), 'THEN', '  RESPONSE #100', *(f'    {a}' for a in acts), 'END', ''])
@@ -481,7 +485,7 @@ def visit_copies(text, loops, names):
         passes = collections.defaultdict(list)          # the resume point a pass leaves to -> (rest, actions) per head
         for _, rest, acts in blocks:
             passes[next(m.groups() for m in map(RESUME_LOOP.match, acts) if m)].append((rest, acts))
-        again = [(f'Global("{v}","{scope}",{n})', 'ActionListEmpty()') for v, scope, n in passes]
+        again = [(f'Global("{v}","{scope}",{n})', 'ActionListEmpty()', *away) for v, scope, n in passes]
         for head in heads([h for h, _, _ in blocks] + again):
             block(head + [f'InMyArea("{me}")', f'StateCheck("{me}",2048)'], [gone])
             for k in range(2, names(oid) + 1):
@@ -742,7 +746,52 @@ def expand_text(text, counts, kind, stem='', placed=None, facts=None, names=None
             here = {o: c for o, c in counts.items() if o not in loops}      # its orders are to the copy at hand
     text = name_created_copies(text, here, kind, placed, tested)
     text = _expand_text(text, here, kind, stem)
-    return sender_copy_first(text, counts, stem) if kind == 'baf' else text
+    return sender_copy_first(ring_walks(text), counts, stem) if kind == 'baf' else text
+
+
+MADE_BY_PARTY = re.compile(r'^\s*CreateCreatureObjectOffset\("D[12]C0*(\d+)",Player1,\[(-?\d+)\.(-?\d+)\]\)$')
+NAMED = re.compile(r'^\s*SetScriptName\("DS(\d+)","(DS\d+_\d+)"\)$')
+TO_PARTY = re.compile(r'^(\s*ActionOverride\("(DS\d+(?:_\d+)?)",)MoveToObject\(Player1\)\)$')
+RING = [(round(112 * math.cos(i * math.pi / 8)), round(84 * math.sin(i * math.pi / 8))) for i in range(16)]
+
+
+def ring_walks(text):
+    """An action list that makes creatures around Player1, sends them to him and starts a script dialog (GPL 171's
+    ambush, D1RG14: eleven) sends each to its own spot of a ring around him, the free one nearest to its side. The
+    walks begin when the dialog ends, with its invisible narrator still beside Player1: the path search of
+    MoveToObject must end on Player1's own spot, finds no way, and every walk ended at once (task
+    ds1-orders-lost-at-creation). MoveToObjectFollow does bring them, but the crowd closes the last steps to each
+    other and every search then goes over the whole map (about a second a tick; with the ring 2 ms)."""
+    if 'StartDialogOverride(' not in text or 'MoveToObject(Player1)' not in text:
+        return text
+    lines, start = text.split('\n'), None
+    for i, line in enumerate(lines):
+        if line.strip().startswith('RESPONSE #'):
+            start = i + 1
+        elif line == 'END' and start is not None:
+            if any('StartDialogOverride(' in x for x in lines[start:i]):
+                lines[start:i] = _ring_list(lines[start:i])
+            start = None
+    return '\n'.join(lines)
+
+
+def _ring_list(acts):
+    side, first, last, free, out = {}, {}, None, list(RING), []      # first: where the copy that keeps DS<oid> was made
+    for line in acts:
+        if m := MADE_BY_PARTY.match(line):
+            last = f'DS{m.group(1)}'
+            side[last] = int(m.group(2)), int(m.group(3))
+            first.setdefault(last, side[last])
+        elif (m := NAMED.match(line)) and last == f'DS{m.group(1)}':
+            side[m.group(2)], side[last] = side[last], first[last]
+        elif (m := TO_PARTY.match(line)) and any(side.get(m.group(2), ())) and free:
+            x, y = side[m.group(2)]
+            d = math.hypot(x / 112, y / 84)
+            spot = min(free, key=lambda p: math.hypot(p[0] - x / d, p[1] - y / d))
+            free.remove(spot)
+            line = f'{m.group(1)}MoveToObjectOffset(Player1,[{spot[0]}.{spot[1]}]))'
+        out.append(line)
+    return out
 
 
 def _expand_text(text, counts, kind, stem):
