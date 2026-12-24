@@ -249,6 +249,7 @@ class DialogBuilder:
         self.closes = False         # one was kept
         self.ahead = {}             # reads_ahead's results
         self.marks, self.tested = {}, {}    # flag_mark's, only_tested's
+        self.entry, self.zeros = None, {}   # a talk handler's (chunk, offset); still_zero's
         self.unmarked = set()       # local flags that get no mark; None: none gets one (driver)
         self.script_tests = set()   # static keys that code run as scripts tests
         self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
@@ -357,9 +358,24 @@ class DialogBuilder:
     def reads_ahead(self, chunk, addr):
         """The variables that code from `addr` to the end of its call can read, calls and menu replies followed (a
         superset: every path, writes on the way ignored); None when it calls code not known here."""
-        if (chunk, addr) in self.ahead:
-            return self.ahead[chunk, addr]
-        out, seen, work = set(), set(), [(chunk, addr)]
+        if (chunk, addr) not in self.ahead:
+            out = set()
+            for x in self.code_ahead(chunk, addr):
+                if x is None:
+                    out = None; break
+                c, ins = x
+                plain = ins.name == 'SET' and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var'
+                self._reads(ins.args[1:] if plain else ins.args, c, out)
+                if ins.name == 'MENU' and ins.extra:
+                    for text, func, cond in ins.extra['entries']:
+                        self._reads((text, cond), c, out)
+            self.ahead[chunk, addr] = out
+        return self.ahead[chunk, addr]
+
+    def code_ahead(self, chunk, addr, stop=None):
+        """(chunk, instruction) for the code that can run from `addr` to the end of its call, calls and menu replies
+        followed, each once, and none past the place `stop`; None for a call of code not known here."""
+        seen, work = {stop}, [(chunk, addr)]
         while work:
             at = c, a = work.pop()
             if at in seen:
@@ -369,8 +385,7 @@ class DialogBuilder:
             if k is None:
                 continue                                   # run() ends there
             ins = ch.ins[k]; n = ins.name; nxt = (c, a + ins.size)
-            plain = n == 'SET' and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var'
-            self._reads(ins.args[1:] if plain else ins.args, c, out)
+            yield c, ins
             if n in ('EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION', 'FIGHT'):
                 continue
             if n in ('ELSE', 'WEND', 'JUMP'):
@@ -385,15 +400,30 @@ class DialogBuilder:
             elif n == 'CALL_GLOBAL':
                 tc = C.static(ins.args[1], {}, c)
                 if not isinstance(tc, int):
-                    out = None; break
+                    yield None
+                    continue
                 work.append((tc, C.call_entry(tc, gplir.addr_of(ins.args[0]))))
             elif n == 'MENU' and ins.extra:
                 for text, func, cond in ins.extra['entries']:
-                    self._reads((text, cond), c, out)
                     if (f := gplir.addr_of(func)) is not None:
                         work.append((c, f))
-        self.ahead[chunk, addr] = out
-        return out
+
+    def still_zero(self, chunk, addr, stack, key):
+        """The talk handler's code can't have set the local flag `key` when it comes to (chunk, addr), and it comes
+        there once: the place is not ahead of itself. For a flag that widen dropped (GPL 278@0x00d6, after the
+        greeting)."""
+        if self.entry is None:
+            return False
+        at = (chunk, addr, stack, key)
+        if at not in self.zeros:
+            v = ('var', *key[:2]); ch = self.chunk(chunk); ins = ch.ins[ch.index(addr)]
+            ahead = ((chunk, addr + ins.size), (chunk, self.false_target(chunk, gplir.addr_of(ins.args[0]))), *stack)
+            self.zeros[at] = not any(x is None or (x[0], x[1].addr) == (chunk, addr)
+                                     for f in ahead for x in self.code_ahead(*f)) and all(
+                x is not None and not (x[0] == key[2] and x[1].name == 'SET' and x[1].args[0] == v
+                                       and C.static(x[1].args[1], {}, key[2]) != 0)
+                for x in self.code_ahead(*self.entry, (chunk, addr)))
+        return self.zeros[at]
 
     def widen(self, kind, chunk, addr, stack, env, pending=(), carry=False):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
@@ -642,7 +672,7 @@ class DialogBuilder:
                     if written is not None and not written & flags:
                         # last resort (driver): independent text-free IFs after a text (guards turn hostile if
                         # present) fork 2^n transitions; a script runs the IF instead
-                        cases = self.flag_cases(chunk, nxt, tgt, f, env, actions)
+                        cases = self.flag_cases(chunk, addr, stack, nxt, tgt, f, env, actions)
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         for key, x in cases.items():
                             self.flag_mark(key, x, env, actions)
@@ -835,7 +865,7 @@ class DialogBuilder:
             env[v] = C.OPAQUE
             env.pop(f'_mark{v}', None)
 
-    def flag_cases(self, chunk, start, end, f, env, actions):
+    def flag_cases(self, chunk, addr, stack, start, end, f, env, actions):
         """{key: ((value, formula), ..)} for the local flags that the text-free THEN body start..end of an IF on `f`
         sets to a constant. A script runs that IF (collapse), and scripts stand still while the dialog is open, so the
         flag's global would not tell till the talk is over. `actions` put a mark there instead (flag_mark): while it
@@ -865,6 +895,8 @@ class DialogBuilder:
                     and not any(ins.name == 'SET' and ins.args[0] == ('var', *key[:2]) and not start <= ins.addr < end
                                 and C.static(ins.args[1], {}, chunk) for ins in ch.ins):
                 # the same IF again, in a menu loop (GPL 286@0x007e): before it the flag was still marked, or 0
+                was = ((0, C.frozen(('const', True))),)
+            elif old is None and f'_mark{key}' not in env and self.still_zero(chunk, addr, stack, key):
                 was = ((0, C.frozen(('const', True))),)
             else:
                 continue
@@ -2256,6 +2288,7 @@ class DialogBuilder:
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
+        self.entry = (chunk, addr) if fresh and not stack and not seed else None
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
