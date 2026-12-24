@@ -23,6 +23,7 @@ TMP = 'DSCOND'                  # scratch globals: DSCOND0.. (conditions), DSCON
 PURE = {'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF'}
 MAX_STEPS = 600                 # instructions of a region, its loops unrolled
 MAX_ACTIONS = 600               # actions it may become (each transition into the page has them)
+MAX_PASSES = 8                  # of a loop whose counter starts at a value known only in the game (counted)
 MAX_CASES = 4                   # assignments of one variable a test of the same transition is spelled out for
 INCS = {'BYTE_INC': 1, 'WORD_INC': 1, 'LONG_INC': 1, 'BYTE_DEC': -1, 'WORD_DEC': -1, 'LONG_DEC': -1}
 _LIT = re.compile(r'(Global|GlobalGT|GlobalLT|BitCheck)\("(\w+)","GLOBAL",(-?\d+)\)')
@@ -154,11 +155,15 @@ class _Region:
     def __init__(self, dlg, chunk, stop, env, pending, writes):
         self.dlg, self.chunk, self.stop = dlg, chunk, stop
         self.pending = pending          # globals the transition's actions write before: no trigger sees their new value
-        self.now = {k: v for k, v in settle(env).items()}      # what is known when the actions run
+        self.now = dict(settle(env))    # what is known when the actions run
+        for k in [k for k, v in self.now.items() if v is C.OPAQUE and f'_sum{k}' in self.now]:
+            del self.now[k], self.now[f'_sum{k}']              # a sum the actions before stored in its global
         self.then = dict(env)           # ... and to the triggers of this transition (with the markers)
         self.acts, self.steps, self.temps, self.writes = [], 0, 0, writes
         self.marks = {}                 # key -> [(formula, value)], None: no test of this transition can tell
         self.old = {}                   # key -> value or global before the region's first assignment
+        self.looping, self.held = False, {}     # passes(): the tests made -> the global with the result, until a write
+        self.rolls = {}                 # a COMPARE's roll -> {case value: its path}
         self.world = False              # call_if: a script runs the body too, what is no assignment is left to it
         self.lost, self.early, self.definite = set(), set(), set()
 
@@ -185,11 +190,18 @@ class _Region:
             g = None
         return self.under(path, f, g)
 
-    def under(self, path, f, g):
+    def under(self, path, f, g, once=False):
         t = self.temp()
-        self.acts += truth(f, t)
-        if path[0]:
-            self.acts.append(_two('GlobalBAndGlobal', t, path[0]))
+        if self.looping and not once and path[0]:              # the same test in the next pass: read it again
+            text = C.formula_text(f)
+            if text not in self.held:
+                self.acts += truth(f, t)
+                self.held[text], t = t, self.temp()
+            self.acts += [_set(t, 0), _add(t, self.held[text]), _two('GlobalBAndGlobal', t, path[0])]
+        else:
+            self.acts += truth(f, t)
+            if path[0]:
+                self.acts.append(_two('GlobalBAndGlobal', t, path[0]))
         both = None if g is None or path[0] and path[1] is None else \
             C.simplify(('and', [path[1], g])) if path[0] else g
         return t, both
@@ -217,6 +229,7 @@ class _Region:
         if old is C.OPAQUE or old is C.STALE or isinstance(old, tuple) and not C.is_bits(old) or isinstance(old, str):
             raise _No('old value')
         self.writes.add(key)
+        self.held = {x: t for x, t in self.held.items() if f'"{name}"' not in x}
         return name, key, old
 
     def known(self, key, v):
@@ -305,11 +318,9 @@ class _Region:
         v = C.static(val, self.now, self.chunk)
         if isinstance(v, int):
             return self.store(tgt, v, path)
-        u = C.unwrap(val)
-        if u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('|', '&~') and C.unwrap(u[1][0]) == tgt:
-            k = C.static(u[1][2], self.now, self.chunk)
-            if isinstance(k, int) and k >= 0:
-                return self.bits(tgt, u[1][1], int(k), path)
+        u, own = C.unwrap(val), own_bits(tgt, val)
+        if own:
+            return self.bits(tgt, *own, path)
         src = None if self.world else truth_source(u)
         if src is None or tgt[0] != 'var' or tgt[1] not in ('lflag', 'gflag'):
             raise _No('value')
@@ -393,7 +404,9 @@ class _Region:
             if n == 'WHILE':
                 go = self.test(acc, path)
                 if not isinstance(go, bool):
-                    raise _No('loop')
+                    out = ch.false_target(ins)
+                    self.passes(ch, chunk, k, acc, nxt, out, go, path, depth)
+                    addr = out; continue
                 addr = nxt if go else ch.false_target(ins); continue
             if n in ('WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
@@ -413,6 +426,8 @@ class _Region:
                 if done:
                     addr = end; continue
                 if n == 'ORELSE':
+                    for yes in self.rolls.get(e, {}).values() if isinstance(e, str) else ():
+                        rest = self.other(rest, yes)
                     self.block(chunk, nxt, end, rest, depth + 1)
                     addr = end; continue
                 yes = self.case(e, ins.args[0], rest)
@@ -420,7 +435,8 @@ class _Region:
                     cmp[-1] = (e, rest, True)
                     self.block(chunk, nxt, end, rest, depth + 1)
                 elif yes is not False:
-                    cmp[-1] = (e, self.other(rest, yes), False)
+                    if not isinstance(e, str):                 # a roll is one value: its cases exclude each other
+                        cmp[-1] = (e, self.other(rest, yes), False)
                     self.block(chunk, nxt, end, yes, depth + 1)
                 addr = end; continue
             if n == 'CMPEND' and cmp:
@@ -430,7 +446,7 @@ class _Region:
             if n in ('LOCAL_RET', 'END_FUNCTION') and stop is None:
                 return
             if n in ('SET', *INCS):
-                self.reads(ins.args[1:])
+                self.reads(ins.args[1:] if n != 'SET' or own_bits(*ins.args) is None else ())
                 self.attempt(chunk, addr, nxt, lambda: self.assign(*ins.args, path) if n == 'SET' else
                              self.step(ins.args[0], INCS[n], path))
                 if self.world and path == self.root and ins.args[0][0] == 'var':
@@ -439,6 +455,25 @@ class _Region:
             if self.world and n not in ('IFCOMPARE', 'ORELSE', 'CMPEND'):
                 self.attempt(chunk, addr, nxt, lambda: self.leave(n)); addr = nxt; continue
             raise _No(n)
+
+    def passes(self, ch, chunk, k, acc, nxt, out, go, path, depth):
+        """`WHILE v < c` for a counter whose start is known only in the game (DS2 GPL 109@0x067a: the replies already
+        on offer, a sum of flags; five random topics fill it up): v is never negative and each pass ends with v += 1, so
+        c passes are enough, each under the test before it."""
+        n = counted(ch, k, acc, nxt, out)
+        if n is None:
+            raise _No('loop')
+        back = ch.ins[ch.index(out) - 1].addr
+        self.looping = True
+        for i in range(n):
+            if i:
+                go = self.test(acc, path)
+                if go is False:
+                    return
+                if go is True:
+                    go = path
+            self.block(chunk, nxt, back, go, depth + 1)
+            path = go                                          # v only grows: a pass runs only if the one before did
 
     root = None                     # call_if: the path of its test
 
@@ -451,6 +486,7 @@ class _Region:
         if n:
             t = self.temp()                                    # a roll of its own (the Plus form: core->Roll); without
             self.acts.append(f'SetGlobalRandom("{t}","GLOBAL",1,{n},-1)')         # it all read one roll per pass
+            self.rolls[t] = {}
             return t, path, False
         return e, path, False
 
@@ -459,8 +495,52 @@ class _Region:
             c = C.static(val, self.now, self.chunk)
             if not isinstance(c, int):
                 raise _No('case')
-            return self.under(path, ('lit', f'Global("{e}","GLOBAL",{c})'), None)
+            if c in self.rolls[e]:
+                return False                                   # the case before took it
+            yes = self.rolls[e][c] = self.under(path, ('lit', f'Global("{e}","GLOBAL",{c})'), None, once=True)
+            return yes
         return self.test(('bin', (e, '==', val)), path)
+
+
+def _never_negative(e):
+    e = C.unwrap(e)
+    if e[0] == 'num':
+        return e[1] >= 0
+    if e[0] == 'var':
+        return e[1] in ('lflag', 'gflag')
+    return e[0] == 'bin' and all(op in ('+', '==', '!=', '<', '>', '<=', '>=', '&&', '||') for op in e[1][1::2]) and         all(_never_negative(x) for x in e[1][::2])
+
+
+def counted(ch, k, acc, nxt, out):
+    """The WHILE at k with the test `v < c`, v a local number that is never negative, and `v += 1` as the last statement
+    of its body -> c, the most passes it can make; else None."""
+    e = C.unwrap(acc)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] != '<':
+        return None
+    v, c = C.unwrap(e[1][0]), C.unwrap(e[1][2])
+    j = ch.index(out)
+    if v[:2] != ('var', 'lnum') or c[0] != 'num' or not 0 < c[1] <= MAX_PASSES or j is None or j < 2:
+        return None
+    wend, inc = ch.ins[j - 1], ch.ins[j - 2]
+    if wend.name != 'WEND' or INCS.get(inc.name) != 1 or C.unwrap(inc.args[0]) != v:
+        return None
+    for x in ch.ins:                    # every write of v in its chunk, not only the loop's
+        if x.args and isinstance(x.args[0], tuple) and x.args[0] == v and not (
+                INCS.get(x.name) == 1 or x.name in ('SET', 'BYTE+=', 'WORD+=', 'LONG+=') and _never_negative(x.args[1])
+                or x.name in ('COMPARE', 'ACCUM', 'PRINT_NUMBER')):
+            return None
+    return c[1]
+
+
+def own_bits(tgt, val):
+    """`v = v | k`, `v = v &~ k` with a constant k -> (op, k), else None. Done twice, it is done once: a script may
+    repeat it (call_if)."""
+    u = C.unwrap(val)
+    if u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('|', '&~') and C.unwrap(u[1][0]) == tgt:
+        k = C.unwrap(u[1][2])
+        if k[0] == 'num' and isinstance(k[1], int) and k[1] >= 0:
+            return u[1][1], k[1]
+    return None
 
 
 def truth_source(u):
