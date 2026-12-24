@@ -30,7 +30,7 @@ Move triggers (session 4)
 """
 import collections, copy, itertools, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, buildslots, gpl, gplir, exits, notes
+import areaproj, buildslots, gpl, gplir, exits, notes, readahead
 from translate import core as C
 from translate import actions as A
 from translate import encounters as E
@@ -4933,13 +4933,13 @@ def narrator_dialogs(ctx, src_dir, have):
             if t2 != t:
                 open(p, 'w', encoding='utf-8', newline='').write(t2)
     wrapped = 0
-    for d in chosen:
-        p = os.path.join(src_dir, 'dlg', d + '.d')
-        if os.path.exists(p):
-            t = open(p, encoding='utf-8', newline='').read()
-            t2, n = _wrap_owner_actions(t)
-            if n:
-                open(p, 'w', encoding='utf-8', newline='').write(t2); wrapped += n
+    paths = [os.path.join(src_dir, 'dlg', d + '.d') for d in chosen]
+    for p, t in readahead.texts([p for p in paths if os.path.exists(p)]):
+        t2, n = _wrap_owner_actions(t)
+        if n:
+            with open(p, 'w', encoding='utf-8', newline='') as f:
+                f.write(t2)
+            wrapped += n
     by_id = collections.defaultdict(list)
     for d, pid in sorted(chosen.items()):
         by_id[pid].append(d)
