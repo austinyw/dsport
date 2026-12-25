@@ -1096,8 +1096,8 @@ class InitBuilder:
         env0.update(self.seed)
         if self.handler and self.host == 'actor':
             env0.update(patrol.group_ids(self.ctx.game, key, self.owner))   # a road soldier's gnum[31] / gnum[12]
-        if self.pc == 'PD2RG33':
-            env0['_camp_init'] = True
+        if getattr(self, 'speaker', None) is not None:
+            env0['_speaker'] = self.speaker            # a talk dialog's call: whose script it is (actions: HUNT)
         self.start_cell = {k: env0.get(k) for k in GETXY_STATE}
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -4521,13 +4521,15 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                     done.add(('marks', n, hkey))
                     blocks.setdefault(hkey, []).append((-6, search_mark_blocks(ctx, n, guard)))
             code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
-            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
+            speaker = hkey[1] if owner is None and hkey[0] == 'actor' and ctx.game == 'ds2' else None
+            ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0], speaker)
             if ck not in cache:
                 region = ctx.region
                 ctx.region = rid
                 a = ctx.areas.get(rid)
                 h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                                 host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
+                h.speaker = speaker
                 units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
                 ctx.region = region
                 cache[ck] = (call_baf(units, CALL_PC, '{head}', guard, h.counting()), h.todo, len(units))

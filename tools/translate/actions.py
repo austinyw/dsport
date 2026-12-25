@@ -2418,7 +2418,7 @@ def _map_action(ins, env, chunk, ctx):
                 order = [C.order_set(oid, 'HUNT')] if oid is not None else []
             if order and who == f'"{C.obj_script_name(oid)}"' and (oid, chunk, ins.addr) in ctx.own_hunts:
                 return order, None              # its own script attacks (bafbuild.own_hunt_block)
-            if order and env.get('_owner') == (oid, True) and C.object_counter(env):
+            if order and (env.get('_owner') == (oid, True) or env.get('_speaker') == oid) and C.object_counter(env):
                 # the loop over the camp's creatures has come to its own host (Matthias in GPL 162@0x01e2): the rest of
                 # the loop is his script's too, and none of it runs while an ActionOverride's attack lasts
                 return order, None              # bafbuild.loop_hunt adds own_hunt_block
