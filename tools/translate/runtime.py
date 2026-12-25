@@ -453,6 +453,8 @@ class _Encoder:
             return self.call(e[1])
         if t == 'toggle':
             return f'not({self(e[1])})'
+        if t == 'track':                    # core.track_roll
+            return 'track()'
         if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'name' \
                 and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
             # `other.0 >= name(-231) && other.0 <= name(-233)` (DS2 GPL 253@0x0036): ids are negative in the records, so

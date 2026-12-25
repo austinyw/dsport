@@ -445,6 +445,19 @@ def _party_strength():
 	return total
 
 
+RANGER = 12             # class.ids
+
+
+def _track():
+	"""The tracking score of the party's best ranger (core.track_roll): Wisdom, plus 1 above level 2, 5 and 8."""
+	best = 0
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		name = "Player%d" % pc
+		if _is_class(name, RANGER, 0):
+			best = max(best, GemRB.GetPlayerStat(pc, 39) + sum(1 for v in (2, 5, 8) if _is_class(name, RANGER, v)))
+	return best
+
+
 def _monster(*row):
 	"""DS1 REQUEST(8, who, 0, b), 87B3:0CB4: of three random filled slots {creature, strength} the one whose strength is
 	nearest the party's."""
@@ -917,7 +930,7 @@ FUNCS = {
 	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
-	"monster": _monster, "monsters": _monsters,
+	"track": _track, "monster": _monster, "monsters": _monsters,
 	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
 	"not": lambda a: int(not Eval(a)),
 	"pt": _pt, "tp": _tp, "code": _code,

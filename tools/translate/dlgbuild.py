@@ -1384,6 +1384,8 @@ class DialogBuilder:
             pass
         got = R.test(cond_e, env, chunk, ins.addr, self.ctx, self.chunk(chunk).ins)
         acts = None if got is None else R.before_page(actions, got[0], got[2])
+        if got is not None and acts is None and (first := counts_first(actions, got[2])) is not None:
+            acts = R.before_page(first, got[0], got[2])    # `lnum[4] += 2` ahead of the test (GPL 210@0x06d6)
         if acts is None:
             return None
         key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())

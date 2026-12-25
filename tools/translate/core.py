@@ -5216,6 +5216,29 @@ def shot_contest(ch):
         put(addr, 'SOURCE_TRACE', [])
 
 
+TRACK_CHUNK = 210
+
+
+def track_roll(ch):
+    """DS1 GPL 210, the ranger who reads the tracks around region 8's bodies, as the writers meant it (user, 2026-12-25;
+    ref/opends ds1-patch/fixes/004-tracking-chain.md). The original looks for the ranger's bit in class codes, so his
+    level never counts, and `lnum[4] < RAND(20)` succeeds the easier the lower his Wisdom is. Here lnum[4] starts as the
+    Wisdom of the party's best ranger plus 1 above level 2, 5 and 8 (DSExpr.Track), and the roll must not beat it."""
+    at = {x.addr: i for i, x in enumerate(ch.ins)}
+    score, roll = ('var', 'lnum', 4), ('var', 'lnum', 6)           # nothing else uses lnum[6]
+    first = _instr_like(ch.ins[at[0x060c]], 'SET', [score, ('track',)])
+    first.size = 0x06b1 - 0x060c                                   # past the class and level tests
+    ch.ins[at[0x060c]] = first
+    award, shown = ch.ins[at[0x06df]], ch.ins[at[0x06f1]]          # the number shown first: the award waits
+    ch.ins[at[0x06df]], ch.ins[at[0x06f1]] = (_instr_like(a, b.name, b.args) for a, b in ((award, shown), (shown, award)))
+    test = ch.ins[at[0x06cc]]
+    die = gplir.Instr(test.addr, test.op, 'SET', [roll, ('call', gplir.Instr(test.addr, test.op, 'RAND', [('num', 20)]))])
+    ask = gplir.Instr(test.addr + 1, test.op, 'ACCUM', [('bin', (score, '>=', roll))])
+    die.size, ask.size = 1, test.size - 1
+    ch.ins[at[0x06cc]:at[0x06cc] + 1] = [die, ask]
+    ch.at = {x.addr: i for i, x in enumerate(ch.ins)}
+
+
 def charge_tests(ins):
     """`lnum[1] = obj.86; IF lnum[1] > 0` (DS1 GPL 164@0x0295, the gems in a lava dome): the test asks the object
     itself, so a dialog knows it before it opens."""
@@ -5258,6 +5281,8 @@ def flag_sums(ch):
         charge_tests(ch.ins)
         if ch.num == SHOT_CHUNK:
             shot_contest(ch)
+        if ch.num == TRACK_CHUNK:
+            track_roll(ch)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
