@@ -151,6 +151,11 @@ MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 # GPL 96's passage prompt: 4184 for the exits of twelve rooms, 3600 of them rooms 8 and 9 (GPL 95@0x0001, seven
 # independent bits of gnum[30]); past the limit scripts would run its IFs (collapse)
 CHUNK_MAX_TRANS = {96: 4608}
+# actions of a whole DS2 dialog (600,000 are about 25 MB of .d text). States alone do not bound it: once GPL 21's tests
+# ran in the game instead of failing, GPL 9's dialogs (S009F621) fitted MAX_STATES with 800 copies of the ambush per
+# state, 210 MB each. The chunks listed are the ones whose dialogs were larger before that.
+MAX_ACTIONS = 600000
+CHUNK_MAX_ACTIONS = {16: 1700000, 127: 1200000, 207: 1400000}
 MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
 DOOM_WITNESSES = 8   # random alternatives DialogBuilder.doom follows at a time
 # Task dialog-reply-branch-script-trial: the yes/no prompts whose replies run their text-free rest as a dialog call
@@ -308,6 +313,8 @@ class DialogBuilder:
         # True while no widen() call could have changed its environment: then the build is the same at any
         # widen limit, and the driver skips retrying a too-big dialog with a lower one (faster-builds)
         self.widen_moot = True
+        self.actions_made = 0       # of the states so far (MAX_ACTIONS)
+        self.max_actions = float('inf')
         self.nest = 0               # run() calls in progress (MAX_NEST)
         self.active = set()         # (depth, chunk, addr, stack, env) of the run() calls in progress (see run)
         self.runs = 0
@@ -1949,11 +1956,11 @@ class DialogBuilder:
         self.states[idx]['text'] = C.join_text(lines) or '...'
         ch = self.chunk(chunk); k = ch.index(addr)
         if k is not None and ch.ins[k].name == 'MENU':
-            self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env, post)
+            self.states[idx]['trans'] = self.capped(self.menu_trans(chunk, addr, stack, env, post))
         elif k is not None and ch.ins[k].name in ('IF', 'WHILE') and has_yes_no(env.get('accum')):
-            self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
+            self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post))
         elif k is not None and self.yes_no_set(ch.ins[k]):
-            self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
+            self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k]))
         elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env, post)):
             self.states[idx]['trans'] = self.capped([
                 {**t, 'cond': C.simplify(('and', [f, t['cond']]))}
@@ -1975,8 +1982,8 @@ class DialogBuilder:
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
         self.depth += 1
         try:
-            self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
-                                                        list(pending) + list(post) if carry else post)
+            self.states[idx]['trans'] = self.capped(self.menu_trans(
+                chunk, addr, stack, env, list(pending) + list(post) if carry else post))
         finally:
             self.depth -= 1
         return idx
@@ -2048,6 +2055,9 @@ class DialogBuilder:
         """A state's transitions, at most max_trans (a reply forking on many runtime conditions, e.g. 15
         PartyHasItem checks in S211067A, is 2^15 transitions: too big, the driver retries without forks)."""
         if len(trans) > self.max_trans:
+            raise TooBig(self.name)
+        self.actions_made += sum(len(t['actions']) for t in trans)
+        if self.actions_made > self.max_actions:
             raise TooBig(self.name)
         return trans
 
@@ -2328,6 +2338,8 @@ class DialogBuilder:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
         env.update(seed or {})
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
+        if C.GAME == 'ds2':
+            self.max_actions = CHUNK_MAX_ACTIONS.get(chunk, MAX_ACTIONS)
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)

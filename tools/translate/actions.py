@@ -2000,6 +2000,14 @@ def map_action(ins, env, chunk, ctx):
         if oid is None and named[0] == 'call' and named[1].name == 'NUMTONAME' \
                 and C.static(named[1].args[0], env, chunk) == 0:
             return [], None                 # a variable never set (idvars.pick): no game has an OJFF 0, nothing made
+        if oid is not None and not isinstance(count, int) and not C.item_res(oid):
+            from translate import runtime
+            acts = runtime.copies(ctx.creature(oid), *ins.args[1:4], env, chunk, ctx)
+            if acts is not None:
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                if env.get('_gone'):
+                    env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
+                return new_copy(oid, ctx) + acts, None
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         if count < 1:                       # DSUN.EXE tests before the first copy (DS2 file 0xf28b): nothing made,

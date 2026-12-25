@@ -18,6 +18,10 @@ same script pass, or before the next page of a dialog, is the same level.
 CODE = 21
 LEVELS = (0, 1, 2, 3)
 KEY = '_gamelevel'
+# False: no path per level, the game computes what follows from the level (DSExpr level(), make()). For a dialog too big
+# with the paths: GPL 21's ambushes read the level again and again, S016661F was 310 MB (driver.build_tries).
+FORK = True
+MET = False         # alternatives() split on the level since the driver cleared this
 
 
 def is_level(ins):
@@ -67,8 +71,10 @@ def alternatives(val, env, chunk):
     """SET v = val with the level in it -> [(formula, value, level)], one per level; None: not such a value, or one
     that something else in it leaves unknown."""
     from translate import core as C
-    if C.GAME != 'ds2' or env.get(KEY) is not None or not reads(val):
+    global MET
+    if not FORK or C.GAME != 'ds2' or env.get(KEY) is not None or not reads(val):
         return None
+    MET = True
     out = [(test([n]), C.static(at_level(val, n), env, chunk), n) for n in LEVELS]
     return out if all(type(v) is int for _, v, _ in out) else None
 

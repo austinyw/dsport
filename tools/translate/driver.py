@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, hostilesight, idvars, stores, submaps
+from translate import dialogcache, dlgportraits, gamelevel, hostilesight, idvars, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -943,8 +943,12 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
         try:
             return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
         finally:
+            gamelevel.FORK = True
             print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
-    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+    try:
+        return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+    finally:
+        gamelevel.FORK = True
 
 
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
@@ -990,6 +994,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     C.PENDING_HIT = False
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
+    gamelevel.FORK = True        # one path per difficulty level
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     conds = True                 # fork on IFs that only assign constants (condstore)
     drop = True                  # the very first build only (see build_tries)
@@ -1004,6 +1009,7 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
         try:
             while queue:
                 widen, collapse, forks, tests, copies, scratch, pics, cells = queue.pop(0)
+                gamelevel.MET = False
                 C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
                 C.RAND_CMP, C.PENDING_BITS = tests
                 C.SCRATCH_BITS, C.READ_KEEPS_OTHER = scratch, keeps
@@ -1035,6 +1041,11 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if gamelevel.FORK and gamelevel.MET:   # computed in the game instead, from the first try on
+                        gamelevel.FORK = False
+                        queue, probe, level, tried, copied = [(*t, True, True, top) for t in fine + unpend + collapsed], \
+                            None, (top, True), set(), set()
+                        continue
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))

@@ -582,6 +582,22 @@ def _worth(oid, base):
 	return v - 1 if v else base
 
 
+def _level():
+	"""DS2's difficulty 0..3 (translate/gamelevel.py): the options' slider has Story below it."""
+	return min(3, max(0, (GemRB.GetVar("Difficulty Level") or 0) - 1))
+
+
+def _make(n, cre, *at):
+	"""n new creatures at a cell, at once: the script's next action may name them. -> n"""
+	n, (x, y) = max(0, Eval(n)), _px(*at)
+	if _where()[1]:
+		for _ in range(n):
+			GemRB.CreateCreature(0, cre, x, y)
+	else:                                  # the party is still arriving: the module would use the area it leaves
+		_queue.extend(['CreateCreature("%s",[%d.%d],0)' % (cre, x, y)] * n)
+	return n
+
+
 def _some(v):
 	"""An object id that must name one."""
 	v = Eval(v)
@@ -604,6 +620,7 @@ FUNCS = {
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
+	"level": _level, "make": _make,
 	"money": lambda: GemRB.GameGetPartyGold(),
 	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
 }

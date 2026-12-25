@@ -27,7 +27,7 @@ import areaproj, gplir, objid
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
-from translate import idvars
+from translate import gamelevel, idvars
 
 OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
@@ -273,6 +273,9 @@ class _Encoder:
             raise _No('orders of an unknown object')
         if idvars.is_monster(ins):
             return self.monster(ins)
+        if gamelevel.is_level(ins):
+            self.reads.add('@')
+            return 'level()'
         from translate import fields
         if ins.name in ('NAMETONUM', 'NUMTONAME'):
             return fields.object_number(self, ('call', ins))
@@ -354,7 +357,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp)\(')
+_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -430,6 +433,16 @@ def create(cre, x, y, env, chunk, ctx):
     except _No:
         return None
     return _call(enc, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
+
+
+def copies(cre, count, x, y, env, chunk, ctx):
+    """A computed number of creatures `cre` at the cell (x, y), made at once -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'make({enc(count)},{cre},{_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
 
 
 def walker(who, env, ctx):
