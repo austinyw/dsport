@@ -2723,7 +2723,8 @@ class InitBuilder:
                 env['_cellvar'] = {**env.get('_cellvar', {}), vk: cell}
                 env[vk] = C.OPAQUE; return
             if name and isinstance(v, int):
-                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v
+                actions.extend(C.clock_zero(name, v, env, vk, self.ctx.clock)); return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
                 actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
             a = C.rand_global_set(name, val, env, cid, vk)
