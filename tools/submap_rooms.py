@@ -382,7 +382,10 @@ class World:
                 out.append(f'MoveGlobal("{self.name(r, q)}","{obj}",{self.local(r, q, walk[1])})')
                 if f'"{n}","MYAREA"' in self.bafs.get(o, ''):                 # each area counts its living copies
                     out.append(f'IncrementGlobal("{n}","MYAREA",-1)')
-                    send(q, f'IncrementGlobal("{n}","MYAREA",1)')
+                    # mail that adds up (post_office): several copies may cross before the party comes
+                    k = self.number(r, q, [f'IncrementGlobal("{n}","MYAREA",1)'])
+                    out.append(f'IncrementGlobal("DSQ{r:02X}{q:02d}_{k}","GLOBAL",1)')
+                    self.refs[r] += 1
                 continue
             if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
@@ -698,6 +701,9 @@ class World:
             block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
         for acts, k in self.mail.get((r, p), {}).items():
             q = f'DSQ{r:02X}{tag}_{k}'
+            if len(acts) == 1 and acts[0].startswith('IncrementGlobal('):    # a count: as often as it was posted
+                block([f'GlobalGT("{q}","GLOBAL",0)'], [f'IncrementGlobal("{q}","GLOBAL",-1)', *acts])
+                continue
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
             block([f'Global("{q}","GLOBAL",1)'] + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
                   [f'SetGlobal("{q}","GLOBAL",0)', *acts])
@@ -1097,17 +1103,23 @@ def selftest():
     assert not w.problems, dict(w.problems)
     assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
     # a creature on the box in an opening (Move11C) that is ordered on to the terrace leaves the castle for it; one
-    # that gets the order elsewhere in the castle stays
+    # that gets the order elsewhere in the castle stays. Two copies that cross before the party comes count as two
     step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\nEND\n'
     count = 'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
     door = {'name': 'Move11C', 'type': 0, 'script': 'D1RG1DW2', 'poly': [[3312, 3600], [3360, 3600], [3360, 3792], [3312, 3792]]}
-    w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step, 'DS55': count}, {},
+    w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step + step.replace('MB55', 'MB55_2').replace('"DS55"', '"DS55_2"'),
+                                                        'DS55': count}, {},
               {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
     scripts = w.run()[1]
     assert not w.problems, dict(w.problems)
     out = scripts[0x1D, MAIN]['D1RG1DW2']
     assert 'MoveGlobal("D11D00","DS55",[1752.3576])' in out and 'IncrementGlobal("DSAL55","MYAREA",-1)' in out, out
     assert ('IncrementGlobal("DSAL55","MYAREA",1)',) in w.mail[0x1D, 0], dict(w.mail)
+    k = w.mail[0x1D, 0]['IncrementGlobal("DSAL55","MYAREA",1)',]
+    assert 'MoveGlobal("D11D00","DS55_2",[1752.3576])' in out and out.count(f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",1)') == 2, out
+    office = w.post_office(0x1D, 0)
+    assert f'GlobalGT("DSQ1D00_{k}","GLOBAL",0)' in office and f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",-1)' in office, office
+    assert f'SetGlobal("DSQ1D00_{k}"' not in office + out, office
     assert 'MoveGlobal(' not in scripts[0x1D, MAIN]['D1RG1DW1'], scripts[0x1D, MAIN]['D1RG1DW1']
     here, there = (types.SimpleNamespace(name=n, regions=list(q)) for n, q in (('D1RG1D', [box]), ('D11D00', [])))
     texts = write_links(w, (0x1D, 0), part.links, here, there)
