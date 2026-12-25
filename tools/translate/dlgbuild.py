@@ -143,6 +143,9 @@ GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'PRINT_NUMBER', 'MENU', 'IF', 'WH
               'CMPEND', 'FIGHT'}
 MAX_STEPS = 4000
 MAX_STATES = 1500
+# DS2, where MAX_ACTIONS bounds the size: with every flag of Acar's menu known (GPL 128@0x0820) S1287AF9 has 4,271 states in
+# 20 MB; within 1,500 only a version that assumed the test true fitted, and the talk ended after one page.
+MAX_STATES_DS2 = 6000
 WIDEN = 3          # variants per location before the static environment is dropped
 MAX_RUNS = 100000  # work budget per dialog
 MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
@@ -1684,7 +1687,7 @@ class DialogBuilder:
     def new_state(self, key, text):
         if self.doomed:
             raise NotDoomed(self.name)
-        if len(self.states) >= MAX_STATES * (2 if self.both_sides() else 1):
+        if len(self.states) >= (MAX_STATES_DS2 if C.GAME == 'ds2' else MAX_STATES) * (2 if self.both_sides() else 1):
             raise TooBig(self.name)
         s = {'text': text, 'trans': []}
         self.states.append(s)
