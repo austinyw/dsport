@@ -224,8 +224,14 @@ def _InputQueue(ev):
 	elif k == "click":
 		btn = 3 if ev.get("right") else 1
 		# a frame between the move and the button: GameControl picks the object under the mouse per frame
-		acts = [(t, "move", p), (t + 0.3, "move", p), (t + 0.3, "down", p + (btn,)),
-		        (t + 0.3 + ev.get("hold", 0.1), "up", p + (btn,))]
+		hold = ev.get("hold", 0.1)
+		acts = [(t, "move", p), (t + 0.3, "move", p)]
+		if ev.get("pos") and "aim" in ev:
+			# an aimed map click: check the point again just before the press (_OnTarget), and release on the next
+			# frame, since a view that moves under a held button cannot be corrected (a mouse move then drags)
+			acts.append((t + 0.3, "aim", {"pos": tuple(ev["pos"]), "p": p, "size": (w, h)}))
+			hold = 0
+		acts += [(t + 0.3, "down", p + (btn,)), (t + 0.3 + hold, "up", p + (btn,))]
 		# a double press ("clicks": 2): further down/up pairs at the same point, well inside GemRB's
 		# double-click delay (EventMgr counts repeats itself: same button, radius, DCDelay)
 		for _ in range(ev.get("clicks", 1) - 1):
@@ -264,17 +270,61 @@ def QueueRaw(acts):
 	return t - time.time()
 
 
+AIM_HOLD_SLACK = 2     # game pixels a press may be off its area point
+AIM_CORRECT_TIME = 3   # seconds to get the mouse back on the point after the view moved
+
+
+def _OnTarget(tgt, due, now):
+	"""Before the press of an aimed click: is the mouse still on its area point? The game can scroll the view after
+	Aim read it (D2RG32's area init runs MoveViewObject(Player1) seconds after the arrival), and the press then hit
+	whatever had scrolled under the mouse, the exit beside the point (harness-ground-click-in-game-input). Or it
+	scrolled before, and Aim took the true mouse point for garbage and aimed from a wrong estimate. In both cases
+	move the mouse to where the point is now, shift the rest of the click with it and look again next frame."""
+	info = GemRB.GetAreaInfo()
+	dx, dy = tgt["pos"][0] - info["PositionX"], tgt["pos"][1] - info["PositionY"]
+	if abs(dx) <= AIM_HOLD_SLACK and abs(dy) <= AIM_HOLD_SLACK:
+		if "since" in tgt:
+			Emit("note", msg="click: the view moved after the aim; mouse corrected by %s" % (tgt["by"],))
+		S["pressed_at"] = [info["PositionX"], info["PositionY"]]   # for a py step's assert
+		return True
+	tgt.setdefault("since", now)
+	x, y = tgt["p"][0] + dx, tgt["p"][1] + dy
+	w, h = tgt["size"]
+	on_screen = 0 <= x < w and 0 <= y < h
+	end = next(i for i, act in enumerate(_inq) if act[1] == "ack")
+	if now - tgt["since"] > AIM_CORRECT_TIME:
+		msg = "click: the mouse does not reach the target (the view moved after the aim)"
+		if InDialog():   # GameControl ignores mouse moves then
+			msg = "click: a dialog is open already, so the click cannot reach the map (an earlier step or a greeting opened it)"
+		Emit("fail", step=S.get("step"), msg=msg,
+		     pos=list(tgt["pos"]), mouse=[info["PositionX"], info["PositionY"]])
+		del _inq[:end]   # no press at all; the ack still goes out
+		return True
+	if on_screen:
+		tgt["p"] = (x, y)
+		tgt["by"] = [tgt.get("by", [0, 0])[0] + dx, tgt.get("by", [0, 0])[1] + dy]
+		_inq[:end] = [(at, k, (x, y) + a[2:] if k in ("move", "down", "up") else a) for at, k, a in _inq[:end]]
+		_Push("move", (x, y))
+	late = now - due
+	_inq[:] = [(at + late, k, a) for at, k, a in _inq]
+	_inq.insert(0, (now, "aim", tgt))
+	return False
+
+
 def _InputTick():
 	"""Per frame: run the queued pushes that are due, in order. GemRB polls SDL's queue at the end of a frame."""
 	now = time.time()
 	try:
 		while _inq and _inq[0][0] <= now:
-			_, kind, a = _inq.pop(0)
+			due, kind, a = _inq.pop(0)
 			if kind == "ack":   # as the driver does: events.jsonl lines handled so far
 				tmp = os.path.join(DIR, "driver.ack.tmp")
 				with open(tmp, "w", encoding="ascii") as f:
 					f.write(str(a))
 				os.replace(tmp, os.path.join(DIR, "driver.ack"))
+			elif kind == "aim":
+				if not _OnTarget(a, due, now):
+					break
 			elif kind == "shot":
 				_Shot(a)
 			elif kind != "none":
