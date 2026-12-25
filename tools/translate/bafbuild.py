@@ -966,6 +966,8 @@ class InitBuilder:
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
+        env0['_nowhere'] = lambda oid: not (self.ctx.times_placed(self.rid, oid) or self.ctx.placed_actor(oid)
+                                            or self.ctx.is_made(oid))           # core.get_los_formula
         env0['_placed'] = lambda oid: placed_cells(ar, oid)                     # core.scenery_cell_formula
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0['_other_copies'] = self.ctx.other_copies                           # core.other_copies_formula
@@ -3343,6 +3345,33 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     return text
 
 
+# DS1's villagers 116 (GPL 206): the first that has a free moment (gflag[311] = 0) takes the scene, and all its triggers
+# hang on that one (gname[6]). The port's triggers and resume points are one for all copies.
+ONE_COPY = {116: 'GF311'}
+_LATER = re.compile(r'  Global\("(?:TL116","GLOBAL",3|TN116","GLOBAL",1|(?:PL116_[15]|PN116_1)","GLOBAL",[1-9]\d*)\)')
+
+
+def one_copy(oid, text):
+    """The DS<oid> script `text` with the blocks of a scene that one copy plays kept to that copy: DSONE in its LOCALS,
+    set where it takes the scene, gone once the scene is free again and none of its resume points is due. Without it the
+    villager at the chest looked for it through the eyes of another one at the far end of the map."""
+    flag = ONE_COPY.get(oid) if C.GAME == 'ds1' else None
+    if flag is None:
+        return text
+    due = sorted(set(re.findall(r'"(P[LN]116_\d+)","GLOBAL",[1-9]', text)))
+    mine, take = 'Global("DSONE","LOCALS",1)', f'    SetGlobal("{flag}","GLOBAL",1)'
+    out = ['// the copy that plays the scene (bafbuild.one_copy)', 'IF', f'  {mine}', f'  Global("{flag}","GLOBAL",0)',
+           *(f'  Global("{v}","GLOBAL",0)' for v in due), 'THEN', '  RESPONSE #100', '    SetGlobal("DSONE","LOCALS",0)',
+           '    Continue()', 'END', '']
+    for line in text.split('\n'):
+        out.append(line)
+        if _LATER.fullmatch(line):
+            out.append(f'  {mine}')
+        elif line == take:
+            out.append('    SetGlobal("DSONE","LOCALS",1)')
+    return '\n'.join(out)
+
+
 def _write(bdir, name, text):
     with open(os.path.join(bdir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
@@ -5362,7 +5391,7 @@ def translate_inits(ctx, regions, src_dir):
         elif host == 'actor':
             name = C.obj_script_name(k)
             _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n'
-                   + dying_first(text))
+                   + dying_first(one_copy(k, text)))
             out[k] = name
         else:
             area_extra[k] = text

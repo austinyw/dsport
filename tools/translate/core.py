@@ -2938,6 +2938,14 @@ def get_los_formula(ins, env, chunk):
         # line, and it failed mid-talk where the greeting's had held (stat_roll_dagger, GPL 135@0x04a1)
         return f
     m = re.fullmatch(r'Range\((.+),\d+\)', f[1]) if f[0] == 'lit' else None
+    if m and GAME == 'ds1':
+        # no actor has the name of scenery, so See and Range never find it: computed from the region's cells
+        # (runtime.query), or false where the region has none of it (GPL 206@0x01ac asks for 17 objects, 5 are there)
+        if scenery_of(m.group(1), env):
+            raise Untranslatable(f'GET_LOS of scenery: {instr_text(ins)}')
+        oid = re.fullmatch(r'"DS(\d+)"', m.group(1))
+        if oid and '_nowhere' in env and env['_nowhere'](int(oid.group(1))):
+            return ('const', False)
     if m:
         return ('and', [('lit', f'See({m.group(1)})'), f])
     return f
