@@ -188,18 +188,33 @@ class _Region:
                 g = None
         except (C.Untranslatable, C.NeedsCut):
             g = None
-        return self.under(path, f, g)
+        return self.under(path, f, g, e=e)
 
-    def under(self, path, f, g, once=False):
+    def ask(self, f, dst, e):
+        """Actions leaving the truth of `f` in `dst`; a test of more than variables (`does the party carry it?`, SEARCH)
+        is asked of the game by one call, as instant as the arithmetic (runtime.store). Without this DS2 GPL 128's menu
+        got such a flag from a script, too late, and its test was assumed true (Acar's talk ended after one page)."""
+        try:
+            return truth(f, dst)
+        except _No:
+            if e is None:
+                raise
+        from translate import runtime
+        got = runtime.store(dst, ('bin', (e, '!=', ('num', 0))), self.now, self.chunk, self.dlg.ctx)
+        if got is None:
+            raise _No('not for the game either')
+        return got[0]
+
+    def under(self, path, f, g, once=False, e=None):
         t = self.temp()
         if self.looping and not once and path[0]:              # the same test in the next pass: read it again
             text = C.formula_text(f)
             if text not in self.held:
-                self.acts += truth(f, t)
+                self.acts += self.ask(f, t, e)
                 self.held[text], t = t, self.temp()
             self.acts += [_set(t, 0), _add(t, self.held[text]), _two('GlobalBAndGlobal', t, path[0])]
         else:
-            self.acts += truth(f, t)
+            self.acts += self.ask(f, t, e)
             if path[0]:
                 self.acts.append(_two('GlobalBAndGlobal', t, path[0]))
         both = None if g is None or path[0] and path[1] is None else \
