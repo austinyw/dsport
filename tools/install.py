@@ -44,7 +44,8 @@ DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only 
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
            on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
 --opl-music  render the music with the built-in OPL2 (AdLib) model instead (also the fallback without FluidSynth)
---stage    a: extract only (needs --source); b: compile only (needs only <work>/ds1/src); default both
+--stage    a: extract only; b: compile only, from the sources of an earlier Stage A in <work>/<game>/src; default both.
+           Each needs the game folder (--source or detected): Stage B reads the psionic power costs from DSUN.EXE
 Hand edits go in dsport/patches/ds1/ at the path of the src file they replace (e.g. dlg/G0010001.d); they
 survive re-extraction and win over src by name.
 Verification checks the files the converter reads and compares their SHA-256 with the GOG release this port is
@@ -266,21 +267,20 @@ def main(argv):
     if a.shortcut is None:
         a.shortcut = player
     other = 'ds2' if a.game == 'ds1' else 'ds1'          # the other game: only its portraits are used
-    for opt, game, need in (('source', a.game, a.stage != 'b'), (other, other, True)):
-        if need and not getattr(a, opt):
+    for opt, game in (('source', a.game), (other, other)):      # Stage B too: pregens.py reads DSUN.EXE
+        if not getattr(a, opt):
             found = gamedirs.detect(game)
             if found:
                 print(f'--{opt}: found {game.upper()} at {found}')
                 setattr(a, opt, found)
-    if a.stage != 'b' and not a.source:
+    if not a.source:
         ap.error(f'no {a.game.upper()} install found (GOG or Steam): give --source "<its folder>"')
     if a.res and not (len(a.res.lower().split('x')) == 2 and all(p.isdigit() for p in a.res.lower().split('x'))):
         ap.error('--res must look like 1366x768')
-    if getattr(a, other) and a.source and os.path.normcase(os.path.abspath(getattr(a, other))) == \
+    if getattr(a, other) and os.path.normcase(os.path.abspath(getattr(a, other))) == \
             os.path.normcase(os.path.abspath(a.source)):
         ap.error(f'--{other} is the other game\'s folder; --source is the {a.game.upper()} one')
-    if a.stage != 'b':
-        a.source = resolve_source(a.game, a.source, '--source')
+    a.source = resolve_source(a.game, a.source, '--source')
     if getattr(a, other):
         setattr(a, other, resolve_source(other, getattr(a, other), f'--{other}'))
         if a.game == 'ds2' and not (os.path.isdir(a.ds1) and find(a.ds1, 'DSUN.EXE')):
@@ -307,8 +307,7 @@ def main(argv):
     data = paths.DS1_DATA if a.game == 'ds1' else paths.DS2_DATA
     if not a.no_verify:
         verify_gemrb(paths)
-        if a.stage != 'b':
-            verify_source(a.game, data)
+        verify_source(a.game, data)
     if a.stage != 'b':
         records = paths.RECORDS if a.game == 'ds1' else paths.DS2_RECORDS
         print('records ->', records)
