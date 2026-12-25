@@ -3321,6 +3321,16 @@ def own_hunt_block(oid):
             f'  ActionListEmpty()\n  !StateCheck(Player1,2080)\nTHEN\n  RESPONSE #100\n    Attack(Player1)\nEND\n')
 
 
+def loop_hunt(oid, bl):
+    """[(order, text)] for the blocks `bl` of object oid's script: own_hunt_block, after its sight handlers, when an
+    object loop in them (core.OBJECT_PASS) may give the object itself the HUNT (actions.map_action leaves it to its
+    own script there) and no scene before a fight has added the block."""
+    text = ''.join(t for _o, t in bl)
+    if C.OBJECT_PASS not in text or C.order_set(oid, 'HUNT') not in text or f'// HUNT of object {oid}\n' in text:
+        return []
+    return [(DISPATCH_ORDER.index('L') + 0.5, own_hunt_block(oid))]
+
+
 DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
 
 # DS2 event pseudo-objects: OBJEX records placed in no region but the test region 0xFF, whose USE handlers DS2
@@ -5243,6 +5253,8 @@ def translate_inits(ctx, regions, src_dir):
     for (host, k), bl in blocks.items():
         if not bl:
             continue
+        if host == 'actor':
+            bl = bl + loop_hunt(k, bl)
         # a creature's USE/LOOK dialog that has no text was not written (it needs a script): leave the block out
         bl = [(o, t) if not (o == -1 and t.split('-> its dialog ')[1].split()[0] not in written) else
               (o, '// TODO ' + t.splitlines()[0][3:] + ': that handler has no text, no dialog was made\n')
