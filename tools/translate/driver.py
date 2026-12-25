@@ -405,6 +405,11 @@ class Ctx:
         area = self.areas.get(region)
         return 0 if area is None else placed_counts(area).get(oid, 0)
 
+    def placed_creatures(self, region):
+        """The creatures `region` places, sorted; None when there is no such region."""
+        area = self.areas.get(region)
+        return None if area is None else placed_creatures(area)
+
     def is_made(self, oid):
         """Can scripts bring creature `oid` in (CLONE, TRANSFORM, a rename)? A scan (_made) may name ids that never
         come, so those count with a monster record only."""
@@ -676,12 +681,19 @@ def placed_counts(a):
     return dict(sorted(collections.Counter(abs(e[4]) for e in a.region.etab).items()))
 
 
+def placed_creatures(a):
+    if isinstance(a, _AreaLite):
+        return a.creatures
+    return tuple(sorted({abs(act['oid']) for act in a.actors if act.get('oid')} & set(C.MINDS)))
+
+
 class _AreaLite:
-    """Minimal Area stub (name, crop, how often each object is placed) passed to dialog worker processes."""
+    """Minimal Area stub (name, crop, how often each object is placed, its creatures) passed to dialog worker processes."""
     def __init__(self, a):
         self.name = a.name
         self.crop = a.crop
         self.placed_counts = placed_counts(a)
+        self.creatures = placed_creatures(a)
 
 
 def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, placed, scale, audio, sound_prefix, game,
@@ -714,8 +726,8 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'copied',
-    'transformed',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'real_times', 'templates',
+    'copied', 'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
@@ -795,6 +807,9 @@ class _RecordCtx:
 
     def times_placed(self, region, oid):
         return self._lookup('times_placed', region, oid)
+
+    def placed_creatures(self, region):
+        return self._lookup('placed_creatures', region)
 
     def is_made(self, oid):
         return self._lookup('is_made', oid)

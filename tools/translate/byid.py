@@ -145,10 +145,8 @@ def register(e):
 
 def creatures(ctx):
     """The creatures region ctx.region places, or None when it isn't known."""
-    area = (getattr(ctx, 'areas', None) or {}).get(getattr(ctx, 'region', None))
-    if area is None:
-        return None
-    return {abs(a['oid']) for a in area.actors if a.get('oid')} & set(C.MINDS)
+    got = ctx.placed_creatures(ctx.region) if getattr(ctx, 'areas', None) and hasattr(ctx, 'region') else None
+    return None if got is None else set(got)
 
 
 def _with(ins, k, oid):
