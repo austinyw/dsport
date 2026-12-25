@@ -83,7 +83,7 @@ class Ctx:
         self.copied = (C.scan_created(gpldata, self.ft, clones=True) & C.scan_allied(gpldata, self.ft)) - self.templates
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
-        self.clicks = {}              # dialog name -> the letters (U/K) of the click handlers it is (DialogBuilder.build)
+        self.clicks = {}              # click dialog name -> the creatures' oids (bafbuild; read by DialogBuilder.build)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self.talker_clicks = {}       # talker oid -> [(U/K, handler number, UC<oid> mark)]: [Use]/[Look] replies
         self._chunks = {}

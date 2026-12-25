@@ -171,6 +171,29 @@ def on_actor(ins):
         a[0] == 'field' and a[1] == ('special', 0x26) and C.fpath(a) in C.F_MIND
 
 
+def _own_offset(ins, env, chunk, ctx):
+    """n in `lnum[k] = NAMETONUM(gname[6|7]); TRANSFORM(.., lnum[k] + n, ..)`: a thing becomes the one n ids further on
+    (DS2 GPL 38@0x04e7: each berry bush, 3519-3521, its picked bush, 3525-3527). Else None."""
+    if ins.name != 'REQUEST' or C.static(ins.args[0], env, chunk) != 9:
+        return None
+    ch, to = ctx.chunk(chunk), C.unwrap(ins.args[2])
+    k = ch.index(ins.addr)
+    if not k or to[0] != 'bin' or len(to[1]) != 3 or to[1][1] not in ('+', '-') or C.unwrap(to[1][2])[0] != 'num':
+        return None
+    was = ch.ins[k - 1]
+    if was.name != 'SET' or C.unwrap(was.args[0])[0] != 'var' or C.unwrap(was.args[0]) != C.unwrap(to[1][0]):
+        return None
+    e = C.unwrap(was.args[1])
+    if e[0] != 'call' or e[1].name != 'NAMETONUM':
+        return None
+    e = C.unwrap(e[1].args[0])
+    if e[0] != 'field' or C.fpath(e) != C.F_ID or e[1] not in (('special', 0x26), ('special', 0x27)) or \
+            C.obj_ref(('var', 'gname', e[1][1] - 0x20), env, chunk) != 'Myself':
+        return None
+    n = C.unwrap(to[1][2])[1]
+    return n if to[1][1] == '+' else -n
+
+
 def _with(ins, k, oid):
     return gplir.Instr(ins.addr, ins.op, ins.name, [*ins.args[:k], ('name', oid), *ins.args[k + 1:]], ins.extra)
 
@@ -196,6 +219,13 @@ def actions(ins, env, chunk, ctx, plain):
     if C.obj_ref(C.unwrap(ins.args[k]), env, chunk) == 'Myself' and 1 < len(C.DIALOG_SPEAKERS) <= MOST:
         # a talk of several creatures (GPL 14@0x0004 `CLEAR_LOS(gname[6])`: 190 and 191): whoever speaks
         return _cases(ins, k, C.DIALOG_SPEAKERS, 'Myself', env, chunk, ctx, plain)
+    if C.DIALOG_CLICKED and _own_offset(ins, env, chunk, ctx) is not None:
+        # a click dialog has no speakers (driver.drain), but its Myself is one of these creatures all the same
+        saved, C.DIALOG_SPEAKERS = C.DIALOG_SPEAKERS, C.DIALOG_CLICKED
+        try:
+            return _cases(ins, k, C.DIALOG_CLICKED, 'Myself', env, chunk, ctx, plain)
+        finally:
+            C.DIALOG_SPEAKERS = saved
     u = C.unwrap(ins.args[k])
     if u[0] == 'call' and u[1].name == 'NUMTONAME' and ins.name not in HANDLERS:
         v = _named(u)
@@ -245,9 +275,11 @@ def _cases(ins, k, known, who, env, chunk, ctx, plain):
     if not known or len(known) > (MOST_HANDLERS if ins.name in HANDLERS else MOST):
         return None
     cases, after = [], []
+    step = _own_offset(ins, env, chunk, ctx) if who == 'Myself' else None
     for oid in sorted(known):
         env2 = dict(env)
-        acts, why = plain(_with(ins, k, oid), env2, chunk, ctx)
+        one = _with(ins, k, oid)
+        acts, why = plain(one if step is None else _with(one, 2, oid + step), env2, chunk, ctx)
         if why or any('Myself' in a and not a.startswith('ActionOverride(') or '|' in a or 'LastTalkedToBy' in a for a in acts):
             return None
         after.append({x: env2.get(x) for x in (f'_reg{R8}', f'_regid{R8}')})

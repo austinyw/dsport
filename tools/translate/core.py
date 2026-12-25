@@ -4186,6 +4186,7 @@ CREATURE_ONLY_FIELDS = {F_STATUS, F_ALLEGIANCE, F_SEX, F_CLASS_BITS, *F_RACE, *F
 DEFENSE_CODES = {}       # oid -> special-defense code of its DS2 record (tools/defcode.py; driver.Ctx fills it)
 MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
 DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
+DIALOG_CLICKED = ()      # oids of the creatures whose click dialog is being built (DialogBuilder.build)
 OWN = 'own'              # range field of a handler (Ctx.handlers) registered on one copy of its object (actions._own_copy)
 AWAY = 'away'            # the same, for the copy a rename loop sends away (actions.away_loop): it answers to away_name
 OWN_COPY = None          # (letter, object) while such a handler is built: what it registers on gname[6] is its copy's

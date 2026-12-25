@@ -5268,7 +5268,7 @@ def translate_inits(ctx, regions, src_dir):
                 # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
-                ctx.clicks.setdefault(d, set()).add(letter)        # gname[6] is who clicked (DialogBuilder.build)
+                ctx.clicks.setdefault(d, set()).add(oid)           # gname[6] is who clicked (DialogBuilder.build)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']

@@ -2718,11 +2718,13 @@ class DialogBuilder:
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None
+        C.DIALOG_CLICKED = tuple(sorted(self.ctx.clicks.get(self.name) or ())) if fresh else ()
         try:
             alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         finally:
             C.DIALOG_CELLS = None
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
+            C.DIALOG_CLICKED = ()
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         if fresh and self.ctx.clicks.get(self.name):
