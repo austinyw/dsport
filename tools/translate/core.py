@@ -1021,6 +1021,7 @@ USE_HOSTS = {}           # (chunk, handler address) -> {oid} of the objects a CR
 
 GLOBAL_MAS = 99          # the master chunk that is no region: what it registers holds in every region
 USE_REGIONS = {}         # (object, chunk, handler address) -> {MAS id} of the masters registering that USE handler
+GLOBAL_PAIRS = []        # [(target, item, chunk, handler address)]: GLOBAL_MAS's USEWITHs of two items (scan_usewith)
 
 
 def scan_use_hosts(gpldata, field_types):
@@ -1045,9 +1046,11 @@ def scan_use_hosts(gpldata, field_types):
 
 
 def scan_usewith(gpldata, field_types):
-    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair). Needs ITEMS."""
+    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair), and GLOBAL_PAIRS.
+    Needs ITEMS."""
     import gplir
     out = {}
+    GLOBAL_PAIRS.clear()
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1058,6 +1061,9 @@ def scan_usewith(gpldata, field_types):
                 if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
                     t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
                     out.setdefault(t, set()).add(item)
+                    if (tag, num) == ('MAS ', GLOBAL_MAS) and t in ITEMS and item in ITEMS:
+                        off, ch = (unwrap(x)[1] for x in ins.args[2:4])
+                        GLOBAL_PAIRS.append((t, item, ch, off))
     return out
 
 
@@ -2720,8 +2726,8 @@ def others_formula(ins, a, b, env):
     X placed more than once, or gname[7]'s own kind (El's death asks for another El): its living-copy count (alive_var; instances.count_blocks keeps it), since a name
     finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
     script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
-    runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
-    one runs no more. In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
+    runs, the dead copy has left it, and so it has in a resume unit (env['_resumed']): the area script runs those of a
+    dying copy (env['_dying'], bafbuild.dying_cut). In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
     party and no copy of X, so only X is tested there too. None: not such a test."""
     sides = [unwrap(x) for x in ins.args[:2]]
     if tuple(sides[0][:3]) != ('var', 'gname', 7):
@@ -2738,7 +2744,10 @@ def others_formula(ins, a, b, env):
         return None
     script = '_owner' in env or '_geom' in env
     if script and not (env.get('_owner') or (None, False))[1]:
-        return None                                        # an area host: gname[7] is no creature
+        if not env.get('_dying'):
+            return None                                    # an area host: gname[7] is no creature
+        if abs(sides[1][1]) in MINDS and abs(sides[1][1]) not in MULTI_COPY and a != b:
+            return here_formula(b)                         # its corpse stands for nothing: X alone is asked
     if a != 'Myself' and not _COPY_REF.fullmatch(a or '') and (script or a is not None):
         return None                                        # (a dialog an object started: gname[7] is None there)
     oid = abs(sides[1][1])

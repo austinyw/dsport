@@ -42,11 +42,14 @@ def to_area(area, px, py):
 
 
 def pickup_ids(gpldata, rid):
-    """Object ids the region's MAS script registers PICKUP handlers for (CREATE_PICKUP_TRIGGER)."""
+    """Object ids the party must be able to pick up in the region: those its MAS script registers PICKUP handlers for
+    (CREATE_PICKUP_TRIGGER), and both sides of a USEWITH that MAS 99 registers for every region (DS2's rocks 3506,
+    which the note 30048 is tied to)."""
     import re, gpl
     if rid not in gpldata.types.get('MAS ', {}):
         return set()
-    return {int(m) for ins in gpl.disasm(gpldata, 'MAS ', rid) if ins['op'] == 'CREATE_PICKUP_TRIGGER'
+    return {int(m) for mas, op in ((rid, 'CREATE_PICKUP_TRIGGER'), (99, 'CREATE_USEWITH_TRIGGER'))
+            if mas in gpldata.types['MAS '] for ins in gpl.disasm(gpldata, 'MAS ', mas) if ins['op'] == op
             for m in re.findall(r'name\(-(\d+)', ins['args'])}
 
 
