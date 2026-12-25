@@ -275,6 +275,17 @@ def _celly(k, x0, y0, scale):
 	return 0 if c is None else c[1]
 
 
+def _nx(e, *geometry):
+	"""Cell of the first object of of(...); 0 when it is not there (as _cellx)."""
+	at = _objects(e, *geometry)
+	return at[0][0][0] if at else 0
+
+
+def _ny(e, *geometry):
+	at = _objects(e, *geometry)
+	return at[0][0][1] if at else 0
+
+
 def _range(j, k, x0, y0, scale):
 	a, b = _cell(j, x0, y0, scale), _cell(k, x0, y0, scale)
 	if a is None or b is None:
@@ -333,6 +344,39 @@ def _los(r, *args):
 		return 0
 	blocked = _blocked()
 	return int(any(_clear(a, b, blocked) for b in bs))
+
+
+def _seek(r, me, x0, y0, scale, *oids):
+	"""The place (packed as _spot) of the first of the scenery `oids` in clear sight within r cells of `me`; 0: none."""
+	me, blocked = _objects(me, x0, y0, scale), _blocked()
+	for oid in oids if me else ():
+		cells = _cells("O%d" % oid)
+		if cells and _distance(me[0][0], cells[0]) <= r and _clear(me[0][0], cells[0], blocked):
+			return _spot(oid)
+	return 0
+
+
+_each_names = []      # the copies _each found
+_given_back = []      # the names its copies wear for the time of the call
+
+
+def _names_back():
+	return ['SetScriptName("%s","%s")' % (n, n.split("_")[0]) for n in _given_back]
+
+
+def _each(cond, r, me, copies, same, *geometry):
+	"""The living `copies` (each an o(<slot>,<name>)) within less than r cells of `me`, when `cond` holds: Run gives each of
+	them the actions, its name for [@] (translate/renameloop.py). same: `me` is one of them, left out. -> how many
+	Copies made by scripts share a name and wear DS<oid>_P<n> until the orders are given (runtime._Encoder.copies)."""
+	_given_back.extend(n for n in (c[1][1] for c in copies[1]) if "_P" in n)
+	me = _objects(me, *geometry)
+	if not me or not Eval(cond):
+		return 0
+	for c in copies[1]:
+		at = _objects(("of", [c]), *geometry)
+		if at and _distance(me[0][0], at[0][0]) < r and not (same and at[0] == me[0]):
+			_each_names.append(c[1][1])
+	return len(_each_names)
 
 
 def _id(k):
@@ -826,7 +870,7 @@ FUNCS = {
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
 	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
-	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
+	"cx": _cellx, "cy": _celly, "nx": _nx, "ny": _ny, "range": _range, "near": _near, "los": _los, "seek": _seek, "each": _each,
 }
 
 
@@ -874,19 +918,23 @@ def _case(oid, actions):
 def Run(text):
 	"""`expression` or `expression|action|...`: the value goes to DSOV, the actions run at the point it gives.
 	`expression|#<id>|action|...`: the actions of the object whose id the value is."""
-	del _queue[:], _place[:]
+	del _queue[:], _place[:], _each_names[:], _given_back[:]
 	try:
 		text, *actions = text.split("|")
 		value = Eval(Parse(text))
 		if _queue:
 			_execute(_queue)
-		if actions and actions[0][0] == "#":
+		if text.startswith("each("):
+			_execute([a.replace("[@]", '"%s"' % name) for name in _each_names for a in actions] + _names_back())
+		elif actions and actions[0][0] == "#":
 			_case(value, actions)
 		elif actions:
 			_orders(value, actions)
 	except Exception as e:                 # never into the engine: the caller is an action
 		print("[DSExpr] error: %s in %s" % (e, text))
 		value = 0
+		if _given_back:
+			_execute(_names_back())
 	GemRB.SetGlobal(RESULT, "GLOBAL", Signed(int(value)))
 	return value
 

@@ -38,6 +38,27 @@ REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
 
+SPOKE_AT = 'DSSPKAT'            # where the creature stood that started the dialog (bafbuild.start_dialog)
+
+
+def _sides(ins):
+    """The two objects of each distance or sight query in `ins`."""
+    from translate.byid import _calls
+    return [[C.unwrap(a)[:3] for a in c.args[:2]] for c in _calls(ins) if c.name in ('RANGE', 'NEXTTO', 'GET_LOS')]
+
+
+def speaker_query(ins):
+    """Does `ins` measure from gname[6|7] to an object it names? A dialog must then know which copy started it."""
+    return any(s[k][:2] == ('var', 'gname') and s[k][2] in (6, 7) and s[1 - k][0] == 'name' for s in _sides(ins) for k in (0, 1))
+
+
+def clicked_place(ins):
+    """Does `ins` read the place of gname[7]: a query on it, or GETXY?"""
+    g7 = ('var', 'gname', 7)
+    return any(g7 in s and any(x[0] == 'name' for x in s) for s in _sides(ins)) or \
+        ins.name == 'GETXY' and C.unwrap(ins.args[0])[:3] == g7
+
+
 PEEL = 8                        # copies that may share one name (objects a script makes) a query looks at
 
 
@@ -84,6 +105,10 @@ class _Encoder:
         return self.slot(('at', ref), lambda n: [f'SetGlobal("{n}","GLOBAL",-1)',
                                                  f'SaveObjectLocation("GLOBAL{n}","",{ref})'])
 
+    def spoke_at(self):
+        """... of the copy that started this dialog; the game stands still since."""
+        return self.slot(('spoke',), lambda n: [f'SetGlobal("{n}","GLOBAL",0)', f'AddGlobals("{n}","{SPOKE_AT}")'])
+
     def stat(self, ref, stat):
         ref = self.now(ref)
         k = self.slot(('stat', ref, stat), lambda n: [f'GetStat("GLOBAL{n}",{ref},{stat})'])
@@ -97,7 +122,12 @@ class _Encoder:
         e = C.unwrap(e)
         ref = C.obj_ref(e, self.env, self.chunk)
         if ref is None:
+            if e[:3] == ('var', 'gname', 7) and self.env.get('_click_host') is not None:
+                return self.scenery(self.env['_click_host'], True)
             return self.computed_object(e)
+        if self.env.get('_spoke_at') and e[:2] == ('var', 'gname') and e[2] in (6, 7) and ref == C.GNAME_OBJECT.get(e[2]) \
+                and not self.env.get(f'_reg{e[2]}'):
+            return f'of({self.spoke_at()})'
         owner = self.env.get('_owner')
         one = e[0] != 'name'                  # a register: one object, not all of its kind
         if ref == 'Myself' and owner and not owner[1]:
@@ -255,6 +285,11 @@ class _Encoder:
                 return str(C.GNAME_STATIC[idx])
             if idx in (REG_X, REG_Y):
                 at = self.env.get('getxy') or self.env.get('_reg_getxy')
+                if not at and self.env.get(C.CELL_OF) == C.REG_OTHER1:          # SET_OTHER in an earlier script
+                    self.reads |= {C.OTHER1_GLOBAL, '@'}
+                    return f'n{"y" if idx == REG_Y else "x"}(of(n(g({C.OTHER1_GLOBAL}))),{self.geometry()})'
+                if not at and self.env.get(C.CELL_OF) == 7 and self.env.get('_click_host') is not None:
+                    return f'n{"y" if idx == REG_Y else "x"}({self.scenery(self.env["_click_host"], True)},{self.geometry()})'
                 if not at:
                     raise _No('no GETXY')
                 return self.cell(idx - REG_X, at)
@@ -613,6 +648,21 @@ def walk_self(who, x, y, env, chunk, ctx):
         text = f'walk(pt({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)}))'
     except _No:
         return None
+    return _walk_self(who, enc, text, ctx)
+
+
+def walk_near(objects, reach, env, chunk, ctx):
+    """GO of this script's creature to the first of the scenery `objects` it has in clear sight within `reach` cells, the
+    one its chain of GET_LOS tests found -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'walk(seek({reach},of({enc.point("Myself")}),{enc.geometry()},{",".join(map(str, objects))}))'
+    except _No:
+        return None
+    return _walk_self('Myself', enc, text, ctx)
+
+
+def _walk_self(who, enc, text, ctx):
     acts = _call(enc, text, ctx)
     return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
         [f'ChangeStatGlobal({who},"GLOBAL{v}",{stat},0)' for v, stat in zip(WALK_TO, (236, 237))] + \
@@ -774,13 +824,13 @@ def test(e, env, chunk, addr, ctx, ins):
 
 # what a creature does on its own: a call that reads nothing of it may run ahead of it. So may one ahead of a walk
 _OWN = re.compile(r'ActionOverride\("(DS\d+)(?:_\d+)?",(?:DestroySelf\(\)|JumpToPoint\(\[\d+\.\d+\]\))\)')
-_WALK = re.compile(r'ActionOverride\("DS\w+",(?:MoveToObjectFollow\(Player1\)|MoveToPoint\(\[\d+\.\d+\]\))\)|'
+_WALK = re.compile(r'ActionOverride\("DS\w+",(?:MoveToObject(?:Follow)?\((?:Player1|"DS\w+")\)|MoveToPoint\(\[\d+\.\d+\]\))\)|'
                    r'ActionOverride\("DS\w+",Attack\(Player1\)\)|ChangeEnemyAlly\("DS\w+",\d+\)')
-_CREATES = re.compile(r'CreateCreature\("D\dC0*(\d+)",\[\d+\.\d+\],\d+\)')
+_CREATES = re.compile(r'(?:ActionOverride\("DS\w+",)?CreateCreature(?:ObjectOffset)?\("D\dC0*(\d+)",(?:Myself,)?\[\d+\.\d+\](?:,\d+)?\)+')
 # actions that leave every creature where and as it is: a call may run ahead of them
 _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Global\w+|SetGlobalTimer|SetToken\w*|'
                        r'AddJournalEntry|PlaySound\w*|PlaySong|DisplayString\w*|SetDialog|SetName|SetRegularNameStrRef|'
-                       r'AddXPObject|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
+                       r'AddXPObject|AddXP2DA|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
 
 
 def before_page(actions, call, reads):

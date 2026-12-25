@@ -174,7 +174,8 @@ def resolve_aliases(acts):
         if not a.lstrip().startswith('//'):
             for name, objs in alias.items():
                 if name in a:
-                    out.extend(a.replace(name, o) for o in objs)
+                    out.extend(a[len('ActionOverride("",') + len(name) - 2:-1] if o == 'Myself' and
+                               a.startswith(f'ActionOverride({name},') else a.replace(name, o) for o in objs)
     return out
 
 
@@ -937,7 +938,13 @@ def renamed_speakers(talkers, chunk, off):
     """The speaker of a talk handler no placed actor has, when its one object is an id only renames make
     (RENAMED_IDS): one creature carries that name at a time (GPL 197@0x01c0, 144: the First who leads the party)."""
     who = [o for o, hs in talkers.items() if (chunk, off) in hs]
-    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else ()
+    return tuple(who) if len(who) == 1 and who[0] in renamed_ids() else GIVEN_TALKS.get((GAME, chunk, off), ())
+
+
+# (game, chunk, address) of a talk handler no region's CREATE_TALKTO_TRIGGER sets -> the objects that get it: from another
+# script (GPL 133@0x016b, 133@0x0300, 147@0x0144), or as creatures one clicks to USE (GPL 138@0x0167-0x01af)
+GIVEN_TALKS = {('ds1', 132, 0x0042): (200,), ('ds1', 135, 0x0001): (202,), ('ds1', 147, 0x0435): (89,),
+               ('ds1', 138, 0x0300): (2141, 2142), ('ds1', 138, 0x0331): (2143, 2144), ('ds1', 138, 0x0393): (2155, 2156)}
 
 
 def speakers_at(code, entry, addr, speakers):
@@ -2764,6 +2771,10 @@ def range_formula(ins, op, n, env, chunk):
             and [unwrap(x)[:3] for x in ins.args[:2]] == [('var', 'gname', 5), ('var', 'gname', 7)]:
         return ('const', _CMP[op](0, n))      # an item used from the pack (bafbuild.item_use) is with its user
     regs = [_reg_side(x) for x in ins.args[:2]] if ins.name == 'RANGE' else []
+    if script and (GAME, chunk, ins.addr) == ('ds1', 137, 0x0f8e) and env.get('_actor') in ('attacker', 'attacked') \
+            and env.get(f'_reg{REG_OTHER1}') == 'Myself':
+        # SET_OTHER(gname[7]) at 137@0x0f34, the only way here: gname[12] is the creature hit (kept by bafbuild.cut)
+        regs = [6, 7]
     if script and 7 in regs and op in _RANGE_OPS and env.get('_usewith_item') is not None \
             and env['_usewith_item'] != (env.get('_owner') or (None,))[0]:
         # USEWITH with the item first: gname[7] is the item in the pack, which stands nowhere in the region. GPL
@@ -4376,7 +4387,8 @@ def field_formula(l, op, r, env, chunk):
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
     if path == F_STATUS:
-        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES)
+        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES and
+                           not (obj == 'Myself' and (env.get('_owner') or (0, False))[1]))   # a creature's script
         if f is None:
             raise Untranslatable(f'status test {text}')
         return f

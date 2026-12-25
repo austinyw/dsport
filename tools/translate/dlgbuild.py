@@ -1664,6 +1664,8 @@ class DialogBuilder:
             return
         r = (A.mind_actions(tgt, val, env, chunk)    # obj.75 = v: the AI disposition
              or A.allegiance_field_actions(tgt, val, env, chunk, self.ctx))    # obj.74 = a: the allegiance
+        if r is not None and r[1]:                    # of an object only the game knows (byid)
+            r = A.map_action(gplir.Instr(ins.addr, ins.op, 'SETRECORD', [tgt, val], ins.extra), env, chunk, self.ctx)
         if r is not None:
             actions.extend(r[0])
             if r[1]:

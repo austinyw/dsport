@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, ds2req, gamelevel, idvars, metalwand, movelatch, partymenu, patrol, presence, toggles
+from translate import arith, byid, ds2req, gamelevel, idvars, metalwand, movelatch, partymenu, patrol, presence, renameloop, toggles
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -609,6 +609,18 @@ class InitBuilder:
         if env.get('_owner') and 7 not in self.dlg_gname and C.reads_reg_from(
                 self.ctx, key[1], addr, 'owner_read', [(c[1], a) for c, a in stack], hit=_owner_read):
             regs['_owner'] = env['_owner']
+        if self.host == 'actor' and '_reg6' not in env and '_reg7' not in env and self.walker is None and \
+                (self.ctx.times_placed(self.rid, self.owner) > 1 or self.ctx.is_made(self.owner)) and C.reads_reg_from(
+                self.ctx, key[1], addr, 'speaker_query', [(c[1], a) for c, a in stack], hit=R.speaker_query):
+            regs['_spoke_at'] = True                 # which of the copies started the talk: its place (runtime.objects)
+            actions.append(f'SaveObjectLocation("GLOBAL{R.SPOKE_AT}","",Myself)')
+        if env.get('_owner') and not env['_owner'][1] and 7 not in self.dlg_gname and env.get('_usewith_item') is None and \
+                C.reads_reg_from(self.ctx, key[1], addr, 'click_host', [(c[1], a) for c, a in stack], hit=R.clicked_place):
+            regs['_click_host'] = env['_owner'][0]   # gname[7], scenery: its place in the region
+        if env.get('_owner') and not env['_owner'][1] and self.pc.startswith(('PN', 'PL')) and '_reg6' not in env and \
+                6 not in self.dlg_gname and C.reads_reg_from(
+                self.ctx, key[1], addr, 'idle_host', [(c[1], a) for c, a in stack], hit=byid.on_actor):
+            regs['_idle_host'] = env['_owner'][0]    # gname[6], the scenery whose idle or sight handler this is
         # whose event this is, only when the dialog tests it (core.actor_formula); an attacker the path does not
         # know stays a TODO there: the attack is over when the dialog runs. A known one is the party member ('pc')
         # or not ('owner'); LastAttackerOf("DS<N>") can't name it there (GemRB's text parser takes no name inside)
@@ -1425,6 +1437,16 @@ class InitBuilder:
             # bit-16384-clear branch under a bit-16384-set test, and its resume points 2, 9 and 13 were walked
             # and written though nothing could enter them (task ds2-rg33-resume-9-unreachable)
             return
+        if self.ctx.game == 'ds1' and env.get('_actor') == 'attacker' and not env.get('_reg6') and C.reads_reg_from(
+                self.ctx, key[1], addr, 'actor_test', [(c[1], a) for c, a in stack], hit=C.reads_actor_test):
+            # who attacked is known in this tick only, and the code ahead asks (GPL 152@0x0726, a dialog): one path for
+            # a party member and one for anybody else
+            by_pc = ('lit', C.ATTACKED_BY_PC)
+            for who, f in (('Player1', by_pc), (C.ATTACKER, ('not', by_pc))):
+                known = dict(env)
+                C.set_register(known, 6, who)
+                self.cut(key, addr, stack, known, ('and', [path, f]), list(actions), why)
+            return
         self.flush(env, actions)
         actions.extend(R.save_cells(env, self.ctx))
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
@@ -1460,6 +1482,8 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
+        if (self.ctx.game, key[1]) == ('ds1', 137) and 0x0f37 <= addr < 0x0fa5 and env.get(f'_reg{C.REG_OTHER1}') == 'Myself':
+            locs += tuple((k, env[k]) for k in (f'_reg{C.REG_OTHER1}', f'_regid{C.REG_OTHER1}') if k in env)   # SET_OTHER(gname[7])
         # GPL 244@0x0210, 210@0x043f and 211@0x000b test the cell after a cut that a computed test ahead of it made
         locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
@@ -1950,6 +1974,8 @@ class InitBuilder:
                 if n == 'IF' and self.clock_wait(e, env, key, nxt):
                     # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
+                    if self.computed(e, env, key, ins, actions) is None:
+                        return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
                     if self.side_ret is not None:
@@ -1958,6 +1984,8 @@ class InitBuilder:
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
+                if n == 'WHILE' and (got := renameloop.translate(ch, k, env, cid, self.ctx)) is not None:
+                    self.flush(env, actions); actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and self.rename_loop(ch, nxt):
                     self.note(key, ins, 'loop that renames each copy it finds (names are fixed here, so it would '
                               'never end); left out', actions)

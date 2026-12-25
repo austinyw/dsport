@@ -44,6 +44,9 @@ NEAR = [(277, (5829,), None),                       # GPL 287@0x010c RANGE(gname
 NEAR_SITES = {('ds2', 287, 0x0112): 0, ('ds2', 295, 0x00df): 1,
               ('ds1', 206, 0x04b9): 2, ('ds1', 206, 0x04e7): 2, ('ds1', 206, 0x0576): 3}
 
+# ... and GO to it
+GO_NEAR = {('ds1', 206, 0x0507): 2, ('ds1', 206, 0x0591): 3}
+
 # RANGE(gname[6], ..) in a creature's handler: near its owner, not near the party. GPL 265@0x00fd
 NEAR_OWNER = {('ds2', 265, 0x011c)}
 
