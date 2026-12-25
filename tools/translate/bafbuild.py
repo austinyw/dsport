@@ -642,6 +642,19 @@ class InitBuilder:
         return self.handler and self.side_ret is None and key[0] == 'GPL ' and all(k[0] == 'GPL ' for k, _ in stack) \
             and not (ins.name == 'PRINT_STRING' and C.static(ins.args[1], env, self.cid(key)) in C.TEXT_CONTROLS)
 
+    def told_aloud(self, key, addr, stack, env):
+        """A creature attacked this one and the code after the text gives that attacker orders or measures from him (DS1
+        GPL 137@0x1065): a dialog cannot name him (start_dialog), this script can. Without a menu ahead the text goes
+        over the head instead, and the script goes on."""
+        if env.get('_reg6') != C.ATTACKER or env.get('_regid6') is not None:
+            return False
+        calls = [(k[1], a) for k, a in stack]
+        if not env.get('_aloud'):
+            env['_aloud'] = C.reads_reg_from(self.ctx, key[1], addr, 'attacker_used', calls,
+                                             hit=lambda ins: C.reads_actor(ins, tests=False)) and \
+                not C.reads_reg_from(self.ctx, key[1], addr, 'menu_ahead', calls, hit=lambda ins: ins.name == 'MENU')
+        return env['_aloud']
+
     def start_dialog(self, key, addr, stack, env, actions):
         """Text or a menu in a handler: the rest of this path is a dialog (Player1 with itself) that starts
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
@@ -649,6 +662,8 @@ class InitBuilder:
             return False
         if self.side_ret is not None:
             raise _SideAbort
+        if self.told_aloud(key, addr, stack, env):
+            return False
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         # as the dialog names them: Myself is the narrator there (narrator_dialogs), so a register on this script's
