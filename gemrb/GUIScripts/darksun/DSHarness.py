@@ -1683,11 +1683,13 @@ def _Tick():
 				S["prev_open"] = False
 		elif InDialog():
 			S["talk_wait"] = False
-			d = Dlg(cur.get("dlg"))
+			# a dialog step's "or" may name what another build calls the same dialog: the first one this build has
+			name = next((n for n in [cur.get("dlg"), *cur.get("or", ())] if n and Dlg(n)), cur.get("dlg"))
+			d = Dlg(name)
 			if not d:
-				Emit("dialog_unknown", dlg=cur.get("dlg"))
+				Emit("dialog_unknown", dlg=name)
 			else:
-				S["dlg"] = cur["dlg"].upper()
+				S["dlg"] = name.upper()
 				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
 				S["state"] = next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
 				ShowState()

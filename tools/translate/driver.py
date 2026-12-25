@@ -413,6 +413,8 @@ class Ctx:
     def is_made(self, oid):
         """Can scripts bring creature `oid` in (CLONE, TRANSFORM, a rename)? A scan (_made) may name ids that never
         come, so those count with a monster record only."""
+        if (C.GAME, oid) in C.SCENERY_ONLY:
+            return False
         self.count_placed()
         return oid in self.templates or oid in C.renamed_ids() or oid in self._made and oid in C.MINDS
 

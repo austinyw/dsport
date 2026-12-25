@@ -2347,6 +2347,15 @@ class DialogBuilder:
                     bridges[dst] = idx
                 t['next'] = bridges[dst]
 
+    @staticmethod
+    def tests_what_it_writes(acts, state):
+        """Do the transitions of `state` test a variable that `acts` compute? The first page of a dialog has no transition
+        into it, so what comes before it is put on its own transitions, whose tests run first (Dariya, DS2 GPL 33:
+        gnum[14] was tested before it was taken out of gnum[40], so she always met the party as strangers)."""
+        writes = arithmetic_writes(acts) | {m[1] for a in acts if (m := _INCREMENT.fullmatch(a))}
+        return bool(writes) and not writes.isdisjoint(_QUOTED.findall(
+            ' '.join(C.formula_text(t['cond']) for t in state['trans'])))
+
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
@@ -2396,8 +2405,11 @@ class DialogBuilder:
             cond = C.simplify(('or', cs)) if len(cs) > 1 else cs[0]
             if acts:                                       # actions before the first line: clone, push onto exits
                 src = self.states[tgt]
-                clone = {'text': src['text'],
-                         'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
+                if self.tests_what_it_writes(acts, src):   # its replies ask for the sums: a page before it does them
+                    clone = {'text': '...', 'trans': self.continue_trans([Alt(('const', True), list(acts), tgt)])}
+                else:
+                    clone = {'text': src['text'],
+                             'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
                 self.states.append(clone)
                 tgt = len(self.states) - 1
             self.roots.append((cond, tgt))
