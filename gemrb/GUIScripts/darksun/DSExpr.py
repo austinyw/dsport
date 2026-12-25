@@ -633,7 +633,44 @@ def _some(v):
 	return v
 
 
+def _order(oid, action, kind=0):
+	"""Have the area order object oid; READORDERS then gives `kind` (core.ORDER_KIND)."""
+	if kind:
+		GemRB.SetGlobal("OR%d" % oid, "GLOBAL", kind)
+	if action:
+		_queue.append('ActionOverride("DS%d",%s)' % (oid, action))
+	return oid
+
+
+def _go(oid, *at):
+	return _order(_some(oid), "MoveToPoint([%d.%d])" % _px(*at), 15)
+
+
+def _jump(oid, area, *at):
+	oid = _some(oid)
+	_queue.extend(['Activate("DS%d")' % oid, 'MoveGlobal("%s","DS%d",[%d.%d])' % ((area, oid) + _px(*at))])
+	return oid
+
+
+def _gone(oid, *back):
+	"""Object oid leaves for DS's storage (region 255); `back`: those that come out again are only hidden."""
+	oid = _some(oid)
+	for a in ("MakeGlobal()", "Deactivate(Myself)") if oid in back else ("DestroySelf()",):
+		_order(oid, a)
+	return oid
+
+
+def _walk(point):
+	"""The point the calling creature walks to (translate/runtime.walk_self)."""
+	v = Eval(point)
+	GemRB.SetGlobal("DSWX", "GLOBAL", v & 0xFFFF)
+	GemRB.SetGlobal("DSWY", "GLOBAL", v >> 16)
+	return v
+
+
 FUNCS = {
+	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
+	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,
 	"g": Global,
 	"id": _id,

@@ -636,7 +636,8 @@ _SEED_REG = re.compile(r'_reg(?:id)?(\d+)')
 
 
 OTHER_KEYS = (f'_reg{REG_OTHER}', f'_regid{REG_OTHER}', f'_reg{REG_OTHER}_near')      # env entries on gname[8]
-GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))   # ... on gname[1..2]
+CELL_OF = '_getxy_of'           # the register whose object GETXY read, when only the game knows who that is (actions GETXY)
+GETXY_KEYS = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near')) + (CELL_OF,)   # ... on gname[1..2]
 
 
 def dead_registers(ctx, chunk, addr, stack, env):

@@ -357,7 +357,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make)\(')
+_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -445,6 +445,79 @@ def copies(cre, count, x, y, env, chunk, ctx):
     return _call(enc, text, ctx)
 
 
+def _object(enc, e):
+    """The DS id of the object expression `e`, as expression text (fields.object_number)."""
+    from translate import fields
+    return fields.object_number(enc, e)
+
+
+def go(e, x, y, env, chunk, ctx):
+    """GOXY(x, y, e) of an object that only the game knows by its id -> actions, or None. The area gives the order; it
+    runs nothing while a dialog is open (Interface::GameLoop skips UpdateScripts), so the walk follows the talk as in DS."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'go({_object(enc, e)},{_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
+
+
+def stay(e, env, chunk, ctx):
+    """GETXY(e), GOXY(gname[1], gname[2], e): e walks to where it stands; only READORDERS can tell -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'gave({_object(enc, e)},{C.ORDER_KIND["GOXY"]})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
+
+
+def jump(e, x, y, env, chunk, ctx):
+    """TELEPORT of an object that only the game knows by its id to a cell of this region -> actions, or None."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'jump({_object(enc, e)},{ctx.region_area(ctx.region)},{_coord(enc, x)},{_coord(enc, y)},' \
+               f'{enc.corners(ctx.region)})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
+
+
+MAX_RETURNING = 3000    # characters of a list of objects in an expression
+
+
+def store_away(e, env, chunk, ctx, ids=None):
+    """TELEPORT to region 255 of an object that only the game knows by its id -> actions, or None. ids: the only ones it
+    can be. An object that comes back is hidden, any other goes (actions.map_action TELEPORT)."""
+    enc = _Encoder(env, chunk, ctx)
+    back = ''.join(f',{o}' for o in sorted(ctx.returning) if ids is None or o in ids)
+    if len(back) > MAX_RETURNING:
+        return None
+    try:
+        text = f'gone({_object(enc, e)}{back})'
+    except _No:
+        return None
+    return _call(enc, text, ctx)
+
+
+WALK_TO = 'DSWX', 'DSWY'        # the point walk_self takes from Python
+
+
+def walk_self(who, x, y, env, chunk, ctx):
+    """GOXY to a computed cell of a creature that only this script can name (IE text `who`: Myself, one of several copies, or
+    LastAttackerOf(Myself)): the point goes into its own stats and it walks there (gen_ids 451, 452) -> actions, or None.
+    The point is 0, 0 (no walk) if Python fails."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = f'walk(pt({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)}))'
+    except _No:
+        return None
+    acts = _call(enc, text, ctx)
+    return acts[:1] + [f'SetGlobal("{v}","GLOBAL",0)' for v in WALK_TO] + acts[1:] + \
+        [f'ChangeStatGlobal({who},"GLOBAL{v}",{stat},0)' for v, stat in zip(WALK_TO, (236, 237))] + \
+        A._who_actions(who, 'ReturnToSavedLocation(Myself)')
+
+
 def walker(who, env, ctx):
     """IE text by which the area can name creature `who` of this script, or None."""
     if who == 'Myself':
@@ -474,11 +547,12 @@ def save_cells(env, ctx):
 
 def _coord(enc, e):
     """A cell coordinate as expression text. A variable a RAND was rolled into (core.rand_global_set) has the roll in
-    its global: tests roll again (RandomNum), a place must not."""
+    its global: tests roll again (RandomNum), a place must not. So has a copy `v = u + k + RAND(m)` (core.copy_set, DS1 GPL
+    206@0x0074), until u changes."""
     u = C.unwrap(e)
     if u[0] == 'var' and u[1] != 'gname':
         key = C.var_key(u, enc.chunk)
-        if enc.env.get(key) is C.OPAQUE and f'_randx{key}' in enc.env:
+        if enc.env.get(key) is C.OPAQUE and (f'_randx{key}' in enc.env or f'_copyu{key}' in enc.env):
             name = C.var_name(u[1], u[2], enc.chunk)
             enc.reads.add(name)
             return f'g({name})'

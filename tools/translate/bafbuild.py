@@ -295,7 +295,7 @@ SENSOR_RANGE = 100
 
 
 # the env keys a GETXY sets (actions): the object whose cell gname[1]/[2] hold
-CELL_ENV = tuple(p + k for p in ('', '_reg_') for k in ('getxy', 'getxy_oid', 'getxy_near'))
+CELL_ENV = C.GETXY_KEYS
 
 
 def gname_maps(host, owner):
@@ -1319,7 +1319,7 @@ class InitBuilder:
         """Whose cell gname[1]/[2] hold, for a loop's resume point whose code reads them before any GETXY of its
         own: DS2 GPL 119@0x05d7 reads the party's cell once, then its WHILE compares it with one map section per
         iteration. Without it the resumed test had no object, so the loop never ended (ds2-rg41-init-loop)."""
-        if not env.get('getxy') or not self.reads_cell(key, addr):
+        if not (env.get('getxy') or env.get(C.CELL_OF)) or not self.reads_cell(key, addr):
             return ()
         return tuple((k, env[k]) for k in CELL_ENV if env.get(k) is not None)
 
@@ -1460,8 +1460,8 @@ class InitBuilder:
             locs += tuple((k, env[k]) for k in (partymenu.PICKED, f'_reg{C.REG_OTHER1}') if k in env)
         if env.get('_actor') in ('attacker', 'attacked') and env.get('_reg6'):
             locs += (('_reg6', env['_reg6']),)             # the attacker this path knows (core.learn_attacker)
-        if why == 'loop' or self.has_sleepers():           # D2RG36: GPL 244@0x0210 tests the cell after a cut
-            locs += self.cell_subject(key, addr, env)
+        # GPL 244@0x0210, 210@0x043f and 211@0x000b test the cell after a cut that a computed test ahead of it made
+        locs += self.cell_subject(key, addr, env)
         locs += self.sleeper(key, addr, env)
         locs += self.switch_state(key, addr, stack, env)   # walk state the resume point needs
         if env.get('_rt'):

@@ -360,7 +360,8 @@ def ds2_condition(code, ins, env, chunk):
 # A MISSILE of a healing record from a creature at its own cell is the spell cast on itself: the drink from the Cup
 # of Life (GPL 165@0x045c Raise Dead, 0x048c Heal) and the mushroom 30029 (GPL 26@0x01e4 Cure Critical Wounds) heal
 # with nothing else. Record n is spell n + 1; the raise is REST_RAISE's, without Raise Dead's lost Constitution
-DS2_MISSILE_HEALS = {194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
+# GPL 182@0x0bf3, the healer of the font ("Shall I heal you now?"): Cure Serious Wounds on every party member
+DS2_MISSILE_HEALS = {170: spells.resref(171), 194: spells.resref(195), 203: spells.FREE_RAISE, 210: spells.resref(211)}
 
 
 MISSILE_POINT = 'DSMISS'        # global: the point of a computed PROJECTILE_TARGET
@@ -379,7 +380,9 @@ def ds2_missile(ins, env, chunk, ctx):
     cast, missile = ctx.missile_fx(b % 1000)
     acts = []
     healed = C.obj_ref(ins.args[1], env, chunk) if b % 1000 in DS2_MISSILE_HEALS else None
-    if healed:
+    if b % 1000 in DS2_MISSILE_HEALS and C.party_member_reg(ins.args[1], env):       # in a GETPARTY loop: all of them
+        acts += [f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",Player{p})' for p in C.PARTY_SLOTS]
+    elif healed:
         acts.append(f'ApplySpellRES("{DS2_MISSILE_HEALS[b % 1000]}",{healed})')
     if cast:
         if C.static(ins.args[1], env, chunk) == 9999:
@@ -667,7 +670,7 @@ def _axis_offset(e, k, env, chunk):
 
 def _at_player(x, y, env, chunk):
     """The player whose own cell (x, y) is (GETXY of them, or the event cell), else None."""
-    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0:
+    if _axis_offset(x, 0, env, chunk) == 0 and _axis_offset(y, 1, env, chunk) == 0 and not env.get(C.CELL_OF):
         who = _getxy(env) or 'Player1'
         return who if who in ('Player1', 'LastTalkedToBy') else None
     return None
@@ -704,7 +707,10 @@ def _create_at(cre, x, y, env, chunk, ctx):
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
         ox, oy = cell_offset(ctx, dx, dy)
-        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], None
+        # a cell nobody can read (GETXY) still gets its creature, beside the player who set the script off, and a TODO: DS2 GPL
+        # 16@0x05ae, the occupant of the sarcophagus just used
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{ox}.{oy}])'], \
+            'placed by the player, not at the cell of a computed object' if env.get(C.CELL_OF) else None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if not isinstance(tx, int):
         rb = C.rand_bounds(x, env, chunk)
@@ -1445,8 +1451,10 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'call' and x[1].name == 'CLONE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[1], env, chunk)
-            if why or not isinstance(c, int):
+            if why and not a or not isinstance(c, int):
                 return x
+            if why:                          # made, but not in its place (_create_at)
+                whys.append(why)
             acts.extend(a)
             return ('num', c)
         if x[0] == 'bin':
@@ -1682,7 +1690,7 @@ def set_call(val, env, chunk, ctx):
         return (None if why else C.static(e[1].args[0], env, chunk)), acts, why
     # the copies made (DSUN.EXE DS2 file 0xf279 counts them, 0 for a count of 0 or an object that does not exist)
     count = C.static(e[1].args[1], env, chunk)
-    return (None if why or not isinstance(count, int) else max(0, count) if acts else 0), acts, why
+    return (None if why and not acts or not isinstance(count, int) else max(0, count) if acts else 0), acts, why
 
 
 def ends_handler(ins, env, chunk, ctx) -> bool:
@@ -1828,7 +1836,12 @@ def map_action(ins, env, chunk, ctx):
             env.get(f'_reg{src[2]}_near') if src[0] == 'var' and src[1] == 'gname' else None
         if not env['getxy'] and other1_cell(chunk, ins.addr + ins.size, ctx):
             return [], None                   # read by the VIEW_CELL behind it; any other reader has its own TODO
-        return [], None if env['getxy'] else 'GETXY of a computed object'
+        env.pop(C.CELL_OF, None)
+        if not env['getxy']:
+            # An object only the game knows by its id, and nothing tells Python where an actor stands. The statement does
+            # nothing but fill gname[1..3]: each reader of the cell has its own TODO, but GOXY to the object's own cell
+            env[C.CELL_OF] = src[2] if src[0] == 'var' and src[1] == 'gname' else -1
+        return [], None
     if n == 'TOGGLE_ACCUM':
         # opcode 0x0E negates the accumulator for the IF after it (GPL 96@0x02ef: STRING_COMPARE(lstr[0], "x"),
         # TOGGLE_ACCUM, IF: "Enter the passageway?" unless the handler set "x")
@@ -1982,6 +1995,12 @@ def map_action(ins, env, chunk, ctx):
                         acts = [f'Activate({w})', f'MoveGlobal("{area}",{w},[{px}.{py}])'] + acts
             if acts:
                 return acts, None
+        if w is None and (r == 255 or to == ctx.region):    # who it is, only the game knows
+            from translate import runtime
+            acts = runtime.store_away(who, env, chunk, ctx, loop_ids(who, chunk, ins.addr, ctx)) if r == 255 else \
+                runtime.jump(who, x, y, env, chunk, ctx)
+            if acts:
+                return acts, None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
@@ -2030,10 +2049,10 @@ def map_action(ins, env, chunk, ctx):
         # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
-        C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
+        C.set_register(env, C.REG_OTHER, None if why and not acts else f'"{C.obj_script_name(oid)}"', oid)
         if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
             env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
-        return (new_copy(oid, ctx) if acts and not why else []) + acts * max(1, count), \
+        return (new_copy(oid, ctx) if acts else []) + acts * max(1, count), \
             why and f'CLONE of object {oid}: {why}'
     if n == 'GETPARTY' and C.static(ins.args[0], env, chunk) == 9999:
         # GPL 132@0x16ff, the call alone: its result goes nowhere (lnum[0] stays 9999, so the loop round it ends at
@@ -2242,7 +2261,7 @@ def map_action(ins, env, chunk, ctx):
                 return [], 'PLACE_OBJECT of a computed object'
             eff = ctx.effect(oid)
             dx, dy = _cell_offset(ins.args[2], CELL[0]), _cell_offset(ins.args[3], CELL[1])
-            if dx is not None and dy is not None:
+            if dx is not None and dy is not None and not env.get(C.CELL_OF):
                 return [f'CreateVisualEffectObject("{eff}",{_getxy(env) or "Player1"})'], None
             tx, ty = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
@@ -2328,6 +2347,15 @@ def map_action(ins, env, chunk, ctx):
             return _order(ins.args[2], 'GOXY', env, chunk, ctx) + move, None
         if who and (acts := _goxy_computed(ins, who, env, chunk, ctx)) is not None:
             return _order(ins.args[2], 'GOXY', env, chunk, ctx) + acts, None
+        if not who:                         # who it is, only the game knows
+            from translate import runtime
+            u = C.unwrap(ins.args[2])
+            own = u[:2] == ('var', 'gname') and env.get(C.CELL_OF) == u[2] and \
+                tuple(C.unwrap(a)[:3] for a in ins.args[:2]) == CELL
+            acts = runtime.stay(u, env, chunk, ctx) if own else \
+                runtime.go(u, ins.args[0], ins.args[1], env, chunk, ctx)
+            if acts:
+                return acts, None
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
@@ -2447,6 +2475,29 @@ def _acts_on_arrival(ins, oid, env, chunk, ctx):
         _order_oid(after.args[2], env, chunk, ctx) == oid
 
 
+def loop_ids(who, chunk, addr, ctx):
+    """The ids that NUMTONAME(v) takes at `addr` in a counting loop: `v = a; WHILE v < b { ..; v++ }` with nothing else
+    writing v (DS2 GPL 74@0x10d0, 187@0x0aa9) -> range, or None."""
+    u = C.unwrap(who)
+    if chunk >= 1000 or u[0] != 'call' or u[1].name != 'NUMTONAME' or C.unwrap(u[1].args[0])[0] != 'var':
+        return None
+    v, code = C.unwrap(u[1].args[0]), ctx.chunk(chunk)
+    at = code.index(addr)
+    k = next((j for j in range(at, 1, -1) if code.ins[j].name == 'WHILE'), None)
+    if k is None or gplir.addr_of(code.ins[k].args[0]) <= addr:
+        return None
+    start, test = code.ins[k - 2], code.ins[k - 1]
+    e = C.unwrap(test.args[0]) if test.name == 'ACCUM' else ('',)
+    if start.name != 'SET' or C.unwrap(start.args[0]) != v or C.unwrap(start.args[1])[0] != 'num' or \
+            e[0] != 'bin' or len(e[1]) != 3 or C.unwrap(e[1][0]) != v or e[1][1] != '<' or C.unwrap(e[1][2])[0] != 'num':
+        return None
+    body = [i for i in code.ins[k + 1:] if i.addr < gplir.addr_of(code.ins[k].args[0])]
+    writes = [i for i in body if i.name.startswith('CALL') or i.args and i.name != 'TELEPORT' and C.unwrap(i.args[0]) == v]
+    if [i.name for i in writes] != ['WORD_INC']:
+        return None
+    return range(C.unwrap(start.args[1])[1], C.unwrap(e[1][2])[1])
+
+
 def _goxy_computed(ins, who, env, chunk, ctx):
     """GOXY of `who` to a cell known only in the game (translate/runtime.py) -> actions, or None."""
     from translate import runtime
@@ -2457,6 +2508,9 @@ def _goxy_computed(ins, who, env, chunk, ctx):
         acts = runtime.keep_point(C.walk_point(oid), ins.args[0], ins.args[1], env, chunk, ctx)
         return acts and acts + [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, *C.COMPUTED_POINT)})']
     name = runtime.walker(who, env, ctx)
+    owner = env.get('_owner')
+    if not name and owner and owner[1] and (who == 'Myself' or re.fullmatch(r'Last\w+\(Myself\)', who)):
+        return runtime.walk_self(who, ins.args[0], ins.args[1], env, chunk, ctx)
     return name and runtime.orders(ins.args[0], ins.args[1], [f'ActionOverride({name},MoveToPoint([@]))'], env, chunk, ctx)
 
 
