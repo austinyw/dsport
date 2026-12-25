@@ -276,6 +276,13 @@ class Chunk:
     def __init__(self, gpldata, tag, num, field_types=b''):
         self.tag, self.num = tag, num
         self.ins = decode(gpl.chunk(gpldata, tag, num), field_types)
+        for after, copy, at in gpl.REPEATS.get((tag, num), ()):
+            k, c = (next((n for n, i in enumerate(self.ins) if (i.addr, i.name) == x), None) for x in (after, copy))
+            if k is not None and c is not None:
+                i = self.ins[c]
+                self.ins.insert(k + 1, Instr(at, i.op, i.name, i.args, i.extra))
+                self.ins[k + 1].size = after[0] + self.ins[k].size - at
+                self.ins[k].size = at - after[0]
         self.at = {i.addr: k for k, i in enumerate(self.ins)}
 
     def index(self, addr):
