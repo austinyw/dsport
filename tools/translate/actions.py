@@ -2442,7 +2442,7 @@ def _map_action(ins, env, chunk, ctx):
         tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
-        if not tgt and who == 'Myself' and (C.GAME, chunk, ins.addr) in toggles.GO_NEAR:
+        if (not tgt or C.scenery_of(tgt, env)) and who == 'Myself' and (C.GAME, chunk, ins.addr) in toggles.GO_NEAR:
             from translate import runtime
             _creature, objects, reach = toggles.NEAR[toggles.GO_NEAR[C.GAME, chunk, ins.addr]]
             acts = runtime.walk_near(objects, reach, env, chunk, ctx)

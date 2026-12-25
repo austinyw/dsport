@@ -700,7 +700,9 @@ def _dup(who, hand):
 	slots). The port keeps melee and missile weapons in the same slots, the one in use first. -> 1, or 0 for nothing"""
 	from ie_slots import SLOT_SHIELD, SLOT_WEAPON
 	pc = _pc(who)
-	slots = list(GemRB.GetSlots(pc, SLOT_SHIELD if hand == 10 else SLOT_WEAPON, 1))
+	# GetSlots counts the pack's slots (type -1) in, and the left hand (weapon or shield) as a weapon slot
+	slots = [s for s in GemRB.GetSlots(pc, 0, 1) if GemRB.GetSlotType(s)["Type"] in
+		((SLOT_SHIELD, SLOT_SHIELD | SLOT_WEAPON) if hand == 10 else (SLOT_WEAPON,))]
 	used = GemRB.GetEquippedQuickSlot(pc)
 	for slot in sorted(slots, key=lambda s: s != used):
 		it = GemRB.GetSlotItem(pc, slot)

@@ -562,8 +562,9 @@ def trigger_oids(text):
 def _ordered_after(acts, oid):
     """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
     first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
+    numbered = f'ActionOverride("DS{oid}_'          # the copies by their numbers (renameloop.WHOLE)
     return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid and f.group(1).strip() != 'SetScriptName('
-               for s in acts[first + 1:])
+               or s.strip().startswith(numbered) for s in acts[first + 1:])
 
 
 def renamed_oids(text, tested=frozenset()):

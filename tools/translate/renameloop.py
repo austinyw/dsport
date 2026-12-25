@@ -31,6 +31,7 @@ WITH_IT = SPEAKER | {(104, 0x08a5)}
 # and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
 # a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
 WHOLE = {(10, 0x00f0): (55, 261, 10, 0x010f)}
+CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
 
 
 def translate(ch, k, env, chunk, ctx):
@@ -50,6 +51,10 @@ def translate(ch, k, env, chunk, ctx):
         for n in range(1, most + 1):                # each gives the shared name up, so the next one answers to it
             out += [A._stamp(new, name), f'ActionOverride({name},Attack(Player1))', f'SetScriptName({name},"DS{oid}_P{n}")']
         out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, most + 1)]
+        placed = ctx.times_placed(ctx.region, oid)
+        if placed:                                  # instances.name_created_copies numbers the clones behind the placed ones
+            out = [a for n in range(placed + 1, placed + CLONES + 1)
+                   for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
         return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
     if at not in SITES:
         return None
