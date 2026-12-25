@@ -5555,10 +5555,10 @@ def translate_inits(ctx, regions, src_dir):
     for oid in enc_handlers:     # first of all: a copy of a cleared encounter goes before it acts
         blocks.setdefault(('actor', oid), []).append((-7, E.copy_blocks(ctx, oid, list(area_text))))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
-    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
+    # e.g. a retried handler), an area init script, the NPCs' schedule or a move-trigger region script reads; before everything: the
     # count must not wait for a handler
     read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
-                          + ''.join(area_text.values()) + ''.join(region_text.values())))
+                          + ''.join(area_text.values()) + ''.join(enc_text.values()) + ''.join(region_text.values())))
     for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
@@ -5574,7 +5574,7 @@ def translate_inits(ctx, regions, src_dir):
                 blocks[host] = [(o, patrol.leave_counted(host[1], t)) for o, t in bl]
                 blocks[host].append((-5.8, patrol.passage_blocks(host[1])))
     read_al = set(re.findall(r'GlobalGT\("(DSAL\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)
-                             + ''.join(area_text.values()) + ''.join(region_text.values())))
+                             + ''.join(area_text.values()) + ''.join(enc_text.values()) + ''.join(region_text.values())))
     for oid in sorted(getattr(ctx, 'alive_mirrors', ())):
         if C.alive_var(oid) in read_al:
             blocks.setdefault(('actor', oid), []).append((-6, alive_blocks(ctx, oid)))
