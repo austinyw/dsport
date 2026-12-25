@@ -102,6 +102,7 @@ class World:
         self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
+        self._rooms = {}                                  # (r, cell x, cell y) -> submaps.room_at (place)
         self._homes()
         self._contexts()
 
@@ -111,7 +112,10 @@ class World:
         if (x < CELL and y < CELL) or r not in self.areas:
             return MAIN
         crop = self.areas[r]['crop']
-        i = submaps.room_at(r, x // CELL + crop[0] // 16, y // CELL + crop[1] // 16, self.game)
+        cell = r, x // CELL + crop[0] // 16, y // CELL + crop[1] // 16
+        if cell not in self._rooms:
+            self._rooms[cell] = submaps.room_at(*cell, self.game)
+        i = self._rooms[cell]
         return i if (r, i) in self.opened else MAIN
 
     def name(self, r, p):
@@ -155,7 +159,9 @@ class World:
         ctx = self.ctx = collections.defaultdict(set)
         opens = {}
         for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
-            opens[n] = set(TALK.findall('\n'.join(ln for ln in t.split('\n') if 'SetDialog(' not in ln)))
+            if 'SetDialog(' in t:
+                t = '\n'.join(ln for ln in t.split('\n') if 'SetDialog(' not in ln)
+            opens[n] = set(TALK.findall(t))
         todo = []
 
         def add(n, more):
@@ -170,7 +176,7 @@ class World:
                 add(d, {(r, p) for p in homes})
         talks = collections.defaultdict(set)
         for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
-            for x, d in set(SET_TALK.findall(t)):
+            for x, d in set(SET_TALK.findall(t)) if 'SetDialog(' in t else ():
                 talks[base(x)].add(d)
         for r, a in self.areas.items():
             for x in a['actors']:
@@ -601,11 +607,25 @@ class World:
             (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
             return f'IF {tilde(m[1], got)} THEN BEGIN'
 
-        def option(m):
-            old = split(m[1]), split(m[3] or '')
+        done = {}                                          # (tests, actions) -> [what rewrite gave, references, stamp]
+        stamp = lambda: sum(map(len, self.watch.values()))    # all that a rewrite reads and a later one changes
+
+        def rewrite(m):
+            """each() of an option's tests and actions. A dialog holds the same few options over and over (DS2: up to
+            tens of thousands), and what one leaves behind it leaves once, but for the count of references."""
+            key = m[1], m[3]
+            if key in done and done[key][2] == stamp():
+                self.refs.update(done[key][1])
+                return done[key][0]
+            before, old = self.refs.copy(), (split(m[1]), split(m[3] or ''))
             self.beside = self.near(old[0])
+            got = self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx)
+            done[key] = got, self.refs - before, stamp()
+            return got
+
+        def option(m):
             out = []
-            for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
+            for ps, (trig, acts) in rewrite(m):
                 if 'False()' in unclause([c for c in clauses(trig) if len(c) == 1]):
                     continue
                 trig = trig + self.guard(ps, 'Player1')

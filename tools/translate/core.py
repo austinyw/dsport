@@ -1308,6 +1308,7 @@ SCRATCH_TESTS = set()  # which of the two this dialog build used (scratch_var): 
 READ_KEEPS_OTHER = True
 KEPT_OTHER = set()
 RAND_CMP = True      # driver clears this on a TooBig retry before collapsing text-free IFs (DS2 S163EA68)
+RAND_HIT = [False]   # RAND_CMP made a difference since the driver cleared this: without, that retry is no other try
 PENDING_BITS = True   # driver clears this for one try before the collapse: a field value compared in a variable the
                       # same reply already set bits of is assumed true (_bit_test; the DS2 caravan S137850D)
 PENDING_HIT = False   # such a test was translated since the driver cleared this
@@ -5554,6 +5555,7 @@ def formula(e, env, chunk):
             if is_bits(v) and len(v) > 3 and t == 'bin' and e[1][1] in ('&&', '||'):
                 continue                                       # copy_formula takes it in the chain below
             if RAND_CMP and v is OPAQUE and f'_randx{var_key(x, chunk)}' in env:
+                RAND_HIT[0] = True
                 return formula(_subst_rand(e, env, chunk), env, chunk)   # v = RAND (rand_global_set): its roll
             if f'_mask{var_key(x, chunk)}' in env:      # v = a masked value (note_mask): the same test on its source
                 f = _mask_formula(e, env, chunk)
@@ -5710,7 +5712,8 @@ def formula(e, env, chunk):
         if e[1].name in BOOL_CALLS:
             return BOOL_CALLS[e[1].name](e[1], env, chunk)
         rnd = _rand(e) if RAND_CMP else None
-        if rnd:                               # bare RAND(m): any roll but 0 (GPL 5@0x070f)
+        if rnd:
+            RAND_HIT[0] = True                # bare RAND(m): any roll but 0 (GPL 5@0x070f)
             return rand_test(rnd, '>', 0)
         if e[1].name == 'RANGE':
             # bare RANGE(a, b): the distance, 999 when b is not in the area, so never 0 between two objects
@@ -6463,6 +6466,7 @@ def rand_cmp_formula(l, op, r, env, chunk):
     n, base = rl
     if op == '==' or n < 2:
         return None
+    RAND_HIT[0] = True
     c = static(r, env, chunk)
     if isinstance(c, int) and not isinstance(c, bool):
         return rand_test(n, op, c - base)
@@ -7129,6 +7133,15 @@ def formula_text(f):
     return t
 
 
+def reset_formulas():
+    """Empty formula state (formula_scope): for a dialog job, and for each try of one (driver._start_try)."""
+    global COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS, _LIT_VALUES, \
+        _PAIR_CACHE, _CONJUNCTS, _BITS
+    COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
+    _LIT_IDS, _LITS, _LIT_VALUES = {}, [], []              # numbered per try: short bit masks
+    _PAIR_CACHE, _CONJUNCTS, _BITS = {}, {}, {}
+
+
 class formula_scope:
     """`with formula_scope():` one dialog job (driver._build_one_serial, driver._worker_build_dialog) runs on
     empty COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE and _CNF_CACHE, and the caller's are back afterwards. COMPLEMENT
@@ -7140,9 +7153,7 @@ class formula_scope:
             _PAIR_CACHE, _CONJUNCTS, _BITS
         self.saved = (COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT, _LIT_IDS, _LITS,
                       _LIT_VALUES, _PAIR_CACHE, _CONJUNCTS, _BITS)
-        COMPLEMENT, _FORMULA_CACHE, _TEXT_CACHE, _CNF_CACHE, _SIMPLIFY_KEPT = {}, {}, {}, {}, {}
-        _LIT_IDS, _LITS, _LIT_VALUES = {}, [], []          # numbered per job: short bit masks
-        _PAIR_CACHE, _CONJUNCTS, _BITS = {}, {}, {}
+        reset_formulas()
         return self
 
     def __exit__(self, *exc):

@@ -28,7 +28,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
 from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
@@ -224,7 +224,11 @@ def extract(regions=None, reason=None):
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
     # no region changes it, so a partial Stage A replays an earlier run's files (phasecache)
-    phasecache.run('ds2', 'ui-art', art_files, src, partial=regions is not None, folders=(DS1_DATA, DS2_DATA))
+    # (a full one makes them while it goes on: sidejob)
+    if regions is None:
+        art = sidejob.start('build_ds2', 'art_files', src)
+    else:
+        art = phasecache.run('ds2', 'ui-art', art_files, src, partial=True, folders=(DS1_DATA, DS2_DATA))
     buildslots.phase('audio')
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
@@ -282,7 +286,7 @@ def extract(regions=None, reason=None):
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
                                   small_pool=partial is not None and len(partial) <= SERIAL_REGIONS,
-                                  every=every, prior=DS2_SRCDIR)
+                                  every=every, prior=DS2_SRCDIR, art=art)
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:

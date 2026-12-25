@@ -36,6 +36,7 @@ from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
 from translate import metalwand, partymenu, patrol
+from translate.instances import alive_blocks
 from translate.dlgportraits import default_pic
 
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
@@ -345,7 +346,6 @@ class InitBuilder:
             self.gname = dict(gname)
         self.walker = None       # a move box set off by creature `walker` (set_walker): gname[6]'s object id
         self.party_walker = False    # ... by the party, of a box that creatures set off too: gname[6] is none of them
-        self.chunks = {}
         self.after = {}          # (chunk key, address) -> what the code from there on reads and writes (code_after)
         self.cells = {}          # (chunk key, address) -> the locals a TELEPORT from there on reads (teleport_reads)
         self.paths = []          # (formula, [action or '// TODO ...'])
@@ -372,9 +372,10 @@ class InitBuilder:
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
-        if key not in self.chunks:
-            self.chunks[key] = S.clock(C.flag_sums(gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft)))
-        return self.chunks[key]
+        chunks, k = self.ctx._chunks, ('script',) + key       # decoded once for all builders: none changes them
+        if k not in chunks:
+            chunks[k] = S.clock(C.flag_sums(gplir.Chunk(self.ctx.g, key[0], key[1], self.ctx.ft)))
+        return chunks[k]
 
     @staticmethod
     def cid(key):
@@ -4237,18 +4238,6 @@ def _arena_wave_ids(builder):
     return res
 
 
-def alive_blocks(ctx, oid):
-    """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
-    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
-    Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
-    v = C.alive_var(oid)
-    return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
-            f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
-            f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
-            f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
-            f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\n    Continue()\nEND\n')
-
-
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -4432,6 +4421,8 @@ def translate_inits(ctx, regions, src_dir):
       DS<oid>.baf     object-trigger dispatch for objects that are actors (set as their CRE script)
     Dialogs that handlers start are queued on ctx (drain them afterwards). TODOs are appended to
     <src>/todo/todo_rgnXX.txt. Returns {oid: script} for the actor-hosted objects."""
+    from translate import driver               # (driver imports dlgbuild; no cycle at module load)
+    driver.start_ahead(ctx)                    # script dialogs are built while the scripts are translated
     bdir = os.path.join(src_dir, 'baf')
     os.makedirs(bdir, exist_ok=True)
     todo = {}                                  # rid -> [(script, (where, text, why))]
@@ -4644,7 +4635,6 @@ def translate_inits(ctx, regions, src_dir):
     fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
     item_use_done = set()                      # (rid, item) whose inventory-use reset block is written
     arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
-    from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
     calls_done, call_text = set(), {}
     # A CLONE/TRANSFORM in one handler makes its object a creature (ctx.creatures), whose handlers belong in its
@@ -4738,6 +4728,20 @@ def translate_inits(ctx, regions, src_dir):
         for d, k, entry in entries:
             d[k].remove(entry)
 
+    def home_region(letter, oid, i):
+        """The region whose area script runs handler i of an object without a script: the one that registered it first,
+        or, where that one does not place the object, the first that does. DS2's region 3D registers the clock of
+        3E's object 3113 (GPL 197) in the code that sends the party there."""
+        h = ctx.handlers[(letter, oid)][i]
+        places = lambda r: hasattr(ctx.areas.get(r), 'region') and bool(object_points(ctx.areas[r], ctx.scale, oid))
+        if letter not in CLICK_ORDER + 'W' and C.item_res(oid) is None and not places(h[4]):    # clicks: second_clicks
+            for r in ctx.handler_regions.get((letter, oid) + tuple(h[:4]), ()):
+                if r in area_text and places(r):
+                    print(f'  handler {i + 1} of {letter}{oid} (GPL {h[0]}@{h[1]:#06x}) runs in region {r:02X}, not {h[4]:02X}')
+                    ctx.handlers[(letter, oid)][i] = h[:4] + (r,)
+                    return r
+        return h[4]
+
     def hosts_of(pending):
         """(handler, host, region) of each pending handler, whose entry has a region only from second_clicks.
         Lazy: ctx.creatures grows while handlers run (CLONE/TRANSFORM)."""
@@ -4751,7 +4755,7 @@ def translate_inits(ctx, regions, src_dir):
             rid = ctx.handlers[(letter, oid)][i][4]
             if not (oid in actors or oid in creature_actors()) or (
                     oid not in set().union(*placed_in.values()) and scenery_sight(letter, oid, rid)):
-                yield (letter, oid), i, 'area', rid
+                yield (letter, oid), i, 'area', home_region(letter, oid, i)
                 continue
             yield (letter, oid), i, 'actor', rid
             if scenery_click(letter, oid, rid):
@@ -4977,7 +4981,7 @@ def translate_inits(ctx, regions, src_dir):
                 continue
             var = A.own_check(letter, ch, off) if own else A.trig_check(letter, oid, i + 1)
             if letter == 'N' and host == 'actor' and a is not None and patrol.is_patrol(ctx, ch, off):
-                for block in patrol.patrol_blocks(ctx, rid, a, oid, var):
+                for block in patrol.patrol_blocks(ctx, rid, a, oid, var, blocks_baf, DISPATCH_ORDER.index('N')):
                     add(blocks, ('actor', oid), block)
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
@@ -5208,6 +5212,8 @@ def translate_inits(ctx, regions, src_dir):
             out[k] = name
         else:
             area_extra[k] = text
+    if ctx._ahead:
+        ctx._ahead.close()
     cells = cell_regions(ctx, placed_in)
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
@@ -5241,6 +5247,9 @@ def narrator_choice(pics, roots, have):
 _OWNER_SCAN = re.compile('|'.join(re.escape(a) for a in sorted(OWNER_ACTIONS + ('ActionOverride(', '//'))))
 
 
+_PAREN = re.compile('[()]')
+
+
 def _wrap_owner_actions(text):
     """Bare Enemy()/Attack(..)/RunAwayFrom(..) in a .d -> ActionOverride(Player1,..): the dialog's owner was
     Player1 and is now a helper, so they keep acting on Player1 (comments and ActionOverride bodies kept)."""
@@ -5258,7 +5267,8 @@ def _wrap_owner_actions(text):
             out.append(text[i:j + 1]); i = j + 1; continue  # part of a longer name
         k, depth = text.index('(', j) + 1, 1
         while depth:
-            depth += {'(': 1, ')': -1}.get(text[k], 0); k += 1
+            p = _PAREN.search(text, k)
+            k, depth = p.end(), depth + (1 if p.group() == '(' else -1)
         call = text[j:k]
         if a == 'ActionOverride(':
             out.append(text[i:k])

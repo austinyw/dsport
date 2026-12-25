@@ -1121,11 +1121,22 @@ def cull_blocks(var, held):
         f'    SetGlobal("{var}","LOCALS",{v})\n    Continue()\nEND\n\n' for when, v in ((here, 1), (away, 0))))
 
 
+def alive_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its MYAREA alive-copy count (DSAL<oid>).
+    Each living copy adds 1 once (LOCALS 0 -> 1) and subtracts 1 on Die() (LOCALS 1 -> 0).
+    Continue() on both so neither holds off allegiance_blocks, mirror_blocks, or DSCOMBAT."""
+    v = core.alive_var(oid)
+    return (f'\n// alive-copy count: {v} (MYAREA) = living copies of object {oid} in this area\n'
+            f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n    Continue()\nEND\n\n'
+            f'IF\n  !Die()\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+            f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\n    Continue()\nEND\n')
+
+
 def count_blocks(src, reads):
     """Put the blocks behind `reads` (COUNT_READ matches in the scripts and dialogs) at the top of each counted
     or culled object's script -> lines added. On the finished sources, not in the translator: dialogs are built
     in other processes or come from the cache, and their text says what they read."""
-    from translate.bafbuild import alive_blocks
     want = collections.defaultdict(set)
     for v in {a or c for a, c in reads}:
         want[int(re.match(r'DS(?:AL|NC)(\d+)', v)[1])].add(v)

@@ -17,7 +17,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import readahead
 
-NAME = re.compile(r'\bS\d{3}[0-9A-F]{4}\b')          # driver.Ctx.script_dialog names
+# driver.Ctx.script_dialog names. The word start is looked up behind the S: a pattern that begins with a letter is
+# searched for 20 times faster than one that begins with \b (hundreds of MB a build)
+NAME = re.compile(r'S(?<=\bS)\d{3}[0-9A-F]{4}\b')
 BEGIN = re.compile(r'^BEGIN ', re.M)
 
 
@@ -25,7 +27,7 @@ def body_key(name, text):
     """The dialog's body (from BEGIN on, so not its header comment) with its own name masked -> a hash."""
     m = BEGIN.search(text)
     body = text[m.start():] if m else text
-    body = re.sub(rf'\b{name}\b', '\0', body)
+    body = re.sub(rf'{name}(?<=\b{name})\b', '\0', body)        # as NAME
     return hashlib.blake2b(body.encode('utf-8'), digest_size=20).digest()
 
 

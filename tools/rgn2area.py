@@ -537,7 +537,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
 
     def to_canvas(img):
         c = np.full((ph, pw), dark, np.uint8)
-        big = np.kron(img[y0:y1, x0:x1], np.ones((SCALE, SCALE), np.uint8))
+        big = img[y0:y1, x0:x1].repeat(SCALE, 0).repeat(SCALE, 1)
         c[:big.shape[0], :big.shape[1]] = big
         return c
     canvas = paint(set()) if P.iso else to_canvas(bg)
