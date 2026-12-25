@@ -24,7 +24,7 @@ from translate import actions as A
 from translate import arith, condstore, ds2req, gamelevel, idvars, partymenu, patrol, stores
 from translate import runtime as R
 from translate import foldarith
-from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
+from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
 
 END = 'END'
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
@@ -614,7 +614,7 @@ class DialogBuilder:
                 if root and condstore.untold(ins, env, chunk, arithmetic_writes(non_pic)):
                     key = ('sum', chunk, addr, stack, self.fz(env), tuple(non_pic))
                     if key not in self.memo:               # its replies ask for what these actions compute
-                        idx = self.new_state(key, '...')
+                        idx = self.new_state(key, HELPER)
                         self.depth += 1
                         try:
                             self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), non_pic, self.menu_state(
@@ -1052,7 +1052,7 @@ class DialogBuilder:
 
     def computed(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env):
         """A condition no trigger expresses, computed at run time (translate/runtime.py): the call goes into the
-        transition's actions, and a page of its own ('...') tests the result, as after an arithmetic write
+        transition's actions, and a page of its own (dsrc.HELPER) tests the result, as after an arithmetic write
         (`branch`). None: a trigger does it, or it can't be computed."""
         try:
             C.formula(cond_e, env, chunk)
@@ -1066,7 +1066,7 @@ class DialogBuilder:
         key = ('computed', chunk, ins.addr, stack, self.fz(env), self.in_reply())
         idx = self.memo.get(key)
         if idx is None:
-            idx = self.new_state(key, '...')
+            idx = self.new_state(key, HELPER)
             self.depth += 1
             try:
                 f = got[1]
@@ -1106,7 +1106,7 @@ class DialogBuilder:
             key = ('sum', chunk, ins.addr, stack, self.fz(env), self.in_reply())
             idx = self.memo.get(key)
             if idx is None:
-                idx = self.new_state(key, '...')
+                idx = self.new_state(key, HELPER)
                 self.depth += 1
                 try:
                     alts = self.branch(chunk, then_addr, else_addr, stack, env, [], cond_e, ins,
@@ -1894,7 +1894,7 @@ class DialogBuilder:
         key = ('P', pre, tuple(non_pic) if root else (), chunk, addr, stack, self.fz(env))
         idx = self.memo.get(key)
         if idx is None:
-            idx = self.new_state(key, C.join_text(list(pre)) or '...')
+            idx = self.new_state(key, C.join_text(list(pre)) or HELPER)
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
@@ -2342,7 +2342,7 @@ class DialogBuilder:
                 if targets.isdisjoint(reads[dst]):
                     continue
                 if dst not in bridges:
-                    idx = self.new_state(('arithmetic', 0, dst, ()), '...')
+                    idx = self.new_state(('arithmetic', 0, dst, ()), HELPER)
                     self.states[idx]['trans'] = self.continue_trans([Alt(('const', True), [], dst)])
                     bridges[dst] = idx
                 t['next'] = bridges[dst]
@@ -2406,7 +2406,7 @@ class DialogBuilder:
             if acts:                                       # actions before the first line: clone, push onto exits
                 src = self.states[tgt]
                 if self.tests_what_it_writes(acts, src):   # its replies ask for the sums: a page before it does them
-                    clone = {'text': '...', 'trans': self.continue_trans([Alt(('const', True), list(acts), tgt)])}
+                    clone = {'text': HELPER, 'trans': self.continue_trans([Alt(('const', True), list(acts), tgt)])}
                 else:
                     clone = {'text': src['text'],
                              'trans': [dict(t, actions=list(acts) + t['actions']) for t in src['trans']]}
