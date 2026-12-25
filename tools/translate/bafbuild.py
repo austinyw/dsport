@@ -1609,7 +1609,8 @@ class InitBuilder:
             return [(True, path, actions)]
         if dead == ('const', False) or self.unit:
             return [(False, path, actions)]
-        return [(True, dead, list(actions)), (False, live, actions)]
+        # the living one first: it keeps the number it had without the split (scenarios set PA<oid>_1 = 1)
+        return [(False, live, list(actions)), (True, dead, actions)]
 
     @property
     def dying_pc(self):
