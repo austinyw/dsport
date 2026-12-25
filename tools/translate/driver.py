@@ -975,17 +975,18 @@ def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
     b = _start_try(ctx, name, t, holder)
     try:
         built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
-        if fits and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
+        if fits and b.runs == hint[2] and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
             return True, built
     except CellsTooBig:
         pass
     except TooBig:
-        if not fits:
+        if not fits and b.runs == hint[2]:
             raise
     except NotDoomed:
         pass
     finally:
         C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
+    tryhints.stale(f'dialog {name}')
     return False, None
 
 
@@ -997,9 +998,9 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
     try:
         built = _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs)
     except TooBig:
-        tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0])
+        tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0], holder[-1].runs)
         raise
-    tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0])
+    tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0], holder[-1].runs)
     return built
 
 

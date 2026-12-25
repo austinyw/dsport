@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import metalwand, partymenu, patrol
+from translate import metalwand, partymenu, patrol, tryhints
 from translate.instances import alive_blocks
 from translate.dlgportraits import default_pic
 
@@ -761,10 +761,22 @@ class InitBuilder:
         an object register, a computed TELEPORT). It costs the paths through it one tick."""
         ntodo, nmoves = len(self.todo), len(self.moves)
         snap = self.ctx_snapshot()
+        size = lambda us: sum(bcs_estimate(ps) for _, ps in us)
+        job = (key, addr, first, self.rid, self.host, self.owner, self.pc, self.gname, getattr(self, 'stop', None),
+               getattr(self, 'seed', None))
+        hint = tryhints.find_joins(self.ctx.game, job)
+        if hint:
+            self.joins = frozenset(hint[0])
+            units = self.walk_units(key, addr, first)
+            self.joins = frozenset()
+            if size(units) == hint[1]:
+                return units
+            tryhints.stale(f'script {self.pc}')
+            del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
         units = self.walk_units(key, addr, first)
         if not self.side_ifs or sum(len(ps) for _, ps in units) < 32:
             return units
-        est = sum(bcs_estimate(ps) for _, ps in units)
+        est = size(units)
         if est < JOIN_FROM:
             return units
         est0 = est
@@ -782,7 +794,7 @@ class InitBuilder:
             del self.todo[ntodo:]; del self.moves[nmoves:]; self.ctx_restore(snap)
             self.joins = kept | {p}
             units = self.walk_units(key, addr, first)
-            est = sum(bcs_estimate(ps) for _, ps in units)
+            est = size(units)
             # and the same dialog copies as the plain walk: a resumed unit starts a dialog with fewer seed values
             # (driver.script_dialog), a new copy that may have lost a known TELEPORT destination, or another
             # existing copy instead of the plain walk's (DS1 D1RG2A lost S002DEFB / S00283F9, verifier fail 1)
@@ -798,6 +810,7 @@ class InitBuilder:
         if kept and os.environ.get('DS_JOIN_LOG'):
             print(f'  joins {key[0].strip()}{key[1]}@{addr:#06x}: {len(kept)} kept of {len(tried)}, estimate '
                   f'{est0} -> {best[0]}', flush=True)
+        tryhints.note_joins(self.ctx.game, job, kept, best[0], len(tried))
         self.joins = frozenset()
         self.units = best[1]
         del self.todo[ntodo:]; del self.moves[nmoves:]
@@ -818,16 +831,20 @@ class InitBuilder:
         elif isinstance(handlers, dict):
             hs = ({k: list(v) for k, v in handlers.items()},
                   {k: list(v) for k, v in getattr(c, 'handler_regions', {}).items()})
+        toggles = {k: set(getattr(c, k, ())) for k in ('toggles', 'toggle_actors')} if hs is not None else None
         if not hasattr(c, 'script_dialogs'):
-            return (None, hs)
+            return (None, hs, toggles)
         return ((dict(c.script_dialogs), set(c.requested), type(c.queue)(c.queue),
                  {k: set(v) for k, v in c.dialog_hosts.items()},
                  {k: (n, set(s)) for k, (n, s) in getattr(c, 'dialog_jobs', {}).items()},
-                 dict(c.dialog_leaders), dict(c.dialog_followers)), hs)
+                 dict(c.dialog_leaders), dict(c.dialog_followers)), hs, toggles)
 
     def ctx_restore(self, snap):
-        snap, hs = snap
+        snap, hs, toggles = snap
         c = self.ctx
+        for k, v in (toggles or {}).items():      # a door only a rejected walk toggles got blocks nothing starts
+            if hasattr(c, k):
+                setattr(c, k, set(v))
         if isinstance(hs, tuple):                 # in place: the handler lists are the ctx's own
             hs, regions = hs
             if hasattr(c, 'handler_regions'):
