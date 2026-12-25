@@ -11,6 +11,8 @@ the game in place; the saves (<out>/saves, saves-ds2) are kept. In a git checkou
 defaults and no shortcut is made unless --shortcut.
 A player's install translates on every CPU thread but one, fewer when free memory is short (resources.player_workers);
 $DS_JOBS sets the number of worker processes by hand.
+A player sees the step, percent done and time left (installprogress.py); the build's own lines go to <out>/install.log,
+which a failed install names. A git checkout prints them as they come.
 
 (no --game) every game of GAMES that is found (gamedirs.detect, or given as --ds1 / --ds2) is built in turn, each
            into its own game folder with its own cfg, saves and shortcut; a game not found is skipped with a note,
@@ -52,6 +54,8 @@ Verification checks the files the converter reads and compares their SHA-256 wit
 developed on; a different release only warns (it may still work).
 """
 import argparse, hashlib, os, subprocess, sys
+
+import installprogress                                     # beside this file, as every tool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN = {'ds1': {                                          # GOG Dark Sun: Shattered Lands
@@ -126,6 +130,8 @@ def verify_source(game, src):
         sys.exit(f'--source {src}: no RGN*.GFF region files')
     print(f'source: {src}: {len(KNOWN[game])} files, {len(rgns)} regions'
           + (f'; WARNING: not the known release: {", ".join(bad)}' if bad else '; known release'))
+    if bad and installprogress.on():
+        installprogress.say(f'Warning: {src} is another release than the one this was made for; it may still work.')
 
 
 def verify_gemrb(paths):
@@ -171,9 +177,23 @@ def get_music_synth():
     try:
         fetch_fluidsynth.main([] if not music.find_soundfont() else ['--no-sf2'])
     except (OSError, SystemExit) as e:
-        print(f'warning: could not get FluidSynth, which makes the better music: {e}\n'
+        installprogress.say(
+              f'warning: could not get FluidSynth, which makes the better music: {e}\n'
               '  Dark Sun still installs and plays, but its music will sound like an old AdLib sound card.\n'
               '  For the better music, check the internet connection and run the installer again.')
+
+
+def ensure_gemrb(a, run=None):
+    """a.gemrb = the GemRB to use (gemrb_fetch.ensure). run: the player's installprogress.Install, whose log a failure
+    here is written to and names."""
+    import gemrb_fetch
+    try:
+        a.gemrb = gemrb_fetch.ensure(a.gemrb, allow_fetch=not a.no_fetch, archive=a.gemrb_archive)
+    except (OSError, SystemExit) as e:
+        if not run:
+            raise
+        run.failed('GemRB', e)
+        sys.exit(1)
 
 
 def child_args(a, game, source, other_opt, other_src):
@@ -191,6 +211,14 @@ def child_args(a, game, source, other_opt, other_src):
             args.append('--' + opt.replace('_', '-'))
     args += ['--stage', a.stage, '--shortcut' if a.shortcut else '--no-shortcut']
     return args
+
+
+def install_workers(a):
+    """The worker processes a player's install will probably get (build_game.player_pool): weighs its steps."""
+    import resources
+    if os.environ.get('DS_JOBS', '').isdigit():
+        return int(os.environ['DS_JOBS'])
+    return resources.player_workers(os.cpu_count(), *resources.player_free_gb())
 
 
 def install_all(a, ap, player):
@@ -216,20 +244,29 @@ def install_all(a, ap, player):
             print(f'{g["title"]}: not found (GOG or Steam); not built (give --{g["source"]} "<its folder>")')
     if not found:
         ap.error('no Dark Sun game found (GOG or Steam): give --ds1 and/or --ds2 "<its folder>"')
-    import gemrb_fetch          # once for all games: the children are given the result
-    a.gemrb = gemrb_fetch.ensure(a.gemrb, allow_fetch=not a.no_fetch, archive=a.gemrb_archive)
+    run = installprogress.Install(a.out, {g['slug']: g['title'] for g in GAMES}) if player else None
+    ensure_gemrb(a, run)        # once for all games: the children are given the result
+    if run:
+        run.begin(found, a.stage, install_workers(a))
     script = os.path.abspath(__file__)
     failed = []
     for slug, src in found.items():
         g = next(g for g in GAMES if g['slug'] == slug)
         other = next((o for o in found if o != slug), None)     # the other game: its portraits are offered too
+        argv = [sys.executable, script] + child_args(a, slug, src, f'--{other}' if other else None, found.get(other))
+        if run:
+            if run.run_game(slug, argv):
+                failed.append(slug)
+            continue
         print(f'=== {g["title"]} ({slug}) ===', flush=True)
-        r = subprocess.run([sys.executable, script] + child_args(
-            a, slug, src, f'--{other}' if other else None, found.get(other)))
+        r = subprocess.run(argv)
         if r.returncode:
             print(f'{g["title"]}: FAILED (exit {r.returncode}); going on with the next game', flush=True)
             failed.append(slug)
     built = [s for s in found if s not in failed]
+    if run:
+        run.end([g['title'] for g in GAMES if g['slug'] in built], [g['title'] for g in GAMES if g['slug'] in failed])
+        return 1 if failed else 0
     print(f'built: {", ".join(built) or "none"}' + (f'; failed: {", ".join(failed)}' if failed else ''))
     return 1 if failed else 0
 
@@ -262,6 +299,13 @@ def main(argv):
         os.environ['DS_PLAYER'] = '1'      # the only build on this PC: nearly all CPU threads (build_game.PLAYER)
     if a.game is None:
         sys.exit(install_all(a, ap, player))
+    if player and not installprogress.on():               # this process shows the progress of a child that builds
+        run = installprogress.Install(a.out, {g['slug']: g['title'] for g in GAMES})
+        ensure_gemrb(a, run)                              # here: its download prints its own progress
+        run.begin([a.game], a.stage, install_workers(a))
+        code = run.run_game(a.game, [sys.executable, os.path.abspath(__file__), *argv, '--gemrb', a.gemrb])
+        run.end([] if code else [run.titles[a.game]], [run.titles[a.game]] if code else [])
+        sys.exit(code)
     if a.skip:
         ap.error('--skip is for a run without --game')
     if a.shortcut is None:
@@ -311,6 +355,7 @@ def main(argv):
     if a.stage != 'b':
         records = paths.RECORDS if a.game == 'ds1' else paths.DS2_RECORDS
         print('records ->', records)
+        installprogress.event('phase', 'records')
         subprocess.run([sys.executable, os.path.join(HERE, 'dump_records.py'), data, records], check=True)
     if a.stage != 'b' and a.game == 'ds1' and not a.opl_music:   # DS2 has no music yet (ds2-music-area-wiring)
         get_music_synth()
@@ -327,25 +372,25 @@ def main(argv):
         if sys.platform == 'darwin':                      # GemRB ignores -c there (shortcut.mac_settings)
             import shlex, shortcut
             cmds = shortcut.mac_commands(paths.GEMRB_BIN, *shortcut.write_mac_plist(lay.cfg))
-            print('done: ' + ' && '.join(shlex.join(c) for c in cmds))
+            installprogress.say('done: ' + ' && '.join(shlex.join(c) for c in cmds))
         else:
-            print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
+            installprogress.say(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))}')
         # Linux: warns, never fails. A Flatpak's libraries come from its runtime, not the host: no check
         hint = not paths.GEMRB_FLATPAK and gemrb_fetch.host_libs_hint(gemrb_fetch.missing_host_libs(a.gemrb))
         if hint:
-            print(hint)
+            installprogress.say(hint)
         if os.name == 'nt':
             import shortcut
             note = shortcut.ensure_vc_runtime(paths.GEMRB_BIN, os.path.dirname(os.path.abspath(lay.cfg)))
             if note:
-                print(note)
+                installprogress.say(note)
         if a.shortcut:
             import shortcut
             argv = launch_argv(paths.GEMRB_BIN, lay.cfg, paths.GEMRB_FLATPAK, flatpak_shares(lay))
             icon = shortcut.copy_icon(gamedirs.icon(a.game, data), lay.cfg)
             for p in shortcut.make(a.game, argv, icon=icon):
-                print(f'shortcut: {p}')
+                installprogress.say(f'shortcut: {p}')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    installprogress.child(main, sys.argv[1:]) if installprogress.on() else main(sys.argv[1:])
