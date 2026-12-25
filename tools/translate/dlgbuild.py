@@ -28,6 +28,8 @@ from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
 
 END = 'END'
 BLANK = '...\0'      # the text of a page whose original prints only blank lines, until build() ends (blank_pages)
+# actions no player notices when nothing follows them: a chunk's own locals and the OTHER register
+_NO_EFFECT = re.compile(r'SetGlobal\("(?:L\d{3}[FNB]\d\d|DS_OTHER1)"')
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
@@ -2672,6 +2674,19 @@ class DialogBuilder:
         return bool(writes) and not writes.isdisjoint(_QUOTED.findall(
             ' '.join(C.formula_text(t['cond']) for t in state['trans'])))
 
+    def silent_page(self, alt, n):
+        """A click dialog's path that ends without text but does something (`alt`; its first `n` actions are resets):
+        a dialog can't start without a page, so it gets a helper page, which passes by itself. Else the click did
+        nothing: looking at the rock 6541 wakes the Earth Drake without a word (DS2 GPL 16@0x02b7)."""
+        if alt.target != END or alt.cond == ('const', False) or \
+                all(_NO_EFFECT.match(a) for a in _split_pic(alt.actions)[0][n:]):
+            return alt
+        key = ('silent', 0, tuple(alt.actions), ())
+        if key not in self.memo:
+            self.states[self.new_state(key, HELPER)]['trans'] = self.continue_trans(
+                [Alt(('const', True), list(alt.actions), END)])
+        return Alt(alt.cond, [], self.memo[key])
+
     def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
@@ -2686,6 +2701,11 @@ class DialogBuilder:
             env['getxy'] = env['_reg_getxy'] = 'Player1'
         if fresh:
             env['_actor'] = 'pc'                           # gname[6] is the party member who talks (core.actor_formula)
+            if self.ctx.clicks.get(self.name) and C.reads_reg_from(
+                    self.ctx, chunk, addr, 'actor_read', hit=C.reads_actor):
+                # a creature's LOOK or USE handler: gname[6] is who looked or used, as in the scripts of these
+                # (bafbuild.build_units), never the creature. In a talk it stays the speaker
+                C.set_register(env, 6, 'Player1')
         env.update(seed or {})
         self.entry = (chunk, addr) if fresh and not stack and not seed else None
         self.max_trans = CHUNK_MAX_TRANS.get(chunk, MAX_TRANS)
@@ -2705,6 +2725,8 @@ class DialogBuilder:
             C.DIALOG_DOOR = C.DIALOG_ACTOR = C.DIALOG_ENTRY = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
+        if fresh and self.ctx.clicks.get(self.name):
+            alts = [self.silent_page(a, len(resets)) for a in alts]
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
         self.exits = [a.cond for a in alts if a.target == END and a.cond != ('const', False)]
         groups, root_pic_groups = {}, {}

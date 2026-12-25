@@ -377,7 +377,8 @@ def selftest():
     from translate import driver                           # what reaches a result must be checked before it is used
     ctx = types.SimpleNamespace(owner=None, creatures={5}, _pics=({5, 6}, set()))
     ctx.toggle_sets = lambda: ctx._pics
-    snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores'),
+    snap = dict.fromkeys(('handlers', 'followers', 'dialog_walks', 'dialog_calls', 'dialog_hosts', 'speakers', 'stores',
+                          'clicks'),
                         {}) | dict.fromkeys(('call_names', 'requested'), ()) | {'owner': None, 'creatures': {5}}
     for oid, ok, change in ((5, True, set()), (6, False, {5, 6})):      # a hit and a miss of toggle_actor
         rc = driver._RecordCtx(ctx, snap, 1)
