@@ -5583,6 +5583,8 @@ def translate_inits(ctx, regions, src_dir):
                 hu = endless.together(hu, h.pc, ctx.string_text)
             if host == 'actor':
                 guard = guard + C.renamed_guard(oid) + away
+                if letter == 'N':
+                    guard = guard + S.arrival_guard(ch, off, oid, ctx)
                 if C.GAME == 'ds1' and (letter, oid, ch) in C.RENAMED_IN_DIALOG:
                     add(blocks, hkey, (order - 0.05, lead_blocks(
                         oid, len(placed_cells(ctx.areas.get(rid), oid)), [var] + guard)))
