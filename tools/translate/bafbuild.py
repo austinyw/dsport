@@ -3246,6 +3246,17 @@ def lead_blocks(oid, copies, guard):
     return '\n'.join(out) + '\n'
 
 
+def forget_block(clears, guard, pc):
+    """The block above an init that forgets the region's latched move triggers (movelatch.clears). Not the first
+    actions of its paths: a side block (Continue) of the init that registers such a trigger runs before them, and
+    the clear would undo it (MAS 57@0x03e6, D2RG39's way down)."""
+    if not clears:
+        return ''
+    return '\n'.join(['// the move triggers that handlers registered are gone', 'IF', *(f'  {g}' for g in guard),
+                      f'  Global("{pc}","GLOBAL",0)', 'THEN', '  RESPONSE #100', *(f'    {c}' for c in clears),
+                      '    Continue()', 'END', '', ''])
+
+
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
               arm_sets=False, arm_out=None):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
@@ -4585,10 +4596,9 @@ def translate_inits(ctx, regions, src_dir):
         head = (f'{a.name}: area script, generated from MAS {rid} (region {rid:02X}) by '
                 f'tools/translate/bafbuild.py.\nInit: runs once per party entry ({AREA_VAR} = {v}); '
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
-        area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
-                                                 f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True,
-                                   start_head=movelatch.clears(ctx.g, ctx.game, rid))
+        guard = [f'!Global("{AREA_VAR}","GLOBAL",{v})', f'AreaCheckObject("{a.name}",Player1)']
+        area_text[rid] = forget_block(movelatch.clears(ctx.g, ctx.game, rid), guard, b.pc) + units_baf(
+            units, b.pc, guard, head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
         if ctx.game == 'ds2':                  # DS1's CREs are all neutral until a script turns them
             area_text[rid] = init_hold(a.name, rid, b.pc, area_text[rid]) + area_text[rid]
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
