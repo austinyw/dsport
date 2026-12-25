@@ -2728,8 +2728,8 @@ def others_formula(ins, a, b, env):
     X placed more than once, or gname[7]'s own kind (El's death asks for another El): its living-copy count (alive_var; instances.count_blocks keeps it), since a name
     finds one copy. DS's search skips the source, so when gname[7] is an X, its own copy does not count: in its
     script it is still in the count (even in the Die() pass, whose decrement is queued); by the time a dialog
-    runs, the dead copy has left it, and a resume unit (env['_resumed']) is run by another, living copy: a dead
-    one runs no more. In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
+    runs, the dead copy has left it, and so it has in a resume unit (env['_resumed']): the area script runs those of a
+    dying copy (env['_dying'], bafbuild.dying_cut). In an item's USE handler gname[7] is the item (the conche, GPL 246@0x09eb): it is with the
     party and no copy of X, so only X is tested there too. None: not such a test."""
     sides = [unwrap(x) for x in ins.args[:2]]
     if tuple(sides[0][:3]) != ('var', 'gname', 7):
@@ -2746,7 +2746,10 @@ def others_formula(ins, a, b, env):
         return None
     script = '_owner' in env or '_geom' in env
     if script and not (env.get('_owner') or (None, False))[1]:
-        return None                                        # an area host: gname[7] is no creature
+        if not env.get('_dying'):
+            return None                                    # an area host: gname[7] is no creature
+        if abs(sides[1][1]) in MINDS and abs(sides[1][1]) not in MULTI_COPY and a != b:
+            return here_formula(b)                         # its corpse stands for nothing: X alone is asked
     if a != 'Myself' and not _COPY_REF.fullmatch(a or '') and (script or a is not None):
         return None                                        # (a dialog an object started: gname[7] is None there)
     oid = abs(sides[1][1])
