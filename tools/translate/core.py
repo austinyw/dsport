@@ -5713,21 +5713,28 @@ def formula(e, env, chunk):
     raise Untranslatable(f'condition {gpl_text(e)}')
 
 
-# Variables that only ever hold an ability score (DS1 GPL 138@0x0563, its one write, reads field 23, Str): 30 < v never
-RAND_ABILITIES = {('ds1', 138): {('var', 'lnum', 3)}}
+# Variables that only ever hold an ability score, with its field (DS1 GPL 138@0x0563, its one write, reads 23, Str)
+RAND_ABILITIES = {('ds1', 138): {('var', 'lnum', 3): (23,)}}
 
 
 def _rand_of_test(ins, env, chunk):
-    """`IF RAND((5 < 2))`: the engine reads a whole expression as the argument (ref/opends gpl-vm.md section 3: it goes
-    on while an operator follows), so it rolls 0..0 or 0..1 -> formula: never true, or one time in two when the
-    comparison holds. DS1 GPL 84@0x19a9, 164@0x0266, 215@0x04ae, 138@0x056b, 5@0x0705; None for a plain RAND(n)."""
+    """`IF RAND((9 < 3))`: a misplaced bracket of the original for `RAND(9) < 3`. Its engine reads the whole expression
+    as the argument (ref/opends gpl-vm.md section 3), so it rolls 0..0 or 0..1 and the scene never comes, or at other
+    odds. The port rolls as the writers meant (user, 2026-12-25). DS1 GPL 84@0x19a9, 164@0x0266, 215@0x04ae,
+    138@0x056b, 5@0x0705; None for a plain RAND(n)."""
     a = unwrap(ins.args[0]) if ins.args else ('num', 0)
     if a[0] != 'bin' or len(a[1]) != 3 or a[1][1] not in _CMP:
         return None
-    if a[1][0] == ('num', 30) and unwrap(a[1][2]) in RAND_ABILITIES.get((GAME, chunk), ()):
-        return ('const', False)
-    f = simplify(formula(a, env, chunk))
-    return f if f == ('const', False) else simplify(('and', [f, ('lit', 'RandomNum(2,2)')]))
+    n, op, r = unwrap(a[1][0]), a[1][1], unwrap(a[1][2])
+    if n[0] != 'num':
+        raise Untranslatable(f'RAND of a comparison: {gpl_text(a)}')
+    ability = RAND_ABILITIES.get((GAME, chunk), {}).get(r)
+    if ability:                                    # at the roll's median, as _ability_roll_cmp
+        return party_ability_formula(ABILITY_STAT[ability], _FLIP[op], n[1] // 2)
+    c = static(r, env, chunk)
+    if not isinstance(c, int):
+        raise Untranslatable(f'RAND of a comparison: {gpl_text(a)}')
+    return rand_test(n[1] + 1, op, c)
 
 
 def _truth_cmp(f, op, r, env, chunk):
