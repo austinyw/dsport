@@ -125,6 +125,56 @@ def _front():
 		cw.Focus()
 
 
+# Helper pages (tools/plain/dsrc.py HELPER): the page's own continue condition sets GLOBAL DSPASS as GemRB shows it,
+# and one frame later GemRB calls OpenContinueMessageWindow (OpenEndMessageWindow): the page is passed there, by what
+# the button's press does. GemRB has reset DialogChoose by then and reads it on the next frame. The mark is taken by
+# the call that belongs to its page, and none is left over from before: DialogStarted clears it too.
+PASS_LATER = 2                # dsrc.PASS_LATER: something the page waits for takes time (a fade, another's actions)
+LATER_MS = 500
+passed = []                   # (dialog number, transition) of the pages passed, for DSHarness's dialog model
+dialog_no = 0
+_waiting = []                 # the dialog number of the page LATER_MS runs for
+
+
+def _pass():
+	passed.append((dialog_no, GemRB.GetVar("DialogOption")))
+	del passed[:-200]
+	GUIWORLD.CloseContinueWindow()
+
+
+def _pass_waiting():
+	if _waiting and _waiting.pop() == dialog_no and GUIWORLD.ContinueWindow:
+		_pass()
+
+
+def _page(name):
+	"""A page with a continue/end button opens: passed when it is a helper page, else the button shows."""
+	stock = _wrap(name, *PAGE_HOOKS[name])
+
+	def wrapped():
+		mark = GemRB.GetGameVar("DSPASS")
+		if not mark:
+			stock()
+			return
+		GemRB.SetGlobal("DSPASS", "GLOBAL", 0)
+		if mark == PASS_LATER:
+			GUIWORLD.NextDialogState()   # no button to press meanwhile
+			_waiting[:] = [dialog_no]
+			GemRB.SetTimer(_pass_waiting, LATER_MS, 0)
+		else:
+			_pass()              # the button stays as the page before left it: no flicker
+	return wrapped
+
+
+def _new_dialog():
+	global dialog_no
+	dialog_no += 1
+	del _waiting[:]
+	if GemRB.GetGameVar("DSPASS"):
+		GemRB.SetGlobal("DSPASS", "GLOBAL", 0)
+	DSCounts.Refresh()
+
+
 def _wrap(name, before=None, after=None):
 	def wrapped():
 		if before:
@@ -147,20 +197,28 @@ def Relayout():
 		_layout(msg.GetFrame()['h'] == SIZES[True][1])   # the dialog-open height: keep that layout
 
 
+PAGE_HOOKS = {
+	"OpenContinueMessageWindow": (_place, None),
+	"OpenEndMessageWindow": (_place, _front),
+}
+
+
 def Install():
 	"""Called by Game.EnterGame after MessageWindow.OnLoad."""
 	_layout(False)
 	_style()
 	hooks = {
-		"OpenContinueMessageWindow": (_place, None),
-		"OpenEndMessageWindow": (_place, _front),
-		"DialogStarted": (DSCounts.Refresh, _dialog_started),
+		"DialogStarted": (_new_dialog, _dialog_started),
 		"DialogEnded": (None, lambda: _layout(False)),
 	}
 	for name, (before, after) in hooks.items():
 		if name not in _orig:
 			_orig[name] = getattr(GUIWORLD, name)
 			setattr(GUIWORLD, name, _wrap(name, before, after))
+	for name in PAGE_HOOKS:
+		if name not in _orig:
+			_orig[name] = getattr(GUIWORLD, name)
+			setattr(GUIWORLD, name, _page(name))
 	if not _no_slide_timer:
 		_no_slide_timer.append(1)
 		GemRB.SetTimer(_NoSlide, 0, -1)

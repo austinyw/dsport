@@ -11,7 +11,7 @@
 # (dsbreak.2da: 20 x sides^dice, the chance of a maximum-damage hit times 1 in 20). A broken weapon becomes the
 # game's Broken Weapon (dsbreak.2da BROKEN) in the same slot, and the message log says so (MESSAGE).
 import GemRB
-from ie_slots import SLOT_SHIELD
+from ie_slots import SLOT_SHIELD, SLOT_WEAPON
 
 TICK_MS = 100
 TABLE = "dsbreak"
@@ -81,7 +81,9 @@ def Break(pc, slot, resref):
 def Hands(pc):
 	"""{weapon resref: [slots]} of Player<pc>'s breakable weapons: the equipped one and an off-hand one."""
 	out = {}
-	for slot in [GemRB.GetEquippedQuickSlot(pc)] + list(GemRB.GetSlots(pc, SLOT_SHIELD, 1)):
+	# GetSlots counts the pack's slots (type -1) in
+	off = [s for s in GemRB.GetSlots(pc, SLOT_SHIELD, 1) if GemRB.GetSlotType(s)["Type"] in (SLOT_SHIELD, SLOT_SHIELD | SLOT_WEAPON)]
+	for slot in [GemRB.GetEquippedQuickSlot(pc)] + off:
 		item = GemRB.GetSlotItem(pc, slot)
 		res = item["ItemResRef"].upper() if item else ""
 		if res and Odds(res) and slot not in out.get(res, []):

@@ -124,7 +124,9 @@ class Ids:
         return t[sym.lower()]
 
     def functions(self, table):
-        """action/trigger ids -> {lowername: (id, [(letter, name, idsname)], signature)}; first wins."""
+        """action/trigger ids -> {lowername: (id, [(letter, name, idsname)], signature)}; first wins, except over
+        a line with more strings than an action has room for (gen_ids.EXTRA_ACTIONS gives a name of those a line of
+        its own, which GemRB takes too)."""
         key = '#f' + table
         if key not in self.cache:
             ls = self.lines(table)
@@ -143,7 +145,10 @@ class Ids:
                         break
                     params.append((pm.group(1).lower(), pm.group(2), pm.group(3)))
                 if params is not None:
-                    out.setdefault(m.group(1).lower(), (v, params, s))
+                    name = m.group(1).lower()
+                    if name in out and v >= 400 and [q[0] for q in out[name][1]] == ['s'] * 3:
+                        del out[name]
+                    out.setdefault(name, (v, params, s))
             self.cache[key] = out
         return self.cache[key]
 
