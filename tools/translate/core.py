@@ -4835,6 +4835,15 @@ def clock_set(tgt, val, env, chunk, offsets):
     return None
 
 
+def clock_zero(name, v, env, vk, offsets):
+    """SET v = 0 on a variable the game compares with the clock -> its timers end too: `now > v` holds at once.
+    GPL 21@0x0393 (region 43) sends the patrol in now, whatever the clock set at the arrival still had to run."""
+    if v != 0 or not offsets or name not in offsets:
+        return []
+    env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+    return [f'SetGlobal("{clock_timer(name, K)}","GLOBAL",0)' for K in sorted(offsets[name])]
+
+
 def clock_add(tgt, amt, sign, env, chunk, offsets):
     """LONG+= / -= on a variable just set from gname[9] (env '_clock<vk>', '_clockd<vk>'): update its
     GemRB timers with SetGlobalTimer (constant) or SetGlobalTimerRandom (RAND), else None."""
