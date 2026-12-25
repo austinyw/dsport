@@ -22,7 +22,7 @@ ds2-temple-creature-script-size):
 """
 import collections, glob, math, os, re, zlib
 
-from translate import core
+from translate import core, ds2req
 
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
 DEDUP_ACT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|SetGlobal)\(("[^"]+")')
@@ -667,6 +667,7 @@ def _name_copies(acts, counts, placed, ordered):
     n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
     # only copies the script orders: a copy nobody addresses keeps the shared name (D2RG4502's umber hulks 404)
     multi = {oid for oid, c in n.items() if c > 1 and oid in ordered}
+    acts = _immune_copies(acts, {oid for oid, c in n.items() if c > 1} - multi)
     if not multi:
         return acts
     made, out = collections.Counter(), []
@@ -685,6 +686,21 @@ def _name_copies(acts, counts, placed, ordered):
             oid = int(f.group(2))
             out += [f'{f.group(1)}"{_name(oid, j)}"{f.group(3)}'
                     for j in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made[oid] + 1)]
+    return out
+
+
+def _immune_copies(acts, oids):
+    """Defense code 17 (ds2req.DEF17) is a field of the record all copies of an object share. The copies of `oids`,
+    created in the list `acts`, keep one script name, which finds the newest one: each gets the spell at its create."""
+    line_of = lambda oid: f'ActionOverride("DS{oid}",ApplySpellRES("{ds2req.DEF17}",Myself))'
+    oids = {oid for oid in oids if any(a.strip() == line_of(oid) for a in acts)}
+    out = []
+    for line in acts:
+        c = PLAIN_CREATE.match(line)
+        if c and int(c.group(2)) in oids:
+            out += [line, c.group(1) + line_of(int(c.group(2)))]
+        elif not any(line.strip() == line_of(oid) for oid in oids):
+            out.append(line)
     return out
 
 
