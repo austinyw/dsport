@@ -343,6 +343,17 @@ def missile_bam(objex, oid: int, pal) -> bytes:
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 
+def brain_bam(objex, bmp_chunk, pal, ticks) -> bytes:
+    """DS2's REQUEST 53 (DESTROY_SCENE): the Elder Brain's jar bursts, RESOURCE.GFF BMP 11016, each frame `ticks` BAM
+    frames long. DSUN.EXE draws the frames with their bottom left corner in one place. Frame 0 shows the object's
+    own picture (1339) at 7,1 (best match of the two, 2264 of 2365 pixels), which gives the anchor."""
+    ax, ay = struct.unpack_from('<hh', objex.get('OJFF', 1339), 2)
+    images = [dsimg.decode(bmp_chunk, k) for k in range(dsimg.frame_count(bmp_chunk))]
+    below = images[0].h - (ay + 1)
+    frames = [_frame(f, anchor=(ax + 7, f.h - below)) for f in images]
+    return F.write_bam(frames, [[k for k in range(len(frames)) for _ in range(ticks)]], pal)
+
+
 def is_creature_sprite(bmp_chunk: bytes, scmd_id: int) -> bool:
     # The rampager (BMP 2426) uses its own walk and melee sequences.
     return scmd_id in (2, 175) and dsimg.frame_count(bmp_chunk) >= 15

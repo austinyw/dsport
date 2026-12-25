@@ -170,7 +170,8 @@ def add_cell_doors(area, rid, cells, sight_cells=()):
     Closed = the cell's search-map cells are DOOR_IMPASSABLE, plus DOOR_OPAQUE unless DOOR_TRANSPARENT (set
     when neither GMAP nor scripts block sight on the cell). A cell blocked in the GMAP at load (or opaque and
     sight-controlled) has its SR cells made walkable/clear so opening it frees them (GemRB keeps SR terrain
-    bits). Rewrites area.wed_spec (WED door entries without tiles) and area.sr; areasrc.dump writes them."""
+    bits). A doors.SIGHT_ONLY cell gets ground that is impassable but see-through instead: open, it stays a wall.
+    Rewrites area.wed_spec (WED door entries without tiles) and area.sr; areasrc.dump writes them."""
     P = area.proj
     gm = area.region.gmap
     sr = area.sr
@@ -184,9 +185,10 @@ def add_cell_doors(area, rid, cells, sight_cells=()):
         blocked = bool(g & GM_BLOCK)
         opaque = bool(g & GM_LOS)
         has_sight = opaque or (cx, cy) in sight_cells
+        sight_only = area.region.game.ds2 and (cx, cy) in D.SIGHT_ONLY.get(rid, ())
         if blocked or (opaque and (cx, cy) in sight_cells):
             for sx, sy in ib:
-                sr[sy, sx] = 1
+                sr[sy, sx] = 2 if sight_only else 1
         box = P.rect_to_poly(cx * 16, cy * 16, cx * 16 + 16, cy * 16 + 16)
         mid = P.to_px(cx * 16 + 8, cy * 16 + 8)
         flags = F.DOOR_HIDDEN | (0 if blocked else F.DOOR_OPEN) | (0 if has_sight else F.DOOR_TRANSPARENT)
@@ -670,7 +672,7 @@ def anchor(kind, it):
     return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
 
 
-def split_submaps(area, rects, names, opened=None, shared=None):
+def split_submaps(area, rects, names, opened=None, shared=None, claims=()):
     """Cut the sub-maps in `opened` (a set of names; None: all) out of a converted (and translated) area, one area each.
 
     rects and names list all sub-maps of the area, the ones that stay in it included: a rect of cells (x,y,w,h), or
@@ -683,7 +685,8 @@ def split_submaps(area, rects, names, opened=None, shared=None):
     to every rect that holds them. What lies in the area's first cell stays: DS2 parks things there. `area`
     keeps its objects: submap_rooms.World still needs to know where they stand, submap_rooms.write_rooms takes
     them out after it. shared: per area (wall rects it shows but nobody walks on, rects it shows and walks on
-    besides its own; submaps.Part). Returns the sub-areas."""
+    besides its own; submaps.Part). claims: [(rect, index of the rect that owns its cells)], before the smallest
+    (submaps.CLAIMS). Returns the sub-areas."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
@@ -708,6 +711,9 @@ def split_submaps(area, rects, names, opened=None, shared=None):
 
     def owner(px, py):
         cx, cy = int(px) // cell, int(py) // cell
+        for (x, y, w, h), i in claims:
+            if x <= cx + cx0 < x + w and y <= cy + cy0 < y + h:
+                return i
         best = None
         for i, own in enumerate(parts if (cx, cy) != (0, 0) else ()):
             if any(r[0] <= cx < r[2] and r[1] <= cy < r[3] for r in own):
