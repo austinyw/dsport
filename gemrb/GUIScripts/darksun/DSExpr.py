@@ -786,8 +786,9 @@ def _is_class(name, cid, level):
 
 
 def _class_bits(who):
-	name = _names(who)[0]
-	return sum(bits for cid, (_code, bits) in CLASSES.items() if _is_class(name, cid, 0))
+	"""One bit per class the creature has; `party`: that any member has."""
+	names = _names(who)
+	return sum(bits for cid, (_code, bits) in CLASSES.items() if any(_is_class(n, cid, 0) for n in names))
 
 
 def _class_code(who, k, *levels):

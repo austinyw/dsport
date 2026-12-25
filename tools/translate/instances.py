@@ -227,7 +227,10 @@ def _factor_baf(text, counts, stem):
         real = [l.strip() for l in deduped if l.strip() and not l.strip().startswith('//')]
         has_die = any('Die()' in t for t in btrig)
         has_dialog = any('StartDialog' in a or 'Dialogue(' in a for a in real)
-        safe = not has_die and all(a.split('(')[0] in ONE_TICK for a in real)
+        # a block of a unit that keeps one pass together (bafbuild.idle_lead): what its Continue() blocks queued
+        # may still run on the next tick, and an atom block would stop it
+        one_pass = any('"DSIDLE"' in t for t in btrig)
+        safe = not has_die and not one_pass and all(a.split('(')[0] in ONE_TICK for a in real)
         # Skip factoring any variable referenced more than once in this block's actions
         # (e.g. written twice with different values, or modified by IncrementGlobal).
         var_counts = collections.Counter()

@@ -571,13 +571,9 @@ def keep_code(var, code, env, chunk, ctx):
 
 
 def create(cre, x, y, env, chunk, ctx):
-    """Creature `cre` at the computed cell (x, y), in this queue: what follows may name it -> actions, or None."""
-    enc = _Encoder(env, chunk, ctx)
-    try:
-        text = f'tp({_coord(enc, x)},{_coord(enc, y)},{enc.corners(ctx.region)})'
-    except _No:
-        return None
-    return _call(enc, text, ctx) + [f'CreateCreatureAtLocation("GLOBALDSOV","{cre}")']
+    """Creature `cre` at the computed cell (x, y): what follows may name it -> actions, or None. (Not by
+    CreateCreatureAtLocation: GemRB then takes the file's name for the script name, and nothing finds a "D1C00168".)"""
+    return copies(cre, ('num', 1), x, y, env, chunk, ctx)
 
 
 def copies(cre, count, x, y, env, chunk, ctx):

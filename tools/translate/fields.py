@@ -176,7 +176,10 @@ def read(enc, e):
         if ref is None:
             raise _no('object')
         enc.reads.add('@')
-        return f'clsbits({doer(enc, ref)})'
+        text = doer(enc, ref)
+        if e[1] in C.PC_SPECIAL and text.startswith(('id(', 'Player')):
+            text = 'party'           # any member's class will do (core.bitsnoop_formula, skill-checks.md)
+        return f'clsbits({text})'
     stat = STATS.get(path)
     race = path in C.F_RACE
     if stat is None and not race:
