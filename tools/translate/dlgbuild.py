@@ -1401,7 +1401,7 @@ class DialogBuilder:
             try:
                 f = got[1]
                 t_env = dict(env); e_env = dict(else_env if else_env is not None else env)
-                alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target)
+                alts = [Alt(C.simplify(('and', [g, a.cond])), a.actions, a.target, a.label)
                         for g, at, en in ((C.negate(f), else_addr, e_env), (f, then_addr, t_env))
                         for a in self.run(chunk, at, stack, en, [])]
                 self.states[idx]['trans'] = self.capped(self.continue_trans(alts))
@@ -2319,10 +2319,6 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post))
         elif k is not None and self.yes_no_set(ch.ins[k]):
             self.states[idx]['trans'] = self.capped(self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k]))
-        elif k is not None and (asks := self.yes_no_forks(chunk, ch, k, env, post)):
-            self.states[idx]['trans'] = self.capped([
-                {**t, 'cond': C.simplify(('and', [f, t['cond']]))}
-                for f, at, e in asks for t in self.yes_no_trans(chunk, at, stack, e, post)])
         else:
             # trial: the text-free rest after the last text ("<CHARNAME> falls headlong into the pit!", S0090707)
             alts = self.reply_tail_call(chunk, addr, stack, env, post, False) \
@@ -2406,7 +2402,7 @@ class DialogBuilder:
             if self.has_random(a.cond):
                 prev.append(a.cond)
             if g != ('const', False):
-                out.append(Alt(g, a.actions, a.target))
+                out.append(Alt(g, a.actions, a.target, a.label))
         return out
 
     def capped(self, trans):
