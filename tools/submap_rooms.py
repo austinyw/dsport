@@ -22,7 +22,7 @@ What it cannot write stays in `problems` and keeps the room closed: `python tool
 room with its reasons (src: DS2's Stage A output) and the set of rooms that can be open together. --selftest."""
 import collections, functools, glob, os, re, sys, types
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-import paths
+import paths, readahead
 from translate import submaps
 
 CELL = 48                                                 # area pixels per DS cell
@@ -102,6 +102,8 @@ class World:
         self.log, self.whole, self.beside = [], 1, set()   # beside: who the block's tests find near the party
         self.watch = collections.defaultdict(set)         # region -> (name, 'AT' | 'AC' | 'S<state>' | box) read elsewhere
         self.refs = collections.Counter()                 # region -> references across places written here
+        self.done, self.noted, self.boxed = {}, 0, 0       # dialog: rewrites to use again; problems noted; boxes watched
+        self._rooms = {}                                  # (r, cell x, cell y) -> submaps.room_at (place)
         self._homes()
         self._contexts()
 
@@ -111,7 +113,10 @@ class World:
         if (x < CELL and y < CELL) or r not in self.areas:
             return MAIN
         crop = self.areas[r]['crop']
-        i = submaps.room_at(r, x // CELL + crop[0] // 16, y // CELL + crop[1] // 16, self.game)
+        cell = r, x // CELL + crop[0] // 16, y // CELL + crop[1] // 16
+        if cell not in self._rooms:
+            self._rooms[cell] = submaps.room_at(*cell, self.game)
+        i = self._rooms[cell]
         return i if (r, i) in self.opened else MAIN
 
     def name(self, r, p):
@@ -155,7 +160,9 @@ class World:
         ctx = self.ctx = collections.defaultdict(set)
         opens = {}
         for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
-            opens[n] = set(TALK.findall('\n'.join(ln for ln in t.split('\n') if 'SetDialog(' not in ln)))
+            if 'SetDialog(' in t:
+                t = '\n'.join(ln for ln in t.split('\n') if 'SetDialog(' not in ln)
+            opens[n] = set(TALK.findall(t))
         todo = []
 
         def add(n, more):
@@ -170,7 +177,7 @@ class World:
                 add(d, {(r, p) for p in homes})
         talks = collections.defaultdict(set)
         for n, t in list(self.bafs.items()) + list(self.dlgs.items()):
-            for x, d in set(SET_TALK.findall(t)):
+            for x, d in set(SET_TALK.findall(t)) if 'SetDialog(' in t else ():
                 talks[base(x)].add(d)
         for r, a in self.areas.items():
             for x in a['actors']:
@@ -192,6 +199,19 @@ class World:
         made = [(n, t) for n, t in list(self.bafs.items()) + list(self.dlgs.items()) if 'CreateCreature' in t or 'MoveGlobal' in t]
         area_script = {a.get('script'): r for r, a in self.areas.items()}
         reg_script = {x['script']: r for r, a in self.areas.items() for x in a['regions'] if x.get('script')}
+        uniq = lambda found: list(dict.fromkeys(found))
+
+        @functools.cache
+        def moves(n, by_list):
+            """What script or dialog n makes and moves: (regions named, creates, moves, jumps) of each different
+            action list, or of the whole text; found once, however many rounds the loop below takes."""
+            t = self.bafs[n] if n in self.bafs else self.dlgs[n]
+            got = uniq((frozenset(self._regions_of(part)), tuple(uniq(CREATED.findall(part))), tuple(uniq(MOVED.findall(part))),
+                        tuple(uniq(JUMP.findall(part) + ([(n, *q) for q in SELF_JUMP.findall(part)] if n in self.bafs else []))))
+                       for part in uniq(self.lists(t) if by_list else [t]))
+            return [x for x in got if any(x[1:])]
+        for n, t in made:
+            self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(t)}
         done = set()
         while True:
             for r in self.areas:
@@ -205,24 +225,23 @@ class World:
                     if d in self.dlgs:
                         add(d, set(more))
             before = sum(len(h) for r in self.homes for h in self.homes[r].values())
-            for n, t in made:
+            for n, _ in made:
                 r = area_script.get(n, reg_script.get(n))
                 rs = {r} if r is not None else {c[0] for c in ctx.get(n, ())}
-                for part in (self.lists(t) if len(rs) > 1 else [t]):
-                    near = self._regions_of(part) & rs if len(rs) > 1 else rs
+                for named, creates, moved, jumps in moves(n, len(rs) > 1):
+                    near = named & rs if len(rs) > 1 else rs
                     if len(near) == 1:
                         r1, = near
-                        for c, x, y in CREATED.findall(part):
+                        for c, x, y in creates:
                             self.homes[r1][f'DS{int(c)}'].add(self.place(r1, x, y))
-                    for a, x, px, py in MOVED.findall(part):
+                    for a, x, px, py in moved:
                         if a.startswith(self.tag + 'RG'):
                             r2 = int(a[4:], 16)
                             self.homes[r2][x].add(self.place(r2, px, py))
                     if len(near) == 1:
-                        for x, px, py in JUMP.findall(part) + ([(n, *q) for q in SELF_JUMP.findall(part)] if n in self.bafs else []):
+                        for x, px, py in jumps:
                             if self.homes[r1].get(x):
                                 self.homes[r1][x].add(self.place(r1, px, py))
-                self.mobile |= {f'DS{int(c)}' for c in NEAR.findall(t)}
             if sum(len(h) for r in self.homes for h in self.homes[r].values()) == before and not todo:
                 break
         for n in list(ctx):                                # a dialog that moves the party goes on in the new place
@@ -244,6 +263,7 @@ class World:
         self.log.append((r, p, kind, f'{who}: {line}'))
 
     def commit(self, log):
+        self.noted += bool(log)
         for r, p, kind, text in log:
             self.problems[r, p][kind].add(text)
 
@@ -453,6 +473,7 @@ class World:
     def state(self, r, p, name, what, yes):
         """Is `name` there (AT: alive in the area, AC: active, S<n>: in state n, else in that box)? Before the first
         visit: as placed, in no state."""
+        self.boxed += what[0] == '[' and (name, what) not in self.watch[r]
         self.watch[r].add((name, what))
         self.refs[r] += 1
         now = what[0] != 'S' and base(name) in self.placed[r, p]
@@ -597,20 +618,40 @@ class World:
         split = lambda body: [x.strip() for x in body.split('\n') if x.strip()]
         tilde = lambda old, lines: f'~{old}~' if split(old) == lines else '~' + ''.join(f'\n      {x}' for x in lines) + '\n    ~'
 
-        def state(m):                                      # which state the talk starts in
-            (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
-            return f'IF {tilde(m[1], got)} THEN BEGIN'
+        places = frozenset(ctx)
 
-        def option(m):
+        def once(key, work):
+            """work(), or what it gave before. Dialogs hold the same few options over and over (DS2: up to tens of
+            thousands in one, and siblings share theirs), and what one leaves behind it leaves once, but for the count of
+            references. Another dialog's counts too unless it noted a problem, which names its dialog. A rewrite reads
+            nothing of the others but the boxes watched so far (flag)."""
+            for k in (key, (name, key)):
+                if k in self.done and self.done[k][2] == self.boxed:
+                    self.refs.update(self.done[k][1])
+                    return self.done[k][0]
+            before, noted = self.refs.copy(), self.noted
+            got = work()
+            self.done[key if self.noted == noted else (name, key)] = got, self.refs - before, self.boxed
+            return got
+
+        def state(m):                                      # which state the talk starts in
+            def work():
+                (ps, got), = self.each(lambda ps: self.triggers(split(m[1]), ctx, name), {0})
+                return tilde(m[1], got)
+            return f'IF {once((places, m[1]), work)} THEN BEGIN'
+
+        def rewrite(m):
+            """each() of an option's tests and actions -> [(its tests, its DO part)]."""
             old = split(m[1]), split(m[3] or '')
             self.beside = self.near(old[0])
             out = []
             for ps, (trig, acts) in self.each(lambda ps: (self.triggers(old[0], ps, name), self.actions(old[1], ps, name)), ctx):
-                if 'False()' in unclause([c for c in clauses(trig) if len(c) == 1]):
-                    continue
-                trig = trig + self.guard(ps, 'Player1')
-                out.append(f'  IF {tilde(m[1], trig)} THEN {m[2]}' + (f'DO {tilde(m[3], acts)} ' if acts and m[3] else '') + m[4])
-            return '\n'.join(out)
+                if 'False()' not in unclause([c for c in clauses(trig) if len(c) == 1]):
+                    out.append((tilde(m[1], trig + self.guard(ps, 'Player1')), f'DO {tilde(m[3], acts)} ' if acts and m[3] else ''))
+            return out
+
+        def option(m):
+            return '\n'.join(f'  IF {t} THEN {m[2]}{do}{m[4]}' for t, do in once((places, m[1], m[3]), lambda: rewrite(m)))
         text = re.sub(r'(?m)^IF ~([^~]*)~ THEN BEGIN', state, self.dlgs[name])
         return re.sub(r'(?m)^  IF ~([^~]*)~ THEN ((?:REPLY @\d+ )?)(?:DO ~([^~]*)~ )?((?:EXIT|GOTO|EXTERN).*)$', option, text)
 
@@ -784,8 +825,8 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     opened = submaps.open_rooms(game) & set(rooms)
     if not opened:
         return 0
-    read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: open(f, encoding='utf-8').read()
-                           for f in sorted(glob.glob(os.path.join(src, d, '*' + ext)))}
+    read = lambda d, ext: {os.path.basename(f)[:-len(ext)]: text for f, text in
+                           readahead.texts(sorted(glob.glob(os.path.join(src, d, '*' + ext))), newline=None)}
     world = World(areas, read('baf', '.baf'), read('dlg', '.d'), opened,
                   {k: next(e[1:3] for e in rooms[k].entrances if e[0] == 'Entry') for k in opened}, game)
     files, scripts = world.run()
@@ -814,13 +855,13 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
                     item['script'] = s.name + item['script'][6:]
             s.script = s.name + s.script[6:]
     import rgn2area
-    for r in {r for r, _ in opened}:
-        a, mid = areas[r], lambda v: (min(v) + max(v)) // 2
-        keep = lambda x, y: world.place(r, x, y) is MAIN
-        a.actors = [x for x in a.actors if keep(x['x'], x['y'])]
-        a.containers = [x for x in a.containers if keep(x['x'], x['y'])]
-        a.regions = [x for x in a.regions if keep(mid([p[0] for p in x['poly']]), mid([p[1] for p in x['poly']]))]
+    for r in {r for r, _ in opened}:                       # each object stands in one area only
+        a = areas[r]
+        for k in ('actors', 'containers', 'regions') + (('doors',) if game == 'ds2' else ()):
+            setattr(a, k, [x for x in getattr(a, k) if world.place(r, *rgn2area.anchor(k, x)) is MAIN])
         if game == 'ds2':
+            left = {d['wed'] for d in a.doors}
+            a.wed_spec = (*a.wed_spec[:2], [d for d in a.wed_spec[2] if d[0] in left])
             rgn2area.cut_parts(a, *room_cut(world, r, a.entrances))
         else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
@@ -904,6 +945,15 @@ def load(src):
                            for f in sorted(glob.glob(os.path.join(src, d, '*' + ext)))}
     areas = {int(os.path.basename(f)[4:6], 16): areasrc.parse(open(f, encoding='utf-8').read(), f)
              for f in glob.glob(os.path.join(src, 'areas', 'D2RG??.yaml'))}
+    for f in glob.glob(os.path.join(src, 'areas', 'D2[0-9A-F][0-9A-F][0-9][0-9].yaml')):    # the build moved the open rooms' objects there
+        n = os.path.basename(f)
+        r, s = int(n[2:4], 16), areasrc.parse(open(f, encoding='utf-8').read(), f)
+        if r in areas:
+            at = submaps.origin(submaps.table('ds2')[r][int(n[4:6])].rect, areas[r]['crop'])
+            for k in ('doors', 'regions', 'actors', 'containers'):
+                for x in s[k]:
+                    x = dict(x, **{q: [[a + at[0], b + at[1]] for a, b in x[q]] for q in ('closed', 'open', 'poly') if x.get(q)})
+                    areas[r][k].append(dict(x, x=x['x'] + at[0], y=x['y'] + at[1]) if k in ('actors', 'containers') else x)
     bafs = {n: t for n, t in read('baf', '.baf').items() if not re.match(r'D2[0-9A-F]{4}', n)}
     return areas, bafs, read('dlg', '.d')
 
