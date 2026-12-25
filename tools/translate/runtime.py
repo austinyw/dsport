@@ -227,6 +227,11 @@ class _Encoder:
             if idx == C.REG_MONEY:
                 self.reads.add('@')
                 return 'money()'
+            if idx == C.REG_REGION and C.DIALOG_CELLS is not None:       # the number every region's init stores
+                self.reads.add('DS_AREA')                               # (core._region_cmp, bafbuild.AREA_VAR)
+                return 'sub(g(DS_AREA),1000)'
+            if idx == C.CLOCK[2]:
+                return self.now_seconds()
             raise _No('register')
         key = C.var_key(e, self.chunk)
         v = self.env.get(key)
@@ -235,13 +240,62 @@ class _Encoder:
         if kept and v is C.OPAQUE:                      # gname[1|2] +- n, never written (actions.cell_var)
             axis, off, ref = kept[:3]
             return f'add({self.cell(axis, ref)},{off})'
-        # OPAQUE: the global was never written with the value, so reading it would be wrong
-        if name is None or v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases')):
+        if name is None:
             raise _No('unknown variable')
-        if isinstance(v, tuple):
-            raise _No('object or bits in a variable')
+        if name in (getattr(self.ctx, 'clock', None) or {}):
+            return self.time(name, key)
+        # OPAQUE: the global was never written with the value, so reading it would be wrong
+        if (v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases'))) \
+                and not self.held(key, v):
+            raise _No('unknown variable')
+        if isinstance(v, tuple) and not (C.is_bits(v) or C.is_flag(v)):       # these two are in the global as well
+            raise _No('object in a variable')
         self.reads.add(name)
         return f'g({name})'
+
+    def held(self, key, v):
+        """Is the value in the variable's global once the actions queued so far have run, though no trigger may ask it
+        yet? The call goes behind them (before_page), or a script cuts first. The marks that say so: `_sum` (an
+        arithmetic write, core.forget_bits; DialogBuilder.do_set), a condstore assignment, a copy (core.copy_set), a
+        roll (core.rand_global_set; a saving throw's own test is another matter), a masked copy
+        (core.masked_set_actions)."""
+        env = self.env
+        if not C.MORE_VALUES or f'_lin{key}' in env or f'_save{key}' in env or f'_srch{key}' in env:
+            return False
+        cases = env.get(f'_cases{key}')
+        if cases is not None and cases[:1] != ('cond',):
+            return False
+        return v is not C.OPAQUE or f'_sum{key}' in env or cases is not None or f'_randx{key}' in env \
+            or f'_copyu{key}' in env
+
+    def now_seconds(self):
+        """gname[9], the DS clock: GemRB's game time in DS seconds (core.CLOCK_TICKS), its zero apart. Scripts only
+        use differences of it; a timer set to expire at once holds the game time in ticks."""
+        k = self.slot(('now',), lambda n: [f'SetGlobalTimer("{n}","GLOBAL",0)'])
+        return f'div(g(DSX{k}),{C.CLOCK_TICKS})'
+
+    def time(self, name, key):
+        """A variable that holds a clock time: the port keeps it as timers (core.clock_set), `time + K` each. A
+        variable never set is 0, and so are its timers."""
+        if f'_randx{key}' in self.env or name in C.CLOCK_SCALED:
+            raise _No('unknown time')
+        K = min(self.ctx.clock[name], key=lambda k: (k < 0, abs(k)))     # one below 0 is cut off at `now` (clock_set)
+        if K < 0:
+            raise _No('time of the past')
+        t = C.clock_timer(name, K)
+        self.reads.add(t)
+        return f'if(g({t}),sub(div(g({t}),{C.CLOCK_TICKS}),{round(K)}),0)'
+
+    def population(self, ins):
+        """DS2 REQUEST(20, -, a, -), the creatures of the region with an allegiance bit of a. DSUN.EXE ovr35+0x1a15
+        (file 0x8d7d5): over the combat records in slots 5..0x13f (the party's four are below), one more for each
+        with `a == 0` or `a & <byte +0x15>`, the allegiance's number (SET_FIELD 23, `who` is not read). The faction
+        mark of every creature (CRE SPECIFIC, core.ds2_specific) tells the numbers 2..11 apart."""
+        a = C.static(ins.args[2], self.env, self.chunk)
+        if not isinstance(a, int):
+            raise _No('request')
+        self.reads.add('@')
+        return f'count({a & 15 if a else 15})'
 
     def field(self, e):
         from translate import fields
@@ -276,6 +330,8 @@ class _Encoder:
         if gamelevel.is_level(ins):
             self.reads.add('@')
             return 'level()'
+        if ins.name == 'REQUEST' and C.GAME == 'ds2' and ins.args[0] == ('num', 20):
+            return self.population(ins)
         from translate import fields
         if ins.name in ('NAMETONUM', 'NUMTONAME'):
             return fields.object_number(self, ('call', ins))
@@ -496,15 +552,49 @@ def assign(tgt, val, env, chunk, ctx, stale):
     if tgt[0] != 'var' or tgt[1] == 'gname' or tgt[1] in ('gstr', 'lstr'):
         return None
     name = C.var_name(tgt[1], tgt[2], chunk)
+    if name and name in (getattr(ctx, 'clock', None) or {}):
+        return assign_time(tgt, name, val, env, chunk, ctx)
     got = store(name, val, env, chunk, ctx) if name else None
     if got is None:
         return None
     key = C.var_key(tgt, chunk)
+    C._written(env, key)
     env.pop(key, None)
-    env.pop(f'_cases{key}', None)
+    env.pop(f'_sum{key}', None)
     if stale is not None:
         env[key] = stale
     return got[0]
+
+
+def assign_time(tgt, name, val, env, chunk, ctx):
+    """`v = gname[9] / d + x`, x known only in the game (DS2 GPL 21@0x0ad5 `gname[9] + lbignum[2] * 60`): core.clock_set
+    with the offset added to each timer by the game -> actions, or None."""
+    e = C.unwrap(val)
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in ('+', '-'):
+        return None
+    l, op, r = e[1]
+    for clk, x, sign in ((l, r, 1 if op == '+' else -1),) + (((r, l, 1),) if op == '+' else ()):
+        lin = C.clock_lin(clk, env, chunk)
+        if lin is None or lin[0] is not None or lin[2] <= 0 or (1 / lin[2]).denominator != 1:
+            continue
+        d = int(1 / lin[2])
+        got = encode(('bin', (x, '*', ('num', sign * d * C.CLOCK_TICKS))), env, chunk, ctx)
+        if got is None:
+            return None
+        key = C.var_key(tgt, chunk)
+        C._written(env, key)
+        for p in ('_clock', '_clockd', '_sum'):
+            env.pop(f'{p}{key}', None)
+        env[key] = C.OPAQUE
+        acts = _call(got[0], got[1], ctx)
+        for K in sorted(ctx.clock[name]):
+            t = C.clock_timer(name, K)
+            acts += [f'SetGlobalTimer("{t}","GLOBAL",0)', f'AddGlobals("{t}","DSOV")']
+            by = round((lin[3] * d + K) * C.CLOCK_TICKS)
+            if by:
+                acts.append(f'IncrementGlobal("{t}","GLOBAL",{by})')
+        return acts
+    return None
 
 
 def step(tgt, op, amt, env, chunk, ctx):

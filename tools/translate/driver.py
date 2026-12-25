@@ -60,6 +60,7 @@ class Ctx:
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
+        self.real_times = C.scan_times(gpldata, self.ft, strict=True)
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
         C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
@@ -942,14 +943,25 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
-            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+            return _more_or_fewer(ctx, name, item, ch, off, stack, seed, holder)
         finally:
             gamelevel.FORK = True
             print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
     try:
-        return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+        return _more_or_fewer(ctx, name, item, ch, off, stack, seed, holder)
     finally:
         gamelevel.FORK = True
+
+
+def _more_or_fewer(*args):
+    """_build_tries, once more without core.MORE_VALUES when no try fits."""
+    try:
+        return _build_tries(*args)
+    except TooBig:
+        C.MORE_VALUES = False
+        return _build_tries(*args)
+    finally:
+        C.MORE_VALUES = True
 
 
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())

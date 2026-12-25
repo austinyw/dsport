@@ -893,6 +893,7 @@ class DialogBuilder:
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
             C.forget(env, v)
+            env.pop(f'_sum{v}', None)
             env[v] = C.OPAQUE
 
     @staticmethod
@@ -1508,6 +1509,24 @@ class DialogBuilder:
         return C.rand_alternatives(val, env, chunk, last_true=True)
 
     def do_set(self, ins, env, actions, chunk):
+        """SET (_do_set). A target left unknown whose own global one of the actions wrote (a masked value, a field's
+        bits, a sum) gets the mark `_sum` (core.forget_bits): from the next page on tests read the global, and a
+        computed expression may at once (runtime.held). Without such a write a mark of an earlier value goes."""
+        tgt, val = ins.args
+        key = C.var_key(tgt, chunk) if tgt[0] == 'var' and tgt[1] in condstore.NUMBERS else None
+        n, held = len(actions), key is not None and (env.get(key) is not C.OPAQUE or f'_sum{key}' in env)
+        self._do_set(ins, env, actions, chunk)
+        if key is None or env.get(key) is not C.OPAQUE or not C.MORE_VALUES:
+            return
+        name = C.var_name(tgt[1], tgt[2], chunk)
+        wrote = any(a.split('"')[1:2] == [name] for a in actions[n:])
+        own = any(C.var_key(v, chunk) == key for v in C._vars_in(val))      # v = v | k: only as good as v was
+        if not wrote or own and not held:
+            env.pop(f'_sum{key}', None)
+        elif not any(f'_{p}{key}' in env for p in ('sum', 'randx', 'copyu', 'clock', 'srch', 'save', 'lin', 'count')):
+            env[f'_sum{key}'] = True
+
+    def _do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
         ds2req.robbery_amount(val, env, chunk)
         if partymenu.copy(tgt, val, env, chunk):

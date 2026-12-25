@@ -1291,6 +1291,8 @@ def static(e, env, chunk):
         return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     if t == 'call' and e[1].name == 'REQUEST' and env.get(gamelevel.KEY) is not None and gamelevel.is_level(e[1]):
         return env[gamelevel.KEY]
+    if t == 'call' and e[1].name == 'REQUEST' and GAME == 'ds2' and e[1].args[:1] == (('num', 50),):
+        return DS2_CD_SPEECH                      # `lnum[0] = REQUEST(50, ..)` before each of GPL 211's lines
     if t == 'field':                              # a USEWITH item's field 7: its record's charges
         c = usewith_field7(e, env, chunk)
         return UNKNOWN if c is None else c
@@ -3923,6 +3925,8 @@ def skill_check_formula(ins, env, chunk):
     DS2 REQUEST(24, who, a, 0) (HAS_CONDITION) -> StateCheck of the condition's state bit (has_condition_formula)."""
     if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 24:
         return has_condition_formula(ins, env, chunk)
+    if GAME == 'ds2' and len(ins.args) > 2 and static(ins.args[0], env, chunk) == 45:
+        return on_screen_formula(ins, env, chunk)
     if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
         raise Untranslatable(f'condition on command {ins.name}')
     who = unwrap(ins.args[1])
@@ -3936,6 +3940,19 @@ def skill_check_formula(ins, env, chunk):
     dc = SKILL_PASS - sit
     return ('or', [('and', [('lit', f'LevelInClassGT(Player{p},0,4)'),
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
+
+
+def on_screen_formula(ins, env, chunk):
+    """DS2 REQUEST(45, who, 0, 0): is the object drawn in the view now? DSUN.EXE ovr35+0x22fa (file 0x8e0ba): 1 when the
+    object's row (0x25 bytes at [67BB]) has a sprite (word +0x1B is not -1) and bit 0 of its first byte, which the
+    map drawing sets for the sprites it draws (file 0x20be9). The scripts ask it so that nothing changes before the
+    player's eyes: GPL 81@0x04f9 lets the hidden Winchester leave only when it is 0, GPL 265@0x0180 places an ambush
+    then. IE's OnScreen asks it of the creature that runs the script only (Triggers.cpp ignores its object)."""
+    owner = env.get('_owner')
+    if DIALOG_CELLS is not None or not owner or not owner[1] or env.get('_sensor') \
+            or obj_ref(unwrap(ins.args[1]), env, chunk) != 'Myself':
+        raise Untranslatable('REQUEST 45 (on screen) of another object')
+    return ('lit', 'OnScreen(Myself)')
 
 
 def stat_roll_formula(ins, env, chunk):
@@ -4386,6 +4403,12 @@ IE_REST_TICKS = 8 * 300 * TICKS_PER_SEC
 DS_REST_TICKS = 8 * 3600 * CLOCK_TICKS
 
 
+MORE_VALUES = True                # dialogs: variables whose global holds a value no trigger may ask yet, and constants
+                                  # assigned under a test Python computes. Every value known splits paths: a dialog too big
+                                  # with them is built without (driver.build_tries; DS2 G1280001)
+CLOCK_SCALED = set()              # variables compared with a fraction of the clock: they hold no plain seconds (scan_clock)
+
+
 def clock_lin(e, env, chunk):
     """Linear form of an arithmetic expression over the clock -> (var or None, var coef, clock coef, const)
     (Fractions), else None. GPL arithmetic runs left to right (static); a division only scales the clock."""
@@ -4442,6 +4465,8 @@ def clock_offset(l, op, r, env, chunk):
     if k < 0:
         k, n, c, op = -k, -n, -c, _FLIP[op]
     d = -1 / n                                    # v + c - now / d op 0  ->  v*d + c*d op now
+    if d != 1:
+        CLOCK_SCALED.add(var_name(var[1], var[2], chunk))
     return var, c * d, op
 
 
@@ -4576,14 +4601,15 @@ def scan_clock(gpldata, field_types):
     return out
 
 
-def scan_times(gpldata, field_types):
+def scan_times(gpldata, field_types, strict=False):
     """Names of the variables that hold a time anywhere in the game: set from the clock (gname[9]), compared with it
     (scan_clock lists only the comparisons whose offset is static: DS1 GPL 206@0x00d9 divides by lnum[4]), or copied
     from or to one. Times live in timers, so copy_set must not copy the global.
     In DS2 this is far too wide: an engine register other than the clock has no name, and that None links every
     variable set from a gname and all their copies (181 names, 16 of them times). It keeps copy_set off globals
     whose own SET is not translated (GPL 293's answers for the miners' menus), so each one freed needs a look:
-    COPY_AUDITED, task ds2-copy-guard-clock-scan."""
+    COPY_AUDITED, task ds2-copy-guard-clock-scan. `strict` leaves that nameless link out: the real times, for code
+    that writes values of its own (condstore) and copies no global."""
     import gplir
     times, copies = set(), []
 
@@ -4616,7 +4642,8 @@ def scan_times(gpldata, field_types):
                     if CLOCK in names(val, cid):
                         times |= tgt
                     elif val[0] == 'var':
-                        copies.append(tgt | names(val, cid))
+                        c = tgt | names(val, cid)
+                        copies.append(c - {None} if strict else c)
     while any(c & times and not c <= times for c in copies):
         for c in copies:
             if c & times:

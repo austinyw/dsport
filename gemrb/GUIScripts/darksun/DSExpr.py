@@ -598,6 +598,26 @@ def _make(n, cre, *at):
 	return n
 
 
+def _number(who):
+	"""How many living creatures of the party's area match the object specifier `who`."""
+	n = 0
+	while n < 400 and _is("NumCreatureGT(%s,%d)" % (who, n)):
+		n += 1
+	return n
+
+
+def _creatures(mask):
+	"""DS2's creature count (runtime.population): those whose allegiance number has a bit of `mask`. The party is no
+	part of it. 2..11 are marked in SPECIFIC; 1, the bystanders, are the neutrals without a mark. A creature's GENERAL
+	is 1, 4 or 255 (tools/actors.py cre_general); 0 is scenery one can talk to and the port's own helpers."""
+	mask, n = Eval(mask), 0
+	for g in (1, 4, 255):
+		n += sum(_number("[0.%d.0.0.%d]" % (g, a)) for a in range(2, 12) if a & mask)
+		if mask & 1:
+			n += _number("[NEUTRAL.%d]" % g) - sum(_number("[NEUTRAL.%d.0.0.%d]" % (g, a)) for a in range(2, 12))
+	return n
+
+
 _STEPS = {            # the engine's variable actions (translate/foldarith.py), on 32-bit values
 	"s": lambda v, k: k, "r": lambda v, k: v >> k if k < 32 else 0,
 	"a": lambda v, w: v + w, "d": lambda v, w: v - w, "n": lambda v, w: v & w, "o": lambda v, w: v | w,
@@ -647,7 +667,7 @@ FUNCS = {
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
-	"seq": _seq, "level": _level, "make": _make,
+	"seq": _seq, "level": _level, "make": _make, "count": _creatures,
 	"money": lambda: GemRB.GameGetPartyGold(),
 	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
 }
