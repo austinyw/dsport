@@ -33,6 +33,7 @@ BOX = re.compile(r'\[(\d+)\.(\d+)\.(\d+)\.(\d+)\]')
 MAIL_FROM = re.compile(r'(?:CreateCreature|CreateVisualEffect|CreateItem\w*)\(')
 CREATED = re.compile(r'CreateCreature\("D[12]C0*(\d+)",\[(\d+)\.(\d+)\]')
 NEAR = re.compile(r'CreateCreatureObject\w*\("D[12]C0*(\d+)"')
+TRANSFORM = re.compile(r'ActionOverride\("\w+",CreateCreatureObject\w*\("\w+",Myself[,)]')    # X becomes Y where X stands
 LEAVE = re.compile(r'LeaveAreaLUA\("(D[12]\w{4})","([^"]*)",\[(\d+)\.(\d+)\]')
 MOVED = re.compile(r'MoveGlobal\("(D[12]\w{4})","(\w+)",\[(\d+)\.(\d+)\]')
 JUMP = re.compile(r'ActionOverride\("(DS\d+)",JumpToPoint\(\[(\d+)\.(\d+)\]')
@@ -399,6 +400,16 @@ class World:
                     out.append(f'IncrementGlobal("DSQ{r:02X}{q:02d}_{k}","GLOBAL",1)')
                     self.refs[r] += 1
                 continue
+            if TRANSFORM.match(ln) and o in homes and o not in made and homes[o] != {only}:
+                if only == 'many' and homes[o] & here:
+                    self.bad(r, MAIN, 'meets', who, ln)   # the new one is seen on the talk's next page: place by place
+                if only in homes[o] or o in self.mobile:
+                    out.append(ln)
+                for p in sorted(homes[o] - {only}, key=str):
+                    # mail of its own, read before the recall that destroys the old one
+                    out.append(f'SetGlobal("DSQ{r:02X}{"M" if p is MAIN else f"{p:02d}"}_{self.number(r, p, [ln])}","GLOBAL",1)')
+                    self.refs[r] += 1
+                continue
             if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
                 hs = homes[o]
@@ -730,10 +741,17 @@ class World:
                                               + ''.join(f'    {a}\n' for a in acts) + '    Continue()\nEND\n\n')
         mine = lambda n: p in self.homes[r].get(base(n), ())
         gone = {n for n in self.recall[r] if mine(n)}
+        mail = self.mail.get((r, p), {}).items()
+        for acts, k in mail:
+            if len(acts) == 1 and TRANSFORM.match(acts[0]):
+                # X becomes Y: while X still stands
+                block([f'Global("DSQ{r:02X}{tag}_{k}","GLOBAL",1)'], [f'SetGlobal("DSQ{r:02X}{tag}_{k}","GLOBAL",0)', *acts])
         for n in sorted(gone):
             k, seen = f'DSK{r:02X}_{n}', f'DSK{r:02X}{tag}_{n}'
             block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
-        for acts, k in self.mail.get((r, p), {}).items():
+        for acts, k in mail:
+            if len(acts) == 1 and TRANSFORM.match(acts[0]):
+                continue
             q = f'DSQ{r:02X}{tag}_{k}'
             if len(acts) == 1 and acts[0].startswith('IncrementGlobal('):    # a count: as often as it was posted
                 block([f'GlobalGT("{q}","GLOBAL",0)'], [f'IncrementGlobal("{q}","GLOBAL",-1)', *acts])
@@ -1123,6 +1141,17 @@ def selftest():
     assert 'Global("DSS84202_DS9","GLOBAL",1)' in far and 'MoveToObject' not in far and 'DSQ4202_' in far, far
     assert 'StateCheck("DS9",8)\n  !Global("DSS84202_DS9","GLOBAL",1)' in room, room
     assert 'ActionOverride("DS9",MoveToObject("DS7"))' in room and 'MoveToObject(Player1)' not in room, room
+    # X becomes Y where X stands (a TRANSFORM), also where X can be made anew beside someone; its mail is read before
+    # the recall that destroys X (D2RG36's Halla never came)
+    turn = talk % ('True()', order('ActionOverride("DS9",CreateCreatureObjectOffset("D1C00005",Myself,[0.0]))', 'ActionOverride("DS9",DestroySelf())'))
+    back = 'IF\n  Global("X","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS8",CreateCreatureObjectOffset("D1C00009",Myself,[0.0]))\nEND\n'
+    for more in '', back:
+        w = World({0x42: area}, {'D2RG42': init + '\n' + more}, {'G0010001': turn}, {(0x42, 2)})
+        files, scripts = w.run()
+        assert not w.problems, dict(w.problems)
+        far, room = files['G0010001'], scripts[0x42, 2]['D2RG42']
+        assert ('CreateCreature' in far) == bool(more) and far.index('DSQ4202_') < far.index('DSK42_DS9'), far
+        assert 0 < room.index('ActionOverride("DS9",CreateCreatureObjectOffset("D1C00005"') < room.index('ActionOverride("DS9",DestroySelf())'), room
     for test, shut in (('True()', True), ('GlobalGT("DSRG9_147","MYAREA",0)', False), ('!Range("DS9",27)', True)):
         w = World({0x42: area}, {'D2RG42': init}, {'G0010001': sees(test)}, {(0x42, 2)})
         w.run()
