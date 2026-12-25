@@ -22,7 +22,7 @@ ds2-temple-creature-script-size):
 """
 import collections, glob, math, os, re, zlib
 
-from translate import core
+from translate import core, ds2req
 
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
 DEDUP_ACT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|SetGlobal)\(("[^"]+")')
@@ -227,7 +227,10 @@ def _factor_baf(text, counts, stem):
         real = [l.strip() for l in deduped if l.strip() and not l.strip().startswith('//')]
         has_die = any('Die()' in t for t in btrig)
         has_dialog = any('StartDialog' in a or 'Dialogue(' in a for a in real)
-        safe = not has_die and all(a.split('(')[0] in ONE_TICK for a in real)
+        # a block of a unit that keeps one pass together (bafbuild.idle_lead): what its Continue() blocks queued
+        # may still run on the next tick, and an atom block would stop it
+        one_pass = any('"DSIDLE"' in t for t in btrig)
+        safe = not has_die and not one_pass and all(a.split('(')[0] in ONE_TICK for a in real)
         # Skip factoring any variable referenced more than once in this block's actions
         # (e.g. written twice with different values, or modified by IncrementGlobal).
         var_counts = collections.Counter()
@@ -561,11 +564,29 @@ def trigger_oids(text):
     return out
 
 
+HERE_TEST = re.compile(r'^(?:InMyArea|IsActive|Exists)\("DS(\d+)"\)$|^!StateCheck\("DS(\d+)",2048\)$')
+
+
+def here_only(text):
+    """Objects the triggers of BAF `text` ask one thing only: is it here and alive."""
+    here, other, cond = set(), set(), False
+    for line in text.split('\n'):
+        s = line.strip()
+        if s in ('IF', 'THEN'):
+            cond = s == 'IF'
+        elif cond and (m := HERE_TEST.match(s)):
+            here.add(int(m[1] or m[2]))
+        elif cond:
+            other.update(int(o) for o in TRIGGER_OBJ.findall(s))
+    return here - other
+
+
 def _ordered_after(acts, oid):
     """True if a line after the list's first create of `oid` has "DS<oid>" as its first argument."""
     first = next(i for i, s in enumerate(acts) if (m := PLAIN_CREATE.match(s)) and int(m.group(2)) == oid)
+    numbered = f'ActionOverride("DS{oid}_'          # the copies by their numbers (renameloop.WHOLE)
     return any((f := FIRST_ARG.match(s)) and int(f.group(2)) == oid and f.group(1).strip() != 'SetScriptName('
-               for s in acts[first + 1:])
+               or s.strip().startswith(numbered) for s in acts[first + 1:])
 
 
 def renamed_oids(text, tested=frozenset()):
@@ -592,7 +613,9 @@ def area_facts(src, areas):
     one actor named DS<oid>, so renaming D2RG3B's created DS4 would end its 'all of them gone' tests at the
     first death. made: copies_made merged over those scripts (the most copies any of them renames), so the
     orders in every script of the area reach the copies another of its scripts creates. A creature's loop that
-    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies)."""
+    replaces every such object (replace_loops) is no such test: it visits the renamed copies too (visit_copies). Nor
+    is a creature's test that only asks whether the object is here and alive, before orders to it (here_only: DS200
+    hides the slavers 205 if they are there, and the camp's three lost their names and two of them their attack)."""
     per_area, other = collections.defaultdict(list), set()
     for p in glob.glob(os.path.join(src, 'baf', '*.baf')):
         stem = os.path.splitext(os.path.basename(p))[0].upper()
@@ -602,7 +625,7 @@ def area_facts(src, areas):
         if area:
             per_area[area].append(text)
         else:
-            other |= trigger_oids(text) - set(replace_loops(text))
+            other |= trigger_oids(text) - set(replace_loops(text)) - here_only(text)
     out = {}
     for area in areas:
         tested = frozenset(other.union(*(trigger_oids(x) for x in per_area[area])))
@@ -642,7 +665,7 @@ def name_created_copies(text, counts, kind, placed=None, tested=frozenset()):
     ds2-createcreature-copy-names, ds2-rg33-camp-copy-orders)."""
     if kind != 'baf' or placed is None or 'CreateCreature' not in text:
         # a dialog's area (its placements) is unknown: a name could clash with a placed copy
-        return text
+        return DO_LIST.sub(_immune_reply, text) if ds2req.DEF17 in text else text
     ordered = renamed_oids(text, tested)     # a trigger on the object would see only the first copy
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
@@ -666,6 +689,7 @@ def _name_copies(acts, counts, placed, ordered):
     n = collections.Counter(int(m.group(2)) for m in map(PLAIN_CREATE.match, acts) if m)
     # only copies the script orders: a copy nobody addresses keeps the shared name (D2RG4502's umber hulks 404)
     multi = {oid for oid, c in n.items() if c > 1 and oid in ordered}
+    acts = _immune_copies(acts, {oid for oid, c in n.items() if c > 1} - multi)
     if not multi:
         return acts
     made, out = collections.Counter(), []
@@ -684,6 +708,31 @@ def _name_copies(acts, counts, placed, ordered):
             oid = int(f.group(2))
             out += [f'{f.group(1)}"{_name(oid, j)}"{f.group(3)}'
                     for j in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made[oid] + 1)]
+    return out
+
+
+DO_LIST = re.compile(r'(?<= DO ~\n)(.*?)(?=\n\s*~)', re.S)       # the actions of one dialog reply
+
+
+def _immune_reply(m):
+    """_immune_copies for the creates of a reply (GPL 189: the guards 249 and 250, three each)."""
+    acts = m[1].split('\n')
+    n = collections.Counter(int(c.group(2)) for c in map(PLAIN_CREATE.match, acts) if c)
+    return '\n'.join(_immune_copies(acts, {oid for oid, c in n.items() if c > 1}))
+
+
+def _immune_copies(acts, oids):
+    """Defense code 17 (ds2req.DEF17) is a field of the record all copies of an object share. The copies of `oids`,
+    created in the list `acts`, keep one script name, which finds the newest one: each gets the spell at its create."""
+    line_of = lambda oid: f'ActionOverride("DS{oid}",ApplySpellRES("{ds2req.DEF17}",Myself))'
+    oids = {oid for oid in oids if any(a.strip() == line_of(oid) for a in acts)}
+    out = []
+    for line in acts:
+        c = PLAIN_CREATE.match(line)
+        if c and int(c.group(2)) in oids:
+            out += [line, c.group(1) + line_of(int(c.group(2)))]
+        elif not any(line.strip() == line_of(oid) for oid in oids):
+            out.append(line)
     return out
 
 

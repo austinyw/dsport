@@ -3,10 +3,10 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import areaproj, fli2mve, gff, gpl, gplir, items
+import areaproj, buildslots, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, hostilesight, stores, submaps, tryhints
+from translate import dialogcache, dlgportraits, foldarith, gamelevel, hostilesight, idvars, stores, submaps, tryhints
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -38,6 +38,7 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
+        idvars.scan(gpldata, self.ft, gff.game_file(os.path.dirname(gpldata.path), 'RESOURCE.GFF'))   # ids, counts
         C.scan_count_vars(gpldata, self.ft)                 # locals that only ever hold one item total
         C.scan_other1_ids(gpldata, self.ft)                # objects each chunk's SET_OTHER names
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
@@ -52,15 +53,19 @@ class Ctx:
         C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         C.ITEM_CHARGES = {r['rdff']: r.get('charges', 0) for r in recs if r.get('charges', 0)}
+        C.ITEM_VALUES = {r['rdff']: r['value'] for r in recs if r.get('value')}
         mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         # DS1 creatures hostile by their record, though their CREs are built neutral (actions.new_copy)
         self.hostile_records = {m['rdff_id'] for m in json.load(open(mons)) if m.get('allegiance') == 2} \
             if game == 'ds1' and os.path.exists(mons) else set()
+        C.DEFENSE_CODES = ({m['rdff_id']: m.get('special_def') or 0 for m in json.load(open(mons))}
+                           if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         C.scan_use_hosts(gpldata, self.ft)                    # USE handler -> the objects it is put on
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
+        self.real_times = C.scan_times(gpldata, self.ft, strict=True)
         self.times = C.scan_times(gpldata, self.ft)           # names of all variables that hold a time
         C.scan_sum_guards(gpldata, self.ft)                   # sums of variables copy_set must leave out
         # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
@@ -171,9 +176,9 @@ class Ctx:
         # Not DS1's boxes of any direction: no DS1 dialog tests a facing, the seed would only make copies
         if C.WALKER_FACING and not C.CLICK_FACING and (C.GAME == 'ds2' or len(C.WALKER_FACING) < 8):
             sd['_facing'] = tuple(sorted(C.WALKER_FACING))
-        k = C.REG_OTHER
-        if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
-            sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
+        for k in (C.REG_OTHER, 6):
+            if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
+                sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
         seed = tuple(sorted(sd.items(), key=repr))
         key = site + (seed,) if seed else site
         if host is not None and host[0] in C.REGION_HOSTS and host[2] == self.region \
@@ -224,9 +229,10 @@ class Ctx:
         return self.script_dialogs[key]
 
     def chunk(self, num):
-        """A GPL chunk by number, or a MAS as ('MAS ', n) (core.reads_reg_from from an area script)."""
+        """GPL chunk `num`; a MAS as ('MAS ', n) (core.reads_reg_from from an area script) or, from 1000 on, as
+        n + 1000 (bafbuild.InitBuilder.cid, the locals' chunk)."""
         if num not in self._chunks:
-            tag, n = num if isinstance(num, tuple) else ('GPL ', num)
+            tag, n = num if isinstance(num, tuple) else ('GPL ', num) if num < 1000 else ('MAS ', num - 1000)
             self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, tag, n, self.ft))
         return self._chunks[num]
 
@@ -258,6 +264,7 @@ class Ctx:
                     ref = C.DoorRef(f'DR{grp[0].oid}', r, [c for d in grp for c in d.cells],
                                     any(d.toggle for d in grp), bool(grp[0].state & 0x0E))
                     for d in grp:
+                        # a copy only one region has (toggled scenery) must not name that region for the others
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 
@@ -266,7 +273,7 @@ class Ctx:
         return oid in self.toggle_sets()[1]
 
     def toggle(self, door):
-        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
+        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); toggles.blocks works it in every area
         that has a door of that name (an object placed in two regions has one DoorRef)."""
         if not hasattr(self, 'toggles'):
             self.toggles = set()
@@ -309,10 +316,12 @@ class Ctx:
         return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)   # = rgn2area.cell_door_name
 
     def cell_sight(self, r, x, y):
-        """Record that scripts also BLOCK/UNBLOCK_SIGHT on cell door (x, y) of region r so it is built opaque."""
+        """Record that scripts also BLOCK/UNBLOCK_SIGHT on cell door (x, y) of region r so it is built opaque. A
+        doors.SIGHT_ONLY cell has no cell_door: this makes its door. -> the door"""
         if not hasattr(self, 'cell_sights'):
             self.cell_sights = {}
         self.cell_sights.setdefault(r, set()).add((x, y))
+        return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)
 
     def follow(self, oid, target):
         """Record a FOLLOW of `target` (IE object text) by object `oid` -> the target's index (follow_var).
@@ -359,17 +368,7 @@ class Ctx:
         found as "DS<oid>" from then on and is absent before (task runtime-object-rename)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
-            self._placed = collections.Counter()
-            for a in self.areas.values():
-                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
-                for o, k in per.items():
-                    self._placed[o] = max(self._placed[o], k)
-            # a partial Stage A: the regions it leaves out (crossregion.preload)
-            for o in getattr(self, 'outside_actors', ()):
-                self._placed[o] = max(self._placed[o], 1)
-            for o, k in getattr(self, 'outside_instances', {}).items():
-                self._placed[o] = max(self._placed[o], k)
-            self._made = self.templates | C.scan_created(self.g, self.ft)
+        self.count_placed()
         if any(o is not None and not self._placed[o] and o not in self.creatures and o not in C.renamed_ids()
                and (o not in self.templates or los and o not in C.MINDS) for o in (oid, other)):
             return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
@@ -384,6 +383,48 @@ class Ctx:
         if other is not None:
             parts += C.here_formula(to)[1]
         return ('and', parts)
+
+    def count_placed(self):
+        """_placed: object -> the most of it any area has as actors; _made: what scripts create."""
+        if hasattr(self, '_made'):
+            return self._placed
+        if not hasattr(self, '_placed'):               # (a dialog worker is given the build's)
+            self._placed = collections.Counter()
+            for a in self.areas.values():
+                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
+                for o, k in per.items():
+                    self._placed[o] = max(self._placed[o], k)
+            # a partial Stage A: the regions it leaves out (crossregion.preload)
+            for o in getattr(self, 'outside_actors', ()):
+                self._placed[o] = max(self._placed[o], 1)
+            for o, k in getattr(self, 'outside_instances', {}).items():
+                self._placed[o] = max(self._placed[o], k)
+        self._made = self.templates | C.scan_created(self.g, self.ft)
+        return self._placed
+
+    def copies(self, oid):
+        """(how many of creature `oid` an area places, at most: each has a name of its own; can scripts make more of
+        it, which all bear the name DS<oid>) for runtime.py's distances."""
+        placed = self.count_placed()
+        return max(placed[oid], placed[C.renamed_copies().get(oid)]), oid in self._made or oid in C.renamed_ids()
+
+    def times_placed(self, region, oid):
+        """How often `region` places object `oid`, scenery or creature."""
+        area = self.areas.get(region)
+        return 0 if area is None else placed_counts(area).get(oid, 0)
+
+    def placed_creatures(self, region):
+        """The creatures `region` places, sorted; None when there is no such region."""
+        area = self.areas.get(region)
+        return None if area is None else placed_creatures(area)
+
+    def is_made(self, oid):
+        """Can scripts bring creature `oid` in (CLONE, TRANSFORM, a rename)? A scan (_made) may name ids that never
+        come, so those count with a monster record only."""
+        if (C.GAME, oid) in C.SCENERY_ONLY:
+            return False
+        self.count_placed()
+        return oid in self.templates or oid in C.renamed_ids() or oid in self._made and oid in C.MINDS
 
     def other_copies(self, oid, counted=1):
         """In a script of creature `oid`: another living copy of it is in the area (core.other_copies_formula).
@@ -465,6 +506,10 @@ class Ctx:
     def string_ref(self, text):
         """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
         return f'@{self.tra.ref(text)}'
+
+    def string_text(self, ref):
+        """The text behind a string_ref, or None."""
+        return self.tra.text.get(int(ref[1:]))
 
 
 def talk_triggers(gpldata, rid):
@@ -569,6 +614,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
+    foldarith.fold_states(states, ctx.tra)
     text = dsrc.write_d(b.name, states, ctx.tra, head)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -644,14 +690,29 @@ _TRA_PLACEHOLDER_RE = re.compile(r'@(900\d{6})\b')
 _WCTX = None
 
 
+def placed_counts(a):
+    """{object: how many times area `a`'s region places it} (ETAB)."""
+    if isinstance(a, _AreaLite):
+        return a.placed_counts
+    return dict(sorted(collections.Counter(abs(e[4]) for e in a.region.etab).items()))
+
+
+def placed_creatures(a):
+    if isinstance(a, _AreaLite):
+        return a.creatures
+    return tuple(sorted({abs(act['oid']) for act in a.actors if act.get('oid')} & set(C.MINDS)))
+
+
 class _AreaLite:
-    """Minimal Area stub (name + crop) passed to dialog worker processes."""
-    def __init__(self, name, crop):
-        self.name = name
-        self.crop = crop
+    """Minimal Area stub (name, crop, how often each object is placed, its creatures) passed to dialog worker processes."""
+    def __init__(self, a):
+        self.name = a.name
+        self.crop = a.crop
+        self.placed_counts = placed_counts(a)
+        self.creatures = placed_creatures(a)
 
 
-def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game,
+def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, placed, scale, audio, sound_prefix, game,
                  multi_copy=(), toggle_sets=None):
     """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
     global _WCTX
@@ -662,6 +723,7 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
             sound_prefix=sound_prefix, game=game)
     C.MULTI_COPY = set(multi_copy)                         # areas_lite has no placements
     w._doors = doors_map
+    w._placed = collections.Counter(placed)
     if toggle_sets is not None:
         w._toggle_sets = toggle_sets
     w._reg_chunk_info = {}
@@ -680,8 +742,8 @@ class UnlistedCtxField(Exception):
 # shared state that grows during the build is copied from the snapshot or logged instead (_RecordCtx); every
 # other name raises UnlistedCtxField, since the worker's copy of it would be stale (dialog-job-recording-gaps).
 _BASE_READS = frozenset({
-    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'templates', 'copied', 'hostile_records',
-    'transformed',
+    'g', 'game', 'ft', 'consts', 'returning', 'talkers', 'usewith', 'clock', 'times', 'real_times', 'templates',
+    'copied', 'hostile_records', 'transformed',
     'sensed', 'hostile_sight', 'own_hunts', 'areas', 'scale', 'sounds', 'song_idx', 'region_tracks', 'sound_prefix', '_track_max',
     '_chunks', '_doors', '_toggle_sets', '_no_ojff', '_spell_data',
     '_reg_chunk_info', '_reg_graph_reads', '_reg_live',
@@ -731,6 +793,7 @@ class _RecordCtx:
         self.call_names = set(snap['call_names'])
         self.dialog_hosts = dialogcache.Tracked(snap['dialog_hosts'], 'dialog_hosts', reads)
         self.speakers = dialogcache.Tracked(snap['speakers'], 'speakers', reads)
+        self.shop_talkers = snap['shop_talkers']      # set once by stores.scan, before any dialog
         self.stores = dialogcache.Tracked(snap['stores'], 'stores', reads)
         self.creatures = set(snap['creatures'])
         self.requested = set(snap['requested'])
@@ -766,6 +829,18 @@ class _RecordCtx:
     def placed_actor(self, oid):
         return self._lookup('placed_actor', oid)
 
+    def copies(self, oid):
+        return self._lookup('copies', oid)
+
+    def times_placed(self, region, oid):
+        return self._lookup('times_placed', region, oid)
+
+    def placed_creatures(self, region):
+        return self._lookup('placed_creatures', region)
+
+    def is_made(self, oid):
+        return self._lookup('is_made', oid)
+
     def __getattr__(self, name):
         if name in _BASE_READS:
             return getattr(self._base, name)
@@ -795,6 +870,11 @@ class _RecordCtx:
             self._tra_list.append(text)
             self._tra_seen[text] = idx
         return f'@{_TRA_BASE + idx}'
+
+    def string_text(self, ref):
+        """The text behind a string_ref, or None."""
+        i = int(ref[1:]) - _TRA_BASE
+        return self._tra_list[i] if 0 <= i < len(self._tra_list) else None
 
     def entity_handler(self, letter, oid, chunk, off, rng, kind):
         hs = self.handlers.setdefault((letter, oid), [])
@@ -846,6 +926,7 @@ class _RecordCtx:
 
     def cell_sight(self, r, x, y):
         self._log.append(('cell_sight', (r, x, y), None))
+        return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)
 
     def follow(self, oid, target):
         ts = self.followers.setdefault(oid, ['Player1'])
@@ -909,10 +990,25 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     if name in DLG_TIME:
         t0 = time.perf_counter()
         try:
-            return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+            return _more_or_fewer(ctx, name, item, ch, off, stack, seed, holder)
         finally:
+            gamelevel.FORK = True
             print(f'dialog build time {name}: {time.perf_counter() - t0:.1f}s', flush=True)
-    return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
+    try:
+        return _more_or_fewer(ctx, name, item, ch, off, stack, seed, holder)
+    finally:
+        gamelevel.FORK = True
+
+
+def _more_or_fewer(*args):
+    """_build_tries, once more without core.MORE_VALUES when no try fits."""
+    try:
+        return _build_tries(*args)
+    except TooBig:
+        C.MORE_VALUES = False
+        return _build_tries(*args)
+    finally:
+        C.MORE_VALUES = True
 
 
 # More triggers than this (DialogBuilder.close_size) in a collapsed dialog: built again with the menus that close by
@@ -946,9 +1042,9 @@ START_WIDEN_1 = {('ds1', 'G1200001')}
 
 
 # What sets one try apart. `tests` = (core.RAND_CMP, core.PENDING_BITS), `scratch` = core.SCRATCH_BITS, `keeps` =
-# core.READ_KEEPS_OTHER; the rest are DialogBuilder fields, see _build_tries
+# core.READ_KEEPS_OTHER, `levels` = gamelevel.FORK; the rest are DialogBuilder fields, see _build_tries
 Try = collections.namedtuple('Try', 'widen collapse forks tests copies scratch pics cells loads drop auto_close '
-                                    'unmarked live_marks keeps may_doom')
+                                    'unmarked live_marks keeps may_doom conds levels', defaults=(True, True))
 
 
 def _start_try(ctx, name, t, holder):
@@ -962,6 +1058,7 @@ def _start_try(ctx, name, t, holder):
     b.fork_sets, b.cells, b.pic_actions, b.fork_loads = t.forks, t.cells, t.pics, t.loads
     b.var_copies, b.drop_dead, b.auto_close, b.unmarked = t.copies, t.drop, t.auto_close, t.unmarked
     b.live_marks, b.may_doom = t.live_marks, t.may_doom
+    b.fork_conds, gamelevel.FORK, gamelevel.MET = t.conds, t.levels, False
     b.settings = t
     holder[:] = [b]                  # only the last: a too-big builder holds a lot of memory
     return b
@@ -1025,7 +1122,9 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
     C.PENDING_HIT = C.RAND_HIT[0] = False
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
+    gamelevel.FORK = True        # one path per difficulty level
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
+    conds = True                 # fork on IFs that only assign constants (condstore)
     drop = True                  # the very first build only (see build_tries)
     auto_close = True            # see MAX_CLOSE_SIZE
     unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
@@ -1049,7 +1148,7 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
                     runs[0] += holder[-1].runs
                 b = _start_try(ctx, name, Try(widen, collapse, forks, tests, copies, scratch, pics, cells, loads, drop,
                                               auto_close, unmarked, live_marks, keeps,
-                                              may_doom and not collapse),    # the last tries' sizes: the TOO BIG line
+                                              may_doom and not collapse, conds, gamelevel.FORK),    # the last tries' sizes: the TOO BIG line
                                holder)
                 if name in DLG_TIME:
                     started = time.perf_counter()
@@ -1085,6 +1184,11 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
                         continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if gamelevel.FORK and gamelevel.MET:   # computed in the game instead, from the first try on
+                        gamelevel.FORK = False
+                        queue, probe, level, tried, copied = [(*t, True, True, top) for t in fine + unpend + collapsed], \
+                            None, (top, True), set(), set()
+                        continue
                     if b.marks and not isinstance(ex, TooDeep):    # the same try, fewer states: live marks, then none
                         live_marks, unmarked = True, None if live_marks else unmarked
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
@@ -1121,6 +1225,13 @@ def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
                     while queue and (not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied
                                      or not queue[0][3][1] and not C.PENDING_HIT or same(queue[0]) in failed):
                         queue.pop(0)
+                    # Before anything is lost: IFs that only assign constants, computed instead of forked on
+                    if conds and b.saw_conds and probe is None and not collapse and (not queue or queue[0][1]):
+                        conds, tried, copied = False, set(), set()
+                        queue = [(w, False, True, both, c, scratch, pics, cells)
+                                 for w, c in ((WIDEN, True), (0, True), (0, False))] + [
+                                (w, False, False, both, True, scratch, pics, cells) for w in (WIDEN, 0)] + queue
+                        continue
                     # Collapsing splits sentences over windows and loses actions, so before it: DS2's fields 25 and
                     # 33 as TODOs, then fewer cell tests (S163EA68 lost the tapestry's TELEPORT to the tests of a
                     # third creature's cell in GPL 163). The least path-sensitive try goes first: if that one is
@@ -1219,10 +1330,10 @@ def _worker_job(args, base=None):
 def _worker_args(ctx):
     """_init_worker's arguments: all a worker's Ctx is made of."""
     ctx.door(-1)                                           # populate ctx._doors once before spawning
-    areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
+    areas_lite = {r: _AreaLite(a) for r, a in ctx.areas.items()}
     audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
     return (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
-            ctx.scale, audio, ctx.sound_prefix, ctx.game, frozenset(C.MULTI_COPY), ctx.toggle_sets())
+            dict(ctx.count_placed()), ctx.scale, audio, ctx.sound_prefix, ctx.game, frozenset(C.MULTI_COPY), ctx.toggle_sets())
 
 
 def open_pool(ctx, workers, args=None):
@@ -1249,11 +1360,11 @@ def open_cache(ctx):
     if isinstance(item_types, str):
         files.append(item_types)
         item_types = None
-    values = (item_types, {r: (a.name, a.crop) for r, a in areas.items()}, rest)
+    values = (item_types, {r: (a.name, a.crop, a.placed_counts) for r, a in areas.items()}, rest)
     if partial is not None:
         # The areas and door map vary by partial. Validate individual queries on replay.
         # Actor placements also vary. _can_commit rechecks every toggle_actor result.
-        values = (item_types, 'partial-stage', rest[1:-1], rest[-1][0])
+        values = (item_types, 'partial-stage', rest[2:-1], rest[-1][0])
     if ctx.game == 'ds2':                                 # REQUEST 6: a movie, or stills when the FLI is missing
         values += (('flis', fli2mve.installed(paths.DS2_DATA)),)
     try:
@@ -1275,6 +1386,7 @@ def _snapshot(ctx):
         'call_names': set(ctx.call_names),
         'dialog_hosts': {k: set(v) for k, v in ctx.dialog_hosts.items()},
         'speakers': {k: set(v) for k, v in ctx.speakers.items()},
+        'shop_talkers': {k: set(v) for k, v in getattr(ctx, 'shop_talkers', {}).items()},
         'stores': dict(getattr(ctx, 'stores', {})),
         'creatures': set(ctx.creatures),
         'requested': set(ctx.requested),
@@ -1488,6 +1600,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     todo = [todo_line(name, *t) for t in raw_todo]
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
+    foldarith.fold_states(states, ctx.tra)
     text = dsrc.write_d(name, states, ctx.tra, head)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -1700,6 +1813,8 @@ def _drain(ctx, src_dir, stats, reasons):
             if _follow(ctx, item) == 'wait':
                 waiting[ctx.dialog_followers[item[4]]].append(i)
         for i, (item, reg) in enumerate(batch):
+            buildslots.progress(f'{C.dlg_name(*item) if len(item) == 2 else item[4]} (region {reg}), '
+                                f'{len(batch) - i + len(ctx.queue)} dialogs queued')
             ctx.region = reg
             if i:                                          # the one before is committed: build its followers?
                 prev = batch[i - 1][0]

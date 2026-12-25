@@ -1,0 +1,97 @@
+"""`WHILE RANGE(gname[6], name(-A)) < r { CLEAR_LOS(gname[8]); gname[8].72 = name(-B) }` (task gpl-sites-r3-objects).
+
+Each pass takes the nearest A left, gives it the id B, and so out of the test: every A within r cells of the creature
+that saw or was hurt becomes a B, and the orders to B behind the loop go to all of them. Names are fixed in the port, so
+the loop is one Python call (DSExpr._each) that gives those copies the orders. `ORDERS` has what the code behind each
+loop orders B to do; the creature itself is renamed before the loop and gets them from that code.
+"""
+import gplir
+from translate import core as C
+from translate import runtime as R
+
+ATTACK = 'ActionOverride([@],Attack(Player1))'
+NEUTRAL = 128
+# (chunk, address of the WHILE) -> (A, B, r, [(condition, orders)]). A condition is expression text; {me} the creature's
+# place, {geo} the region's geometry
+FAR = 'land(ge(near(of({me}),of({p1358}),0,{geo}),15),ge(near(of({me}),of({p1359}),0,{geo}),15))'
+SITES = {
+    (100, 0x08c6): (173, 268, 15, [('1', [ATTACK])]),                       # 100@0x08a8 HUNT(name(-268))
+    # 104@0x0825: HUNT(name(-270)) unless lflag[0]; the dialog's loop, run by any copy's script: from the speaker's place
+    (104, 0x083e): (237, 270, 15, [('eq(g(L104F00),0)', [ATTACK])]),
+    # 104@0x08cf-0x0940: neutral with 1358 or 1359 within 15 cells of the hurt one, else HUNT
+    (104, 0x08a5): (237, 270, 15, [(FAR, [ATTACK]), (f'not({FAR})', [f'ChangeEnemyAlly([@],{NEUTRAL})'])]),
+    # 200@0x06d3-0x06e4: hostile, mind 2, HUNT; 276 is a real rename (core.RENAMED_IDS), so it comes last
+    (200, 0x06c1): (150, 276, 20, [('1', ['ChangeEnemyAlly([@],255)', 'ForceAIScript("DSCOMBAT",[@],7)', ATTACK,
+                                          'ForceAIScript("DS276",[@],2)', 'SetScriptName([@],"DS276")'])]),
+}
+SPEAKER = {(104, 0x083e)}
+# loops whose code behind them is in blocks of its own, which no longer know the creature's new name: it gets the orders here
+WITH_IT = SPEAKER | {(104, 0x08a5)}
+# GPL 10@0x00f0: the loop goes from copy to copy of 55, each within 30 cells of the last. The eight just made stand at (50, 80)
+# and (33, 90), 20 cells apart, the ones of 10@0x049e at (40, 74): it reaches them all, ten at most. Each becomes
+# a 261, hunts, and gets the NOORDERS handler 74@0x0064, which the port registers for all copies at once.
+WHOLE = {(10, 0x00f0): (55, 261, 10, 0x010f)}
+CLONES = 8         # GPL 10@0x00c7/0x00d5 make 6 and 2 of 55 in front of that loop
+
+
+def translate(ch, k, env, chunk, ctx):
+    """The actions of the loop at ch.ins[k], or None; its variable gets the value the loop ends with."""
+    if C.GAME != 'ds1':
+        return None
+    from translate import actions as A
+    at = (chunk, ch.ins[k].addr)
+    if at in WHOLE:
+        oid, new, most, addr = WHOLE[at]
+        ins = ch.ins[ch.index(addr)]
+        acts, why = A.map_action(gplir.Instr(ins.addr, ins.op, ins.name, [*ins.args[:2], ('name', oid)], ins.extra), env, chunk, ctx)
+        if why:
+            return None
+        # no Python: the region's init runs it as well, while the party arrives (DSExpr._where)
+        name, out = f'"DS{oid}"', []
+        for n in range(1, most + 1):                # each gives the shared name up, so the next one answers to it
+            out += [A._stamp(new, name), f'ActionOverride({name},Attack(Player1))', f'SetScriptName({name},"DS{oid}_P{n}")']
+        out += [f'SetScriptName("DS{oid}_P{n}",{name})' for n in range(1, most + 1)]
+        placed = ctx.times_placed(ctx.region, oid)
+        if placed:                                  # instances.name_created_copies numbers the clones behind the placed ones
+            out = [a for n in range(placed + 1, placed + CLONES + 1)
+                   for a in (A._stamp(new, f'"DS{oid}_{n}"'), f'ActionOverride("DS{oid}_{n}",Attack(Player1))')]
+        return out + [C.order_set(oid, 'HUNT')] + acts + _end(ch, k, env, chunk)
+    if at not in SITES:
+        return None
+    old, new, reach, orders = SITES[at]
+    enc = R._Encoder(env, chunk, ctx)
+    try:
+        geo = enc.geometry()
+        me = enc.spoke_at() if at in SPEAKER else enc.point('Myself')
+        near = {f'p{o}': enc.point(f'"DS{o}"') for o in (1358, 1359) if any(f'{{p{o}}}' in c for c, _a in orders)}
+        placed = ctx.times_placed(ctx.region, old)
+        if placed or not ctx.copies(old)[1]:
+            names = [f'DS{old}' if n == 1 else f'DS{old}_{n}' for n in range(1, placed + 1)]
+            copies = ','.join(f'o({enc.point(chr(34) + n + chr(34))},{n})' for n in names)
+        else:                                       # made by scripts, all named DS<old>: DSExpr gives the names back
+            copies, enc.post = enc.copies(old, 0, R.PEEL, True)[3:-1], []
+    except R._No:
+        return None
+    if not copies:
+        return None
+    if len(orders) > 1 and '_P1)' in copies:
+        return None                                 # the first call would give the names back
+    out = []
+    for i, (cond, acts) in enumerate(orders):
+        cond = cond.format(me=me, geo=geo, **near)
+        text = f'each({cond},{reach},of({me}),of({copies}),{int(at not in WITH_IT)},{geo})'
+        stamp = [A._stamp(new, '[@]')] if i == 0 else []
+        out += R._call(enc if i == 0 else [], '|'.join([text, *stamp, *acts]), ctx)
+    return out + _end(ch, k, env, chunk)
+
+
+def _end(ch, k, env, chunk):
+    """What the loop leaves in its variable: the SET of its ELSE."""
+    end = gplir.addr_of(ch.ins[k].args[0])
+    i = next(j for j in ch.ins[k:] if j.name == 'ELSE' or j.addr >= end)
+    if i.addr >= end:
+        return []
+    s = ch.ins[ch.index(i.addr + i.size)]
+    v = s.args[1][1]
+    env[C.var_key(s.args[0], chunk)] = v
+    return [f'SetGlobal("{C.var_name(s.args[0][1], s.args[0][2], chunk)}","GLOBAL",{v})']

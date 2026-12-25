@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, readahead, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, objid, readahead, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -647,7 +647,8 @@ class ActorBuilder:
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
-                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses,
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses
+                         + [objid.effect(oid)],                          # its DS id, for scripts (tools/objid.py)
                          resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
@@ -834,14 +835,17 @@ END
 '''
 
 
-def write_item_rolls(ab, out_dir, baf_dir):
-    """The helpers `core.roll_name(lo, n)` that the scripts in `baf_dir` create: DR....CRE and its script, whose
+def write_item_rolls(ab, out_dir, baf_dir, texts=()):
+    """The helpers `core.roll_name(lo, n)` that the scripts in `baf_dir`, or the action strings among `texts`
+    (translate/runtime.py's calls), create: DR....CRE and its script, whose
     responses, all of one weight, each make another item of the range. A number without an item gives nothing, as
     DSUN.EXE's GIVE. Returns their names."""
     rolls = set()
     for f in os.listdir(baf_dir):
         t = open(os.path.join(baf_dir, f), encoding='utf-8').read()
         rolls.update((f'DR{lo}{n}', int(lo), int(n)) for lo, n in re.findall(r'"DR(\d{4})(\d\d)"', t))
+        rolls.update((f'DR{oid}', int(oid), 1) for oid in re.findall(r'"DR(\d{5})"', t))
+    for t in texts:
         rolls.update((f'DR{oid}', int(oid), 1) for oid in re.findall(r'"DR(\d{5})"', t))
     for name, lo, n in sorted(rolls):
         responses = ''
