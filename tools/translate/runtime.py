@@ -97,7 +97,7 @@ class _Encoder:
         e = C.unwrap(e)
         ref = C.obj_ref(e, self.env, self.chunk)
         if ref is None:
-            raise _No('object')
+            return self.computed_object(e)
         owner = self.env.get('_owner')
         one = e[0] != 'name'                  # a register: one object, not all of its kind
         if ref == 'Myself' and owner and not owner[1]:
@@ -109,16 +109,43 @@ class _Encoder:
         if oid in C.ITEMS:
             raise _No('item')                 # in a pack or on the ground, no creature of that name
         if not self.ctx.placed_actor(oid) and not self.ctx.is_made(oid):
+            near = self.found_from(e, ref) if one and self.ctx.times_placed(self.ctx.region, oid) > 1 else None
+            if near:
+                return f'of(c({near},{self.scenery(oid, False)}))'
             return self.scenery(oid, one)
         if m[2]:
             return f'of(o({self.point(ref)},{ref[1:-1]}))'
         placed, made = self.ctx.copies(oid)
         if one:                               # the copy every order to this register goes to
             if placed > 1:
-                raise _No('which copy')
+                near = self.found_from(e, ref)
+                if not near:
+                    raise _No('which copy')
+                return f'of(c({near},{self.copies(oid, placed, PEEL if made else 1, source)}))'
             return f'of(o({self.point(ref)},DS{oid}))'
         return self.copies(oid, placed, PEEL if made else 1, source)
 
+
+    def found_from(self, e, ref):
+        """of(...) of the object that the RANGE which put a match into register `e` measured from: the register holds the
+        copy nearest to it. None when that is not known."""
+        near = self.env.get(f'_reg{e[2]}_near') if e[:2] == ('var', 'gname') else None
+        owner = self.env.get('_owner')
+        if not near or near == ref or not re.fullmatch(r'Player1|Myself|"DS\w+"', near) or \
+                near == 'Myself' and owner and not owner[1]:
+            return None
+        return f'of({self.point(near)})'
+
+    def computed_object(self, e):
+        """... whose id only the game knows: gname[12] that an earlier script set, NUMTONAME of a variable. DSExpr finds
+        its place by the id (_by_id)."""
+        from translate import fields
+        if e[:2] == ('var', 'gname') and e[2] != C.REG_OTHER1 or e[0] not in ('var', 'call', 'field'):
+            raise _No('object')
+        if e[0] == 'call' and e[1].name != 'NUMTONAME':
+            raise _No('object')
+        self.reads.add('@')
+        return f'of(n({fields.object_number(self, e)}))'
 
     def ident(self, ref):
         """The DS id of the object that the IE text `ref` names, as a number: the constant of a name, else the stat that
@@ -171,8 +198,14 @@ class _Encoder:
         owner = self.env.get('_owner')
         me = f'"DS{owner[0]}"' if owner and owner[1] else None
         same = refs[0] == refs[1] or 'Myself' in refs and me in refs
-        if same and (b[0] != 'name' or a[0] == 'name'):
-            raise _No('an object and itself')                 # two registers, or a copy no register knows
+        if refs[0] == refs[1] == 'Player1' and {C._reg_side(a), C._reg_side(b)} == {5, 6}:
+            # a USE handler: gname[6], who used the object, is the active member, and a query leaves its source out
+            # (GPL 87@0x0f3e, shared with the mind flayers' sight handler, where gname[6] is one of them)
+            return '0' if ins.name in ('GET_LOS', 'NEXTTO') else '999'
+        if same and b[0] != 'name':
+            raise _No('an object and itself')                 # two registers
+        # both by name (bafbuild writes a register it knows as the name): DS leaves the source out, so this asks for
+        # another copy (GPL 38@0x0592). With three or more the distance can be that of another pair
         args = f'{self.objects(a, True)},{self.objects(b)},{int(same)},{self.geometry()}'
         if ins.name == 'GET_LOS':
             return f'los({self(ins.args[2])},{args})'
@@ -625,6 +658,17 @@ def _coord(enc, e):
             enc.reads.add(name)
             return f'g({name})'
     return enc(e)
+
+
+def by_case(which, cases, env, chunk, ctx):
+    """[actions] that do what `cases` ('#<id>', action, ..., '#<id>', ...) says for the object whose id the expression
+    `which` gives (a variable, or text), or for the speaker (Myself)."""
+    enc = _Encoder(env, chunk, ctx)
+    try:
+        text = enc.ident(which) if which == 'Myself' else enc(which) if isinstance(which, tuple) else which
+    except _No:
+        return None
+    return _call(enc, '|'.join([text, *cases]), ctx)
 
 
 def view_other1(ctx):
