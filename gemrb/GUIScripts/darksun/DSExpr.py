@@ -295,6 +295,24 @@ def _pt(*args):
 	return py << 16 | px
 
 
+def _spot(oid):
+	"""... of the place where the region has scenery object `oid`, packed the same way."""
+	cells, at = _cells("O%d" % oid), _row("AT")
+	if not cells or not at:
+		raise ExprError("no object %d here" % oid)
+	x0, y0, scale = (int(v) for v in at.split("."))
+	(x, y), half = cells[0], CELL // 2
+	return max(0, (y * CELL + half - y0) * scale) << 16 | max(0, (x * CELL + half - x0) * scale)
+
+
+def _feet(k):
+	"""... of the place of captured object k."""
+	p = _point(k)
+	if p is None:
+		raise ExprError("no one stands there")
+	return p[1] << 16 | p[0]
+
+
 def _tp(*args):
 	"""... packed as CreateCreatureAtLocation reads it: x in the high half."""
 	px, py = _px(*args)
@@ -431,6 +449,14 @@ def _turn(who, d):
 	for name in _names(who):
 		_queue.append("ActionOverride(%s,Face(%d))" % (name, (8 + 2 * (d & 7)) % 16))
 	return d
+
+
+def _intr(n):
+	"""The spoken line n of DS2's region changes (translate/actions.py, REQUEST 39)."""
+	n = Eval(n)
+	if 0 < n < 50:
+		_queue.append('PlaySoundNotRanged("INTR%d")' % n)
+	return n
 
 
 def _pick(v, *pairs):
@@ -576,6 +602,36 @@ def _psp(who, v):
 	return v
 
 
+# classes.ids -> the DS class code of the sheet (1-4 cleric, 5-8 druid, 9 fighter, 10 gladiator, 11 preserver, 12
+# psionicist, 13-16 ranger, 17 thief; the first of each four: the port keeps no element) and its class bits (as
+# core.CLASS_BIT_IDS: a gladiator is a fighter with a kit, so both have both bits)
+CLASSES = {3: (1, 0x00F), 11: (5, 0x010), 2: (9, 0x060), 1: (11, 0x080), 22: (12, 0x100), 12: (13, 0x200), 4: (17, 0x400)}
+
+
+def _is_class(name, cid, level):
+	"""Has the creature more than `level` levels in the class?"""
+	return _is("LevelInClassGT(%s,%d,%d)" % (name, level, cid))
+
+
+def _class_bits(who):
+	name = _names(who)[0]
+	return sum(bits for cid, (_code, bits) in CLASSES.items() if _is_class(name, cid, 0))
+
+
+def _class_code(who, k, *levels):
+	"""The code of class k (0-2) of the sheet, the one whose level is levels[k]; 0: none. Two classes of the same level
+	may change places: whoever reads the level beside the code gets the same number."""
+	name, levels = _names(who)[0], [Eval(v) for v in levels]
+	left = [cid for cid in CLASSES if _is_class(name, cid, 0)]
+	for i, level in enumerate(levels[:k + 1]):
+		cid = next((c for c in left if level and _is_class(name, c, level - 1) and not _is_class(name, c, level)), None)
+		if i == k:
+			return CLASSES[cid][0] if cid else 0
+		if cid:
+			left.remove(cid)
+	return 0
+
+
 def _worth(oid, base):
 	"""An item's value: the record's until a script writes the field (put(3,...))."""
 	v = Global(_field_name(3, oid))
@@ -641,6 +697,7 @@ FUNCS = {
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
 	"give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
+	"spot": _spot, "feet": _feet, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"monster": _monster, "monsters": _monsters,
 	"order": lambda oid: Global("OR%d" % Eval(oid)),           # READORDERS of the object with this id (core.order_var)
 	"not": lambda a: int(not Eval(a)),

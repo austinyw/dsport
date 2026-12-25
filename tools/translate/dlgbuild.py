@@ -1514,8 +1514,10 @@ class DialogBuilder:
             return
         val = C.known_objects(val, env, chunk)
         amount = C.amount_form(val, env, chunk) if tgt[0] == 'var' else None
+        # `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store reads the old lnum[1]
+        sc = A.set_call(val, env, chunk, self.ctx) if A.stores_field(val, env, chunk) else None
         C.call_var_set(tgt, val, env, chunk)
-        sc = A.set_call(val, env, chunk, self.ctx)
+        sc = sc or A.set_call(val, env, chunk, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
             actions.extend(acts)

@@ -2300,6 +2300,8 @@ def scratch_read_actions(tgt, val, env, chunk, unknown):
         return [f'SetGlobal("{name}","GLOBAL",{env[vk]})']
     if cur is OPAQUE or cur is STALE:
         env[vk] = unknown
+        if unknown is OPAQUE and f'_lost{e[1:]}' not in env:
+            env[f'_sum{vk}'] = True                  # the field's last write is in its global, so v's gets it
     else:
         s, c = cur[1:3] if is_bits(cur) else (0, 0)
         env[vk] = ('bits', s, c, src, fkey) if k is None else ('bits', s & k, c | (~k & 0xFFFFFFFF), src, fkey)
@@ -4315,7 +4317,8 @@ def field_formula(l, op, r, env, chunk):
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
-    if path == F_HP and op in ('<', '>=') and r[0] == 'field' and r[1] == l[1] and fpath(r) in F_MAX_HP \
+    if path in (F_HP, ('ds2', 13)) and op in ('<', '>=') and r[0] == 'field' and r[1] == l[1] \
+            and fpath(r) in (*F_MAX_HP, ('ds2', 37), ('ds2', 15, 37)) \
             and not (o[0] == 'id' and not o[2]):
         f = ('lit', f'HPPercentLT({obj},100)')        # hurt at all (GPL 117@0x1280 "I will heal quickly enough.")
         return f if op == '<' else ('not', f)

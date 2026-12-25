@@ -2467,8 +2467,10 @@ class InitBuilder:
         cid = self.cid(key)
         if not self.counted(self.chunk(key), val, cid):
             val = C.known_objects(val, env, cid)
+        # `lnum[1] = REQUEST(49, gname[7], 25, lnum[1])`: the store reads the old lnum[1]
+        sc = A.set_call(val, env, cid, self.ctx) if A.stores_field(val, env, cid) else None
         C.call_var_set(tgt, val, env, cid)
-        sc = A.set_call(val, env, cid, self.ctx)
+        sc = sc or A.set_call(val, env, cid, self.ctx)
         if sc:                                        # v = CLONE(..): make the copy, v = "made"
             v, acts, why = sc
             if acts:

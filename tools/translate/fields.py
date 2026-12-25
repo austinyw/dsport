@@ -10,6 +10,7 @@ The expressions of translate/runtime.py, with the functions that GUIScripts/dark
 An object that only the engine's own words name (LastTrigger, Myself of a shared dialog) is found by its stat 179
 (tools/objid.py); the party members get theirs just before it is read, by the call pcs().
 """
+import operator
 import re
 
 import doors, objid
@@ -21,13 +22,25 @@ STATS = {**C.ABILITY_STAT, **C.SAVE_STAT, C.F_HP: STAT_HP, F_HP2: STAT_HP,
          **{p: STAT_MAX_HP for p in (*C.F_MAX_HP, *F_MAX_HP2)}, C.F_SEX: STAT_SEX, C.F_SEX_BARE: STAT_SEX,
          # the sheet's own abilities (DS1 .71.29-34, DS2 .15.44-49) are the same ones: the port has no temporary copy
          **{(71, 29 + i): s for i, s in enumerate(C.ABILITY_STAT.values())},
-         **{('ds2', 15, 44 + i): s for i, s in enumerate(C.ABILITY_STAT.values())}}
+         **{('ds2', 15, 44 + i): s for i, s in enumerate(C.ABILITY_STAT.values())},
+         **{('ds2', 15, 72 + i): s for i, s in enumerate(C.SAVE_STAT.values())}}         # charrec +0x31, DS1's 62-66
 F_DEFENSE, F_VALUE = ('ds2', 19), ('ds2', 3)
 F_PSP, F_MAX_PSP = ((68,), ('ds2', 14)), ((45,), (71, 45), ('ds2', 39), ('ds2', 15, 39))
 STAT_LEVEL = 34
 STATS[('ds2', 15, 53)] = STATS[(71, 38)] = STAT_LEVEL           # the first class's level
+STAT_LEVELS = (STAT_LEVEL, 68, 69)                              # IE_LEVEL, IE_LEVEL2, IE_LEVEL3
+for _k in (1, 2):                                               # the second and third class's
+    STATS[('ds2', 15, 53 + _k)] = STATS[(71, 38 + _k)] = STAT_LEVELS[_k]
+# the sheet's three class codes (charrec +0x1B, DS1 +0x21; 0: none), each beside its level
+CLASS_CODES = {**{('ds2', 15, 50 + i): i for i in range(3)}, **{(71, 35 + i): i for i in range(3)}}
 # the fields of the sheet a script may set for good
 WRITTEN_STATS = {('ds2', 15, 53), (71, 38), *((71, 29 + i) for i in range(6))}
+# GPL 24@0x0949, the ranger's tracking roll: its callers put the active member into gname[12] first (187@0x1293,
+# 234@0x02ad, 236@0x0af6, 238@0x081b and 0x1089, 39@0x000c; only 245@0x001a leaves whoever was there), and its
+# gname[8] is read as him too (.okf/reference/ds2-field-map.md, SEARCH)
+TRACKING = 24
+TESTS = {'==': operator.eq, '!=': operator.ne, '>': operator.gt, '<': operator.lt, '>=': operator.ge, '<=': operator.le}
+R_BIN = {'==': 'eq', '!=': 'ne', '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le'}          # runtime.BIN
 ANY, NOWHERE = 32767, 9999            # GPL: every one; GIVE from / TAKE to nobody
 
 
@@ -113,6 +126,8 @@ def scratch_field(path):
 def read(enc, e):
     """The value of field `e` -> expression text, or None when it is no field of this module."""
     env, path = enc.env, C.fpath(e)
+    if C.GAME == 'ds2' and enc.chunk == TRACKING and e[1] == ('special', 0x20 + C.REG_OTHER1) and C.field_obj(e[1], env) is None:
+        e = ('field', ('special', 0x25), e[2])
     if env.get(f'_lost{e[1:]}'):
         raise _no('its last write is missing')
     f = scratch_field(path)
@@ -151,6 +166,14 @@ def read(enc, e):
             raise _no('facing of no creature')
         enc.reads.add('@')
         return f'face({doer(enc, ref)})'
+    if path in CLASS_CODES:
+        raise _no('class code (its element is not kept)')          # only class_test asks it
+    if path == C.F_CLASS_BITS:
+        ref = ref_of_base(e[1], env, enc.chunk)
+        if ref is None:
+            raise _no('object')
+        enc.reads.add('@')
+        return f'clsbits({doer(enc, ref)})'
     stat = STATS.get(path)
     race = path in C.F_RACE
     if stat is None and not race:
@@ -196,13 +219,38 @@ def item(enc, e):
     return object_number(enc, e)
 
 
+def class_test(enc, l, op, r):
+    """`obj.<class code> > 12` (GPL 24@0x099a: a ranger) -> expression text; None: another expression. The port keeps no
+    element, so only a test that is the same for all four codes of a cleric, druid or ranger, and for a fighter (9) and a
+    gladiator (10), can be asked. GPL 125@0x0230 asks for the one element, so it stays a TODO."""
+    l, r = C.unwrap(l), C.unwrap(r)
+    if l[0] != 'field' or (path := C.fpath(l)) not in CLASS_CODES or r[0] != 'num' or op not in TESTS:
+        return None
+    if any(len({TESTS[op](code, r[1]) for code in same}) > 1
+           for same in (range(1, 5), range(5, 9), range(9, 11), range(13, 17))):
+        return None
+    if C.GAME == 'ds2' and enc.chunk == TRACKING and l[1] == ('special', 0x20 + C.REG_OTHER1) and C.field_obj(l[1], enc.env) is None:
+        l = ('field', ('special', 0x25), l[2])
+    ref = ref_of_base(l[1], enc.env, enc.chunk)
+    if ref is None:
+        raise _no('object')
+    enc.reads.add('@')
+    levels = ','.join(enc.stat(ref, s) for s in STAT_LEVELS)
+    return f'{R_BIN[op]}(cls({doer(enc, ref)},{CLASS_CODES[path]},{levels}),{r[1]})'
+
+
 def item_call(enc, ins):
     """GIVE / TAKE -> the call that does it and gives how many (DSUN.EXE's result), None: not one of these."""
     if ins.name == 'SEARCH':
         return search(enc, ins)
+    if ins.name == 'DROP' and C.GAME == 'ds2' and C.static(ins.args[0], enc.env, enc.chunk) == 1:
+        enc.reads.add('@')                           # 0: he has none (GPL 80@0x03d4 then makes one)
+        return f'drop({item(enc, ins.args[1])},{carrier(enc, ins.args[2])})'
     if ins.name not in ('GIVE', 'TAKE'):
         return None
     n, what, a, b = ins.args[:4]
+    if no_such_item(what, enc.env, enc.chunk):
+        return '0'
     stat = lambda e: C.static(e, enc.env, enc.chunk)
     if stat(what) == ANY:
         if ins.name == 'GIVE' or stat(n) != ANY:
@@ -221,6 +269,13 @@ def item_call(enc, ins):
             text = f'give({text},{item(enc, what)},{"Player1" if to == "party" else to})'
     enc.reads.add('@')
     return text
+
+
+def no_such_item(e, env, chunk):
+    """The id of a constant item that no record has: GIVE and TAKE move nothing then (actors.write_item_rolls)."""
+    from translate import actions as A
+    oid = A._item(e, env, chunk)[0]
+    return oid if oid is not None and oid not in (ANY, NOWHERE) and C._no_such_item(oid) else None
 
 
 def owner_of_pack(enc, e):
@@ -323,27 +378,52 @@ def item_actions(ins, env, chunk, ctx):
 
         def drop(enc):
             who = carrier(enc, a)
-            if who == 'party' or who.startswith('Player') or who.startswith('id('):
-                # always right after a GIVE that found room (GPL 137@0x1ea1, 8@0x11b3, DS2 267@0x0951): as written the
-                # filled pot would lie on the ground at once. DSUN.EXE's DROP is not read yet, so it stays a TODO
+            if C.GAME == 'ds1' and (who == 'party' or who.startswith('Player') or who.startswith('id(')):
+                # right after a GIVE that found room (DS1 GPL 137@0x1ea1, 8@0x11b3): as written the filled pot would lie on
+                # the ground at once. DSUN.EXE's DROP is not read yet, so these stay TODOs. DS2's scripts show what it
+                # does there: the gem a player does not want to keep (267@0x0951, 0x0a76), and 80@0x03d4 and 297@0x1787,
+                # where the script lays a new one at his cell when he has none to DROP
                 raise _no('DROP by the party')
             return f'drop({item(enc, what)},{who})'
         return _run(ctx, env, chunk, drop)
     return _run(ctx, env, chunk, lambda enc: item_call(enc, ins))
 
 
+def lay_on_scenery(item_id, n, to, env, chunk, ctx):
+    """GIVE of new items to an object that is no creature (GPL 185@0x0244: the cache under a rune; 325@0x08a7: the chest the
+    party has opened) -> actions, or None. The port's scenery has no pack: the items lie where the region has the object, or
+    at the feet of the party's first member when a TRANSFORM made it (chest -> 2210) or the region has several."""
+    from translate import runtime as R
+    oid = C.obj_id(to, env, chunk)
+    if not isinstance(oid, int) or not C.MINDS or abs(oid) in C.MINDS or ctx.placed_actor(oid):
+        return None
+    times = [ctx.times_placed(r, oid) for r in getattr(ctx, 'areas', None) or ()]
+    enc = R._Encoder(env, chunk, ctx)
+    text = f'spot({oid})' if max(times, default=0) == 1 else f'feet({enc.point("Player1")})'
+    make = f'CreateCreatureImpassableAllowOverlap("{C.roll_name(item_id, 1)}",[@],0)'
+    return R._call(enc, '|'.join([text] + [make] * n), ctx)
+
+
 def damage_actions(ins, env, chunk, ctx):
-    return _run(ctx, env, chunk, lambda enc: f'dmg({carrier(enc, ins.args[0])},{enc(ins.args[1])})')
+    from translate import runtime as R
+    return _run(ctx, env, chunk, lambda enc: f'dmg({carrier(enc, ins.args[0])},{R._coord(enc, ins.args[1])})')
 
 
-def turn_actions(tgt, val, env, chunk, ctx):
+def target(enc, base):
+    """The creature in `base` (a name or a register) as an action's object: its name, else the number the game finds."""
+    ref = ref_of_base(base, enc.env, enc.chunk)
+    return register_id(enc, base) if ref is None else doer(enc, ref)
+
+
+def transition_line(line, env, chunk, ctx):
+    """DS2 REQUEST 39 with a rolled line number (GPL 163@0x0530: 31 + RAND(4))."""
+    from translate import runtime as R
+    return _run(ctx, env, chunk, lambda enc: f'intr({R._coord(enc, line)})')
+
+
+def turn_actions(base, val, env, chunk, ctx):
     """obj.32 = a computed facing."""
-    def build(enc):
-        ref = ref_of(enc, tgt)
-        if ref is None:
-            raise _no('object')
-        return f'turn({doer(enc, ref)},{enc(val)})'
-    return _run(ctx, env, chunk, build)
+    return _run(ctx, env, chunk, lambda enc: f'turn({target(enc, base)},{enc(val)})')
 
 
 def base_of(e):
@@ -370,7 +450,7 @@ def write(tgt, val, env, chunk, ctx, unknown):
         if path == F_DEFENSE:
             return _defense(tgt, val, env, chunk)
         if path in C.F_FACING:
-            return turn_actions(('field', tgt[1], (0,) if C.GAME == 'ds2' else (72,)), val, env, chunk, ctx)
+            return turn_actions(tgt[1], val, env, chunk, ctx)
         if path in (C.F_HP, F_HP2) or path in WRITTEN_STATS:
             return _set_stat(tgt, STATS[path], val, env, chunk, ctx)
         if path in F_PSP:

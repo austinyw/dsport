@@ -33,6 +33,7 @@ OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
        '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le', '&&': 'land', '||': 'lor'}
 TRUTH = {'==', '!=', '>', '<', '>=', '<=', '&&', '||'}      # the operators that give 0 or 1
+ORDER = {'>': '<', '<': '>', '>=': '<=', '<=': '>='}
 REG_X, REG_Y = 1, 2             # gname[1], gname[2]: the cell of the last GETXY object
 CALL = ['SetGlobal("EnginInMaze","GLOBAL",1)', 'FixEngineRoom()']
 
@@ -236,12 +237,24 @@ class _Encoder:
             axis, off, ref = kept[:3]
             return f'add({self.cell(axis, ref)},{off})'
         # OPAQUE: the global was never written with the value, so reading it would be wrong
-        if name is None or v is C.OPAQUE or any(f'_{p}{key}' in self.env for p in ('lin', 'mask', 'randx', 'cases')):
-            raise _No('unknown variable')
-        if isinstance(v, tuple):
-            raise _No('object or bits in a variable')
+        if name is None or not self.held(key, v):
+            raise _No(f'unknown variable {name}')
+        if isinstance(v, tuple) and not (C.is_bits(v) or C.is_flag(v)):       # these two are in the global as well
+            raise _No('object in a variable')
         self.reads.add(name)
         return f'g({name})'
+
+    def held(self, key, v):
+        """Is the value in the variable's global once the actions queued so far have run, though no trigger may ask it
+        yet? The call goes behind them. The marks that say so: `_sum` (an arithmetic write), `_copyu` (a copy of another
+        variable), a sum of flags, a condstore assignment, a roll (core.rand_global_set)."""
+        env = self.env
+        if any(f'{p}{key}' in env for p in ('_lin', '_save', '_srch', '_clock')):
+            return False
+        cases = env.get(f'_cases{key}')
+        if cases is not None and cases[:1] not in (('cond',), ('flagsum',)):
+            return False
+        return v is not C.OPAQUE or cases is not None or any(f'{p}{key}' in env for p in ('_sum', '_copyu', '_randx'))
 
     def field(self, e):
         from translate import fields
@@ -321,6 +334,17 @@ class _Encoder:
             return self.call(e[1])
         if t == 'toggle':
             return f'not({self(e[1])})'
+        if t == 'bin' and len(e[1]) == 3 and e[1][1] in ORDER and C.unwrap(e[1][2])[0] == 'name' \
+                and C.unwrap(e[1][0])[0] == 'field' and C.fpath(C.unwrap(e[1][0])) == C.F_ID:
+            # `other.0 >= name(-231) && other.0 <= name(-233)` (DS2 GPL 253@0x0036): ids are negative in the records, so
+            # which of two is the greater turns round (and no id is in this range: DS2 never takes that branch)
+            from translate import fields
+            mine, its = (fields.object_number(self, x) for x in (e[1][0], e[1][2]))
+            return f'{BIN[ORDER[e[1][1]]]}({mine},{its})'
+        if t == 'bin' and len(e[1]) == 3:
+            from translate import fields
+            if (text := fields.class_test(self, *e[1])) is not None:
+                return text
         if t == 'bin':                      # left to right: GPL has no precedence
             items, start = e[1], 0
             for i in range(3, len(items), 2):   # `a && b < 2`: a truth value, 0 or 1, is below 2 whatever a and b are
@@ -357,7 +381,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make)\(')
+_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make|intr)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
