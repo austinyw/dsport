@@ -27,7 +27,7 @@ import areaproj, gplir, objid
 from plain.dsrc import BREAK, immediate
 from translate import core as C
 from translate import actions as A
-from translate import gamelevel, idvars
+from translate import gamelevel, idvars, loops
 
 OPERANDS = 64                   # DSX0..DSX63
 BIN = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '&': 'and', '|': 'or', '&~': 'clr', '==': 'eq', '!=': 'ne',
@@ -85,6 +85,8 @@ class _Encoder:
                                                  f'SaveObjectLocation("GLOBAL{n}","",{ref})'])
 
     def stat(self, ref, stat):
+        if ref == loops.ME:
+            return f'mst({stat})'
         ref = self.now(ref)
         k = self.slot(('stat', ref, stat), lambda n: [f'GetStat("GLOBAL{n}",{ref},{stat})'])
         return f'g(DSX{k})'
@@ -232,6 +234,8 @@ class _Encoder:
         return ','.join(str(v) for v in (*p.crop, p.scale))
 
     def cell(self, axis, ref):
+        if ref == loops.ME:                   # a member of the party, in a loop over it (translate/loops.py)
+            return f'{"my" if axis else "mx"}({self.geometry()})'
         return f'{"cy" if axis else "cx"}({self.point(ref)},{self.geometry()})'
 
     def creature(self, e):
@@ -259,7 +263,7 @@ class _Encoder:
                     raise _No('no GETXY')
                 return self.cell(idx - REG_X, at)
             if idx == C.REG_MONEY:
-                self.reads.add('@')
+                self.reads |= {'@', '$'}
                 return 'money()'
             if idx == C.REG_REGION and C.DIALOG_CELLS is not None and C.REGION_IN_DIALOGS:
                 self.reads.add('DS_AREA')     # every region's init stores it (core._region_cmp, bafbuild.AREA_VAR)
@@ -348,6 +352,9 @@ class _Encoder:
             if C.static(ins.args[0], self.env, self.chunk) == 0:
                 return '0'
             return f'rand({self(ins.args[0])})'
+        if ins.name == 'BITSNOOP':              # (v & k) == k (core.bitsnoop_formula)
+            v, k = (self(a) for a in ins.args[:2])
+            return f'eq(and({v},{k}),{k})'
         if ins.name in C.REG_SETTING_CALLS:
             return self.query(ins)
         if ins.name == 'READORDERS':
@@ -458,7 +465,7 @@ def store(target, e, env, chunk, ctx):
 
 
 _ACTS = set()       # actions that name a call's text that does more than compute: orders, and DSExpr's functions that act
-_ACTING = re.compile(r'\b(?:put|turn|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr)\(')
+_ACTING = re.compile(r'\b(?:put|turn|dup|give|take|strip|let|drop|dmg|stat|psp|make|walk|go|jump|gone|gave|intr)\(')
 _READS = {}         # action that names a call's text -> the variables the text reads (read_names)
 
 
@@ -783,6 +790,9 @@ _HARMLESS = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|IncrementGlobal|Globa
                        r'AddXPObject|Unlock|ForceAIScript|SaveObjectLocation|GetStat|FixEngineRoom)\(')
 
 
+_GOLD = re.compile(r'(?:Give|Take)(?:Party|Object)Gold(?:Global)?\(')     # ... which only a call that counts money sees
+
+
 def before_page(actions, call, reads):
     """A dialog transition's `actions` plus a `call` whose result the next page tests -> the list, or None. GemRB runs
     the list before that page only when all of it (or all up to a BreakInstants) is in dlginst.ids; otherwise the call
@@ -800,6 +810,6 @@ def before_page(actions, call, reads):
             continue
         if _WALK.fullmatch(a) or own and not any(re.search(rf'"{own[1]}(?:_\w+)?"', c) for c in call):
             continue
-        if '@' in reads and not _HARMLESS.match(a) or reads & set(re.findall(r'"(\w+)"', a)):
+        if '@' in reads and not (_HARMLESS.match(a) or '$' not in reads and _GOLD.match(a)) or reads & set(re.findall(r'"(\w+)"', a)):
             return None
     return head + call + [BREAK] + rest if immediate(head + call) else None

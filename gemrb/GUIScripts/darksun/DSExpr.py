@@ -459,12 +459,43 @@ def _pcs():
 
 def _names(who):
 	"""The IE texts of an object argument."""
+	if who == "me":
+		return ["Player%d" % _me[0]]
 	if who == "party":
 		return ["Player%d" % n for n in range(1, GemRB.GetPartySize() + 1)]
 	if isinstance(who, str):
 		return [who if who.startswith("Player") else '"%s"' % who]
 	v = Eval(who)
 	return ["Player%d" % (v - PC) if v > PC else '"DS%d"' % v]
+
+
+_me = [0]             # the party member whom the test of party(...) or name(...) is asked for
+
+
+def _passing(test):
+	"""The party members for whom `test` holds, in order (translate/loops.py: DS's GETPARTY loops)."""
+	try:
+		for _me[0] in range(1, GemRB.GetPartySize() + 1):
+			if Eval(test):
+				yield _me[0]
+	finally:
+		_me[0] = 0
+
+
+def _first_name(token, test):
+	"""The text token gets the name of the first member for whom `test` holds. -> 1, or 0 for none"""
+	for pc in _passing(test):
+		GemRB.SetToken(token, GemRB.GetPlayerName(pc, 0))
+		return 1
+	return 0
+
+
+def _my_cell(axis, *geometry):
+	"""The member's cell, x or y."""
+	at = _by_id(PC + _me[0], *geometry)
+	if not at:
+		raise ExprError("no place of party member %d" % _me[0])
+	return at[0][0][axis]
 
 
 def _is(trigger):
@@ -614,6 +645,25 @@ def _let(name, v):
 	v = Eval(v)
 	GemRB.SetGlobal(name, "GLOBAL", v)
 	return v
+
+
+def _ranged(res):
+	return GemRB.GetItem(res)["Type"] in (15, 18, 24, 27)          # items.py: BOW, SLING, DART, XBOW
+
+
+def _dup(who, hand):
+	"""One more of the thing in a hand of party member `who`: 10 the left, 3 the right, 2 his missile weapon (DS's
+	slots). The port keeps melee and missile weapons in the same slots, the one in use first. -> 1, or 0 for nothing"""
+	from ie_slots import SLOT_SHIELD, SLOT_WEAPON
+	pc = _pc(who)
+	slots = list(GemRB.GetSlots(pc, SLOT_SHIELD if hand == 10 else SLOT_WEAPON, 1))
+	used = GemRB.GetEquippedQuickSlot(pc)
+	for slot in sorted(slots, key=lambda s: s != used):
+		it = GemRB.GetSlotItem(pc, slot)
+		if it and it["ItemResRef"].upper().startswith("DI") and (hand == 10 or _ranged(it["ItemResRef"]) == (hand == 2)):
+			_queue.append('GiveItemCreate("%s",Player%d,0,0,0)' % (it["ItemResRef"], pc))
+			return 1
+	return 0
 
 
 def _drop(item, who):
@@ -808,6 +858,9 @@ def _walk(point):
 
 
 FUNCS = {
+	"party": lambda test: sum(1 for _ in _passing(test)), "name": _first_name,
+	"mx": lambda *g: _my_cell(0, *g), "my": lambda *g: _my_cell(1, *g),
+	"mst": lambda stat: GemRB.GetPlayerStat(_me[0], stat),
 	"walk": _walk, "go": _go, "jump": _jump, "gone": _gone,
 	"gave": lambda oid, kind: _order(_some(oid), None, kind),
 	"view": _view,
@@ -815,7 +868,7 @@ FUNCS = {
 	"id": _id,
 	"pcs": _pcs, "f": _field, "put": _put, "face": _face, "turn": _turn, "pick": _pick,
 	"has": _has, "worn": _worn, "items": _items, "stock": _stock, "strip": _strip, "let": _let,
-	"give": _give, "take": _take, "drop": _drop, "dmg": _damage,
+	"dup": _dup, "give": _give, "take": _take, "drop": _drop, "dmg": _damage,
 	"stat": _stat, "psp": _psp, "psps": _psps, "maxpsp": _maxpsp, "worth": _worth, "some": _some,
 	"spot": _spot, "feet": _feet, "intr": _intr, "cls": _class_code, "clsbits": _class_bits,
 	"monster": _monster, "monsters": _monsters,

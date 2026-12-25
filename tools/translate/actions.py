@@ -1394,12 +1394,17 @@ def _take(ins, env, chunk, ctx):
 
 
 def _drop(ins, env, chunk, ctx):
-    """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
+    """DROP(count, item, who): 'everything' (32767, 32767) is DropInventory. Else that many lie at the feet of who has
+    them (7372:0370, 04E4 puts them at his place): DS1 GPL 8@0x11b3 lays the cooked vulture down that GIVE has just put
+    into his pack."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
         oid = _item(item, env, chunk)[0]
         if oid is not None and oid not in (ALL, NEW) and C._no_such_item(oid):    # DS1 GPL 108@0x06ff: 1067
             return [], f'DROP of a single item; no effect: no item record has the id {oid}, so nobody carries one'
+        c, res, w = C.static(cnt, env, chunk), _item(item, env, chunk)[1], _obj_ref(who, env, chunk, ctx)
+        if C.GAME == 'ds1' and isinstance(c, int) and 0 < c < 10 and res and w and C.static(who, env, chunk) != PARTY:
+            return _who_actions(w, f'DropItem("{res}",[-1.-1])') * c, None
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None

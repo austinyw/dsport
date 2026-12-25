@@ -15,6 +15,7 @@ import re
 
 import doors, objid
 from translate import core as C
+from translate import loops
 
 F_HP2, F_MAX_HP2 = ('ds2', 13), (('ds2', 37), ('ds2', 38), ('ds2', 15, 37), ('ds2', 15, 38))
 STAT_HP, STAT_MAX_HP, STAT_CLASS, STAT_RACE, STAT_SEX = 0, 1, 230, 201, 35
@@ -69,6 +70,8 @@ def who(enc, ref):
 
 def doer(enc, ref):
     """... as the object of an action: its own name where the text has one."""
+    if ref == loops.ME:
+        return 'me'
     if re.fullmatch(r'"DS\w+"|Player[1-6]', ref):
         return ref.strip('"')
     return who(enc, ref)
@@ -314,6 +317,8 @@ def search(enc, ins):
         return f'worn({what},{carrier(enc, who)})'
     if words not in PACK or len(crit) > 2:
         raise _no('SEARCH range')
+    if len(crit) == 2 and crit[1][:2] == (85, 4) and C.unwrap(crit[1][2]) in C.DS1_WORN_SLOTS:
+        return f'worn({what},{carrier(enc, who)})'          # as core.search_formula
     has = f'has({what},{carrier(enc, who)})'
     if len(crit) == 1:
         return f'gt({has},0)'
