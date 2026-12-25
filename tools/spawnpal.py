@@ -12,6 +12,7 @@ import re
 import struct
 
 import dsimg
+import readahead
 import region
 import sprites
 
@@ -28,9 +29,8 @@ def spawn_regions(src, homes):
     of those create (Yuan-ti 433 stand in 36 and 37, but the bowl 3530 they make belongs to 37's dialogs). An object
     made by a created object's script takes that one's regions."""
     out, hosted = {}, []                               # hosted: (host oid, oids its script creates)
-    for path in sorted(glob.glob(os.path.join(src, 'baf', '*.baf')) + glob.glob(os.path.join(src, 'dlg', '*.d'))):
-        with open(path, encoding='utf-8', errors='replace') as f:
-            text = f.read()
+    paths = sorted(glob.glob(os.path.join(src, 'baf', '*.baf')) + glob.glob(os.path.join(src, 'dlg', '*.d')))
+    for path, text in readahead.texts(paths, newline=None):
         made = {int(o) for o in CREATE.findall(text)}
         if not made:
             continue
