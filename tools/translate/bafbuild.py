@@ -1052,6 +1052,8 @@ class InitBuilder:
                 # the script, dsun-exe-reference "Trigger lists"), not the object: GPL 165@0x0040 hurts the one who
                 # touched the trap. An area-hosted one had no gname[6], a creature's took the creature
                 C.set_register(env0, 6, 'Player1')
+            if self.actor == 'attacker' and self.owner in getattr(self.ctx, 'scenery_actors', ()):
+                C.set_register(env0, 6, 'Player1')         # no creature attacks a door (GPL 138: who breaks it down)
         if self.walker is not None:
             C.set_register(env0, 6, f'"{C.obj_script_name(self.walker)}"', self.walker)
         elif self.party_walker:

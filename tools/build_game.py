@@ -538,6 +538,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     tra = dsrc.TraTable.read(os.path.join(prior, 'text', 'strings.tra')) if facts else None   # main's @ids first
     ctx = driver.Ctx(g.gpldata, areas, S, tra=tra, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
+    ctx.scenery_actors = frozenset(ab.invisible)           # doors and toggled scenery: only the party attacks them
     if facts:
         crossregion.preload(ctx, facts, set(areas))
         driver.C.MULTI_COPY |= {int(o) for o in facts.get('instances', {})}   # as in the full build
