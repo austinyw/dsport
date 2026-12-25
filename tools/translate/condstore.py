@@ -247,7 +247,7 @@ class _Region:
             raise _No('target')
         name, key = C.var_name(tgt[1], tgt[2], self.chunk), C.var_key(tgt, self.chunk)
         if name is None or name in (self.times() or ()) or any(
-                f'{p}{key}' in self.now for p in ('_clock', '_srch', '_lin', '_count', '_counted')):
+                f'{p}{key}' in self.now for p in ('_clock', '_srch', '_lin', '_count', '_counted', '_mark')):
             raise _No('target')
         old = self.now.get(key)
         if old is C.OPAQUE or old is C.STALE or isinstance(old, tuple) and not C.is_bits(old) or isinstance(old, str):
@@ -262,6 +262,7 @@ class _Region:
     def known(self, key, v):
         for env in (self.now, self.then):
             C._written(env, key)
+            env.pop(f'_was{key}', None)
             env[key] = v
         self.marks.pop(key, None)
 
@@ -282,7 +283,7 @@ class _Region:
         self.marks[key] = cases
         for env in (self.now, self.then):
             C._written(env, key)
-            env.pop(key, None)
+            env.pop(key, None); env.pop(f'_was{key}', None)
         self.then[key] = C.OPAQUE
         if cases is not None:
             self.then[f'_cases{key}'] = ('cond', C.hashable(tuple(cases)), self.old[key])

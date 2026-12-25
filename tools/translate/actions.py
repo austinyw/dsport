@@ -535,7 +535,9 @@ def owner_id(e, ctx, env=None):
     if e[0] == 'name':
         return e[1]
     if e[0] == 'var' and e[1] == 'gname' and env and env.get(f'_regid{e[2]}') is not None:
-        return env[f'_regid{e[2]}']
+        return env[f'_regid{e[2]}'] or None               # 0: an attacker nothing names (bafbuild.fork_attacker)
+    if e[:3] == ('var', 'gname', 6) and env and (env.get('_reg6') or C.actor_unknown(env)):
+        return None                                       # who set the handler off, not the handler's owner
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
@@ -599,7 +601,8 @@ def _register(ins, env, chunk, ctx):
     if own is not None:
         return own, None
     oid = owner_id(ins.args[io], ctx, env)
-    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner') and not env.get('_reg6'):
+    if oid is None and _unwrap(ins.args[io]) == ('var', 'gname', 6) and env.get('_owner') \
+            and not env.get('_reg6') and env.get('_regid6') is None:
         oid = env['_owner'][0]                             # a dialog of an area-hosted handler (start_dialog)
     if oid is None:                                        # NUMTONAME(lnum[15]) of a known pick (GPL 45@0x0c10)
         oid = _static_object_id(ins.args[io], env, chunk)
@@ -1128,7 +1131,7 @@ def _award(ins, env, chunk, ctx=None):
     """AWARD(who, amount) -> (actions, todo). GemRB's undivided awards (AddXP2DA, AddXPObject) take constants
     only, so a variable's amount is handed to the global script (award_blocks), which pays it within a second.
     gname[6] of a USE handler is the character using the object (GPL 138@0x05ac, 'You successfully close the door'),
-    the one gname[5] names; our gname[6] is the object itself, which earns nothing."""
+    the one gname[5] names; in a creature's click dialog our gname[6] is the creature, which earns nothing."""
     party = C.static(ins.args[0], env, chunk) == 32766
     who = ins.args[0]
     if tuple(who[:3]) == ('var', 'gname', 6):
@@ -1864,7 +1867,7 @@ def _map_action(ins, env, chunk, ctx):
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
         oid = owner_id(ins.args[0], ctx, env)
-        who = C.obj_ref(ins.args[0], env, chunk) or ''
+        who = C.obj_ref(C.unwrap(ins.args[0]), env, chunk) or ''
         if oid is None and (who.startswith('Player') or who == 'LastTrigger'):      # LastTrigger: bafbuild.gname_maps,
             #                                 the one who stepped on a move box (GPL 39@0x00c4)
             return [], None                 # a party member: the port registers no in-sight handler on one
@@ -2233,10 +2236,11 @@ def _map_action(ins, env, chunk, ctx):
                     return done
             door = ctx.door(oid) if oid is not None else None
             who = _obj_ref(ins.args[1], env, chunk, ctx) if oid is not None and door is None else None
-            if who and oid == owner_id(('var', 'gname', 6), ctx, env):
-                # the object running the handler toggles itself (an attacked lava bubble 2006, placed 49 times):
-                # refer to it as gname[6] does (Myself in its own script), not by a name every copy shares
-                who = _obj_ref(('var', 'gname', 6), env, chunk, ctx) or who
+            if who and oid == owner_id(('var', 'gname', 6), ctx):
+                # the object running the handler toggles itself (a lava bubble 2006 the pick is used on, placed 49
+                # times): Myself in its own script, not a name every copy shares. Without env: gname[6] of the path
+                # is who used or attacked it, this asks for the handler's owner
+                who = C.GNAME_OBJECT.get(6) or who
             if who and ctx.toggle_actor(oid):
                 # an actor (a creature-hosted object, or one a script creates): its toggled picture is a second
                 # animation 0x8000 above its own (actors.ActorBuilder.build_toggled). GemRB masks the animation
@@ -2306,12 +2310,18 @@ def _map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
+                oid = owner_id(ins.args[1], ctx, env)
+                if who == env.get('_reg6') == 'Player1' and allegiance_ea(a, ctx.game) == 255:      # ENEMY
+                    # a party member stays the player's: the creature he attacked turns on him instead (DS2 warrior
+                    # 123: GPL 23@0x005b is written for a creature that turns hostile, its sight handlers share it)
+                    who, oid = C.GNAME_OBJECT.get(7), owner_id(('var', 'gname', 6), ctx)
+                    if who is None or oid is None:
+                        return [], 'SET_ALLEGIANCE of a party member to the enemy'
                 if ctx.game == 'ds2':
-                    oid = owner_id(ins.args[1], ctx, env)
                     if oid is None:         # NUMTONAME(gnum[31]) of a known group (GPL 29@0x0622)
                         oid = _static_object_id(ins.args[1], env, chunk)
                     return ds2_set_allegiance(who, oid, a, ctx), None
-                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
+                return set_allegiance(who, oid, allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
             if C.GAME == 'ds1' and (chunk, ins.addr) == (C.SHOT_CHUNK, C.SHOT_STOP):
@@ -2485,6 +2495,8 @@ def _map_action(ins, env, chunk, ctx):
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
+        if who == 'Player1':                # the player steers him: GPL 169@0x006e, the member who hit Toonuu
+            return [], None
         acts = _speaker_order(ins, who, env, ctx)
         if acts:
             return _order(ins.args[0], 'FLEE', env, chunk, ctx) + acts, None
@@ -2754,7 +2766,8 @@ def rename_actions(ref, value, env, chunk):
         if own and own[1] and fo is not None and fo[0] == 'id' and fo[1] == own[0]:
             who = 'Myself'
             for k in (6, 7):
-                if not (env.get(f'_reg{k}') or '').startswith('Player'):
+                ref = env.get(f'_reg{k}') or ''       # gname[6] may be who used or hit it: a party member, an attacker
+                if ref in ('', 'Myself', f'"{C.obj_script_name(own[0])}"') and not (k == 6 and C.actor_unknown(env)):
                     C.set_register(env, k, who, abs(n))
             env['_self_id'] = abs(n)
         elif ref[1][0] == 'special' and who.startswith('"'):

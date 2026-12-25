@@ -142,7 +142,7 @@ def of_door(ins, chunk, oid, door, ctx, env):
         return [f'SetGlobal("{var(door)}","GLOBAL",1)']
     ref = C.unwrap(ins.args[1])
     if ref[0] == 'var':
-        me = owner_id(('var', 'gname', 6), ctx, env)
+        me = owner_id(('var', 'gname', 6), ctx)           # no env: the handler's owner, not who used it
         if ref[2] != 8 or oid in (me, env.get('_click_owner')):
             return clicked(ctx)
         return near(ctx, me if (C.GAME, chunk, ins.addr) in NEAR_OWNER and me else 'P', (oid,), None)

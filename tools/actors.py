@@ -801,7 +801,7 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
         for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
             named.update(map(int, re.findall(r'"DS(\d+)"', t)))
-            seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
+            seen.update(map(int, re.findall(r'See(?<=\bSee)\("DS(\d+)"', t)))
     for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
         with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(ITEM_DROP_BAF % end)

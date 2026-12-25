@@ -484,6 +484,25 @@ def placeholder_regions(area):
         area.art[key] = np.array(im, np.uint8)
 
 
+_game = None
+
+
+def _open_game(data):
+    global _game
+    _game = Game(data)
+
+
+def _convert(job):
+    args, kw = job
+    return convert(_game, *args, **kw)
+
+
+def convert_all(data, jobs, workers):
+    """convert(Game(data), *args, **kw) for each (args, kw) of `jobs`, in worker processes."""
+    import sidejob
+    return sidejob.spread(_convert, jobs, _open_game, (data,), workers=workers)
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}
@@ -539,7 +558,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
 
     def to_canvas(img):
         c = np.full((ph, pw), dark, np.uint8)
-        big = np.kron(img[y0:y1, x0:x1], np.ones((SCALE, SCALE), np.uint8))
+        big = img[y0:y1, x0:x1].repeat(SCALE, 0).repeat(SCALE, 1)
         c[:big.shape[0], :big.shape[1]] = big
         return c
     canvas = paint(set()) if P.iso else to_canvas(bg)
@@ -644,17 +663,30 @@ def _shift_pts(pts, dx, dy):
     return [[x - dx, y - dy] for x, y in pts]
 
 
-def split_submaps(area, rects, names, shared=None, claims=()):
-    """Cut a converted (and translated) area into one area per sub-map rect (cells, x,y,w,h), or per list of rects
-    that together make one part (a DS1 part, submaps.PARTS): its area is their bounding box.
+def anchor(kind, it):
+    """Area px of the point that decides which sub-map holds object `it` of an area's list `kind`."""
+    if kind not in ('doors', 'regions'):
+        return it['x'], it['y']
+    pts = it['poly'] if kind == 'regions' else it['closed'] or it['open']
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+
+
+def split_submaps(area, rects, names, opened=None, shared=None, claims=()):
+    """Cut the sub-maps in `opened` (a set of names; None: all) out of a converted (and translated) area, one area each.
+
+    rects and names list all sub-maps of the area, the ones that stay in it included: a rect of cells (x,y,w,h), or
+    the list of rects that together make one part (a DS1 part, submaps.PARTS), whose area is their bounding box.
 
     Each sub-area's origin is the rect's corner snapped down to ALIGN cells of the area grid, so tiles,
     search-map cells and door tile indexes move by whole units; the pixels and search cells outside the
     rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
     smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
-    to every rect that holds them. shared: per area (wall rects it shows but nobody walks on, rects it shows and
-    walks on besides its own; submaps.Part). claims: [(rect, index of the rect that owns its cells)], before the
-    smallest (submaps.CLAIMS). Returns (sub-areas, [(kind, name) of objects in no rect])."""
+    to every rect that holds them. What lies in the area's first cell stays: DS2 parks things there. `area`
+    keeps its objects: submap_rooms.World still needs to know where they stand, submap_rooms.write_rooms takes
+    them out after it. shared: per area (wall rects it shows but nobody walks on, rects it shows and walks on
+    besides its own; submaps.Part). claims: [(rect, index of the rect that owns its cells)], before the smallest
+    (submaps.CLAIMS). Returns the sub-areas."""
     assert not areaproj.of(area).iso, f'{area.name}: sub-maps cut a ds-mode area only'
     cell = T * SCALE
     x0, y0, x1, y1 = area.crop
@@ -683,36 +715,24 @@ def split_submaps(area, rects, names, shared=None, claims=()):
             if x <= cx + cx0 < x + w and y <= cy + cy0 < y + h:
                 return i
         best = None
-        for i, own in enumerate(parts):
+        for i, own in enumerate(parts if (cx, cy) != (0, 0) else ()):
             if any(r[0] <= cx < r[2] and r[1] <= cy < r[3] for r in own):
                 size = sum((r[2] - r[0]) * (r[3] - r[1]) for r in own)
                 if best is None or size < best[0]:
                     best = (size, i)
         return best and best[1]
 
-    def centre(pts):
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
-
     where = {k: [] for k in ('actors', 'doors', 'containers', 'regions', 'animations')}
-    lost = []
     for k, items in where.items():
         for it in getattr(area, k):
-            if k == 'doors':
-                p = centre(it['closed'] or it['open'])
-            elif k == 'regions':
-                p = centre(it['poly'])
-            else:
-                p = (it['x'], it['y'])
-            i = owner(*p)
-            items.append(i)
-            if i is None:
-                lost.append((k, it.get('name', '?')))
+            items.append(owner(*anchor(k, it)))
     pal = area.art['pal']
     dark = int(np.argmin([sum(c) for c in pal]))
     w_old = area.wed_spec[0]
     out = []
     for i, (r, name) in enumerate(zip(clip, names)):
+        if opened is not None and name not in opened:
+            continue
         if r is None:
             print(f'  warning: {name}: rect {rects[i]} lies outside {area.name}\'s crop')
             continue
@@ -806,7 +826,7 @@ def split_submaps(area, rects, names, shared=None, claims=()):
             s.entrances.append(('Entry', int(mx), int(my), 0))
         s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
         out.append(s)
-    return out, lost
+    return out
 
 
 def cut_parts(area, rects, walls=(), ground=()):
@@ -852,8 +872,8 @@ def split_parts(areas):
         if areaproj.of(areas[r]).iso:                      # its rendered scene is made of the whole region
             continue
         parts = submaps.PARTS[r]
-        subs, _ = split_submaps(areas[r], [p.rects for p in parts], [submap_name('D1', r, i) for i in range(len(parts))],
-                                [(p.walls, p.ground) for p in parts])
+        subs = split_submaps(areas[r], [p.rects for p in parts], [submap_name('D1', r, i) for i in range(len(parts))],
+                             shared=[(p.walls, p.ground) for p in parts])
         out += subs
         print(f'  {areas[r].name}: ' + ', '.join(f'{s.name} ({p.name})' for s, p in zip(subs, parts)))
     return out
