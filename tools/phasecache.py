@@ -74,6 +74,7 @@ class Recorder:
     def __init__(self, src, before, programs, folders):
         self.src, self.before, self.programs, self.folders = src, before, programs, folders
         self.reads, self.bad = set(), set()
+        tempfile.gettempdir()              # found now: its first call opens a file, so in the hook it waits for itself
 
     def event(self, event, args):
         if event == 'open':
