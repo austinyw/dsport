@@ -562,6 +562,21 @@ def owner_id(e, ctx, env=None):
     return None
 
 
+# DS2 objects whose OBJEX.GFF RDFF holds items and that a TRANSFORM puts in a placed object's place -> those items: the
+# skeleton 5510 becomes the bones 5511 (GPL 325@0x1a3a) with 5501, the second piece of the key to the coffer 5514
+CONTENTS = {5511: (5501,)}
+
+
+def _transform_contents(target, oid, env, chunk, ctx):
+    """TRANSFORM of placed scenery into an object that holds items, from a dialog: no actor to replace, and the port's
+    scenery has no pack, so the items lie where the object is -> actions, or None."""
+    if C.GAME != 'ds2' or oid not in CONTENTS:
+        return None
+    from translate import fields
+    laid = [fields.lay_on_scenery(item, 1, target, env, chunk, ctx) for item in CONTENTS[oid]]
+    return [x for acts in laid for x in acts] if all(laid) else None
+
+
 def _transform_clicked(src, oid, ctx):
     """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
     146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
@@ -2197,7 +2212,7 @@ def _map_action(ins, env, chunk, ctx):
                     # placement, takes no more clicks; the new creature has its own handlers
                     return [f'CreateCreatureImpassableAllowOverlap("{ctx.creature(oid)}",[-1.-1],0)',
                             'TriggerActivation(Myself,0)'], None
-                acts = _speaker_order(ins, who, env, ctx)
+                acts = _transform_contents(ins.args[1], oid, env, chunk, ctx) or _speaker_order(ins, who, env, ctx)
                 if acts:
                     return acts, None
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
