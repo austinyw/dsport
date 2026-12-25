@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, gamelevel, hostilesight, idvars, stores, submaps
+from translate import dialogcache, dlgportraits, foldarith, gamelevel, hostilesight, idvars, stores, submaps
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
@@ -594,6 +594,7 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header='', states=None):
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
+    foldarith.fold_states(states, ctx.tra)
     text = dsrc.write_d(b.name, states, ctx.tra, head)
     note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
@@ -1459,6 +1460,7 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
     todo = [todo_line(name, *t) for t in raw_todo]
     head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     _thin_other1(states)
+    foldarith.fold_states(states, ctx.tra)
     text = dsrc.write_d(name, states, ctx.tra, head)
     note_cells(ctx, name, text, region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)

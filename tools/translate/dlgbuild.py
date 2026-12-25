@@ -23,6 +23,7 @@ from translate import core as C
 from translate import actions as A
 from translate import arith, condstore, ds2req, gamelevel, idvars, partymenu, patrol, stores
 from translate import runtime as R
+from translate import foldarith
 from plain.dsrc import BREAK, immediate, portrait_action, portrait_of
 
 END = 'END'
@@ -2056,7 +2057,7 @@ class DialogBuilder:
         PartyHasItem checks in S211067A, is 2^15 transitions: too big, the driver retries without forks)."""
         if len(trans) > self.max_trans:
             raise TooBig(self.name)
-        self.actions_made += sum(len(t['actions']) for t in trans)
+        self.actions_made += sum(foldarith.size(t['actions']) for t in trans)
         if self.actions_made > self.max_actions:
             raise TooBig(self.name)
         return trans

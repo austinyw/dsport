@@ -598,6 +598,33 @@ def _make(n, cre, *at):
 	return n
 
 
+_STEPS = {            # the engine's variable actions (translate/foldarith.py), on 32-bit values
+	"s": lambda v, k: k, "r": lambda v, k: v >> k if k < 32 else 0,
+	"a": lambda v, w: v + w, "d": lambda v, w: v - w, "n": lambda v, w: v & w, "o": lambda v, w: v | w,
+}
+_BITS = {             # BitGlobal's modes
+	0: lambda v, k: k, 1: lambda v, k: v & k, 2: lambda v, k: v | k, 3: lambda v, k: v ^ k, 4: lambda v, k: v & ~k,
+}
+
+
+def _seq(*steps):
+	"""Variable actions one after the other; the result of the call before stays."""
+	now, written = {}, set()
+
+	def read(name):
+		if name not in now:
+			now[name] = GemRB.GetGameVar(name) & 0xFFFFFFFF
+		return now[name]
+	for op, (name, w, *mode) in steps:
+		w = (w if isinstance(w, int) else read(w)) & 0xFFFFFFFF
+		do = _BITS[mode[0]] if mode else _STEPS[op]
+		now[name] = do(0 if op == "s" else read(name), w) & 0xFFFFFFFF
+		written.add(name)
+	for name in sorted(written):
+		GemRB.SetGlobal(name, "GLOBAL", Signed(now[name]))
+	return read(RESULT)
+
+
 def _some(v):
 	"""An object id that must name one."""
 	v = Eval(v)
@@ -620,7 +647,7 @@ FUNCS = {
 	"pt": _pt, "tp": _tp, "code": _code,
 	"if": lambda c, a, b: Eval(a) if Eval(c) else Eval(b),
 	"rand": lambda n: random.randint(0, max(0, Eval(n))),      # GPL RAND n: 0..n inclusive
-	"level": _level, "make": _make,
+	"seq": _seq, "level": _level, "make": _make,
 	"money": lambda: GemRB.GameGetPartyGold(),
 	"cx": _cellx, "cy": _celly, "range": _range, "near": _near, "los": _los,
 }
