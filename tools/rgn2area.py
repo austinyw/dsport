@@ -840,9 +840,10 @@ def cut_parts(area, rects, walls=(), ground=(), stand=()):
                          (y + h) * cell - y0 * SCALE) for x, y, w, h in cells]
     boxes, seen = px(rects), px(tuple(walls) + tuple(ground))
     gone = lambda x, y: any(a <= x < c and b <= y < d for a, b, c, d in boxes)
-    (th, tw), (mh, mw) = area.art['tiles'].shape[:2], area.art['mini'].shape[:2]
-    foot = (area.crop[3] - y0) * SCALE                    # below it the tiles are padding, but DS2's map picture has its stone
-    mini = lambda a, b, c, d: np.s_[b * mh // th:(d if d < foot else th) * mh // th, a * mw // tw:c * mw // tw]   # DS2's is no 1/SCALE copy
+    (mh, mw), th, tw = area.art['mini'].shape[:2], *(n // SCALE for n in area.art['tiles'].shape[:2])
+    foot = area.crop[3] - y0                              # below it the tiles are padding, but DS2's map picture has its stone
+    row, col = lambda v: v // SCALE * mh // th, lambda v: v // SCALE * mw // tw   # DS2's picture is no 1/SCALE copy (DS1's is)
+    mini = lambda a, b, c, d: np.s_[row(b):row(d) if d < foot * SCALE else mh, col(a):col(c)]
     held = [(k, np.s_[b:d, a:c]) for a, b, c, d in seen for k in ('tiles', 'doors')] + [('mini', mini(*q)) for q in seen]
     held = [(area.art[k], at, area.art[k][at].copy()) for k, at in held]
     held += [(area.sr, at, area.sr[at].copy()) for a, b, c, d in px(tuple(ground) + tuple(stand)) for at in [np.s_[b // 12:d // 12, a // 16:c // 16]]]

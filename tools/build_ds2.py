@@ -118,9 +118,9 @@ def split_submaps(areas, resource=None):
     """A sub-area for each DS2 sub-map the party travels to as its own area (submaps.OPEN_ROOMS; the table is
     submaps.table, .okf/reference/ds2-sub-maps.md).
 
-    room_scripts then takes its objects, picture and ground out of the region area (ds2-main-rooms-own-crop). Every other room, and what stands in no sub-map,
-    stays in the region area, where the party walks it: no area is built for a room no script leads to
-    (ds2-submap-region-remainder). With resource (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its
+    room_scripts then takes its objects, picture and ground out of the region area (ds2-main-rooms-own-crop). Every
+    other room, and what stands in no sub-map, stays in the region area, where the party walks it: no area is built
+    for a room no script leads to (ds2-submap-region-remainder). With resource (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its
     minimap (submap_picture), and the region area shows its main room's on that room. Returns the sub-areas."""
     from translate import submaps
     table = submaps.table('ds2')
