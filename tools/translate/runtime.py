@@ -227,8 +227,8 @@ class _Encoder:
             if idx == C.REG_MONEY:
                 self.reads.add('@')
                 return 'money()'
-            if idx == C.REG_REGION and C.DIALOG_CELLS is not None:       # the number every region's init stores
-                self.reads.add('DS_AREA')                               # (core._region_cmp, bafbuild.AREA_VAR)
+            if idx == C.REG_REGION and C.DIALOG_CELLS is not None and C.REGION_IN_DIALOGS:
+                self.reads.add('DS_AREA')     # every region's init stores it (core._region_cmp, bafbuild.AREA_VAR)
                 return 'sub(g(DS_AREA),1000)'
             if idx == C.CLOCK[2]:
                 return self.now_seconds()
