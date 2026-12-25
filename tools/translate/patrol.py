@@ -181,10 +181,11 @@ def legs(points, heading):
     return out
 
 
-def patrol_blocks(ctx, rid, area, oid, handler):
-    """The handler's blocks in DS<oid>'s script: [(order, BAF)]. `handler`: the trigger line of its registration."""
+def patrol_blocks(ctx, rid, area, oid, handler, blocks_baf, order):
+    """The handler's blocks in DS<oid>'s script: [(order, BAF)]. `handler`: the trigger line of its registration.
+    `blocks_baf`, `order`: bafbuild's writer and its place for a NOORDERS handler. They are passed in: dialogs use this
+    module too, and an import of bafbuild here would throw the dialog cache away at every change of a script."""
     import areaproj
-    from translate import bafbuild as B
     geom = areaproj.of(area, ctx.scale)
     here = f'AreaCheckObject("{area.name}",Myself)'
     gone = (f'\n// GPL {CHUNK}@{HANDLER:#06x}: the patrol left the road, its soldiers go\n'
@@ -205,6 +206,6 @@ def patrol_blocks(ctx, rid, area, oid, handler):
             paths.append((C.simplify(('and', [('lit', f'Global("{PATROL}","GLOBAL",{heading})'), f])), acts))
     guard = [handler, here, 'ActionListEmpty()', 'CombatCounter(0)', *CALM,
              f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
-    text = B.blocks_baf(paths, guard, (), f'NOORDERS handler of object {oid}: GPL {CHUNK}@{HANDLER:#06x}, the '
-                                          'soldiers\' patrol (tools/translate/patrol.py)')
-    return [(-6, gone), (B.DISPATCH_ORDER.index('N'), text)]
+    text = blocks_baf(paths, guard, (), f'NOORDERS handler of object {oid}: GPL {CHUNK}@{HANDLER:#06x}, the '
+                                        'soldiers\' patrol (tools/translate/patrol.py)')
+    return [(-6, gone), (order, text)]
