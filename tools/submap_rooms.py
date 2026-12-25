@@ -13,8 +13,8 @@ has rooms in submaps.OPEN_ROOMS:
    destroys its copy before it reads the mail, so a new copy sent there afterwards stays.
  - presence: InMyArea / Exists / StateCheck on a creature elsewhere reads DSAT<rr><nn>_<name>, which its place's area
    script keeps (gone: 2, there and alive: 1); any other state than dead has a flag of its own (DSS<state>..., 1: on).
- - meetings: who is told to walk to someone does so where both stand: rooms open only when no ground joins them, so
-   in DS2 there was no way between them either. The view goes to a creature the block's tests find beside the party.
+ - meetings: who is told to walk to someone does so where both stand: DS2's camera border keeps the party in its room
+   (submaps.OPEN_ROOMS), and what follows it there comes by a TELEPORT of its own. The view goes to a creature the block's tests find beside the party.
  - coordinates: points and boxes of a script or dialog that only one room uses move to its origin; a box test in one
    that several places use is written per place (`not this area, or in this box`).
 
@@ -49,7 +49,8 @@ PILE = re.compile(r'!?Contains\("\w+","(\w+)"\)$')
 AWAY_FALSE = ('Range', 'See', 'Name', 'NextTriggerObject', 'HPLT', 'HPPercentLT', 'HP', 'Allegiance', 'HPGT', 'Entered')
 NEEDS_BOTH = re.compile(r'MoveViewObject|MoveToObject|StartDialog|Dialogue|FaceObject')
 WALK_TO = re.compile(r'MoveToObject\w*\((?:"(\w+)"|\w+)[,)]')
-BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)\w*",\d+\))$')   # a test only one near the party passes
+# a test only one near the party passes, or one in the area of the script that runs (DS430 looks at DS3)
+BESIDE = re.compile(r'^(?:GlobalGT\("DSRG(\d+)_\d+","MYAREA",0\)|Range\("(DS\d+)\w*",\d+\)|InMyArea\("(DS\d+)\w*"\))$')
 MAIN = None                                               # the region area itself, as a place
 
 
@@ -294,7 +295,7 @@ class World:
     def near(tests):
         """The creatures that stand near the party when these tests pass (alone, not in an OR)."""
         got = [BESIDE.match(c[0]) for c in clauses(tests) if len(c) == 1]
-        return {m[2] or 'DS' + m[1] for m in got if m}
+        return {m[2] or m[3] or 'DS' + m[1] for m in got if m}
 
     def number(self, r, p, acts):
         box = self.mail[r, p]
@@ -707,7 +708,7 @@ class World:
             return 'Exists(Player1[%d.%d.%d.%d])' % tuple(max(a - crop[k] // 16, 0) * CELL for a, k in v)
         own = lambda i: submaps.own(self.table[r][i])
         size = lambda i: (sum(q[2] * q[3] for q in own(i)), i)
-        rooms = [i for i in range(len(self.table[r])) if self.table[r][i].rect not in submaps.DROP.get(r, ())]
+        rooms = submaps.rooms(r) if self.game == 'ds2' else range(len(self.table[r]))
         for i in sorted((i for q, i in self.opened if q == r and (r, i) in self.entry), key=size):
             for mine in own(i):
                 inner = [q for k in rooms if (r, k) not in self.opened and size(k) < size(i) for q in own(k) if submaps._overlap(q, mine)]
@@ -913,7 +914,8 @@ def write_links(world, key, links, region, part):
 
 def walks(area_sr, table, crop):
     """{room: {other room: cells}}: where the ground the party stands on in a room (what its
-    entry cells reach inside it) goes on past the room's edge on the search map."""
+    entry cells reach inside it) goes on past the room's edge on the search map. For the report only: DS2's camera
+    border keeps the party from it (submaps.OPEN_ROOMS)."""
     import numpy as np
     import rgn2area
     h, w = area_sr.shape
@@ -975,14 +977,13 @@ def report(src):
     for r in sorted(areas):
         if len(T.get(r, ())) < 2:
             continue
-        idx = [i for i in range(len(T[r])) if T[r][i].rect not in submaps.DROP.get(r, ())]
-        main = max(idx, key=lambda i: T[r][i].rect[2] * T[r][i].rect[3])
+        idx, main = submaps.rooms(r), submaps.main_room(r)
         sr = np.array(Image.open(os.path.join(src, 'areas', f'D2RG{r:02X}_sr.png')))
         for i in idx:
             why[r, i] = {'main': ['the region area is this room']} if i == main else {}
         for i, to in walks(sr, T[r], areas[r]['crop']).items():
             if to and (r, i) in why and i != main:
-                why[r, i]['walk'] = [f'{n} search cells to room {j}' for j, n in to.items()]
+                print(f'D2{r:02X}{i:02d}: its ground goes on past the border, to ' + ', '.join(f'room {j} ({n} search cells)' for j, n in to.items()))
     opened = {k for k, v in why.items() if not v}
     while True:
         w = World(areas, bafs, dlgs, opened)

@@ -33,6 +33,14 @@ def field_types(gpldata: GFF) -> bytes:
 PATCHES = {('GPL ', 37): [(0xD37, bytes.fromhex('77b380270119e2b180270119dd8f03e1'),
                                   bytes.fromhex('77b180270119e2b180270119dd8f03e1'))]}
 
+# Orders the writers forgot, for the IR readers (gplir.Chunk): (tag, num) -> [(after, copy, at)]: the instruction of
+# address `copy` is repeated behind the one of address `after`, with the address `at` (inside the operands of `after`,
+# so nothing jumps to it). The three (address, name) pairs must match, so DS2's chunk of the same number is untouched.
+# DS1 GPL 141 (Kurzak's patrol): case 99, the alarm, teleports him to the party and orders HUNT, but unlike the other
+# cases without a waypoint it does not set lflag[1] ("no walk"): GOXY to the cell of the unset lnum[0], lnum[1], (0, 0),
+# followed the attack, or gnum[91] became 100 and the loop had no end (task ds1-kurzak-alarm-loop).
+REPEATS = {('GPL ', 141): [((0x163, 'CREATE_INLOS_TRIGGER'), (0x1c, 'SET'), 0x16b)]}
+
 
 def chunk(gpldata: GFF, tag: str, num: int) -> bytes:
     """A GPL/MAS chunk's bytecode with PATCHES applied: every decoder reads chunks through this."""
