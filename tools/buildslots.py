@@ -125,6 +125,11 @@ def pool_opened(workers, waited):
         _timer.workers = workers
 
 
+def stage_workers():
+    """The worker count of the running stage's pool (1: serial, or no stage runs)."""
+    return _timer.workers if _timer and _timer.workers else 1
+
+
 def stage_done():
     """Log the finished stage to TIMES and print its phases, slowest first."""
     global _timer

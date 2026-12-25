@@ -11,9 +11,10 @@ AreaVisitedVar = 1 (IWD's rule: outdoor is not enough to rest); AT_CAN_REST_INDO
 
 Classified from each area's map picture (work/<game>/src/areas/<AREA>_mini.png, sheets in the task):
 open desert, mesas, oases, forest, fields, village and city streets, the open-air arena are outdoor;
-buildings, temples, caves, mines, dungeons, tents are indoor. DS2 region areas (D2RGxx) still hold every
-sub-map of their region (ds2-submap-teleports moves the party into the sub-areas D2<rr><nn>), so a
-region area takes the class of its main open map. Games 3-8 set the bits in their own area sources.
+buildings, temples, caves, mines, dungeons, tents are indoor. DS2 region areas (D2RGxx) hold every
+sub-map of their region but the open rooms (submaps.OPEN_ROOMS, built as sub-areas D2<rr><nn>), so a
+region area takes the class of its main open map; the classes of unbuilt sub-areas wait for
+their rooms to open. Games 3-8 set the bits in their own area sources.
 
 Doors: AREImporter sets DOOR_TRANSPARENT on every door of an AT_OUTDOOR area each time it loads one, from a save
 too, so the party saw the room behind a closed door. door_sight (end of Stage A: moving an area between the lists

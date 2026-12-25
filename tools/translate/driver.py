@@ -6,12 +6,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import areaproj, fli2mve, gff, gpl, gplir, items
 import paths
 from translate import core as C
-from translate import dialogcache, dlgportraits, hostilesight, stores, submaps
+from translate import dialogcache, dlgportraits, hostilesight, stores, submaps, tryhints
 from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, NotDoomed, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
 class Ctx:
+    _ahead = None                 # _Ahead: dialogs the pool builds before _drain gets to them
+
     def __init__(self, gpldata, areas, scale, tra=None, audio=None, records=None, item_types=None, sound_prefix='D1S',
                  game='ds1'):
         """records: the game's RECORDS folder (DS1's by default); item_types: items.base_types (DS1: from gpldata);
@@ -214,11 +216,15 @@ class Ctx:
         hosts = self.dialog_hosts.setdefault(self.script_dialogs[key], set())
         if host is not None:
             hosts.add(host)
+        if self._ahead is not None and self.queue and self.queue[-1][-3:-2] == (self.script_dialogs[key],):
+            self._ahead.script(self.queue[-1])
         return self.script_dialogs[key]
 
     def chunk(self, num):
+        """A GPL chunk by number, or a MAS as ('MAS ', n) (core.reads_reg_from from an area script)."""
         if num not in self._chunks:
-            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, 'GPL ', num, self.ft))
+            tag, n = num if isinstance(num, tuple) else ('GPL ', num)
+            self._chunks[num] = C.flag_sums(gplir.Chunk(self.g, tag, n, self.ft))
         return self._chunks[num]
 
     def has_region(self, r):
@@ -385,7 +391,7 @@ class Ctx:
 
     def alive_mirror(self, oid):
         """Record that creature `oid`'s script must maintain its MYAREA alive-copy count (`DSAL<oid>`),
-        and return the variable name (bafbuild.alive_blocks)."""
+        and return the variable name (instances.alive_blocks)."""
         if not hasattr(self, 'alive_mirrors'):
             self.alive_mirrors = set()
         self.alive_mirrors.add(oid)
@@ -597,7 +603,9 @@ def translate_regions(ctx, regions, src_dir):
     assign, stats = {}, collections.Counter()
     stores.scan(ctx, [t for rid in regions for t in talk_triggers(ctx.g, rid)])   # merchants -> STO stock
     reasons = collections.Counter()
-    for rid in regions:
+    for n, rid in enumerate(regions):
+        if ctx._ahead is None and start_ahead(ctx):
+            ctx._ahead.talk(regions[n:])
         ctx.region = rid
         assign[rid] = {}
         for oid, ch, off in talk_triggers(ctx.g, rid):
@@ -679,6 +687,25 @@ _BASE_READS = frozenset({
 })
 
 
+class _Log(list):
+    """A dialog job's side effects [(kind, args, result)], each once: every kind of them does nothing the second time
+    (it adds to a set, or finds the entry it added), and paths through the same code repeat them. DS2 S0097BA5 logged
+    440,116 for 73 different ones, which the worker pickled and the build replayed twice, serially (translator-speed)."""
+    def __init__(self):
+        super().__init__()
+        self._seen = set()
+
+    def append(self, entry):
+        kind, args, ret = entry
+        if kind == 'dialog_call':
+            key = (kind, args[:4], tuple(sorted(args[4].items(), key=repr)), ret)
+        else:
+            key = entry
+        if key not in self._seen:
+            self._seen.add(key)
+            super().append(entry)
+
+
 class _RecordCtx:
     """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
     def __init__(self, base, snap, region):
@@ -687,6 +714,13 @@ class _RecordCtx:
         self._reads = reads = dialogcache.Reads()      # checked before the result is used (_holds)
         self._owner = snap['owner']
         self.in_dialog = True
+        self._snap = snap
+        self.reset()
+
+    def reset(self):
+        """The state at the start of the job: each try of build_tries begins with it, so nothing a try that ends too
+        big registered (handlers, walk points, script calls the dialog then does not make) stays in the build."""
+        snap, reads = self._snap, self._reads
         self.handlers = {k: list(v) for k, v in snap['handlers'].items()}
         self.followers = {k: list(v) for k, v in snap['followers'].items()}
         self.dialog_walks = {k: list(v) for k, v in snap['dialog_walks'].items()}
@@ -703,9 +737,13 @@ class _RecordCtx:
         self.opened_stores = set()
         self.click_host = {}          # actions._transform_clicked
         self.missile_to = (None, None)   # REQUEST 47 -> 46 inside this dialog only (_build_one_serial)
-        self._log = []
+        self._log = _Log()
         self._tra_list = []
         self._tra_seen = {}
+
+    def regional(self, name, region):
+        return self._reads.note('regional', (name, region),
+                                dialogcache.regional(dict.get(self.dialog_hosts, name), region))
 
     def _lookup(self, name, *args):
         return self._reads.note('lookup', (name, args), getattr(self._base, name)(*args))
@@ -874,6 +912,11 @@ def build_tries(ctx, name, item, ch, off, stack, seed, holder):
     return _build_tries(ctx, name, item, ch, off, stack, seed, holder)
 
 
+# More triggers than this (DialogBuilder.close_size) in a collapsed dialog: built again with the menus that close by
+# themselves once no reply is left staying open instead (auto_close; the player still has Goodbye)
+MAX_CLOSE_SIZE = 60000
+
+
 DLG_TIME = set(os.environ.get('DS_DLG_TIME', '').split())
 
 
@@ -899,7 +942,69 @@ def _poorer(level, met):
 START_WIDEN_1 = {('ds1', 'G1200001')}
 
 
+# What sets one try apart. `tests` = (core.RAND_CMP, core.PENDING_BITS), `scratch` = core.SCRATCH_BITS, `keeps` =
+# core.READ_KEEPS_OTHER; the rest are DialogBuilder fields, see _build_tries
+Try = collections.namedtuple('Try', 'widen collapse forks tests copies scratch pics cells loads drop auto_close '
+                                    'unmarked live_marks keeps may_doom')
+
+
+def _start_try(ctx, name, t, holder):
+    """The DialogBuilder of try `t`, on a clean slate: a try gives the same dialog whatever was tried before it."""
+    C.reset_formulas()
+    ctx.reset()
+    C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
+    C.RAND_CMP, C.PENDING_BITS = t.tests
+    C.SCRATCH_BITS, C.READ_KEEPS_OTHER = t.scratch, t.keeps
+    b = DialogBuilder(ctx, name, t.widen, t.collapse)
+    b.fork_sets, b.cells, b.pic_actions, b.fork_loads = t.forks, t.cells, t.pics, t.loads
+    b.var_copies, b.drop_dead, b.auto_close, b.unmarked = t.copies, t.drop, t.auto_close, t.unmarked
+    b.live_marks, b.may_doom = t.live_marks, t.may_doom
+    b.settings = t
+    holder[:] = [b]                  # only the last: a too-big builder holds a lot of memory
+    return b
+
+
+def _build_hinted(ctx, name, item, ch, off, stack, seed, holder):
+    """(True, build()'s result) of the try tryhints names for this dialog, or (False, None) when there is none or it
+    no longer ends as it did when the hints were made; the last try's TooBig when the hint says none fits."""
+    hint = tryhints.find(ctx.game, item)
+    if hint is None:
+        return False, None
+    fits, t = hint[0], Try(*hint[1])
+    t = t._replace(unmarked=None if t.unmarked is None else set(t.unmarked))
+    b = _start_try(ctx, name, t, holder)
+    try:
+        built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+        if fits and b.runs == hint[2] and not b.marks_read() and not (t.collapse and t.auto_close and b.close_size() > MAX_CLOSE_SIZE):
+            return True, built
+    except CellsTooBig:
+        pass
+    except TooBig:
+        if not fits and b.runs == hint[2]:
+            raise
+    except NotDoomed:
+        pass
+    finally:
+        C.SCRATCH_BITS = C.READ_KEEPS_OTHER = True
+    tryhints.stale(f'dialog {name}')
+    return False, None
+
+
 def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
+    done, built = _build_hinted(ctx, name, item, ch, off, stack, seed, holder)
+    if done:
+        return built
+    runs = [0]                       # GPL runs of the tries that did not fit: what a hint saves
+    try:
+        built = _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs)
+    except TooBig:
+        tryhints.note(ctx.game, item, False, holder[-1].settings, runs[0], holder[-1].runs)
+        raise
+    tryhints.note(ctx.game, item, True, holder[-1].settings, runs[0], holder[-1].runs)
+    return built
+
+
+def _search_tries(ctx, name, item, ch, off, stack, seed, holder, runs):
     # A try: (widen, collapse, forks, tests, copies, scratch, pics, cells), tests = (core.RAND_CMP,
     # core.PENDING_BITS), scratch = core.SCRATCH_BITS.
     # Each step once more without variable copies (core.copy_set) before the next, less exact one
@@ -914,11 +1019,14 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
               (0, False, True, (False, False), False))
     both = (True, True)
     collapsed = tuple((0, True, forks, both, copies) for forks in (True, False) for copies in (True, False))
-    C.PENDING_HIT = False
+    C.PENDING_HIT = C.RAND_HIT[0] = False
     top = True                   # whose cell tests become DSC* globals (DialogBuilder.cells); the others are TODOs
     met = set()                  # the kinds of cell tests met so far, and 'scratch' (core.SCRATCH_TESTS)
     loads = True                 # fork on DS2 story flags loaded from scratch bits (dlgbuild.flag_loads)
     drop = True                  # the very first build only (see build_tries)
+    auto_close = True            # see MAX_CLOSE_SIZE
+    unmarked = set()             # local flags without marks (DialogBuilder.flag_cases); None: no marks at all
+    live_marks = False           # marks whose test changes stay (DialogBuilder.drop_changed_marks)
     keeps = True                 # a read of a DS2 scratch field keeps gname[8] (core.READ_KEEPS_OTHER)
     may_doom = True              # a try that must end too big skips its formula work (DialogBuilder.doom)
     while True:
@@ -926,23 +1034,33 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
         probe = None             # the queue to go on with if this first try with poorer tests fits
         # (collapse, forks, tests, scratch, pics, cells) of the too-big tries that might copy a variable, and of
         tried, copied = set(), set()                                                             # those that did
+        failed = set()           # the too-big tries, and those that would rebuild one of them identically
+
+        def same(t):             # a try without core.RAND_CMP is the one with it where that made no difference yet
+            return (*t[:3], (t[3][0] or not C.RAND_HIT[0], t[3][1]), *t[4:])
         queue = [(*t, True, True, top) for t in fine + unpend + collapsed]
         try:
             while queue:
                 widen, collapse, forks, tests, copies, scratch, pics, cells = queue.pop(0)
-                C.CELL_TESTS.clear(); C.SCRATCH_TESTS.clear(); C.KEPT_OTHER.clear()
-                C.RAND_CMP, C.PENDING_BITS = tests
-                C.SCRATCH_BITS, C.READ_KEEPS_OTHER = scratch, keeps
-                b = DialogBuilder(ctx, name, widen, collapse)
-                b.fork_sets, b.cells, b.pic_actions, b.fork_loads = forks, cells, pics, loads
-                b.var_copies, b.drop_dead = copies, drop
-                b.may_doom = may_doom and not collapse    # the last tries' sizes go into the TOO BIG line
-                holder[:] = [b]  # only the last: a too-big builder holds a lot of memory
+                if holder:
+                    runs[0] += holder[-1].runs
+                b = _start_try(ctx, name, Try(widen, collapse, forks, tests, copies, scratch, pics, cells, loads, drop,
+                                              auto_close, unmarked, live_marks, keeps,
+                                              may_doom and not collapse),    # the last tries' sizes: the TOO BIG line
+                               holder)
                 if name in DLG_TIME:
                     started = time.perf_counter()
                     outcome = 'ok'
                 try:
                     built = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed)
+                    if b.marks_read():
+                        unmarked, outcome = unmarked | b.marks_read(), 'ok, but built again: a script tests a marked flag'
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
+                    if collapse and auto_close and b.close_size() > MAX_CLOSE_SIZE:
+                        auto_close, outcome = False, 'ok, but built again with the menus staying open'
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if probe is None:
                         return built
                     queue, probe = probe, None
@@ -958,8 +1076,16 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if again:                          # the same try with the dead values
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
                         continue
+                    if collapse and auto_close and b.closes and b.marks:    # a menu that closes by itself tests every mark
+                        auto_close = False
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if isinstance(ex, CellsTooBig):
                         raise
+                    if b.marks and not isinstance(ex, TooDeep):    # the same try, fewer states: live marks, then none
+                        live_marks, unmarked = True, None if live_marks else unmarked
+                        queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
+                        continue
                     if loads and b.saw_loads:              # eight flags: 256 copies of every page
                         loads = False
                         queue.insert(0, (widen, collapse, forks, tests, copies, scratch, pics, cells))
@@ -977,19 +1103,20 @@ def _build_tries(ctx, name, item, ch, off, stack, seed, holder):
                     if isinstance(ex, TooDeep):
                         raise
                     met |= C.CELL_TESTS | ({'scratch'} if C.SCRATCH_TESTS else set())
-                    if b.widen_moot:   # a lower widen limit would rebuild it identically and fail again
-                        queue = [t for t in queue if t[1:] != (collapse, forks, tests, copies, scratch, pics, cells)]
-                    # so would one whose limit no location went past (0: twice the runs, DialogBuilder._run)
+                    this = (collapse, forks, tests, copies, scratch, pics, cells)
+                    # a lower widen limit would rebuild it identically and fail again (widen_moot); so would one
+                    # whose limit no location went past (0: twice the runs, DialogBuilder._run)
                     most = max(b.variants.values(), default=0)
-                    queue = [t for t in queue if t[1:] != (collapse, forks, tests, copies, scratch, pics, cells)
-                             or not max(most, 1) <= t[0] < widen]
+                    moot = [t for t in queue if t[1:] == this and (b.widen_moot or max(most, 1) <= t[0] < widen)]
+                    queue = [t for t in queue if t not in moot]
+                    failed.update(map(same, moot + [(widen, *this)]))
                     if copies:
                         tried.add((collapse, forks, tests, scratch, pics, cells))
                     if b.vars_copied:
                         copied.add((collapse, forks, tests, scratch, pics, cells))
                     # so would no copies where the tries with them made none, and no pending tests where none was met
                     while queue and (not queue[0][4] and (*queue[0][1:4], *queue[0][5:]) in tried - copied
-                                     or not queue[0][3][1] and not C.PENDING_HIT):
+                                     or not queue[0][3][1] and not C.PENDING_HIT or same(queue[0]) in failed):
                         queue.pop(0)
                     # Collapsing splits sentences over windows and loses actions, so before it: DS2's fields 25 and
                     # 33 as TODOs, then fewer cell tests (S163EA68 lost the tapestry's TELEPORT to the tests of a
@@ -1047,8 +1174,7 @@ def _worker_job(args, base=None):
             if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
-        hosts = rctx.dialog_hosts.get(name)
-        if hosts and all(h[0] in C.REGION_HOSTS and h[2] == eff_region for h in hosts):
+        if rctx.regional(name, eff_region):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
@@ -1080,7 +1206,7 @@ def _worker_job(args, base=None):
             C.DIALOG_SPEAKERS = ()
             C.WALKER_FACING = None
         deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
-        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas,
+        return (status, name, what, ch, msg, states, pics, todo, nstates, list(rctx._log), rctx._tra_list, deltas,
                 rctx._reads.seen, rctx._reads.opaque)
     finally:
         if enabled:
@@ -1222,6 +1348,64 @@ def _can_commit(ctx, log):
     return True
 
 
+_NUMBER_SET = re.compile(r'(SetGlobal|BitGlobal)\("(T[A-Z]|WK|OF)(\d+)","GLOBAL",(\d+)')
+
+
+def _renumbered(ctx, res):
+    """`res` with the numbers the present `ctx` gives its handlers, walk points and followed targets
+    (Ctx.entity_handler, dialog_walk, follow). A dialog only writes them, as SetGlobal("T<letter><oid>") /
+    BitGlobal("TW<oid>"), SetGlobal("WK<oid>") and SetGlobal("OF<oid>"), and different entries keep different
+    numbers, so a build on `ctx` differs in nothing else: G1280001 and G0460001, 90 s each, were built twice for a
+    1 that became a 2 (translator-failed-tries). `res` itself when they are the same, or when a number is not
+    one the log gave (_holds then says no)."""
+    from translate import actions as A
+    log, lists, new, changed = [], {}, {}, False           # lists: (variable, oid) -> its entries on `ctx`
+    for kind, args, was in res[9]:
+        k = was
+        if kind in ('entity_handler', 'dialog_walk', 'follow'):
+            if kind == 'entity_handler':
+                var, oid, entry = 'T' + args[0], args[1], args[2:6]
+                have = lambda: [h[:4] for h in ctx.handlers.get((args[0], oid), ())]
+            elif kind == 'dialog_walk':
+                var, oid, entry = 'WK', args[0], args[1:]
+                have = lambda: [tuple(p) for p in getattr(ctx, 'dialog_walks', {}).get(oid, ())]
+            else:
+                var, oid, entry = 'OF', args[0], args[1]
+                have = lambda: list(getattr(ctx, 'followers', {}).get(oid, ('Player1',)))
+            if (var, oid) not in lists:
+                lists[var, oid] = have()
+            entries = lists[var, oid]
+            if entry not in entries:
+                entries.append(entry)
+            k = entries.index(entry) + (var != 'OF')
+            if var == 'TW' and max(k, was) > A.USEWITH_BITS:
+                return res
+            new[var, oid, was] = k
+            changed |= k != was
+        log.append((kind, args, k))
+    if not changed:
+        return res
+
+    def sub(m):
+        fn, var, oid, v = m[1], m[2], int(m[3]), int(m[4])
+        if (var, oid) not in lists or v == 0 and var != 'OF':
+            return m[0]
+        k = new.get((var, oid, v.bit_length() if fn == 'BitGlobal' else v))
+        if k is None and (var, v) == ('OF', 0):            # Player1: always the first
+            return m[0]
+        if k is None or (fn == 'BitGlobal') != (var == 'TW'):
+            raise KeyError(m[0])
+        return f'{fn}("{var}{oid}","GLOBAL",{A.usewith_bit(k) if var == "TW" else k}'
+    states = res[5]
+    try:
+        if states:
+            states = [{**s, 'trans': [{**t, 'actions': [_NUMBER_SET.sub(sub, a) for a in t['actions']]}
+                                      if t['actions'] else t for t in s['trans']]} for s in states]
+    except KeyError:
+        return res
+    return res[:5] + (states,) + res[6:9] + (log,) + res[10:]
+
+
 def _apply_log(ctx, log, tra_list, deltas):
     """Replay a verified worker log and direct attribute deltas onto real `ctx`; returns tra remap."""
     saved_region = ctx.region
@@ -1278,74 +1462,10 @@ def _apply_log(ctx, log, tra_list, deltas):
 
 
 def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
-    """Build one dialog in this process. Like a pool job (_RecordCtx) it starts with no PROJECTILE_TARGET
-    (missile_to) and its own formula state (core.formula_scope), and leaves both of ctx's as they were, so
-    the scripts and dialogs built after it see the same state on the serial and the pooled path."""
-    had, prev = 'missile_to' in vars(ctx), vars(ctx).get('missile_to')
-    ctx.missile_to = (None, None)
-    try:
-        with C.formula_scope():
-            _build_one(ctx, item, src_dir, stats, reasons, todo_lines)
-    finally:
-        if had:
-            ctx.missile_to = prev
-        else:
-            del ctx.missile_to
-
-
-def _build_one(ctx, item, src_dir, stats, reasons, todo_lines):
-    if len(item) == 2:
-        (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
-        what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
-    else:
-        ch, off, stack, gname, name, ctx.region, seed = item
-        what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
-                + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
-    if ONLY and name not in ONLY:
-        return
-    seed, facing = _seed_facing(seed)
-    saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-    C.DIALOG_SPEAKERS = (tuple(sorted(ctx.speakers.get(name, ()))) or C.renamed_speakers(ctx.talkers, ch, off)) \
-        if len(item) == 2 else ()
-    if gname is not None:
-        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
-    hosts = ctx.dialog_hosts.get(name)
-    if hosts and all(h[0] in C.REGION_HOSTS and h[2] == ctx.region for h in hosts):
-        C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
-    ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
-    C.WALKER_FACING = facing
-    holder = []
-    try:
-        ok = build_tries(ctx, name, item, ch, off, stack, seed, holder)
-        b = holder[-1]
-    except TooBig as ex:
-        b = holder[-1]
-        stats['too_big'] += 1
-        deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
-        todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
-                          f'GPL chunk {ch} {what})'); return
-    except RecursionError:
-        stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
-    finally:
-        ctx.in_dialog = False
-        C.RAND_CMP = C.PENDING_BITS = True
-        C.WALKER_FACING = None
-        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
-        C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
-        C.DIALOG_SPEAKERS = ()
-    if not ok:
-        stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
-    if not b.pic_actions:
-        stats['no_pics'] += 1; ctx.no_pics.append(name)
-    states = dialog_source(b)
-    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}', states)
-    ctx.dialogs.append(name)
-    if b.pics:
-        ctx.pics[name], ctx.root_pics[name] = b.pics, root_pics(b, states)
-    stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
-    for c, a, txt, why in dict.fromkeys(b.todo):
-        reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-    todo_lines += todo
+    """Build one dialog in this process on the present `ctx`, as a pool job is (_RecordCtx), and commit it: nothing
+    can have changed what it read."""
+    res = _worker_build_dialog((item, _snapshot(ctx), ctx.region), ctx)
+    _commit(ctx, res, ctx.region, src_dir, stats, reasons, todo_lines)
 
 
 def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
@@ -1384,7 +1504,8 @@ def _commit(ctx, res, region, src_dir, stats, reasons, todo_lines):
 
 def _holds(ctx, res):
     """True if building the dialog on the present `ctx` would give `res`: the state it read is unchanged, its side
-    effects return the same values and it read nothing dialogcache does not know (it is then built on `ctx`)."""
+    effects return the same values and it read nothing dialogcache does not know (it is then built on `ctx`).
+    Handler numbers aside: _renumbered puts in those of `ctx`."""
     log, reads = res[9], res[12]
     return not res[13] and dialogcache.reads_hold(ctx, reads) and _can_commit(ctx, log)
 
@@ -1411,6 +1532,109 @@ def _share(ctx, name):
             m[name] = m[leader]
 
 
+class _Ahead:
+    """Dialogs the pool builds before _drain commits up to them, so one long dialog does not hold up the regions and
+    scripts after it (translator-failed-tries): every region's talk dialogs from the start (translate_regions), the
+    dialogs those ask for as soon as they are built, and script dialogs while the scripts are still being translated.
+    Each is built on a snapshot that is older than _drain's would be; _drain checks what it read (_holds) and builds
+    it again if that changed, so only the time depends on this."""
+    SNAP_S = 5.0                  # a script dialog's snapshot may be this old
+
+    def __init__(self, ctx, pool, cache):
+        self.ctx, self.pool, self.cache = ctx, pool, cache
+        self.jobs = {}            # (dialog name, region) -> (its queue item, future)
+        self.snap, self.taken = None, 0.0
+        self.closed = False
+
+    def submit(self, item, region, snap):
+        name = C.dlg_name(*item) if len(item) == 2 else item[4]
+        old = self.jobs.get((name, region))
+        if self.closed or ONLY and name not in ONLY or old and old[0] == item:
+            return
+        if self.cache and self.cache.find(item, region, lambda res: True) is not None:
+            return                                         # _drain looks whether it holds
+        if old:
+            old[1].cancel()
+        fut = self.pool.submit(_worker_build_dialog, (item, snap, region))
+        self.jobs[name, region] = item, fut
+        fut.add_done_callback(lambda f: self._chain(f, region, snap))
+
+    def _chain(self, fut, region, snap):
+        """The talk dialogs a finished one asks for are queued when it is committed: build them now. Runs in the
+        pool's own thread."""
+        if fut.cancelled() or fut.exception():
+            return                                         # _drain meets the exception
+        for kind, args, name in fut.result()[9]:
+            if kind == 'request_dialog' and name not in snap['requested'] and (name, region) not in self.jobs:
+                try:
+                    self.submit(args, region, snap)
+                except RuntimeError:                       # the pool is closing
+                    return
+
+    def talk(self, regions):
+        """Every region's talk dialogs, each with the speakers it has when its region's turn comes."""
+        ctx, seen = self.ctx, set(self.ctx.requested)
+        snap = _snapshot(ctx)
+        for rid in regions:
+            snap = {**snap, 'speakers': {k: set(v) for k, v in snap['speakers'].items()}}
+            items = []
+            for oid, ch, off in talk_triggers(ctx.g, rid):
+                name = C.dlg_name(ch, off)
+                snap['speakers'].setdefault(name, set()).add(oid)
+                if name not in seen:
+                    seen.add(name)
+                    items.append((ch, off))
+            snap['requested'] = set(seen)
+            for item in items:
+                self.submit(item, rid, snap)
+
+    def script(self, item):
+        if item[4] in self.ctx.dialog_followers:           # _follow: perhaps shared, not built
+            return
+        now = time.monotonic()
+        if self.snap is None or now - self.taken > self.SNAP_S:
+            self.snap, self.taken = {**_snapshot(self.ctx), 'owner': None}, now     # as in _drain, after the scripts
+        snap = self.snap
+        if item[4] not in snap['dialog_hosts']:
+            hosts = {**snap['dialog_hosts'], item[4]: set(self.ctx.dialog_hosts[item[4]])}
+            snap = self.snap = {**snap, 'dialog_hosts': hosts}
+        self.submit(item, item[5], snap)
+
+    def take(self, item, region):
+        """The future that builds queue item `item`, or None."""
+        name = C.dlg_name(*item) if len(item) == 2 else item[4]
+        job = self.jobs.get((name, region))
+        if not job or job[0] != item or job[1].cancelled():
+            return None
+        del self.jobs[name, region]
+        return job[1]
+
+    def close(self):
+        self.closed = True
+        for _item, fut in list(self.jobs.values()):
+            fut.cancel()
+        self.jobs.clear()
+        self.ctx._ahead = None
+
+
+def start_ahead(ctx):
+    """ctx._ahead, once a pool is there to build on. Without a cache every dialog is built, so a lazy pool opens now;
+    with one it opens at the first dialog the cache does not hold (_drain), and building ahead begins then."""
+    pool = getattr(ctx, '_pool', None)
+    if ctx._ahead is not None or pool is None:
+        return ctx._ahead
+    if ctx.dialog_cache is None:
+        ctx.dialog_cache = open_cache(ctx)
+    cache = ctx.dialog_cache or None
+    if isinstance(getattr(pool, 'opened', None), bool):
+        if not pool.opened and cache and not isinstance(cache, dialogcache.SeedCache):
+            return None
+        pool = pool.get()
+    if pool is not None and not (cache and cache.verify):
+        ctx._ahead = _Ahead(ctx, pool, cache)
+    return ctx._ahead
+
+
 def _drain(ctx, src_dir, stats, reasons):
     """Without a pool: one dialog after the other. With one: the workers build the whole queue speculatively on a
     snapshot, and the results are committed in queue order; one that no longer holds is built again. A stored
@@ -1427,7 +1651,7 @@ def _drain(ctx, src_dir, stats, reasons):
     if ctx.queue and ctx.dialog_cache is None:
         ctx.dialog_cache = open_cache(ctx)
     cache = ctx.dialog_cache or None
-    holds = lambda res: _holds(ctx, res)
+    holds = lambda res: _holds(ctx, _renumbered(ctx, res))
     while ctx.queue:
         batch = []                                         # [(item, its region)]
         if lazy is not None:
@@ -1452,9 +1676,21 @@ def _drain(ctx, src_dir, stats, reasons):
                 item, reg = batch[i]
                 if _follow(ctx, item) != 'build':
                     continue
-                if not cache or cache.verify or cache.find(item, reg, holds) is None:
+                early = ctx._ahead and ctx._ahead.take(item, reg)
+                if early:
+                    futures[i] = early
+                elif not cache or cache.verify or cache.find(item, reg, holds) is None:
                     futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
-        if not unopened and pool is not None and (cache or len(batch) > 1):
+
+        def refresh(start):                                # results after `start` that no longer hold: build them now
+            todo = [i for i, f in futures.items() if i > start and f.done() and not f.cancelled()
+                    and f.exception() is None and not holds(_renumbered(ctx, f.result()))]
+            if todo:
+                snap = _snapshot(ctx)
+                for i in todo:
+                    item, reg = batch[i]
+                    futures[i] = pool.submit(_worker_build_dialog, (item, snap, reg))
+        if not unopened and pool is not None and (cache or ctx._ahead or len(batch) > 1):
             speculate(range(len(batch)))
         waiting = collections.defaultdict(list)            # leader -> its followers' places in the batch
         for i, (item, _) in enumerate(batch):
@@ -1475,7 +1711,7 @@ def _drain(ctx, src_dir, stats, reasons):
             hit = cache.find(item, reg, holds) if cache else None
             if hit is not None and not cache.verify:
                 cache.counts['reused'] += 1
-                res = hit
+                res = _renumbered(ctx, hit)
             else:
                 if unopened:                               # the first dialog to build: open the pool now
                     what = C.dlg_name(*item) if len(item) == 2 else item[4]
@@ -1484,7 +1720,11 @@ def _drain(ctx, src_dir, stats, reasons):
                     if pool is not None:
                         speculate(range(i + 1, len(batch)))
                 res = futures[i].result() if i in futures else None
-                if cache and (res is None or not holds(res)):      # on the state as it is now
+                if res is not None:
+                    res = _renumbered(ctx, res)
+                if (cache or res is not None) and (res is None or not holds(res)):      # on the state as it is now
+                    if pool is not None:
+                        refresh(i)
                     args = (item, _snapshot(ctx), reg)
                     res = pool.submit(_worker_build_dialog, args).result() if pool else _worker_build_dialog(args, ctx)
                 if cache:
@@ -1495,7 +1735,7 @@ def _drain(ctx, src_dir, stats, reasons):
                     _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
                     continue
                 if hit is not None:
-                    if hit[:12] != res[:12]:
+                    if _renumbered(ctx, hit)[:12] != res[:12]:
                         raise RuntimeError(f'dialog cache: the stored {res[1]} differs from a fresh build '
                                            f'({cache.path(item, reg)}): an input is missing from dialogcache')
                     cache.counts['verified'] += 1

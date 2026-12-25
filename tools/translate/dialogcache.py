@@ -98,6 +98,12 @@ class RegionNames(dict):
         return super().get(key, default)
 
 
+def regional(hosts, region):
+    """Do only scripts of `region` itself start the dialog with these hosts? The one thing a build reads of them."""
+    from translate import core as C
+    return bool(hosts) and all(h[0] in C.REGION_HOSTS and h[2] == region for h in hosts)
+
+
 def reads_hold(ctx, reads):
     """True if `ctx` still gives every value in `reads` (Reads.seen)."""
     for (kind, key), value in reads.items():
@@ -111,6 +117,8 @@ def reads_hold(ctx, reads):
                 return False
         elif kind == 'owner':
             now = ctx.owner
+        elif kind == 'regional':
+            now = regional(ctx.dialog_hosts.get(key[0]), key[1])
         else:
             d = getattr(ctx, kind.rstrip('?'), {})
             now = key in d if kind.endswith('?') else _frozen(d.get(key))

@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, dscombat, gpl, items, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, readahead, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -798,10 +798,9 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
     object a script tests with See(), which skips invisible actors. Returns (count, sorted place marks)."""
     named, seen = set(), set()
     for d in (baf_dir, os.path.join(baf_dir, os.pardir, 'dlg')):
-        for f in os.listdir(d):
-            t = open(os.path.join(d, f), encoding='utf-8').read()
+        for _, t in readahead.texts([os.path.join(d, f) for f in os.listdir(d)], newline=None):
             named.update(map(int, re.findall(r'"DS(\d+)"', t)))
-            seen.update(map(int, re.findall(r'\bSee\("DS(\d+)"', t)))
+            seen.update(map(int, re.findall(r'See(?<=\bSee)\("DS(\d+)"', t)))
     for script, end in ((ITEM_DROP_SCRIPT, '    DestroySelf()\n'), (ITEM_MARK_SCRIPT, '')):
         with open(os.path.join(baf_dir, script + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(ITEM_DROP_BAF % end)
@@ -816,6 +815,48 @@ def write_item_drops(ab, out_dir, baf_dir, ids):
             struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
         open(os.path.join(out_dir, f'D1I{oid:05d}.CRE'), 'wb').write(b)              # translate.core.drop_name
     return len(ids), sorted(named & set(ids))
+
+
+ITEM_ROLL_BAF = '''// A search finds one of the items %d-%d (core.roll_name): this helper makes it and lays it on the ground.
+IF
+  Global("DSIDROP","LOCALS",0)
+THEN
+%sEND
+
+IF
+  Global("DSIDROP","LOCALS",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSIDROP","LOCALS",2)
+    DropInventory()
+    DestroySelf()
+END
+'''
+
+
+def write_item_rolls(ab, out_dir, baf_dir):
+    """The helpers `core.roll_name(lo, n)` that the scripts in `baf_dir` create: DR....CRE and its script, whose
+    responses, all of one weight, each make another item of the range. A number without an item gives nothing, as
+    DSUN.EXE's GIVE. Returns their names."""
+    rolls = set()
+    for f in os.listdir(baf_dir):
+        t = open(os.path.join(baf_dir, f), encoding='utf-8').read()
+        rolls.update((f'DR{lo}{n}', int(lo), int(n)) for lo, n in re.findall(r'"DR(\d{4})(\d\d)"', t))
+        rolls.update((f'DR{oid}', int(oid), 1) for oid in re.findall(r'"DR(\d{5})"', t))
+    for name, lo, n in sorted(rolls):
+        responses = ''
+        for oid in range(lo, lo + n):
+            rec = ab.item_recs.get(oid, {})
+            q = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)    # as carried_items
+            make = f'    CreateItem("{items.itm_name(oid)}",{q},0,0)\n' if oid in ab.items else ''
+            responses += f'  RESPONSE #1\n    SetGlobal("DSIDROP","LOCALS",1)\n{make}'
+        with open(os.path.join(baf_dir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(ITEM_ROLL_BAF % (lo, lo + n - 1, responses))
+        b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=name, script_override=name,
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+        struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
+        open(os.path.join(out_dir, name + '.CRE'), 'wb').write(b)
+    return [name for name, _lo, _n in sorted(rolls)]
 
 
 def set_names(path, out_dir, strref):
