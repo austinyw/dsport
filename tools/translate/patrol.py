@@ -35,9 +35,12 @@ GONE_VARS = (('var', 'lnum', 21), ('var', 'lnum', 22))  # GPL 45@0x0d23: RANGE t
 CALM = ['OR(2)', '!Allegiance(Myself,ENEMY)', 'Global("DSFOUGHT","LOCALS",0)']
 
 
-CAME = 'DSCAME'                     # LOCAL of an escort: it has left the spawn cell
 PASSING = 'DSPASS'                  # LOCAL of a soldier: it walks through others (passage_blocks)
-BESIDE = ((-48, -24), (48, 24), (-48, 24), (48, -24))   # px from the leader, outside the cells it blocks
+SPOT = 'DSSPOT'                     # LOCAL of an escort: its lane, 1-4 on the way east, 5-8 west
+NEXT = 'DSNEXT'                     # GLOBAL: the lane of the next escort, 0-3
+# px from the leader, on the way east (mirrored west): a row abreast 50 px behind it, 32 px apart across the road, which
+# runs about (0.8, 0.6)
+LANES = ((-50, -17), (-30, -43), (-69, 8), (-11, -68))
 
 
 def passage_blocks(oid):
@@ -56,20 +59,26 @@ def passage_blocks(oid):
             + block(['Allegiance(Myself,ENEMY)', f'Global("{PASSING}","LOCALS",1)'], 0, 'hostile, solid again'))
 
 
-def escort_steps_off(oid, tgt, order):
-    """A block before the FOLLOW walk: a new escort leaves the spawn cell at once, for a place beside the leader (which
-    is in FOLLOW range there), so the next CLONE does not land on it. `order` = its FOLLOW triggers."""
-    return (f'\n// FOLLOW: escort {oid} just came: off the cell where the next one comes\n'
-            f'IF\n{order}  !Global("{CAME}","LOCALS",1)\n  ActionListEmpty()\nTHEN\n'
-            + escort_walk(tgt, f'    SetGlobal("{CAME}","LOCALS",1)\n') + 'END\n')
+def lane_blocks(oid):
+    """A new escort takes the next lane behind its leader. A group has at most four escorts, so each has its own."""
+    out = f'\n// FOLLOW: escort {oid} just came: its lane behind the leader\n'
+    for k in range(2 * len(LANES)):
+        way, n = divmod(k, len(LANES))
+        out += (f'IF\n  Global("{SPOT}","LOCALS",0)\n  Global("{NEXT}","GLOBAL",{n})\n'
+                f'  {"" if way else "!"}Global("{PATROL}","GLOBAL",{WEST})\nTHEN\n  RESPONSE #100\n'
+                f'    SetGlobal("{SPOT}","LOCALS",{k + 1})\n    SetGlobal("{NEXT}","GLOBAL",{(n + 1) % len(LANES)})\nEND\n')
+    return out
 
 
-def escort_walk(tgt, start):
-    """The responses of an escort's FOLLOW walk (bafbuild.follow_blocks) to the leader `tgt`; `start` = its first line.
-    A point beside the leader, because the leader blocks its own cell: the search for that one floods the area, every
-    second tick."""
-    return ''.join(f'  RESPONSE #25\n{start}'
-                   f'    MoveToObjectOffset({tgt},[{x}.{y}])\n' for x, y in BESIDE)
+def escort_walks(tgt):
+    """(trigger, action) of an escort's FOLLOW walk (bafbuild.follow_blocks) to the leader `tgt`, one per lane.
+    A path search to a point some creature covers floods the area (1.3 s and more), and GemRB searches again for the
+    exact point every tick a walker touches another one (gemrb-facts, "Why does a walking crowd search again"). So
+    nobody may stand on or cross an escort's point: not the leader's own cell, not a point another escort shares, and
+    none ahead of the leader, which an escort of the same speed never reaches. In a row behind the leader each walks
+    its own lane."""
+    return [(f'  Global("{SPOT}","LOCALS",{k + 1})\n', f'MoveToObjectOffset({tgt},[{x}.{y}])')
+            for k, (x, y) in enumerate(LANES + tuple((-x, -y) for x, y in LANES))]
 
 
 def group_of(oid):
