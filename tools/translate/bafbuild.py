@@ -350,11 +350,6 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
-def _reads_used_id(i):
-    """NAMETONUM(obj_special(0x27).0) somewhere in instruction `i`: the id of the clicked object (core.static)."""
-    return C.has_call(i, lambda c: C.is_used_id(('call', c)))
-
-
 def _transforms_by_id(ctx, chunk, addr):
     """Does the USE/LOOK handler at (chunk, addr) TRANSFORM the clicked object into one counted from its own id
     (`REQUEST(9, gname[7], lnum[0] + 3)`, lnum[0] = the id used: the berry bushes 3535-3540 of GPL 38@0x013a)?"""
@@ -705,10 +700,7 @@ class InitBuilder:
                 regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
-        # GPL 165's font counts its drinks in the dialog; GPL 125@0x04be keeps the id of the gate used (gnum[31])
-        if env.get('_click_owner') in C.FIELD7_CHARGED or env.get('_click_gname7') and any(
-                _reads_used_id(i) for i in ins) and C.reads_reg_from(
-                    self.ctx, key[1], addr, 'used_id', [(c[1], a) for c, a in stack], hit=_reads_used_id):
+        if env.get('_click_owner') in C.FIELD7_CHARGED:     # GPL 165's font counts its drinks in the dialog
             regs.update({k: env[k] for k in ('_click_owner', '_click_gname7') if k in env})
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
             regs['_usewith_item'] = env['_usewith_item']

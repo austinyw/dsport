@@ -3672,7 +3672,8 @@ def scratch_name(key):
 
 # The Font 1002 and the Cup of Life 30002 (GPL 165) count their drinks in field 7 from the charges of their item
 # record: the global script sets their F7_<oid> to ITEM_CHARGES once (bafbuild.charges_block), in old saves too.
-# The ten fans of region 38 (translate/fans.py) keep the way they face there.
+# The ten fans of region 38 (translate/fans.py) keep the way they face there; in a save with the flag already set
+# every fan not turned yet counts as facing north.
 FIELD7_CHARGED = (1002, 30002, *range(1305, 1315))
 
 
