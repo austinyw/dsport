@@ -13,6 +13,10 @@ import dsimg
 
 W, H, T = 128, 98, 16
 GM_WALLMASK, GM_BLOCK, GM_LOS = 0x1F, 0x40, 0x80
+# DS2 cells whose sight block the region's master script takes off each time the region loads, before any test
+# (UNBLOCK_SIGHT: MAS 56@0x03f9-0x0414, MAS 67@0x0031), and that no script gives back (every REQUEST 12 of DS2 names
+# other cells): bars and windows to look through, some of them (43: door 2505) closed doors. region -> cells
+SEE_THROUGH = {0x38: {(122, 74), (122, 75), (122, 76), (122, 77)}, 0x43: {(35, 49)}}
 
 
 class Game:
@@ -49,6 +53,11 @@ class Region:
         rmid = next(iter(t[maptag]))
         self.map = self.gff.get(maptag, rmid)
         self.gmap = self.gff.get('GMAP', next(iter(t['GMAP'])))
+        if game.ds2 and rid in SEE_THROUGH:
+            gm = bytearray(self.gmap)
+            for x, y in SEE_THROUGH[rid]:
+                gm[y * W + x] &= ~GM_LOS & 0xFF
+            self.gmap = bytes(gm)
         et = self.gff.get('ETAB', next(iter(t['ETAB']))) if 'ETAB' in t else b''
         self.etab = [struct.unpack_from('<hhbBh', et, i) for i in range(0, len(et) - 7, 8)]
         if 'PAL ' in t:            # DS2: inline palette
