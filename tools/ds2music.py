@@ -125,7 +125,8 @@ def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
 
 
 SHARED_REGION = {0x39: 0x38, 0x3A: 0x38}   # RGN files whose DJ region is another's (ds2-cd-audio.md table)
-BATTLE = 'ds2b2'                           # one battle slot per area: the mid bucket (DS2 picks by intensity)
+BUCKETS = ('ds2b1', 'ds2b2', 'ds2b3')      # combat songs by REQUEST 52's level (translate.ds2req sets the battle slot)
+BATTLE = BUCKETS[0]                        # the slot in the ARE: a new game's level is 1, the low bucket
 
 
 def dj_region(rgn: int) -> int:
@@ -178,7 +179,7 @@ def selftest(ds2_dir: str) -> int:
         (explore_playlist(p, 0x10) == 'ds2x%02d' % (0x10 % 9), 'region without records: pool theme'),
     ]
     sl, idx = songlist(p)
-    checks.append((area_songs(idx, p, 0x42) == [idx['ds2r42']] * 2 + [0, idx['ds2b2'], 0], 'RGN042 ARE song slots'))
+    checks.append((area_songs(idx, p, 0x42) == [idx['ds2r42']] * 2 + [0, idx['ds2b1'], 0], 'RGN042 ARE song slots'))
     checks.append((sl.count('.mus') == len(p), 'songlist.2da: one row per playlist'))
     with tempfile.TemporaryDirectory() as td:
         write(ds2_dir, td, copy=False)

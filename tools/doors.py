@@ -134,7 +134,53 @@ def toggled_ids(game: Game):
                         m = re.match(r'\s*5\s*,\s*name\(-(\d+)\)', ins['args'])
                         if m:
                             _toggled.add(int(m.group(1)))
+        if game.ds2:
+            _toggled |= _computed_toggles(game)
+        from translate import toggles
+        _toggled |= toggles.ids('ds2' if game.ds2 else 'ds1') | (set() if game.ds2 else DS1_SOCKETS)
     return _toggled
+
+
+# DS1 GPL 83@0x006f / 0x015f: REQUEST 5 of NUMTONAME(lnum[0]), the socket (one per region) the gem goes into or leaves
+DS1_SOCKETS = set(range(1341, 1347))
+
+
+def _computed_toggles(game: Game):
+    """DS2 scenery that a REQUEST 5 of a computed object (gname[7], gname[12], NUMTONAME ..) can mean: what the chunk
+    names itself, and every object whose trigger runs that chunk. More than are toggled in the end; an object no
+    script reaches just keeps its resting picture."""
+    import re, gpl
+    chunks, names, hosted = set(), {}, {}
+    for tag in ('GPL ', 'MAS '):
+        for num in game.gpldata.types.get(tag, {}):
+            for ins in gpl.disasm(game.gpldata, tag, num):
+                a = ins['args']
+                ids = {int(n) for n in re.findall(r'name\(-(\d+)\)', a)}
+                if tag == 'GPL ':
+                    names.setdefault(num, set()).update(ids)
+                    if ins['op'] == 'REQUEST' and re.match(r'\s*5\s*,', a) and not re.match(r'\s*5\s*,\s*name\(', a):
+                        chunks.add(num)
+                if ins['op'].startswith('CREATE_') and ids:
+                    for n in re.findall(r'(?<![\w(\[-])(\d+)(?![\w\]])', a):
+                        hosted.setdefault(int(n), set()).update(ids)
+    out = set()
+    for c in chunks:
+        out |= names.get(c, set()) | hosted.get(c, set())
+    return out
+
+
+_creatures = None
+
+
+def _is_creature(game: Game, oid: int) -> bool:
+    """DS2: a creature number (below 1000), an object with a monster record or a walking sprite, or one kept as an
+    actor (SLEEPERS): it is toggled as an actor (actors.build_toggled), not as a door."""
+    global _creatures
+    import sprites
+    if _creatures is None:
+        _creatures = {abs(m['rdff_id']) for m in json.load(open(os.path.join(paths.DS2_RECORDS, 'monsters.json')))}
+        _creatures |= set().union(*SLEEPERS.values())
+    return oid < 1000 or oid in _creatures or sprites.creature_scmd(game.objex, oid, True) is not None
 
 
 _used = None
@@ -170,16 +216,19 @@ def used_toggle_ids(game: Game):
 
 def scenery_frames(game: Game, oid: int):
     """(bmp, rest frame, toggled frame) of a non-door object REQUEST 5 toggles (SCMD header byte 0x44 set), or
-    None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence."""
+    None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence. DS2's OJFF has no SCMD
+    number (+14 is 0): SCMD n belongs to BMP n, and byte 0x44 is 0xFF without a toggle sequence."""
     if is_door(game, oid) or oid not in game.objex.types.get('OJFF', {}):
         return None
     oj = game.objex.get('OJFF', oid)
     ax, ay = struct.unpack_from('<hh', oj, 2)
     bmp, sc = struct.unpack_from('<Hh', oj, 12)
+    if game.ds2:
+        sc = bmp if bmp in game.objex.types.get('SCMD', {}) else 0
     if sc <= 0:
         return None
     b = game.objex.get('SCMD', sc)
-    if not b[0x44]:
+    if b[0x44] in ((0, 0xFF) if game.ds2 else (0,)):
         return None
     starts, recs = scmd.parse(b)
     rest, toggled = _rest(recs, starts[0], (ax, ay)), _rest(recs, b[0x44], (ax, ay))
@@ -188,10 +237,31 @@ def scenery_frames(game: Game, oid: int):
 
 def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> bool:
     """A toggled non-door object (by script or by use) that becomes a hidden toggle door (placed once in
-    `region`, if given)."""
+    `region`, if given). DS2: placed any number of times, each copy its own door (copy_oid)."""
     if (oid not in toggled_ids(game) and oid not in used_toggle_ids(game)) or scenery_frames(game, oid) is None:
         return False
-    return region is None or sum(1 for e in region.etab if abs(e[4]) == oid) == 1
+    if game.ds2 and _is_creature(game, oid):
+        return False
+    if game.ds2 and region is not None:
+        import actors                       # hosted by an actor there: that one is toggled (actions, toggle_actor)
+        if oid in actors.trigger_ids(game.gpldata, region.id):
+            return False
+    n = 1 if region is None else sum(1 for e in region.etab if abs(e[4]) == oid)
+    return n > 0 if game.ds2 or oid in DS1_COPIES.get(region and region.id, ()) else n == 1
+
+
+# DS1 region -> scenery placed several times there that a script toggles: GPL 104@0x0443 name(-1358), GPL 206@0x0576
+DS1_COPIES = {0x2B: {1358}, 0x03: {1233}}
+
+
+def copy_oid(oid: int, k: int) -> int:
+    """The door id of copy `k` (0 = first, in ETAB order) of a toggled object: real ids end at 32767."""
+    return oid + k * 32768
+
+
+def copies_of(oid: int, door_oids):
+    """The door ids of all copies of object `oid` among `door_oids`, in order."""
+    return sorted(d for d in door_oids if d % 32768 == oid % 32768)
 
 
 def _cells(x, y, size):
@@ -221,6 +291,13 @@ SLABS = {0x3F: {5112: (21, 13), 5113: (19, 15), 5114: (16, 11), 5115: (10, 11), 
                 5118: (11, 16), 5119: (15, 16), 5120: (19, 19), 5121: (17, 21), 5122: (19, 23), 5123: (17, 25),
                 5124: (13, 25), 5125: (15, 27), 5126: (22, 23), 5127: (27, 25), 5128: (20, 29), 5129: (27, 28),
                 5130: (27, 31), 5131: (29, 33), 5132: (22, 27), 5133: (24, 21)}}
+
+
+# DS2 cells that scripts make opaque or clear while they stay walls: MAS 67@0x0028/0x003a and GPL 15@0x02ed/0x02f6, the
+# bars left and right of door 2505 in region 43. The GMAP blocks them and no REQUEST 11 frees them, so a cell door over
+# impassable, see-through ground changes the sight alone (rgn2area.add_cell_doors). On ground one can walk on a
+# GemRB door can not: DOOR_OPAQUE always comes with DOOR_IMPASSABLE (Door::UpdateDoor). region -> cells
+SIGHT_ONLY = {0x43: {(34, 49), (36, 49)}}
 
 
 def slab_name(oid: int) -> str:
@@ -265,11 +342,13 @@ def region_doors(game: Game, region: Region):
                 d.hinge = d.cells[0]
         out.append(d)
     # toggled scenery (levers, cages, ...): hidden toggle doors with no cells; closed = toggled (flag 0x40)
+    seen = {}
     for x, y, z, fl, oid in region.etab:
         oid = abs(oid)
         if is_toggle_scenery(game, oid, region):
             bmp, rest, toggled = scenery_frames(game, oid)
-            out.append(Door(oid, x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True,
+            seen[oid] = seen.get(oid, -1) + 1
+            out.append(Door(copy_oid(oid, seen[oid]), x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True,
                             used=oid in used_toggle_ids(game)))
     placed = {d.oid for d in out if not d.scenery}
     for d in out:

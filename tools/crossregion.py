@@ -44,7 +44,7 @@ def collect(ctx, actors):
         'cell_sights': cells(getattr(ctx, 'cell_sights', {})),
         # objects placed more than once in an area (actors.instance_counts): instances.expand_sources repeats a
         # name-wide action on each copy, also in a built region's script that names an object placed elsewhere
-        # scenery doors a REQUEST 5 toggles (driver.Ctx.toggle): their area script gets bafbuild.toggle_blocks
+        # scenery doors a REQUEST 5 toggles (driver.Ctx.toggle): their area script gets toggles.blocks
         'toggles': sorted(getattr(ctx, 'toggles', ())),
         'instances': {f'{o:d}': n for o, n in sorted(getattr(ctx, 'instance_counts', {}).items())},
         # per region, the creatures not yet known when bafbuild translated its init and move-trigger scripts
