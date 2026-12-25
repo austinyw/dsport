@@ -2209,6 +2209,8 @@ def _map_action(ins, env, chunk, ctx):
                 oid = toggles.object_at(ins, chunk)
             if oid is None:
                 oid = owner_id(ins.args[1], ctx, env)
+            if oid not in toggles.CLICK_SITES.get((C.GAME, chunk, ins.addr), (oid,)):
+                oid = None                  # a RANGE that found nothing leaves gname[8] alone (GPL 124@0x032a: 548)
             if oid is None:
                 done = toggles.request(ins, chunk, ctx)
                 if done:
