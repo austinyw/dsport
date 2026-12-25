@@ -2331,6 +2331,7 @@ class DialogBuilder:
         if self.drop_dead:
             env = self.live_registers(chunk, addr, tuple(stack), env)
         C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
+        C.REGION_IN_DIALOGS = (C.GAME, self.name) not in C.NO_REGION_TESTS
         C.DIALOG_DOOR = self.ctx.door                      # door state tests (core.bitsnoop_formula)
         C.DIALOG_ACTOR = self.ctx.placed_actor             # core.dialog_door
         C.DIALOG_ENTRY = (chunk, addr) if fresh and not stack else None

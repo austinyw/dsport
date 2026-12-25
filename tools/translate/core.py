@@ -2826,8 +2826,11 @@ def range_formula(ins, op, n, env, chunk):
         #                                  217@0x02da, the creature in a move box: bafbuild.set_walker)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
         a, b = b, a
-    if script and n >= RANGE_ABSENT:
-        pres = presence_formula(a, b, env)
+    if script and n >= REGION_REACH and op in _RANGE_OPS:
+        # a handler the area runs: gname[6|7] is the object it hangs on, which is here (GPL 94@0x00fd, 177@0x05d5)
+        sides = [('Player1' if x is None and r in (6, 7) else x) if area_host else x
+                 for x, r in zip((a, b), regs or (None, None))]
+        pres = presence_formula(*sides, env)
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
     if script and owner and owner[1] and a == b == 'Myself':
@@ -3130,9 +3133,10 @@ def _pos_cmp(l, op, r, env, chunk):
 REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
 
 
-# Off: the build time of DS2 G2120001 with it was never measured (without learn_region it took over 20 minutes). The
-# tests stay on the list until then.
-REGION_IN_DIALOGS = False
+# Set by DialogBuilder.build: off for the dialogs of NO_REGION_TESTS, whose tests stay on the list. DS2 G2120001 takes
+# 40 s to build without them and had not finished after 240 s with them (its first branch is on the region).
+REGION_IN_DIALOGS = True
+NO_REGION_TESTS = frozenset({('ds2', 'G2120001')})
 REGION_NOT = '_not_region'         # env of a dialog: regions this path knows it is not in
 REGION_KEY = ('gname', REG_REGION)  # ... and the one it is in (static reads it)
 
