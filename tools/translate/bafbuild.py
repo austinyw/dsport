@@ -35,7 +35,7 @@ from translate import core as C
 from translate import actions as A
 from translate import encounters as E
 from translate import schedule as S
-from translate import arith, byid, ds2req, gamelevel, idvars, metalwand, movelatch, partymenu, patrol, presence, renameloop, toggles
+from translate import arith, byid, ds2req, gamelevel, idvars, loops, metalwand, movelatch, partymenu, patrol, presence, renameloop, toggles
 from translate import runtime as R
 from translate.dlgportraits import default_pic
 
@@ -404,6 +404,7 @@ class InitBuilder:
         return key[1] if key[0] == 'GPL ' else 1000 + key[1]
 
     def note(self, key, ins, why, actions=None):
+        why = C.why_noted(self.cid(key), ins.addr if ins else -1, why)
         where = f'{key[0].strip()}{key[1]}@{ins.addr:#06x}' if ins else f'{key[0].strip()}{key[1]}'
         text = C.instr_text(ins) if ins else ''
         self.todo.append((where, text, why))
@@ -1997,11 +1998,14 @@ class InitBuilder:
                     addr = tgt; continue
                 if n == 'IF':
                     e, nxt = C.others_chain(e, ch, k, tgt, env)
+                if n == 'WHILE' and C.GAME == 'ds1' and (got := loops.pack_step(ch, k, env, cid, self.ctx, C.STALE)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if n == 'WHILE' and (got := A.near_cull(e, ch.ins[k + 1:k + 3], env, cid, self.ctx)) is not None:
                     actions.extend(got); addr = tgt; continue
                 if n == 'WHILE' and (got := ds2req.fading_shake(ch, k, env, cid)) is not None:
                     actions.extend(got); addr = tgt; continue
-                f = self.cond(e, env, key, ins, actions)
+                walk = C.GAME == 'ds1' and n == 'WHILE' and loops.party(ch, k)
+                f = ('const', True) if walk else self.cond(e, env, key, ins, actions)      # its first test holds
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
                 menu = partymenu.step(ch, k, env, cid) if n == 'WHILE' and f == ('const', True) else None
@@ -2032,6 +2036,8 @@ class InitBuilder:
                         self.run(key, tgt, stack, t_env, C.simplify(('and', [path, g])),
                                  actions + [f'SetGlobal("{name}","GLOBAL",{val})'], depth + 1)
                         path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
+                if walk and (got := loops.step(ch, k, env, cid, self.ctx, C.STALE)) is not None:
+                    actions.extend(got[0]); addr = got[1]; continue
                 if f[0] == 'const':
                     if f[1] and C.copy_walk(e, env, cid):
                         env['_copy_walk'] = True          # the next WEND leaves the loop (copy_walk)

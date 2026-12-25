@@ -34,6 +34,9 @@ NUMBERS = ('lflag', 'gflag', 'lnum', 'gnum', 'lbignum', 'gbignum')
 # IFs whose body always goes to a script (call_if), whatever the dialog's size: the five city events the Tyr caravan's
 # "Yes" ends (one reply of 3,425 branch combinations; forked, each test doubles them)
 CALLED_IFS = {('ds2', 137): (0x0ee5, 0x0eff, 0x0f19, 0x0f3c, 0x0f6b)}
+# IFs that never do, however big the dialog: the very next test asks for what the body sets, before a script could run it
+# (is the liar's charisma above 17? The wagon master hears a magnificent tale or a farfetched one)
+FORKED_IFS = {('ds1', 24): (0x064c,)}
 
 
 class _No(Exception):

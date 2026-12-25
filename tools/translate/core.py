@@ -283,6 +283,7 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
 # combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
+REG_THING = 11                    # SETTHING's item
 # Every SET_OTHER also writes the object id (0: one the translator cannot name) to this global, read by an
 # identity/field test of gname[12] that no static value reaches (task gap-cond-other1-runtime).
 OTHER1_GLOBAL = 'DS_OTHER1'
@@ -3681,11 +3682,33 @@ def solve_linear(e, env, chunk):
     return e
 
 
+# DS1 instructions (chunk, address) that no translation follows and no player can miss: why (checked in the data).
+NO_EFFECT = {
+    (13, 0x0397): 'the one Wyvern Hook, which #5 carries, is with #6 by then, so there is none left to take',
+    (81, 0x1143): "Balkazar's type 41 has no ability and no resistance in DSUN.EXE's tables (3E45:0000, 3E45:00A8), as "
+                  '0 has none',
+    (137, 0x0acc): 'object 1234 (Grate) is an item, without the combat record field 67 is in, and nothing reads it',
+}
+
+
+def why_noted(chunk, addr, why):
+    """The note of an untranslated instruction, with NO_EFFECT's reason."""
+    none = NO_EFFECT.get((chunk, addr)) if GAME == 'ds1' and '; no effect' not in why else None
+    return f'{why}; no effect: {none}' if none else why
+
+
+# The one creature whose click opens a dialog that reads its charges (field 86): the gems left in lava dome 2028. The
+# other three objects with this handler (2007, 2026, 2027) are scenery, whose handlers know their object.
+CHARGED_CLICKS = {(164, 0x0295): 2028}
+
+
 def field86_var(ref, env):
     """DS1 `obj.86` -> (global name, env key, init charges) when the object id is known, else None."""
     if ref[0] != 'field' or fpath(ref) != F_DS1_CHARGES:
         return None
     oid = _field_oid(ref[1], env)
+    if oid is None and ref[1] == ('special', 0x27) and GAME == 'ds1' and field_obj(ref[1], env) == ('ref', 'Myself'):
+        oid = CHARGED_CLICKS.get(DIALOG_ENTRY)
     return (field86_name(oid), ('f86', oid), ITEM_CHARGES.get(oid, 0)) if oid is not None else None
 
 
@@ -4526,6 +4549,12 @@ def clock_set(tgt, val, env, chunk, offsets):
         return None
     vk = var_key(tgt, chunk)
     lin = clock_lin(val, env, chunk)
+    if GAME == 'ds1' and (uk := lin and lin[:3] == (unwrap(val)[:3], 1, 0) and var_key(unwrap(val), chunk)) \
+            and f'_clockd{uk}' in env:
+        # `gbignum[1] = gname[9] + 120; gbignum[4] = gbignum[1]` (GPL 99@0x0484, MAS 15@0x0013): the same time once more
+        from fractions import Fraction
+        n = 1 / Fraction(env[f'_clockd{uk}'])
+        lin = (None, 0, n, n * Fraction(env[f'_clock{uk}']))
     if lin is not None and lin[0] is None and lin[2] > 0:
         off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
         env[vk] = OPAQUE
@@ -4616,6 +4645,8 @@ def scan_clock(gpldata, field_types):
             except Exception:
                 continue
             cid = num if tag == 'GPL ' else 1000 + num
+            if GAME == 'ds1':
+                clock_ages(ins_list)
             for ins in ins_list:
                 walk(ins.args, cid)
     return out
@@ -4908,6 +4939,36 @@ def shot_contest(ch):
         put(addr, 'SOURCE_TRACE', [])
 
 
+def charge_tests(ins):
+    """`lnum[1] = obj.86; IF lnum[1] > 0` (DS1 GPL 164@0x0295, the gems in a lava dome): the test asks the object
+    itself, so a dialog knows it before it opens."""
+    for k, (a, b) in enumerate(zip(ins, ins[1:])):
+        if a.name == 'SET' and b.name == 'ACCUM' and a.args[0][:2] == ('var', 'lnum') \
+                and (f := unwrap(a.args[1]))[0] == 'field' and fpath(f) == F_DS1_CHARGES:
+            ins[k + 1] = _instr_like(b, 'ACCUM', [_subst_var(tuple(b.args), a.args[0], f)[0]])
+
+
+def clock_ages(ins):
+    """Rewrite a local that holds how long ago something was, `lbignum[0] = gname[9] - gbignum[4]` (DS1 GPL
+    149@0x0196), in the list `ins`: its tests get the difference itself, which clock_formula knows, and the SET becomes
+    a no-op when nothing else reads it."""
+    read = lambda i, v: repr(v) in repr((i.args[1:] if i.name == 'SET' else i.args, i.extra))
+    for k, first in enumerate(ins):
+        if first.name != 'SET' or first.args[0][:2] != ('var', 'lbignum'):
+            continue
+        v, age = first.args[0], unwrap(first.args[1])
+        if age[0] != 'bin' or len(age[1]) != 3 or age[1][:2] != (CLOCK, '-') or age[1][2][:2] != ('var', 'gbignum'):
+            continue
+        uses = [i for i, x in enumerate(ins) if i != k and read(x, v)]
+        stop = next((i for i in range(k + 1, len(ins)) if ins[i].name in ('EXIT_GPL', 'LOCAL_RET', 'END_FUNCTION')
+                     or ins[i].args and ins[i].args[0] in (v, age[1][2])), len(ins))
+        if not uses or any(not k < i < stop or ins[i].name != 'ACCUM' for i in uses):
+            continue
+        for i in uses:
+            ins[i] = _instr_like(ins[i], 'ACCUM', [_subst_var(tuple(ins[i].args), v, age)[0]])
+        ins[k] = _instr_like(first, 'SOURCE_TRACE', [])
+
+
 def flag_sums(ch):
     """Rewrite `ch` (a decoded chunk) where a local holds a sum of flags tested right after it: the tests get the
     sum in place of the local, and the assignments become no-ops when nothing else reads it. A sum that starts a
@@ -4915,8 +4976,11 @@ def flag_sums(ch):
     variable: one SET of the whole sum, which flag_sum_store adds up at run time. -> ch"""
     if ch.tag != 'GPL ':
         return ch
-    if GAME == 'ds1' and ch.num == SHOT_CHUNK:
-        shot_contest(ch)
+    if GAME == 'ds1':
+        clock_ages(ch.ins)
+        charge_tests(ch.ins)
+        if ch.num == SHOT_CHUNK:
+            shot_contest(ch)
     later = FLAG_SUM_LATER.get(GAME, ())
     for k, first in enumerate(ch.ins):
         if first.name != 'SET' or first.args[0][:2] != ('var', 'lnum') or not (terms := _flag_terms(first.args[1])):
