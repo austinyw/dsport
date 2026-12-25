@@ -152,6 +152,11 @@ class World:
                     p = poly(x)
                     if x.get('name'):
                         self.homes[r][x['name']].add(self.place(r, mid([q[0] for q in p]), mid([q[1] for q in p])))
+            for s in sorted({x.get('script') for x in a['regions']} & set(self.bafs)):   # who walks out through an opening
+                for m in filter(None, (OVER.match(ln.strip()) for ln in self.bafs[s].split('\n'))):
+                    to = re.fullmatch(r'MoveToPoint\(\[(\d+)\.(\d+)\]\)', m[2])
+                    if to and self.opening(r, s, self.place(r, to[1], to[2])):
+                        self.homes[r][base(m[1])].add(self.place(r, to[1], to[2]))
 
     def _regions_of(self, text):
         return {int(x, 16) for x in AREA_OF.findall(text)}
@@ -368,6 +373,20 @@ class World:
                     send(p, ln)
                 continue
             o = base(obj) if obj else None
+            walk = re.fullmatch(r'MoveToPoint\((\[\d+\.\d+\])\)', over[2]) if over and only is MAIN else None
+            if walk and self.opening(r, who, pts[0]):
+                # he stands in the opening and walks out. GemRB holds him among the global characters until the party is
+                # there too, then sets him down: at the end of his walk, not at the opening, where the party that
+                # arrives on the same cell boxed him in (5 of 8 runs)
+                q, n = pts[0], f'DSAL{o[2:]}'
+                out.append(f'MoveGlobal("{self.name(r, q)}","{obj}",{self.local(r, q, walk[1])})')
+                if f'"{n}","MYAREA"' in self.bafs.get(o, ''):                 # each area counts its living copies
+                    out.append(f'IncrementGlobal("{n}","MYAREA",-1)')
+                    # mail that adds up (post_office): several copies may cross before the party comes
+                    k = self.number(r, q, [f'IncrementGlobal("{n}","MYAREA",1)'])
+                    out.append(f'IncrementGlobal("DSQ{r:02X}{q:02d}_{k}","GLOBAL",1)')
+                    self.refs[r] += 1
+                continue
             if o in homes and (o in made or o not in self.mobile or ln.endswith(',DestroySelf())')) \
                     and (homes[o] - {MAIN} or here - {MAIN}):
                 hs = homes[o]
@@ -465,6 +484,20 @@ class World:
                 note = [ln for ln in out[go:] if re.match(r'(Set|Increment)Global\(', ln)]
                 out[go:] = note + [ln for ln in out[go:] if ln not in note]
         return out
+
+    def opening(self, r, script, i):
+        """Does the move box that runs `script` lie in an opening from the region area to part i (submaps.Link: it holds
+        the cell the way back leads to)?"""
+        if self.game != 'ds1' or i is MAIN:
+            return False
+        crop = self.areas[r]['crop']
+        for link in submaps.PARTS[r][i].links:
+            x, y = ((v - crop[k] // 16) * CELL + CELL // 2 for k, v in enumerate(link.to_region))
+            for box in self.areas[r]['regions']:
+                xs, ys = zip(*box['poly'])
+                if box.get('script') == script and min(xs) <= x < max(xs) and min(ys) <= y < max(ys):
+                    return True
+        return False
 
     def flag(self, r, p, name, what):
         """The global in which place p's area script keeps a state of creature `name` for the other places."""
@@ -668,6 +701,9 @@ class World:
             block([f'GlobalsGT("{k}","{seen}")'], [f'IncrementGlobal("{seen}","GLOBAL",1)', f'ActionOverride("{n}",DestroySelf())'])
         for acts, k in self.mail.get((r, p), {}).items():
             q = f'DSQ{r:02X}{tag}_{k}'
+            if len(acts) == 1 and acts[0].startswith('IncrementGlobal('):    # a count: as often as it was posted
+                block([f'GlobalGT("{q}","GLOBAL",0)'], [f'IncrementGlobal("{q}","GLOBAL",-1)', *acts])
+                continue
             wait = sorted({f'DS{int(m[0])}' for a in acts for m in CREATED.findall(a)} & gone)
             block([f'Global("{q}","GLOBAL",1)'] + [f'!GlobalsGT("DSK{r:02X}_{n}","DSK{r:02X}{tag}_{n}")' for n in wait],
                   [f'SetGlobal("{q}","GLOBAL",0)', *acts])
@@ -769,11 +805,64 @@ class World:
 
 
 
+STAND = 2                                                 # cells kept walkable on each side of where a party lands
+
+
+def room_cut(world, r, entrances=()):
+    """What region r's area loses to its open DS2 rooms (ds2-main-rooms-own-crop) -> rgn2area.cut_parts' (rects, walls,
+    ground, stand) in cells: the cells an open room owns (World.place: the smallest room holding them) and those in no
+    room, but for the edge of a room walked in the region area and a cell with a door of its own; of those, the strips
+    the rects of the rooms walked in the region area share, whose picture stays; and, since the party lands in the
+    region area before go_on takes it to its room, the ground round every known arrival, every entrance of the area in
+    an open room, and each open room's Entry (a landing anywhere else in the room is moved to the nearest)."""
+    import rgn2area
+    x0, y0, x1, y1 = (v // 16 for v in world.areas[r]['crop'])
+    room = {(x, y): submaps.room_at(r, x, y, world.game) for y in range(y0 - 1, y1 + 1) for x in range(x0 - 1, x1 + 1)}
+    here = {c for c, i in room.items() if i is not None and (r, i) not in world.opened}
+    here |= {(x + dx, y + dy) for x, y in here for dx in (-1, 0, 1) for dy in (-1, 0, 1) if room.get((x + dx, y + dy)) is None}
+    doors = (rgn2area.anchor('doors', d) for d in world.areas[r]['doors'])
+    here |= {c for c in ((int(x) // CELL + x0, int(y) // CELL + y0) for x, y in doors) if room.get(c) is None}
+    mine = lambda x, y: (x, y) not in here
+    rects, live = [], {}                                   # live: (x, w) -> the rect that ends in the row above
+    for y in range(y0, y1):
+        row, x = {}, x0
+        while x < x1:
+            n = x
+            while n < x1 and mine(n, y):
+                n += 1
+            if n > x:
+                q = live.get((x, n - x)) or [x, y, n - x, 0]
+                if not q[3]:
+                    rects.append(q)
+                q[3] += 1
+                row[x, n - x] = q
+            x = max(n, x + 1)
+        live = row
+    walls = []
+    for i, s in enumerate(world.table[r]):
+        if (r, i) not in world.opened and s.rect not in submaps.DROP.get(r, ()):
+            for x, y, w, h in rects:
+                a, b, c, d = s.rect
+                a, b, c, d = max(a, x), max(b, y), min(a + c, x + w), min(b + d, y + h)
+                if a < c and b < d:
+                    walls.append((a, b, c - a, d - b))
+    at = {p for p in world.arrivals.get(r, ())} | {tuple(e[1:3]) for e in entrances}
+    for i in (i for q, i in world.opened if q == r and (q, i) in world.entry):
+        (ox, oy), (x, y) = world.frame(r, i)[0], world.entry[r, i]
+        at.add((x + ox, y + oy))
+    cells = sorted(c for c in {(x // CELL + x0, y // CELL + y0) for x, y in at} if mine(*c))
+    stand = []
+    for x, y in cells:
+        a, b, c, d = max(x - STAND, x0), max(y - STAND, y0), min(x + STAND + 1, x1), min(y + STAND + 1, y1)
+        stand.append((a, b, c - a, d - b))
+    return [tuple(q) for q in rects], walls, [], stand
+
+
 def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
     """Make the rooms of submaps.open_rooms(game) areas of their own (World): actions that reach across rooms
     are mailed, dialogs and creature scripts get the room's coordinates, and each room gets its own copy of the
     region's area script and of its regions' scripts (D2RG4209 -> D2420209). The region area loses what stands in
-    an open room; in DS1 the part's ground and walls go too (rgn2area.cut_parts, which also takes its doors).
+    an open room, and the room's picture, ground, walls and doors (rgn2area.cut_parts; DS2: room_cut says where).
     by: the pass each copy's first line names. Returns the count of copies."""
     tag = 'D' + game[2]
     rooms = {(int(s.name[2:4], 16), int(s.name[4:])): s for s in subs}
@@ -817,6 +906,7 @@ def write_rooms(subs, areas, src, game='ds2', by='submap_rooms.write_rooms'):
         if game == 'ds2':
             left = {d['wed'] for d in a.doors}
             a.wed_spec = (*a.wed_spec[:2], [d for d in a.wed_spec[2] if d[0] in left])
+            rgn2area.cut_parts(a, *room_cut(world, r, a.entrances))
         else:
             parts = {k: submaps.PARTS[r][k[1]] for k in sorted(opened) if k[0] == r}
             rgn2area.cut_parts(a, *([q for p in parts.values() for q in getattr(p, f)] for f in ('rects', 'walls', 'ground')))
@@ -1066,6 +1156,25 @@ def selftest():
     scripts = w.run()[1]
     assert not w.problems, dict(w.problems)
     assert scripts[0x1D, MAIN].get('D1RG1DW1', enter).split() == enter.split(), scripts[0x1D, MAIN]
+    # a creature on the box in an opening (Move11C) that is ordered on to the terrace leaves the castle for it; one
+    # that gets the order elsewhere in the castle stays. Two copies that cross before the party comes count as two
+    step = 'IF\n  Global("MB55","LOCALS",1)\nTHEN\n  RESPONSE #100\n    ActionOverride("DS55",MoveToPoint([4824.3576]))\nEND\n'
+    count = 'IF\n  Die()\nTHEN\n  RESPONSE #100\n    IncrementGlobal("DSAL55","MYAREA",-1)\nEND\n'
+    door = {'name': 'Move11C', 'type': 0, 'script': 'D1RG1DW2', 'poly': [[3312, 3600], [3360, 3600], [3360, 3792], [3312, 3792]]}
+    w = World({0x1D: dict(area, regions=[box, door])}, {'D1RG1D': hunt, 'D1RG1DW1': step, 'D1RG1DW2': step + step.replace('MB55', 'MB55_2').replace('"DS55"', '"DS55_2"'),
+                                                        'DS55': count}, {},
+              {(0x1D, 0)}, {(0x1D, 0): (100, 100)}, game='ds1')
+    scripts = w.run()[1]
+    assert not w.problems, dict(w.problems)
+    out = scripts[0x1D, MAIN]['D1RG1DW2']
+    assert 'MoveGlobal("D11D00","DS55",[1752.3576])' in out and 'IncrementGlobal("DSAL55","MYAREA",-1)' in out, out
+    assert ('IncrementGlobal("DSAL55","MYAREA",1)',) in w.mail[0x1D, 0], dict(w.mail)
+    k = w.mail[0x1D, 0]['IncrementGlobal("DSAL55","MYAREA",1)',]
+    assert 'MoveGlobal("D11D00","DS55_2",[1752.3576])' in out and out.count(f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",1)') == 2, out
+    office = w.post_office(0x1D, 0)
+    assert f'GlobalGT("DSQ1D00_{k}","GLOBAL",0)' in office and f'IncrementGlobal("DSQ1D00_{k}","GLOBAL",-1)' in office, office
+    assert f'SetGlobal("DSQ1D00_{k}"' not in office + out, office
+    assert 'MoveGlobal(' not in scripts[0x1D, MAIN]['D1RG1DW1'], scripts[0x1D, MAIN]['D1RG1DW1']
     here, there = (types.SimpleNamespace(name=n, regions=list(q)) for n, q in (('D1RG1D', [box]), ('D11D00', [])))
     texts = write_links(w, (0x1D, 0), part.links, here, there)
     used = [x['script'] for x in here.regions + there.regions]
@@ -1076,6 +1185,22 @@ def selftest():
             for link in p.links:
                 assert held(link.to_part, p.rects) and not held(link.to_region, p.rects), link
                 assert not held(link.to_part, [k.back for k in p.links]) and not held(link.to_region, [k.out for k in p.links]), link
+    # what the region area loses: the open room's cells, but not the picture of a strip another room shares, nor the
+    # ground where a party lands (an arrival, the room's Entry); what lies in no room goes too, but for the edge of a
+    # room that stays
+    area = {'crop': (0, 0, 2048, 1568), 'script': 'D2RG42', 'doors': [], 'containers': [], 'regions': [], 'actors': []}
+    w = World({0x42: area}, {'D2RG42': init}, {}, {(0x42, 2)}, {(0x42, 2): (600, 600)})
+    w.arrivals = {0x42: {(5736, 2088)}}
+    rects, walls, _, stand = room_cut(w, 0x42, [('Entry', 3864, 2760, 0)])
+    held = lambda c, cells: any(submaps._inside(q, c) for q in cells)
+    at = lambda x, y: submaps.room_at(0x42, x, y)
+    edge = lambda x, y: any(at(x + i, y + j) not in (None, 2) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    assert all(held((x, y), rects) == (at(x, y) == 2 or at(x, y) is None and not edge(x, y)) for x in range(128) for y in range(98)), rects
+    assert sorted(stand) == [(110, 50, 5, 5), (117, 41, 5, 5)] and not walls, (stand, walls)
+    w = World({0x39: dict(area, script='D2RG39')}, {}, {}, {k for k in submaps.OPEN_ROOMS if k[0] == 0x39})
+    w.arrivals = {}
+    rects, walls, _, stand = room_cut(w, 0x39)             # the corridor 0,31+128,20 keeps its lower wall, rows 49 and 50
+    assert walls and all(y >= 49 and y + h <= 51 for _, y, _, h in walls) and not stand, walls
     print('submap_rooms selftest ok')
 
 

@@ -829,23 +829,28 @@ def split_submaps(area, rects, names, opened=None, shared=None, claims=()):
     return out
 
 
-def cut_parts(area, rects, walls=(), ground=()):
-    """Take the ground of the DS1 parts (rects of cells) that are areas of their own out of their region area: dark
-    and blocked, without their walls, doors and entrances. (Who and what stands there: submap_rooms.write_rooms.)
-    The picture stays in the `walls` and `ground` rects, the search map in `ground` (submaps.Part)."""
+def cut_parts(area, rects, walls=(), ground=(), stand=()):
+    """Take the ground of the DS1 parts or DS2 rooms (rects of cells) that are areas of their own out of their region
+    area: dark and blocked, without their walls, doors and entrances. (Who and what stands there:
+    submap_rooms.write_rooms.) The picture stays in the `walls` and `ground` rects, the search map in `ground`
+    (submaps.Part) and `stand`, the entrances in `stand` (submap_rooms.room_cut: where a party lands)."""
     cell, (x0, y0) = T * SCALE, area.crop[:2]
     dark = int(np.argmin([sum(c) for c in area.art['pal']]))
     px = lambda cells: [(max(x * cell - x0 * SCALE, 0), max(y * cell - y0 * SCALE, 0), (x + w) * cell - x0 * SCALE,
                          (y + h) * cell - y0 * SCALE) for x, y, w, h in cells]
     boxes, seen = px(rects), px(tuple(walls) + tuple(ground))
     gone = lambda x, y: any(a <= x < c and b <= y < d for a, b, c, d in boxes)
-    held = [(k, np.s_[b // n:d // n, a // n:c // n]) for a, b, c, d in seen for k, n in (('tiles', 1), ('doors', 1), ('mini', SCALE))]
+    (mh, mw), th, tw = area.art['mini'].shape[:2], *(n // SCALE for n in area.art['tiles'].shape[:2])
+    foot = area.crop[3] - y0                              # below it the tiles are padding, but DS2's map picture has its stone
+    row, col = lambda v: v // SCALE * mh // th, lambda v: v // SCALE * mw // tw   # DS2's picture is no 1/SCALE copy (DS1's is)
+    mini = lambda a, b, c, d: np.s_[row(b):row(d) if d < foot * SCALE else mh, col(a):col(c)]
+    held = [(k, np.s_[b:d, a:c]) for a, b, c, d in seen for k in ('tiles', 'doors')] + [('mini', mini(*q)) for q in seen]
     held = [(area.art[k], at, area.art[k][at].copy()) for k, at in held]
-    held += [(area.sr, at, area.sr[at].copy()) for a, b, c, d in px(ground) for at in [np.s_[b // 12:d // 12, a // 16:c // 16]]]
+    held += [(area.sr, at, area.sr[at].copy()) for a, b, c, d in px(tuple(ground) + tuple(stand)) for at in [np.s_[b // 12:d // 12, a // 16:c // 16]]]
     for a, b, c, d in boxes:
         area.art['tiles'][b:d, a:c] = dark
         area.art['doors'][b:d, a:c] = dark
-        area.art['mini'][b // SCALE:d // SCALE, a // SCALE:c // SCALE] = dark
+        area.art['mini'][mini(a, b, c, d)] = dark
         area.sr[b // 12:d // 12, a // 16:c // 16] = 0
     for art, at, old in held:
         art[at] = old
@@ -861,7 +866,7 @@ def cut_parts(area, rects, walls=(), ground=()):
     on = lambda p, cells: any(a <= p[0] <= c and b <= p[1] <= d for a, b, c, d in cells)
     area.wed_walls = [(y, pts) for y, pts in area.wed_walls if not all(gone(*p) for p in pts)
                       or seen and all(on(p, seen) for p in pts)]
-    area.entrances = [e for e in area.entrances if e[0] == 'Entry' or not gone(e[1], e[2])]
+    area.entrances = [e for e in area.entrances if e[0] == 'Entry' or not gone(e[1], e[2]) or on(e[1:3], px(stand))]
 
 
 def split_parts(areas):
