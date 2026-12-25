@@ -27,6 +27,7 @@ from translate import foldarith
 from plain.dsrc import BREAK, HELPER, immediate, portrait_action, portrait_of
 
 END = 'END'
+BLANK = '...\0'      # the text of a page whose original prints only blank lines, until build() ends (blank_pages)
 _SETGLOBAL = re.compile(r'(?:SetGlobal|BitGlobal|AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _ARITH = re.compile(r'(?:AddGlobals|Global(?:Sub|BOr|BAnd)Global|GlobalSh[LR])\("([^"]+)"')
 _COPIED = re.compile(r'(?:AddGlobals\("[^"]+",|Global(?:Sub|BOr|BAnd)Global\("[^"]+","GLOBAL",)"([^"]+)"')   # read
@@ -1982,11 +1983,11 @@ class DialogBuilder:
             if why:
                 self.note(chunk, ins, why)
             if acts and A.ends_handler(ins, env, chunk, self.ctx):
-                self.states[idx]['text'] = C.join_text(lines) or '...'
+                self.states[idx]['text'] = C.join_text(lines) or BLANK
                 self.states[idx]['trans'] = self.capped(self.continue_trans([Alt(('const', True), post, END)]))
                 return idx
             addr = nxt
-        self.states[idx]['text'] = C.join_text(lines) or '...'
+        self.states[idx]['text'] = C.join_text(lines) or BLANK
         ch = self.chunk(chunk); k = ch.index(addr)
         if k is not None and ch.ins[k].name == 'MENU':
             self.states[idx]['trans'] = self.capped(self.menu_trans(chunk, addr, stack, env, post))
@@ -2355,6 +2356,13 @@ class DialogBuilder:
                     bridges[dst] = idx
                 t['next'] = bridges[dst]
 
+    def blank_pages(self):
+        """A page of blank lines only (GPL 187@0x0787, two PRINT_NEWLINEs before a COMPARE) passes by itself, as in DS, where
+        no page breaks there; one with replies stays, with "..."."""
+        for s in self.states:
+            if s['text'] == BLANK:
+                s['text'] = '...' if any(t['text'] is not None for t in s['trans']) else HELPER
+
     @staticmethod
     def tests_what_it_writes(acts, state):
         """Do the transitions of `state` test a variable that `acts` compute? The first page of a dialog has no transition
@@ -2458,4 +2466,5 @@ class DialogBuilder:
             self.keep_read_resets(chunk, resets)
         stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         self.separate_arithmetic_reads()
+        self.blank_pages()
         return True
