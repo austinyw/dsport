@@ -665,7 +665,7 @@ def name_created_copies(text, counts, kind, placed=None, tested=frozenset()):
     ds2-createcreature-copy-names, ds2-rg33-camp-copy-orders)."""
     if kind != 'baf' or placed is None or 'CreateCreature' not in text:
         # a dialog's area (its placements) is unknown: a name could clash with a placed copy
-        return text
+        return DO_LIST.sub(_immune_reply, text) if ds2req.DEF17 in text else text
     ordered = renamed_oids(text, tested)     # a trigger on the object would see only the first copy
     lines, out, acts = text.split('\n'), [], None
     for line in lines:
@@ -709,6 +709,16 @@ def _name_copies(acts, counts, placed, ordered):
             out += [f'{f.group(1)}"{_name(oid, j)}"{f.group(3)}'
                     for j in range(counts.get(oid, 1) + 1, placed.get(oid, 0) + made[oid] + 1)]
     return out
+
+
+DO_LIST = re.compile(r'(?<= DO ~\n)(.*?)(?=\n\s*~)', re.S)       # the actions of one dialog reply
+
+
+def _immune_reply(m):
+    """_immune_copies for the creates of a reply (GPL 189: the guards 249 and 250, three each)."""
+    acts = m[1].split('\n')
+    n = collections.Counter(int(c.group(2)) for c in map(PLAIN_CREATE.match, acts) if c)
+    return '\n'.join(_immune_copies(acts, {oid for oid, c in n.items() if c > 1}))
 
 
 def _immune_copies(acts, oids):

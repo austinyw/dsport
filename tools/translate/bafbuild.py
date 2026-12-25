@@ -3315,9 +3315,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
         if side:
-            out += ['    ' + a for a in (first or ([HOLD] if held else [])) + drop_dead_sets(list(acts))]
+            out += ['    ' + a for a in (first or ([HOLD] if held else [])) + C.drop_idle_gathers(drop_dead_sets(list(acts)))]
         else:
-            acts = last + copy_order_first(drop_dead_sets(list(head) + list(acts) + list(tail)))
+            acts = last + copy_order_first(C.drop_idle_gathers(drop_dead_sets(list(head) + list(acts) + list(tail))))
             if dlg_guard == 'attack':
                 acts = mark_attack_dialog(acts)
             acts = arms.apply(acts) if arms else acts

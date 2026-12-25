@@ -258,6 +258,25 @@ def merge_shakes(acts):
     return acts[:first] + [f'ScreenShake([{x}.{y}],{steps})'] + [a for a in acts[first:] if not _SHAKE.match(a)]
 
 
+_PARTY_LEAVES = re.compile(r'^ActionOverride\(Player(\d),LeaveAreaLUA\((.*)\)\)$')
+_GATHERS = re.compile(r'^ActionOverride\(Player(\d),JumpToObject\(Player1\)\)$')
+
+
+def drop_idle_gathers(acts):
+    """REQUEST 51 (everyone beside the leader) after a TELEPORT of the party to one cell does nothing more, and in
+    GemRB it does harm: each member jumps as soon as its own move is over, and while Player1 has not moved yet, that
+    is back to the cell the party left (GPL 124: three of four stood outside D2RG44's inner room again)."""
+    went, out = {}, []
+    for a in acts:
+        m = _PARTY_LEAVES.match(a)
+        if m:
+            went[m[1]] = m[2]
+        g = _GATHERS.match(a)
+        if not (g and went.get('1') and went.get(g[1]) == went['1']):
+            out.append(a)
+    return out
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last. A CLONE at a
     transformed sender's cell goes before the TRANSFORM's object (_clone_before_transform). A cull followed by
