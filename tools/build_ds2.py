@@ -28,10 +28,10 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, buildslots, cdimage_intr, cinematics, diskspace, ds1import, items, notes
-import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, startui, storeui, uimixui
+import daynight, dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, phasecache, portraits, rules, spawnpal, sidejob, startui, storeui, uimixui
 import buildstamp
 from translate import dialogcache, journal
-from build_game import AVATAR_ROWS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
+from build_game import AVATAR_ROWS, BUILD_WORKERS, SERIAL_REGIONS, SOURCES, Tlk, compile_game, start_slots, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -115,12 +115,13 @@ def region_picture(area, rid, bmps, resource, ramp=None):
 
 
 def split_submaps(areas, table=None, resource=None):
-    """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
+    """A sub-area for each DS2 sub-map the party travels to as its own area (submaps.OPEN_ROOMS; the table is
+    submaps.table, .okf/reference/ds2-sub-maps.md).
 
-    The region areas stay whole: the party walks them except in the rooms of submaps.OPEN_ROOMS, whose
-    teleports go to the sub-area (ds2-submap-teleports, room_scripts); a rect that covers the whole crop is the region area itself. With resource
-    (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its minimap (submap_picture). Returns the
-    sub-areas."""
+    room_scripts then takes its objects out of the region area. Every other room, and what stands in no sub-map,
+    stays in the region area, where the party walks it: no area is built for a room no script leads to
+    (ds2-submap-region-remainder). With resource (DS2's RESOURCE.GFF) a sub-map's automap picture becomes its
+    minimap (submap_picture). Returns the sub-areas."""
     from translate import submaps
     if table is None:
         table = submaps.table('ds2')
@@ -137,16 +138,16 @@ def split_submaps(areas, table=None, resource=None):
         if all(covers(*rc) for rc in rects):
             region_picture(area, r, bmps, resource, ramp)
             continue                                       # no rect, or one that is the whole region (D2RG32)
-        subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
+        subs = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx],
+                                      {rgn2area.submap_name('D2', *room) for room in submaps.OPEN_ROOMS})
         out += subs
         pics = []
         if resource is not None:
             by_name = {rgn2area.submap_name('D2', r, i): table[r][i] for i in idx}
             pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource, ramp)]
         region_picture(area, r, bmps, resource, ramp)      # after the split: the sub-areas cut the tile map
-        print(f'  {area.name}: {len(subs)} sub-areas, {len(pics)} with a DS2 map picture'
-              + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
-                 + (' ...' if len(lost) > 8 else '') if lost else ''))
+        if subs:
+            print(f'  {area.name}: {len(subs)} of {len(idx)} rooms are sub-areas ({len(pics)} with a DS2 map picture)')
     return out
 
 
@@ -223,7 +224,11 @@ def extract(regions=None, reason=None):
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
     # no region changes it, so a partial Stage A replays an earlier run's files (phasecache)
-    phasecache.run('ds2', 'ui-art', art_files, src, partial=regions is not None, folders=(DS1_DATA, DS2_DATA))
+    # (a full one makes them while it goes on: sidejob)
+    if regions is None:
+        art = sidejob.start('build_ds2', 'art_files', src)
+    else:
+        art = phasecache.run('ds2', 'ui-art', art_files, src, partial=True, folders=(DS1_DATA, DS2_DATA))
     buildslots.phase('audio')
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
@@ -256,18 +261,23 @@ def extract(regions=None, reason=None):
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars, ea_from_records=True)
     conv, areas, placed = [], {}, 0
+    jobs, hidden = [], []                                  # as build_game.extract
     for r in regions:
-        buildslots.phase('actors')
         reg = Region(g, r)
+        seen, ab.invisible = ab.invisible, set()
         ids = ab.candidates(reg)
+        hidden.append((reg.pal, ab.invisible)); ab.invisible = seen
         # items with PICKUP handlers lie on the ground as piles (as build_game.extract)
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
-        buildslots.phase('region-art')
-        name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
+        jobs.append(((r, bino), dict(tag='D2', actor_ids=ids, write_are=False, piles=piles)))
+    buildslots.phase('region-art')
+    arts = rgn2area.convert_all(DS2_DATA, jobs, 1 if partial is not None and len(partial) <= SERIAL_REGIONS else BUILD_WORKERS)
+    for r, (pal, invisible), (name, entry, area) in zip(regions, hidden, arts):
+        ab.invisible |= invisible                          # as found region by region
         area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
         buildslots.phase('actors')
-        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
+        ab.add_to_area(area, pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areas[r] = area
         conv.append((name, entry))
@@ -281,7 +291,7 @@ def extract(regions=None, reason=None):
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, game='ds2',
                                   small_pool=partial is not None and len(partial) <= SERIAL_REGIONS,
-                                  every=every, prior=DS2_SRCDIR)
+                                  every=every, prior=DS2_SRCDIR, art=art)
     buildslots.phase('speech')
     intr = intr_lines(bino)
     if START_REGION in areas:

@@ -33,7 +33,7 @@ from ie import formats as F
 import rgn2area, submap_rooms, areaproj, resolution, check_anims, sprite3d, crossregion, spawnpal
 
 from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildlock, buildslots, diskspace, phasecache, resources
+import paths, buildlock, buildslots, diskspace, phasecache, resources, sidejob
 
 # 'rabb' (rabbit.cre and its RABB BAMs) and 'riddler' (.cre/.dlg): demo creatures no port area, script or
 # dialog uses, whose animations lack most stance BAMs (the build's anims: check); CHMB1's BAMs stay (avatars.2da).
@@ -338,10 +338,14 @@ def extract(regions=None, reason=None):
     # neither phase depends on the regions, so a partial Stage A replays an earlier run's files (phasecache)
     reuse = {'partial': regions is not None, 'folders': (DS1_DATA, DS2_DATA),
              'programs': (music.find_fluidsynth(), music.find_soundfont())}
-    decree = phasecache.run('ds1', 'ui-art', art_files, src, **reuse)
-    buildslots.phase('audio')
-    sound_ids, song_idx, region_tracks, region_songs = phasecache.run('ds1', 'audio', audio_files, src, **reuse)
-    print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
+    # (a full one makes them while it goes on, each waited for where it is needed: sidejob)
+    if regions is None:
+        art, audio = (sidejob.start('build_game', f, src) for f in ('art_files', 'audio_files'))
+    else:
+        decree = phasecache.run('ds1', 'ui-art', art_files, src, **reuse)
+        buildslots.phase('audio')
+        tables = phasecache.run('ds1', 'audio', audio_files, src, **reuse)
+        art, audio = lambda: decree, lambda: tables
     buildslots.phase('setup')
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
@@ -358,31 +362,40 @@ def extract(regions=None, reason=None):
     recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
+    jobs, hidden = [], []                                  # rgn2area.convert's; the invisible objects candidates() finds
     for r in regions:
-        buildslots.phase('actors')
         reg = Region(g, r)
+        seen, ab.invisible = ab.invisible, set()
         ids = ab.candidates(reg)
+        hidden.append((reg.pal, ab.invisible)); ab.invisible = seen
         # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
-        buildslots.phase('region-art')
-        name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
-        area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
+        jobs.append(((r, bino), dict(actor_ids=ids, write_are=False, piles=piles)))
+    buildslots.phase('region-art')
+    arts = rgn2area.convert_all(DS1_DATA, jobs, 1 if partial is not None and len(partial) <= SERIAL_REGIONS else BUILD_WORKERS)
+    for r, (pal, invisible), (name, entry, area) in zip(regions, hidden, arts):
+        ab.invisible |= invisible                          # as found region by region
         # DS1 rests only at fire rings (bafbuild.rest_ring_block) and inns (DSStore rooms), so no area may be
         # rested in from the Rest button: GemRB's area check then says "You may not rest here" (rest-fire-rings-healing)
         area.area_type &= ~F.AT_CAN_REST_INDOORS
         buildslots.phase('actors')
-        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
+        ab.add_to_area(area, pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
     to_area = rgn2area.to_area
     if START_REGION in areas:                               # no walk-in exit region at the start slots (bafbuild)
         sa = areas[START_REGION]
         sa.arrivals = start_slots(sa.sr, *to_area(sa, *START_PX))
+    buildslots.phase('audio')
+    sound_ids, song_idx, region_tracks, region_songs = audio()
+    print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
+    for r, area in areas.items():
+        area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks),
                                   serial=partial is not None and len(partial) <= SERIAL_REGIONS,
-                                  every=every, prior=SRCDIR)
-    if decree and START_REGION in areas:
+                                  every=every, prior=SRCDIR, art=art)
+    if art() and START_REGION in areas:                     # the decree movie was made
         new_game_decree(src, areas[START_REGION])
     buildslots.phase('area-sources')
     subs = rgn2area.split_parts(areas)                      # separate places on one map (submaps.PARTS)
@@ -462,7 +475,7 @@ def unplaced_talk_dialogs(ctx, areas):
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
                    pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1', serial=False, small_pool=False,
-                   every=None, prior=None):
+                   every=None, prior=None, art=None):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
@@ -474,6 +487,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     every: all regions of a full Stage A, in its order (default: `areas`, a full build); a partial one (areas is
     fewer) still gets what the others add to its areas: their exits' entrances here, and the facts in `prior`'s
     crossregion file (the Stage A it replaces): creatures, actors, info-point hosts, cell doors and strings.tra ids.
+    art: waits for the UI art (sidejob), whose portraits the last phases look for.
     -> (ctx, number of exits)"""
     buildslots.phase('exits')
     # exits: travel regions + destination entrances (approximation, see exits.py)
@@ -514,7 +528,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': areaproj.of(a).rect_to_poly(p0[0], p0[1], p1[0], p1[1]),
                               'dest_area': rgn2area.area_name(tag, dr), 'dest_entrance': ent,
-                              'handler': handler})   # bafbuild scripts it (and pops this key)
+                              'handler': handler, 'cells': (bx, by, bw, bh)})   # bafbuild scripts it (and pops both)
             n_exits += 1
     buildslots.phase('dialogs')
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
@@ -625,7 +639,12 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             print(f'  {len(counts)} objects placed more than once; '
                   f'{instances.expand_sources(src, counts, pool=pool.pool, areas=areas.values())} action lines added for their other instances')
         finally:
+            if ctx._ahead:                      # else leaving the pool waits for its queued jobs
+                ctx._ahead.close()
             ctx._pool = None
+    if art:
+        buildslots.phase('ui-art')
+        art()
     buildslots.phase('portraits-narrators')
     for r, a in areas.items():
         for act in a.actors:
