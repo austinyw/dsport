@@ -548,16 +548,22 @@ CELL_PX = 48   # area pixels per DS cell
 # on past a border does not count (DS2's border keeps the view, and so every click to walk, inside the room), but 32 of
 # 55 scenarios failed with them open: .okf/tasks/gpl-sites-ds2-rooms.md lists them.
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
-    0x01: (0, 1, 2, 3, 4, 5, 7, 10),
-    0x33: (0,),
+    0x01: (0, 1, 2, 3, 4, 5, 7, 9, 10),
+    0x33: (0, 1),
     0x34: (1,),
-    0x36: (4, 5, 6),
+    0x36: (1, 2, 4, 5, 6, 7),
     0x38: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24),
-    0x39: (3, 4, 5, 6, 7, 8, 9, 10, 11),
+    0x39: (1, 3, 4, 5, 6, 7, 8, 9, 10, 11),
     0x3A: (0, 1, 2, 3, 4, 6, 7, 8, 10, 12),
-    0x3B: (0, 2, 3),
+    0x3B: (0, 1, 2, 3, 4, 5, 6),
+    0x3C: (0, 1, 2, 5),
+    0x3D: (0,),
+    0x3E: (0,),
+    0x41: (0, 3, 4, 5, 6, 7, 8, 9),
     0x42: (1, 2, 3, 4),
     0x43: (0, 2, 3, 4, 5, 6, 7, 8),
+    0x44: (1,),
+    0x45: (1,),
 }.items() for i in rooms)
 
 
@@ -782,8 +788,8 @@ def selftest():
           (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
           (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
           (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
-          ('D23E00' in closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)), 'GPL 218 leads into region 62'),
-          ('D23601' in closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)), 'GPL 38: every case is D23601'),
+          (closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)) is None, 'GPL 218 leads into region 62: D23E00, an area of its own'),
+          (closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)) is None, 'GPL 38: every case is D23601, an area of its own'),
           (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
           (closed_reason(0x39, 33, None, 20013, ('GPL ', 268, 0x0B59)) == WINDOWS['GPL 268@0x0b59'], 'a window is no room'),
           (closed_reason(0x36, 33, None, None) == 'the room is not known at build time', 'no site, no room')]

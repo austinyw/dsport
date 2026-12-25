@@ -75,18 +75,26 @@ def base(name):
 
 
 def clauses(lines):
-    """Trigger lines -> [[terms of an OR], ...]."""
+    """Trigger lines -> [[terms of an OR], ...]. In an OR a NextTriggerObject and the trigger it aims are one term
+    ('NextTriggerObject(..)\\nRange(..)'): OR(n) does not count the first (bafbuild writes n so, GemRB reads it so)."""
     out, k = [], 0
     while k < len(lines):
         m = re.fullmatch(r'OR\((\d+)\)', lines[k])
-        n = int(m[1]) if m else 0
-        out.append(lines[k + 1:k + 1 + n] if m else [lines[k]])
-        k += n + 1
+        k += 1
+        if not m:
+            out.append([lines[k - 1]])
+            continue
+        terms = []
+        while len(terms) < int(m[1]) and k < len(lines):
+            n = 2 if lines[k].startswith('NextTriggerObject(') else 1
+            terms.append('\n'.join(lines[k:k + n]))
+            k += n
+        out.append(terms)
     return out
 
 
 def unclause(cls):
-    return [t for c in cls for t in ([f'OR({len(c)})'] if len(c) > 1 else []) + c]
+    return [t for c in cls for q in ([f'OR({len(c)})'] if len(c) > 1 else []) + c for t in q.split('\n')]
 
 
 class World:
@@ -370,6 +378,10 @@ class World:
                 if p == only:
                     out.append(self.local(r, p, ln))
                 else:
+                    if m and only == 'many' and p in here and who in self.dlgs:
+                        # who comes in during a talk is seen on its next page: place by place, then. Mail is read
+                        # when the talk is over
+                        self.bad(r, MAIN, 'meets', who, ln)
                     send(p, ln)
                 continue
             o = base(obj) if obj else None
@@ -1043,6 +1055,8 @@ def report(src):
 
 
 def selftest():
+    either = ['OR(3)', 'NextTriggerObject("DS7")', '!Range("DS5",27)', '!InMyArea("DS5")', '!IsActive("DS5")', 'Global("PD2RG36","GLOBAL",33)']
+    assert [len(c) for c in clauses(either)] == [3, 1] and unclause(clauses(either)) == either, clauses(either)
     at, size = submaps.origin((103, 40, 25, 19), (0, 0, 2048, 1568)), (1344, 960)
     assert at == (4800, 1920)
     for a, b in (('MoveToPoint([5736.2088])', 'MoveToPoint([936.168])'),
