@@ -55,6 +55,12 @@ HEALERS = {'ds1': {118: ('G0680001', 'What do you say?',
                          [('DSSP072', 15), ('DSSP097', 40), ('DSSP095', 50), ('DSSP119', 60), ('DSSP113', 75)])}}
 HEALER_REPLY = 'Can you tend to our wounds and ills?'
 SELF = (6, 7)                       # gname slots that hold the object running the code
+# Stock a loop hands out by number, which _gives cannot name: DS2 GPL 153@0x0469 gives Notaku (58) one of three
+# potions from each of 31940-31942, 31950-31952 and 31960-31962 (RAND(2) + base); the union, as for any loop.
+ROLLED_STOCK = {'ds2': {58: [b + k for b in (31940, 31950, 31960) for k in range(3)]}}
+# What a merchant pays, in percent of the value (sell_markup 100: what they ask). DSUN.EXE of DS2 offers the full
+# value unless REQUEST 28 changes it (file 0x90F4D-0x90F65); DS1's trade rules are not decoded (storesrc.DEFAULTS).
+BUY_MARKUP = {'ds2': 100}
 
 
 def sto_name(oid):
@@ -141,8 +147,43 @@ def _shops(ins):
     return [C.unwrap(ins.args[0])] if ins.name == 'SHOP' and ins.args else []
 
 
+def _routine_clones(ch, ins):
+    """The objects CLONEd in the routine around `ins` (back to the RET or EXIT before it): a DS2 salesman who opens
+    the wares of a merchant he makes for it (GPL 148@0x0d81: `CLONE(name(-152), ..); SET_OTHER(gname[8]);
+    SHOP(gname[12])`) -> [oid]."""
+    k, out = ch.index(ins.addr), []
+    while k and ch.ins[k - 1].name not in ('LOCAL_RET', 'END_FUNCTION', 'EXIT_GPL'):
+        k -= 1
+        work = list(ch.ins[k].args) + ([ch.ins[k]] if ch.ins[k].name == 'CLONE' else [])
+        while work:
+            x = work.pop()
+            if isinstance(x, (tuple, list)):
+                work.extend(x)
+            elif getattr(x, 'name', None) == 'CLONE' and C.unwrap(x.args[0])[0] == 'name':
+                out.append(C.unwrap(x.args[0])[1])
+    return out
+
+
+def _other(e):
+    return e[0] == 'var' and e[1] == 'gname' and e[2] in (C.REG_OTHER, C.REG_OTHER1)
+
+
+def _script_talkers(ctx):
+    """TALKTO triggers of a named object that another script registers (DS2 GPL 45@0x0c6b: the travelling merchant
+    131) -> [(oid, chunk, offset)]; talk_triggers has the region masters' only."""
+    out = []
+    for c in sorted(ctx.g.types.get('GPL ', {})):
+        for ins in ctx.chunk(c).ins:
+            if ins.name == 'CREATE_TALKTO_TRIGGER' and C.unwrap(ins.args[2])[0] == 'name':
+                off, ch = (C.static(a, {}, c) for a in ins.args[:2])
+                if isinstance(off, int) and isinstance(ch, int):
+                    out.append((abs(C.unwrap(ins.args[2])[1]), ch, off))
+    return out
+
+
 def scan(ctx, talk_entries):
     """talk_entries: [(oid, chunk, offset)] of every talk trigger. Sets ctx.stores = {oid: Counter(ITM)}."""
+    ds2 = getattr(ctx, 'game', 'ds1') == 'ds2'
     named_stock = collections.defaultdict(collections.Counter)
     merchants = set()
     for c in sorted(ctx.g.types.get('GPL ', {})):
@@ -150,23 +191,30 @@ def scan(ctx, talk_entries):
             for e in _shops(ins):
                 if e[0] == 'name':
                     merchants.add(e[1])
+                elif ds2 and _other(e):
+                    merchants.update(_routine_clones(ctx.chunk(c), ins))
             for to, item, n in _gives(ins, c):
                 if to[0] == 'name' and C.item_res(item):
                     named_stock[to[1]][C.item_res(item)] += n
     own_stock = collections.defaultdict(collections.Counter)
-    for oid, ch, off in sorted(set(talk_entries)):
+    ctx.shop_talkers = collections.defaultdict(set)              # dialog -> the merchants whose talk it is
+    for oid, ch, off in sorted(set(talk_entries) | set(_script_talkers(ctx) if ds2 else ())):
         sites, stock = set(), collections.Counter()
         for c, ins in walk(ctx, ch, off):
             if (c, ins.addr) in sites:
                 continue
             sites.add((c, ins.addr))
-            if any(_self(e) for e in _shops(ins)):
+            if any(_self(e) or ds2 and _other(e) and not _routine_clones(ctx.chunk(c), ins) for e in _shops(ins)):
                 merchants.add(oid)
+                ctx.shop_talkers[f'G{ch:03d}{off:04X}'].add(oid)
             for to, item, n in _gives(ins, c):
                 if _self(to) and C.item_res(item):
                     stock[C.item_res(item)] += n
         own_stock[oid] |= stock
     ctx.stores = {m: named_stock[m] + own_stock[m] for m in sorted(merchants)}
+    for oid, ids in ROLLED_STOCK.get(getattr(ctx, 'game', 'ds1') or 'ds1', {}).items():
+        if oid in ctx.stores:
+            ctx.stores[oid].update(C.item_res(i) for i in ids if C.item_res(i))
     for oid in list(_scribes(ctx)) + list(_healers(ctx)):
         ctx.stores.setdefault(oid, collections.Counter())
     return ctx.stores
@@ -214,10 +262,16 @@ def merchant(e, ctx, dialog=None, env=None):
     e = C.unwrap(e)
     if e[0] == 'name':
         return e[1]
-    if _self(e):
+    if env and _other(e):                   # a merchant made for this trade, or the speaker (SET_OTHER(gname[7]))
+        oid = C.obj_id(e, env, None)
+        if oid is not None:
+            return abs(oid)
+        if C.obj_ref(e, env, None) != 'Myself':
+            return None
+    if _self(e) or env and _other(e):
         if ctx.owner is not None:
             return ctx.owner
-        speakers = sorted(ctx.speakers.get(dialog, ())) if dialog else []
+        speakers = sorted(ctx.speakers.get(dialog, ()) or getattr(ctx, 'shop_talkers', {}).get(dialog, ())) if dialog else []
         stocked = [s for s in speakers if s in getattr(ctx, 'stores', {})]
         return (stocked or speakers or [None])[0]
     return None
@@ -255,6 +309,7 @@ def write_sources(ctx, cre_names, src_dir):
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
                       ctx.string_ref(name), [] if scribe or healer else sorted(stock.items()), drinks, res,
                       id_price, identify_only=bool(scribe), rooms=rooms,
-                      cures=healer[2] if healer else (), cures_only=bool(healer))
+                      cures=healer[2] if healer else (), cures_only=bool(healer),
+                      buy_markup=BUY_MARKUP.get(game))
         n += 1
     return n

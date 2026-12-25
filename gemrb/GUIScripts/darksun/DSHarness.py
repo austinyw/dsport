@@ -1144,16 +1144,22 @@ def RectObjects(lines):
 	return objs
 
 
+def RectAsk(probe):
+	"""Queue the SaveObjectLocation of each (object, variable) of `probe` on the area."""
+	GemRB.GameControlLocateActor(-1)   # slot 0 is the hovered object first, the area only when none
+	for ob, var in probe:
+		if not ob.startswith("["):
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",%s)' % (var, ob), 0)
+
+
 def RectProbe(objs):
 	"""Queue a SaveObjectLocation per object on the area; returns {object: variable}."""
-	GemRB.GameControlLocateActor(-1)   # slot 0 is the hovered object first, the area only when none
 	probe = {}
 	for i, ob in enumerate(objs):
 		var = "%s%d" % (RECT_VAR, i)
 		probe[ob] = var
 		GemRB.SetGlobal(var, "GLOBAL", 0)
-		if not ob.startswith("["):
-			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",%s)' % (var, ob), 0)
+	RectAsk(probe.items())
 	return probe
 
 
@@ -1291,11 +1297,27 @@ def HookDialogStarted():
 		return
 
 	def DialogStarted():
+		HelperRoot()
 		orig()
 		if Recording():
 			TrackDialogOpen()
 	DialogStarted.ds_harness = True
 	GUIWORLD.DialogStarted = DialogStarted
+
+
+def HelperRoot():
+	"""A dialog starts: is its first page a helper page (IsHelper)? The engine passes it before the next Tick, and what
+	it did may have changed the root conditions, so they are asked now, right after the engine asked them."""
+	S.pop("helper_root", None)
+	steps, i = S["sc"].get("steps", []), S.get("step", -1)
+	cur = steps[i] if 0 <= i < len(steps) else {}
+	if S.get("talk_wait"):
+		name = StepDialog(cur)
+		d = Dlg(name)
+		if d and any(d["states"][lb].get("helper") for lb in d["roots"]):
+			lb = Root(d)
+			if IsHelper(name, lb):
+				S["helper_root"] = lb
 
 
 def TrackDialogOpen():
@@ -1398,6 +1420,43 @@ def Options(dname, label):
 		opts.append(i)
 	opts.reverse()
 	return opts, cont
+
+
+def StepDialog(cur):
+	"""A dialog step's "or" may name what another build calls the same dialog: the first one this build has."""
+	return next((n for n in [cur.get("dlg"), *cur.get("or", ())] if n and Dlg(n)), cur.get("dlg"))
+
+
+def Root(d):
+	return next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
+
+
+def IsHelper(dname, label):
+	"""A page DSDialogUI passes by itself (tools/plain/dsrc.py HELPER)?"""
+	d = Dlg(dname)
+	return bool(d and label and d["states"][label].get("helper"))
+
+
+def PassHelpers():
+	"""Follow the engine over the helper pages it passed, by the transitions DSDialogUI took. False: still on one."""
+	import DSDialogUI
+	while IsHelper(S["dlg"], S["state"]):
+		while DSDialogUI.passed and DSDialogUI.passed[0][0] < S.get("dialog_no", 0):
+			del DSDialogUI.passed[0]     # an earlier dialog's
+		if not DSDialogUI.passed or DSDialogUI.passed[0][0] != S.get("dialog_no"):
+			return False
+		ti = DSDialogUI.passed.pop(0)[1]
+		dlg, label = S["dlg"], S["state"]
+		d = Dlg(dlg)
+		t = d["states"][label]["trans"][ti]
+		S["seq"] = S.get("seq", 0) + 1
+		S.setdefault("unverified", []).append((S["seq"], dlg, d["order"].index(label) * 1000 + ti + 1))
+		Emit("passed", seq=S["seq"], dlg=dlg, state=label, trans=ti, end=t["next"] is None)
+		if t["next"] is None:
+			S["dlg"], S["state"] = None, None
+		else:
+			S["dlg"], S["state"] = (t.get("dlg") or dlg).upper(), t["next"]
+	return True
 
 
 def ShowState():
@@ -1653,7 +1712,19 @@ def _Tick():
 		AfterChoose()
 		if S["dlg"]:
 			S["page_wait"] = now + 3.0
+	if "page_wait" in S and IsHelper(S["dlg"], S["state"]):
+		if not PassHelpers():
+			if now > S["page_wait"]:
+				del S["page_wait"]
+				Emit("fail", step=S["step"], msg="the helper page was not passed", dlg=S["dlg"], state=S["state"])
+			return
+		S["page_wait"] = now + 3.0
+		if not S["dlg"]:
+			del S["page_wait"]
+			return
 	if "page_wait" in S:
+		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
+			return   # a helper page's own choice: its next page is not open yet
 		# the choice leads to another page: under load the window can take more than a tick to show it
 		# (seen with parallel runs: the next "say" then failed with "not in a known dialog state")
 		if InDialog():
@@ -1683,14 +1754,20 @@ def _Tick():
 				S["prev_open"] = False
 		elif InDialog():
 			S["talk_wait"] = False
-			d = Dlg(cur.get("dlg"))
+			name = StepDialog(cur)
+			d = Dlg(name)
 			if not d:
-				Emit("dialog_unknown", dlg=cur.get("dlg"))
+				Emit("dialog_unknown", dlg=name)
 			else:
-				S["dlg"] = cur["dlg"].upper()
+				S["dlg"] = name.upper()
 				S["alts"] = tuple(n.upper() for n in [cur["dlg"], *cur["or"]]) if cur.get("or") else ()
-				S["state"] = next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
-				ShowState()
+				import DSDialogUI
+				S["dialog_no"] = DSDialogUI.dialog_no
+				S["state"] = S.pop("helper_root", None) or Root(d)
+				if IsHelper(S["dlg"], S["state"]):
+					S["page_wait"] = now + 3.0
+				else:
+					ShowState()
 			return
 		if now > S["deadline"]:
 			if S.pop("prev_open", None):
@@ -1913,11 +1990,15 @@ def _Tick():
 			rp = S.get("rect_probe")
 			if rp is None:
 				# the area runs the probes on its next script round (a dialog freezes it: no answer)
-				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 3000) / 1000.0}
+				S["rect_probe"] = {"vars": RectProbe(objs), "deadline": now + st.get("timeout", 8000) / 1000.0,
+				                   "again": now + 0.7}
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return
 			if not all(GemRB.GetGameVar(v) for v in rp["vars"].values()) and now < rp["deadline"]:
+				if now > rp["again"]:   # a block that ran on the area cleared its queue, the probe too: ask again
+					RectAsk((ob, v) for ob, v in rp["vars"].items() if not GemRB.GetGameVar(v))
+					rp["again"] = now + 0.7
 				S["step"] -= 1
 				S["wait_until"] = now + TICK / 1000.0
 				return
