@@ -22,11 +22,35 @@ DELIMS = ('~', '"', '%')
 _INSTANT = re.compile(
     r'(?:SetGlobal\("[^"]+","\w+",-?\d+\)|SetToken\("[^"]+",(?:@?\d+)\)|SetTokenGlobal\("[^"]+","\w+","[^"]+"\)|'
     r'SetTokenObject\("[^"]+",Player\d\)|AddGlobals\("[^"]+","[^"]+"\)|'
-    r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\))'
+    r'SetGlobalRandom\("[^"]+","\w+",-?\d+,-?\d+(?:,-?\d+)?\)|BitGlobal\("[^"]+","\w+",-?\d+,\d+\)|'
+    r'Global(?:Sub|BOr|BAnd)Global\("[^"]+","\w+","[^"]+","\w+"\)|GlobalSh[LR]\("[^"]+","\w+",\d+\)|'
+    r'ApplySpell\("DSPIC\d{3}",Myself\)|SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)|'
+    r'SaveObjectLocation\("GLOBAL\w+","",[^()]+\)|GetStat\("GLOBAL\w+",[^()]+,\d+\)|FixEngineRoom\(\)|'
+    r'SetScriptName\("DS\d+(?:_P\d+)?","DS\d+(?:_P\d+)?"\))'
 )
 _PORTRAIT = re.compile(r'ApplySpell\("DSPIC(\d{3})",Myself\)')
 _NAMED = re.compile(r'SetName\(@\d+\)|SetRegularNameStrRef\(Myself,@\d+\)')
 BREAK = 'BreakInstants()'
+
+# A helper page (gpl-sites-r3-fields): a dialog state no player reads, put where actions must have run before the next
+# page's conditions are tested. Its text is one space: GemRB logs no line for that (DisplayMessage::DisplayStringName),
+# and no page of the originals has it (core.join_text strips). compile_d marks it for DSDialogUI.py, which passes it:
+# the last condition of its continue transitions sets GLOBAL DSPASS, evaluated as the page opens, after the others held.
+HELPER = ' '
+PASS_NOW, PASS_LATER = 1, 2      # later: a transition into it leaves something running (a fade, another's actions)
+_QUEUED = re.compile(            # done when the page is passed: GemRB runs the owner's queue first, and these don't block
+    r'(?:IncrementGlobal|GiveObjectGoldGlobal|GivePartyGoldGlobal|GiveGoldForce|DestroyPartyItem|DestroyItem|PlaySound|'
+    r'AddXPObject|GiveItemCreate|ChangeEnemyAlly|MoveGlobal|ApplySpellRES|ForceAIScript|CreateCreatureObjectOffset|'
+    r'BreakInstants)\([^()]*(?:\([^()]*\)[^()]*)*\)|ActionOverride\("[^"]+",SetDialog\("[^"]*"\)\)')
+
+
+def pass_trigger(how):
+    return f'TriggerSetGlobal("GLOBALDSPASS",{how})'
+
+
+def quick(actions):
+    """Have the actions all run once GemRB takes the next transition? (HELPER)"""
+    return all(_INSTANT.fullmatch(a.strip()) or _QUEUED.fullmatch(a.strip()) for a in actions)
 
 
 def portrait_action(pid):
@@ -226,7 +250,7 @@ def write_d(name, states, tra: TraTable, header_comment=''):
     for s in states:
         out.append('')
         out.append(f'IF {_code(_lines(s.get("trigger")), 4)} THEN BEGIN {s["label"]}')
-        out.append(f'  SAY @{tra.ref(s["text"])}  // {_preview(s["text"])}')
+        out.append(f'  SAY @{tra.ref(s["text"])}  // {"(helper page: passes by itself)" if s["text"] == HELPER else _preview(s["text"])}')
         for t in merge_transitions(s['trans']):
             parts = [f'  IF {_code(_lines(t.get("trigger")), 6)} THEN']
             if t.get('reply') is not None:
@@ -376,13 +400,20 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
         txt = '\r\n'.join(lines)
         return _ARG_REF.sub(lambda m: str(sref(('ref', int(m.group(1))))), txt) or None
 
+    def helper(s):
+        return (s['text'][1] if s['text'][0] == 'str' else tra.text.get(s['text'][1])) == HELPER
+
+    late = {t['next'] for s in states for t in s['trans'] if not quick(t['actions'])}
     out = []
     for si, s in enumerate(states):
         trans = []
+        mark = [pass_trigger(PASS_LATER if s['label'] in late else PASS_NOW)] if helper(s) else []
         for ti, t in enumerate(s['trans']):
             if trace:
                 t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti + 1})'] + t['actions'],
                          trigger=pin_random(t['trigger']))
+            if mark and t['reply'] is None and t['trigger'][-1:] != mark:
+                t = dict(t, trigger=t['trigger'] + mark)
             nxt = None
             if t['next'] is not None:
                 if t['dlg'] and t['dlg'].upper() != name.upper():

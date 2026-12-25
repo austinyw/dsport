@@ -241,8 +241,13 @@ def CloseStoreWindow():
 	import GUICommonWindows
 	GUICommonWindows.SetSelectionChangeHandler(None)
 	GemRB.LeaveStore()
+	for var in ("DSPRICEA", "DSPRICEB"):   # one visit's price modifiers (ScriptPrice)
+		if GemRB.GetGameVar(var):
+			GemRB.SetGlobal(var, "GLOBAL", 0)
 	if S["paused"]:
 		GemRB.GamePause(0, 3)
+	import DSExpr
+	DSExpr.StoreClosed()
 	print("[DSStore] closed")
 
 
@@ -270,6 +275,19 @@ def Update():
 	Redraw()
 
 
+def ScriptPrice(price, store_sells):
+	"""The price after DS2's REQUEST 28 (translate/ds2req.py: globals DSPRICEA for what the party pays, DSPRICEB
+	for what it gets), as DSUN.EXE's functions 0x914A5 and 0x915B8 do it. 0, or DS1: unchanged."""
+	mod = GemRB.GetGameVar("DSPRICEA" if store_sells else "DSPRICEB") or 0
+	if mod >= 1 << 31:
+		mod -= 1 << 32
+	if not mod:
+		return price
+	if -100 <= mod <= 100:
+		return max(price + abs(mod), 1)
+	return max(price * (mod if mod > 0 else 200 + mod) // 100, 1)
+
+
 def Price(item, slot, store_sells):
 	"""What the store asks (store_sells) or pays for one entry: GUISTORE.GetRealPrice without
 	feats and reputation (DS has neither)."""
@@ -291,7 +309,7 @@ def Price(item, slot, store_sells):
 		count = GemRB.FindStoreItem(slot["ItemResRef"])
 		if count:   # depreciation: each copy the store already has lowers the offer, down to 20 %
 			mod = max(mod - count * st["Depreciation"], 20)
-	eff = price * mod // 100
+	eff = ScriptPrice(price * mod // 100, store_sells)
 	if eff == 0 and item["Price"] > 0:
 		eff = 1
 	return eff

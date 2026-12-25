@@ -263,6 +263,8 @@ def scan_sites(chunks, owner):
             need = _free(fa, set()) | _free(fb, set())
 
             def region(env):
+                if (sure := SITE_REGIONS.get(f'{c.tag.strip()} {c.num}@0x{i.addr:04x}')) is not None:
+                    return (sure,), 'table'
                 r = evaluate(reg_e, env) if reg_e is not None else None
                 if r is None:
                     r = next((evaluate(v, env) for v in reg_vars if evaluate(v, env) is not None), None)
@@ -373,6 +375,17 @@ def _contains(a, b):
     return a[0] <= b[0] and a[1] <= b[1] and b[0] + b[2] <= a[0] + a[2] and b[1] + b[3] <= a[1] + a[3]
 
 
+# Borders whose region the calls alone do not give (gpl-sites-ds2-rooms, 2026-12-24). GPL 210 and 218 serve both
+# regions of the volcano temple. GPL 210@0x0433 runs the routine of @0x0636 when the party is in region 62 and those of
+# @0x0867 / @0x09e8 when it is in 61, whose floor gflag[442] picks (GPL 218@0x0683 / @0x0697 sets it just before its
+# TELEPORT there). Both borders of GPL 218 are the caves before the temple, x < 45 of region 62: MAS 62 calls @0x077c
+# on the first visit, GPL 200@0x0e20 ("Enter the temple?" / "Leave the temple?") on each crossing.
+SITE_REGIONS = {'GPL 210@0x0636': 62, 'GPL 210@0x0867': 61, 'GPL 210@0x09e8': 61, 'GPL 218@0x079b': 62, 'GPL 218@0x07c5': 62}
+# the picture of the caves before the temple: no REQUEST 34 stands with their border (RESOURCE.GFF's 21650 is their
+# shape, 74x139; 21651, 148x139, is the temple's)
+SITE_BMPS = {'GPL 218@0x079b': 0, 'GPL 218@0x07c5': 0}
+
+
 def _key(s):
     return f'{s.chunk[0]} {s.chunk[1]}@0x{s.addr:04x}'
 
@@ -391,7 +404,7 @@ def _assigned(sites, entries):
     where a single-region site sets a near rect, or where it covers an entry cell no
     single-region rect covers (GPL 38: D2RG36 has the room from GPL 241, D2RG01 has a party
     TELEPORT to 83,9 that only this room holds). With neither, it stays where it overlaps no
-    single-region rect (GPL 218: D2RG3D, not D2RG3E), else everywhere. Returns (kept, ambiguous)."""
+    single-region rect, else everywhere. Returns (kept, ambiguous)."""
     sure = collections.defaultdict(set)
     for s in sites:
         if s.rect and len(s.alts) == 1:
@@ -425,9 +438,35 @@ def _assigned(sites, entries):
 def table(game='ds2'):
     """{region: [SubMap(rect, variants, bmps, entries, sites)]} sorted by rect; DS1's are its PARTS.
     One SubMap per room: rects within 2 cells of each other, or one inside another from the same
-    site (GPL 38 grows the room as its doors open), are variants of the largest."""
+    site (GPL 38 grows the room as its doors open), are variants of the largest; the parts of JOIN are
+    variants of their room, which spans them all. A part keeps its own row (the area names count the
+    rows) and stands in DROP."""
     if game != 'ds2':
         return {r: [SubMap(_bounds(p.rects + p.walls + p.ground), (), (), (), (), p.rects) for p in parts] for r, parts in PARTS.items()}
+    out = {r: list(subs) for r, subs in _rects(game).items()}
+    for r, joins in JOIN.items():
+        for i, parts in joins.items():
+            all_ = [out[r][k] for k in (i, *parts)]
+            seen = {x for s in all_ for x in (s.rect, *s.variants)}
+            rect = _bounds([s.rect for s in all_])
+            out[r][i] = SubMap(rect, tuple(sorted(seen - {rect})), tuple(sorted({b for s in all_ for b in s.bmps})),
+                               tuple(sorted({e for s in all_ for e in s.entries})), tuple(sorted({k for s in all_ for k in s.sites})))
+    return out
+
+
+def pictures(region, i):
+    """[(rect, bmps)]: which automap pictures room i shows on which cells: its own on its rect; a room of JOIN without
+    one shows its part's there, or each part's on the part (the game master's room)."""
+    rows = _rects('ds2')[region]
+    parts = [rows[k] for k in JOIN.get(region, {}).get(i, ()) if rows[k].bmps]
+    if rows[i].bmps or not parts:
+        return [(rows[i].rect, rows[i].bmps)]
+    return [(table('ds2')[region][i].rect if len(parts) == 1 else s.rect, s.bmps) for s in parts]
+
+
+@functools.lru_cache(maxsize=2)
+def _rects(game):
+    """table() before JOIN."""
     sites, entries = _scan(game)
     keep, _ = _assigned(sites, entries)
     per = collections.defaultdict(list)
@@ -458,7 +497,7 @@ def table(game='ds2'):
             mine = [s for s in ss if s.rect in g]
             pts = tuple(sorted(p for p in entries.get(r, ()) if any(_inside(x, p) for x in g)))
             subs.append(SubMap(main, tuple(sorted(x for x in g if x != main)),
-                               tuple(sorted({s.bmp for s in mine if s.bmp is not None})), pts,
+                               tuple(sorted({SITE_BMPS.get(_key(s), s.bmp) for s in mine} - {None})), pts,
                                tuple(sorted({_key(s) for s in mine}))))
         out[r] = sorted(subs)
     return out
@@ -468,16 +507,46 @@ def table(game='ds2'):
 # rects the area split leaves out of a region: GPL 38@0x0b03's room is reached from the MAS of D2RG01 and D2RG36,
 # but only D2RG36 has the cell doors at 97,14..19 its door IF chain moves the border around (C36610E, C366113,
 # C366213; ds2-submap-area-split, 2026-12-10)
-DROP = {0x01: {(63, 0, 63, 27)}}
-# region areas whose picture no sub-map gives (ds2-region-area-pictures): MAS 61's init shows bmp 0 (21625) when
-# gflag[442] is set, else bmp 1 (21626), with no border; no GPL ever sets gflag[442] (extract/ds2/gpl, 2026-12-11),
-# so D2RG3D keeps 21626. D2RG32's picture (21350) comes from its one whole-region border in the sub-map table.
-REGION_BMPS = {0x3D: (1,)}
+DROP = {0x01: {(63, 0, 63, 27)}, 0x36: {(63, 46, 58, 16), (85, 27, 36, 15)}, 0x39: {(0, 0, 20, 13)},
+        0x3A: {(41, 53, 20, 13), (61, 53, 23, 13)}, 0x3C: {(27, 0, 24, 16)}, 0x41: {(1, 22, 85, 76)},
+        0x45: {(108, 78, 20, 20)}}
+# Borders of one room (gpl-sites-ds2-rooms): the border grows as something in the room opens, or two scripts border the
+# same room. {region: {index in table(): indexes of the other parts, all in DROP}}
+JOIN = {
+    0x36: {2: (3,), 7: (8,)},     # one corridor each, from GPL 237 and 244 and from GPL 241 and 244 (gflag[530], [546])
+    0x39: {1: (0,)},              # row 0 is no room: the 0,0 runs of GPL 268@0x0b59, its one-screen window
+    0x3A: {6: (5, 9)},            # the game master's room: GPL 96 shows the half the party is in, GPL 95 both
+    0x3C: {5: (3,)},              # the gallery: GPL 101 shows its far half for 5 rounds, then the near one again
+    0x41: {1: (2,)},              # the main island, from GPL 119 and from GPL 4
+    0x45: {1: (2,)},              # the ruins: GPL 327 shows the corner behind the rubble first
+}
+# Cells two rooms' borders share that belong to the larger one, {region: ((rect, index), ...)}: elsewhere the smallest
+# room owns them. Read off the regions' pictures; what stands there is the larger room's.
+CLAIMS = {
+    0x33: (((64, 17, 65, 3), 2),),                              # the north wall of the burnt ground floor, with its door
+    0x36: (((84, 25, 42, 1), 1),),                              # the last row of ground of room 1
+    0x3C: (((27, 46, 4, 51), 4),),                              # the west bulges of the winding path
+    0x41: (((65, 29, 7, 11), 1), ((65, 40, 12, 7), 1)),         # two capes of the main island, one with a cave mouth
+}
+# region areas whose picture no sub-map gives; D2RG32's (21350) comes from its one whole-region border
+REGION_BMPS = {}
+# A REQUEST 34 that names no picture of the game (MAS 62@0x036c: 21652; GPL 100@0x080b with gnum[26] = 6: 21606) or the
+# other room's (MAS 62@0x034c shows the temple's while the party stands before it): the room's own picture stands in.
+# {(region, bmp): rooms}
+PICTURE_SLIPS = {(0x3C, 6): (4,), (0x3E, 1): (0,), (0x3E, 2): (1,)}
+# Borders that are no room: one screen (20 x 13 cells) round the party. Nothing holds the view there yet.
+WINDOWS = {'GPL 189@0x0369': "a one-screen view round the party's landing after the eruption",
+           'GPL 268@0x0b59': "a one-screen view computed from the party's cell"}
+# Do the region areas show and hold their main room alone? Not before ds2-main-rooms-own-crop is in: until then the
+# view and the party can leave the main room for the copy of another room's ground.
+MAIN_CUT = False
 ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
 CELL_PX = 48   # area pixels per DS cell
 # {region: indexes in table()} of the rooms that are areas of their own for the party (ds2-submap-cross-area-refs):
-# what tools/submap_rooms.py found fit on the full build of 2026-12-24. A region's main room is the region area; the
-# other rooms are walked there too (the tool names what keeps each one closed).
+# what tools/submap_rooms.py found fit on the full build of 2026-12-24 and scenarios played. A region's main room
+# (main_room) is the region area; the other rooms are walked there too. The tool finds 30 more fit when ground that goes
+# on past a border does not count (DS2's border keeps the view, and so every click to walk, inside the room), but 32 of
+# 55 scenarios failed with them open: .okf/tasks/gpl-sites-ds2-rooms.md lists them.
 OPEN_ROOMS = frozenset((r, i) for r, rooms in {
     0x01: (0, 1, 2, 3, 4, 5, 7, 10),
     0x33: (0,),
@@ -541,9 +610,27 @@ def open_rooms(game='ds2'):
     return OPEN_ROOMS if game == 'ds2' else frozenset((r, i) for r, parts in PARTS.items() for i in range(len(parts)))
 
 
+def rooms(region):
+    """Indexes in table() of region's rooms (no part of another one)."""
+    return [i for i, s in enumerate(table('ds2').get(region, ())) if s.rect not in DROP.get(region, ())]
+
+
+def main_room(region):
+    """The room the region area stands for: the largest; of two halves the lower (D2RG3D); or None."""
+    size = lambda i: (table('ds2')[region][i].rect[2] * table('ds2')[region][i].rect[3], i)
+    return max(rooms(region), key=size, default=None)
+
+
+def claimed(region, x, y):
+    """The room CLAIMS gives cell (x, y) to, or None."""
+    return next((i for rect, i in CLAIMS.get(region, ()) if _inside(rect, (x, y))), None)
+
+
 def room_at(region, x, y, game='ds2'):
     """Index in table() of the sub-map that owns cell (x, y): the smallest one holding it, as the split; or None."""
     best = None
+    if game == 'ds2' and claimed(region, x, y) is not None:
+        return claimed(region, x, y)
     for i, s in enumerate(table(game).get(region, ())):
         if (game != 'ds2' or s.rect not in DROP.get(region, ())) and any(_inside(q, (x, y)) for q in own(s)):
             size = sum(q[2] * q[3] for q in own(s))
@@ -557,24 +644,45 @@ def origin(rect, crop):
     return tuple((max(rect[k], crop[k] // 16) - crop[k] // 16) // ALIGN * ALIGN * CELL_PX for k in (0, 1))
 
 
-def closed_reason(region, code, a, b):
+def closed_reason(region, code, a, b, site=None):
     """REQUEST 33 (border a, b) or 34 (picture a) in a script of `region` -> None when the area the party is in
-    already shows it (the sub-area is the border, its minimap the picture), else why it does not."""
-    if not isinstance(a, int) or (code == 33 and not isinstance(b, int)):
-        return 'the room is not known at build time'
+    already shows it (the sub-area is the border, its minimap the picture), else why it does not.
+
+    site: (chunk tag, number, address). The rooms are those of `region` that a, b name; where a or b is computed, or
+    the statement belongs to the region the party goes on to (GPL 210, 218, 4), they are the rooms the table has for
+    the site itself: every constant its corners are set to anywhere, so one of them is the border."""
+    key = f'{site[0].strip()} {site[1]}@0x{site[2]:04x}' if site else None
+    if key in WINDOWS:
+        return WINDOWS[key]
+    chunk = key and key.split('@')[0] + '@'
+    known = isinstance(a, int) and (code == 34 or isinstance(b, int))
     if code == 34 and a in REGION_BMPS.get(region, ()):
         return None                                    # the region area's own map
-    rooms = [(i, s) for i, s in enumerate(table('ds2').get(region, ())) if s.rect not in DROP.get(region, ())]
-    if code == 33:
-        rect = _rect(a, b)
-        rooms = [(i, s) for i, s in rooms if rect == s.rect or rect in s.variants]
-    else:
-        rooms = [(i, s) for i, s in rooms if a in s.bmps]
-    if not rooms:
-        return 'no sub-area of this region has it'
-    shut = [i for i, s in rooms if (region, i) not in OPEN_ROOMS and s.rect != (0, 0, W, H)]
-    return ('the party walks room ' + ', '.join(f'D2{region:02X}{i:02d}' for i in shut) + ' in the region '
-            'area: not in submaps.OPEN_ROOMS (tools/submap_rooms.py says why; ds2-submap-cross-area-refs)') if shut else None
+    rect = _rect(a, b) if known and code == 33 else None
+    if rect == (0, 0, W, H):
+        return None                                    # the whole region: the region area (GPL 119 with no room)
+
+    def fits(r, i, s, own):
+        if code == 34:
+            return a in s.bmps or i in PICTURE_SLIPS.get((r, a), ()) if known else own
+        if not known or own and rect is None:
+            return own
+        return rect == s.rect or rect in s.variants or own and rect is not None and _contains(s.rect, rect)
+    mine = lambda s: bool(key) and (key in s.sites if code == 33 else any(k.startswith(chunk) for k in s.sites))
+    every = [(r, i, table('ds2')[r][i]) for r in table('ds2') for i in rooms(r)]
+    found = [(r, i) for r, i, s in every if r == region and fits(r, i, s, mine(s) and known)] if known else []
+    found = found or [(r, i) for r, i, s in every if mine(s) and fits(r, i, s, True)]
+    if not found:
+        return 'no sub-area of this region has it' if known else 'the room is not known at build time'
+    shut = [(r, i) for r, i in found if (r, i) not in OPEN_ROOMS and table('ds2')[r][i].rect != (0, 0, W, H)]
+    names = lambda ks: ', '.join(f'D2{r:02X}{i:02d}' for r, i in ks)
+    main = [k for k in shut if k[1] == main_room(k[0])]
+    if len(main) < len(shut):
+        return (f'the party walks room {names(k for k in shut if k not in main)} in the region area: not in '
+                'submaps.OPEN_ROOMS (tools/submap_rooms.py says why; ds2-submap-cross-area-refs)')
+    if main and code == 33 and not MAIN_CUT:           # its picture is there: build_ds2.split_submaps
+        return f'room {names(main)} is the region area, which also shows the other rooms (ds2-main-rooms-own-crop)'
+    return None
 
 
 def checks(game='ds2'):
@@ -664,7 +772,21 @@ def selftest():
           (len(t[56]) >= 24, 'D2RG38: the 24 rooms of GPL 81'),
           ({(24, 0, 22, 15), (44, 0, 27, 15), (69, 0, 28, 15), (96, 0, 32, 15)} <= {tuple(s.rect) for s in t[1]},
            'D2RG01: the four tree tops of GPL 30 (CALL_LOCAL 181 sets y)'),
-          (set(ambiguous) <= {'GPL 38@0x0b03'}, f'new ambiguous sites {sorted(ambiguous)}')]
+          (set(ambiguous) <= {'GPL 38@0x0b03'}, f'new ambiguous sites {sorted(ambiguous)}'),
+          (all(_rects('ds2')[r][k].rect in DROP[r] for r, js in JOIN.items() for ks in js.values() for k in ks),
+           'a part of JOIN is not in DROP'),
+          (all(x in {s.rect for s in _rects('ds2')[r]} for r, rects in DROP.items() for x in rects),
+           'DROP names a rect no script sets'),
+          ([s.rect for s in t[0x3E]] == [(0, 0, 45, 98), (47, 0, 81, 98)] and
+           [s.rect for s in t[0x3D]] == [(0, 0, 128, 49), (0, 49, 128, 49)], 'the volcano temple: GPL 210 and 218'),
+          (main_room(0x3D) == 1 and main_room(0x3E) == 1 and main_room(0x41) == 1, 'main rooms'),
+          (not any(k in OPEN_ROOMS and k[1] == main_room(k[0]) for k in OPEN_ROOMS), 'a main room is open'),
+          (room_at(0x41, 66, 34) == 1 and room_at(0x41, 76, 25) == 4 and room_at(0x33, 72, 17) == 2, 'CLAIMS'),
+          ('D23E00' in closed_reason(0x3D, 33, 0, 45098, ('GPL ', 218, 0x07C5)), 'GPL 218 leads into region 62'),
+          ('D23601' in closed_reason(0x36, 33, None, None, ('GPL ', 38, 0x0B03)), 'GPL 38: every case is D23601'),
+          (closed_reason(0x36, 33, 65027, 20015) is None, 'D23606 is an area of its own'),
+          (closed_reason(0x39, 33, None, 20013, ('GPL ', 268, 0x0B59)) == WINDOWS['GPL 268@0x0b59'], 'a window is no room'),
+          (closed_reason(0x36, 33, None, None) == 'the room is not known at build time', 'no site, no room')]
     bad = [m for good, m in ok if not good]
     for m in bad:
         print('FAIL', m)
